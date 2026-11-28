@@ -393,7 +393,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
           <div className="space-y-2">
             <p className="text-body font-semibold text-fg-3">Tell the agent</p>
             <NextSteps attach={lane} replyUrl={`/prs/${enc(pr.id)}/reply`} draft={`pr:${pr.id}`} version={`${pr.job?.endedAt ?? ''}:${busy}`} toast={toast}
-                       placeholder={busy ? 'Tell it something while it works: it reads it between steps' : 'Ask an agent to do something on this PR'} />
+                       placeholder={busy ? 'Tell it something while it works: it reads it between steps' : pr.closed ? 'It is done: ask for new work after it' : 'Ask an agent to do something on this PR'} />
           </div>
         )}
         {pr.job?.summary && !busy && <Said text={pr.job.summary} at={pr.job.endedAt} now={now} />}
