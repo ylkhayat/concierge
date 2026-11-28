@@ -539,15 +539,22 @@ bus.on('started', (id: string) => { if (state.prs[id]) settleLater() })
  * The steps a handed ticket left open, for this PR's agent: added to the next word it gets, once. Only the PR the
  * ticket's words go to (the top of its open stack) carries them.
  */
-function carriedTo(p: Pr) {
-  let out = ''
+function carriedTo(p: Pr, drop = false) {
+  // several tickets that handed over the same steps (a stack of them, onto one PR) are said once, naming them all:
+  // before, each ticket's copy went in its own paragraph, sixteen times over
+  const same = new Map<string, { ids: string[]; lines: string[] }>()
+  const now = new Date().toISOString()
   for (const [id, h] of Object.entries(state.handed ?? {})) {
     const m = h.carry?.length && !h.carriedAt ? mainOf(h, isOpen) : undefined
     if (!m || prKey(m) !== p.id) continue
-    out += carryNote(id, h.carry!); h.carriedAt = new Date().toISOString()
-    note(`exec:${h.run}`, { at: h.carriedAt, kind: 'event', text: `The ${h.carry!.length} step${h.carry!.length === 1 ? '' : 's'} left open here went to #${p.number}'s agent.` })
+    h.carriedAt = now
+    if (drop) { note(`exec:${h.run}`, { at: now, kind: 'event', text: `#${p.number} is ${p.merged ? 'merged' : 'closed'}: the steps left open here were about it, and are done with it.` }); continue }
+    const k = h.carry!.join('\n'), g = same.get(k) ?? { ids: [], lines: h.carry! }
+    g.ids.push(id); same.set(k, g)
+    note(`exec:${h.run}`, { at: now, kind: 'event', text: `The ${h.carry!.length} step${h.carry!.length === 1 ? '' : 's'} left open here went to #${p.number}'s agent.` })
   }
-  if (out) { save(); bus.emit('exec') }
+  const out = [...same.values()].map((g) => carryNote(g.ids.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', '), g.lines)).join('')
+  if (out || drop) { save(); bus.emit('exec') }
   return out
 }
 
@@ -2727,6 +2734,10 @@ bus.on('exec-started', (run: ExecRun) => sayHeld(run, `exec:${run.id}`, continue
 /** What this PR's agent already sent elsewhere, so it doesn't suggest it again. */
 const handedNote = (p: Pr) => p.handoffs?.length
   ? `\n\n(Already handed over, so don't suggest these again: ${p.handoffs.slice(-8).map((h) => `#${h.to}: ${h.text}`).join('; ')})` : ''
+function followUp(p: Pr, msg: string) {
+  enqueue(p, 'reply', msg + followUpNote(p), msg)
+  if (p.job) { p.job.followUp = true; save() }
+}
 /** Your words to a PR's agent: they start a run, reach the running one between steps, or replace a queued start. */
 // one message to a whole stack: each PR's agent gets it in its own conversation, told that it is one of several
 export const STACK_MARK = '\n\n(To the whole stack'
@@ -2782,7 +2793,24 @@ app.post('/stacks/drive', async (c) => {
   const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: words || 'Resolve the stack', role: 'stack' })
   return run ? c.json({ ok: true, run: { id: run.id, state: run.state } }) : c.json({ error: 'Could not start the stack run' }, 400)
 })
+/**
+ * Your words on a PR that is merged or closed: there is no branch to change any more, so they are new work that follows
+ * it, from the latest of its base on a new branch, opened as a new PR (which Concierge then tracks like any of yours).
+ * Before, they were queued and then cancelled with the closed PR's other runs, with nothing said.
+ */
+const followUpNote = (p: Pr) => `\n\n(Sent from Concierge about ${p.mine ? 'my' : 'a'} pull request ${p.url}: "${p.title}". It is ${p.merged ? `merged into ${p.base}` : 'closed without being merged'}, so its branch is done: `
+  + `this is new work that follows it. Read #${p.number} with gh for what it did. Start from the latest ${p.base} on a new branch (a short name for this work), `
+  + `do it there, and open a new pull request into ${p.base} whose description says it follows #${p.number}. Don't change #${p.number} or its branch. `
+  + 'If what I asked needs a decision from me first, ask me before you change anything. Push and open the PR only once the work is done and checked.)'
 function sendReply(p: Pr, msg: string): string | undefined {
+  if (p.closed) {
+    // what tickets handed over to it left open was about this PR (its builds, its merge): done with it, not carried on
+    carriedTo(p, true)
+    if (p.job?.state === 'running') { const sent = tell(p.id, msg, (t) => followUp(p, t)); if (sent !== 'idle') return sent }
+    if (p.job?.state === 'queued') { holdWords(p.job, p.id, msg); return 'queued' }
+    followUp(p, msg)
+    return 'started'
+  }
   msg += carriedTo(p) // what a ticket that handed over to this PR left open, once
   // no run has worked on it yet: your words start one
   if (!p.job?.sessionId) {
@@ -3122,11 +3150,12 @@ for (const r of Object.values(state.execs)) {
   }
 }
 
-// a merged or closed PR's queued or running work is pointless, and nothing on screen could cancel it any more
+// a merged or closed PR's queued or running work is pointless, and nothing on screen could cancel it any more. Not
+// what you asked for on it after it closed: that is new work (sendReply, followUpNote), which is the point
 function dropClosed() {
   for (const p of Object.values(state.prs)) {
     if (!p.closed) continue
-    if (p.job?.state === 'queued' || p.job?.state === 'running') cancel(p)
+    if ((p.job?.state === 'queued' || p.job?.state === 'running') && !p.job.followUp) cancel(p)
     if (p.explain?.state === 'queued' || p.explain?.state === 'running') cancelExplain(p)
   }
 }

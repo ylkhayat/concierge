@@ -144,7 +144,7 @@ export function PrThread(props: PrThreadProps) {
                        others={prs.filter((p) => p.repo === pr.repo && !p.closed && p.id !== pr.id).map((p) => p.number)} draft={`pr:${pr.id}`} version={`${job.endedAt ?? ''}|${pr.stackAnswered ?? ''}`} toast={toast}
                        placeholder={busy ? 'Tell it something while it works: it reads it between steps, without stopping' : 'Tell the agent what to change, answer, or do next…'} />
     ) : (
-            <NextSteps attach={lane} route={route} commands={commands} stepper replyUrl={`/prs/${enc(pr.id)}/reply`} draft={`pr:${pr.id}`} version="" toast={toast} placeholder="Ask an agent to do something on this PR: it starts a run with your words" />
+            <NextSteps attach={lane} route={route} commands={commands} stepper replyUrl={`/prs/${enc(pr.id)}/reply`} draft={`pr:${pr.id}`} version="" toast={toast} placeholder={pr.closed ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR` : 'Ask an agent to do something on this PR: it starts a run with your words'} />
     )
   )
   const asking = asks && !busy

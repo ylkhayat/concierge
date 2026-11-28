@@ -43,6 +43,7 @@ export type Job = {
   said?: string // what you asked for, in your words, shown in Activity
   shown?: boolean // its heading and your words are in the feed already: written the moment you sent them, not when it started
   heldWords?: string[] // your words sent while it waited in the queue: told to it the moment it starts
+  followUp?: boolean // your words on a merged or closed PR: new work on a new branch and a new PR, so it isn't dropped with the PR's own runs
   resumed?: boolean // a review/revise run that continues the PR's existing session
   critPort?: number // read from the agent's output ("crit is at http://localhost:<port>")
   critKey?: string
