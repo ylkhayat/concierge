@@ -156,13 +156,14 @@ function ask(message: string): Promise<Omit<NextSteps, 'for'>> {
 // as many (they don't count against the parallel runs, nor the memory kept free for those).
 let going = 0
 const queued: (() => void)[] = []
-function small<T>(run: () => Promise<T>): Promise<T> {
+/** At most 4 small calls at once; one someone is waiting for on screen (`now`: a card, an answer) doesn't queue. */
+function small<T>(run: () => Promise<T>, now = false): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const start = () => { going++; run().then(resolve, reject).finally(() => { going--; queued.shift()?.() }) }
-    if (going < 4) start(); else queued.push(start)
+    const start = () => { going++; run().then(resolve, reject).finally(() => { going--; if (going < 4) queued.shift()?.() }) }
+    if (now || going < 4) start(); else queued.push(start)
   })
 }
-export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small'), bare = model === 'haiku', onPartial?: (json: string) => void): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
+export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small'), bare = model === 'haiku', onPartial?: (json: string) => void, now = false): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
   // the small model of whichever provider does the quick calls (or the one a repository is kept to)
   // today's budget holds for these too: reached, a small call is refused like a run is held (it was never checked)
   if (overBudget()) return Promise.reject(new Error('Today’s budget is reached: this waits until tomorrow or a higher budget'))
@@ -192,7 +193,7 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
     child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-500) })
     child.on('error', reject)
     child.on('close', () => (done ? resolve(done) : reject(new Error(err || 'the small model returned nothing'))))
-  }))
+  }), now)
 }
 
 
