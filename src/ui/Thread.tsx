@@ -230,10 +230,11 @@ function Transcript({ children, follow, subject, outer, loading }: { children: R
     return () => { o.disconnect(); el?.removeEventListener('scroll', onScroll) }
   }, [outer]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={ref} className={outer ? '' : 'min-h-0 flex-1 overflow-y-auto'} aria-busy={!shown || undefined}>
+    <div ref={ref} className={outer ? '' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'} aria-busy={!shown || undefined}>
       {/* read for a while: said, in place (it takes no room, so nothing moves when the conversation is shown) */}
       {!shown && loading && <p className="pointer-events-none sticky top-0 flex h-0 animate-[fade-in_200ms_250ms_both] justify-center overflow-visible text-body text-fg-3"><span className="mt-8 flex h-5 items-center gap-2"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</span></p>}
-      <div ref={inner} className={`mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3 py-5 sm:px-5 ${shown ? '' : 'invisible'}`}>{children}</div>
+      {/* as in any chat, a short conversation sits on the box, its newest line just above it; a long one scrolls */}
+      <div ref={inner} className={`mx-auto flex w-full max-w-[760px] shrink-0 flex-col gap-4 px-3 py-5 sm:px-5 ${outer ? '' : 'mt-auto'} ${shown ? '' : 'invisible'}`}>{children}</div>
     </div>
   )
 }
