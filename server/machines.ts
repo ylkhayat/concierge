@@ -68,24 +68,30 @@ async function refresh() {
   if (!fleet.machine || fleet.elsewhere()) { machines.clear(); return }
   const dir = join(STATE_DIR, 'hosts')
   const names = new Set<string>()
-  for (const f of await readdir(dir).catch(() => [] as string[])) {
-    if (!f.endsWith('.json') || f.startsWith('.')) continue
+  // every machine asked at once, not one after another: a machine that is off (asleep, a laptop away) made each round
+  // wait its whole 5s timeout before the next was asked, so the round took 5-10s every 15s. One that didn't answer is
+  // asked again after a minute, not every round
+  await Promise.all((await readdir(dir).catch(() => [] as string[])).map(async (f) => {
+    if (!f.endsWith('.json') || f.startsWith('.')) return
     const name = f.slice(0, -5)
-    if (name === fleet.machine) continue
+    if (name === fleet.machine) return
     let b: { worker?: string } = {}
-    try { b = JSON.parse(await readFile(join(dir, f), 'utf8')) } catch { continue } // a broken beat: the next one replaces it
-    if (!b.worker || !/^https?:\/\/[\w.:[\]-]+$/.test(b.worker)) continue
+    try { b = JSON.parse(await readFile(join(dir, f), 'utf8')) } catch { return } // a broken beat: the next one replaces it
+    if (!b.worker || !/^https?:\/\/[\w.:[\]-]+$/.test(b.worker)) return
     names.add(name)
-    const status = await call<WorkerStatus>(b.worker, token(), 'GET', '/status', undefined, 5000).catch(() => undefined)
     const was = machines.get(name)
+    if (was && !was.status && was.base === b.worker && Date.now() - (silentAt.get(name) ?? 0) < 60_000) return
+    const status = await call<WorkerStatus>(b.worker, token(), 'GET', '/status', undefined, 5000).catch(() => undefined)
+    if (!status) silentAt.set(name, Date.now()); else silentAt.delete(name)
     if (!!status !== !!was?.status) console.log(`machines: ${name} ${status ? `answers at ${b.worker} (${status.slots} slots)` : `doesn't answer at ${b.worker}`}`)
     if (status && !was?.status) cameBack?.(name, !looked)
     machines.set(name, { name, base: b.worker, status, seen: status ? Date.now() : was?.seen ?? 0 })
     critElsewhere(name, status?.crit)
-  }
+  }))
   for (const n of machines.keys()) if (!names.has(n)) { machines.delete(n); critElsewhere(n) }
   looked = true
 }
+const silentAt = new Map<string, number>() // when a machine last didn't answer
 let looked = false // the first look after a start: every machine is "new" then, not back
 if (fleet.machine) { void refresh(); every('machines', () => refresh(), 15_000) }
 
