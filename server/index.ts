@@ -1131,10 +1131,10 @@ try { fsWatch(STATE_DIR, (_e, f) => { if (f === 'join.json') stale('/fleet/nearb
 standupRoutes(app, { ticketViews })
 // the Intent and Understanding discussions beside a PR or ticket (discussions.ts). target: "pr:<id>" or "ticket:<id>"
 // what the Explain view shows of a PR, compact, for the Understanding discussion
-async function explainedOf(id: string) {
+async function explainedOf(id: string, max = 8000) {
   const res = await Promise.resolve(app.request(`/api/prs/${encodeURIComponent(id)}/explain`)).catch(() => undefined)
   const r = res?.ok ? await res.json().catch(() => undefined) as { overlay?: unknown; stale?: boolean } | undefined : undefined
-  return r?.overlay ? `${r.stale ? '(for an older push) ' : ''}${JSON.stringify(r.overlay).slice(0, 8000)}` : '(not explained yet)'
+  return r?.overlay ? `${r.stale ? '(for an older push) ' : ''}${JSON.stringify(r.overlay).slice(0, max)}` : '(not explained yet)'
 }
 // the discussions routes: server/routes/discussions.ts
 discussionsRoutes(app, { execBoard: { get tickets() { return execBoard.tickets } }, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember })
