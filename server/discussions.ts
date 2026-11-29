@@ -8,7 +8,7 @@ import { keptBody, missing } from './method.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent } from './providers.ts'
-import { haiku } from './next.ts'
+import { haiku, QUIET } from './next.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 // kept, and every open page showing it reads it again (live.ts)
@@ -38,7 +38,7 @@ export type Discussion = {
 }
 /** A card's knowledge of the work at one version (a PR's head and its feedback): a few words, three lines for the
  *  hover, and the full page. Questions are answered from it; a newer version writes it again first. */
-export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; took?: { first?: number; total: number } } // took: ms to its first words, and to the end
+export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; took?: { up?: number; first?: number; total: number } } // took: ms until its CLI was up, to its first words, to the end
 /** The card as a picture: Understanding's path through the code (before → after over it), Intent's decision as a fork. */
 export type Diagram =
   | { kind: 'path'; before: string; after: string; steps: { label: string; file: string; detail: string }[] }
@@ -183,16 +183,17 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         // its status and gist show on the tile as they are written (a few times a second), the rest when it is done
         let shown = 0
         const draft = (json: string) => {
+          if (!json) { up ??= Date.now() - t0; return } // the CLI is up
           const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short')
           if ((status === d.draft?.status && short === d.draft?.short) || Date.now() - shown < 250) return
           first ??= Date.now() - t0
           d.draft = { status, short }; shown = Date.now(); save()
         }
-        const t0 = Date.now(); let first: number | undefined
+        const t0 = Date.now(); let first: number | undefined, up: number | undefined
         const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft, true)
           .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, false, undefined, true))
         d.draft = undefined
-        d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { first, total: Date.now() - t0 } }
+        d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { up, first, total: Date.now() - t0 } }
         Object.assign(d, { status: out.status, summary: out.short, costUsd: d.costUsd + costUsd, phase: 'answering' })
         save()
       }
@@ -253,7 +254,7 @@ export function say(target: string, topic: Topic, text: string, context: string,
     // Sonnet: a discussion is many short turns, and the default (largest) model spends a turn's budget before answering
     '--model', 'sonnet', '--max-budget-usd', '1',
     ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
-  ], { cwd: cwd ?? tmpdir() })
+  ], { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET } })
   let out = '', err = ''
   child.stdout.on('data', (c: Buffer) => { out += c })
   child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-400) })

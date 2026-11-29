@@ -156,6 +156,8 @@ function ask(message: string): Promise<Omit<NextSteps, 'for'>> {
 // as many (they don't count against the parallel runs, nor the memory kept free for those).
 let going = 0
 const queued: (() => void)[] = []
+/** A quick call's CLI without its background traffic (update checks, telemetry): ~1s less a call, most of it at exit. */
+export const QUIET = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' }
 /** At most 4 small calls at once; one someone is waiting for on screen (`now`: a card, an answer) doesn't queue. */
 function small<T>(run: () => Promise<T>, now = false): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -174,13 +176,14 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
       // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
       ...(bare ? ['--tools', ''] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
       '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
-    ], { cwd: tmpdir() })
-    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = ''
+    ], { cwd: tmpdir(), env: { ...process.env, ...QUIET } })
+    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = '', ready = false
     child.stdout.on('data', (c: Buffer) => {
       buf += c
       const lines = buf.split('\n'); buf = lines.pop()!
       for (const l of lines) {
         // the answer as it is written (its structured output's JSON, so far): for a caller that shows it coming in
+        if (onPartial && !ready && l.includes('"subtype":"init"')) { ready = true; onPartial('') } // the CLI is up: what came before was its start
         if (onPartial && l.includes('"input_json_delta"')) { try { partial += JSON.parse(l).event?.delta?.partial_json ?? ''; onPartial(partial) } catch { /* not ours */ } continue }
         if (!l.includes('"type":"result"')) continue
         try {
