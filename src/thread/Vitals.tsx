@@ -190,7 +190,9 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
   const sendPr = (n: number, text: string) => onSteerPr?.(n, text).then(() => api('/discussions/sent', { target, topic, number: n }).then(onChange)).then(() => toast(`Sent to #${n}'s agent`), fail)
   const act = (a: Action) => actOn(a, { target, topic, onChange, onSteer, onView, toast })
   const chip = 'inline-flex max-w-full items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1 text-left text-small text-fg-2 transition-colors hover:bg-fill-strong hover:text-fg-1'
-  const status = busy ? (d?.busy ? PHASE[d.phase ?? 'answering'] : 'Reading the change…') : b ? b.status : started ? d!.status || 'Open' : 'Not written yet'
+  // being written: its own first words as they come, in place of "Catching up…"
+  const draft = d?.busy && d.phase === 'refreshing' ? d.draft : undefined
+  const status = busy ? (draft?.status || (d?.busy ? PHASE[d.phase ?? 'answering'] : 'Reading the change…')) : b ? b.status : started ? d!.status || 'Open' : 'Not written yet'
   const lane = d?.stage === 'concluded' ? 'var(--st-ok)' : `var(--vital-${topic})`
   const unsent = !!d?.steer && !d.sentAt
   const tile = (
@@ -198,7 +200,13 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
            glow={busy && (!d?.busy || d.phase !== 'refreshing')} stale={d?.stale} open={open} onOpen={started || busy ? onOpen : write}
            foot={busy ? undefined : b ? <Update at={d!.messages.at(-1)?.at && d!.messages.at(-1)!.at > b.at ? d!.messages.at(-1)!.at : b.at} text={d!.messages.at(-1)?.who === 'agent' ? `answered: ${d!.messages.at(-1)!.text.replace(/[#*_`>]/g, '').slice(0, 80)}` : `written${asked.length ? ` · ${asked.filter((m) => m.who === 'you').length} asked` : ''}`} />
              : <p className="truncate text-micro text-fg-4">{started ? 'asked before cards' : 'click to write it'}</p>}
-           peek={b ? (
+           peek={draft?.short ? (
+             <>
+               <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {draft.status ?? 'Writing…'}</p>
+               <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>
+               <p className="mt-2 text-meta text-fg-3">Being written…</p>
+             </>
+           ) : b ? (
              <>
                <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {b.status}</p>
                <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{b.short}</p>
@@ -238,6 +246,7 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
         </span>
       </div>
       {busy && <p className="flex items-center gap-2 text-small text-fg-2"><LoaderCircle className="size-3.5 animate-spin" style={{ color: lane }} />{status}</p>}
+      {draft?.short && <p className="whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>}
       {d?.error && <p className="rounded-ctl bg-fail/10 px-2.5 py-1.5 text-small text-fail-text">{d.error}</p>}
       {/* on a PR: the change as a picture, the whole height (ChangeMap); elsewhere (a ticket), the card's slides */}
       {prId ? (

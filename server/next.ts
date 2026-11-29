@@ -162,23 +162,25 @@ function small<T>(run: () => Promise<T>): Promise<T> {
     if (going < 4) start(); else queued.push(start)
   })
 }
-export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small'), bare = model === 'haiku'): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
+export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small'), bare = model === 'haiku', onPartial?: (json: string) => void): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
   // the small model of whichever provider does the quick calls (or the one a repository is kept to)
   // today's budget holds for these too: reached, a small call is refused like a run is held (it was never checked)
   if (overBudget()) return Promise.reject(new Error('Today’s budget is reached: this waits until tomorrow or a higher budget'))
   return small(() => new Promise((resolve, reject) => {
     const child = spawnAgent(provider, [
-      '-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'stream-json', '--verbose',
+      '-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'stream-json', '--verbose', ...(onPartial ? ['--include-partial-messages'] : []),
       // Haiku: no tools at all. A larger model writing a long answer (a whole skill file) never gets its structured
       // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
       ...(bare ? ['--tools', ''] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
       '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
     ], { cwd: tmpdir() })
-    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = ''
+    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = ''
     child.stdout.on('data', (c: Buffer) => {
       buf += c
       const lines = buf.split('\n'); buf = lines.pop()!
       for (const l of lines) {
+        // the answer as it is written (its structured output's JSON, so far): for a caller that shows it coming in
+        if (onPartial && l.includes('"input_json_delta"')) { try { partial += JSON.parse(l).event?.delta?.partial_json ?? ''; onPartial(partial) } catch { /* not ours */ } continue }
         if (!l.includes('"type":"result"')) continue
         try {
           const m = JSON.parse(l)
