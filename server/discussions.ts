@@ -38,7 +38,7 @@ export type Discussion = {
 }
 /** A card's knowledge of the work at one version (a PR's head and its feedback): a few words, three lines for the
  *  hover, and the full page. Questions are answered from it; a newer version writes it again first. */
-export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram }
+export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; took?: { first?: number; total: number } } // took: ms to its first words, and to the end
 /** The card as a picture: Understanding's path through the code (before → after over it), Intent's decision as a fork. */
 export type Diagram =
   | { kind: 'path'; before: string; after: string; steps: { label: string; file: string; detail: string }[] }
@@ -185,17 +185,19 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         const draft = (json: string) => {
           const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short')
           if ((status === d.draft?.status && short === d.draft?.short) || Date.now() - shown < 250) return
+          first ??= Date.now() - t0
           d.draft = { status, short }; shown = Date.now(); save()
         }
-        const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft)
-          .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small))
+        const t0 = Date.now(); let first: number | undefined
+        const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft, true)
+          .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, false, undefined, true))
         d.draft = undefined
-        d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out) }
+        d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { first, total: Date.now() - t0 } }
         Object.assign(d, { status: out.status, summary: out.short, costUsd: d.costUsd + costUsd, phase: 'answering' })
         save()
       }
       if (text) {
-        const { out, costUsd } = await haiku<{ fromCard: boolean; answer: string }>(`The ${topic} card:\n${d.brief!.long}\n\nThe developer asks:\n${text}`, ANSWER, ANSWER_SYSTEM, 0.05, 'haiku', small)
+        const { out, costUsd } = await haiku<{ fromCard: boolean; answer: string }>(`The ${topic} card:\n${d.brief!.long}\n\nThe developer asks:\n${text}`, ANSWER, ANSWER_SYSTEM, 0.05, 'haiku', small, true, undefined, true)
         d.costUsd += costUsd
         if (out.fromCard && out.answer.trim()) d.messages.push({ who: 'agent', text: out.answer.trim(), at: new Date().toISOString() })
         else {
