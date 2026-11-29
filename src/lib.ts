@@ -375,3 +375,20 @@ export const resumed = (ok: string, toast: (m: string, tone?: 'ok' | 'error') =>
   ) ?? toast(r.command)
 }
 
+/**
+ * A ticket as its page shows it: the board carries only the start of its long texts (cut: its description, last comment
+ * and the run's last words), so the page reads the rest once, when it opens. Until then, the start shows.
+ */
+export function useWholeTicket<T extends TicketView | undefined>(t: T): T {
+  const [whole, setWhole] = useState<{ id: string; description: string; lastComment?: string; summary?: string }>()
+  const id = t?.id, cut = !!t?.cut
+  useEffect(() => {
+    if (!id || !cut) return
+    let on = true
+    api(`/exec/tickets/${encodeURIComponent(id)}/text`).then((x: { description: string; lastComment?: string; summary?: string }) => { if (on) setWhole({ id, ...x }) }, () => {})
+    return () => { on = false }
+  }, [id, cut, t?.lastComment?.at, t?.run?.endedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!t || !t.cut || whole?.id !== t.id) return t
+  return { ...t, description: whole.description, ...(t.lastComment && whole.lastComment !== undefined && { lastComment: { ...t.lastComment, body: whole.lastComment } }),
+    ...(t.run && whole.summary !== undefined && { run: { ...t.run, summary: whole.summary } }) }
+}

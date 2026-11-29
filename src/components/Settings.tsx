@@ -179,7 +179,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
               <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
               {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
             </>}
-            {tab === 'skills' && <Skills setup={setup} toast={toast} saveConfig={saveConfig} reload={() => api('/setup').then(setSetup)} />}
+            {tab === 'skills' && <Skills setup={setup} toast={toast} saveConfig={saveConfig} reload={() => api('/setup?fresh=1').then(setSetup)} />}
             {/* every ceiling in one place: how many at once, how much money, which tools */}
             {tab === 'limits' && <>
               <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
@@ -190,7 +190,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
             {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
             {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} />}
             {tab === 'spend' && <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />}
-            {tab === 'repos' && (setup ? <Repositories setup={setup} health={health} toast={toast} saveConfig={saveConfig} reload={() => api('/setup').then(setSetup)} />
+            {tab === 'repos' && (setup ? <Repositories setup={setup} health={health} toast={toast} saveConfig={saveConfig} reload={() => api('/setup?fresh=1').then(setSetup)} />
               // never the workspaces drawn empty while their repositories haven't come
               : <p className="flex items-center gap-2 py-6 text-small text-fg-3">{setupFailed
                 ? <>Couldn't read the repositories ({setupFailed}). <button onClick={() => loadSetup()} className="font-medium text-accent-text hover:underline">Try again</button></>

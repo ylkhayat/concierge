@@ -11,7 +11,7 @@ import { Missing } from '../components/Missing.tsx'
 import { Md } from '../components/Md.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { Description, ghost, SubmitDialog, Turns, usePrThread, type PrThreadProps } from '../components/PrDetail.tsx'
-import { api, enc, param, setParam, useFeedLoading } from '../lib.ts'
+import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../lib.ts'
 import { explainPath } from '../query.ts'
 import { appendDraft } from '../draft.ts'
 import { Composer, NextCard, Off, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
@@ -56,7 +56,8 @@ const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
 const TAB: Record<Pane, string> = { overview: 'Overview', explain: 'Explain', description: 'Description', turns: 'Turns', ticket: 'Ticket', domain: 'Domain', stack: 'Stack' }
 const ICON: Partial<Record<FlowAction, LucideIcon>> = { post: Send, publish: Upload, merge: CheckCheck, answer: MessageCircleQuestion }
 
-export function PrThread(props: PrThreadProps) {
+export function PrThread(given: PrThreadProps) {
+  const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
   const openPane = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a tab the page owns
   const x = usePrThread({ ...props, openPane: (t) => openPane.current?.(t) })
   const { pr, feed, toast, prs, onBack, job, busy, next, flow, asks, askFirst, act, url, resumeCmd, critDown, restartCrit, fixThreads, smartRebase, below, markRead, runFinalize, BIG, alsoLine, doNext, chips, statusField, parentLinks, stackNav, headerActions, people, submit, setSubmit } = x

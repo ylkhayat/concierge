@@ -11,7 +11,7 @@ import { StackNav } from '../components/StackNav.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { SectionHeadings } from '../components/NextPanel.tsx'
 import { PHASE_LABEL } from '../components/ExecList.tsx'
-import { api, param, setParam, useFeedLoading, type TicketView } from '../lib.ts'
+import { api, param, setParam, useFeedLoading, type TicketView, useWholeTicket } from '../lib.ts'
 import { appendDraft } from '../draft.ts'
 import { Composer, NextCard, Off, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
@@ -33,7 +33,8 @@ type Pane = 'overview' | 'ticket' | 'domain'
 const PANES: Pane[] = ['overview', 'ticket', 'domain']
 let lastPane: Pane | undefined
 
-export function TicketThread(props: TicketThreadProps) {
+export function TicketThread(given: TicketThreadProps) {
+  const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
   const { t, feed, toast, run, siblings, prItems, onOpenLinked, runIt, act, missing, chips, openPr, statusField, parentLinks, stackNav, headerActions, panelBody, ticketBody, asking, runAsks, next } = useTicketThread(props)
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()

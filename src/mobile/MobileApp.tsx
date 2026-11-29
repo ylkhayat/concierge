@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast as sonner } from 'sonner'
 import type { Overlay } from '../../server/explain.ts'
 import type { RunEvent } from '../../server/lifecycle.ts'
-import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView } from '../lib.ts'
+import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
 import { useArm } from '../arm.tsx'
 import { groupOf, GROUPS } from '../components/ExecList.tsx'
 import { waiting } from '../components/PrList.tsx'
@@ -229,7 +229,8 @@ function Tickets({ tickets: all, now, onOpen, onMenu, machine }: { tickets: Tick
   )
 }
 
-function TicketSheet({ t, prs, feed, now, toast, onClose, onPr }: { t: TicketView; prs: PrView[]; feed: Activity[]; now: number; toast: (m: string, tone?: 'ok' | 'error') => void; onClose: () => void; onPr: (id: string) => void }) {
+function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: TicketView; prs: PrView[]; feed: Activity[]; now: number; toast: (m: string, tone?: 'ok' | 'error') => void; onClose: () => void; onPr: (id: string) => void }) {
+  const t = useWholeTicket(given) // its whole texts: the board carries their start
   const g = groupOf(t)
   const run = t.run
   const { armed, arm } = useArm()
