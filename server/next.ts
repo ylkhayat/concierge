@@ -178,6 +178,7 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
       '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
     ], { cwd: tmpdir(), env: { ...process.env, ...QUIET } })
     let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = '', ready = false, started = false, thought = false
+    const kinds = new Set<string>()
     child.stdout.on('data', (c: Buffer) => {
       buf += c
       const lines = buf.split('\n'); buf = lines.pop()!
@@ -187,6 +188,8 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
         if (onPartial && !ready && l.includes('"subtype":"init"')) { ready = true; onPartial('\u0000up') }
         if (onPartial && !started && l.includes('"message_start"')) { started = true; onPartial('\u0000start') }
         if (onPartial && !thought && l.includes('"thinking_delta"')) { thought = true; onPartial('\u0000thinking') }
+        // every other kind of line, the first time it comes (a retry, a rate limit, a status): what else held it
+        if (onPartial) { try { const m = JSON.parse(l), k = [m.type, m.subtype ?? m.event?.type].filter(Boolean).join(':'); if (!kinds.has(k)) { kinds.add(k); onPartial(`\u0000${k}`) } } catch { /* partial line */ } }
         if (onPartial && l.includes('"input_json_delta"')) { try { partial += JSON.parse(l).event?.delta?.partial_json ?? ''; onPartial(partial) } catch { /* not ours */ } continue }
         if (!l.includes('"type":"result"')) continue
         try {

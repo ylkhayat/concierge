@@ -38,7 +38,7 @@ export type Discussion = {
 }
 /** A card's knowledge of the work at one version (a PR's head and its feedback): a few words, three lines for the
  *  hover, and the full page. Questions are answered from it; a newer version writes it again first. */
-export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; took?: { up?: number; start?: number; thinking?: number; first?: number; total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
+export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
 /** The card as a picture: Understanding's path through the code (before → after over it), Intent's decision as a fork. */
 export type Diagram =
   | { kind: 'path'; before: string; after: string; steps: { label: string; file: string; detail: string }[] }
@@ -183,13 +183,13 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         // its status and gist show on the tile as they are written (a few times a second), the rest when it is done
         let shown = 0
         const draft = (json: string) => {
-          if (json.startsWith('\u0000')) { (marks as Record<string, number>)[json.slice(1)] ??= Date.now() - t0; return } // where its time went
+          if (json.startsWith('\u0000')) { marks[json.slice(1)] ??= Date.now() - t0; return } // where its time went
           const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short')
           if ((status === d.draft?.status && short === d.draft?.short) || Date.now() - shown < 250) return
           first ??= Date.now() - t0
           d.draft = { status, short }; shown = Date.now(); save()
         }
-        const t0 = Date.now(), marks: { up?: number; start?: number; thinking?: number } = {}; let first: number | undefined
+        const t0 = Date.now(), marks: Record<string, number> = {}; let first: number | undefined
         const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft, true)
           .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, false, undefined, true))
         d.draft = undefined
