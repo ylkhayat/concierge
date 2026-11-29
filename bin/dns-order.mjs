@@ -6,20 +6,25 @@
 import { Resolver } from 'node:dns/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
 
+// what it found and did, for /api/debug/net (the entrypoint's output isn't in the app's log)
+const said = (line) => { console.error(`dns: ${line}`); try { writeFileSync('/tmp/dns-order.txt', `${new Date().toISOString()} ${line}\n`, { mode: 0o644 }) } catch { /* nowhere to say it */ } }
+process.on('uncaughtException', (e) => { said(`failed: ${e.message}`); process.exit(0) })
+
 const FILE = process.env.RESOLV_FILE ?? '/etc/resolv.conf', NAME = 'api.anthropic.com'
 const text = readFileSync(FILE, 'utf8'), lines = text.split('\n')
 const servers = lines.filter((l) => /^\s*nameserver\s+\S+/.test(l)).map((l) => l.trim().split(/\s+/)[1])
-if (servers.length < 2) process.exit(0)
+if (servers.length < 2) { said(`one name server (${servers.join() || 'none'}): nothing to order`); process.exit(0) }
 
 const ask = async (ns) => {
   const r = new Resolver({ timeout: 1500, tries: 1 }), t = performance.now()
   try { r.setServers([ns]); await r.resolve4(NAME); return { ns, ms: Math.round(performance.now() - t) } } catch { return { ns, ms: Infinity } }
 }
 const timed = await Promise.all(servers.map(ask))
-if (timed.every((x) => x.ms === Infinity)) { console.error(`dns: no name server answered for ${NAME}; the list is left as it was`); process.exit(0) }
+const found = timed.map((x) => `${x.ns} ${x.ms === Infinity ? 'no answer' : `${x.ms}ms`}`).join(', ')
+if (timed.every((x) => x.ms === Infinity)) { said(`no name server answered for ${NAME}; the list is left as it was (${found})`); process.exit(0) }
 const order = [...timed].sort((a, b) => a.ms - b.ms).map((x) => x.ns)
-if (order.join() === servers.join()) process.exit(0)
+if (order.join() === servers.join()) { said(`already in order: ${found}`); process.exit(0) }
 let i = 0
 const out = lines.map((l) => (/^\s*nameserver\s+\S+/.test(l) ? `nameserver ${order[i++]}` : l)).join('\n')
 writeFileSync(FILE, out) // in place: the file is a bind mount, it can't be replaced
-console.error(`dns: name servers reordered, answering first: ${timed.map((x) => `${x.ns} ${x.ms === Infinity ? 'no answer' : `${x.ms}ms`}`).join(', ')}`)
+said(`reordered, answering first: ${found}; now ${readFileSync(FILE, 'utf8').split('\n').filter((l) => l.startsWith('nameserver')).map((l) => l.slice(11)).join(', ')}`)
