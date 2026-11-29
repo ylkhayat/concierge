@@ -167,7 +167,11 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
   void (async () => {
     try {
       if (stale) {
-        const { out, costUsd } = await haiku<CardOut>(`${ctx.context}${ctx.shared ? `\n\n---\nSettled in the other card:\n${ctx.shared}` : ''}`, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small)
+        // written from what it is given, in an empty folder: no tools (each turn carried their definitions, and it could
+        // wander looking for files that aren't there). Should no answer come out that way, once more with them
+        const input = `${ctx.context}${ctx.shared ? `\n\n---\nSettled in the other card:\n${ctx.shared}` : ''}`
+        const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true)
+          .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small))
         d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out) }
         Object.assign(d, { status: out.status, summary: out.short, costUsd: d.costUsd + costUsd, phase: 'answering' })
         save()
@@ -223,6 +227,9 @@ export function say(target: string, topic: Topic, text: string, context: string,
     '-p', prompt, '--output-format', 'json', '--json-schema', JSON.stringify(schemaOf(topic, multi)),
     '--append-system-prompt', `${how}\n\n${FORMAT[topic]}${multi ? `\n${MULTI}` : ''}`,
     '--allowedTools', 'Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git fetch:*)',
+    // it reads code and git, nothing else: none of your connectors, plugins or settings. Each started (some failing,
+    // slowly) before its first word, and their tools' definitions went with every turn: ~3s and ~6x the cost a turn
+    '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '',
     // Sonnet: a discussion is many short turns, and the default (largest) model spends a turn's budget before answering
     '--model', 'sonnet', '--max-budget-usd', '1',
     ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
