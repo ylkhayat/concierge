@@ -93,8 +93,12 @@ as() { setpriv --reuid="$uid" --regid="$gid" --clear-groups env HOME="$HOME" "$@
 if [ -n "${DNS_SERVERS:-}" ]; then
   { printf 'nameserver %s\n' $DNS_SERVERS; cat /etc/resolv.conf; } > /tmp/resolv.conf && cat /tmp/resolv.conf > /etc/resolv.conf
 fi
-# none given: the ones that answer first (bin/dns-order.mjs). A host list led by one that never answers cost 5s a lookup
-[ -n "${DNS_SERVERS:-}" ] || [ "${DNS_ORDER:-1}" = 0 ] || node /app/bin/dns-order.mjs || true
+# the ones that answer first, yours (DNS_SERVERS) ahead while they do, checked again every minute (bin/dns-order.mjs):
+# a list led by one that never answered (a VPN's, the VPN down) cost 5s every lookup
+if [ "${DNS_ORDER:-1}" != 0 ]; then
+  node /app/bin/dns-order.mjs || true
+  node /app/bin/dns-order.mjs --watch >/dev/null 2>&1 &
+fi
 # GitHub: the token you signed in with in the app (onboarding, Settings → Machines), kept with its other keys in
 # secrets.json; never in .env. Used here for the steps below only: the app hands its own copy to gh and git (sharedEnv.ts)
 for f in "$HOME/.config/${CONCIERGE_DIRNAME:-concierge}/secrets.json" "$HOME/.config/review-deck/secrets.json"; do
