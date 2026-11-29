@@ -177,13 +177,16 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
       ...(bare ? ['--tools', ''] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
       '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
     ], { cwd: tmpdir(), env: { ...process.env, ...QUIET } })
-    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = '', ready = false
+    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = '', ready = false, started = false, thought = false
     child.stdout.on('data', (c: Buffer) => {
       buf += c
       const lines = buf.split('\n'); buf = lines.pop()!
       for (const l of lines) {
         // the answer as it is written (its structured output's JSON, so far): for a caller that shows it coming in
-        if (onPartial && !ready && l.includes('"subtype":"init"')) { ready = true; onPartial('') } // the CLI is up: what came before was its start
+        // where its time goes, for a caller that keeps it: the CLI up, the API answering, the model thinking first
+        if (onPartial && !ready && l.includes('"subtype":"init"')) { ready = true; onPartial('\u0000up') }
+        if (onPartial && !started && l.includes('"message_start"')) { started = true; onPartial('\u0000start') }
+        if (onPartial && !thought && l.includes('"thinking_delta"')) { thought = true; onPartial('\u0000thinking') }
         if (onPartial && l.includes('"input_json_delta"')) { try { partial += JSON.parse(l).event?.delta?.partial_json ?? ''; onPartial(partial) } catch { /* not ours */ } continue }
         if (!l.includes('"type":"result"')) continue
         try {

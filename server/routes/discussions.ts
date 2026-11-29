@@ -13,13 +13,13 @@ type WorkOfMember = typeof WorkOfMemberFn
 
 // what these routes use that lives in index.ts
 type Deps = {
-  execBoard: { tickets: Ticket[] }; explainedOf: (id: string) => Promise<string>; ticketViews: () => TicketView[]; ticketsOf: (p: Pr) => Ticket[]
+  execBoard: { tickets: Ticket[] }; explainedOf: (id: string, max?: number) => Promise<string>; ticketViews: () => TicketView[]; ticketsOf: (p: Pr) => Ticket[]
   workEdges: (k: string) => string[]; workOfMember: WorkOfMember
 }
 export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember }: Deps) {
   async function lastWord(key: string) {
     const said = (await loadActivity(key)).filter((a) => a.kind === 'result' || a.kind === 'text').map((a) => a.text)
-    return said.slice(-3).join('\n\n').slice(-3000) || '(nothing yet)'
+    return said.slice(-2).join('\n\n').slice(-1200) || '(nothing yet)'
   }
   // a stack's discussion: target "stack:<repo>#<the bottom PR's number>", the same from any PR of it
   const stackOfTarget = (target: string) => {
@@ -77,18 +77,18 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     if (target.startsWith('pr:')) {
       const p = state.prs[target.slice(3)]
       if (!p) throw new Error('No such PR')
-      const tickets = ticketsOf(p).map((t) => `- ${t.id} ${t.title}\n${t.description.slice(0, 1500)}`).join('\n') || '(none)'
+      const tickets = ticketsOf(p).slice(0, 3).map((t) => `- ${t.id} ${t.title}\n${t.description.slice(0, 800)}`).join('\n') || '(none)'
       // the change itself, cut: the card is written without tools, so what it says about the code comes from here
       const dir = config.repos[p.repo]
-      const diff = topic === 'understanding' && dir ? await git(dir, 'diff', '-U1', '--no-color', `origin/${p.base}...origin/${p.head}`, '--', '.', ':!*lock*', ':!*.snap').then((t) => t.slice(0, 9000), () => '') : ''
+      const diff = topic === 'understanding' && dir ? await git(dir, 'diff', '-U1', '--no-color', `origin/${p.base}...origin/${p.head}`, '--', '.', ':!*lock*', ':!*.snap').then((t) => t.slice(0, 4000), () => '') : ''
       return {
         version: `${p.headSha}:${p.feedbackAt ?? ''}`,
         cwd: config.repos[p.repo],
         context: `The work: pull request ${p.repo}#${p.number} "${p.title}" by ${p.author.login}${p.mine ? ' (the developer\'s own, revised by an agent)' : ' (the developer reviews it, helped by an agent)'}: ${p.head} into ${p.base}, ${p.changedFiles} files, +${p.additions} −${p.deletions}.`
           + `\nIts diff: git diff origin/${p.base}...origin/${p.head} (git fetch origin first if a branch is missing).`
-          + `\n\nThe PR's description:\n${(p.body ?? '').slice(0, 4000) || '(none)'}\n\nThe tickets it names:\n${tickets}\n\nWhat the main agent said last:\n${await lastWord(p.id)}`
-          + (topic === 'understanding' ? `\n\nIts explanation (what the Explain view shows: the tour, the business and technical views):\n${await explainedOf(p.id)}` : '')
-          + (diff ? `\n\nThe diff (cut at 9000 characters):\n${diff}` : ''),
+          + `\n\nThe PR's description:\n${(p.body ?? '').slice(0, 2000) || '(none)'}\n\nThe tickets it names:\n${tickets}\n\nWhat the main agent said last:\n${await lastWord(p.id)}`
+          + (topic === 'understanding' ? `\n\nIts explanation (what the Explain view shows: the tour, the business and technical views):\n${await explainedOf(p.id, 3000)}` : '')
+          + (diff ? `\n\nThe diff (cut at 4000 characters):\n${diff}` : ''),
       }
     }
     const id = target.slice(7)
@@ -99,7 +99,7 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
       version: `${run?.id ?? ''}:${run?.endedAt ?? ''}`,
       cwd: t.repo ? config.repos[t.repo] : undefined,
       context: `The work: the Linear ticket ${t.id} "${t.title}"${t.labels.length ? ` (${t.labels.join(', ')})` : ''}, shipped by a coding agent.`
-        + `\n\nThe ticket:\n${t.description.slice(0, 5000) || '(no description)'}`
+        + `\n\nThe ticket:\n${t.description.slice(0, 2500) || '(no description)'}`
         + (run?.plan ? `\n\nThe agent's plan: skills ${run.plan.skills.map((x) => x.name).join(', ') || 'none'}; steps: ${run.plan.steps.join('; ')}` : '')
         + (t.prs.length ? `\n\nIts PRs: ${t.prs.map((x) => `#${x.number} ${x.url}`).join(', ')}` : '')
         + `\n\nWhat the main agent said last:\n${run ? await lastWord(`exec:${run.id}`) : '(no run yet)'}`,
