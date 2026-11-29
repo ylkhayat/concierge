@@ -114,7 +114,11 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),
   agentWaiting: false, prs: [], closedPrs: [], bucket: ['needs-you', 'tend', 'in-progress', 'todo', 'todo'][i % 5], repo: 'acme/app', busy: false, env: { env: 'unknown', source: 'none', detail: '' }, linked: [], background: 0 }))
-const feedJson = (res, seed) => setTimeout(() => json(res, feedOf(seed)), FEED_MS)
+// MOCK_LIVE: the running PRs' runs. starting: it began a moment ago and has said nothing yet; talking: its newest line
+// is something it said, a few seconds ago, and it works on
+const LIVE = process.env.MOCK_LIVE
+if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
+const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const json = (res, v, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')

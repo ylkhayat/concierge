@@ -4,7 +4,7 @@ import {
   ChevronRight, type LucideIcon,
 } from 'lucide-react'
 import { memo, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { api, here, hereIn, type Activity, wholeFeed } from '../lib.ts'
+import { api, here, hereIn, type Activity, useNow, wholeFeed } from '../lib.ts'
 import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { LANE } from './NextSteps.tsx'
@@ -31,7 +31,12 @@ const TINT = { you: 'bg-accent-soft text-accent-text', agent: 'bg-hover text-fg-
 /** Every row's time: in its own column on the right, always shown. */
 const Time = ({ at, seconds }: { at: string; seconds?: boolean }) => <time className="hidden shrink-0 pt-[3px] font-mono text-micro tabular-nums text-fg-4 sm:block" title={stamp(at)}>{clock(at, seconds)}</time>
 
-export function ActivityFeed({ feed, live, bg, toast, after, pin = true }: { feed: Activity[]; live: boolean; bg?: { base: string; count: number }; toast?: (m: string, tone?: 'ok' | 'error') => void; after?: (a: Activity) => ReactNode; pin?: boolean }) {
+/**
+ * `live`: an agent is running now (not queued), since `since` when known. Only a run that has said something since it
+ * started is drawn as running; until then a "Starting" line stands at the end, so the run before never looks alive
+ * again. `queued`: why the next run waits, a quiet line at the end.
+ */
+export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin = true }: { feed: Activity[]; live: boolean; since?: string; queued?: string; bg?: { base: string; count: number }; toast?: (m: string, tone?: 'ok' | 'error') => void; after?: (a: Activity) => ReactNode; pin?: boolean }) {
   // the line that stands for what came before the part that was read (lib.ts): a way to it, not an entry
   const earlier = feed.find((a) => a.earlier)
   const [reading, setReading] = useState(false)
@@ -186,11 +191,14 @@ export function ActivityFeed({ feed, live, bg, toast, after, pin = true }: { fee
           )
   }
 
+  // the chapter that is running: the newest, when it has a line from this run (2s for clocks a little apart)
+  const last = chapters.at(-1), from = since ? Date.parse(since) - 2000 : NaN
+  const liveAt = live && last && (Number.isNaN(from) || Date.parse(last.end ?? last.head!.at) >= from || Date.parse(last.head!.at) >= from) ? chapters.length - 1 : -1
   if (!feed.length) {
     return (
       <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-reading text-fg-3">
         <Bot className={`size-6 ${live ? 'animate-pulse text-run-text' : 'text-fg-4'}`} aria-hidden />
-        {live ? 'Waiting for the first event…' : 'No agent run yet for this PR.'}
+        {live ? 'Waiting for the first event…' : queued ? `Queued: ${queued}` : 'No agent run yet for this PR.'}
       </div>
     )
   }
@@ -204,10 +212,12 @@ export function ActivityFeed({ feed, live, bg, toast, after, pin = true }: { fee
       )}
       <ol className="relative space-y-5">
         {chapters.map((ch, ci) => (
-          <Turn key={ch.key} ch={ch} open={open(ch, ci)} live={live && ci === chapters.length - 1} details={details} onToggle={() => toggle(ch.key)} tail={whole ? undefined : TAIL}
+          <Turn key={ch.key} ch={ch} open={open(ch, ci)} live={ci === liveAt} details={details} onToggle={() => toggle(ch.key)} tail={whole ? undefined : TAIL}
                 until={chapters[ci + 1]?.head?.at} before={chapters.slice(0, ci).flatMap((c) => c.items).findLast((a) => a.costUsd != null)?.costUsd}
                 entry={(a, k) => entry(a, `${ci}:${k}`)} />
         ))}
+        {live && liveAt < 0 && <li className="list-none"><LiveLine label="Starting" from={since} /></li>}
+        {!live && queued && <li className="list-none"><span className="flex items-center gap-1.5 text-small text-fg-3"><Hourglass className="size-3.5 shrink-0 text-fg-4" aria-hidden />Queued · {queued}</span></li>}
       </ol>
       {live && bg && <div className="mt-1"><BgNow base={bg.base} count={bg.count} parked={turnOver(feed)} toast={toast} /></div>}
     </div>
@@ -301,6 +311,7 @@ const matters = (a: Activity) => a.kind === 'text' || a.kind === 'result' || a.k
  *  to every step (each with its time to the second). Open from the start under Everything. */
 function Worked({ items, until, open: start, live, render }: { items: Activity[]; until?: string; open: boolean; live?: boolean; render: (a: Activity, i: number) => ReactNode }) {
   const [flip, setFlip] = useState(false)
+  useNow(live ? 1000 : 3_600_000)
   const open = start !== flip
   const count = new Map<string, number>()
   for (const a of items.filter((x) => x.kind === 'tool')) { const n = a.tool === 'Bash' ? a.text.trim().split(/\s+/)[0].replace(/^.*\//, '') : a.tool ?? 'tool'; count.set(n, (count.get(n) ?? 0) + 1) }
@@ -322,6 +333,17 @@ function Worked({ items, until, open: start, live, render }: { items: Activity[]
       </button>
       {open && <ol className="ml-[7px] mt-0.5 animate-[fade-in_160ms] border-l border-line pl-2.5">{items.map(render)}</ol>}
     </li>
+  )
+}
+
+/** The run's last line while it works and its newest line isn't a step: what it does next hasn't come in yet. */
+function LiveLine({ label, from }: { label: string; from?: string }) {
+  const now = useNow(1000), ms = from ? now - Date.parse(from) : 0
+  return (
+    <span role="status" className="flex items-center gap-1.5 py-0.5 text-small text-fg-3">
+      <span className="relative flex size-3.5 items-center justify-center"><span className="absolute size-2 animate-ping rounded-full bg-run/50" /><span className="size-1.5 rounded-full bg-run" /></span>
+      <span className="text-shimmer">{label}{ms >= 1000 ? ` ${secs(ms)}` : ''}</span>
+    </span>
   )
 }
 
@@ -433,7 +455,7 @@ function TurnImpl({ ch, open, live, details, onToggle, until, before, entry, tai
         {trigger && <YouSaid a={trigger} clamp={!open} />}
         {open ? body.map((g, i) => i < from ? null : Array.isArray(g)
           ? <Worked key={`w:${keys.get(g[0])}`} items={g} open={details} live={live && i === body.length - 1} until={(body[i + 1] as Activity | undefined)?.at ?? (live ? undefined : stop)} render={(a) => entry(a, keys.get(a)!)} />
-          : entry(g, keys.get(g)!))
+          : entry(g, keys.get(g)!)).concat(live && !Array.isArray(body.at(-1)) && body.at(-1) !== ch.outcome ? [<li key="live" className="list-none"><LiveLine label="Working" from={ch.end ?? h.at} /></li>] : [])
           : (ch.outcome || steps > 0) && (
             <li className="list-none">
               <button onClick={onToggle} className="flex w-full items-start gap-1.5 text-left text-small text-fg-3 transition-colors hover:text-fg-1">

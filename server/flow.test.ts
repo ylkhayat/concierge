@@ -9,6 +9,8 @@ const at = (f: Partial<FlowIn>) => { const r = flowOf({ ...base, ...f }); return
 test('your PR: one state per situation, first rule wins', () => {
   const table: [string, Partial<FlowIn>, string][] = [
     ['closed', { closed: true }, 'closed:-'],
+    ['merged, a follow-up runs on it', { closed: true, job: job('reply', { state: 'running' }) }, 'working:cancel'],
+    ['merged, the follow-up done', { closed: true, job: job('reply') }, 'closed:-'],
     ['a run is going', { job: job('revise', { state: 'running' }) }, 'working:cancel'],
     ['the last run failed', { job: job('publish', { state: 'failed' }) }, 'failed:retry'],
     ['the agent asks', { awaiting: 2, job: job('revise', { asks: true }) }, 'asks:answer'],

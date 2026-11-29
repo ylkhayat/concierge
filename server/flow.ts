@@ -55,7 +55,8 @@ const verdictWord = (v?: string) => (v === 'APPROVED' ? 'approved' : v === 'CHAN
 export function flowOf(f: FlowIn): Flow {
   const j = f.job
   const running = j && (j.state === 'queued' || j.state === 'running')
-  if (f.closed) return { state: 'closed', step: 4, why: 'Merged or closed.', also: [] }
+  // a follow-up asked of a merged or closed PR runs on it: while it does, it is working, not closed
+  if (f.closed && !running) return { state: 'closed', step: 4, why: 'Merged or closed.', also: [] }
   if (!f.hasCheckout) return { state: 'no-checkout', step: 0, why: 'No local checkout of this repository is configured.', also: [] }
   if (running) return { state: 'working', step: j.kind === 'review' || j.kind === 'revise' ? 1 : 3, why: 'The agent is working. Follow it in Activity.', next: 'cancel', also: [] }
   if (j && (j.state === 'failed' || j.state === 'interrupted')) {
