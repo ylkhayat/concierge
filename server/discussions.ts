@@ -11,7 +11,6 @@ import { providerFor, spawnAgent } from './providers.ts'
 import { haiku } from './next.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
-import { STORY_RULE } from './levels.ts'
 // kept, and every open page showing it reads it again (live.ts)
 const save = () => { persist(); stale('/discussions') }
 
@@ -27,6 +26,7 @@ export type Discussion = {
   steer?: string // what the main agent should do differently, once it follows from the discussion
   sentAt?: string // when you sent that steer to the main agent
   sessionId?: string; costUsd: number; busy?: boolean; error?: string
+  draft?: { status?: string; short?: string } // the card as it is being written: its first words, shown as they come
   queued?: string[] // said while it was answering: sent as its next turn
   adr?: Adr // intent's goal: the decision, as an architecture decision record
   actions?: Action[] // what it suggests doing next: a tour or view of Explain, a question for the author or the team
@@ -120,18 +120,20 @@ const CARD: Record<Topic, string> = {
   intent: `You write the Intent card of a code change, for its developer: WHY it was built this way, and whether it is what was meant. ${LINE}
 status: 2 to 5 words on where the intent stands ("Decided: no fallback", "2 decisions open").
 short: at most 3 short plain lines, the gist a developer reads on hover.
-long: markdown, at most 120 words, these bold-labelled parts, each one or two short lines (each part is read alone, as one slide): **Problem** (what asked for it: ticket, review, incident), **Decision** (what was chosen), **Set aside** (alternatives and why), **Constraints** (the stack's direction, what reviewers agreed), **Open** (decisions nobody made yet, or "none").
+long: markdown, at most 70 words, these bold-labelled parts, each one short line (each part is read alone, as one slide): **Problem** (what asked for it: ticket, review, incident), **Decision** (what was chosen), **Set aside** (alternatives and why), **Constraints** (the stack's direction, what reviewers agreed), **Open** (decisions nobody made yet, or "none").
 Only what the material says; never retell what the code does.
-For the card's picture, a fork: problem (at most 8 words), chosen (label at most 5 words, why one short sentence), setAside (0 to 3 alternatives, each label and why it was set aside), open (0 to 3 decisions nobody made, at most 8 words each). Nothing in the material for a part: leave it empty.
-chosen and each setAside also carry story: that option in context, ${STORY_RULE}`,
+For the card's picture, a fork: problem (at most 8 words), chosen (label at most 5 words, why one short sentence), setAside (0 to 2 alternatives, each label and why it was set aside, one short sentence), open (0 to 2 decisions nobody made, at most 8 words each). Nothing in the material for a part: leave it empty.
+Be brief everywhere: the card is read at a glance, and it is written while the developer waits.`,
   understanding: `You write the Understanding card of a code change, for its developer: WHAT the change does now. ${LINE}
 status: 2 to 5 words on what it does ("Calls read one envelope").
 short: at most 3 short plain lines, the gist a developer reads on hover.
-long: markdown, at most 120 words, these bold-labelled parts, each one or two short lines (each part is read alone, as one slide): **Before → after** (behaviour), **The path** (entry point → data → side effects, naming the files), **Check this** (the one part to verify before trusting it), **Edges** (failure modes, what it doesn't cover).
+long: markdown, at most 70 words, these bold-labelled parts, each one short line (each part is read alone, as one slide): **Before → after** (behaviour), **The path** (entry point → data → side effects, naming the files), **Check this** (the one part to verify before trusting it), **Edges** (failure modes, what it doesn't cover).
 Never retell why it was decided.
-For the card's picture, a path: before and after (the behaviour, at most 8 words each), steps (the path in order, 3 to 5, each label at most 4 words naming the function or piece, file its repo path or empty, detail one short sentence on what happens there).`,
+For the card's picture, a path: before and after (the behaviour, at most 8 words each), steps (the path in order, 3 to 4, each label at most 4 words naming the function or piece, file its repo path or empty, detail at most 12 words on what happens there).
+Be brief everywhere: the card is read at a glance, and it is written while the developer waits.`,
 }
-const str = { type: 'string' }, why = { type: 'object', additionalProperties: false, required: ['label', 'why', 'story'], properties: { label: str, why: str, story: str } }
+const str = { type: 'string' }, why = { type: 'object', additionalProperties: false, required: ['label', 'why'], properties: { label: str, why: str } }
+// status and short first: they are what the tile shows, and they come in first as the card is written
 const CARD_BASE = { status: str, short: str, long: str }
 const CARD_SCHEMA: Record<Topic, object> = {
   intent: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'problem', 'chosen', 'setAside', 'open'],
@@ -147,6 +149,14 @@ export function diagramOf(topic: Topic, o: CardOut): Diagram | undefined {
 }
 const ANSWER = { type: 'object', additionalProperties: false, required: ['fromCard', 'answer'], properties: { fromCard: { type: 'boolean' }, answer: { type: 'string' } } }
 const ANSWER_SYSTEM = 'You answer a developer\'s question from one card about a code change, and only from it. fromCard: true when the card holds the answer; then answer in at most 40 words of plain markdown, direct, no preamble. When the card does not hold it (it needs the code itself, or something the card never says), fromCard false and answer empty. Return only the structured output.'
+/** One string field of a JSON object still being written: what it says so far, or undefined before it starts. */
+export function fieldSoFar(json: string, name: string): string | undefined {
+  const m = new RegExp(`"${name}"\\s*:\\s*"`).exec(json)
+  if (!m) return undefined
+  let raw = '', i = m.index + m[0].length
+  for (; i < json.length; i++) { const c = json[i]; if (c === '\\') { if (i + 1 >= json.length) break; raw += c + json[++i]; continue } if (c === '"') break; raw += c }
+  try { return JSON.parse(`"${raw.replace(/\\u[0-9a-fA-F]{0,3}$/, '')}"`) } catch { return raw }
+}
 const repoOf = (target: string) => /^(?:pr|stack):([^#]+)#/.exec(target)?.[1]
 
 /**
@@ -170,8 +180,16 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         // written from what it is given, in an empty folder: no tools (each turn carried their definitions, and it could
         // wander looking for files that aren't there). Should no answer come out that way, once more with them
         const input = `${ctx.context}${ctx.shared ? `\n\n---\nSettled in the other card:\n${ctx.shared}` : ''}`
-        const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true)
+        // its status and gist show on the tile as they are written (a few times a second), the rest when it is done
+        let shown = 0
+        const draft = (json: string) => {
+          const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short')
+          if ((status === d.draft?.status && short === d.draft?.short) || Date.now() - shown < 250) return
+          d.draft = { status, short }; shown = Date.now(); save()
+        }
+        const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft)
           .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small))
+        d.draft = undefined
         d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out) }
         Object.assign(d, { status: out.status, summary: out.short, costUsd: d.costUsd + costUsd, phase: 'answering' })
         save()
@@ -190,7 +208,7 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         }
       }
     } catch (e) { d.error = `The card couldn't be written: ${(e as Error).message}`.slice(0, 300) }
-    Object.assign(d, { busy: false, phase: undefined }); save()
+    Object.assign(d, { busy: false, phase: undefined, draft: undefined }); save()
     const next = d.queued?.splice(0)
     if (next?.length) { d.messages.splice(-next.length); ask(target, topic, next.join('\n\n'), ctx) }
   })()
