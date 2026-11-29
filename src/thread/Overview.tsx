@@ -53,8 +53,8 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
 
   return (
     <div className="space-y-3 p-3.5">
-      <Panel title="Where it stands" aside={<StatusBadge status={pr.status} mine={pr.mine} />}>
-        <p className="mb-1.5 text-small leading-snug text-fg-2">{pr.flow.why}</p>
+      {/* the facts only: its status is the header's, and what to do about it (with why) the Next panel's */}
+      <Panel title="Where it stands">
         {pr.mine ? <>
           <Fact k="Review" tone={changes.length ? 'fail' : asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle'}>{changes.length ? `${changes.join(', ')} asked for changes` : asked ? `${approved} of ${asked} approved` : 'No reviewer yet'}</Fact>
           <Fact k="Threads" tone={pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok'}>{pr.unresolved ? `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} waiting on you` : ', none waiting on you'}` : 'None open'}</Fact>
@@ -138,7 +138,7 @@ function Findings({ pr, toast }: { pr: PrView; toast: (m: string, tone?: 'ok' | 
 
 /** The ticket at a glance, beside its conversation: where it stands, its pull requests, and what it asks for. */
 export function TicketOverview({ t, why, onPr, onOpen, onStack }: {
-  t: TicketView; why?: string // the status line the page already shows (what happens next)
+  t: TicketView; why?: string // (the status line the page already shows: no longer said here again)
   onPr: (p: { repo: string; number: number; title?: string }) => void; onOpen: () => void // the whole ticket
   onStack?: (id: string) => void // its PRs as one stack (a single PR is a stack of one)
 }) {
@@ -146,8 +146,8 @@ export function TicketOverview({ t, why, onPr, onOpen, onStack }: {
   const said = t.lastComment
   return (
     <div className="space-y-3 p-3.5">
-      <Panel title="Where it stands" aside={<span className="rounded-full bg-fill px-1.5 text-micro font-medium text-fg-2">{t.state}</span>}>
-        {why && <p className="mb-1.5 text-small leading-snug text-fg-2">{why}</p>}
+      {/* the facts only: its state is the header's (with its Linear state), and what happens next the Next panel's */}
+      <Panel title="Where it stands">
         <Fact k="Agent" tone={t.queued ? 'idle' : t.busy ? 'run' : run?.state === 'failed' ? 'fail' : run?.state === 'done' ? 'ok' : 'idle'}>
           {t.queued ? `Queued: ${t.queued.why}` : t.busy ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}` : run ? `${run.label ?? 'Ship'} ${run.state}${run.costUsd ? ` · $${run.costUsd.toFixed(2)}` : ''}` : 'No run yet'}
         </Fact>

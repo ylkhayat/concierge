@@ -30,6 +30,9 @@ const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> =
 }
 
 type Pane = 'overview' | 'ticket' | 'domain'
+// where the ticket is (the Shipping card): progress, while the Next panel says what to do. The card said the Next
+// panel's headline again, just above it
+const TICKET_STAGE = (at: number) => `Step ${at} of 4 · ${['Start it', 'Build it', 'Ship it', 'Shipped'][Math.min(Math.max(at, 1), 4) - 1]}`
 const PANES: Pane[] = ['overview', 'ticket', 'domain']
 let lastPane: Pane | undefined
 
@@ -111,7 +114,7 @@ export function TicketThread(given: TicketThreadProps) {
       tab={pane} onTab={setPane}
       onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       vitals={(<>
-          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TITLE[next](t) : 'All clear'} tone={t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
+          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
                                            why={t.queued ? queuedText(t.queued) : t.busy ? [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined : !next ? 'Nothing waits on you here.' : undefined} />}
                   topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
