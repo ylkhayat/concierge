@@ -28,7 +28,7 @@ export function Chip({ icon: Icon, label, tone = 'zinc', pulse, children }: {
       </button>
       <div id={id} popover="auto"
            style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
-           className="m-0 mt-1.5 w-80 rounded-card border-0 bg-surface-1 p-4 text-fg-2 shadow-xl ring-1 ring-line ">
+           className="m-0 mt-1.5 w-80 rounded-card border-0 bg-surface-2 p-4 text-fg-2 shadow-e2 ">
         {children}
       </div>
     </>

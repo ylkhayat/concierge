@@ -79,7 +79,7 @@ export function StackNav({ items, current, onOpen, me, toast, keys, noun = 'PR' 
       </button>
       {here && <button onClick={() => go(next)} disabled={!next} className={arrow} aria-label="Up the stack" title={next ? `${next.ref} ${plain(next.title)} (])` : 'The top of the stack'}><ChevronRight className="size-4" /></button>}
       <div ref={pop} id={id} popover="auto" style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-left', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
-           className="m-0 mt-1.5 max-h-[calc(70vh/var(--z))] w-[min(460px,calc(100vw/var(--z)-24px))] overflow-y-auto rounded-card border-0 bg-surface-1 p-1.5 text-fg-2 shadow-xl ring-1 ring-line ">
+           className="m-0 mt-1.5 max-h-[calc(70vh/var(--z))] w-[min(460px,calc(100vw/var(--z)-24px))] overflow-y-auto rounded-card border-0 bg-surface-2 p-1.5 text-fg-2 shadow-e2 ">
         <List items={items} at={at} onOpen={go} me={me} toast={toast} />
       </div>
     </span>
