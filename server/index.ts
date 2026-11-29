@@ -1222,7 +1222,7 @@ let issuesAt = 0 // when your GitHub issues were last searched (the ticket sync)
 const execBoard: { tickets: Ticket[]; health: Record<string, PrHealth>; at?: string; error?: string; polling: boolean } = { tickets: [], health: {}, polling: false }
 
 type TicketPr = Ticket['prs'][number] & Partial<PrHealth>
-export type TicketView = Omit<Ticket, 'prs'> & { aside?: boolean; queued?: Queued; waitsOn?: string; background: number; prs: TicketPr[]; closedPrs: TicketPr[]; bucket: Bucket; repo?: string; pr?: TicketPr; run?: ExecRun; busy: boolean; env: Env & { asking?: boolean }; linked: Linked[]; stack?: TicketStack; pinned?: boolean; dimmed?: boolean; handed?: HandedView }
+export type TicketView = Omit<Ticket, 'prs'> & { cut?: true; aside?: boolean; queued?: Queued; waitsOn?: string; background: number; prs: TicketPr[]; closedPrs: TicketPr[]; bucket: Bucket; repo?: string; pr?: TicketPr; run?: ExecRun; busy: boolean; env: Env & { asking?: boolean }; linked: Linked[]; stack?: TicketStack; pinned?: boolean; dimmed?: boolean; handed?: HandedView }
 /** A ticket handed over to its PRs, as the page shows it: which ones (their state), the one new words go to, what went along. */
 export type HandedView = Omit<TicketHandover, 'to'> & { to: (TicketPr & { prState: 'open' | 'merged' | 'closed'; tracked: boolean })[]; main: number; mainId: string; mainState: 'open' | 'merged' | 'closed' }
 // which environment a ticket is about: cached from Sentry, else plain words in the ticket, else unknown
@@ -1310,10 +1310,15 @@ const cap = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t)
  * a done one without its long text. Measured: 2 MB a send before, most of it closed tickets' descriptions and runs'
  * prompts, sent again on every change.
  */
-function slimTicket(t: TicketView): TicketView {
+function slimTicket(t: TicketView): TicketView & { cut?: true } {
   const r = t.run && (({ prompt: _p, plan: _l, brief: _b, handovers: _h, ...x }) => ({ ...x, ...(x.summary && { summary: cap(x.summary, 1500) }) }))(t.run as typeof t.run & { plan?: unknown; brief?: unknown; handovers?: unknown })
-  const done = t.bucket === 'closed'
-  return { ...t, ...(r && { run: r as typeof t.run }), ...(done && { description: cap(t.description, 400), ...(t.lastComment && { lastComment: { ...t.lastComment, body: cap(t.lastComment.body, 300) } }) }) }
+  // the board went whole to every page as it connected (1.5 MB for 370 tickets), most of it text only an opened ticket
+  // shows: its description, the last comment, the run's last words. The list carries their start (what a row and a
+  // preview show), and says so (cut); the ticket's page reads the rest when it opens (GET /exec/tickets/:id/text)
+  const done = t.bucket === 'closed', d = done ? 400 : 1200, c = done ? 300 : 800
+  const cut = t.description.length > d || (t.lastComment?.body.length ?? 0) > c || (r?.summary?.length ?? 0) > 600
+  return { ...t, ...(r && { run: { ...r, ...(r.summary && { summary: cap(r.summary, 600) }) } as typeof t.run }), description: cap(t.description, d),
+    ...(t.lastComment && { lastComment: { ...t.lastComment, body: cap(t.lastComment.body, c) } }), ...(cut && { cut: true as const }) }
 }
 // The board, like the PR list (prsHub): worked out once for every open page, which gets the whole board when it
 // connects and then only the tickets that changed, the ones that went, the order, and the rest when it changed.
@@ -1339,7 +1344,9 @@ const execHub = (() => {
     for (const send of pages) send(patch, id)
   }
   bus.on('exec', () => { soon ??= setTimeout(refresh, 1000) })
-  every('ticket views', () => { if (pages.size) refresh() }, 5000)
+  // what changes says so ('exec', above): this only catches what changed without saying (a time passing, a change
+  // made somewhere that doesn't emit). It rebuilt the whole board every 5s whether or not anything changed
+  every('ticket views', () => { if (pages.size) refresh() }, 30_000)
   return {
     join(send: (data: string, id: string) => void) { if (!pages.size || !full) refresh(); pages.add(send); return full! },
     leave(send: (data: string, id: string) => void) { pages.delete(send) },
@@ -1432,6 +1439,12 @@ async function pollTickets() {
 }
 
 
+// what the board leaves out of a ticket (slimTicket): its whole description, last comment and run's last words
+app.get('/exec/tickets/:id/text', (c) => {
+  const t = ticketViews().find((x) => x.id === c.req.param('id'))
+  if (!t) return c.json({ error: 'No such ticket' }, 404)
+  return c.json({ description: t.description, lastComment: t.lastComment?.body, summary: t.run?.summary })
+})
 app.get('/exec', (c) => { const v = execView(), away = scopeOf(c) === 'self' ? awayHere() : undefined; return c.json(away ? { ...v, tickets: v.tickets.filter((t) => !t.repo || !away.has(t.repo)) } : v) })
 // steer a running exec run without stopping it: it reads your words between steps, or right after it ends
 app.post('/exec/:run/steer', async (c) => {
@@ -1735,10 +1748,40 @@ app.post('/exec/:run/resume-terminal', (c) => {
 // the codebase routes: server/routes/codebase.ts
 codebaseRoutes(app)
 // --- onboarding and settings: everything the app needs, saved to ~/.config/concierge/config.json ---
-const setupView = async (light = false) => ({
-  configured: configured(), configFile: CONFIG_FILE, checks: light ? undefined : await checks(), skills: light ? [] : await sourceSkills().catch(() => []),
+// The slow part of the setup view (reading every skill's source, following links, asking CLIs their versions): about
+// twelve seconds on a machine with many skills, and Settings waited for it each time it opened. Kept, and given at
+// once; read again in the background when it is over a minute old (the page is told when it changed), and at once
+// after a change to the configuration
+type SlowSetup = { checks: Awaited<ReturnType<typeof checks>>; skills: Awaited<ReturnType<typeof sourceSkills>>; brokenLinks: Awaited<ReturnType<typeof brokenSkillLinks>>
+  needed: Awaited<ReturnType<typeof skillsNeeded>>; commands: { review: boolean; revise: boolean; stack: boolean } }
+let slowSetup: { at: number; v: SlowSetup; said: string } | undefined, slowReading: Promise<SlowSetup> | undefined
+const readSlowSetup = (): Promise<SlowSetup> => (slowReading ??= (async () => {
+  const [c, skills, brokenLinks, needed, review, revise, stack] = await Promise.all([checks(), sourceSkills().catch(() => []), brokenSkillLinks(),
+    skillsNeeded([config.agent.review.command, config.agent.revise.command, config.agent.stack ?? '', config.exec.command, ...config.exec.actions.map((x) => x.prompt)]),
+    skillExists(config.agent.review.command), skillExists(config.agent.revise.command), config.agent.stack ? skillExists(config.agent.stack) : Promise.resolve(false)])
+  const v: SlowSetup = { checks: c, skills, brokenLinks, needed, commands: { review, revise, stack: !!config.agent.stack && stack } }
+  const said = JSON.stringify(v), changed = !!slowSetup && slowSetup.said !== said
+  slowSetup = { at: Date.now(), v, said }
+  if (changed) stale('/setup')
+  return v
+})().finally(() => { slowReading = undefined }))
+// the commands the settings run, as they are now: a kept answer about other ones is read again before it is given
+const setupKey = () => JSON.stringify([config.agent.review.command, config.agent.revise.command, config.agent.stack, config.exec.command, config.exec.actions.map((x) => x.prompt), config.skillsRepo])
+let slowKey = ''
+async function slowSetupNow(fresh = false): Promise<SlowSetup> {
+  if (fresh || !slowSetup || slowKey !== setupKey()) { slowKey = setupKey(); return slowReading && !fresh ? slowReading : (slowSetup = undefined, readSlowSetup()) }
+  if (Date.now() - slowSetup.at > 60_000) void readSlowSetup().catch(() => {})
+  return slowSetup.v
+}
+setTimeout(() => void readSlowSetup().catch(() => {}), 20_000).unref() // ready before Settings is first opened
+// light: what the app needs to start, never waiting on the slow part (what is kept of it, if anything). fresh: after
+// something that changes it (a skill installed), read again before answering
+const setupView = async (light = false, fresh = false) => {
+  const slow = light ? slowSetup?.v : await slowSetupNow(fresh)
+  return {
+  configured: configured(), configFile: CONFIG_FILE, checks: slow?.checks, skills: slow?.skills ?? [],
   // your skills that are links this machine can't follow (Docker: the folder they point into isn't mounted; bin/up mounts it)
-  brokenLinks: light ? [] : await brokenSkillLinks(), skillSources: skillSources(),
+  brokenLinks: slow?.brokenLinks ?? [], skillSources: skillSources(),
   reviewIn: reviewIn(), critInstalled: critInstalled(), workDir: WORK_DIR, clones: cloneState(), away: Object.keys(config.repos).filter(notHere), machine: fleet.machine, machines: fleetMachines(), machineNames: config.machineNames ?? {}, cloneOn: config.cloneOn ?? {}, removeFrom: config.removeFrom ?? {},
   // where each repository is checked out now: this machine's, and each worker's as it reports (machines.ts)
   checkedOut: { ...(fleet.machine && { [fleet.machine]: Object.keys(config.repos).filter((r) => !(r in cloneState())) }), ...Object.fromEntries([...machines.values()].filter((m) => m.status?.repos).map((m) => [m.name, m.status!.repos!])) } as Record<string, string[]>,
@@ -1750,12 +1793,13 @@ const setupView = async (light = false) => ({
   placement: fleet.machine ? matrix() : [], // where each repository's work runs (machines.ts route)
   onboardingStep: state.onboardingStep,
   // every skill the settings run (and the ones they name), found or missing here: a new machine shows what to sync
-  needed: await skillsNeeded([config.agent.review.command, config.agent.revise.command, config.agent.stack ?? '', config.exec.command, ...config.exec.actions.map((x) => x.prompt)]),
-  commands: { review: await skillExists(config.agent.review.command), revise: await skillExists(config.agent.revise.command), stack: !!config.agent.stack && await skillExists(config.agent.stack) },
-})
+  needed: slow?.needed ?? await skillsNeeded([config.agent.review.command, config.agent.revise.command, config.agent.stack ?? '', config.exec.command, ...config.exec.actions.map((x) => x.prompt)]),
+  commands: slow?.commands ?? { review: await skillExists(config.agent.review.command), revise: await skillExists(config.agent.revise.command), stack: !!config.agent.stack && await skillExists(config.agent.stack) },
+  }
+}
 export type SetupView = Awaited<ReturnType<typeof setupView>>
 // light: what the app needs to start (no CLI checks, no skill source): it shows its boot screen until this answers
-app.get('/setup', async (c) => c.json(await setupView(c.req.query('light') === '1')))
+app.get('/setup', async (c) => c.json(await setupView(c.req.query('light') === '1', c.req.query('fresh') === '1')))
 app.get('/setup/repos', async (c) => c.json(await suggestions()))
 // the onboarding's repository search: every repository you reach, by name or description, or one pasted as a link
 app.get('/setup/repos/search', async (c) => {
@@ -3027,7 +3071,8 @@ const prsHub = (() => {
     for (const send of pages) send('prs-patch', data, id)
   }
   bus.on('change', () => { soon ??= setTimeout(refresh, 400) }) // a run's burst of changes is one rebuild: views() is the server's heaviest read
-  every('pr views', () => { if (pages.size) refresh() }, 4000)
+  // (as the board's: a safety net for what changes without saying; it was every 4s, the server's heaviest read)
+  every('pr views', () => { if (pages.size) refresh() }, 30_000)
   return {
     join(send: (event: 'prs-patch', data: string, id: string) => void) { if (!pages.size) refresh(); pages.add(send); return list },
     leave(send: (event: 'prs-patch', data: string, id: string) => void) { pages.delete(send) },
