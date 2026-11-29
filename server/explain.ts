@@ -250,7 +250,7 @@ const str = { type: 'string' }
 const LANE = { type: 'object', additionalProperties: false, required: ['shapes', 'caption'], properties: {
   shapes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'tone'], properties: { label: str, tone: { enum: ['ok', 'bad', 'neutral'] } } } }, caption: str,
 } }
-/** The Intent board's cards that come from the explanation (src/thread/ChangeMap.tsx IntentFlow), each said in context. */
+/** The Intent board's cards that come from the explanation (the cards were drawn from it once), each said in context. */
 export const INTENT_CARDS = ['problem', 'before', 'approach', 'result', 'risk'] as const
 export type IntentCard = (typeof INTENT_CARDS)[number]
 const CARDS_SYSTEM = `the Intent board's cards, each in context: problem (what was going wrong), before (what people saw before), approach (how it is fixed), result (what is true once fixed, or who it is for), risk (its risk). Each: ${STORY_RULE}`
