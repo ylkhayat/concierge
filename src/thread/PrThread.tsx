@@ -36,6 +36,10 @@ let lastWhole = false
 // how far along shipping is, by what comes next (of 4): a run, going through it, publishing, merging
 const STEP: Partial<Record<FlowAction, number>> = { run: 1, retry: 1, finalize: 1, answer: 1, read: 1, crit: 2, 'restart-crit': 2, fix: 2, 'retry-op': 2, 'dismiss-op': 2, publish: 3, post: 3, rerequest: 3, merge: 4 }
 
+// where the PR is in its flow, by the step number above: the Shipping card says this (progress), and the Next panel
+// says what to do (TITLE). The card said the Next panel's headline again, and its reason, a few centimetres above it
+const STAGE = { theirs: ['Review', 'Read the review', 'Decide', 'Done'], mine: ['Feedback to work through', 'Check the fixes', 'Send them', 'Merge'] }
+const stageOf = (at: number, mine: boolean) => `Step ${at} of 4 · ${STAGE[mine ? 'mine' : 'theirs'][Math.min(Math.max(at, 1), 4) - 1]}`
 // the next step's headline, by what the flow says comes next
 const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
   run: (m) => (m ? 'Have the agent work through the feedback' : 'Have the agent review it'),
@@ -150,7 +154,7 @@ export function PrThread(given: PrThreadProps) {
   )
   const asking = asks && !busy
   const shipTitle = busy && !pr.waiting ? (pr.status === 'queued' ? 'Queued' : pr.status === 'posting' ? 'Posting' : 'The agent is working') : pr.waiting ? 'Waiting for an account'
-    : askFirst ? 'The agent asks you' : next ? TITLE[next]?.(!!pr.mine) ?? 'Next' : 'All clear'
+    : askFirst ? 'The agent asks you' : next ? stageOf(STEP[next] ?? 1, !!pr.mine) : 'All clear'
   const shipTone = busy ? 'run' as const : askFirst || next === 'answer' ? 'wait' as const : next === 'retry' || next === 'retry-op' ? 'fail' as const : next ? 'run' as const : 'ok' as const
   // the stack's waiting steps live in the panel (its Stack tab); here only one line that opens it, so the chat stays the chat
   // while the Stack tab is open it already holds this PR's questions: shown twice, the card here would only push the
@@ -199,7 +203,7 @@ export function PrThread(given: PrThreadProps) {
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
         vitals={(<>
             <Vitals key={whole && !shared ? 'stack' : 'own'} scope={stack && !shared ? { size: stack.length, stack: whole, set: (v) => { lastWhole = v; setWhole(v) } } : undefined}
-                    shipping={<ShippingVital update={lastUpdate(feed)} title={shipTitle} tone={shipTone} busy={busy && !pr.waiting} at={next ? STEP[next] ?? 1 : busy ? 1 : 4} why={pr.status === 'queued' ? queuedText(pr.queued) : next && next !== 'post' ? flow.why : !next && !busy ? 'Nothing waits on you here.' : undefined} />}
+                    shipping={<ShippingVital update={lastUpdate(feed)} title={shipTitle} tone={shipTone} busy={busy && !pr.waiting} at={next ? STEP[next] ?? 1 : busy ? 1 : 4} why={pr.status === 'queued' ? queuedText(pr.queued) : !next && !busy ? 'Nothing waits on you here.' : undefined} />}
                     topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
         </>)}
         pane={pane === 'overview' ? <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setPane(t === 'stack' && !stackNext ? 'overview' : t)} /> : pane === 'stack' && stackNext ? <div className="flex h-full min-h-0 flex-col p-4">{stackNext}</div> : pane === 'explain' ? (

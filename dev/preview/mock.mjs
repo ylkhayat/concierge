@@ -132,7 +132,7 @@ http.createServer(async (req, res) => {
   if (LIST && process.env.MOCK_WORKS && p === '/works') {
     const m = new URL(req.url, 'http://x').searchParams.get('member') ?? '', n = Number(/(\d+)$/.exec(m)?.[1] ?? 0)
     const me = { key: m, kind: m.startsWith('pr:') ? 'pr' : 'ticket', label: m.startsWith('pr:') ? `#${n}` : m.slice(7), title: 'this one' }
-    return json(res, { id: `w${n}`, target: n % 2 ? `work:w${n}` : m, members: n % 2 ? [me, { key: 'ticket:AC-205', kind: 'ticket', label: 'AC-205', title: 'a ticket' }, { key: 'pr:acme/app#101', kind: 'pr', label: '#101', title: 'a PR' }] : [me], links: [], said: [] })
+    return json(res, { id: `w${n}`, target: n % 2 ? `work:w${n}` : m, members: n % 2 ? [me, ...[{ key: 'ticket:AC-205', kind: 'ticket', label: 'AC-205', title: 'a ticket' }, { key: 'pr:acme/app#101', kind: 'pr', label: '#101', title: 'a PR' }].filter((x) => x.key !== m)] : [me], links: [], said: [] })
   }
   if (LIST && /^\/(prs\/[^/]+|exec\/tickets\/[^/]+)\/activity$/.test(p)) return feedJson(res, p)
   if (p === '/events') { res.writeHead(204); return res.end() }
