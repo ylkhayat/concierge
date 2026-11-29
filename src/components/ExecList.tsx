@@ -41,6 +41,9 @@ export const GROUPS: Group[] = [
   { id: 'handed', dot: 'bg-teal-500', badge: 'text-teal-700 bg-teal-50 ring-teal-200 dark:text-teal-300 dark:bg-teal-500/10 dark:ring-teal-500/20', title: 'Handed over', hint: "Someone else has it now: never picked, never waiting on you, but you can still steer or run it", icon: Users, tone: 'text-teal-600 dark:text-teal-400', card: 'bg-teal-500/[0.04] ring-teal-500/15', match: (t) => t.bucket === 'handed' },
   { id: 'closed', dot: 'bg-fg-4', badge: 'text-fg-2 bg-fill/60 ring-line-strong', title: 'Closed', hint: 'Done or cancelled: kept while a standup or a run names it', icon: CircleCheck, tone: 'text-fg-3', card: 'bg-fg-3/4 ring-zinc-500/15', match: (t) => t.bucket === 'closed' },
 ]
+/** A ticket that waits on you, as every count of them says it (the rail's badge, the page's chip, Today): it needs
+ *  you or is to tend, and isn't dimmed or set aside. One definition, so the numbers agree wherever they are shown. */
+export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && ['needs-you', 'tend'].includes(groupOf(t).id)
 export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
 
 /**

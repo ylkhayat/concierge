@@ -1,6 +1,6 @@
 import { ArrowRight, CircleCheck, Coins, GitPullRequest, ListTodo, LoaderCircle, Sparkles, TriangleAlert } from 'lucide-react'
 import { ago, type Health, type PrView, type TicketView } from '../lib.ts'
-import { groupOf } from './ExecList.tsx'
+import { groupOf, ticketWaits } from './ExecList.tsx'
 import { waiting } from './PrList.tsx'
 import { useHeld } from '../held.ts'
 
@@ -24,17 +24,20 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
   const held = useHeld()
   const open = prs.filter((p) => !p.closed)
   const queue: Item[] = [
-    ...tickets.filter((t) => groupOf(t).id === 'needs-you').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
+    // the same things the rail's badges count (ticketWaits, waiting): the numbers agree
+    ...tickets.filter((t) => ticketWaits(t) && groupOf(t).id === 'needs-you').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
     ...open.filter(waiting).map((p) => ({ key: p.id, kind: 'pr' as const, id: p.id, ref: `#${p.number}`, title: p.title, what: prWhat(p), at: p.updatedAt, repo: p.repo })),
-    ...tickets.filter((t) => groupOf(t).id === 'tend').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
+    ...tickets.filter((t) => ticketWaits(t) && groupOf(t).id === 'tend').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
   ]
   const working = [
     ...open.filter((p) => p.status === 'preparing' || p.status === 'posting' || p.status === 'queued').map((p) => ({ key: p.id, go: () => onPr(p.id), ref: `#${p.number}`, title: p.title, what: p.status === 'queued' ? 'queued' : p.mine ? 'revising' : 'reviewing', repo: p.repo })),
     ...tickets.filter((t) => t.busy).map((t) => ({ key: t.id, go: () => onTicket(t.id), ref: t.id, title: t.title, what: t.run?.state === 'queued' ? 'queued' : 'shipping', repo: t.repo })),
   ]
   const shipped = tickets.filter((t) => groupOf(t).id === 'shipped')
+  const waitPrs = queue.filter((i) => i.kind === 'pr').length, waitTickets = queue.length - waitPrs
   const go = (i: Item) => (i.kind === 'pr' ? onPr(i.id) : onTicket(i.id))
   const first = queue[0]
+  const rest = queue.filter((i) => i.kind === 'ticket' && i !== first) // (the first is the card above)
   const perReview = avg(prs.filter((p) => !p.mine).map((p) => p.job?.costUsd))
   const perTicket = avg(tickets.map((t) => t.run?.costUsd))
   const hour = new Date(now).getHours()
@@ -45,7 +48,8 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
         <header>
           <h1 className="text-display font-semibold tracking-tight text-fg-1 ">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}{me ? `, ${me.split(' ')[0]}` : ''}</h1>
           <p className="mt-1 text-body text-fg-3">
-            {queue.length ? `${queue.length} thing${queue.length === 1 ? '' : 's'} wait on you` : 'Nothing waits on you'}
+            {/* said as the rail's two badges say it, so the total isn't a third number to reconcile */}
+            {queue.length ? `${queue.length} thing${queue.length === 1 ? '' : 's'} wait on you (${[waitPrs && `${waitPrs} PR${waitPrs === 1 ? '' : 's'}`, waitTickets && `${waitTickets} ticket${waitTickets === 1 ? '' : 's'}`].filter(Boolean).join(', ')})` : 'Nothing waits on you'}
             {working.length ? ` · ${working.length} agent${working.length === 1 ? '' : 's'} at work` : ''}
             {shipped.length ? ` · ${shipped.length} shipped, green and quiet` : ''}
             <span className="ml-2 text-fg-3">· <kbd className="rounded-chip border border-line-strong px-1 font-mono text-micro">⌘K</kbd> to jump anywhere</span>
@@ -78,11 +82,13 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
         )}
 
         <div className="grid gap-6 md:grid-cols-2">
-          <Section icon={ListTodo} title="Waiting on you" n={queue.length}>
-            {queue.slice(1, 8).map((i) => (
+          {/* the tickets: the PRs waiting on you are the list beside this page (its Needs you), so they aren't listed a
+              second time here; what this page adds is the other half */}
+          <Section icon={ListTodo} title="Tickets waiting on you" n={rest.length}>
+            {rest.slice(0, 7).map((i) => (
               <Row key={i.key} onClick={() => go(i)} ref_={i.ref} title={i.title} meta={<>{i.what} · {ago(i.at, now)}</>} held={i.repo ? held[i.repo] : undefined} />
             ))}
-            {queue.length <= 1 && <Empty>{queue.length ? 'Only the one above.' : 'Nothing.'}</Empty>}
+            {!rest.length && <Empty>{waitTickets ? 'Only the one above.' : waitPrs ? 'None: the PRs waiting on you are in the list.' : 'Nothing.'}</Empty>}
           </Section>
           <Section icon={LoaderCircle} spin={working.length > 0} title="Agents at work" n={working.length}>
             {working.slice(0, 7).map((w) => <Row key={w.key} onClick={w.go} ref_={w.ref} title={w.title} meta={w.what} held={w.repo ? held[w.repo] : undefined} />)}
