@@ -20,6 +20,7 @@ import { live, stale, shared } from './live.ts'
 import { storybookFile, VISUALS_MODES, type VisualsMode } from './visuals.ts'
 import { brief as workBrief, component, remember as rememberWork, workFor, type WorkStore } from './work.ts'
 import { compress } from 'hono/compress'
+import { createGzip, constants as zconst } from 'node:zlib'
 import { etag } from 'hono/etag'
 import { bodyLimit } from 'hono/body-limit'
 import { basicAuth } from 'hono/basic-auth'
@@ -3581,10 +3582,33 @@ root.use('/*', async (c, next) => {
 })
 // a password, when set: anyone who reaches the dashboard can start agents that run commands and push
 if (setting('PASSWORD')) root.use('/*', basicAuth({ username: setting('USER') ?? 'deck', password: setting('PASSWORD')! }))
-// compressed (the bundle and the PR list shrink ~4x over a tailnet or a phone), except the live event stream, which a
-// compressor would hold back
+// compressed (the bundle and the PR list shrink ~4x over a tailnet or a phone). The live event stream too, which is
+// where the lists come from as a page connects (1-2 MB of JSON as it was sent): gzip that is flushed after every
+// event, so nothing is held back (a plain compressor waits for more and the page sees nothing)
 const squeeze = compress()
-root.use('/*', (c, next) => (c.req.path.endsWith('/events') ? next() : squeeze(c, next)))
+root.use('/*', async (c, next) => {
+  if (!c.req.path.endsWith('/events')) return squeeze(c, next)
+  await next()
+  const body = c.res.body
+  if (!body || !/\bgzip\b/.test(c.req.header('accept-encoding') ?? '') || c.res.headers.get('content-encoding')) return
+  const z = createGzip({ flush: zconst.Z_SYNC_FLUSH })
+  const out = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      z.on('data', (b: Buffer) => { try { ctrl.enqueue(new Uint8Array(b)) } catch { /* the page went */ } })
+      z.on('end', () => { try { ctrl.close() } catch { /* closed */ } })
+      z.on('error', () => { try { ctrl.close() } catch { /* closed */ } })
+      void (async () => {
+        const r = body.getReader()
+        try { for (;;) { const { done, value } = await r.read(); if (done) break; z.write(value) } } catch { /* the page went */ }
+        z.end()
+      })()
+    },
+    cancel() { void body.cancel().catch(() => {}); z.destroy() },
+  })
+  const headers = new Headers(c.res.headers)
+  headers.set('content-encoding', 'gzip'); headers.delete('content-length'); headers.append('vary', 'accept-encoding')
+  c.res = new Response(out, { status: c.res.status, headers })
+})
 root.route('/', app)
 // MSW's worker for a built Storybook that asks for it at the site's root (see /visuals/sb): the one beside the page that
 // asks, found by its address; its scope is that page's folder (the page registers it so), never Concierge's own pages
