@@ -7,7 +7,8 @@ import { Resolver } from 'node:dns/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 // what it found and did, for /api/debug/net (the entrypoint's output isn't in the app's log)
-const said = (line) => { console.error(`dns: ${line}`); try { writeFileSync('/tmp/dns-order.txt', `${new Date().toISOString()} ${line}\n`, { mode: 0o644 }) } catch { /* nowhere to say it */ } }
+const DRY = process.env.DNS_ORDER_DRY === '1' // only say what it would do (as /api/debug/net runs it)
+const said = (line) => { console.error(`dns: ${line}`); if (DRY) return; try { writeFileSync('/tmp/dns-order.txt', `${new Date().toISOString()} ${line}\n`, { mode: 0o644 }) } catch { /* nowhere to say it */ } }
 process.on('uncaughtException', (e) => { said(`failed: ${e.message}`); process.exit(0) })
 
 const FILE = process.env.RESOLV_FILE ?? '/etc/resolv.conf', NAME = 'api.anthropic.com'
@@ -26,5 +27,6 @@ const order = [...timed].sort((a, b) => a.ms - b.ms).map((x) => x.ns)
 if (order.join() === servers.join()) { said(`already in order: ${found}`); process.exit(0) }
 let i = 0
 const out = lines.map((l) => (/^\s*nameserver\s+\S+/.test(l) ? `nameserver ${order[i++]}` : l)).join('\n')
+if (DRY) { said(`would reorder: ${found}`); process.exit(0) }
 writeFileSync(FILE, out) // in place: the file is a bind mount, it can't be replaced
 said(`reordered, answering first: ${found}; now ${readFileSync(FILE, 'utf8').split('\n').filter((l) => l.startsWith('nameserver')).map((l) => l.slice(11)).join(', ')}`)

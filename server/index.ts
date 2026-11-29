@@ -1024,7 +1024,8 @@ app.get('/debug/net', async (c) => {
   const servers = await Promise.all(resolv.split('\n').filter((l) => /^nameserver\s/.test(l)).map((l) => l.split(/\s+/)[1]).map(async (ns) => {
     const r = new Resolver({ timeout: 2000, tries: 1 }); r.setServers([ns]); return { ns, ...(await time(() => r.resolve4(host))) }
   }))
-  return c.json({ host, lookup: any, v4, v6, tls, servers, atStart: (await readFile('/tmp/dns-order.txt', 'utf8').catch(() => '(bin/dns-order.mjs left nothing)')).trim(), resolv: resolv.split('\n').filter((l) => /^(nameserver|options|search)/.test(l)) })
+  return c.json({ host, lookup: any, v4, v6, tls, servers, atStart: (await readFile('/tmp/dns-order.txt', 'utf8').catch(() => '(bin/dns-order.mjs left nothing)')).trim(), entrypoint: (await readFile('/usr/local/bin/review-deck-entrypoint', 'utf8').catch(() => '')).split('\n').filter((l) => l.includes('dns-order')),
+    dry: await new Promise((ok) => execFile(process.execPath, [join(process.cwd(), 'bin/dns-order.mjs')], { env: { ...process.env, DNS_ORDER_DRY: '1' }, timeout: 10_000 }, (e, _o, err) => ok(`${e ? `exit ${e.code} ` : ''}${err}`.trim()))), resolv: resolv.split('\n').filter((l) => /^(nameserver|options|search)/.test(l)) })
 })
 app.get('/debug/profile', async (c) => { if (setting('DEBUG') !== '1') return c.json({ error: 'Profiling is off: set CONCIERGE_DEBUG=1 on this machine to allow it' }, 403); try { return c.json(await profile(Number(c.req.query('seconds') ?? 10))) } catch (e) { return c.json({ error: (e as Error).message }, 409) } })
 app.get('/machines/:name/logs', async (c) => {
