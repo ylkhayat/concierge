@@ -46,20 +46,19 @@ export function Vital({ name, status, lane, meter, foot, busy, idle, flag, back,
   return (
     <section tabIndex={0} aria-label={`${name}: ${status}`} aria-expanded={onOpen ? open : undefined} style={{ '--lane': lane } as React.CSSProperties}
              onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) onOpen?.() }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen?.() }}
-             className={`group/v vital relative flex h-[68px] min-w-0 flex-col transition-[transform,box-shadow] duration-300 ease-[var(--ease-snappy)] ${onOpen ? 'cursor-pointer hover:-translate-y-px' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''} ${glow ? 'shadow-[0_0_0_1.5px_var(--lane),0_0_28px_-6px_var(--lane)]' : ''}`}>
-      <div className="flex items-center gap-1.5">
+             className={`group/v vital relative flex h-9 min-w-0 items-center gap-1.5 transition-[transform,box-shadow] duration-300 ease-[var(--ease-snappy)] ${onOpen ? 'cursor-pointer hover:-translate-y-px' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''} ${glow ? 'shadow-[0_0_0_1.5px_var(--lane),0_0_28px_-6px_var(--lane)]' : ''}`}>
         <span className={`size-1.5 shrink-0 rounded-full bg-[var(--lane)] ${busy ? 'animate-pulse' : ''}`} />
-        {/* a phone's three tiles are narrow: the name in its own case fits where the small caps were cut off */}
-        <span className="label truncate !tracking-[0.03em] text-fg-3 max-sm:normal-case max-sm:!tracking-normal">{name}</span>
-        {stale && !busy && <span className="ml-auto rounded-full bg-wait/12 px-1.5 text-micro font-medium text-wait-text" title="The work moved on since this card was written: it catches up the next time you ask it (or click Refresh)">new push</span>}
-        {flag && <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-2" title="It has something for the agent: point at it, or open it, to send"><Send className="size-3" /><span className="sr-only">has something for the agent</span></span>}
-      </div>
+        {/* one line: its name, then what is going on now (it was three lines, 68px, a third of a laptop's chat height for three cards) */}
+        <span className="label shrink-0 !tracking-[0.03em] text-fg-3 max-sm:normal-case max-sm:!tracking-normal">{name}</span>
       {/* what is going on now, and under the pointer the one thing worth knowing or doing (same place, same size) */}
-      <div className="relative mt-1 grid min-h-0 flex-1">
-        <p key={status} className={`col-start-1 row-start-1 truncate text-small font-medium text-fg-1 transition-opacity duration-200 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[detail-in_400ms_var(--ease-out)]' : ''} ${back ? 'group-hover/v:pointer-events-none group-hover/v:opacity-0 group-focus-within/v:pointer-events-none group-focus-within/v:opacity-0' : ''}`}>{status}</p>
-        {back && <div className="pointer-events-none relative z-10 col-start-1 row-start-1 flex min-w-0 items-start gap-2 opacity-0 transition-opacity duration-200 group-hover/v:pointer-events-auto group-hover/v:opacity-100 group-focus-within/v:pointer-events-auto group-focus-within/v:opacity-100">{back}</div>}
+      <div className="relative grid min-w-0 flex-1">
+        <p key={status} className={`col-start-1 row-start-1 truncate text-small font-medium text-fg-1 transition-opacity duration-200 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[detail-in_400ms_var(--ease-out)]' : ''} ${back ?? foot ? 'group-hover/v:pointer-events-none group-hover/v:opacity-0 group-focus-within/v:pointer-events-none group-focus-within/v:opacity-0' : ''}`}>{status}</p>
+        {(back ?? foot) && <div className="pointer-events-none relative z-10 col-start-1 row-start-1 flex min-w-0 items-center gap-2 opacity-0 transition-opacity duration-200 group-hover/v:pointer-events-auto group-hover/v:opacity-100 group-focus-within/v:pointer-events-auto group-focus-within/v:opacity-100">{back ?? foot}</div>}
       </div>
-      <div className="mt-auto min-w-0">{meter ?? foot}</div>
+      {stale && !busy && <span className="shrink-0 rounded-full bg-wait/12 px-1.5 text-micro font-medium text-wait-text" title="The work moved on since this card was written: it catches up the next time you ask it (or click Refresh)">new push</span>}
+      {flag && <span className="inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-2" title="It has something for the agent: point at it, or open it, to send"><Send className="size-3" /><span className="sr-only">has something for the agent</span></span>}
+      {/* how far along: a hairline along its foot (what happened last shows under the pointer, in its line) */}
+      {meter && <div className="pointer-events-none absolute inset-x-2.5 bottom-[3px] min-w-0">{meter}</div>}
       {/* under the pointer: its gist, floating, so a glance is enough (closed while its full card is open) */}
       {peek && !open && (
         <div role="tooltip" className="pointer-events-none invisible absolute left-0 top-full z-40 mt-2 w-[min(380px,85vw)] translate-y-1 rounded-card bg-surface-1 p-3 text-left opacity-0 shadow-[var(--e3)] ring-1 ring-[color-mix(in_oklch,var(--lane)_35%,transparent)] transition-all delay-150 duration-200 group-hover/v:visible group-hover/v:translate-y-0 group-hover/v:opacity-100">
@@ -311,7 +310,7 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
   const { d, ...rest } = topics
   const v = (['intent', 'understanding'] as const).map((tp) => topicVital({ ...rest, topic: tp, d: d?.[tp], open: open === tp, pane: open === tp || was.was === tp, onOpen: () => setOpen(open === tp ? undefined : tp) }))
   return (
-    <div ref={box} className={`relative space-y-2.5 ${inline ? '' : 'p-3'}`}>
+    <div ref={box} className={`relative space-y-2.5 ${inline ? '' : 'px-3 py-2'}`}>
       <div className="grid grid-cols-3 gap-2" onPointerEnter={pre} onFocus={pre}>{shipping}{v[0].tile}{v[1].tile}</div>
       {scope && (
         <div className="flex items-center gap-2 px-1 text-small">
