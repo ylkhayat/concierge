@@ -119,6 +119,40 @@ const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}
 const LIVE = process.env.MOCK_LIVE
 if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
 const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
+const ago = (m) => new Date(now - m * 60e3).toISOString()
+const cardsMock = {
+  understanding: { messages: [{ who: 'you', text: 'Does a paused seat still get product emails?', at: ago(2) }, { who: 'agent', text: 'No: `notify.ts` skips members whose seat is paused, the same check as sign-in.', at: ago(1) }], status: 'Pause keeps data, stops billing', stage: 'open', costUsd: 0.02, busy: false,
+    brief: { version: 'v1', status: 'Pause keeps data, stops billing', short: 'An admin can pause a seat: the member keeps their data, can\'t sign in, and isn\'t billed from the next cycle.', at: ago(5),
+      long: '**Before → after** Removing was the only way to stop paying for a seat; now a seat can be paused.\n**The path** …\n**Check this** Proration when a seat resumes mid-cycle.\n**Edges** A paused owner is refused; trials are left alone.',
+      diagram: { kind: 'path', before: 'Removing a member was the only way to stop paying for their seat', after: 'An admin pauses the seat: data kept, no sign-in, not billed from the next cycle', steps: [
+        { label: 'Admin clicks Pause on a member', detail: 'The members table gets a Pause action next to Remove.', file: 'web/members/MemberRow.tsx' },
+        { label: 'The seat is marked paused', detail: 'A pausedAt time on the seat; the member is signed out everywhere.', file: 'server/seats.ts' },
+        { label: 'Billing skips paused seats', detail: 'The next invoice counts active seats only; resuming prorates the rest of the cycle.', file: 'server/billing/invoice.ts' },
+      ] } } },
+  intent: { messages: [], status: 'Decided; 2 open', stage: 'open', costUsd: 0.02, busy: false,
+    brief: { version: 'v1', status: 'Decided; 2 open', short: 'Pause, not a cheaper seat tier.', at: ago(5), long: '**Problem** …\n**Decision** …\n**Constraints** Billing changes ship behind the seats flag, as agreed in AC-198.',
+      diagram: { kind: 'fork', problem: 'Teams removed members to save money and lost their data and history', chosen: { label: 'A paused state on the seat', why: 'Keeps everything the member made, and billing only has to skip it.' },
+        setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a pricing page change.' }, { label: 'Export, then remove', why: 'Loses history and comments; admins asked for less work, not more.' }],
+        open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'] } } },
+}
+const overlayMock = { headSha: 'abc1234', business: { risk: 'medium', riskWhy: 'Touches invoices.', why: '', what: '', who: '' }, levels: { v: 3, links: [], glossary: [{ term: 'seat', means: 'One paid place for a member on a team\'s plan.' }, { term: 'proration', means: 'Charging only for the part of the cycle a seat was active.' }],
+  nodes: [
+    { id: 'c1', level: 1, dim: 'behaviour', title: 'Teams pay per seat', after: 'A team\'s plan is billed for each member\'s seat, every cycle.', story: 'Acme has 12 seats: the invoice counts 12 each month.' },
+    { id: 'p1', level: 2, dim: 'behaviour', title: 'Saving money meant losing data', before: 'To stop paying for someone on leave, an admin removed them, and their work went with them.', after: 'Their seat pauses instead, and comes back as it was.', why: 'Three customers asked for it this quarter.', story: 'Mira goes on parental leave; her admin removes her and her drafts are gone.' },
+    { id: 'b1', parent: 'p1', level: 3, dim: 'behaviour', title: 'Admins can pause a member', before: 'Only Remove.', after: 'A Pause action next to Remove; Resume brings them back.', why: 'Leave and sabbaticals no longer cost data.', story: 'The admin pauses Mira; four months later Resume, and her drafts are there.', who: 'Team admins', when: 'Someone goes on leave' },
+    { id: 'd1', parent: 'p1', level: 3, dim: 'data', title: 'A seat remembers when it was paused', after: 'pausedAt on the seat; empty means active.', story: 'Mira\'s seat: pausedAt 3 March.' },
+    { id: 'l1', parent: 'p1', level: 3, dim: 'logic', title: 'Invoices count active seats only', before: 'Every seat was billed.', after: 'Paused seats are skipped from the next cycle; a resume mid-cycle is prorated.', why: 'The whole point for the customer.', story: 'Paused on the 3rd: still billed this cycle, not the next.' },
+    { id: 'l1a', parent: 'l1', level: 4, dim: 'logic', title: 'Proration by days', after: 'Days left in the cycle over days in it, rounded to the cent.' },
+    { id: 'l1f', parent: 'l1a', level: 5, dim: 'logic', title: 'invoice.ts', path: 'server/billing/invoice.ts', after: 'Builds the next invoice from active seats.' },
+    { id: 's1', parent: 'p1', level: 3, dim: 'safety', title: 'Tests for pause and resume', after: 'Billing tests for a pause, a resume mid-cycle and a paused owner.' },
+  ],
+  review: { claim: 'Admins can pause a seat', approach: 'pausedAt on the seat', why: '', alternatives: [],
+    assumptions: [
+      { id: 'a1', text: 'A paused member cannot sign in', look: 'The session check refuses a paused seat', path: 'server/auth/session.ts', lines: '40-52' },
+      { id: 'a2', text: 'Invoices skip paused seats from the next cycle, not this one', look: 'The cycle boundary in the seat filter', path: 'server/billing/invoice.ts', lines: '88-104' },
+      { id: 'a3', text: 'An owner cannot pause themselves', look: 'The guard before pausing', path: 'server/seats.ts', lines: '17-21' },
+    ],
+    risks: [{ text: 'Proration rounding could differ by a cent from the old invoices.', level: 'medium' }, { text: 'Emails to paused members are skipped by the same check as sign-in.', level: 'low' }] } } }
 const json = (res, v, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
@@ -131,6 +165,9 @@ http.createServer(async (req, res) => {
   // MOCK_MS: every answer waits that long, as a real server's does: what a page draws before its reads land is seen
   // (and measured: layout shifts only show when the answers are not instant)
   if (process.env.MOCK_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_MS)))
+  // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
+  if (LIST && p === '/discussions') return json(res, cardsMock)
+  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' ? {} : { overlay: overlayMock, stale: false })
   if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '' })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)
   if (LIST && process.env.MOCK_WORKS && p === '/works') {

@@ -6,11 +6,10 @@
 import { ArrowLeft, CheckCircle2, Copy, Compass, LoaderCircle, RotateCcw, Rocket, Send } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { Action, Diagram, Discussion as D, Topic } from '../../server/discussions.ts'
-import { CardDiagram } from './CardDiagram.tsx'
-import { api, type Activity, smooth } from '../lib.ts'
+import type { Action, Discussion as D, Topic } from '../../server/discussions.ts'
+import { CardPage } from './CardPage.tsx'
+import { api, type Activity } from '../lib.ts'
 import { ago } from '../time.ts'
-import { Md } from '../components/Md.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { usePhone } from '../components/NextPanel.tsx'
 import { TOPIC, type Discussions, type View } from './Discussion.tsx'
@@ -19,21 +18,6 @@ import type { Tone } from '../ui/Thread.tsx'
 // what starting a discussion asks, from where the conversation stands (the discussion's agent reads the PR or ticket,
 // its description and the conversation so far)
 type Toast = (m: string, tone?: 'ok' | 'error') => void
-
-// the boards (ChangeMap: React Flow, ELK) are their own chunk, fetched once and early (the page settling, a pointer on
-// the row) and kept here, so a board renders at once instead of suspending: one lazy per board suspended on each first
-// switch, and its spinner showed between the two
-type MapModule = typeof import('./ChangeMap.tsx')
-let mapModule: MapModule | undefined, mapLoading: Promise<MapModule> | undefined
-const loadMap = () => (mapLoading ??= import('./ChangeMap.tsx').then((m) => (mapModule = m), (e) => { mapLoading = undefined; throw e }))
-const Spinner = () => <div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-4" /></div>
-/** Intent's or Understanding's board; the boards' own spinner while their chunk is still on its way. */
-function Board({ topic, prId, path, fork, toast }: { topic: Topic; prId: string; path?: string; fork?: Extract<Diagram, { kind: 'fork' }>; toast: Toast }) {
-  const [m, setM] = useState(mapModule)
-  useEffect(() => { if (!m) loadMap().then(setM, () => toast('Could not load the board: reload the page', 'error')) }, [m])
-  if (!m) return <Spinner />
-  return topic === 'understanding' ? <m.UnderstandingMap prId={prId} path={path} toast={toast} /> : <m.IntentFlow prId={prId} path={path} fork={fork} toast={toast} />
-}
 
 /** A vital: a quiet card that always names itself (its colour dot and name), says in one line what is going on now,
  *  and shows how far along it is on a hairline at its foot. A faint tint of its colour drifts across it, faster while
@@ -219,19 +203,22 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
              </>
            ) : undefined} />
   )
-  // what it decided for each PR of the work, three to a slide
-  const per = d?.perPr ?? [], perPrSlides: Slide[] = []
-  for (let k = 0; k < per.length; k += 3) perPrSlides.push({ key: `per${k}`, label: per.length > 3 ? `Each PR · ${k / 3 + 1} of ${Math.ceil(per.length / 3)}` : 'Each PR', body: (
-    <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
-      {per.slice(k, k + 3).map((x) => (
-        <li key={x.number} className={`flex items-start gap-2.5 px-2.5 py-1.5 text-small ${x.number === here ? 'bg-accent-soft' : ''}`}>
-          <span className="shrink-0 font-mono font-medium text-fg-1">#{x.number}</span>
-          <span className="min-w-0 flex-1 text-fg-2"><span className="line-clamp-2">{x.decision}</span>{x.steer && <span className="mt-0.5 line-clamp-1 text-meta text-fg-3"><b className="font-medium text-fg-1">Its agent:</b> {x.steer}</span>}</span>
-          {x.steer && (x.sentAt ? <span className="shrink-0 text-meta text-fg-4">Sent</span> : <button onClick={() => sendPr(x.number, x.steer!)} className="shrink-0 rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft">Send</button>)}
-        </li>
-      ))}
-    </ul>
-  ) })
+  // what it decided for each PR of the work
+  const per = d?.perPr ?? []
+  const perPr = !!per.length && (
+    <section className="space-y-1.5">
+      <p className="label text-fg-4">Each PR</p>
+      <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
+        {per.map((x) => (
+          <li key={x.number} className={`flex items-start gap-2.5 px-2.5 py-1.5 text-small ${x.number === here ? 'bg-accent-soft' : ''}`}>
+            <span className="shrink-0 font-mono font-medium text-fg-1">#{x.number}</span>
+            <span className="min-w-0 flex-1 text-fg-2">{x.decision}{x.steer && <span className="mt-0.5 block text-meta text-fg-3"><b className="font-medium text-fg-1">Its agent:</b> {x.steer}</span>}</span>
+            {x.steer && (x.sentAt ? <span className="shrink-0 text-meta text-fg-4">Sent</span> : <button onClick={() => sendPr(x.number, x.steer!)} className="shrink-0 rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft">Send</button>)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
   // the whole card, under the row, when its tile is clicked: what it knows, then what you asked it
   const details = pane ? (
     <div className={`card flex ${prId ? 'h-full' : ''} flex-col gap-3 p-4 transition-shadow duration-300 ${busy ? 'shadow-[0_0_0_1.5px_var(--lane),0_0_36px_-8px_var(--lane)]' : ''}`} style={{ '--lane': lane } as React.CSSProperties}>
@@ -248,13 +235,11 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
       {busy && <p className="flex items-center gap-2 text-small text-fg-2"><LoaderCircle className="size-3.5 animate-spin" style={{ color: lane }} />{status}</p>}
       {draft?.short && <p className="whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>}
       {d?.error && <p className="rounded-ctl bg-fail/10 px-2.5 py-1.5 text-small text-fail-text">{d.error}</p>}
-      {/* on a PR: the change as a picture, the whole height (ChangeMap); elsewhere (a ticket), the card's slides */}
-      {prId ? (
-        <div className="min-h-0 flex-1">
-          <Board topic={topic} prId={prId} path={explainPath} fork={b?.diagram?.kind === 'fork' ? b.diagram : undefined} toast={toast} />
-        </div>
-      ) : b || d?.messages.length ? <Slides slides={[...slidesOf(b, d?.messages ?? []), ...perPrSlides]} /> : !busy && <p className="text-small text-fg-3">{t.question}</p>}
-      {prId && (() => { const m = d?.messages.at(-1); return m?.who === 'agent' && <Answered text={m.text.replace(/[#*_`>]/g, '')} /> })()}
+      {/* the card as one page, read top to bottom: on a PR it scrolls inside the card's full height, the actions under it */}
+      <div className={prId ? '-mx-4 min-h-0 flex-1 overflow-y-auto px-4' : ''}>
+        <CardPage topic={topic} target={target} b={b} prId={prId} explainPath={explainPath} messages={d?.messages ?? []} question={t.question} onSteer={target.startsWith('pr:') ? onSteer : undefined} toast={toast} />
+        {perPr && <div className="mt-5">{perPr}</div>}
+      </div>
       {d?.steer && (
         <div className="flex items-start gap-2 rounded-ctl bg-fill px-2.5 py-2">
           <span className="min-w-0 flex-1 text-small text-fg-1"><b className="font-semibold">For the agent:</b> {d.steer}</span>
@@ -313,14 +298,11 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
   const [was, setWas] = useState<{ now?: Topic; was?: Topic }>({})
   if (was.now !== open) setWas({ now: open, was: open && was.now ? was.now : undefined })
   useEffect(() => { if (!was.was) return; const t = setTimeout(() => setWas((x) => ({ now: x.now })), 220); return () => clearTimeout(t) }, [was])
-  // the boards' chunk: fetched once the page has settled, or at once when a pointer or the focus comes to the row
-  const pre = () => { if (topics.prId) loadMap().catch(() => {}) }
-  useEffect(() => { if (!topics.prId) return; const t = setTimeout(pre, 1200); return () => clearTimeout(t) }, [topics.prId])
   const { d, ...rest } = topics
   const v = (['intent', 'understanding'] as const).map((tp) => topicVital({ ...rest, topic: tp, d: d?.[tp], open: open === tp, pane: open === tp || was.was === tp, onOpen: () => setOpen(open === tp ? undefined : tp) }))
   return (
     <div ref={box} className={`relative space-y-2.5 ${inline ? '' : 'px-3 py-2'}`}>
-      <div className="grid grid-cols-3 gap-2" onPointerEnter={pre} onFocus={pre}>{shipping}{v[0].tile}{v[1].tile}</div>
+      <div className="grid grid-cols-3 gap-2">{shipping}{v[0].tile}{v[1].tile}</div>
       {scope && (
         <div className="flex items-center gap-2 px-1 text-small">
           <span className="text-fg-3">Intent and Understanding of</span>
@@ -351,105 +333,6 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
           {(['intent', 'understanding'] as const).map((tp, i) => v[i].details && (
             <div key={tp} inert={tp !== open} aria-hidden={tp !== open || undefined}
                  className={`col-start-1 row-start-1 min-h-0 min-w-0 ${tp === open ? `relative z-[1] ${was.was ? 'animate-[fade-in_180ms_var(--ease-out)]' : ''}` : 'pointer-events-none'}`}>{v[i].details}</div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** The card's last answer: two lines (clipped inside the padding, so no line shows half), the whole of it on a click. */
-function Answered({ text }: { text: string }) {
-  const [all, setAll] = useState(false)
-  return (
-    <button type="button" onClick={() => setAll(!all)} aria-expanded={all} title={all ? 'Show less' : 'Show the whole answer'}
-            className={`shrink-0 rounded-ctl bg-fill px-3 py-1.5 text-left text-small text-fg-2 transition-colors hover:bg-fill-strong ${all ? 'max-h-48 overflow-y-auto' : ''}`}>
-      <span className={all ? 'whitespace-pre-line' : 'line-clamp-2'}><b className="font-medium text-fg-1">Answered: </b>{text}</span>
-    </button>
-  )
-}
-
-type Slide = { key: string; label: string; at?: string; body: ReactNode }
-/**
- * The card as slides, newest first: each answer to what you asked after the card was written, then the card's parts
- * (its bold-labelled sections, one each), then what was asked before it.
- */
-export function slidesOf(b: { long: string; at: string; diagram?: Diagram } | undefined, messages: { who: string; text: string; at: string }[]): Slide[] {
-  const qa: { q?: string; a?: string; at: string }[] = []
-  for (const m of messages) {
-    if (m.who === 'you') qa.push({ q: m.text, at: m.at })
-    else if (qa.at(-1) && !qa.at(-1)!.a) qa.at(-1)!.a = m.text
-    else qa.push({ a: m.text, at: m.at })
-  }
-  const asked = (x: (typeof qa)[number], i: number): Slide => ({ key: `qa${i}:${x.at}`, label: 'You asked', at: x.at, body: (
-    <>
-      {x.q && <p className="mb-2 ml-auto w-fit max-w-[90%] rounded-card rounded-br-chip bg-accent-soft px-3 py-1.5 text-small text-fg-1">{x.q}</p>}
-      {x.a ? <Md text={x.a} className="text-small leading-relaxed [&>*:first-child]:!mt-0" /> : <p className="text-small text-fg-4">Answering…</p>}
-    </>
-  ) })
-  // the card's parts: "**Problem** …" up to the next bold label at a line's start
-  const parts = b ? [...b.long.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?\*\*([^*\n]+?)\*\*:?\s*([\s\S]*?)(?=\n\s*(?:[-*]\s*)?\*\*[^*\n]+\*\*|$)/g)]
-    .map((m, i): Slide => ({ key: `part${i}`, label: m[1].replace(/:$/, ''), at: b.at, body: <Md text={m[2].trim()} className="text-small leading-relaxed [&>*:first-child]:!mt-0" /> })) : []
-  const text = parts.length ? parts : b ? [{ key: 'card', label: 'The card', at: b.at, body: <Md text={b.long} className="text-small leading-relaxed" /> }] : []
-  // its picture first: the card at a glance, the parts after it for the words
-  const card = b?.diagram ? [{ key: 'diagram', label: b.diagram.kind === 'path' ? 'The path' : 'The decision', at: b.at, body: <CardDiagram d={b.diagram} /> }, ...text] : text
-  const after = qa.map((x, i) => [x, i] as const).filter(([x]) => !b || x.at > b.at).reverse().map(([x, i]) => asked(x, i))
-  const before = qa.map((x, i) => [x, i] as const).filter(([x]) => b && x.at <= b.at).reverse().map(([x, i]) => asked(x, i))
-  return [...after, ...card, ...before]
-}
-
-/**
- * A vertical carousel on the browser's own scrolling: a flick goes as far as it goes, and it always comes to rest on a
- * slide (scroll-snap). As tall as its tallest slide, up to a cap, so a slide is never cut; dots say where you are.
- */
-function Slides({ slides }: { slides: Slide[] }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState(0)
-  const [h, setH] = useState(0)
-  const inner = useRef<(HTMLDivElement | null)[]>([])
-  // a new first slide (an answer just came in): back to it
-  useEffect(() => { box.current?.scrollTo({ top: 0, behavior: 'instant' }); setAt(0) }, [slides[0]?.key])
-  // the height of the tallest slide's content, measured as it renders (markdown, wrapping)
-  useLayoutEffect(() => {
-    const measure = () => setH(Math.min(420, Math.max(96, ...inner.current.filter(Boolean).map((el) => el!.scrollHeight))))
-    measure()
-    const ro = new ResizeObserver(measure)
-    inner.current.forEach((el) => el && ro.observe(el))
-    return () => ro.disconnect()
-  }, [slides.length])
-  const go = (i: number) => box.current?.scrollTo({ top: i * box.current.clientHeight, behavior: smooth() })
-  // a short nudge (one notch of a wheel) would snap back to where it was: it moves one slide that way instead
-  const nudge = useRef({ from: 0, dy: 0, t: 0 })
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const idx = () => Math.round(el.scrollTop / el.clientHeight)
-    const wheel = (e: WheelEvent) => { const n = nudge.current, t = performance.now(); if (t - n.t > 250) { n.from = idx(); n.dy = 0 } n.dy += e.deltaY; n.t = t }
-    const end = () => { const n = nudge.current; if (Math.abs(n.dy) > 20 && idx() === n.from) go(n.from + Math.sign(n.dy)); n.dy = 0 }
-    el.addEventListener('wheel', wheel, { passive: true }); el.addEventListener('scrollend', end)
-    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('scrollend', end) }
-  }, [])
-  return (
-    <div className="relative">
-      <div ref={box} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollTop / e.currentTarget.clientHeight))} tabIndex={0} aria-roledescription="carousel"
-           className="snap-y snap-mandatory overflow-y-auto overscroll-contain pr-6 outline-none [scrollbar-width:none]" style={{ height: h || undefined }}>
-        {slides.map((x, i) => (
-          <section key={x.key} aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}: ${x.label}`} className="h-full snap-start overflow-hidden">
-            <div ref={(el) => { inner.current[i] = el }}>
-              <p className="mb-1.5 flex items-center gap-1.5 text-micro">
-                <span className="font-semibold uppercase tracking-wide text-[var(--lane)]">{x.label}</span>
-                {x.at && <span className="text-fg-4">· {ago(x.at)}</span>}
-              </p>
-              {x.body}
-            </div>
-          </section>
-        ))}
-      </div>
-      {slides.length > 1 && (
-        <div className="absolute right-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1" role="tablist" aria-label="Slides">
-          {slides.map((x, i) => (
-            <button key={x.key} role="tab" aria-selected={i === at} title={x.label} onClick={() => go(i)}
-                    className={`w-1.5 rounded-full transition-[height,background-color] duration-150 ${i === at ? 'h-4 bg-[var(--lane)]' : 'h-1.5 bg-fg-4/40 hover:bg-fg-3'}`} />
           ))}
         </div>
       )}
