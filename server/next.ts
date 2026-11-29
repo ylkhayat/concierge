@@ -162,7 +162,7 @@ function small<T>(run: () => Promise<T>): Promise<T> {
     if (going < 4) start(); else queued.push(start)
   })
 }
-export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small')): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
+export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small'), bare = model === 'haiku'): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
   // the small model of whichever provider does the quick calls (or the one a repository is kept to)
   // today's budget holds for these too: reached, a small call is refused like a run is held (it was never checked)
   if (overBudget()) return Promise.reject(new Error('Today’s budget is reached: this waits until tomorrow or a higher budget'))
@@ -171,7 +171,7 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
       '-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'stream-json', '--verbose',
       // Haiku: no tools at all. A larger model writing a long answer (a whole skill file) never gets its structured
       // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
-      ...(model === 'haiku' ? ['--tools', ''] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
+      ...(bare ? ['--tools', ''] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
       '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
     ], { cwd: tmpdir() })
     let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = ''
