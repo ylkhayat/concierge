@@ -58,7 +58,7 @@ function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
         </span>
       </button>
       <div ref={card} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'right span-bottom', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
-           className="pointer-events-none m-0 ml-2 w-[320px] rounded-card border-0 bg-surface-1 p-3 text-left shadow-[var(--e2)] ring-1 ring-line-strong">
+           className="pointer-events-none m-0 ml-2 w-[320px] rounded-card border-0 bg-surface-2 p-3 text-left shadow-e2 ring-1 ring-line-strong">
         <p className="font-mono text-meta font-semibold text-fg-3">{r.id}</p>
         <p className="mt-0.5 text-small font-semibold leading-snug text-fg-1">{r.title}</p>
         <p className="mt-1.5 text-small text-fg-2">{r.lead}</p>

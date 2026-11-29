@@ -281,7 +281,7 @@ function TicketId({ id, title, onOpen }: { id: string; title?: string; onOpen: (
               style={{ anchorName: name } as CSSProperties} className="font-mono text-small font-semibold text-fg-1 hover:text-accent-text">{id}</button>
       {title && (
         <span ref={card} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'top span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
-              className="pointer-events-none m-0 mb-1.5 max-w-[340px] rounded-ctl border-0 bg-surface-1 px-3 py-2 text-left shadow-lg ring-1 ring-line-strong">
+              className="pointer-events-none m-0 mb-1.5 max-w-[340px] rounded-ctl border-0 bg-surface-2 px-3 py-2 text-left shadow-e2 ring-1 ring-line-strong">
           <span className="block font-mono text-micro font-semibold text-fg-3">{id}</span>
           <span className="block text-small font-medium leading-snug text-fg-1 ">{title}</span>
         </span>

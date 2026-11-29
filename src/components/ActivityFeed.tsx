@@ -257,7 +257,7 @@ export function SkillPeek({ name }: { name: string }) {
       </button>
       <div id={id} popover="auto" onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={hide}
            style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
-           className="m-0 my-1.5 max-h-[min(60vh,560px)] w-[min(540px,calc(100vw-32px))] overflow-y-auto overscroll-contain rounded-card border-0 bg-surface-1 p-0 text-fg-1 shadow-e2">
+           className="m-0 my-1.5 max-h-[min(60vh,560px)] w-[min(540px,calc(100vw-32px))] overflow-y-auto overscroll-contain rounded-card border-0 bg-surface-2 p-0 text-fg-1 shadow-e2">
         <header className="sticky top-0 border-b border-line bg-surface-1/90 px-4 pb-2.5 pt-3 backdrop-blur">
           <p className="flex items-center gap-1.5 text-body font-semibold"><Sparkles className="size-3.5 text-accent-text" />{name}
             {doc?.company && <span className="rounded-full bg-accent-soft px-1.5 text-micro font-medium text-accent-text">company</span>}</p>

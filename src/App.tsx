@@ -628,7 +628,7 @@ function SpendChip({ health, onOpen }: { health: NonNullable<ReturnType<typeof u
         <span className={`tabular-nums ${tone}`}>${today.toFixed(2)}</span><span className="text-fg-4">today</span>
       </button>
       <div id="spend" popover="auto" style={{ positionAnchor: '--spend', positionArea: 'top span-left', inset: 'auto' } as CSSProperties}
-           className="m-0 mb-1.5 w-72 rounded-card border-0 bg-surface-1 p-1.5 text-fg-2 shadow-e2">
+           className="m-0 mb-1.5 w-72 rounded-card border-0 bg-surface-2 p-1.5 text-fg-2 shadow-e2">
         <SpendMeter health={health} onOpen={() => { document.getElementById('spend')?.hidePopover(); onOpen() }} />
       </div>
     </>
