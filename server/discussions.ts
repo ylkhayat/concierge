@@ -184,17 +184,25 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         let shown = 0
         const draft = (json: string) => {
           if (json.startsWith('\u0000')) { marks[json.slice(1)] ??= Date.now() - t0; return } // where its time went
+          // whole: the card is shown now. The CLI may still take a turn after it (seconds, on the main machine) before
+          // it ends with what it cost; that is only counted when it comes
+          if (!done && json.trimEnd().endsWith('}')) { try { const o = JSON.parse(json) as CardOut; if (o.status) { put(o); if (!text) Object.assign(d, { busy: false, phase: undefined }); save(); return } } catch { /* not yet */ } }
           const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short')
           if ((status === d.draft?.status && short === d.draft?.short) || Date.now() - shown < 250) return
           first ??= Date.now() - t0
           d.draft = { status, short }; shown = Date.now(); save()
         }
-        const t0 = Date.now(), marks: Record<string, number> = {}; let first: number | undefined
+        const t0 = Date.now(), marks: Record<string, number> = {}; let first: number | undefined, done = false
+        const put = (out: CardOut) => {
+          done = true; d.draft = undefined
+          d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { ...marks, first, shown: Date.now() - t0, total: 0 } }
+          Object.assign(d, { status: out.status, summary: out.short, phase: text ? 'answering' : d.phase })
+        }
         const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft, true)
           .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, false, undefined, true))
-        d.draft = undefined
-        d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { ...marks, first, total: Date.now() - t0 } }
-        Object.assign(d, { status: out.status, summary: out.short, costUsd: d.costUsd + costUsd, phase: 'answering' })
+        if (!done) put(out)
+        if (d.brief?.took) d.brief.took.total = Date.now() - t0
+        d.costUsd += costUsd
         save()
       }
       if (text) {
