@@ -27,6 +27,16 @@ export const USES = { agents: true, discussions: false, planner: false } as cons
 export type Use = keyof typeof USES
 const USE_OF: Partial<Record<Purpose, Use>> = { agent: 'agents', discussion: 'discussions', planner: 'planner' }
 
+// Linear's writes (its MCP server's tool names, the same through the key and through claude.ai): a discussion or the
+// planner reads Linear, and its changes go through the draft (op linear), so the product manager approves them with
+// Apply. Told not to wasn't enough: the planner renamed 27 tickets with these directly.
+// ponytail: a list of today's names; a new write tool Linear adds is open until it is listed here
+const LINEAR_WRITES = ['save_issue', 'save_comment', 'save_project', 'save_document', 'save_milestone', 'save_initiative', 'save_status_update', 'save_issue_label', 'save_project_label', 'save_initiative_label', 'save_release', 'save_release_note', 'save_diff_comment',
+  'create_issue', 'create_comment', 'create_project', 'create_document', 'create_attachment', 'create_attachment_from_upload', 'create_issue_label', 'create_initiative_label', 'update_issue', 'update_project', 'update_document', 'update_diff',
+  'delete_comment', 'delete_attachment', 'delete_status_update', 'delete_diff_comment', 'merge_diff', 'mark_notification', 'resolve_diff_thread', 'restore_issue_label', 'restore_project_label', 'restore_initiative_label',
+  'retire_issue_label', 'retire_project_label', 'retire_initiative_label', 'share_issue', 'unshare_issue', 'submit_diff_review', 'prepare_file_upload', 'prepare_attachment_upload']
+export const linearWrites = () => ['mcp__linear-key', 'mcp__claude_ai_Linear'].flatMap((s) => LINEAR_WRITES.map((t) => `${s}__${t}`))
+
 /** A connection's tools as Claude Code names them: "claude.ai Bliro Dev" → mcp__claude_ai_Bliro_Dev. */
 export const toolsOf = (name: string) => `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`
 
@@ -78,7 +88,7 @@ export function reach(r: Reach): string[] {
   if (!on.length) return [...tools(r.tools), ...allow(r.allowed ?? []), '--strict-mcp-config']
   // ToolSearch is how a deferred tool is found: kept even where the caller has no tools of its own
   // the whole bank (each connection let in must really be there), and the account's own connectors beside it
-  return [...tools(r.tools, ['ToolSearch']), ...(kindOf(r.provider) === 'claude' ? wholeBankArgs() : bankArgs(r.provider).filter((a) => a !== '--strict-mcp-config')), '--allowedTools', ...(r.allowed ?? []), 'ToolSearch', ...on.map(toolsOf)]
+  return [...tools(r.tools, ['ToolSearch']), ...(kindOf(r.provider) === 'claude' ? wholeBankArgs() : bankArgs(r.provider).filter((a) => a !== '--strict-mcp-config')), '--allowedTools', ...(r.allowed ?? []), 'ToolSearch', ...on.map(toolsOf), ...(claude ? ['--disallowedTools', ...linearWrites()] : [])]
 }
 
 /** A line for its prompt when a discussion or the planner has connectors: which, and when to use them. */

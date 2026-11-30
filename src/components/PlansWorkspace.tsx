@@ -530,8 +530,9 @@ function RulesBar({ p, toast, say, path }: { p: Plan; toast: Toast; say: (text: 
   const tickets = new Set(off.map((o) => o.id)).size
   const fix = () => {
     setFixing(true)
-    api(`/plans/${p.id}/rules/fix`, {}).then((r: { plan: Plan; titles: { id: string; title: string }[]; max: number }) => {
-      remember(path, r.plan)
+    api(`/plans/${p.id}/rules/fix`, {}).then((r: { plan: Plan; added: number; titles: { id: string; title: string }[]; max: number }) => {
+      remember(path, r.plan); refresh(`/plans/${p.id}/rules`)
+      if (!r.added && !r.titles.length) return toast('Synced from Linear: everything there follows your rules')
       if (r.titles.length) void say(`Rename these tickets in Linear (op linear) to at most ${r.max} characters, plain words saying what is done, no person's name:\n${r.titles.map((t) => `- ${t.id}: ${t.title}`).join('\n')}`)
       toast(r.titles.length ? 'Priority and status fixes are in the draft; the planner is renaming the long names' : 'The fixes are in the draft: Apply writes them to Linear')
     }, (e: Error) => toast(e.message, 'error')).finally(() => setFixing(false))
