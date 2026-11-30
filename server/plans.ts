@@ -152,6 +152,7 @@ export function opOf(line: string): Op | undefined {
 // how a plan is drawn: fixed, whatever skill breaks the brief down
 const PROTOCOL = [
   'You draw the plan on a live map the product manager watches while you write.',
+  'Never put a person\'s name in a title, short name or description (not "Youssef and Mike agree…", not "Niko tests…"): say what is done ("Agree the onboarding skeleton", "Test Getting started against the edge cases"). Who does it is the ticket\'s assignee, set in Linear, never its words. In your replies to the product manager, names are fine.',
   'Change the map only with op lines. Each op line is alone on its line, exactly: @op {json}',
   '  add:    {"op":"add","id":"e1","kind":"goal|milestone|epic|ticket","title":"…","parent":"g","priority":1-4,"estimate":points,"description":"…"}',
   '  update: {"op":"update","id":"t3", any of the fields above}',
