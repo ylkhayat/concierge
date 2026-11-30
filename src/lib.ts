@@ -38,8 +38,15 @@ export const reads = {
   pendingSince: (mark: number) => { for (const n of underWay) if (n > mark) return true; return false },
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+// something said to an agent (a reply, a steer, an action, a hand-over): the open conversation is read again at once and
+// once the run has had time to start, so it shows even when the live stream has dropped (it said "Sent" and nothing moved)
+const SAID = /^\/(prs\/[^/]+\/(reply|steer)|exec\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/(steer|actions|route)|exec\/action|handover\/new|discussions\/ask)(\?|$)/
 export const api = (path: string, body?: unknown): Promise<any> => {
-  if (body !== undefined) return ask(path, body)
+  if (body !== undefined) {
+    const sent = ask(path, body)
+    if (SAID.test(path)) void sent.then(() => { for (const ms of [300, 4000]) setTimeout(() => dispatchEvent(new Event('feed-reread')), ms) }, () => {})
+    return sent
+  }
   const n = ++readSeq
   underWay.add(n)
   return ask(path).finally(() => { underWay.delete(n); dispatchEvent(new Event('api-read')) })
@@ -184,6 +191,12 @@ export function useDeck(key: string | undefined | ((exec?: ExecView) => string |
   const selected = typeof key === 'function' ? key(exec) : key
   // the SSE listener above outlives renders, so it reads the selection through a ref
   selectedRef.current = selected
+  // something was just said to an agent: the open feed read again, whatever the live stream is doing (the lists come
+  // whole each time the stream reconnects)
+  useEffect(() => {
+    const on = () => { const id = selectedRef.current; if (id) readFeed(id).then((f) => { if (selectedRef.current === id) setFeed(f) }).catch(() => {}) }
+    addEventListener('feed-reread', on); return () => removeEventListener('feed-reread', on)
+  }, [])
   // the earlier part of the open feed was read ("Show earlier"): shown
   useEffect(() => { const on = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id === selectedRef.current) setFeed(feedCache.get(id) ?? []) }; addEventListener('feed-whole', on); return () => removeEventListener('feed-whole', on) }, [])
   useEffect(() => {
