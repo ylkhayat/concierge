@@ -17,6 +17,7 @@ const save = () => { persist(); stale('/plans') }
 
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
+import { compose, decisionsIn, partsOf, prdNote, readPrd, withDecision, withProduct, writePrd } from './prd.ts'
 import { impact } from '../src/planDiff.ts'
 import { config } from './config.ts'
 import { coverage, obligations } from './readiness.ts'
@@ -26,6 +27,39 @@ export * from './planOps.ts'
 
 const all = () => (state.plans ??= {})
 export const plans = () => Object.values(all()).sort((a, b) => b.at.localeCompare(a.at))
+
+// --- the agreement (prd.ts): read and written one at a time per plan, since decisions come from several runs at once ---
+const prdQueue = new Map<string, Promise<unknown>>()
+function queued<T>(id: string, f: () => Promise<T>): Promise<T> {
+  const r = (prdQueue.get(id) ?? Promise.resolve()).then(f, f)
+  prdQueue.set(id, r.catch(() => {})); return r
+}
+/** An engineering decision, added to the plan's PRD at once (no approval: the developer's part), with where it came from. */
+export function addDecision(id: string, text: string, from?: string) {
+  return queued(id, async () => {
+    const p = planOf(id); if (!p) return
+    await readPrd(p).catch(() => {})
+    const said = text.trim().replace(/\s+/g, ' ').slice(0, 400)
+    if (partsOf(p.prd?.text ?? '').eng.includes(said.slice(0, 80))) return // said already
+    const line = `- ${new Date().toISOString().slice(0, 10)}: ${said}${from ? ` (${from})` : ''}`
+    await writePrd(p, withDecision(p.prd?.text || compose(p.title, ''), line)); save()
+  })
+}
+/** The plan's PRD as the page shows it: read fresh from Linear. */
+export async function prdView(id: string) {
+  const p = planOf(id); if (!p) throw new Error('No such plan')
+  await queued(id, () => readPrd(p)).catch(() => {}); save()
+  return { url: p.prd?.url, at: p.prd?.at, linear: !!p.project, ...partsOf(p.prd?.text ?? '') }
+}
+/** The plan a ticket in Linear belongs to (its identifier is its id on the map). */
+export const planOfTicket = (ids: string[]) => plans().find((p) => p.nodes.some((n) => n.created && ids.includes(n.id)))
+/** What an agent on these tickets is told of their plan's PRD. */
+export const prdNoteFor = (ids: string[]) => { const p = planOfTicket(ids); return p ? prdNote(p) : '' }
+/** An agent's DECISION lines, into its tickets' plan's PRD. */
+export function decisionsFrom(ids: string[], text: string, from: string) {
+  const p = planOfTicket(ids); if (!p) return
+  for (const d of decisionsIn(text)) void addDecision(p.id, d, from).catch(() => {})
+}
 export const planOf = (id: string) => all()[id]
 
 export function newPlan(title: string, brief: string, method: Plan['method'] = 'agile', appetite?: number, org?: string): Plan {
@@ -181,6 +215,12 @@ export async function applyScenario(id: string) {
     try { await linearWrite(o); results.push({ identifier: o.why ? `${o.mutation}: ${o.why}`.slice(0, 120) : o.mutation, ok: true }) }
     catch (e) { results.push({ identifier: o.mutation, ok: false, error: (e as Error).message.slice(0, 200) }) }
   }
+  // Product's part of the PRD, rewritten (the last one drafted)
+  const prd = [...p.scenario.ops].reverse().find((o) => o.op === 'prd')
+  if (prd?.op === 'prd') {
+    try { await queued(id, async () => { await readPrd(p); await writePrd(p, withProduct(p.title, p.prd?.text ?? '', prd.product)) }); results.push({ identifier: 'PRD: Product\'s part', ok: true }) }
+    catch (e) { results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) }) }
+  }
   // the plan follows; a rewrite Linear refused stays as Linear has it
   const refused = new Set(results.filter((r) => !r.ok).map((r) => r.identifier))
   for (const o of p.scenario.ops) if (!(o.op === 'linear' && refused.has(o.id))) apply(p, o, o.turn ? 'agent' : 'you')
@@ -247,6 +287,8 @@ const PROTOCOL = [
   '  propose: {"op":"propose","why":"…","ops":[{"op":"move",…},…]} (a scenario for the product manager to try: moves only, nothing applied; use it when asked to propose, cut, sequence or re-plan)',
   '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"triage|backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
   '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, a comment on an issue (commentCreate, input issueId and body), the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, commentCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It goes into the draft; Apply makes it. Deleting and archiving are left to the product manager.',
+  '  prd:    {"op":"prd","product":"…the whole new Product part, markdown…","why":"in a few words"} the PRD\'s Product part (what product and engineering agreed): rewrite it when the product manager agrees something new or asks you to write it down. It goes into the draft; Apply writes it.',
+  '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions at once.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
   '  link:   {"op":"link","from":"t1","to":"t2"} (t1 has to be done before t2) · unlink: the same with "unlink"',
@@ -265,6 +307,7 @@ const PROTOCOL = [
   'Your changes to the map (add, update, remove, link, unlink, move) are a draft: the product manager sees each one highlighted as you make it, and applies the draft or not. The map you get shows the draft so far, with "draft" listing the ids it changes; build on it, and never apply it yourself.',
   'When a change rests on something you looked up or were told (a metric, a ticket, an incident, a doc, the brief), add evidence to its op: "because":[{"source":"amplitude","text":"Pause clicks 4x since October","url":"https://…"}] (source: the tool or linear:ENG-12, brief, you; text under 15 words). Look things up with your read-only tools when a decision depends on real data; the evidence goes on the change, not in the prose.',
   'Items already in Linear have their identifier as id (e.g. ENG-12) and a state: never remove or rewrite them; add new work under them or beside them instead.',
+  'The PRD is the agreement: its Product part wins over the brief, your ideas and the developer\'s preferences. Plan within it; when a ticket or a request goes against it, say so and propose a change to it (op prd) instead of planning around it.',
 ].join('\n')
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
 export async function talk(id: string, text: string) {
@@ -293,9 +336,11 @@ export async function talk(id: string, text: string) {
   const ready = obs.length ? `Compliance and capacity: ${[company?.regions?.length && `users in ${company.regions.join(', ')}`, company?.certifications?.length && `certified ${company.certifications.join(', ')}`, company?.data?.length && `handles ${company.data.join(', ')}`, company?.reviews?.length && `requires ${company.reviews.join(', ')} reviews`, company?.team?.length && `team ${company.team.map((m) => `${m.name} (${m.role})`).join(', ')}`].filter(Boolean).join('; ') || 'no profile set'}.
 What this plan must cover for it (id: title, and the ticket covering it):\n${cov.map((x) => `- ${x.ob.id}: ${x.ob.title} (${x.ob.area})${x.by ? ` · covered by ${x.by.id}` : ' · NOT COVERED'}`).join('\n')}
 Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.` : ''
+  await queued(id, () => readPrd(p)).catch(() => {})
+  const agreed = p.prd?.text?.trim() ? (() => { const x = partsOf(p.prd!.text); return `The PRD (the agreement; Product's part wins):\n${'## Product: what we agreed'}\n${(x.product || '(nothing agreed yet)').slice(0, 8000)}\n## Engineering decisions\n${(x.eng || '(none yet)').slice(-3000)}` })() : 'There is no PRD yet: once something is agreed, write it down with op prd.'
   const told = p.refused?.length ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n` : ''
   p.refused = undefined
-  const prompt = `${told}${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(provider, [
@@ -313,7 +358,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
-  const line = (l: string) => { const raw = opOf(l), o = raw && withinRules(raw, rules); if (o && BOARD.has(o.op)) { const no = draft(p, o, turn); if (no) refused.push(no); else drew = true } else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
+  const line = (l: string) => { const raw = opOf(l), o = raw && withinRules(raw, rules); if (o && BOARD.has(o.op)) { const no = draft(p, o, turn); if (no) refused.push(no); else drew = true } else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {}); else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
   const text$ = (t: string) => { pending += t; let i; while ((i = pending.indexOf('\n')) >= 0) { line(pending.slice(0, i)); pending = pending.slice(i + 1) } p.live = (reply + (opOf(pending) || pending.trimStart().startsWith('@op') ? '' : pending)).trim() }
   child.stdout.on('data', (c: Buffer) => {
     raw += c

@@ -42,6 +42,8 @@ export type Plan = {
   // an existing Linear project the plan contributes to: its vision and timeline, and whether you lead it (then the
   // plan may rewrite its vision; otherwise it only adds tickets)
   project?: { id: string; name: string; url: string; lead: boolean; leadName?: string; vision: string; startDate?: string; targetDate?: string; members: number; syncedAt: string }
+  // its agreement (prd.ts): the PRD document's text as last read or written, and where it lives in Linear
+  prd?: { id?: string; url?: string; text: string; at: string }
   vision?: string // a new vision the agent proposes (only for a project you lead), for you to apply
   // what the agent needs from you, each with options and its pick (answered with a click), and what you could do next:
   // both from its last reply
@@ -74,13 +76,16 @@ export type Op = ({ turn?: string; because?: Because[] }) & (
   | { op: 'linear'; id: string; title?: string; description?: string; state?: LinearState }
   // anything else in Linear, as one of its own writes (a view, a label, a relation, a milestone, a status post…): kept in
   // the draft with why, made on Apply (plans.ts LINEAR_WRITES says which)
-  | { op: 'linear-write'; mutation: string; input: Record<string, unknown>; target?: string; why?: string })
+  | { op: 'linear-write'; mutation: string; input: Record<string, unknown>; target?: string; why?: string }
+  // the PRD (prd.ts): Product's part rewritten (in the draft, written on Apply), or an engineering decision (added at once)
+  | { op: 'prd'; product: string; why?: string }
+  | { op: 'decision'; text: string })
 export const LINEAR_STATES = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
 export type LinearState = (typeof LINEAR_STATES)[number]
 const STATE_NAME: Record<LinearState, string> = { triage: 'Triage', backlog: 'Backlog', unstarted: 'Todo', started: 'In Progress', completed: 'Done', canceled: 'Canceled' }
 
 /** The changes to the map itself: what the planner drafts and a scenario holds (the rest are its reply: asks, next steps…). */
-export const BOARD = new Set<Op['op']>(['add', 'update', 'remove', 'link', 'unlink', 'move', 'linear', 'linear-write'])
+export const BOARD = new Set<Op['op']>(['add', 'update', 'remove', 'link', 'unlink', 'move', 'linear', 'linear-write', 'prd'])
 /** Evidence as kept: at most three, short, and a link only when it is a web one. */
 export const becauseOf = (b: unknown): Because[] | undefined => {
   const out = (Array.isArray(b) ? b : []).filter((x) => x?.source && x?.text).slice(0, 3).map((x) => ({ source: String(x.source).slice(0, 40), text: String(x.text).slice(0, 200), ...(/^https?:\/\//.test(String(x.url ?? '')) && { url: String(x.url).slice(0, 500) }) }))
@@ -161,6 +166,9 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
     case 'unlink': { const n = p.links.length; p.links = p.links.filter((l) => !(l.from === o.from && l.to === o.to)); return p.links.length < n }
     // nothing on the map: Linear's own, made on Apply
     case 'linear-write': return typeof o.mutation === 'string' && !!o.input && typeof o.input === 'object'
+    // nothing on the map: the PRD's, written on Apply (prd) or at once by plans.ts (decision)
+    case 'prd': return typeof o.product === 'string' && !!o.product.trim()
+    case 'decision': return typeof o.text === 'string' && !!o.text.trim()
     case 'linear': {
       // only what is in Linear: a draft item takes update instead
       const n = p.nodes.find((x) => x.id === o.id); if (!n?.created) return false

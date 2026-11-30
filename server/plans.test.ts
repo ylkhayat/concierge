@@ -174,3 +174,12 @@ test("the planner's changes stay within its workspace's rules: an allowed priori
   assert.equal(p.ops[0].priority, 2)
   assert.equal((withinRules(opOf('@op {"op":"move","id":"t1","priority":1}')!, { ...r, priorities: [1, 2, 3, 4] }) as { priority?: number }).priority, 1) // Urgent allowed: kept
 })
+
+test("a rewrite of the PRD's Product part waits in the draft; a decision never does", async () => {
+  const { newPlan, draft, planOf } = await import('./plans.ts')
+  const p = newPlan('P', '')
+  assert.equal(draft(p, { op: 'prd', product: 'Users can pause a call.' }, 't1'), undefined)
+  assert.deepEqual(planOf(p.id).scenario!.ops.map((o) => o.op), ['prd'])
+  const { BOARD } = await import('./planOps.ts')
+  assert.equal(BOARD.has('decision'), false)
+})

@@ -548,6 +548,35 @@ function RulesBar({ p, toast, say, path }: { p: Plan; toast: Toast; say: (text: 
   )
 }
 
+/**
+ * The plan's agreement (server: prd.ts), in place of the board: Product's part, which wins, and the engineering decisions
+ * added as they are settled. The document lives on the plan's Linear project; a rewrite of Product's part waits in the draft.
+ */
+function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
+  const q = useApi<{ url?: string; at?: string; linear: boolean; product: string; eng: string }>(`/plans/${p.id}/prd?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
+  const d = q.data
+  const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
+  if (q.isLoading) return <div className="p-4"><Skeleton rows={4} /></div>
+  return (
+    <div className="mx-auto max-w-3xl space-y-3 p-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="text-title font-semibold text-fg-1">PRD</h2>
+        <span className="text-meta text-fg-3">{d?.url ? 'On the Linear project' : d?.linear ? 'Made on the Linear project when something is first written' : 'Kept here until the plan has a Linear project'}</span>
+        {d?.url && <a href={d.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-meta font-medium text-accent-text hover:underline">Open in Linear<ExternalLink className="size-3" /></a>}
+      </div>
+      <section className="card px-3.5 py-3">
+        <p className="mb-1.5 label text-fg-4">Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins over everything else</span></p>
+        {drafted?.op === 'prd' && <p className="mb-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">A rewrite is in the draft{drafted.why ? `: ${drafted.why}` : ''}. Apply writes it.</p>}
+        {d?.product ? <Md text={d.product} /> : <p className="text-small text-fg-3">Nothing agreed yet. <button onClick={() => void say('Write down what we have agreed so far as the PRD\'s Product part (op prd).')} className="font-medium text-accent-text hover:underline">Ask the planner to write it down</button></p>}
+      </section>
+      <section className="card px-3.5 py-3">
+        <p className="mb-1.5 label text-fg-4">Engineering decisions <span className="ml-1 normal-case tracking-normal text-fg-4">· added as they are settled, by the planner and the agents</span></p>
+        {d?.eng ? <Md text={d.eng} /> : <p className="text-small text-fg-3">None yet. A decision settled in this plan, a ticket's run or a review lands here with where it came from.</p>}
+      </section>
+    </div>
+  )
+}
+
 function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: string; onSelect?: (id: string) => void; onReplay?: (from: number) => void }) {
   const p = useApi<Plan>(`/plans/${id}`).data
   const all = p?.scenario?.ops ?? [], ops = all.filter((o) => o.turn === turn)
@@ -574,6 +603,11 @@ function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: strin
           <span className="font-mono text-fg-3">Linear</span><span className="truncate">{o.why ?? o.mutation}</span>
         </span>
       ))}
+      {ops.some((o) => o.op === 'prd') && (
+        <span title="The PRD's Product part, rewritten: written when you apply the draft" className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 ring-1 ring-line">
+          <span className="font-mono text-fg-3">PRD</span><span className="truncate">Product's part</span>
+        </span>
+      )}
       {!p.busy && <>
         <button onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} title="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</button>
         <button onClick={discard} title="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</button>
@@ -693,7 +727,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
   // how much of the plan you see: every stream as one line (overview), its tickets as pebbles (streams), or listed by
   // name (tickets); any single stream opens and closes on its own
   // the default: every ticket listed by name ('all' keeps it so as the draft adds epics)
-  const [compact, setCompact] = useState(false), [open, setOpen] = useState<Set<string> | 'all'>('all'), [legend, setLegend] = useState(false)
+  const [compact, setCompact] = useState(false), [open, setOpen] = useState<Set<string> | 'all'>('all'), [legend, setLegend] = useState(false), [prdOn, setPrdOn] = useState(false)
   const [colorBy, setColorBy] = useState<ColorBy>('epic')
   // the board and the conversation share the height: drag the line between them (double-click: back to the default)
   const [dock, setDock] = useState<number | undefined>(savedDock)
@@ -808,7 +842,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
       {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
       <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-[1.2] flex-col overflow-hidden bg-surface-2/40 max-lg:overflow-y-auto max-lg:border-b max-lg:border-line lg:flex-1">
-          {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} toast={toast} say={say} refining={refining} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)}
+          {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} toast={toast} say={say} refining={refining} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void say(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
                                      tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={(o) => void addTried(o)} onAsk={(t) => void say(t)} colorBy={colorBy} onColorBy={setColorBy} />} />}
@@ -817,7 +851,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
           {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
           <div className="relative min-h-0 flex-1 max-lg:h-[340px] max-lg:flex-none">
             {/* the plan, or the draft on top of it: a first draft (nothing applied yet) is drawn too, not only once applied */}
-            {!shown.nodes.length ? (
+            {prdOn ? <PrdPanel p={p} say={say} /> : !shown.nodes.length ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                 <Sparkles className="size-7 text-accent-text" />
                 <p className="text-body font-semibold text-fg-1">{p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}</p>
@@ -865,7 +899,7 @@ export function forecast(nodes: PlanNode[], people: number, pace: number, now = 
 type Level = 'overview' | 'streams' | 'tickets'
 /** The plan's one bar: where it stands and the verdict, how much of it to show, and the three numbers the forecast
  *  rests on (people, pace, appetite), all in reach. */
-function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegend, status, tools }: { p: Plan; set: SetPlan; toast: Toast; say: (t: string) => unknown; refining: number; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; status?: ReactNode; tools?: ReactNode }) {
+function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools }: { p: Plan; set: SetPlan; toast: Toast; say: (t: string) => unknown; refining: number; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
   const pr = p.project
   const [syncing, setSyncing] = useState(false)
   const sync = () => { setSyncing(true); api(`/plans/${p.id}/sync`, {}).then((r: Plan) => remember(`/plans/${p.id}`, r), (e: Error) => toast(e.message, 'error')).finally(() => setSyncing(false)) }
@@ -926,6 +960,7 @@ function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegen
           </span>
         </span>
         <PickPill on={legend} onClick={onLegend} title="What the marks on the map mean">Key</PickPill>
+        <PickPill on={prdOn} onClick={onPrd} title="The agreement: what product and engineering agreed (it wins), and the engineering decisions since">PRD</PickPill>
         {tools && <span className="ml-auto">{tools}</span>}
       </div>
     </div>

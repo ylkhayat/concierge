@@ -1,6 +1,6 @@
 // The plans routes, out of server/index.ts: mounted on the API there.
 import { saveConfig, userConfig } from '../config.ts'
-import { rulesCheck, rulesFix } from '../plans.ts'
+import { prdView, rulesCheck, rulesFix } from '../plans.ts'
 import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
 import { addToProject as addPlanToProject, applyScenario as applyPlanScenario, applyVision, create as createPlan, setScenario as setPlanScenario, addToScenario, edit as editPlan, linearProjects, linearTeams, linkProject, syncProject, newPlan, planOf, plans as allPlans, removePlan, setPlan, talk as talkPlan, undoRedo as undoRedoPlan, withHistory, type Op as PlanOp } from '../plans.ts'
@@ -59,6 +59,8 @@ export function plansRoutes(app: App) {
   // a plan against its workspace's rules (planRules.ts): what doesn't follow them, and the fix (into the draft)
   app.get('/plans/:id/rules', async (c) => { try { return c.json(await rulesCheck(c.req.param('id'))) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
   app.post('/plans/:id/rules/fix', async (c) => { try { const r = await rulesFix(c.req.param('id')); return c.json({ ...r, plan: withHistory(r.plan) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
+  // the plan's agreement (prd.ts), read fresh from its Linear project
+  app.get('/plans/:id/prd', async (c) => { try { return c.json(await prdView(c.req.param('id'))) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
   // a workspace's planning rules (Settings → Workspaces)
   app.post('/plan-rules', async (c) => {
     const { owner, rules } = await c.req.json<{ owner: string; rules: Partial<Rules> }>()

@@ -1316,6 +1316,7 @@ function start(pr: Pr, on?: string) {
         // a task it was asked to hand to a ticket's own agent (HANDOVER <id>: brief): that ticket's run starts (index.ts)
         const hs = handoversIn(String(r.result), [])
         if (hs.length) bus.emit('pr-handovers', pr, hs)
+        if (/DECISION:/i.test(String(r.result))) bus.emit('pr-decisions', pr, String(r.result))
       }
     },
     onEnd: (e) => {
@@ -1635,6 +1636,8 @@ function startExec(run: ExecRun, on?: string) {
     }
     for (const l of stackLinesIn(text)) if (!run.stack.includes(l)) run.stack.push(l)
     for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+    // its DECISION lines go into its tickets' plan's PRD (index.ts)
+    if (/DECISION:/i.test(text)) bus.emit('decisions', run.ids, text, `${run.ids.join(', ')} run`)
   }
   run.machine = on ?? fleet.machine
   if (on) note(key, { at: new Date().toISOString(), kind: 'event', text: `Runs on ${on}.` })
