@@ -1,13 +1,25 @@
 // The standup as a pipeline: three stages left to right (what I did → what blocks me
 // → what I'll do), one lane per project in its own colour (side quests last, grey), and in each lane a box per stage
 // with its tickets as rows. A project's boxes are wired across the stages, so its day reads as one line.
-import { Fragment, useId, useRef, type CSSProperties } from 'react'
+import { Crosshair, X } from 'lucide-react'
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
 export type Stage = 'did' | 'blockers' | 'next'
 // review: someone else's PR, not my own work. facts: what the hover card says besides the title (state, PR, priority…)
 export type Row = { id: string; title: string; lead: string; review?: boolean; facts?: [string, string][] }
 export type Lane = { name?: string; rows: Record<Stage, Row[]> }
 type Box = { lane: Lane; stage: Stage; hue?: number; onOpen: (id: string) => void }
+// what you chose to talk about: picked tickets stand out, the rest dims (kept per standup day, in this browser)
+type Focus = { on: Set<string>; toggle: (id: string) => void }
+const FocusCtx = createContext<Focus>({ on: new Set(), toggle: () => {} })
+function useFocus(key?: string): Focus & { clear: () => void } {
+  const store = key && `standup-focus:${key}`
+  const read = () => { try { return new Set<string>(store ? JSON.parse(localStorage.getItem(store) ?? '[]') : []) } catch { return new Set<string>() } }
+  const [on, setOn] = useState(read)
+  useEffect(() => setOn(read()), [store]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keep = (next: Set<string>) => { setOn(next); try { if (store) localStorage.setItem(store, JSON.stringify([...next])) } catch { /* not kept */ } }
+  return { on, toggle: (id) => { const n = new Set(on); if (!n.delete(id)) n.add(id); keep(n) }, clear: () => keep(new Set()) }
+}
 
 const STAGES: { id: Stage; label: string; tone: string }[] = [
   { id: 'did', label: 'Did', tone: 'text-ok-text' },
@@ -26,9 +38,12 @@ const laneColour = (lane?: number) => (lane === undefined ? 'var(--fg-3)' : `okl
 const MINE = 'oklch(0.66 0.22 295)', REVIEW = 'oklch(0.8 0.16 75)'
 
 function BoxNode({ lane, stage, hue, onOpen }: Box) {
-  const rows = lane.rows[stage]
+  const focus = useContext(FocusCtx)
+  // picked ones first, so a pick never hides behind "+N more"
+  const rows = focus.on.size ? [...lane.rows[stage]].sort((a, b) => Number(focus.on.has(b.id)) - Number(focus.on.has(a.id))) : lane.rows[stage]
+  const quiet = focus.on.size > 0 && !rows.some((r) => focus.on.has(r.id))
   return (
-    <div className="card relative text-left">
+    <div className={`card relative text-left transition-opacity duration-200 ${quiet ? 'opacity-40 hover:opacity-80' : ''}`}>
       <p className="flex h-[38px] items-center gap-2 border-b border-line px-3">
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: laneColour(hue) }} />
         <span className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1" title={lane.name}>{lane.name ?? 'Side quests'}</span>
@@ -44,17 +59,24 @@ function BoxNode({ lane, stage, hue, onOpen }: Box) {
 
 /** A ticket in a box: its name first (two lines at most), what happened under it; hover for the whole of it. */
 function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
+  const focus = useContext(FocusCtx), picked = focus.on.has(r.id), dim = focus.on.size > 0 && !picked
   const name = '--r' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const card = useRef<HTMLDivElement>(null)
   const show = (on: boolean) => { try { if (on) card.current?.showPopover(); else card.current?.hidePopover() } catch { /* already so */ } }
   return (
     <>
       <button type="button" onClick={() => onOpen(r.id)} onMouseEnter={() => show(true)} onMouseLeave={() => show(false)} onFocus={() => show(true)} onBlur={() => show(false)}
-              style={{ anchorName: name } as CSSProperties} className="flex w-full min-w-0 items-start gap-2 overflow-hidden rounded-ctl px-2 py-1.5 text-left transition-colors hover:bg-hover">
+              style={{ anchorName: name } as CSSProperties} className={`group/row flex w-full min-w-0 items-start gap-2 overflow-hidden rounded-ctl px-2 py-1.5 text-left transition-[background-color,opacity] ${picked ? 'bg-accent-soft' : 'hover:bg-hover'} ${dim ? 'opacity-40 hover:opacity-90' : ''}`}>
         <span style={{ backgroundColor: r.review ? REVIEW : MINE }} className="mt-1 h-3.5 w-1 shrink-0 rounded-full" aria-label={r.review ? "Review of someone else's PR" : 'My work'} />
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-small font-medium leading-snug text-fg-1">{r.title || r.id}</span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-meta text-fg-3"><span className="shrink-0 font-mono">{r.id}</span><span className="truncate">{r.lead}</span></span>
+        </span>
+        {/* talk about this one: picked stands out, the rest dims */}
+        <span role="button" tabIndex={0} aria-pressed={picked} title={picked ? 'Not talking about it' : 'Talk about this one: focus on it, dim the rest'}
+              onClick={(e) => { e.stopPropagation(); focus.toggle(r.id) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); focus.toggle(r.id) } }}
+              className={`shrink-0 rounded p-0.5 transition-colors ${picked ? 'text-accent-text' : 'invisible text-fg-4 hover:bg-hover hover:text-fg-1 group-hover/row:visible group-focus-visible/row:visible focus-visible:visible'}`}>
+          <Crosshair className="size-3.5" />
         </span>
       </button>
       <div ref={card} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'right span-bottom', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
@@ -83,10 +105,23 @@ const Wire = ({ hue, moving, className }: { hue?: number; moving?: boolean; clas
  * it scrolls like the page, every ticket is a Tab away, and on a narrow window the columns keep a readable width and
  * scroll sideways together.
  */
-export function StandupFlow({ lanes, counts, onOpen }: { lanes: Lane[]; counts: Record<Stage, number>; onOpen: (id: string) => void }) {
+export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]; counts: Record<Stage, number>; onOpen: (id: string) => void; focusKey?: string }) {
   const shown = lanes.filter((l) => STAGES.some((s) => l.rows[s.id].length))
+  const focus = useFocus(focusKey)
+  const ids = new Set(shown.flatMap((l) => STAGES.flatMap((s) => l.rows[s.id].map((r) => r.id))))
+  const picked = [...focus.on].filter((id) => ids.has(id)).length
+  const laneLit = (l: Lane) => !focus.on.size || STAGES.some((s) => l.rows[s.id].some((r) => focus.on.has(r.id)))
   return (
+    <FocusCtx.Provider value={focus}>
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-[var(--bg-app)] ring-1 ring-line">
+      {shown.length > 0 && (
+        <p className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-meta">
+          <Crosshair className={`size-3.5 ${picked ? 'text-accent-text' : 'text-fg-4'}`} />
+          {picked ? <><span className="font-medium text-fg-1">Focusing on {picked}</span><span className="text-fg-3">· the rest is dimmed</span>
+              <button onClick={focus.clear} className="ml-auto inline-flex items-center gap-1 rounded-ctl px-1.5 py-0.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"><X className="size-3" />Clear</button></>
+            : <span className="text-fg-3">Pick what to talk about: the target on a ticket focuses it and dims the rest</span>}
+        </p>
+      )}
       {shown.length ? (
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-w-[760px] grid-cols-3 gap-x-10 gap-y-5 p-4 pt-0">
@@ -102,12 +137,12 @@ export function StandupFlow({ lanes, counts, onOpen }: { lanes: Lane[]; counts: 
               </p>
             ))}
             {shown.map((lane, i) => {
-              const hue = lane.name ? hueOf(lane.name) : undefined
+              const hue = lane.name ? hueOf(lane.name) : undefined, lit = laneLit(lane)
               const has = STAGES.map((s) => lane.rows[s.id].length > 0)
               return STAGES.map((s, k) => {
                 const before = has.slice(0, k).some(Boolean), after = has.slice(k + 1).some(Boolean)
                 return (
-                  <div key={`${i}:${s.id}`} className="relative min-w-0">
+                  <div key={`${i}:${s.id}`} className={`relative min-w-0 ${lit ? '' : '[&>span]:opacity-30'}`}>
                     {/* the line into this box from the one before it; an empty stage between two boxes carries it across */}
                     {has[k] && before && <Wire hue={hue} moving={s.id === 'next'} className="-left-10 w-10" />}
                     {!has[k] && before && after && <Wire hue={hue} moving={STAGES.slice(k + 1).find((x, j) => has[k + 1 + j])?.id === 'next'} className="-left-10 -right-0 w-[calc(100%+2.5rem)]" />}
@@ -120,5 +155,6 @@ export function StandupFlow({ lanes, counts, onOpen }: { lanes: Lane[]; counts: 
         </div>
       ) : <p className="p-6 text-small text-fg-3">Nothing on your tickets for this standup.</p>}
     </div>
+    </FocusCtx.Provider>
   )
 }
