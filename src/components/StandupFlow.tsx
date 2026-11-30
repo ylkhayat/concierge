@@ -3,6 +3,7 @@
 // with its tickets as rows. A project's boxes are wired across the stages, so its day reads as one line.
 import { Crosshair, X } from 'lucide-react'
 import { isTyping } from '../lib.ts'
+import { hrefOf, linkTo } from '../links.ts'
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
 export type Stage = 'did' | 'blockers' | 'next'
@@ -66,7 +67,7 @@ function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
   const show = (on: boolean) => { try { if (on) card.current?.showPopover(); else card.current?.hidePopover() } catch { /* already so */ } }
   return (
     <>
-      <button type="button" onClick={() => onOpen(r.id)} onMouseEnter={() => { show(true); focus.hover(r.id) }} onMouseLeave={() => { show(false); focus.hover(undefined) }} onFocus={() => show(true)} onBlur={() => show(false)}
+      <a {...linkTo(hrefOf('ticket', r.id), () => onOpen(r.id))} onMouseEnter={() => { show(true); focus.hover(r.id) }} onMouseLeave={() => { show(false); focus.hover(undefined) }} onFocus={() => show(true)} onBlur={() => show(false)}
               style={{ anchorName: name } as CSSProperties} className={`group/row flex w-full min-w-0 items-start gap-2 overflow-hidden rounded-ctl px-2 py-1.5 text-left transition-[background-color,opacity] ${picked ? 'bg-accent-soft' : 'hover:bg-hover'} ${dim ? 'opacity-40 hover:opacity-90' : ''}`}>
         <span style={{ backgroundColor: r.review ? REVIEW : MINE }} className="mt-1 h-3.5 w-1 shrink-0 rounded-full" aria-label={r.review ? "Review of someone else's PR" : 'My work'} />
         <span className="min-w-0 flex-1">
@@ -75,11 +76,11 @@ function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
         </span>
         {/* talk about this one: picked stands out, the rest dims */}
         <span role="button" tabIndex={0} aria-pressed={picked} title={picked ? 'Not talking about it' : 'Talk about this one: focus on it, dim the rest'}
-              onClick={(e) => { e.stopPropagation(); focus.toggle(r.id) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); focus.toggle(r.id) } }}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); focus.toggle(r.id) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); focus.toggle(r.id) } }}
               className={`shrink-0 rounded p-0.5 transition-colors ${picked ? 'text-accent-text' : 'invisible text-fg-4 hover:bg-hover hover:text-fg-1 group-hover/row:visible group-focus-visible/row:visible focus-visible:visible'}`}>
           <Crosshair className="size-3.5" />
         </span>
-      </button>
+      </a>
       <div ref={card} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'right span-bottom', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
            className="pointer-events-none m-0 ml-2 w-[320px] rounded-card border-0 bg-surface-2 p-3 text-left shadow-e2 ring-1 ring-line-strong">
         <p className="font-mono text-meta font-semibold text-fg-3">{r.id}</p>
