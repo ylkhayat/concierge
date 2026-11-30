@@ -83,7 +83,15 @@ export async function writeBank(accounts: ProviderId[]) {
     await writeFile(f, text, { mode: 0o600 }); await chmod(f, 0o600)
     written.set(f, text)
   }
+  // the whole bank, whatever an account's own sign-in already covers: for a discussion or the planner, which may use
+  // only the connections let in for them (launch.ts), so each one of those must really be there (the planner was
+  // allowed Linear's tools while the account's file left Linear out, "covered" by a plugin that wasn't signed in)
+  const whole = JSON.stringify({ mcpServers: Object.fromEntries(ownServers().filter((s) => !s.inAccount).map((s) => [s.name, forClaude(here(s))])) })
+  if (written.get(WHOLE) !== whole) { await writeFile(WHOLE, whole, { mode: 0o600 }); await chmod(WHOLE, 0o600); written.set(WHOLE, whole) }
 }
+const WHOLE = join(DIR, 'whole.claude.json')
+/** The whole bank's file, for a run that picks its connections by name (launch.ts reach): none until written. */
+export const wholeBankArgs = (): string[] => (written.has(WHOLE) ? ['--mcp-config', WHOLE] : [])
 
 /** Claude Code's flags that hand a run its part of the bank ('' for none): the other tools' forms are made from these (providers.ts). */
 export function bankArgs(p: ProviderId): string[] {
