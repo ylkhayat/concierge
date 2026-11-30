@@ -25,6 +25,7 @@ import { areaOf, explore, refineOf } from '../planLook.tsx'
 import type { Gap } from '../../server/planOps.ts'
 import { inSettings } from '../copy.ts'
 import { Settled } from '../ui/Settled.tsx'
+import { PlanningRules } from './PlanningRules.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 // a change to a plan's own fields (its appetite in weeks; none: null)
@@ -510,49 +511,6 @@ function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => void] {
  * A reply's changes to the map, while they are in the draft: one chip each, which opens it on the map; Replay plays them
  * again on the board, Discard takes them out of the draft. Reads the plan itself: the feed around it redraws only for new lines.
  */
-type PlanRules = { status: 'auto' | 'backlog' | 'triage' | 'unstarted'; priorities: (1 | 2 | 3 | 4)[]; titleMax: number; estimates: boolean }
-/**
- * The workspace's planning rules (server: planRules.ts), shared by all its plans: where new tickets land, which
- * priorities the planner may set, how long a ticket's name may be, whether it estimates. A change re-checks the plan.
- */
-function PlanningRules({ owner, toast, onChange }: { owner: string; toast: Toast; onChange: () => void }) {
-  const [r, setR] = useState<PlanRules>()
-  useEffect(() => { api(`/plan-rules?owner=${encodeURIComponent(owner)}`).then(setR, () => {}) }, [owner])
-  if (!r) return null
-  const save = (patch: Partial<PlanRules>, said: string) => {
-    setR({ ...r, ...patch })
-    api('/plan-rules', { owner, rules: patch }).then((x: PlanRules) => { setR(x); onChange() }, (e: Error) => { setR(r); toast(e.message, 'error') })
-    toast(said)
-  }
-  const pick = (x: 1 | 2 | 3 | 4) => {
-    const next = (r.priorities.includes(x) ? r.priorities.filter((y) => y !== x) : [...r.priorities, x].sort()) as PlanRules['priorities']
-    if (!next.length) return toast('Keep at least one priority', 'error')
-    save({ priorities: next }, `The planner may set ${next.map((y) => PRIORITY[y]).join(', ')}`)
-  }
-  const head = (t: string, hint?: string) => <p className="mb-1"><span className="font-semibold uppercase tracking-label text-fg-4">{t}</span>{hint && <span className="ml-1.5 text-fg-4">{hint}</span>}</p>
-  return (
-    <div className="space-y-2.5 border-t border-line pt-2.5">
-      <p className="text-fg-3">Rules for every <b className="text-fg-2">{owner}</b> plan</p>
-      <div>{head('New tickets land in', r.status === 'auto' ? 'Triage when unsure, Backlog when sure' : undefined)}
-        <Chips label="New tickets land in" value={r.status} options={[['auto', 'Auto'], ['backlog', 'Backlog'], ['triage', 'Triage'], ['unstarted', 'Todo']]}
-               onChange={(v) => save({ status: v }, `New tickets: ${v === 'auto' ? 'Triage when unsure, Backlog when sure' : v === 'unstarted' ? 'Todo' : v[0].toUpperCase() + v.slice(1)}`)} /></div>
-      <div>{head('Priorities it may set', 'others move to the nearest')}
-        <span className="flex flex-wrap gap-1">
-          {([1, 2, 3, 4] as const).map((x) => (
-            <button key={x} onClick={() => pick(x)} aria-pressed={r.priorities.includes(x)}
-                    className={`rounded-full px-2.5 py-0.5 text-small transition-colors ${r.priorities.includes(x) ? 'bg-accent-soft font-medium text-accent-text' : 'bg-fill text-fg-3 hover:text-fg-1'}`}>{PRIORITY[x]}</button>
-          ))}
-        </span></div>
-      <div>{head('Ticket names', 'plain words, no names')}
-        <Chips label="Ticket names" value={r.titleMax <= 50 ? 50 : r.titleMax <= 70 ? 70 : 100} options={[[50, 'Short · 50'], [70, 'Medium · 70'], [100, 'Long · 100']]}
-               onChange={(v) => save({ titleMax: v }, `Ticket names: at most ${v} characters`)} /></div>
-      <div>{head('Estimates')}
-        <Chips label="Estimates" value={r.estimates ? 'on' : 'off'} options={[['on', 'In points'], ['off', 'None']]}
-               onChange={(v) => save({ estimates: v === 'on' }, v === 'on' ? 'The planner estimates tickets' : 'No estimates')} /></div>
-    </div>
-  )
-}
-
 type Off = { id: string; title: string; why: 'priority' | 'status' | 'title'; now: string; want: string }
 /**
  * The plan's tickets in Linear that don't follow its workspace's rules (the plan's Change panel): one line saying what,
@@ -820,7 +778,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
             <InlineList value={p.skill ?? ''} options={[{ value: '', label: 'The one in Settings', hint: inSettings('skills', 'What each feature runs') }, ...(skills.data ?? []).map((x) => ({ value: x.name, label: x.name }))]} onPick={(v) => void set({ skill: v })} /></div>
           {!p.project && !gh && <div onFocus={() => setTeamsOn(true)} onMouseEnter={() => setTeamsOn(true)}><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Linear team</p>
             <InlineList value={p.team} empty={teams.isLoading || !teams.data ? 'Reading your Linear teams…' : 'No teams'} options={(teams.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.key }))} onPick={(v) => { void set({ team: v }); if (cfg === 'team') setCfg(undefined) }} /></div>}
-          {!gh && checks.data?.org && <PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} />}
+          {!gh && checks.data?.org && <div className="border-t border-line pt-2.5"><PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} /></div>}
         </div>
       )}
     </div>

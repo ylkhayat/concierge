@@ -31,6 +31,7 @@ import { viewsFor } from '../views.ts'
 import { SETTINGS_INDEX, type Found } from '../settingsIndex.ts'
 import { Checks, Group, input, More, primary, quiet, Row, Segmented, Select, Setting, Toggle } from '../ui/settings.tsx'
 import { Caught } from '../ui/Caught.tsx'
+import { PlanningRules } from './PlanningRules.tsx'
 import { UPDATE_STEPS as STEPS, type UpdateView } from './StatusChips.tsx'
 import { Settled } from '../ui/Settled.tsx'
 
@@ -188,7 +189,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
             </>}
             {tab === 'roles' && <RolesSettings />}
             {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
-            {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} />}
+            {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
             {tab === 'spend' && <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />}
             {tab === 'repos' && (setup ? <Repositories setup={setup} health={health} toast={toast} saveConfig={saveConfig} reload={() => api('/setup?fresh=1').then(setSetup)} />
               // never the workspaces drawn empty while their repositories haven't come
@@ -1504,7 +1505,7 @@ function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: SaveConf
  * certified for, the data it handles, the reviews it requires, the people who build it), or not at all. An
  * organization without its own uses the shared one of before; your personal one starts off.
  */
-function ComplianceSettings({ setup, saveConfig: saveShared }: { setup?: SetupView; saveConfig: SaveConfig }) {
+function ComplianceSettings({ setup, saveConfig: saveShared, toast }: { setup?: SetupView; saveConfig: SaveConfig; toast: Toast }) {
   const [name, setName] = useState(''), [role, setRole] = useState('engineer')
   const teamsQ = useApi<{ teams: { key: string; name: string }[] }>(setup?.linearKey ? '/plans/teams' : undefined, { staleTime: 10 * 60_000 })
   const orgsQ = useApi<Org[]>('/orgs', { staleTime: 10 * 60_000 })
@@ -1542,6 +1543,11 @@ function ComplianceSettings({ setup, saveConfig: saveShared }: { setup?: SetupVi
             </div>
             <Toggle on={!c.off} label={`Compliance checks for ${o.owner}`} onChange={(v) => void saveConfig({ compliance: { ...c, off: v ? undefined : true } }, `Compliance for ${o.owner}: ${v ? 'on' : 'off'}`)} />
           </div>
+        </Group>
+      )}
+      {o && o.tracker !== 'github' && (
+        <Group title="Ticket rules" hint="What the planner may do when it makes or changes tickets in this workspace. A plan whose tickets break them offers a fix.">
+          <div className="px-3.5 py-3"><PlanningRules owner={o.owner} toast={toast} /></div>
         </Group>
       )}
       {!c.off && <>
