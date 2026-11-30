@@ -2,6 +2,7 @@
 // → what I'll do), one lane per project in its own colour (side quests last, grey), and in each lane a box per stage
 // with its tickets as rows. A project's boxes are wired across the stages, so its day reads as one line.
 import { Crosshair, X } from 'lucide-react'
+import { isTyping } from '../lib.ts'
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
 export type Stage = 'did' | 'blockers' | 'next'
@@ -10,9 +11,9 @@ export type Row = { id: string; title: string; lead: string; review?: boolean; f
 export type Lane = { name?: string; rows: Record<Stage, Row[]> }
 type Box = { lane: Lane; stage: Stage; hue?: number; onOpen: (id: string) => void }
 // what you chose to talk about: picked tickets stand out, the rest dims (kept per standup day, in this browser)
-type Focus = { on: Set<string>; toggle: (id: string) => void }
-const FocusCtx = createContext<Focus>({ on: new Set(), toggle: () => {} })
-function useFocus(key?: string): Focus & { clear: () => void } {
+type Focus = { on: Set<string>; toggle: (id: string) => void; hover: (id?: string) => void } // hover: the ticket under the pointer, for Space
+const FocusCtx = createContext<Focus>({ on: new Set(), toggle: () => {}, hover: () => {} })
+function useFocus(key?: string): Omit<Focus, 'hover'> & { clear: () => void } {
   const store = key && `standup-focus:${key}`
   const read = () => { try { return new Set<string>(store ? JSON.parse(localStorage.getItem(store) ?? '[]') : []) } catch { return new Set<string>() } }
   const [on, setOn] = useState(read)
@@ -65,7 +66,7 @@ function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
   const show = (on: boolean) => { try { if (on) card.current?.showPopover(); else card.current?.hidePopover() } catch { /* already so */ } }
   return (
     <>
-      <button type="button" onClick={() => onOpen(r.id)} onMouseEnter={() => show(true)} onMouseLeave={() => show(false)} onFocus={() => show(true)} onBlur={() => show(false)}
+      <button type="button" onClick={() => onOpen(r.id)} onMouseEnter={() => { show(true); focus.hover(r.id) }} onMouseLeave={() => { show(false); focus.hover(undefined) }} onFocus={() => show(true)} onBlur={() => show(false)}
               style={{ anchorName: name } as CSSProperties} className={`group/row flex w-full min-w-0 items-start gap-2 overflow-hidden rounded-ctl px-2 py-1.5 text-left transition-[background-color,opacity] ${picked ? 'bg-accent-soft' : 'hover:bg-hover'} ${dim ? 'opacity-40 hover:opacity-90' : ''}`}>
         <span style={{ backgroundColor: r.review ? REVIEW : MINE }} className="mt-1 h-3.5 w-1 shrink-0 rounded-full" aria-label={r.review ? "Review of someone else's PR" : 'My work'} />
         <span className="min-w-0 flex-1">
@@ -107,7 +108,20 @@ const Wire = ({ hue, moving, className }: { hue?: number; moving?: boolean; clas
  */
 export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]; counts: Record<Stage, number>; onOpen: (id: string) => void; focusKey?: string }) {
   const shown = lanes.filter((l) => STAGES.some((s) => l.rows[s.id].length))
-  const focus = useFocus(focusKey)
+  const picks = useFocus(focusKey)
+  // Space over a ticket picks it (or lets it go); Esc lets every pick go. Never while typing
+  const over = useRef<string>(undefined), latest = useRef(picks)
+  latest.current = picks
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === ' ' && over.current) { e.preventDefault(); e.stopPropagation(); latest.current.toggle(over.current) }
+      else if (e.key === 'Escape' && latest.current.on.size) { e.preventDefault(); e.stopPropagation(); latest.current.clear() }
+    }
+    addEventListener('keydown', onKey, true) // before the app's own Esc (closing what's open)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [])
+  const focus = { ...picks, hover: (id?: string) => { over.current = id } }
   const ids = new Set(shown.flatMap((l) => STAGES.flatMap((s) => l.rows[s.id].map((r) => r.id))))
   const picked = [...focus.on].filter((id) => ids.has(id)).length
   const laneLit = (l: Lane) => !focus.on.size || STAGES.some((s) => l.rows[s.id].some((r) => focus.on.has(r.id)))
@@ -118,8 +132,8 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
         <p className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-meta">
           <Crosshair className={`size-3.5 ${picked ? 'text-accent-text' : 'text-fg-4'}`} />
           {picked ? <><span className="font-medium text-fg-1">Focusing on {picked}</span><span className="text-fg-3">· the rest is dimmed</span>
-              <button onClick={focus.clear} className="ml-auto inline-flex items-center gap-1 rounded-ctl px-1.5 py-0.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"><X className="size-3" />Clear</button></>
-            : <span className="text-fg-3">Pick what to talk about: the target on a ticket focuses it and dims the rest</span>}
+              <button onClick={focus.clear} title="Esc" className="ml-auto inline-flex items-center gap-1 rounded-ctl px-1.5 py-0.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"><X className="size-3" />Clear<kbd className="ml-1 rounded border border-line-strong px-1 font-sans text-micro text-fg-4">Esc</kbd></button></>
+            : <span className="text-fg-3">Pick what to talk about: hover a ticket and press <kbd className="rounded border border-line-strong px-1 font-sans text-micro">Space</kbd> (or click its target); the rest dims</span>}
         </p>
       )}
       {shown.length ? (
