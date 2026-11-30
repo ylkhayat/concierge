@@ -423,6 +423,7 @@ function Repositories({ setup, health, toast, saveConfig, reload }: { setup?: Se
               <WorkspaceTeams setup={setup} owner={owner} saveConfig={saveConfig} />
             </div>
           )}
+          {o?.tracker === 'linear' && <PlanningRules owner={owner} toast={toast} />}
           <div className="divide-y divide-line">
             {mine.length === 0 && <p className="px-4 py-3 text-small text-fg-3">No repositories watched in {owner} yet: add them below.</p>}
             {mine.map(([repo, path]) => (
@@ -1626,6 +1627,48 @@ const Chip = ({ on, onClick, children, title, mono }: { on: boolean; onClick: ()
  * repository yet (each can be given one of this workspace's). Whether Ship shows a team, and where its tickets are
  * worked, set here, where the workspace is.
  */
+type PlanRules = { status: 'auto' | 'backlog' | 'triage' | 'unstarted'; priorities: (1 | 2 | 3 | 4)[]; titleMax: number; estimates: boolean }
+const PRIORITY = { 1: 'Urgent', 2: 'High', 3: 'Medium', 4: 'Low' } as const
+/**
+ * A workspace's planning rules: where the planner's new tickets land, which priorities it may set, how long a ticket's
+ * name may be, whether it estimates (server: planRules.ts). A plan whose tickets don't follow them offers a fix.
+ */
+function PlanningRules({ owner, toast }: { owner: string; toast: Toast }) {
+  const [r, setR] = useState<PlanRules>()
+  useEffect(() => { api(`/plan-rules?owner=${encodeURIComponent(owner)}`).then(setR, () => {}) }, [owner])
+  if (!r) return null
+  const save = (patch: Partial<PlanRules>, said: string) => { setR({ ...r, ...patch }); api('/plan-rules', { owner, rules: patch }).then(setR, (e: Error) => { setR(r); toast(e.message, 'error') }); toast(said) }
+  const pick = (x: 1 | 2 | 3 | 4) => {
+    const on = r.priorities.includes(x), next = on ? r.priorities.filter((y) => y !== x) : [...r.priorities, x].sort()
+    if (!next.length) return toast('Keep at least one priority', 'error')
+    save({ priorities: next as PlanRules['priorities'] }, `The planner may set ${next.map((y) => PRIORITY[y as 1]).join(', ')}`)
+  }
+  return (
+    <div className="border-b border-line px-4 pb-1">
+      <p className="pt-2.5 label text-fg-4">Planning rules</p>
+      <Setting label="New tickets land in" hint={r.status === 'auto' ? 'Auto: Triage while the planner is unsure of a ticket (it marks it needs refinement), Backlog once it is sure' : undefined}>
+        <Tabs size="sm" label={`Where ${owner}'s new tickets land`} value={r.status} onChange={(v) => save({ status: v }, `New tickets: ${v === 'auto' ? 'Triage when unsure, Backlog when sure' : v === 'unstarted' ? 'Todo' : v[0].toUpperCase() + v.slice(1)}`)}
+                   options={[{ id: 'auto' as const, label: 'Auto' }, { id: 'backlog' as const, label: 'Backlog' }, { id: 'triage' as const, label: 'Triage' }, { id: 'unstarted' as const, label: 'Todo' }]} />
+      </Setting>
+      <Setting label="Priorities it may set" hint="Anything else is moved to the nearest one you allow">
+        <span className="flex flex-wrap gap-1">
+          {([1, 2, 3, 4] as const).map((x) => (
+            <button key={x} onClick={() => pick(x)} aria-pressed={r.priorities.includes(x)}
+                    className={`rounded-full px-2.5 py-0.5 text-small transition-colors ${r.priorities.includes(x) ? 'bg-accent-soft font-medium text-accent-text' : 'bg-fill text-fg-3 hover:text-fg-1'}`}>{PRIORITY[x]}</button>
+          ))}
+        </span>
+      </Setting>
+      <Setting label="Ticket names" hint="Plain words saying what is done, never a person's name">
+        <Tabs size="sm" label={`How long ${owner}'s ticket names may be`} value={String(r.titleMax <= 50 ? 50 : r.titleMax <= 70 ? 70 : 100)} onChange={(v) => save({ titleMax: Number(v) }, `Ticket names: at most ${v} characters`)}
+                   options={[{ id: '50', label: 'Short' }, { id: '70', label: 'Medium' }, { id: '100', label: 'Long' }]} />
+      </Setting>
+      <Setting label="Estimates" hint={r.estimates ? 'The planner sizes every ticket in points, and they go to Linear' : 'No points: tickets are not sized'}>
+        <span className="pt-0.5"><Toggle on={r.estimates} onChange={(on) => save({ estimates: on }, on ? 'The planner estimates tickets' : 'No estimates')} label={`Estimates in ${owner}`} /></span>
+      </Setting>
+    </div>
+  )
+}
+
 function WorkspaceTeams({ setup, owner, saveConfig }: { setup: SetupView; owner: string; saveConfig: SaveConfig }) {
   const x = setup.config.exec
   const teamsQ = useApi<{ teams: { id: string; key: string; name: string }[] }>(setup.linearKey ? '/plans/teams' : undefined, { staleTime: 10 * 60_000 })

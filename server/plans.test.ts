@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { withinRules } from './planRules.ts'
 import { test } from 'node:test'
 import { draft, apply, opOf, topDown, type Plan } from './plans.ts'
 
@@ -156,10 +157,11 @@ test('an update renaming what is in Linear goes into the draft as a Linear chang
   assert.match(draft(p, { op: 'remove', id: 'AI-1640' } as never, 't1') ?? '', /in Linear/)
 })
 
-test('the planner never marks anything Urgent: High at most, in what it adds, changes or proposes', () => {
-  assert.equal((opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","priority":1}') as { priority?: number }).priority, 2)
-  assert.equal((opOf('@op {"op":"move","id":"t1","priority":1}') as { priority?: number }).priority, 2)
-  assert.equal((opOf('@op {"op":"update","id":"t1","priority":3}') as { priority?: number }).priority, 3)
-  const p = opOf('@op {"op":"propose","ops":[{"op":"move","id":"t1","priority":1}]}') as { ops: { priority?: number }[] }
+test("the planner's changes stay within its workspace's rules: an allowed priority, no estimate where sizing is off", () => {
+  const r = { status: 'auto' as const, priorities: [2, 3, 4] as (1 | 2 | 3 | 4)[], titleMax: 70, estimates: false }
+  assert.equal((withinRules(opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","priority":1,"estimate":3}')!, r) as { priority?: number; estimate?: number }).priority, 2)
+  assert.equal((withinRules(opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","estimate":3}')!, r) as { estimate?: number }).estimate, undefined)
+  const p = withinRules(opOf('@op {"op":"propose","ops":[{"op":"move","id":"t1","priority":1}]}')!, r) as unknown as { ops: { priority?: number }[] }
   assert.equal(p.ops[0].priority, 2)
+  assert.equal((withinRules(opOf('@op {"op":"move","id":"t1","priority":1}')!, { ...r, priorities: [1, 2, 3, 4] }) as { priority?: number }).priority, 1) // Urgent allowed: kept
 })
