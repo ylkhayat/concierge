@@ -13,6 +13,7 @@ import { short } from '../time.ts'
 import { plain } from './StackNav.tsx'
 import { useFlip } from '../flip.ts'
 import { minePrOrder, reviewPrOrder } from '../listOrder.ts'
+import { hrefOf, linkTo } from '../links.ts'
 import { pending, shapeKey, useSettled } from '../settle.ts'
 import { useTouch } from '../recent.ts'
 
@@ -128,7 +129,7 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, now, ta
     { id: 'review', label: 'To review', icon: GitPullRequestDraft },
     { id: 'mine', label: 'Mine', icon: UserRound },
   ]
-  const activeRef = useRef<HTMLButtonElement>(null)
+  const activeRef = useRef<HTMLAnchorElement>(null)
   useEffect(() => { activeRef.current?.scrollIntoView({ block: 'nearest', behavior: smooth() }) }, [selected])
   // picking, for a planned batch of reviews: the avatar (a stack's node) is the pick box, or drag across rows
   const drag = useDragPick(picked, onPick)
@@ -213,7 +214,7 @@ function PickMark({ p, pick, children, small = false }: { p: PrView; pick: Pick;
   return (
     <span role="checkbox" tabIndex={ok ? 0 : -1} aria-checked={at >= 0} aria-disabled={!ok} aria-label={`Pick #${p.number} for the next batch of reviews`}
           onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (ok) pick.toggle(p.id) } }} title={!ok ? 'Already running' : at >= 0 ? `Picked #${at + 1}` : 'Add to the next batch of reviews (or drag across rows)'}
-          onClick={(e) => { e.stopPropagation(); if (ok) pick.toggle(p.id) }} className="relative flex shrink-0 items-center justify-center">
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (ok) pick.toggle(p.id) }} className="relative flex shrink-0 items-center justify-center">
       {at >= 0 ? <span className={`flex ${small ? 'size-4 text-[9px]' : 'size-6 text-micro'} items-center justify-center rounded-full bg-accent font-semibold text-on-accent`}>{at + 1}</span>
         : <>
             <span className={`contents ${ok ? (pick.picked.length ? '[&>*]:opacity-0' : 'group-hover:[&>*]:opacity-0') : ''}`}>{children}</span>
@@ -223,7 +224,7 @@ function PickMark({ p, pick, children, small = false }: { p: PrView; pick: Pick;
   )
 }
 
-type RowProps = { p: PrView; active: boolean; onSelect: (id: string) => void; now: number; activeRef: RefObject<HTMLButtonElement | null>; pick: Pick; act: Act }
+type RowProps = { p: PrView; active: boolean; onSelect: (id: string) => void; now: number; activeRef: RefObject<HTMLAnchorElement | null>; pick: Pick; act: Act }
 type Act = (p: PrView, what: 'pin' | 'hide' | 'aside' | 'aside-stack') => void
 
 /** A row's last column: its own facts, swapped on hover for the actions in the same place (nothing else moves or hides). */
@@ -246,7 +247,7 @@ function Quick({ p, act }: { p: PrView; act: Act }) {
     <span className="invisible flex items-center justify-end gap-0.5 group-hover:visible group-focus-within:visible">
       {items.map(({ what, Icon, on, label }) => (
         <span key={what} role="button" tabIndex={0} title={label} aria-label={label} aria-pressed={on}
-              onClick={(e) => { e.stopPropagation(); act(p, what) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(p, what) } }}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); act(p, what) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(p, what) } }}
               className={`-my-0.5 rounded-chip p-1.5 transition-colors ${on ? 'text-accent' : 'text-fg-3 hover:bg-fg-3/10 hover:text-fg-1'}`}>
           <Icon className={`size-3.5 ${on ? 'fill-current' : ''}`} />
         </span>
@@ -269,7 +270,7 @@ const Row = memo(function Row({ p, active, onSelect, now, activeRef, pick, act }
   const held = useHeld() // no machine can work on its application now: dimmed, opened to read, not picked
   const working = p.status === 'preparing' || p.status === 'posting'
   return (
-    <button data-flip={p.id} ref={active ? activeRef : undefined} onClick={() => onSelect(p.id)} disabled={away.has(p.repo)} data-away={away.has(p.repo) || undefined} data-held={(!!held[p.repo] && !away.has(p.repo)) || undefined} {...bindRow(p, pick, pickable(p) && !held[p.repo])} aria-current={active} title={`${p.title}\n${p.repo}#${p.number}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`} style={appColor(p.repo).style}
+    <a data-flip={p.id} ref={active ? activeRef : undefined} {...linkTo(hrefOf('pr', p.id), () => onSelect(p.id), away.has(p.repo))} data-away={away.has(p.repo) || undefined} data-held={(!!held[p.repo] && !away.has(p.repo)) || undefined} {...bindRow(p, pick, pickable(p) && !held[p.repo])} aria-current={active} title={`${p.title}\n${p.repo}#${p.number}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`} style={appColor(p.repo).style}
             className={`group relative mb-0.5 flex w-full items-center gap-2.5 overflow-hidden rounded-ctl px-2.5 py-2 text-left -outline-offset-2 transition-[background-color,box-shadow] duration-[120ms] ${active ? ACTIVE : pick.picked.includes(p.id) ? PICKED : IDLE}`}>
       {working && <Shimmer />}
       <PickMark p={p} pick={pick}>
@@ -285,13 +286,13 @@ const Row = memo(function Row({ p, active, onSelect, now, activeRef, pick, act }
       </span>
       {/* the last column: when you opened it and its status, or (on hover) the quick actions in their place */}
       <Trail actions={<Quick p={p} act={act} />}><StatusBadge status={p.status} mine={p.mine} compact /></Trail>
-    </button>
+    </a>
   )
 })
 
 type StackProps = {
   prs: PrView[]; here: PrView['status'][]; byNumber: Map<string, PrView>; selected?: string; onSelect: (id: string) => void; now: number
-  activeRef: RefObject<HTMLButtonElement | null>; pick: Pick; act: Act
+  activeRef: RefObject<HTMLAnchorElement | null>; pick: Pick; act: Act
 }
 /** The same stack as before: its members, its group, the selection within it (PrList passes it only when it is one of
  *  them), and every PR its strip shows. The arrays are made afresh each render, so they are compared by what they hold. */
@@ -312,14 +313,14 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, now
   return (
     <div style={appColor(repo).style} className="mb-1.5 rounded-ctl bg-white/50 p-1 ring-1 ring-line dark:bg-zinc-900/30 ">
       {/* the stack itself is a row: it opens the stack's page (its PRs at a glance, one answer for all of them) */}
-      <button onClick={() => onSelect(`stack:${prs[0].id}`)} aria-current={selected?.startsWith('stack:') && prs.some((p) => `stack:${p.id}` === selected)} title={`Open the stack: ${all.map((s) => `#${s.number}`).join(' → ')}`}
+      <a {...linkTo(hrefOf('pr', `stack:${prs[0].id}`), () => onSelect(`stack:${prs[0].id}`))} aria-current={selected?.startsWith('stack:') && prs.some((p) => `stack:${p.id}` === selected)} title={`Open the stack: ${all.map((s) => `#${s.number}`).join(' → ')}`}
               className="group/stk flex w-full items-center gap-2 rounded-ctl px-2 pb-1 pt-1 text-left text-meta text-fg-3 transition-colors hover:bg-hover hover:text-fg-1 aria-[current=true]:bg-accent-soft/60 aria-[current=true]:text-fg-1">
         <Layers className="size-3.5 shrink-0 text-accent" />
         <span className={`truncate font-mono ${appColor(repo).text}`}>{repo.split('/')[1]}</span>
         <span className="shrink-0 tabular-nums">{all.length} PRs</span>
         {prs.some((p) => p.stackRun) && <span className="inline-flex shrink-0 items-center gap-1 text-run-text" title="One agent is resolving the whole stack now, bottom first"><LoaderCircle className="size-3 animate-spin" />{prs.some((p) => p.stackRun === 'running') ? 'resolving' : 'queued'}</span>}
         {(() => { const on = prs.some((p) => p.aside), label = on ? 'Bring the stack back into the list' : 'Set the stack aside: out of the way until you bring it back'
-          return <span role="button" tabIndex={0} title={label} aria-label={label} aria-pressed={on} onClick={(e) => { e.stopPropagation(); act(prs[0], 'aside-stack') }}
+          return <span role="button" tabIndex={0} title={label} aria-label={label} aria-pressed={on} onClick={(e) => { e.preventDefault(); e.stopPropagation(); act(prs[0], 'aside-stack') }}
                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(prs[0], 'aside-stack') } }}
                        className={`ml-auto shrink-0 rounded p-0.5 transition-colors ${on ? 'text-accent' : 'invisible text-fg-3 hover:bg-hover hover:text-fg-1 group-hover/stk:visible focus-visible:visible'}`}><Archive className="size-3.5" /></span> })()}
         <span className="flex shrink-0 -space-x-1">{authors.slice(0, 3).map((a) => <Avatar key={a.login} src={a.avatar} className="size-4" />)}</span>
@@ -330,12 +331,12 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, now
             return <span key={s.number} title={`#${s.number} ${m ? statusMeta(m.status, m.mine).label : ''}`} className={`h-1 flex-1 rounded-full ${m ? statusMeta(m.status, m.mine).dot : 'bg-fill-strong'} ${m && !here.includes(m.status) ? 'opacity-35' : ''}`} />
           })}
         </span>
-      </button>
+      </a>
       {prs.map((p, i) => {
         const active = p.id === selected, lit = here.includes(p.status)
         const working = p.status === 'preparing' || p.status === 'posting' || p.stackRun === 'running'
         return (
-          <button key={p.id} data-flip={p.id} ref={active ? activeRef : undefined} onClick={() => onSelect(p.id)} disabled={away.has(p.repo)} data-away={away.has(p.repo) || undefined} data-held={(!!held[p.repo] && !away.has(p.repo)) || undefined} {...bindRow(p, pick, pickable(p) && !held[p.repo])} aria-current={active} title={`${p.title}\n${p.repo}#${p.number} · ${statusMeta(p.status, p.mine).label}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`}
+          <a key={p.id} data-flip={p.id} ref={active ? activeRef : undefined} {...linkTo(hrefOf('pr', p.id), () => onSelect(p.id), away.has(p.repo))} data-away={away.has(p.repo) || undefined} data-held={(!!held[p.repo] && !away.has(p.repo)) || undefined} {...bindRow(p, pick, pickable(p) && !held[p.repo])} aria-current={active} title={`${p.title}\n${p.repo}#${p.number} · ${statusMeta(p.status, p.mine).label}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`}
                   className={`group relative flex w-full items-center gap-2.5 overflow-hidden rounded-ctl py-1.5 pl-2.5 pr-2 text-left -outline-offset-2 transition-[background-color,box-shadow] duration-[120ms] ${active ? ACTIVE : pick.picked.includes(p.id) ? PICKED : IDLE}`}>
             {working && <Shimmer />}
             {/* the rail: joins this node to the PR below and the one above */}
@@ -353,7 +354,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, now
             <Trail actions={<Quick p={p} act={act} />}>
               {['wait', 'fail', 'run'].includes(statusMeta(p.status, p.mine).kind) && <StatusBadge status={p.status} mine={p.mine} compact />}
             </Trail>
-          </button>
+          </a>
         )
       })}
     </div>
