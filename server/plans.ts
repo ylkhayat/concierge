@@ -244,6 +244,8 @@ export async function rulesCheck(id: string) {
  * which Apply writes to Linear; status by op linear); a name too long is the planner's to rewrite, so those are given back.
  */
 export async function rulesFix(id: string) {
+  // Linear first: what changed there since the last sync (a rename by hand) isn't fixed twice
+  if (planOf(id)?.project) await syncProject(id).catch(() => {})
   const p = planOf(id); if (!p) throw new Error('No such plan')
   const { rules, off } = await rulesCheck(id)
   const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
@@ -254,7 +256,7 @@ export async function rulesFix(id: string) {
     if (o.why === 'status') ops.push({ op: 'linear', id: n.id, state: statusFor(n, rules) })
   }
   if (ops.length) addToScenario(id, ops)
-  return { plan: planOf(id)!, titles: off.filter((o) => o.why === 'title').map((o) => ({ id: o.id, title: o.title })), max: rules.titleMax }
+  return { plan: planOf(id)!, added: ops.length, titles: off.filter((o) => o.why === 'title').map((o) => ({ id: o.id, title: o.title })), max: rules.titleMax }
 }
 
 /** Changes you made on the map. */

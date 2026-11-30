@@ -25,7 +25,7 @@ test('with one let in: connectors start, deferred (ToolSearch), and only that on
   set({ use: { 'claude.ai Bliro Dev': { discussions: true, planner: true } } })
   const d = reach({ purpose: 'discussion', provider: 'claude', allowed: ['Read'] })
   assert.ok(!d.includes('--strict-mcp-config'))
-  assert.deepEqual(d.slice(d.indexOf('--allowedTools')), ['--allowedTools', 'Read', 'ToolSearch', 'mcp__claude_ai_Bliro_Dev'])
+  assert.deepEqual(d.slice(d.indexOf('--allowedTools'), d.indexOf('--disallowedTools')), ['--allowedTools', 'Read', 'ToolSearch', 'mcp__claude_ai_Bliro_Dev'])
   // the planner has no built-in tools of its own: ToolSearch alone, so a deferred tool can be found
   const p = reach({ purpose: 'planner', provider: 'claude', tools: [] })
   assert.deepEqual(p.slice(0, 2), ['--tools', 'ToolSearch'])
@@ -61,5 +61,14 @@ test('the planner reads Linear by default when there is a Linear key; turned off
   assert.match(reachNote('planner'), /Never write to Linear/)
   set({ use: { 'linear-key': { planner: false } } })
   assert.ok(reach({ purpose: 'planner', provider: 'claude', tools: [] }).includes('--strict-mcp-config'))
+  delete process.env.LINEAR_API_KEY
+})
+
+test("a discussion or the planner reads Linear but can't write to it: its changes go through the draft", () => {
+  process.env.LINEAR_API_KEY = 'lin_test'
+  set({})
+  const p = reach({ purpose: 'planner', provider: 'claude', tools: [] }), off = p.slice(p.indexOf('--disallowedTools') + 1)
+  assert.ok(off.includes('mcp__linear-key__save_issue') && off.includes('mcp__claude_ai_Linear__save_issue'))
+  assert.ok(!off.includes('mcp__linear-key__get_issue'))
   delete process.env.LINEAR_API_KEY
 })
