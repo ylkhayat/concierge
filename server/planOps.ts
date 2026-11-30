@@ -127,7 +127,8 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
     case 'update': {
       const n = p.nodes.find((x) => x.id === o.id); if (!n) return false
       // in Linear: its words change there (and sync back); only the planning fields, which live here, change here
-      if (n.created) { const b = best(o); if (!Object.keys(b).length) return false; Object.assign(n, b); return true }
+      // its name too stays Linear's: no short label of the planner's (the board shows its title there)
+      if (n.created) { const { short: _s, ...b } = best(o); if (!Object.keys(b).length) return false; Object.assign(n, b); return true }
       const { op: _, id: __, parent, short: _s, rice: _r, moscow: _m, horizon: _h, covers: _c, risk: _k, ...rest } = o
       Object.assign(n, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)), best(o), { by })
       if (n.refine === '') delete n.refine
