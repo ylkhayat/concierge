@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, LoaderCircle, PlugZap } from 'lucide-react'
+import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, LoaderCircle, PlugZap, MessagesSquare } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Connection } from '../../server/connections.ts'
 import { api } from '../lib.ts'
@@ -35,8 +35,9 @@ type BankView = { only: boolean; file?: string; servers: { name: string; service
 function useScope(toast: Toast) {
   const [scope, setScope] = useState<Record<string, string[]>>({})
   const [owners, setOwners] = useState<string[]>([])
+  const [talk, setTalk] = useState<string[]>([])
   useEffect(() => {
-    api('/setup?light=1').then((d: { config: { connections?: { scope?: Record<string, string[]> } } }) => setScope(d.config.connections?.scope ?? {}), () => {})
+    api('/setup?light=1').then((d: { config: { connections?: { scope?: Record<string, string[]>; talk?: string[] } } }) => { setScope(d.config.connections?.scope ?? {}); setTalk(d.config.connections?.talk ?? []) }, () => {})
     api('/orgs').then((o: { owner: string }[]) => setOwners(o.map((x) => x.owner)), () => {})
   }, [])
   const keep = (name: string, owner: string) => {
@@ -44,11 +45,28 @@ function useScope(toast: Toast) {
     setScope({ ...scope, [name]: next })
     api('/connections/scope', { name, owners: next }).then(() => toast(next.length ? `${nameOf(name).name}: only ${next.join(', ')}` : `${nameOf(name).name}: every workspace`), (e: Error) => toast(e.message, 'error'))
   }
-  return { scope, owners, keep }
+  // let it into discussions (Intent, Understanding) and the planner too: off by default, each costs every turn some time
+  const talks = (name: string) => {
+    const on = !talk.includes(name), next = on ? [...talk, name] : talk.filter((x) => x !== name)
+    setTalk(next)
+    api('/connections/talk', { name, on }).then(() => toast(on ? `${nameOf(name).name} can be used in discussions and plans` : `${nameOf(name).name}: out of discussions and plans`),
+      (e: Error) => { setTalk(talk); toast(e.message, 'error') })
+  }
+  return { scope, owners, keep, talk, talks }
+}
+
+/** Whether Intent, Understanding and the planner may use this connection too: a meeting's transcript, a ticket. */
+function InTalks({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button onClick={onToggle} aria-pressed={on} title={on ? 'Intent, Understanding and the planner can use it: click to keep it to the agents' : 'Let Intent, Understanding and the planner use it too (a little slower and pricier per turn while any is on)'}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-micro transition-colors ${on ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-4 hover:text-fg-2'}`}>
+      <MessagesSquare className="size-3" />Discussions &amp; plans
+    </button>
+  )
 }
 
 function Bank({ toast }: { toast: Toast }) {
-  const { scope, owners, keep } = useScope(toast)
+  const { scope, owners, keep, talk, talks } = useScope(toast)
   const [b, setB] = useState<BankView>()
   const [form, setForm] = useState<{ kind: 'address' | 'command'; name: string; url: string; key: string; command: string; env: string; was?: string }>()
   const { armed, arm } = useArm() // removing one drops its key: a second click
@@ -69,6 +87,7 @@ function Bank({ toast }: { toast: Toast }) {
             {!!s.missing?.length && <span className="shrink-0 rounded-full bg-wait/15 px-1.5 text-micro font-medium text-wait-text" title={`Add ${s.missing.join(', ')} to ${b.file ?? 'mcp.env'} on this machine`}>needs {s.missing.join(', ')}</span>}
             <span className="shrink-0 text-meta text-fg-3" title={s.how === 'key' ? 'It signs in with a key Concierge holds: every tool can use it' : 'It signs in in the browser, into a Claude account: Codex and Copilot can’t use it'}>{s.how === 'key' ? 'Every tool' : 'Claude accounts only'}</span>
             {s.mine && s.edit && <button onClick={() => setForm(s.edit!.kind === 'command' ? { kind: 'command', name: s.name, url: '', key: '', command: s.edit!.command, env: s.edit!.env.map((k) => `${k}=`).join('\n'), was: s.name } : { kind: 'address', name: s.name, url: s.edit!.url, key: '', command: '', env: '', was: s.name })} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Edit</button>}
+            <InTalks on={talk.includes(s.name)} onToggle={() => talks(s.name)} />
             {owners.length > 1 && <UsedBy owners={owners} on={scope[s.name] ?? []} onToggle={(o) => keep(s.name, o)} />}
             {s.mine && <button onClick={() => arm(s.name, () => void post('/bank/remove', { name: s.name }, `${s.name} removed`))} className="relative isolate shrink-0 overflow-hidden rounded px-1 text-meta text-fg-4 hover:text-fail-text">{armed === s.name ? <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</button>}
           </div>
@@ -254,7 +273,7 @@ function Services({ toast }: { toast: Toast }) {
   const [custom, setCustom] = useState<string[]>([])
   useEffect(() => { api('/connections').then(setList, () => setList([])); api('/connections/custom').then(setCustom, () => {}) }, [])
   const [w, again] = useWhere('claude')
-  const { scope, owners, keep } = useScope(toast)
+  const { scope, owners, keep, talk, talks } = useScope(toast)
   const drop = (name: string) => api('/connections/custom', { name, remove: true }).then((l: Connection[]) => { setList(l); setCustom((c) => c.filter((x) => x !== name)); toast(`${name} removed`) }, (e: Error) => toast(e.message, 'error'))
   if (!list) return <Skeleton rows={7} />
   return (
@@ -263,7 +282,7 @@ function Services({ toast }: { toast: Toast }) {
       <ConnectCard toast={toast} />
       <Muting items={list} toneOf={(c) => (c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad')} row={(c, hide) => (
           <ConnectorRow key={c.name} raw={c.name} hide={hide}
-            extra={<>{custom.includes(c.name) && <button onClick={() => void drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</button>}<OnMachines w={w} name={c.name} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
+            extra={<>{custom.includes(c.name) && <button onClick={() => void drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</button>}<OnMachines w={w} name={c.name} /><InTalks on={talk.includes(c.name)} onToggle={() => talks(c.name)} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
             tone={c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad'}
             status={c.coveredBy ? `Via ${nameOf(c.coveredBy).name}` : c.status === 'connected' ? 'Connected' : c.status === 'needs-auth' ? 'Needs sign-in' : 'Failed'}
             action={c.status === 'needs-auth' && !c.coveredBy && (c.name.startsWith('claude.ai ')

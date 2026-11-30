@@ -15,7 +15,7 @@ import { stale } from './live.ts'
 const save = () => { persist(); stale('/plans') }
 
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
-import { bankArgs } from './bank.ts'
+import { bankArgs, talkArgs, talkNote } from './bank.ts'
 import { impact } from '../src/planDiff.ts'
 import { config } from './config.ts'
 import { coverage, obligations } from './readiness.ts'
@@ -206,12 +206,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const prompt = `${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
-  const lookups = config.agent.allowedTools.filter((t) => t.startsWith('mcp__'))
   const child = spawnAgent(provider, [
     '-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-    '--append-system-prompt', `${PROTOCOL}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
-    // no tools of its own; the connectors in the bank (Linear, Sentry, Amplitude…) to look things up, read-only ones only
-    '--tools', '', ...(lookups.length ? [...bankArgs(provider), '--allowedTools', ...lookups] : ['--strict-mcp-config']), '--disable-slash-commands', '--setting-sources', '',
+    '--append-system-prompt', `${PROTOCOL}${talkNote()}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
+    // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
+    '--tools', '', ...talkArgs(provider, config.agent.allowedTools.filter((t) => t.startsWith('mcp__'))), '--disable-slash-commands', '--setting-sources', '',
     '--model', 'planner', '--max-budget-usd', '3', // the planner's model (Settings → Models)
     ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
   ], { cwd: tmpdir() })
