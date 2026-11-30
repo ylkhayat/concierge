@@ -75,9 +75,9 @@ export type Op = ({ turn?: string; because?: Because[] }) & (
   // anything else in Linear, as one of its own writes (a view, a label, a relation, a milestone, a status post…): kept in
   // the draft with why, made on Apply (plans.ts LINEAR_WRITES says which)
   | { op: 'linear-write'; mutation: string; input: Record<string, unknown>; target?: string; why?: string })
-export const LINEAR_STATES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
+export const LINEAR_STATES = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
 export type LinearState = (typeof LINEAR_STATES)[number]
-const STATE_NAME: Record<LinearState, string> = { backlog: 'Backlog', unstarted: 'Todo', started: 'In Progress', completed: 'Done', canceled: 'Canceled' }
+const STATE_NAME: Record<LinearState, string> = { triage: 'Triage', backlog: 'Backlog', unstarted: 'Todo', started: 'In Progress', completed: 'Done', canceled: 'Canceled' }
 
 /** The changes to the map itself: what the planner drafts and a scenario holds (the rest are its reply: asks, next steps…). */
 export const BOARD = new Set<Op['op']>(['add', 'update', 'remove', 'link', 'unlink', 'move', 'linear', 'linear-write'])

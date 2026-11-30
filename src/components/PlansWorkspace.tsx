@@ -510,6 +510,40 @@ function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => void] {
  * A reply's changes to the map, while they are in the draft: one chip each, which opens it on the map; Replay plays them
  * again on the board, Discard takes them out of the draft. Reads the plan itself: the feed around it redraws only for new lines.
  */
+type Off = { id: string; title: string; why: 'priority' | 'status' | 'title'; now: string; want: string }
+/**
+ * The plan's tickets in Linear that don't follow its workspace's rules (Settings → Workspaces): one line saying what,
+ * and Fix, which puts the priority and status changes in the draft and asks the planner to rename the long names.
+ */
+function RulesBar({ p, toast, say, path }: { p: Plan; toast: Toast; say: (text: string) => Promise<unknown>; path: string }) {
+  const q = useApi<{ off: Off[] }>(`/plans/${p.id}/rules?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
+  const [fixing, setFixing] = useState(false)
+  const off = q.data?.off ?? []
+  if (!off.length) return null
+  const count = (w: Off['why']) => off.filter((o) => o.why === w)
+  const parts = [
+    count('priority').length && `${count('priority').length} at a priority you don't allow`,
+    count('status').length && `${count('status').length} in the wrong status`,
+    count('title').length && `${count('title').length} with a name too long`,
+  ].filter(Boolean)
+  const tickets = new Set(off.map((o) => o.id)).size
+  const fix = () => {
+    setFixing(true)
+    api(`/plans/${p.id}/rules/fix`, {}).then((r: { plan: Plan; titles: { id: string; title: string }[]; max: number }) => {
+      remember(path, r.plan)
+      if (r.titles.length) void say(`Rename these tickets in Linear (op linear) to at most ${r.max} characters, plain words saying what is done, no person's name:\n${r.titles.map((t) => `- ${t.id}: ${t.title}`).join('\n')}`)
+      toast(r.titles.length ? 'Priority and status fixes are in the draft; the planner is renaming the long names' : 'The fixes are in the draft: Apply writes them to Linear')
+    }, (e: Error) => toast(e.message, 'error')).finally(() => setFixing(false))
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-wait/7 px-4 py-2 text-small">
+      <span className="font-medium text-wait-text">{tickets} ticket{tickets === 1 ? '' : 's'} in Linear don't follow your rules</span>
+      <span className="text-fg-3" title={off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join('\n')}>{parts.join(' · ')}</span>
+      <button onClick={fix} disabled={fixing} className="btn-quiet btn-sm ml-auto">{fixing ? 'Fixing…' : 'Fix in the draft'}</button>
+    </div>
+  )
+}
+
 function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: string; onSelect?: (id: string) => void; onReplay?: (from: number) => void }) {
   const p = useApi<Plan>(`/plans/${id}`).data
   const all = p?.scenario?.ops ?? [], ops = all.filter((o) => o.turn === turn)
@@ -773,6 +807,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void say(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
                                      tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={(o) => void addTried(o)} onAsk={(t) => void say(t)} colorBy={colorBy} onColorBy={setColorBy} />} />}
+          {!p.busy && <RulesBar p={p} toast={toast} say={say} path={path} />}
           {tried.length > 0 && <ScenarioBar p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
           {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
           <div className="relative min-h-0 flex-1 max-lg:h-[340px] max-lg:flex-none">

@@ -1,4 +1,7 @@
 // The plans routes, out of server/index.ts: mounted on the API there.
+import { saveConfig, userConfig } from '../config.ts'
+import { rulesCheck, rulesFix } from '../plans.ts'
+import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
 import { addToProject as addPlanToProject, applyScenario as applyPlanScenario, applyVision, create as createPlan, setScenario as setPlanScenario, addToScenario, edit as editPlan, linearProjects, linearTeams, linkProject, syncProject, newPlan, planOf, plans as allPlans, removePlan, setPlan, talk as talkPlan, undoRedo as undoRedoPlan, withHistory, type Op as PlanOp } from '../plans.ts'
 import { complianceFor, githubProjects, orgs, ownerRepos, planOrg, setTracker, setWorkspace, workspaceOffers } from '../orgs.ts'
@@ -53,6 +56,17 @@ export function plansRoutes(app: App) {
   app.get('/plans/:id', (c) => { const p = planOf(c.req.param('id')); return p ? c.json(withHistory(p)) : c.json({ error: 'No such plan' }, 404) })
   app.post('/plans/:id', async (c) => { try { return c.json(withHistory(setPlan(c.req.param('id'), await c.req.json()))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/say', async (c) => { try { await talkPlan(c.req.param('id'), (await c.req.json<{ text: string }>()).text); return c.json(withHistory(planOf(c.req.param('id')))) } catch (e) { return planErr(c, e) } })
+  // a plan against its workspace's rules (planRules.ts): what doesn't follow them, and the fix (into the draft)
+  app.get('/plans/:id/rules', async (c) => { try { return c.json(await rulesCheck(c.req.param('id'))) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
+  app.post('/plans/:id/rules/fix', async (c) => { try { const r = await rulesFix(c.req.param('id')); return c.json({ ...r, plan: withHistory(r.plan) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
+  // a workspace's planning rules (Settings → Workspaces)
+  app.post('/plan-rules', async (c) => {
+    const { owner, rules } = await c.req.json<{ owner: string; rules: Partial<Rules> }>()
+    if (!owner) return c.json({ error: 'Which workspace?' }, 400)
+    saveConfig({ planRules: { ...userConfig().planRules, [owner]: { ...userConfig().planRules?.[owner], ...rules } } })
+    return c.json(rulesFor(owner))
+  })
+  app.get('/plan-rules', (c) => c.json(rulesFor(c.req.query('owner'))))
   app.post('/plans/:id/scenario', async (c) => { try { return c.json(withHistory(setPlanScenario(c.req.param('id'), (await c.req.json<{ ops: PlanOp[] }>()).ops ?? []))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/scenario/add', async (c) => { try { return c.json(withHistory(addToScenario(c.req.param('id'), (await c.req.json<{ ops: PlanOp[] }>()).ops ?? []))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/scenario/apply', async (c) => { try { return c.json(await applyPlanScenario(c.req.param('id'))) } catch (e) { return planErr(c, e) } })

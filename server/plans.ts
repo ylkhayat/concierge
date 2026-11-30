@@ -3,6 +3,7 @@
 // The agent changes the map with op lines in its reply ("@op {json}", one per line); each is applied the moment its
 // line is complete, so the map grows while it writes. What it says between them is its reply, streamed too.
 // How it breaks a brief down is a skill: the one picked in Settings → Skills (plan-project by default), or another per plan.
+import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
 import { skillBody } from './method.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -187,6 +188,29 @@ export async function applyScenario(id: string) {
   return { plan: p, results }
 }
 
+/** The plan's tickets in Linear that don't follow its workspace's rules (planRules.ts). */
+export async function rulesCheck(id: string) {
+  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const rules = rulesFor(await planOrg(p))
+  return { rules, off: offRules(p, rules) }
+}
+/**
+ * Bring them in line, through the draft: a priority or a status is a change it can make itself (priority by a move,
+ * which Apply writes to Linear; status by op linear); a name too long is the planner's to rewrite, so those are given back.
+ */
+export async function rulesFix(id: string) {
+  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const { rules, off } = await rulesCheck(id)
+  const ops: Op[] = []
+  for (const o of off) {
+    const n = p.nodes.find((x) => x.id === o.id)!
+    if (o.why === 'priority') ops.push({ op: 'move', id: n.id, priority: allowedPriority(n.priority, rules)! })
+    if (o.why === 'status') ops.push({ op: 'linear', id: n.id, state: statusFor(n, rules) })
+  }
+  if (ops.length) addToScenario(id, ops)
+  return { plan: planOf(id)!, titles: off.filter((o) => o.why === 'title').map((o) => ({ id: o.id, title: o.title })), max: rules.titleMax }
+}
+
 /** Changes you made on the map. */
 export function edit(id: string, ops: Op[]) {
   const p = planOf(id); if (!p) throw new Error('No such plan')
@@ -201,19 +225,12 @@ export function edit(id: string, ops: Op[]) {
 export function opOf(line: string): Op | undefined {
   const m = /^\s*@op\s+(\{.*\})\s*$/.exec(line)
   if (!m) return undefined
-  try { return calm(JSON.parse(m[1]) as Op) } catch { return undefined }
-}
-/** Never Urgent from the planner: High at most, in what it adds, changes or proposes (you can still pick Urgent yourself). */
-function calm(o: Op): Op {
-  if (o && 'priority' in o && Number(o.priority) === 1) (o as { priority?: number }).priority = 2
-  if (o?.op === 'propose' && Array.isArray(o.ops)) o.ops = o.ops.map(calm)
-  return o
+  try { return JSON.parse(m[1]) as Op } catch { return undefined }
 }
 
 // how a plan is drawn: fixed, whatever skill breaks the brief down
 const PROTOCOL = [
   'You draw the plan on a live map the product manager watches while you write.',
-  'Never mark anything Urgent (priority 1): High (2) is the most you set, whatever the brief says; Urgent is the product manager\'s call alone.',
   'Never put a person\'s name in a title, short name or description (not "Youssef and Mike agree…", not "Niko tests…"): say what is done ("Agree the onboarding skeleton", "Test Getting started against the edge cases"). Who does it is the ticket\'s assignee, set in Linear, never its words. In your replies to the product manager, names are fine.',
   'Change the map only with op lines. Each op line is alone on its line, exactly: @op {json}',
   '  add:    {"op":"add","id":"e1","kind":"goal|milestone|epic|ticket","title":"…","parent":"g","priority":1-4,"estimate":points,"description":"…"}',
@@ -222,7 +239,7 @@ const PROTOCOL = [
   '  plan fields on add or update (tickets): "moscow":"must|should|could|wont", "rice":{"reach":users a quarter,"impact":0.25-3,"confidence":0-1}, "horizon":"now|next|later". Set them for every ticket you add or estimate; on items in Linear update only sets these.',
   '  readiness on add or update: "covers":["dpia"] (the obligations a ticket covers, by id), "risk":{"likelihood":1-3,"impact":1-3,"note":"…"} (a risk it carries or mitigates).',
   '  propose: {"op":"propose","why":"…","ops":[{"op":"move",…},…]} (a scenario for the product manager to try: moves only, nothing applied; use it when asked to propose, cut, sequence or re-plan)',
-  '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
+  '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"triage|backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
   '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, a comment on an issue (commentCreate, input issueId and body), the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, commentCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It goes into the draft; Apply makes it. Deleting and archiving are left to the product manager.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
@@ -266,6 +283,7 @@ export async function talk(id: string, text: string) {
   // its organization's profile (orgs.ts): checks off, no obligations and nothing about them in the prompt
   const org = await planOrg(p), company = await complianceFor(org), obs = obligations(company, p), cov = coverage(p, obs)
   const ws = org ? `${org}/` : undefined // its workspace: the connections kept to others stay out (launch.ts)
+  const rules = rulesFor(org) // its workspace's planning rules (planRules.ts): told every turn, and its changes kept within them
   const ready = obs.length ? `Compliance and capacity: ${[company?.regions?.length && `users in ${company.regions.join(', ')}`, company?.certifications?.length && `certified ${company.certifications.join(', ')}`, company?.data?.length && `handles ${company.data.join(', ')}`, company?.reviews?.length && `requires ${company.reviews.join(', ')} reviews`, company?.team?.length && `team ${company.team.map((m) => `${m.name} (${m.role})`).join(', ')}`].filter(Boolean).join('; ') || 'no profile set'}.
 What this plan must cover for it (id: title, and the ticket covering it):\n${cov.map((x) => `- ${x.ob.id}: ${x.ob.title} (${x.ob.area})${x.by ? ` · covered by ${x.by.id}` : ' · NOT COVERED'}`).join('\n')}
 Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.` : ''
@@ -276,7 +294,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const provider = providerFor('review')
   const child = spawnAgent(provider, [
     '-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-    '--append-system-prompt', `${PROTOCOL}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
+    '--append-system-prompt', `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
     // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
     ...reach({ purpose: 'planner', provider, repo: ws, tools: [], allowed: config.agent.allowedTools.filter((t) => t.startsWith('mcp__')) }), '--disable-slash-commands', '--setting-sources', '',
     '--model', 'planner', '--max-budget-usd', '3', // the planner's model (Settings → Models)
@@ -289,7 +307,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
-  const line = (l: string) => { const o = opOf(l); if (o && BOARD.has(o.op)) { const no = draft(p, o, turn); if (no) refused.push(no); else drew = true } else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
+  const line = (l: string) => { const raw = opOf(l), o = raw && withinRules(raw, rules); if (o && BOARD.has(o.op)) { const no = draft(p, o, turn); if (no) refused.push(no); else drew = true } else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
   const text$ = (t: string) => { pending += t; let i; while ((i = pending.indexOf('\n')) >= 0) { line(pending.slice(0, i)); pending = pending.slice(i + 1) } p.live = (reply + (opOf(pending) || pending.trimStart().startsWith('@op') ? '' : pending)).trim() }
   child.stdout.on('data', (c: Buffer) => {
     raw += c
@@ -364,7 +382,8 @@ export async function create(id: string) {
       const project = goal?.created?.id
       const milestoneOf = (n: PlanNode): string | undefined => { let x: PlanNode | undefined = n; for (let i = 0; x && i < 50; i++) { x = p.nodes.find((y) => y.id === x!.parent); if (x?.kind === 'milestone') return x.created?.id } return undefined }
       const parentIssue = (n: PlanNode) => { const x = p.nodes.find((y) => y.id === n.parent); return x && (x.kind === 'epic' || x.kind === 'ticket') ? x.created?.id : undefined }
-      let backlog: string | undefined // the team's Backlog state, looked up once per apply
+      const rules = rulesFor(org) // where each lands, its priority and its estimate, by the workspace's rules
+      const states = new Map<string, string>() // the team's state of each type, looked up once per apply
       for (const n of topDown(p.nodes)) {
         if (n.created || n.kind === 'goal') continue
         if (n.kind === 'milestone') {
@@ -373,14 +392,16 @@ export async function create(id: string) {
             { i: { projectId: project, name: n.title, description: n.description } })
           n.created = { id: r.projectMilestoneCreate.projectMilestone.id, url: goal!.created!.url }; save(); continue
         }
-        // into the team's Backlog: Triage (Linear's default for a new issue) is hidden by most project views, so a
-        // plan's tickets seemed never made (20 of them, all there in Triage)
-        backlog ??= await gql<{ workflowStates: { nodes: { id: string }[] } }>('query($t: ID!) { workflowStates(filter: { team: { id: { eq: $t } }, type: { eq: "backlog" } }, first: 1) { nodes { id } } }', { t: p.team })
-          .then((x) => x.workflowStates.nodes[0]?.id ?? '', () => '')
+        // its status by the rules (auto: Triage while it needs refinement, Backlog once it is sure). Linear's own default,
+        // Triage for everything, is hidden by most project views: a plan's tickets seemed never made
+        const type = statusFor(n, rules)
+        if (!states.has(type)) states.set(type, await gql<{ workflowStates: { nodes: { id: string }[] } }>('query($t: ID!, $y: String!) { workflowStates(filter: { team: { id: { eq: $t } }, type: { eq: $y } }, first: 1) { nodes { id } } }', { t: p.team, y: type })
+          .then((x) => x.workflowStates.nodes[0]?.id ?? '', () => ''))
+        const backlog = states.get(type)
         const r = await gql<{ issueCreate: { issue: { id: string; identifier: string; url: string } } }>('mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { id identifier url } } }', {
           i: {
-            teamId: p.team, ...(backlog && { stateId: backlog }), title: n.title, description: [n.refine ? `**Needs refinement:** ${n.refine}` : '', n.description, n.estimate ? `Estimate: ${n.estimate} points` : ''].filter(Boolean).join('\n\n') || undefined,
-            priority: n.priority, parentId: parentIssue(n), projectId: project, projectMilestoneId: milestoneOf(n),
+            teamId: p.team, ...(backlog && { stateId: backlog }), title: n.title, description: [n.refine ? `**Needs refinement:** ${n.refine}` : '', n.description, rules.estimates && n.estimate ? `Estimate: ${n.estimate} points` : ''].filter(Boolean).join('\n\n') || undefined,
+            priority: allowedPriority(n.priority, rules), parentId: parentIssue(n), projectId: project, projectMilestoneId: milestoneOf(n),
           },
         })
         n.created = r.issueCreate.issue; save()

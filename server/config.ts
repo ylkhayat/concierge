@@ -35,6 +35,7 @@ export type Config = {
   terminal: 'Terminal' | 'iTerm'
   // who does the work: a provider per kind of work, the order to fall back in when one is over its budget or limit,
   // a daily budget each, and the models OpenAI and Llama run (providers.ts)
+  planRules?: Record<string, Partial<import('./planRules.ts').Rules>> // a workspace's planning rules, by its GitHub owner (planRules.ts)
   connections?: { bankOnly?: boolean; scope?: Record<string, string[]>; talk?: string[]; use?: Record<string, Partial<Record<'agents' | 'discussions' | 'planner', boolean>>> } // use: what each connection is in for (launch.ts); talk: the switch before it, read as discussions and planner // scope: a connection's name → the workspaces (GitHub owners) whose runs may use it; none listed, every one (launch.ts reach). bankOnly: every run gets exactly the connection bank, nothing of the account's own (bank.ts)
   providers?: {
     use?: Partial<Record<import('./providers.ts').Work, string>>
