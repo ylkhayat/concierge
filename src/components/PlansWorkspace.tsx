@@ -491,8 +491,12 @@ function Readiness({ whatIf, company, checksOff, org, teamKey, people, pace, poi
  * The draft's changes as the board shows them: what is there when it opens at once, then each new one of the planner's
  * about a third of a second after the last (yours at once). replayFrom(i) plays them again from the i-th.
  */
-function usePaced(ops: Op[] = []): [Op[], (i: number) => void] {
+function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => void] {
   const [n, setN] = useState(ops.length)
+  // what the draft holds when a plan opens (or the page loads) is shown at once: only what arrives while you watch is
+  // played. Before, the page drew before the plan came, so every change in it (172 of them) played again on each load
+  const shown = useRef<string | undefined>(undefined)
+  if (key && shown.current !== key) { shown.current = key; if (n !== ops.length) setN(ops.length) } // key: the plan, once it is loaded
   useEffect(() => {
     if (n > ops.length) { setN(ops.length); return }
     if (n === ops.length) return
@@ -667,7 +671,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
   const orgsQ = useApi<Org[]>('/orgs', { staleTime: 10 * 60_000 })
   const profile = checks.data?.profile
   // the draft as the board shows it: the planner's changes one at a time as they come in (yours at once), so each is seen
-  const [paced, replayFrom] = usePaced(p?.scenario?.ops)
+  const [paced, replayFrom] = usePaced(p?.scenario?.ops, p?.id)
   // a link can open it at a level (?detail=overview or tickets)
   const wanted = useRef(new URLSearchParams(location.search).get('detail'))
   useEffect(() => {
