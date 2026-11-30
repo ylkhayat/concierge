@@ -567,7 +567,7 @@ function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins over everything else</span></p>
         {drafted?.op === 'prd' && <p className="mb-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">A rewrite is in the draft{drafted.why ? `: ${drafted.why}` : ''}. Apply writes it.</p>}
-        {d?.product ? <Md text={d.product} /> : <p className="text-small text-fg-3">Nothing agreed yet. <button onClick={() => void say('Write down what we have agreed so far as the PRD\'s Product part (op prd).')} className="font-medium text-accent-text hover:underline">Ask the planner to write it down</button></p>}
+        {d?.product ? <Md text={d.product} /> : <p className="text-small text-fg-3">Nothing agreed yet. <button onClick={() => void say('Write down what we have agreed so far in the PRD.')} className="font-medium text-accent-text hover:underline">Ask the planner to write it down</button></p>}
       </section>
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">Engineering decisions <span className="ml-1 normal-case tracking-normal text-fg-4">· added as they are settled, by the planner and the agents</span></p>
