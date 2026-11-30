@@ -1,4 +1,4 @@
-// A workspace's planning rules (Settings → Workspaces, on a Linear workspace's card): where the planner's new tickets
+// A workspace's planning rules (a plan's Change panel, shared by the workspace's plans): where the planner's new tickets
 // land, which priorities it may set, how long a ticket's name may be, and whether it estimates. They shape what the
 // planner is told, what it may draft, and what is created in Linear; and a plan is checked against them, so tickets
 // made before a rule changed can be brought in line (through the draft: nothing changes in Linear until Apply).
