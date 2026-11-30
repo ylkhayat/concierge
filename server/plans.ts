@@ -292,6 +292,7 @@ export async function create(id: string) {
       const project = goal?.created?.id
       const milestoneOf = (n: PlanNode): string | undefined => { let x: PlanNode | undefined = n; for (let i = 0; x && i < 50; i++) { x = p.nodes.find((y) => y.id === x!.parent); if (x?.kind === 'milestone') return x.created?.id } return undefined }
       const parentIssue = (n: PlanNode) => { const x = p.nodes.find((y) => y.id === n.parent); return x && (x.kind === 'epic' || x.kind === 'ticket') ? x.created?.id : undefined }
+      let backlog: string | undefined // the team's Backlog state, looked up once per apply
       for (const n of topDown(p.nodes)) {
         if (n.created || n.kind === 'goal') continue
         if (n.kind === 'milestone') {
@@ -300,9 +301,13 @@ export async function create(id: string) {
             { i: { projectId: project, name: n.title, description: n.description } })
           n.created = { id: r.projectMilestoneCreate.projectMilestone.id, url: goal!.created!.url }; save(); continue
         }
+        // into the team's Backlog: Triage (Linear's default for a new issue) is hidden by most project views, so a
+        // plan's tickets seemed never made (20 of them, all there in Triage)
+        backlog ??= await gql<{ workflowStates: { nodes: { id: string }[] } }>('query($t: ID!) { workflowStates(filter: { team: { id: { eq: $t } }, type: { eq: "backlog" } }, first: 1) { nodes { id } } }', { t: p.team })
+          .then((x) => x.workflowStates.nodes[0]?.id ?? '', () => '')
         const r = await gql<{ issueCreate: { issue: { id: string; identifier: string; url: string } } }>('mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { id identifier url } } }', {
           i: {
-            teamId: p.team, title: n.title, description: [n.refine ? `**Needs refinement:** ${n.refine}` : '', n.description, n.estimate ? `Estimate: ${n.estimate} points` : ''].filter(Boolean).join('\n\n') || undefined,
+            teamId: p.team, ...(backlog && { stateId: backlog }), title: n.title, description: [n.refine ? `**Needs refinement:** ${n.refine}` : '', n.description, n.estimate ? `Estimate: ${n.estimate} points` : ''].filter(Boolean).join('\n\n') || undefined,
             priority: n.priority, parentId: parentIssue(n), projectId: project, projectMilestoneId: milestoneOf(n),
           },
         })
