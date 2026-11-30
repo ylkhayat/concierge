@@ -30,6 +30,7 @@ export type Gap = { id: string; area: string; title: string; why: string; under?
 export type Link = { from: string; to: string } // `from` has to be done before `to` (Linear: from blocks to)
 export type Said = { who: 'you' | 'agent'; text: string; at: string; turn?: string } // turn: the draft changes this reply made
 export type Plan = {
+  refused?: string[] // the planner's changes that didn't go into the draft last turn: told to it at its next (plans.ts draft)
   undo?: number; redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
   id: string; title: string; brief: string; method: 'agile' | 'waterfall'; skill?: string; team?: string
   org?: string // the organization it is for (orgs.ts planOrg: its compliance profile, its trackers)

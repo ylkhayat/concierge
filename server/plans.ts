@@ -66,14 +66,24 @@ export function undoRedo(id: string, back: boolean) {
  * One change the planner drafts: kept in the scenario (tried, not applied), with its turn and its evidence, when it
  * makes sense on the map as drafted so far (a change that does nothing, like removing what Linear owns, is dropped).
  */
-export function draft(p: Plan, o: Op, turn: string) {
+export function draft(p: Plan, o: Op, turn: string): string | undefined {
   const ops = p.scenario?.ops ?? []
   // yours win: what you moved in the draft, it no longer changes (it sees your change with the map next time)
   const target = 'id' in o ? o.id : undefined
-  if (target && ops.some((x) => !x.turn && 'id' in x && x.id === target)) return
-  if (!apply(applyAll(p, ops), o, 'agent')) return
+  if (target && ops.some((x) => !x.turn && 'id' in x && x.id === target)) return `${target}: you changed it in the draft, so it keeps your change`
+  // an update that renames or rewrites what is already in Linear is a Linear change (op linear), whatever the planner
+  // called it: its words and status go through Apply, its planning fields stay an update
+  const node = target ? p.nodes.find((x) => x.id === target) : undefined
+  if (o.op === 'update' && node?.created && (o.title !== undefined || o.description !== undefined)) {
+    const { title, description, ...rest } = o
+    const said = draft(p, { op: 'linear', id: o.id, title, description, because: o.because } as Op, turn)
+    const more = Object.keys(rest).filter((k) => !['op', 'id', 'turn', 'because'].includes(k))
+    return more.length ? draft(p, rest as Op, turn) ?? said : said
+  }
+  if (!apply(applyAll(p, ops), o, 'agent')) return `${o.op}${target ? ` ${target}` : ''}: ${node?.created && o.op === 'remove' ? 'it is in Linear, so it is not removed from here' : 'it would change nothing on the map as it stands'}`
   const because = becauseOf(o.because)
   p.scenario = { ...p.scenario, ops: [...ops, { ...o, turn, because }].slice(-500), at: new Date().toISOString() }
+  return undefined
 }
 
 /** Your moves, added to what is being tried (also while the planner drafts: its changes keep coming in beside them). */
@@ -250,7 +260,9 @@ export async function talk(id: string, text: string) {
   const ready = obs.length ? `Compliance and capacity: ${[company?.regions?.length && `users in ${company.regions.join(', ')}`, company?.certifications?.length && `certified ${company.certifications.join(', ')}`, company?.data?.length && `handles ${company.data.join(', ')}`, company?.reviews?.length && `requires ${company.reviews.join(', ')} reviews`, company?.team?.length && `team ${company.team.map((m) => `${m.name} (${m.role})`).join(', ')}`].filter(Boolean).join('; ') || 'no profile set'}.
 What this plan must cover for it (id: title, and the ticket covering it):\n${cov.map((x) => `- ${x.ob.id}: ${x.ob.title} (${x.ob.area})${x.by ? ` · covered by ${x.by.id}` : ' · NOT COVERED'}`).join('\n')}
 Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.` : ''
-  const prompt = `${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const told = p.refused?.length ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n` : ''
+  p.refused = undefined
+  const prompt = `${told}${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(provider, [
@@ -267,7 +279,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const flush = () => { saveSoon ??= setTimeout(() => { saveSoon = undefined; save() }, 250) }
   const turn = randomUUID().slice(0, 8)
   let drew = false
-  const line = (l: string) => { const o = opOf(l); if (o && BOARD.has(o.op)) { draft(p, o, turn); drew = true } else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
+  const refused: string[] = []
+  const line = (l: string) => { const o = opOf(l); if (o && BOARD.has(o.op)) { const no = draft(p, o, turn); if (no) refused.push(no); else drew = true } else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
   const text$ = (t: string) => { pending += t; let i; while ((i = pending.indexOf('\n')) >= 0) { line(pending.slice(0, i)); pending = pending.slice(i + 1) } p.live = (reply + (opOf(pending) || pending.trimStart().startsWith('@op') ? '' : pending)).trim() }
   child.stdout.on('data', (c: Buffer) => {
     raw += c
@@ -291,7 +304,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     // a provider that doesn't stream: its whole answer, read at once
     if (!streamed && final) for (const l of final.split('\n')) line(l)
     else if (pending) line(pending)
-    const said = reply.replace(/\n{3,}/g, '\n\n').trim()
+    // what didn't go into the draft, said under the reply and told to the planner at its next turn, so it never says
+    // a change landed when it didn't
+    const notes = refused.length ? `\n\n_Not in the draft:_\n${[...new Set(refused)].slice(0, 12).map((x) => `- ${x}`).join('\n')}` : ''
+    p.refused = refused.length ? [...new Set(refused)].slice(0, 20) : undefined
+    const said = (reply.replace(/\n{3,}/g, '\n\n').trim() + notes).trim()
     if (said || drew) p.messages.push({ who: 'agent', text: said, at: new Date().toISOString(), ...(drew && { turn }) })
     Object.assign(p, { busy: false, live: undefined, costUsd: p.costUsd + cost, at: new Date().toISOString(), ...(said && { sessionId }), ...(fail && !said && { error: fail.slice(0, 300) }) })
     save()
