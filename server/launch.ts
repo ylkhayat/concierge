@@ -16,7 +16,7 @@
 // used), so a run never carries every connector's definitions. The rest that holds for every launch lives in
 // spawnAgent (providers.ts), on every machine: the push gate, the deferral switch, a long prompt sent on stdin, and the
 // context each purpose starts with, measured.
-import { bankArgs } from './bank.ts'
+import { bankArgs, wholeBankArgs } from './bank.ts'
 import { kindOf, type ProviderId } from './providers.ts'
 import { config } from './store.ts'
 
@@ -77,7 +77,8 @@ export function reach(r: Reach): string[] {
   const on = usedFor(use).filter((n) => !outOfWorkspace(r.repo).includes(n))
   if (!on.length) return [...tools(r.tools), ...allow(r.allowed ?? []), '--strict-mcp-config']
   // ToolSearch is how a deferred tool is found: kept even where the caller has no tools of its own
-  return [...tools(r.tools, ['ToolSearch']), ...bankArgs(r.provider).filter((a) => a !== '--strict-mcp-config'), '--allowedTools', ...(r.allowed ?? []), 'ToolSearch', ...on.map(toolsOf)]
+  // the whole bank (each connection let in must really be there), and the account's own connectors beside it
+  return [...tools(r.tools, ['ToolSearch']), ...(kindOf(r.provider) === 'claude' ? wholeBankArgs() : bankArgs(r.provider).filter((a) => a !== '--strict-mcp-config')), '--allowedTools', ...(r.allowed ?? []), 'ToolSearch', ...on.map(toolsOf)]
 }
 
 /** A line for its prompt when a discussion or the planner has connectors: which, and when to use them. */
