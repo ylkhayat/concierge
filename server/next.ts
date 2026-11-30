@@ -1,6 +1,7 @@
 // What a finished agent run is waiting on, so the dashboard can offer the decisions and next moves as buttons instead
 // of "go to the terminal". The agent says it itself: its final message ends with a deck-next block (DECIDE_NOTE asks
 // for it), read by fromAgent(). Only when that block is missing does a tiny tool-less call read them from the prose.
+import { reach } from './launch.ts'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
@@ -174,9 +175,9 @@ export function haiku<T>(prompt: string, schema: object, system: string, budget 
       '-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'stream-json', '--verbose', ...(onPartial ? ['--include-partial-messages'] : []),
       // Haiku: no tools at all. A larger model writing a long answer (a whole skill file) never gets its structured
       // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
-      ...(bare ? ['--tools', ''] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
+      ...(bare ? [] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), ...reach({ purpose: 'small', provider, ...(bare && { tools: [] }) }), '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
       '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
-    ], { cwd: tmpdir(), env: { ...process.env, ...QUIET } })
+    ], { cwd: tmpdir(), env: { ...process.env, ...QUIET }, purpose: 'small' })
     let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = '', ready = false, started = false, thought = false
     const kinds = new Set<string>()
     child.stdout.on('data', (c: Buffer) => {

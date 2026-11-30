@@ -85,40 +85,6 @@ export async function writeBank(accounts: ProviderId[]) {
   }
 }
 
-/**
- * A connection kept to some workspaces (Settings → Connections) is refused to a run anywhere else: by its tools' prefix
- * (`claude.ai Gmail` → mcp__claude_ai_Gmail), so it holds for a connector the account's sign-in brings as well as the bank's.
- */
-// ponytail: Claude Code only (its --disallowedTools); Codex and Copilot runs aren't fenced yet
-export function fencedArgs(repo?: string): string[] {
-  const owner = repo?.split('/')[0]
-  const out = Object.entries(config.connections?.scope ?? {}).filter(([, owners]) => owners.length && !(owner && owners.includes(owner)))
-    .map(([name]) => `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`)
-  return out.length ? ['--disallowedTools', ...out] : []
-}
-
-/**
- * The connections a discussion (Intent, Understanding) or the planner may use, by name (Settings → Connections, off for
- * each by default): none, they start with no connector at all (fast and cheap: each connector starts before the first
- * word, and its tools' definitions ride along every turn); some, they start with the account's connectors and the bank,
- * and only those tools are allowed (the rest are refused, though they still start: Claude can't load one connector alone).
- * `allowed`: the built-in tools the caller already allows, joined in one --allowedTools.
- */
-export function talkArgs(p: ProviderId, allowed: string[]): string[] {
-  const on = (config.connections?.talk ?? []).map((n) => `mcp__${n.replace(/[^A-Za-z0-9_-]/g, '_')}`)
-  if (!on.length) return [...(allowed.length ? ['--allowedTools', ...allowed] : []), '--strict-mcp-config']
-  // ToolSearch: every connector's tools are deferred (their names only, loaded when one is about to be used). Loaded
-  // whole they were 208k tokens before the first word, past the planner's window: it stopped at once (measured)
-  return [...bankArgs(p).filter((a) => a !== '--strict-mcp-config'), '--allowedTools', ...allowed, 'ToolSearch', ...on]
-}
-/** With connectors in discussions and plans: their tools deferred (talkArgs), and the built-in tools it keeps for that. */
-export const talkEnv = (): NodeJS.ProcessEnv => (config.connections?.talk?.length ? { ENABLE_TOOL_SEARCH: 'true' } : {})
-export const talkTools = () => (config.connections?.talk?.length ? 'ToolSearch' : '')
-/** A line for the prompt when it has connectors: what they are, and to use them when the words point outside the code. */
-export const talkNote = () => (config.connections?.talk?.length
-  ? `\nYou can look things up with these connected tools: ${config.connections.talk.join(', ')} (for example a meeting's notes or transcript, a ticket, an error). Use them when the developer points to something outside the code, or when it would settle a question; say what you looked at.`
-  : '')
-
 /** Claude Code's flags that hand a run its part of the bank ('' for none): the other tools' forms are made from these (providers.ts). */
 export function bankArgs(p: ProviderId): string[] {
   const { set, servers } = pick(p)

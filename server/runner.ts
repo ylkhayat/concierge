@@ -1,4 +1,5 @@
 import { currentRole, slot } from './roles.ts'
+import { reach } from './launch.ts'
 import { copilotProblem } from './providers.ts'
 import { UNTRUSTED_ARGS, UNTRUSTED_NOTE, untrustedEnv } from './untrusted.ts'
 import { type ChildProcess } from 'node:child_process'
@@ -22,7 +23,7 @@ import { missingOn } from './connections.ts'
 import { markUsed, skillsIn, skillsNote } from './orgSkills.ts'
 import { normsNote } from './norms.ts'
 import { CLAUDE_HOME, agentHomesReady } from './agentHome.ts'
-import { bankArgs, fencedArgs } from './bank.ts'
+
 import { cloneState, reviewIn } from './setup.ts'
 import { noCrit, NO_CRIT_REVISE, ownReviewKey } from './crit.ts'
 import { directionNote } from './stackDirection.ts'
@@ -438,7 +439,7 @@ export function probePlan(p: ProviderId): Promise<void> {
     const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 90_000)
     let out = ''
     try {
-      const child = spawnAgent(p, ['-p', 'Reply with the single word: ok', '--output-format', 'stream-json', '--verbose', '--tools', '', '--model', 'haiku', '--max-budget-usd', '0.1'], { cwd: tmpdir(), signal: ac.signal })
+      const child = spawnAgent(p, ['-p', 'Reply with the single word: ok', '--output-format', 'stream-json', '--verbose', ...reach({ purpose: 'small', provider: p, tools: [] }), '--model', 'haiku', '--max-budget-usd', '0.1'], { cwd: tmpdir(), signal: ac.signal })
       child.stdout.on('data', (d: Buffer) => { out += d })
       child.on('error', () => { clearTimeout(timer); done() })
       child.on('close', () => {
@@ -1019,7 +1020,7 @@ export function runAgent(o: {
   onResult: (r: any) => void // the run's result event (cost, denials, its final words)
   onEnd: (e: Ended) => void // the process is gone, and the server isn't going down
   onError: (e: Error) => void
-  repo?: string // the repository it works in: its workspace decides which connections it may use (bank.ts fencedArgs)
+  repo?: string // the repository it works in: its workspace decides which connections it may use (launch.ts reach)
   untrusted?: boolean // it reads work by someone else (their PR): its secrets kept to what it needs, and its tools fenced (untrusted.ts)
 }) {
   newRun(o.key) // what ended in the background before is history; what still runs stays in view
@@ -1032,10 +1033,11 @@ export function runAgent(o: {
   if (sub) o = { ...o, cwd: join(o.cwd, sub) }
   const start = (args: string[], stdin: boolean) => m
     ? remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted })
-    : spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, ...(o.untrusted && { env: untrustedEnv() }) })
+    : spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted && { env: untrustedEnv() }) })
   // its part of the connection bank (bank.ts): every run, on whichever account. Not a review of someone else's PR,
   // which is kept away from your keys
-  const banked = (args: string[]) => [...(o.untrusted ? args : [...args, ...bankArgs(provider)]), ...(isClaudeCode(provider) ? fencedArgs(o.repo) : [])]
+  // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank
+  const banked = (args: string[]) => [...args, ...reach({ purpose: 'agent', provider, repo: o.repo, ...(o.untrusted && { bank: false as const }) })]
   let child
   if (isClaudeCode(provider)) { // Claude Code, on a Claude account or on Ollama
     const at = o.args.indexOf('-p'), prompt = o.args[at + 1]

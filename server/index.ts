@@ -1,4 +1,5 @@
 // first: the keys every machine shares go into the environment before any module reads it
+import { reach } from './launch.ts'
 import { writeGate } from './gate.ts'
 import { markNotWaiting } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
@@ -1811,7 +1812,7 @@ const setupView = async (light = false, fresh = false) => {
   reviewIn: reviewIn(), critInstalled: critInstalled(), workDir: WORK_DIR, clones: cloneState(), away: Object.keys(config.repos).filter(notHere), machine: fleet.machine, machines: fleetMachines(), machineNames: config.machineNames ?? {}, cloneOn: config.cloneOn ?? {}, removeFrom: config.removeFrom ?? {},
   // where each repository is checked out now: this machine's, and each worker's as it reports (machines.ts)
   checkedOut: { ...(fleet.machine && { [fleet.machine]: Object.keys(config.repos).filter((r) => !(r in cloneState())) }), ...Object.fromEntries([...machines.values()].filter((m) => m.status?.repos).map((m) => [m.name, m.status!.repos!])) } as Record<string, string[]>,
-  config: { repos: config.repos, connections: { scope: config.connections?.scope ?? {}, talk: config.connections?.talk ?? [] }, repoAccounts: config.repoAccounts ?? {}, mergeOnGreen: config.mergeOnGreen ?? [], startIn: config.startIn ?? {}, visuals: config.visuals ?? {}, review: config.agent.review.command, revise: config.agent.revise.command, stack: config.agent.stack ?? '', workspaces: workspaces(), linearDesktop: !!config.linearDesktop, terminal: config.terminal, compliance: config.compliance ?? {}, orgs: config.orgs ?? {}, explainBudgetUsd: config.explainBudgetUsd, exec: config.exec },
+  config: { repos: config.repos, connections: { scope: config.connections?.scope ?? {}, talk: config.connections?.talk ?? [], use: config.connections?.use ?? {} }, repoAccounts: config.repoAccounts ?? {}, mergeOnGreen: config.mergeOnGreen ?? [], startIn: config.startIn ?? {}, visuals: config.visuals ?? {}, review: config.agent.review.command, revise: config.agent.revise.command, stack: config.agent.stack ?? '', workspaces: workspaces(), linearDesktop: !!config.linearDesktop, terminal: config.terminal, compliance: config.compliance ?? {}, orgs: config.orgs ?? {}, explainBudgetUsd: config.explainBudgetUsd, exec: config.exec },
   linearKey: hasKey(), // whether it is set; the key itself never leaves the server
   // the fleet extension is loaded (fleet/compose.fleet.yml sets it): onboarding then signs Tailscale in after GitHub
   fleet: !!process.env.CONCIERGE_FLEET,
@@ -2160,7 +2161,7 @@ app.post('/providers/:id/test', async (c) => {
   const r = await new Promise<{ ok: boolean; text?: string; error?: string }>((done) => {
     let out = '', err = ''
     try {
-      const child = spawnAgent(id, ['-p', 'Reply with the single word: ok', '--output-format', 'json', '--tools', '', '--model', 'haiku', '--max-budget-usd', '0.1'], { cwd: tmpdir(), signal: ac.signal })
+      const child = spawnAgent(id, ['-p', 'Reply with the single word: ok', '--output-format', 'json', ...reach({ purpose: 'small', provider: id, tools: [] }), '--model', 'haiku', '--max-budget-usd', '0.1'], { cwd: tmpdir(), signal: ac.signal })
       child.stdout.on('data', (d: Buffer) => { out += d }); child.stderr.on('data', (d: Buffer) => { err = (err + d).slice(-600) })
       child.on('error', (e: Error) => done({ ok: false, error: (e as NodeJS.ErrnoException).code === 'ENOENT' ? "Its CLI isn't installed in this image: run bin/update --force" : ac.signal.aborted ? 'No answer within 90 seconds' : e.message }))
       child.on('close', (code: number | null) => {

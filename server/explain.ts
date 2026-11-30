@@ -2,6 +2,7 @@
 // Two caches keep work from being redone:
 //   atlas/<repo>/nodes.json     what a folder is, keyed by path and the git tree sha it was written for
 //   explain/<repo>-<n>/<head>   the PR overlay; a new push only re-explains files changed since the last head
+import { reach } from './launch.ts'
 import { tmpdir } from 'node:os'
 import { LEVELS_SCHEMA, LEVELS_SYSTEM, STORY_RULE, levelsOf, levelsPrompt, type Term } from './levels.ts'
 import { method } from './method.ts'
@@ -497,22 +498,19 @@ export function callClaude<T = Result>(prompt: string, cwd: string, signal: Abor
   // reading code is the review provider's; a small-model call goes to the one for quick calls (a pinned repo: its account)
   const provider = providerFor(model === 'haiku' ? 'small' : 'review', repo)
   return new Promise((resolve, reject) => {
-    // Lean session: no MCP, skills, hooks or user settings. A bare call costs ~$0.01 instead of ~$1.50.
-    // a prompt past what one argument can hold (128 KB on Linux: a big PR's diff and files) goes in on stdin instead,
-    // which has no limit; Claude Code reads it there when -p comes without one. Other tools keep the argument
-    const big = Buffer.byteLength(prompt) > 100_000 && kindOf(provider) === 'claude'
+    // Lean session: no MCP, skills, hooks or user settings. A bare call costs ~$0.01 instead of ~$1.50 (launch.ts:
+    // explain and small reach no connector; a long prompt goes in on stdin, spawnAgent)
+    const purpose = model === 'haiku' ? 'small' as const : 'explain' as const
     const child = spawnAgent(provider, [
-      '-p', ...(big ? [] : [prompt]),
+      '-p', prompt,
       '--json-schema', JSON.stringify(schema),
       '--output-format', 'stream-json', '--verbose',
-      '--tools', 'Read', 'Grep', 'Glob', 'Bash',
-      '--allowedTools', 'Read', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(ls:*)',
-      '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
+      ...reach({ purpose, provider, tools: ['Read', 'Grep', 'Glob', 'Bash'], allowed: ['Read', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(ls:*)'] }),
+      '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
       '--system-prompt', system,
       '--max-budget-usd', String(budget),
       ...(model ? ['--model', model] : []),
-    ], { cwd, signal, stdin: big })
-    if (big) { child.stdin!.on('error', () => {}); child.stdin!.end(prompt) }
+    ], { cwd, signal, purpose })
     let buf = '', stderr = '', done: { result: T; cost: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, error: string | undefined
     child.stdout!.on('data', (chunk: Buffer) => {
       buf += chunk

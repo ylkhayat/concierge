@@ -1,4 +1,6 @@
 // The connections routes, out of server/index.ts: mounted on the API there.
+import { USES, type Use } from '../launch.ts'
+import { contextView } from '../context.ts'
 import { ended as bgEnded, stop as bgStop, view as bgView } from '../background.ts'
 import { type Ticket } from '../linear.ts'
 import { sentryRef } from '../envOf.ts'
@@ -207,7 +209,18 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
     saveConfig({ startIn: f ? { ...rest, [repo]: f } : rest })
     return c.json({ ok: true })
   })
-  // the connections Intent, Understanding and the planner may use too (bank.ts talkArgs)
+  // what a connection is in for: agents, discussions, the planner (launch.ts uses); the old talk switch folds into it
+  app.post('/connections/use', async (c) => {
+    const { name, use, on } = await c.req.json<{ name: string; use: Use; on: boolean }>()
+    if (!name || !(use in USES)) return c.json({ error: 'Which connection, and for what?' }, 400)
+    const cur = userConfig().connections ?? {}, talk = cur.talk ?? []
+    const was = { ...(talk.includes(name) && { discussions: true, planner: true }), ...cur.use?.[name] }
+    saveConfig({ connections: { ...cur, talk: talk.filter((x) => x !== name), use: { ...cur.use, [name]: { ...was, [use]: !!on } } } })
+    return c.json({ ok: true })
+  })
+  // how much each purpose has started with lately, on this machine (context.ts)
+  app.get('/context', (c) => c.json(contextView()))
+  // the connections Intent, Understanding and the planner may use too (launch.ts uses)
   app.post('/connections/talk', async (c) => {
     const { name, on } = await c.req.json<{ name: string; on: boolean }>()
     if (!name) return c.json({ error: 'Which connection?' }, 400)

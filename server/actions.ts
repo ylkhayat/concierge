@@ -1,5 +1,6 @@
 // Everyday tools around a PR, grouped by what they act on, each runnable on one PR, its whole stack,
 // or every PR it fits at once. Every one reports into the PR's activity feed, step by step.
+import { reach } from './launch.ts'
 import { checkedOut, missingError, missingFor } from './setup.ts'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
@@ -328,7 +329,7 @@ function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' |
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
     const child = spawnAgent(provider, ['-p', how === 'merge' ? RESOLVE_MERGE : RESOLVE, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
-      '--allowedTools', 'Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'], { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV } })
+      ...reach({ purpose: 'chore', provider, allowed: ['Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'] })], { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' })
     children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
     let buf = '', signedOut = false
     child.stdout.on('data', (c: Buffer) => {

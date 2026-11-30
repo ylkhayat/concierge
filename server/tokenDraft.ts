@@ -2,6 +2,7 @@
 // A message is one quick structured call (no tools, a small model: seconds), which answers with the whole draft after
 // it; an edit on the sheet is the draft at once, with no call at all. "Make the PR" hands the draft to the Tokens
 // conversation's agent (runner.ts enqueueChat), which changes the code to match it and opens the PR.
+import { reach } from './launch.ts'
 import { tmpdir } from 'node:os'
 import { addSpend, save, state } from './store.ts'
 import { providerFor, spawnAgent } from './providers.ts'
@@ -69,7 +70,7 @@ Their message:
 ${text}`
   try {
     const out = await new Promise<string>((ok, fail) => {
-      const child = spawnAgent(providerFor('review'), ['-p', prompt, '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA), '--tools', '', '--model', 'haiku', '--max-budget-usd', '0.5'], { cwd: tmpdir() })
+      const child = spawnAgent(providerFor('review'), ['-p', prompt, '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA), ...reach({ purpose: 'small', provider: providerFor('review'), tools: [] }), '--model', 'haiku', '--max-budget-usd', '0.5'], { cwd: tmpdir(), purpose: 'small' })
       let o = '', e = ''
       child.stdout.on('data', (c: Buffer) => { o += c })
       child.stderr.on('data', (c: Buffer) => { e = (e + c).slice(-400) })
