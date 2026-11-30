@@ -201,12 +201,19 @@ export function edit(id: string, ops: Op[]) {
 export function opOf(line: string): Op | undefined {
   const m = /^\s*@op\s+(\{.*\})\s*$/.exec(line)
   if (!m) return undefined
-  try { return JSON.parse(m[1]) as Op } catch { return undefined }
+  try { return calm(JSON.parse(m[1]) as Op) } catch { return undefined }
+}
+/** Never Urgent from the planner: High at most, in what it adds, changes or proposes (you can still pick Urgent yourself). */
+function calm(o: Op): Op {
+  if (o && 'priority' in o && Number(o.priority) === 1) (o as { priority?: number }).priority = 2
+  if (o?.op === 'propose' && Array.isArray(o.ops)) o.ops = o.ops.map(calm)
+  return o
 }
 
 // how a plan is drawn: fixed, whatever skill breaks the brief down
 const PROTOCOL = [
   'You draw the plan on a live map the product manager watches while you write.',
+  'Never mark anything Urgent (priority 1): High (2) is the most you set, whatever the brief says; Urgent is the product manager\'s call alone.',
   'Never put a person\'s name in a title, short name or description (not "Youssef and Mike agree…", not "Niko tests…"): say what is done ("Agree the onboarding skeleton", "Test Getting started against the edge cases"). Who does it is the ticket\'s assignee, set in Linear, never its words. In your replies to the product manager, names are fine.',
   'Change the map only with op lines. Each op line is alone on its line, exactly: @op {json}',
   '  add:    {"op":"add","id":"e1","kind":"goal|milestone|epic|ticket","title":"…","parent":"g","priority":1-4,"estimate":points,"description":"…"}',

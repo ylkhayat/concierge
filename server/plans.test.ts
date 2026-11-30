@@ -155,3 +155,11 @@ test('an update renaming what is in Linear goes into the draft as a Linear chang
   assert.equal((ops[0] as { title?: string }).title, 'Agree the onboarding skeleton')
   assert.match(draft(p, { op: 'remove', id: 'AI-1640' } as never, 't1') ?? '', /in Linear/)
 })
+
+test('the planner never marks anything Urgent: High at most, in what it adds, changes or proposes', () => {
+  assert.equal((opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","priority":1}') as { priority?: number }).priority, 2)
+  assert.equal((opOf('@op {"op":"move","id":"t1","priority":1}') as { priority?: number }).priority, 2)
+  assert.equal((opOf('@op {"op":"update","id":"t1","priority":3}') as { priority?: number }).priority, 3)
+  const p = opOf('@op {"op":"propose","ops":[{"op":"move","id":"t1","priority":1}]}') as { ops: { priority?: number }[] }
+  assert.equal(p.ops[0].priority, 2)
+})
