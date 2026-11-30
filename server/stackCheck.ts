@@ -2,6 +2,7 @@
 // each other (one question decided two ways, a rename a higher PR hasn't followed, the same fix in two PRs). One call
 // reads what each PR's agent found and decided and reports only what crosses PRs. Cached until a PR in the stack gets
 // a new head or a new run. The method is the check-stack skill; the format it answers in is here.
+import { reach } from './launch.ts'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -79,7 +80,7 @@ async function read(chain: StackRef[], written: string): Promise<StackCheck> {
   const p = providerFor('small')
   const r = await new Promise<any>((resolve, reject) => {
     const child = spawnAgent(p, ['-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'json', '--model', 'sonnet', '--max-budget-usd', '0.5',
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence', '--system-prompt', system], { cwd: tmpdir() })
+      ...reach({ purpose: 'small', provider: p, tools: [] }), '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence', '--system-prompt', system], { cwd: tmpdir(), purpose: 'small' })
     let out = ''
     child.stdout.on('data', (c: Buffer) => { out += c })
     child.on('error', reject)

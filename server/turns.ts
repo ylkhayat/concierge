@@ -2,6 +2,7 @@
 // answered since the push before, plus the commits that are new, go to one lean Haiku call that names at most three
 // changes of direction in a few words each: changed, held (a reviewer's point kept as it was, and why) or dropped.
 // For your PRs and the ones you review. Nothing new to go on (a rebase, a push nobody asked for): no call.
+import { reach } from './launch.ts'
 import { method } from './method.ts'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
@@ -43,8 +44,8 @@ function ask(prompt: string, system: string): Promise<{ lines: TurnLine[]; costU
   const p = providerFor('small')
   return new Promise((resolve, reject) => {
     const child = spawnAgent(p, ['-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'json', '--model', 'haiku', '--max-budget-usd', '0.1',
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
-      '--system-prompt', system], { cwd: tmpdir() })
+      ...reach({ purpose: 'small', provider: p, tools: [] }), '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
+      '--system-prompt', system], { cwd: tmpdir(), purpose: 'small' })
     let out = ''
     child.stdout.on('data', (c: Buffer) => { out += c })
     child.on('error', reject)

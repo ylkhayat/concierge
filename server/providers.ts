@@ -2,6 +2,7 @@
 // pointing it at Ollama, which speaks Anthropic's API, so its runs keep skills, slash commands, mid-run messages and
 // resume. OpenAI runs through Codex (`codex exec`), with your ChatGPT sign-in or an API key: callers keep building
 // Claude Code's flags and reading its stream, translated for Codex on the way in and out, so every run reads the same.
+import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -506,11 +507,23 @@ export type AgentProcess = Pick<ChildProcess, 'kill' | 'pid'> & EventEmitter & {
  * the prompt (a slash command turned into its skill's file, the system prompt in front) on stdin, and its events as
  * Claude's stream lines; `close` comes only after the last of them.
  */
-export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; stdin?: boolean; signal?: AbortSignal }): AgentProcess {
+export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; stdin?: boolean; signal?: AbortSignal; purpose?: string }): AgentProcess {
   // stdin stays open only for a run that takes messages mid-way (runAgent): `claude -p` otherwise waits for it to end
   const stdio: ['pipe' | 'ignore', 'pipe', 'pipe'] = [opts.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe']
   const kind = kindOf(p), env = gateEnv(envOf(p, opts.env)) // the push gate (gate.ts): a push that doesn't typecheck is refused
-  if (kind === 'claude') return spawn('claude', claudeModels(args, p), { cwd: opts.cwd, env, signal: opts.signal, stdio }) as AgentProcess
+  if (kind === 'claude') {
+    let a = claudeModels(args, p)
+    // what holds for every launch (launch.ts): connectors that start have their tools deferred (ToolSearch), never
+    // loaded whole; a prompt too long for one argument (128 KB on Linux) goes in on stdin; its context is measured
+    const e = a.includes('--strict-mcp-config') ? env : { ...env, ENABLE_TOOL_SEARCH: env.ENABLE_TOOL_SEARCH ?? 'true' }
+    const at = a.indexOf('-p'), prompt = at >= 0 ? a[at + 1] : undefined
+    const big = !opts.stdin && prompt !== undefined && !prompt.startsWith('--') && Buffer.byteLength(prompt) > 100_000
+    if (big) a = [...a.slice(0, at + 1), ...a.slice(at + 2)]
+    const child = spawn('claude', a, { cwd: opts.cwd, env: e, signal: opts.signal, stdio: [big ? 'pipe' : stdio[0], 'pipe', 'pipe'] }) as AgentProcess
+    if (big) { child.stdin!.on('error', () => {}); child.stdin!.end(prompt) }
+    if (opts.purpose) { let buf = ''; child.stdout.on('data', (c: Buffer) => { buf += c; const lines = buf.split('\n'); buf = lines.pop()!; for (const l of lines) measure(opts.purpose!, l) }); child.stdout.on('end', () => measure(opts.purpose!, buf)) }
+    return child
+  }
   if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio)
   if (kind === 'copilot') {
     const c = copilotArgs(p, args)

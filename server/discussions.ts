@@ -4,7 +4,7 @@
 // Each is a resumed agent session in the repository, read-only. Every turn it says where you stand (a few words), keeps
 // a running summary, and, when the conclusion should change the work, the steer for the main agent; sending it is
 // yours to do. Kept in the state, so a discussion survives a restart and shows on both machines.
-import { talkArgs, talkEnv, talkNote } from './bank.ts'
+import { reach, reachNote } from './launch.ts'
 import { keptBody, missing } from './method.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -255,15 +255,15 @@ export function say(target: string, topic: Topic, text: string, context: string,
   const sessionId = d.sessionId ?? randomUUID()
   const child = spawnAgent(providerFor('review'), [
     '-p', prompt, '--output-format', 'json', '--json-schema', JSON.stringify(schemaOf(topic, multi)),
-    '--append-system-prompt', `${how}\n\n${FORMAT[topic]}${multi ? `\n${MULTI}` : ''}${talkNote()}`,
+    '--append-system-prompt', `${how}\n\n${FORMAT[topic]}${multi ? `\n${MULTI}` : ''}${reachNote('discussion', repoOf(target) ?? prs?.[0]?.repo)}`,
     // it reads code and git; connectors only the ones you let into discussions (Settings → Connections): each starts
-    // before its first word and its tools' definitions go with every turn, ~3s and ~6x the cost a turn (bank.ts talkArgs)
-    ...talkArgs(providerFor('review'), ['Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git fetch:*)']),
+    // before its first word and its tools' definitions go with every turn, ~3s and ~6x the cost a turn (launch.ts reach)
+    ...reach({ purpose: 'discussion', provider: providerFor('review'), repo: repoOf(target) ?? prs?.[0]?.repo, allowed: ['Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git fetch:*)'] }),
     '--disable-slash-commands', '--setting-sources', '',
     // Sonnet: a discussion is many short turns, and the default (largest) model spends a turn's budget before answering
     '--model', 'sonnet', '--max-budget-usd', '1',
     ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
-  ], { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET, ...talkEnv() } })
+  ], { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET }, purpose: 'discussion' })
   let out = '', err = ''
   child.stdout.on('data', (c: Buffer) => { out += c })
   child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-400) })
