@@ -1,6 +1,6 @@
 // first: the keys every machine shares go into the environment before any module reads it
 import { reach } from './launch.ts'
-import { writeGate } from './gate.ts'
+import { linkStoreTypes, writeGate } from './gate.ts'
 import { markNotWaiting } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, rereadMethods, skillFor, skillPath } from './method.ts'
@@ -1003,7 +1003,8 @@ function sharedChanged(changed: SharedKey[]) {
   if (changed.includes('LINEAR_API_KEY')) void pollTickets()
 }
 every('shared keys', () => sharedChanged(applyShared()), 30_000)
-void writeGate().catch((e) => console.warn('push gate:', (e as Error).message)) // every agent's push typechecks first (gate.ts)
+void writeGate().then(() => linkStoreTypes([WORK_DIR, STATE_DIR])).catch((e) => console.warn('push gate:', (e as Error).message)) // every agent's push typechecks first (gate.ts)
+every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR]), 600_000) // the agents' own typechecks see the @types CI sees (gate.ts)
 void gitIdentity() // a token from an earlier sign-in: commits carry its account from the start
 // a machine's recent log (scrubbed), this one's or another's through its worker
 // the page's slow moments (src/slowUi.ts), into this machine's log, where its logs page shows them

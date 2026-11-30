@@ -5,8 +5,10 @@
 //
 //   which check   nx.json: `nx affected -t typecheck` against the default branch; a package.json "typecheck" script: that;
 //                 otherwise none (a repository with nothing to typecheck pushes as before)
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { STATE_DIR } from './paths.ts'
 
 export const HOOKS_DIR = join(STATE_DIR, 'githooks')
@@ -33,11 +35,39 @@ if [ -n "$cmd" ]; then
   if [ -f package.json ] && [ ! -d node_modules ]; then
     echo "Concierge refused the push: this checkout has no node_modules, so it can't be typechecked. Install the dependencies (e.g. pnpm install), then push again." >&2; exit 1
   fi
+  # the store this checkout links into gets its @types (store-types below), so the check sees the types CI sees
+  for p in node_modules/* node_modules/@*/*; do
+    [ -L "$p" ] || continue
+    t=$(readlink -f "$p"); case $t in */links/*) "$(dirname "$0")/store-types" "\${t%%/links/*}/links" ;; esac; break
+  done
   echo "Concierge: checking the code compiles before the push: $cmd" >&2
   if ! sh -c "$cmd" >&2; then
     echo "Concierge refused the push: \\\`$cmd\\\` failed (the errors are above). Fix them, commit, and push again. Never push with --no-verify." >&2; exit 1
   fi
 fi`
+
+// pnpm's global virtual store (docker-compose.yml) keeps each package in a folder of its own, beside its dependencies
+// only: typings that import react without depending on @types/react (@lexical/react, @splinetool/react-spline) find
+// the plain JavaScript there, their callbacks turn any, and tsc fails where CI (a store in the project) passes.
+// TypeScript also looks in every folder above for node_modules/@types, so each store gets links/node_modules/@types
+// with the newest version of each @types package it holds: before every typecheck in the gate, and every few minutes
+// for the agents' own (linkStoreTypes). A link changes only when its version does, so a running tsc never misses it.
+const STORE_TYPES = `#!/bin/sh
+# written by Concierge (server/gate.ts): each pnpm store's newest @types, where the typings in it find them
+for links in "$@"; do
+  [ -d "$links/@types" ] || continue
+  mkdir -p "$links/node_modules/@types" || continue
+  for pkg in "$links"/@types/*/; do
+    name=$(basename "$pkg")
+    v=$(ls "$pkg" | grep -v -- - | sort -V | tail -n 1); [ -n "$v" ] || v=$(ls "$pkg" | sort -V | tail -n 1)
+    h=$(ls "$pkg$v" 2>/dev/null | head -n 1); [ -n "$h" ] || continue
+    want="../../@types/$name/$v/$h/node_modules/@types/$name"
+    [ "$(readlink "$links/node_modules/@types/$name")" = "$want" ] || ln -sfn "$want" "$links/node_modules/@types/$name"
+  done
+  find "$links/node_modules/@types" -xtype l -delete 2>/dev/null
+done
+exit 0
+`
 
 const script = (name: string) => `#!/bin/sh
 # written by Concierge (server/gate.ts): ${name === 'pre-push' ? 'typecheck before a push, then ' : ''}the repository's own hook
@@ -50,6 +80,17 @@ ${name === 'pre-push' ? CHECK + '\n' : ''}${CHAIN}
 export async function writeGate() {
   await mkdir(HOOKS_DIR, { recursive: true })
   for (const h of HOOKS) { const f = join(HOOKS_DIR, h); await writeFile(f, script(h)); await chmod(f, 0o755) }
+  const f = join(HOOKS_DIR, 'store-types'); await writeFile(f, STORE_TYPES); await chmod(f, 0o755)
+}
+
+/** Link the newest @types into every pnpm store under these folders (the clones' and the worktrees'): see STORE_TYPES. */
+export async function linkStoreTypes(bases: string[]) {
+  const links: string[] = []
+  for (const b of new Set(bases)) {
+    const versions = await readdir(join(b, '.pnpm-store')).catch(() => [] as string[])
+    links.push(...versions.filter((v) => /^v\d+$/.test(v)).map((v) => join(b, '.pnpm-store', v, 'links')))
+  }
+  if (links.length) await promisify(execFile)(join(HOOKS_DIR, 'store-types'), links, { timeout: 60_000 })
 }
 
 /** The environment that puts the gate in front of an agent run's git (added to what it already sets). */
