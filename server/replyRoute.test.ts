@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { brief, capOf, keepSession, modelOf } from './replyRoute.ts'
+import { asksToTry, brief, capOf, keepSession, modelOf } from './replyRoute.ts'
 
 test('a small or just-used conversation is continued; a long cold one is not', () => {
   const now = Date.parse('2026-11-19T12:00:00Z')
@@ -20,4 +20,12 @@ test('the brief hands over the last report and its steps', () => {
   const b = brief({ url: 'u', title: 't', head: 'h', base: 'b', lastSaid: undefined } as never, { lastWords: 'did X', lastSteps: ['push?'] })
   assert.match(b, /did X/)
   assert.match(b, /1\. push\?/)
+})
+
+test('a request worded as a question goes to the agent, a plain question may be answered from the report', () => {
+  assert.equal(asksToTry("can't you access bliro dev connector and pick up the transcript from today's standup?"), true)
+  assert.equal(asksToTry('could you check the logs'), true)
+  assert.equal(asksToTry('did you try the dev database?'), true)
+  assert.equal(asksToTry('why did the test fail?'), false)
+  assert.equal(asksToTry('did we fix that problem?'), false)
 })
