@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apply, opOf, topDown, type Plan } from './plans.ts'
+import { draft, apply, opOf, topDown, type Plan } from './plans.ts'
 
 const blank = (): Plan => ({ id: 'x', title: 't', brief: '', method: 'agile', nodes: [], links: [], messages: [], costUsd: 0, at: '' })
 
@@ -144,4 +144,14 @@ test('a draft: the planner changes come in with their turn; yours, added meanwhi
   const ops = planOf(p.id).scenario!.ops
   assert.deepEqual(ops.map((o) => [o.op, o.turn]), [['add', 't1'], ['move', undefined]])
   assert.equal(planOf(p.id).nodes.length, 2) // nothing applied yet
+})
+
+test('an update renaming what is in Linear goes into the draft as a Linear change; a refused one is said', () => {
+  const p = { id: 'p', title: 'P', brief: '', method: 'agile', nodes: [
+    { id: 'AI-1640', kind: 'ticket', title: 'Youssef and Mike agree', created: { id: 'u', url: 'x' } }], links: [], messages: [], costUsd: 0, at: '' } as unknown as Parameters<typeof draft>[0]
+  assert.equal(draft(p, { op: 'update', id: 'AI-1640', title: 'Agree the onboarding skeleton', moscow: 'must' } as never, 't1'), undefined)
+  const ops = p.scenario!.ops
+  assert.deepEqual(ops.map((o) => o.op), ['linear', 'update'])
+  assert.equal((ops[0] as { title?: string }).title, 'Agree the onboarding skeleton')
+  assert.match(draft(p, { op: 'remove', id: 'AI-1640' } as never, 't1') ?? '', /in Linear/)
 })
