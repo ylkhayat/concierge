@@ -41,10 +41,13 @@ const SCHEMA = { type: 'object', additionalProperties: false, required: ['route'
   answer: { type: 'string' },
 } }
 const SYSTEM = `You sort a person's message to the coding agent working on one pull request, given the agent's last report.
-- answer: the message only asks something (why, what, whether, status) AND the report fully answers it. Then write the answer in "answer": short, plain, from the report only. If the report doesn't settle it, it is not "answer".
+- answer: the message only asks something (why, what, whether, status) AND the report fully answers it. A request phrased as a question ("can you…", "can't you…", "could you check…", "did you try…") is never "answer": it asks the agent to try, even when the report says it couldn't. Then write the answer in "answer": short, plain, from the report only. If the report doesn't settle it, it is not "answer".
 - edit: a small, clear change or action: rename, move, drop or reword something, pick an option the report offered, answer or resolve a review thread, push, rebase, re-run checks.
 - change: anything else: new behaviour, a bug to find, a design decision to carry out, several files of real work, or unclear.
 Return only the structured output.`
+
+/** A request worded as a question ("can't you pull the transcript?"): the agent must try it, never be answered for. */
+export const asksToTry = (said: string) => /\b(can|could|can't|cannot|couldn't|would|will|won't)\s+(you|it|we)\b|\b(did|have) you (try|tried|check|checked|look|looked)\b|^\s*(please|try|check|look|use|pull|read|fetch|open|search)\b/i.test(said)
 
 /** Sort one message (and answer it when the last report can). Any failure: the full agent, as before. */
 export async function routeReply(pr: Pr, said: string, job: Pick<Job, 'lastWords' | 'lastSteps'>): Promise<{ route: Route; answer?: string; costUsd: number }> {
@@ -54,7 +57,8 @@ export async function routeReply(pr: Pr, said: string, job: Pick<Job, 'lastWords
     + `\n\nThe person's message:\n${said.slice(0, 3000)}`
   try {
     const { out, costUsd } = await haiku<{ route: Route; answer?: string }>(prompt, SCHEMA, SYSTEM, 0.05, 'haiku', providerFor('small', pr.repo))
-    const route = out.route === 'answer' && !out.answer?.trim() ? 'edit' : out.route
+    // ponytail: wording guard on top of the model's sort; a cheap miss only costs one agent turn
+    const route = out.route === 'answer' && (!out.answer?.trim() || asksToTry(said)) ? 'edit' : out.route
     return { route, ...(route === 'answer' && { answer: out.answer!.trim() }), costUsd }
   } catch { return { route: 'change', costUsd: 0 } }
 }
