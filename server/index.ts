@@ -81,7 +81,7 @@ import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Own
 import { CERTIFICATIONS, DATA, REGIONS, REVIEWS, ROLES, type Compliance } from './readiness.ts'
 import { suggestCompliance } from './complianceScan.ts'
 import { allowed as allowedLogins, refuse, whoFrom } from './access.ts'
-import { linearTeams } from './plans.ts'
+import { decisionsFrom, linearTeams, prdNoteFor } from './plans.ts'
 import { brokenSkillLinks, checkedOut, markClones, notHere, reviewIn, critInstalled, checks, cloneRepo, findRepos, cloneState, ensureClones, installSourceSkills, skillSources, missingError, missingFor, whenMissingChanges, skillExists, skillFile, skillsNeeded, sourceSkills, suggestions, validate } from './setup.ts'
 import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, type Settings, STATE_DIR, addSpend, today, snapshotNow } from './store.ts'
 import { planFor } from './router.ts'
@@ -718,11 +718,15 @@ setLinkNote(({ pr: p, ticketIds }) => {
   const here = p ? `pr:${p.id}` : ticketIds?.[0] && execBoard.tickets.some((t) => t.id === ticketIds[0]) ? `ticket:${ticketIds[0]}` : undefined
   const shared = here ? (() => { const { w, members } = workOfMember(here); return workBrief(w, members, here) })() : ''
   const others = p ? linksOfPr(p) : (ticketIds ?? []).flatMap((id) => { const t = execBoard.tickets.find((x) => x.id === id); return t ? linksOfTicket(t) : [] })
-  if (!others.length) return shared
+  // the PRD of the plan its tickets belong to (prd.ts): Product's part wins, and its decisions come back as DECISION lines
+  const agreed = prdNoteFor(p ? others.filter((l) => l.kind === 'ticket').map((l) => l.id) : ticketIds ?? [])
+  if (!others.length) return shared + agreed
   const line = (l: Linked) => `- ${l.kind === 'ticket' ? `Linear ticket ${l.id}` : `PR ${l.label}`} "${l.title}": its agent is ${l.agent === 'working' ? 'WORKING on it right now' : l.agent === 'asks' ? 'waiting on the owner' : l.agent === 'idle' ? 'idle' : 'not started'}${l.said ? `; its last word: "${l.said}"` : ''}`
   return shared + '\n\nLinked work, handled by another agent of Concierge (the owner can hand the work between you):\n' + others.map(line).join('\n')
-    + '\nIf it is working right now, do not push to the same branch or post on the same threads; say in your final message what you left for it.'
+    + '\nIf it is working right now, do not push to the same branch or post on the same threads; say in your final message what you left for it.' + agreed
 })
+bus.on('decisions', (ids: string[], text: string, from: string) => decisionsFrom(ids, text, from))
+bus.on('pr-decisions', (p: Pr, text: string) => decisionsFrom(linksOfPr(p).filter((l) => l.kind === 'ticket').map((l) => l.id), text, `PR #${p.number}`))
 
 const app = new Hono().basePath('/api')
 // another website can't make Concierge act: a page you visit could otherwise POST to 127.0.0.1 and start a run, post
