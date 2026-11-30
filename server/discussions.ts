@@ -4,7 +4,7 @@
 // Each is a resumed agent session in the repository, read-only. Every turn it says where you stand (a few words), keeps
 // a running summary, and, when the conclusion should change the work, the steer for the main agent; sending it is
 // yours to do. Kept in the state, so a discussion survives a restart and shows on both machines.
-import { talkArgs, talkNote } from './bank.ts'
+import { talkArgs, talkEnv, talkNote } from './bank.ts'
 import { keptBody, missing } from './method.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -263,7 +263,7 @@ export function say(target: string, topic: Topic, text: string, context: string,
     // Sonnet: a discussion is many short turns, and the default (largest) model spends a turn's budget before answering
     '--model', 'sonnet', '--max-budget-usd', '1',
     ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
-  ], { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET } })
+  ], { cwd: cwd ?? tmpdir(), env: { ...process.env, ...QUIET, ...talkEnv() } })
   let out = '', err = ''
   child.stdout.on('data', (c: Buffer) => { out += c })
   child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-400) })

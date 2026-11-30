@@ -107,8 +107,13 @@ export function fencedArgs(repo?: string): string[] {
 export function talkArgs(p: ProviderId, allowed: string[]): string[] {
   const on = (config.connections?.talk ?? []).map((n) => `mcp__${n.replace(/[^A-Za-z0-9_-]/g, '_')}`)
   if (!on.length) return [...(allowed.length ? ['--allowedTools', ...allowed] : []), '--strict-mcp-config']
-  return [...bankArgs(p).filter((a) => a !== '--strict-mcp-config'), '--allowedTools', ...allowed, ...on]
+  // ToolSearch: every connector's tools are deferred (their names only, loaded when one is about to be used). Loaded
+  // whole they were 208k tokens before the first word, past the planner's window: it stopped at once (measured)
+  return [...bankArgs(p).filter((a) => a !== '--strict-mcp-config'), '--allowedTools', ...allowed, 'ToolSearch', ...on]
 }
+/** With connectors in discussions and plans: their tools deferred (talkArgs), and the built-in tools it keeps for that. */
+export const talkEnv = (): NodeJS.ProcessEnv => (config.connections?.talk?.length ? { ENABLE_TOOL_SEARCH: 'true' } : {})
+export const talkTools = () => (config.connections?.talk?.length ? 'ToolSearch' : '')
 /** A line for the prompt when it has connectors: what they are, and to use them when the words point outside the code. */
 export const talkNote = () => (config.connections?.talk?.length
   ? `\nYou can look things up with these connected tools: ${config.connections.talk.join(', ')} (for example a meeting's notes or transcript, a ticket, an error). Use them when the developer points to something outside the code, or when it would settle a question; say what you looked at.`
