@@ -207,6 +207,14 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
     saveConfig({ startIn: f ? { ...rest, [repo]: f } : rest })
     return c.json({ ok: true })
   })
+  // the connections Intent, Understanding and the planner may use too (bank.ts talkArgs)
+  app.post('/connections/talk', async (c) => {
+    const { name, on } = await c.req.json<{ name: string; on: boolean }>()
+    if (!name) return c.json({ error: 'Which connection?' }, 400)
+    const was = userConfig().connections?.talk ?? []
+    saveConfig({ connections: { ...userConfig().connections, talk: on ? [...new Set([...was, name])] : was.filter((x) => x !== name) } })
+    return c.json({ ok: true })
+  })
   app.post('/connections/scope', async (c) => {
     const { name, owners } = await c.req.json<{ name: string; owners: string[] }>()
     const { [name]: _, ...rest } = userConfig().connections?.scope ?? {}
