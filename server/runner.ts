@@ -69,6 +69,7 @@ export type Activity = {
   earlier?: number // the first line of a feed's newest part only (tailOf): how many lines before it weren't sent
   feedId?: string // on that line, in the page: which feed it is of (the page's own note, never stored)
   turn?: string // a planner's reply: the draft changes it made (plans), shown under it
+  partKey?: string // in a work's feed, the page: which part this line is of ("pr:<id>", "ticket:<id>"); never stored
 }
 
 // log writes never hold the thread: queued per file (so lines keep their order) and written off it

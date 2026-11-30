@@ -220,7 +220,7 @@ export function PrThread(given: PrThreadProps) {
           {count > 0 && <FeedMode />}
         </div>
         {count > 0
-          ? <ActivityFeed feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
+          ? <ActivityFeed here={`pr:${pr.id}`} places={work?.members} feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
           : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
           : <p className="py-6 text-center text-body text-fg-3">{pr.mine ? 'Nothing has run on this PR yet.' : 'No agent has looked at this PR yet.'}</p>}
       </ThreadLayout>

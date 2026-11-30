@@ -82,7 +82,8 @@ export function useWorkFeed(member: string, work: WorkView | undefined, own: Act
   return useMemo(() => {
     if (!shared || !others?.length) return own
     const here = work!.members.find((m) => m.key === member)?.label ?? 'here'
-    const all = [...own.map((a) => ({ ...a, part: here })), ...others].sort((a, b) => a.at.localeCompare(b.at))
+    const keyOf = (label?: string) => work!.members.find((m) => m.label === label)?.key
+    const all = [...own.map((a) => ({ ...a, part: here, partKey: member })), ...others.map((a) => ({ ...a, partKey: keyOf(a.part) }))].sort((a, b) => a.at.localeCompare(b.at))
     const out: Activity[] = []
     let last: string | undefined
     for (const a of all) {
