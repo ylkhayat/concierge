@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyAll, LATER, type Plan } from './planOps.ts'
+import { apply, applyAll, BOARD, LATER, type Plan } from './planOps.ts'
 
 const plan = (): Plan => ({ id: 'p', title: 't', brief: '', method: 'agile', messages: [], costUsd: 0, at: '', links: [], nodes: [
   { id: 'g', kind: 'goal', title: 'G' },
@@ -28,4 +28,24 @@ test('cut puts it under one Later epic at the lowest priority, and back where it
   assert.deepEqual([r.parent, r.cutFrom], ['e1', undefined])
   // unassign
   assert.equal(applyAll(applyAll(plan(), [{ op: 'move', id: 'a', assignee: 'Mira' }]), [{ op: 'move', id: 'a', assignee: null }]).nodes.find((x) => x.id === 'a')!.assignee, undefined)
+})
+
+test('linear: an item already in Linear takes new words and a status (in the draft until Apply); a draft item does not', () => {
+  const p: Plan = { id: 'p', title: 'P', brief: '', method: 'agile', nodes: [
+    { id: 'AI-1640', kind: 'ticket', title: 'Youssef and Mike agree the skeleton', created: { id: 'u1', url: 'x' }, state: { name: 'Triage', type: 'triage' } },
+    { id: 't1', kind: 'ticket', title: 'Draft one' }], links: [], messages: [], costUsd: 0, at: '' }
+  assert.ok(BOARD.has('linear'))
+  assert.ok(apply(p, { op: 'linear', id: 'AI-1640', title: 'Agree the onboarding skeleton', state: 'backlog' }, 'agent'))
+  assert.equal(p.nodes[0].title, 'Agree the onboarding skeleton')
+  assert.deepEqual(p.nodes[0].state, { name: 'Backlog', type: 'backlog' })
+  assert.ok(!apply(p, { op: 'linear', id: 't1', title: 'x' }, 'agent')) // not in Linear: update is for that
+  assert.ok(!apply(p, { op: 'linear', id: 'AI-1640', state: 'nonsense' as never }, 'agent')) // nothing it knows to change
+})
+
+test('linear-write: a Linear write of its own goes in the draft, and changes nothing on the map', () => {
+  const p: Plan = { id: 'p', title: 'P', brief: '', method: 'agile', nodes: [], links: [], messages: [], costUsd: 0, at: '' }
+  assert.ok(BOARD.has('linear-write'))
+  assert.ok(apply(p, { op: 'linear-write', mutation: 'customViewCreate', input: { name: 'Onboarding' }, why: 'a view of the onboarding epics' }, 'agent'))
+  assert.equal(p.nodes.length, 0)
+  assert.ok(!apply(p, { op: 'linear-write', mutation: 'customViewCreate' } as never, 'agent')) // no input: nothing to make
 })

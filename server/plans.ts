@@ -97,6 +97,23 @@ export function setScenario(id: string, ops: Op[]) {
 const ISSUE_TEAM = `query($id: String!) { issue(id: $id) { team { states(filter: { type: { eq: "backlog" } }) { nodes { id } } } } }`
 const ISSUE_UPDATE = `mutation($id: String!, $i: IssueUpdateInput!) { issueUpdate(id: $id, input: $i) { success } }`
 /**
+ * The Linear writes the planner may draft (op linear-write), made on Apply: creating and changing what a plan needs
+ * (views, labels, issues and their relations, the project, its milestones and status posts, documents, cycles); never
+ * a delete or an archive. A create takes its input; an update takes the id of what it changes (target) too.
+ */
+export const LINEAR_WRITES = new Set(['customViewCreate', 'customViewUpdate', 'issueLabelCreate', 'issueLabelUpdate', 'issueCreate', 'issueUpdate',
+  'issueRelationCreate', 'projectUpdate', 'projectMilestoneCreate', 'projectMilestoneUpdate', 'projectUpdateCreate', 'documentCreate', 'documentUpdate', 'cycleCreate', 'cycleUpdate'])
+/** One drafted write, made: its input type is the mutation's name and Input (customViewCreate → CustomViewCreateInput). */
+async function linearWrite(o: { mutation: string; input: Record<string, unknown>; target?: string }) {
+  if (!LINEAR_WRITES.has(o.mutation)) throw new Error(`${o.mutation} isn't one Concierge makes`)
+  const type = `${o.mutation[0].toUpperCase()}${o.mutation.slice(1)}Input`, update = /Update$/.test(o.mutation) && o.mutation !== 'projectUpdateCreate'
+  if (update && !o.target) throw new Error(`${o.mutation} needs the id of what it changes`)
+  const q = update ? `mutation($id: String!, $i: ${type}!) { ${o.mutation}(id: $id, input: $i) { success } }` : `mutation($i: ${type}!) { ${o.mutation}(input: $i) { success } }`
+  const r = await gql<Record<string, { success: boolean }>>(q, update ? { id: o.target, i: o.input } : { i: o.input })
+  if (!r[o.mutation]?.success) throw new Error('Linear said no')
+}
+const ISSUE_STATE = `query($id: String!, $t: String!) { issue(id: $id) { team { states(filter: { type: { eq: $t } }, first: 1) { nodes { id } } } } }`
+/**
  * Apply the scenario: what is in Linear is written there first (its priority, parent, assignee, and Backlog for a cut,
  * as the impact lists them), then every move is made in the plan. One that Linear refuses is said, and the rest go on.
  */
@@ -125,7 +142,33 @@ export async function applyScenario(id: string) {
       results.push({ identifier: w.identifier, ok: true })
     } catch (e) { results.push({ identifier: w.identifier, ok: false, error: (e as Error).message.slice(0, 200) }) }
   }
-  for (const o of p.scenario.ops) apply(p, o, o.turn ? 'agent' : 'you')
+  // what the planner rewrote on items in Linear (op linear): their words and their status, written there
+  if (!onGithub) for (const o of p.scenario.ops) {
+    if (o.op !== 'linear') continue
+    const n = p.nodes.find((x) => x.id === o.id)
+    if (!n?.created) continue
+    try {
+      const input: Record<string, unknown> = {}
+      if (o.title?.trim()) input.title = o.title.trim().slice(0, 250)
+      if (typeof o.description === 'string') input.description = o.description
+      if (o.state) {
+        const t = await gql<{ issue: { team: { states: { nodes: { id: string }[] } } } }>(ISSUE_STATE, { id: n.created.id, t: o.state })
+        const st = t.issue.team.states.nodes[0]?.id
+        if (st) input.stateId = st; else throw new Error(`its team has no ${o.state} status`)
+      }
+      if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: n.created.id, i: input })
+      results.push({ identifier: n.id, ok: true })
+    } catch (e) { results.push({ identifier: n.id, ok: false, error: (e as Error).message.slice(0, 200) }) }
+  }
+  // everything else it drafted for Linear (op linear-write): views, labels, relations, milestones…
+  if (!onGithub) for (const o of p.scenario.ops) {
+    if (o.op !== 'linear-write') continue
+    try { await linearWrite(o); results.push({ identifier: o.why ? `${o.mutation}: ${o.why}`.slice(0, 120) : o.mutation, ok: true }) }
+    catch (e) { results.push({ identifier: o.mutation, ok: false, error: (e as Error).message.slice(0, 200) }) }
+  }
+  // the plan follows; a rewrite Linear refused stays as Linear has it
+  const refused = new Set(results.filter((r) => !r.ok).map((r) => r.identifier))
+  for (const o of p.scenario.ops) if (!(o.op === 'linear' && refused.has(o.id))) apply(p, o, o.turn ? 'agent' : 'you')
   // a cut issue now sits in Backlog there too
   for (const w of writes) if (w.patch.backlog && results.find((x) => x.identifier === w.identifier)?.ok) { const n = p.nodes.find((x) => x.id === w.id); if (n) n.state = { name: 'Backlog', type: 'backlog' } }
   p.scenario = undefined; p.at = new Date().toISOString(); forget(id); save()
@@ -160,6 +203,8 @@ const PROTOCOL = [
   '  plan fields on add or update (tickets): "moscow":"must|should|could|wont", "rice":{"reach":users a quarter,"impact":0.25-3,"confidence":0-1}, "horizon":"now|next|later". Set them for every ticket you add or estimate; on items in Linear update only sets these.',
   '  readiness on add or update: "covers":["dpia"] (the obligations a ticket covers, by id), "risk":{"likelihood":1-3,"impact":1-3,"note":"…"} (a risk it carries or mitigates).',
   '  propose: {"op":"propose","why":"…","ops":[{"op":"move",…},…]} (a scenario for the product manager to try: moves only, nothing applied; use it when asked to propose, cut, sequence or re-plan)',
+  '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
+  '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It goes into the draft; Apply makes it. Deleting and archiving are left to the product manager.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
   '  link:   {"op":"link","from":"t1","to":"t2"} (t1 has to be done before t2) · unlink: the same with "unlink"',

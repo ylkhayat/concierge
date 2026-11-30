@@ -15,7 +15,7 @@ test('explain, small and chore reach no connector: they start none at all', () =
 })
 
 test('a discussion or the planner with nothing let in starts no connector', () => {
-  set({})
+  set({}); delete process.env.LINEAR_API_KEY // no tracker key: nothing in for the planner by default
   assert.deepEqual(reach({ purpose: 'discussion', provider: 'claude', allowed: ['Read'] }), ['--allowedTools', 'Read', '--strict-mcp-config'])
   assert.deepEqual(reach({ purpose: 'planner', provider: 'claude', tools: [] }), ['--tools', '', '--strict-mcp-config'])
   assert.equal(reachNote('planner'), '')
@@ -52,4 +52,14 @@ test('a discussion in another workspace never gets a connection kept to bliroio'
   set({ scope: { 'claude.ai Bliro Dev': ['bliroio'] }, use: { 'claude.ai Bliro Dev': { discussions: true } } })
   assert.ok(reach({ purpose: 'discussion', provider: 'claude', repo: 'ylkhayat/elbuffeh' }).includes('--strict-mcp-config'))
   assert.ok(!reach({ purpose: 'discussion', provider: 'claude', repo: 'bliroio/bliro' }).includes('--strict-mcp-config'))
+})
+
+test('the planner reads Linear by default when there is a Linear key; turned off, it does not', () => {
+  process.env.LINEAR_API_KEY = 'lin_test'
+  set({})
+  assert.ok(reach({ purpose: 'planner', provider: 'claude', tools: [] }).includes('mcp__linear-key'))
+  assert.match(reachNote('planner'), /Never write to Linear/)
+  set({ use: { 'linear-key': { planner: false } } })
+  assert.ok(reach({ purpose: 'planner', provider: 'claude', tools: [] }).includes('--strict-mcp-config'))
+  delete process.env.LINEAR_API_KEY
 })

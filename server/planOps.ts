@@ -68,10 +68,18 @@ export type Op = ({ turn?: string; because?: Because[] }) & (
   // back). Unlike update it also moves what is already in Linear (Apply writes it there)
   // a scenario the planner proposes: moves for the product manager to try (never applied by it)
   | { op: 'propose'; ops: Op[]; why?: string }
-  | { op: 'move'; id: string; rank?: number; estimate?: number; parent?: string; priority?: 1 | 2 | 3 | 4; assignee?: string | null; assigneeId?: string | null; cut?: boolean })
+  | { op: 'move'; id: string; rank?: number; estimate?: number; parent?: string; priority?: 1 | 2 | 3 | 4; assignee?: string | null; assigneeId?: string | null; cut?: boolean }
+  // an item already in Linear: its words or its status there (Apply writes it; until then it is the draft's)
+  | { op: 'linear'; id: string; title?: string; description?: string; state?: LinearState }
+  // anything else in Linear, as one of its own writes (a view, a label, a relation, a milestone, a status post…): kept in
+  // the draft with why, made on Apply (plans.ts LINEAR_WRITES says which)
+  | { op: 'linear-write'; mutation: string; input: Record<string, unknown>; target?: string; why?: string })
+export const LINEAR_STATES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
+export type LinearState = (typeof LINEAR_STATES)[number]
+const STATE_NAME: Record<LinearState, string> = { backlog: 'Backlog', unstarted: 'Todo', started: 'In Progress', completed: 'Done', canceled: 'Canceled' }
 
 /** The changes to the map itself: what the planner drafts and a scenario holds (the rest are its reply: asks, next steps…). */
-export const BOARD = new Set<Op['op']>(['add', 'update', 'remove', 'link', 'unlink', 'move'])
+export const BOARD = new Set<Op['op']>(['add', 'update', 'remove', 'link', 'unlink', 'move', 'linear', 'linear-write'])
 /** Evidence as kept: at most three, short, and a link only when it is a web one. */
 export const becauseOf = (b: unknown): Because[] | undefined => {
   const out = (Array.isArray(b) ? b : []).filter((x) => x?.source && x?.text).slice(0, 3).map((x) => ({ source: String(x.source).slice(0, 40), text: String(x.text).slice(0, 200), ...(/^https?:\/\//.test(String(x.url ?? '')) && { url: String(x.url).slice(0, 500) }) }))
@@ -150,6 +158,19 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
       p.links.push({ from: o.from, to: o.to }); return true
     }
     case 'unlink': { const n = p.links.length; p.links = p.links.filter((l) => !(l.from === o.from && l.to === o.to)); return p.links.length < n }
+    // nothing on the map: Linear's own, made on Apply
+    case 'linear-write': return typeof o.mutation === 'string' && !!o.input && typeof o.input === 'object'
+    case 'linear': {
+      // only what is in Linear: a draft item takes update instead
+      const n = p.nodes.find((x) => x.id === o.id); if (!n?.created) return false
+      const title = typeof o.title === 'string' && o.title.trim() ? o.title.trim().slice(0, 250) : undefined
+      const state = o.state && (LINEAR_STATES as readonly string[]).includes(o.state) ? o.state : undefined
+      if (!title && o.description === undefined && !state) return false
+      if (title) n.title = title
+      if (typeof o.description === 'string') n.description = o.description
+      if (state) n.state = { name: STATE_NAME[state], type: state }
+      return true
+    }
     case 'move': {
       const n = p.nodes.find((x) => x.id === o.id); if (!n || n.kind === 'goal') return false
       if (o.cut === true && !n.cutFrom) {
