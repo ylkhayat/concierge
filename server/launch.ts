@@ -31,14 +31,18 @@ const USE_OF: Partial<Record<Purpose, Use>> = { agent: 'agents', discussion: 'di
 export const toolsOf = (name: string) => `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 /** Whether a connection is in for a use: what Settings says, else the default (talk: the switch before this one). */
+// the tracker the planner plans into: in for it unless turned off, so it can read what exists before it changes anything
+// (its changes still go through the draft: op linear)
+const PLANNER_DEFAULT = new Set(['linear-key'])
 export function uses(name: string, use: Use): boolean {
   const set = config.connections?.use?.[name]?.[use]
   if (set !== undefined) return set
   if (use !== 'agents' && config.connections?.talk?.includes(name)) return true
+  if (use === 'planner' && PLANNER_DEFAULT.has(name) && !!process.env.LINEAR_API_KEY) return true
   return USES[use]
 }
 /** The connections in for a use, by name: the ones Settings names (a default-on use counts every one not turned off). */
-export const usedFor = (use: Use) => [...new Set([...Object.keys(config.connections?.use ?? {}), ...(config.connections?.talk ?? [])])].filter((n) => uses(n, use))
+export const usedFor = (use: Use) => [...new Set([...Object.keys(config.connections?.use ?? {}), ...(config.connections?.talk ?? []), ...(use === 'planner' ? PLANNER_DEFAULT : [])])].filter((n) => uses(n, use))
 
 /** The connections a run in this repository's workspace may not use: kept to other workspaces. */
 function outOfWorkspace(repo?: string): string[] {
@@ -81,5 +85,5 @@ export function reachNote(purpose: Purpose, repo?: string): string {
   const use = USE_OF[purpose]
   if (!use || use === 'agents') return ''
   const on = usedFor(use).filter((n) => !outOfWorkspace(repo).includes(n))
-  return on.length ? `\nYou can look things up with these connected tools: ${on.join(', ')} (for example a meeting's notes or transcript, a ticket, an error). Use them when the developer points to something outside the code, or when it would settle a question; say what you looked at.` : ''
+  return on.length ? `\nYou can look things up with these connected tools: ${on.join(', ')} (for example a meeting's notes or transcript, a ticket, an error). Use them when the developer points to something outside the code, or when it would settle a question; say what you looked at.${purpose === 'planner' && on.includes('linear-key') ? ' Linear (linear-key) is for reading what exists: every change to Linear goes through your op lines (op linear for what is already there), so the product manager approves it with Apply. Never write to Linear with its tools.' : ''}` : ''
 }

@@ -529,6 +529,13 @@ function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: strin
         </button>
       ))}
       {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}
+      {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
+      {ops.filter((o): o is Extract<Op, { op: 'linear-write' }> => o.op === 'linear-write').map((o, i) => (
+        <span key={`w${i}`} title={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`}
+              className="inline-flex max-w-[260px] items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 ring-1 ring-line">
+          <span className="font-mono text-fg-3">Linear</span><span className="truncate">{o.why ?? o.mutation}</span>
+        </span>
+      ))}
       {!p.busy && <>
         <button onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} title="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</button>
         <button onClick={discard} title="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</button>
