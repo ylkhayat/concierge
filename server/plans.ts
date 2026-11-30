@@ -271,7 +271,12 @@ export function edit(id: string, ops: Op[]) {
 export function opOf(line: string): Op | undefined {
   const m = /^\s*@op\s+(\{.*\})\s*$/.exec(line)
   if (!m) return undefined
-  try { return JSON.parse(m[1]) as Op } catch { return undefined }
+  try {
+    const o = JSON.parse(m[1]) as Op & Record<string, unknown>
+    // the PRD's text under whichever name it chose (it was refused as empty when it said "text" or "content")
+    if (o.op === 'prd' && typeof o.product !== 'string') { const t = [o.text, o.content, o.markdown, o.body, o.prd].find((x) => typeof x === 'string'); if (t) o.product = t as string }
+    return o
+  } catch { return undefined }
 }
 
 // how a plan is drawn: fixed, whatever skill breaks the brief down
@@ -287,7 +292,7 @@ const PROTOCOL = [
   '  propose: {"op":"propose","why":"…","ops":[{"op":"move",…},…]} (a scenario for the product manager to try: moves only, nothing applied; use it when asked to propose, cut, sequence or re-plan)',
   '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"triage|backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
   '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, a comment on an issue (commentCreate, input issueId and body), the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, commentCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It goes into the draft; Apply makes it. Deleting and archiving are left to the product manager.',
-  '  prd:    {"op":"prd","product":"…the whole new Product part, markdown…","why":"in a few words"} the PRD\'s Product part (what product and engineering agreed): rewrite it when the product manager agrees something new or asks you to write it down. It goes into the draft; Apply writes it.',
+  '  prd:    {"op":"prd","product":"## Goal\\n…the whole new Product part as markdown, newlines escaped as \\n, on this one line…","why":"in a few words"} (the field is "product") the PRD\'s Product part (what product and engineering agreed): rewrite it when the product manager agrees something new or asks you to write it down. It goes into the draft; Apply writes it.',
   '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions at once.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',

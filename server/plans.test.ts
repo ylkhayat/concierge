@@ -183,3 +183,7 @@ test("a rewrite of the PRD's Product part waits in the draft; a decision never d
   const { BOARD } = await import('./planOps.ts')
   assert.equal(BOARD.has('decision'), false)
 })
+
+test('a PRD op with its text under another name still carries it', () => {
+  assert.equal((opOf('@op {"op":"prd","text":"Agreed: X"}') as { product: string }).product, 'Agreed: X')
+})
