@@ -1335,6 +1335,14 @@ function slimTicket(t: TicketView): TicketView & { cut?: true } {
   // preview show), and says so (cut); the ticket's page reads the rest when it opens (GET /exec/tickets/:id/text)
   const done = t.bucket === 'closed', d = done ? 400 : 1200, c = done ? 300 : 800
   const cut = t.description.length > d || (t.lastComment?.body.length ?? 0) > c || (r?.summary?.length ?? 0) > 600
+  if (done) {
+    // a closed ticket (300 of 375, 1 MB of the 1.4): kept so the standup and the stacks can name it, so it goes lean.
+    // Its run without its last words (read with the text when the ticket opens) or its bookkeeping, its hand-over
+    // without the steps it carried and with its PRs as references, its own text gone (cut: read when it opens)
+    const { summary: _s, resume: _rs, replyTo: _rt, tokens: _t, denials: _d, refused: _rf, ...run } = (r ?? {}) as Record<string, unknown>
+    const h = t.handed && { ...t.handed, carry: undefined, to: t.handed.to.map((p) => ({ repo: p.repo, number: p.number, url: p.url, title: p.title, prState: p.prState, tracked: p.tracked })) }
+    return { ...t, ...(r && { run: run as typeof t.run }), ...(h && { handed: h as typeof t.handed }), description: '', lastComment: undefined, cut: true as const }
+  }
   return { ...t, ...(r && { run: { ...r, ...(r.summary && { summary: cap(r.summary, 600) }) } as typeof t.run }), description: cap(t.description, d),
     ...(t.lastComment && { lastComment: { ...t.lastComment, body: cap(t.lastComment.body, c) } }), ...(cut && { cut: true as const }) }
 }
