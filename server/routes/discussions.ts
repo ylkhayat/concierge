@@ -125,7 +125,12 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     const { members } = workOfMember(here)
     const feeds = await Promise.all(members.filter((m) => m.key !== here).map(async (m) =>
       (m.kind === 'pr' ? await loadActivity(m.key.slice(3)) : await ticketActivity(m.key.slice(7))).slice(-600).map((a) => ({ ...a, part: m.label }))))
-    return c.json(feeds.flat().sort((a, b) => a.at.localeCompare(b.at)).slice(-1500))
+    // one run noted on several parts (a stack's rebase writes each step to every PR in it): shown once, as this part's
+    // own when it has it, else the first part's
+    const load = (k: string) => (k.startsWith('pr:') ? loadActivity(k.slice(3)) : k.startsWith('ticket:') ? ticketActivity(k.slice(7)) : Promise.resolve([]))
+    const id = (a: { at: string; kind: string; text?: string }) => `${a.at}|${a.kind}|${a.text ?? ''}`
+    const seen = new Set((await load(here)).map(id))
+    return c.json(feeds.flat().sort((a, b) => a.at.localeCompare(b.at)).filter((a) => !seen.has(id(a)) && !!seen.add(id(a))).slice(-1500))
   })
   // what @ in the box can name: the tickets on your board and the PRs being tracked
   app.get('/works/candidates', (c) => c.json([
