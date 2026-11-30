@@ -90,7 +90,9 @@ export function draft(p: Plan, o: Op, turn: string): string | undefined {
 /** Your moves, added to what is being tried (also while the planner drafts: its changes keep coming in beside them). */
 export function addToScenario(id: string, ops: Op[]) {
   const p = planOf(id); if (!p) throw new Error('No such plan')
-  const mine = ops.filter((o) => BOARD.has(o.op)).map(({ turn: _, ...o }) => o as Op)
+  // the same change twice (Fix pressed again) is kept once
+  const had = new Set((p.scenario?.ops ?? []).map(({ turn: _, because: __, ...o }) => JSON.stringify(o)))
+  const mine = ops.filter((o) => BOARD.has(o.op)).map(({ turn: _, ...o }) => o as Op).filter(({ because: _, ...o }) => !had.has(JSON.stringify(o)))
   if (!mine.length) return p
   step(p)
   p.scenario = { ...p.scenario, ops: [...(p.scenario?.ops ?? []), ...mine].slice(-500), at: new Date().toISOString() }
@@ -192,7 +194,10 @@ export async function applyScenario(id: string) {
 export async function rulesCheck(id: string) {
   const p = planOf(id); if (!p) throw new Error('No such plan')
   const rules = rulesFor(await planOrg(p))
-  return { rules, off: offRules(p, rules) }
+  // against the plan as Apply would leave it: what the draft already fixes is no longer off (and Fix won't add it again)
+  const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
+  const off = offRules(after, rules), before = new Set(offRules(p, rules).map((o) => o.id)), still = new Set(off.map((o) => o.id))
+  return { rules, off, drafted: [...before].filter((x) => !still.has(x)).length }
 }
 /**
  * Bring them in line, through the draft: a priority or a status is a change it can make itself (priority by a move,
@@ -201,9 +206,10 @@ export async function rulesCheck(id: string) {
 export async function rulesFix(id: string) {
   const p = planOf(id); if (!p) throw new Error('No such plan')
   const { rules, off } = await rulesCheck(id)
+  const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
   const ops: Op[] = []
   for (const o of off) {
-    const n = p.nodes.find((x) => x.id === o.id)!
+    const n = after.nodes.find((x) => x.id === o.id)!
     if (o.why === 'priority') ops.push({ op: 'move', id: n.id, priority: allowedPriority(n.priority, rules)! })
     if (o.why === 'status') ops.push({ op: 'linear', id: n.id, state: statusFor(n, rules) })
   }

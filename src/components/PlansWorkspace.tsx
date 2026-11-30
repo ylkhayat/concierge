@@ -517,10 +517,10 @@ type Off = { id: string; title: string; why: 'priority' | 'status' | 'title'; no
  * and Fix, which puts the priority and status changes in the draft and asks the planner to rename the long names.
  */
 function RulesBar({ p, toast, say, path }: { p: Plan; toast: Toast; say: (text: string) => Promise<unknown>; path: string }) {
-  const q = useApi<{ off: Off[] }>(`/plans/${p.id}/rules?v=${encodeURIComponent(p.at)}`, { staleTime: 30_000 })
+  const q = useApi<{ off: Off[]; drafted: number }>(`/plans/${p.id}/rules?v=${encodeURIComponent(`${p.at}|${p.scenario?.at ?? ''}|${p.scenario?.ops.length ?? 0}`)}`, { staleTime: 30_000 })
   const [fixing, setFixing] = useState(false)
-  const off = q.data?.off ?? []
-  if (!off.length) return null
+  const off = q.data?.off ?? [], drafted = q.data?.drafted ?? 0
+  if (!off.length && !drafted) return null
   const count = (w: Off['why']) => off.filter((o) => o.why === w)
   const parts = [
     count('priority').length && `${count('priority').length} at a priority you don't allow`,
@@ -538,9 +538,12 @@ function RulesBar({ p, toast, say, path }: { p: Plan; toast: Toast; say: (text: 
   }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-wait/7 px-4 py-2 text-small">
-      <span className="font-medium text-wait-text">{tickets} ticket{tickets === 1 ? '' : 's'} in Linear don't follow your rules</span>
-      <span className="text-fg-3" title={off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join('\n')}>{parts.join(' · ')}</span>
-      <button onClick={fix} disabled={fixing} className="btn-quiet btn-sm ml-auto">{fixing ? 'Fixing…' : 'Fix in the draft'}</button>
+      {off.length > 0 && <>
+        <span className="font-medium text-wait-text">{tickets} ticket{tickets === 1 ? '' : 's'} {drafted ? 'still' : 'in Linear'} don't follow your rules</span>
+        <span className="text-fg-3" title={off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join('\n')}>{parts.join(' · ')}</span>
+      </>}
+      {drafted > 0 && <span className="text-fg-3">{off.length ? '· ' : ''}{drafted} fixed in the draft: Apply writes {drafted === 1 ? 'it' : 'them'} to Linear</span>}
+      {off.length > 0 && <button onClick={fix} disabled={fixing} className="btn-quiet btn-sm ml-auto">{fixing ? 'Fixing…' : 'Fix in the draft'}</button>}
     </div>
   )
 }

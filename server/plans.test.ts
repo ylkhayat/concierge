@@ -147,6 +147,15 @@ test('a draft: the planner changes come in with their turn; yours, added meanwhi
   assert.equal(planOf(p.id).nodes.length, 2) // nothing applied yet
 })
 
+test('the same change added twice (Fix pressed again) is kept once', async () => {
+  const { newPlan, edit, addToScenario, planOf } = await import('./plans.ts')
+  const p = newPlan('F', '')
+  edit(p.id, [{ op: 'add', id: 'a', kind: 'ticket', title: 'A' }])
+  addToScenario(p.id, [{ op: 'move', id: 'a', priority: 2 }])
+  addToScenario(p.id, [{ op: 'move', id: 'a', priority: 2 }, { op: 'move', id: 'a', priority: 3 }])
+  assert.deepEqual(planOf(p.id).scenario!.ops.map((o) => (o as { priority: number }).priority), [2, 3])
+})
+
 test('an update renaming what is in Linear goes into the draft as a Linear change; a refused one is said', () => {
   const p = { id: 'p', title: 'P', brief: '', method: 'agile', nodes: [
     { id: 'AI-1640', kind: 'ticket', title: 'Youssef and Mike agree', created: { id: 'u', url: 'x' } }], links: [], messages: [], costUsd: 0, at: '' } as unknown as Parameters<typeof draft>[0]
