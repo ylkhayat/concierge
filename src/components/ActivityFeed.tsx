@@ -2,7 +2,9 @@ import {
   ArrowRightLeft, CheckCheck, Copy, GitCommitHorizontal, Hourglass, MessageSquareWarning, PlugZap, Radio,
   Bot, CircleCheck, FilePen, FileText, Search, ShieldAlert, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench,
   ChevronRight, type LucideIcon,
+  ArrowRight, GitPullRequest, Ticket,
 } from 'lucide-react'
+import { hrefOf, linkTo } from '../links.ts'
 import { memo, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { api, here, hereIn, type Activity, useNow, wholeFeed } from '../lib.ts'
 import { Md } from './Md.tsx'
@@ -36,7 +38,9 @@ const Time = ({ at, seconds }: { at: string; seconds?: boolean }) => <time class
  * started is drawn as running; until then a "Starting" line stands at the end, so the run before never looks alive
  * again. `queued`: why the next run waits, a quiet line at the end.
  */
-export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin = true }: { feed: Activity[]; live: boolean; since?: string; queued?: string; bg?: { base: string; count: number }; toast?: (m: string, tone?: 'ok' | 'error') => void; after?: (a: Activity) => ReactNode; pin?: boolean }) {
+export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin = true, here, places }: {
+  here?: string; places?: { key: string; label: string }[] // the page's own part ("pr:<id>"), and the work's parts: where a hand-over came from and went
+ feed: Activity[]; live: boolean; since?: string; queued?: string; bg?: { base: string; count: number }; toast?: (m: string, tone?: 'ok' | 'error') => void; after?: (a: Activity) => ReactNode; pin?: boolean }) {
   // the line that stands for what came before the part that was read (lib.ts): a way to it, not an entry
   const earlier = feed.find((a) => a.earlier)
   const [reading, setReading] = useState(false)
@@ -99,7 +103,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
           )
           // three voices, three places: the agent on the left, you on the right, the outside world across the middle
           const ho = a.kind === 'you' ? HANDOVER.exec(a.text) : null
-          if (ho) return <HandoverCard key={k} a={a} from={ho[1]} />
+          if (ho) return <HandoverCard key={k} a={a} from={ho[1]} to={a.partKey ?? here} places={places} />
           // what you said: a row like the rest, its badge in the accent
           if (a.kind === 'you') return <YouSaid key={k} a={a} />
           // the plan made before the run: the skills it will load (each one readable on hover) and the steps
@@ -472,21 +476,60 @@ function TurnImpl({ ch, open, live, details, onToggle, until, before, entry, tai
 /** Markdown as one plain line, for previews: no emphasis, code or heading marks. */
 export const plain = (md: string) => md.replace(/```[\s\S]*?```/g, ' ').replace(/[*`#>|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
 
-/** A handover in the timeline: across the middle like other news from outside, from the agent that gave it; its brief folds. */
-function HandoverCard({ a, from }: { a: Activity; from: string }) {
+/** Where a part of the work opens: a PR's or a ticket's page ("pr:<id>", "ticket:<id>"). */
+const placeHref = (key: string) => (key.startsWith('pr:') ? hrefOf('pr', key.slice(3)) : hrefOf('ticket', key.replace(/^ticket:/, '')))
+/** Go there in this tab: on the same page, by its hash (no reload); on the other one, by its address. */
+const go = (href: string) => {
+  const u = new URL(href, location.href), page = (p: string) => (p === '/' ? '/review' : p)
+  if (page(u.pathname) === page(location.pathname)) location.hash = u.hash
+  else location.assign(href)
+}
+/** "ticket AI-1628", "#4953", "the agent on #4953": the part it names, as the work knows it (else read from its id). */
+function placeOf(said: string, here?: string, places: { key: string; label: string }[] = []): { key?: string; label: string } {
+  const label = said.replace(/^(the agent on|ticket|pr)\s+/i, '').trim()
+  const known = places.find((m) => m.label === label || m.label === said)
+  if (known) return { key: known.key, label }
+  if (/^[A-Z][A-Z0-9]*-\d+$/.test(label)) return { key: `ticket:${label}`, label }
+  const n = /^#(\d+)$/.exec(label)?.[1], repo = here?.startsWith('pr:') ? here.slice(3).split('#')[0] : undefined
+  return { key: n && repo ? `pr:${repo}#${n}` : undefined, label }
+}
+/** One end of a hand-over: a box naming the PR or ticket, a link to its page. */
+function Place({ side, at }: { side: string; at: { key?: string; label: string } }) {
+  const Icon = at.key?.startsWith('pr:') || at.label.startsWith('#') ? GitPullRequest : Ticket
+  const inner = (
+    <>
+      <span className="label text-fg-4">{side}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-small font-semibold text-fg-1"><Icon className="size-3.5 shrink-0 text-fg-3" /><span className="truncate font-mono">{at.label}</span></span>
+    </>
+  )
+  const box = 'flex min-w-0 flex-col gap-0.5 rounded-ctl bg-surface-1 px-3 py-2 shadow-[var(--e1)] ring-1 ring-line'
+  return at.key
+    ? <a {...linkTo(placeHref(at.key), () => go(placeHref(at.key!)))} title={`Open ${at.label}`} className={`${box} transition-colors hover:ring-accent/60`}>{inner}</a>
+    : <span className={box}>{inner}</span>
+}
+/** A hand-over in the timeline: where the work came from and where it went, two boxes and an arrow (each opens its
+ *  page); its brief under them, folded. */
+function HandoverCard({ a, from, to, places }: { a: Activity; from: string; to?: string; places?: { key: string; label: string }[] }) {
   const [open, setOpen] = useState(false)
   const body = a.text.split('\n').slice(1).join('\n').trim()
+  const src = placeOf(from, to, places), dst = to ? { key: to, label: places?.find((m) => m.key === to)?.label ?? (to.startsWith('pr:') ? `#${to.split('#').pop()}` : to.replace(/^ticket:/, '')) } : { label: 'here' }
   return (
-    <li className="relative z-10 my-2 ml-8 rounded-ctl bg-teal-500/[0.06] p-3 ring-1 ring-teal-500/20">
-      <button onClick={() => body && setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-small font-medium text-teal-800 dark:text-teal-200">
-        <ArrowRightLeft className="size-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
-        <span className="min-w-0 truncate">Handed over from {from}</span>
+    <li className="relative z-10 my-2 ml-8 rounded-card bg-fill/60 p-3">
+      <div className="flex items-center gap-2">
+        <span className="flex items-center gap-1.5 text-meta font-medium text-fg-2"><ArrowRightLeft className="size-3.5 text-accent-text" />Handed over</span>
         <time className="ml-auto shrink-0 font-mono text-micro text-fg-4">{clock(a.at)}</time>
-        {body && <ChevronRight className={`size-3.5 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />}
-      </button>
-      {body && (open
-        ? <Md text={body} className="mt-2 border-t border-teal-500/15 pt-2 !text-small text-fg-2" />
-        : <p className="mt-1 line-clamp-2 text-small text-fg-3">{body.replace(/\s+/g, ' ')}</p>)}
+      </div>
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        <Place side="From" at={src} />
+        <ArrowRight className="size-4 text-accent-text" aria-label="to" />
+        <Place side="To" at={dst} />
+      </div>
+      {body && (
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className="mt-2.5 flex w-full items-start gap-1.5 text-left">
+          <ChevronRight className={`mt-0.5 size-3.5 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+          {open ? <Md text={body} className="min-w-0 flex-1 !text-small text-fg-2" /> : <span className="line-clamp-2 min-w-0 flex-1 text-small text-fg-3">{body.replace(/\s+/g, ' ')}</span>}
+        </button>
+      )}
     </li>
   )
 }
