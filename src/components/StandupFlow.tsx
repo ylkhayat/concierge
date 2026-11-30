@@ -40,8 +40,8 @@ const MINE = 'oklch(0.66 0.22 295)', REVIEW = 'oklch(0.8 0.16 75)'
 
 function BoxNode({ lane, stage, hue, onOpen }: Box) {
   const focus = useContext(FocusCtx)
-  // picked ones first, so a pick never hides behind "+N more"
-  const rows = focus.on.size ? [...lane.rows[stage]].sort((a, b) => Number(focus.on.has(b.id)) - Number(focus.on.has(a.id))) : lane.rows[stage]
+  // in place, as always; a box shows down to its last pick, so a pick never hides behind "+N more"
+  const rows = lane.rows[stage], shows = Math.max(ROWS, rows.findLastIndex((r) => focus.on.has(r.id)) + 1)
   const quiet = focus.on.size > 0 && !rows.some((r) => focus.on.has(r.id))
   return (
     <div className={`card relative text-left transition-opacity duration-200 ${quiet ? 'opacity-40 hover:opacity-80' : ''}`}>
@@ -51,8 +51,8 @@ function BoxNode({ lane, stage, hue, onOpen }: Box) {
         <span className="text-meta tabular-nums text-fg-3">{rows.length}</span>
       </p>
       <div className="p-1.5">
-        {rows.slice(0, ROWS).map((r) => <RowItem key={r.id} r={r} onOpen={onOpen} />)}
-        {rows.length > ROWS && <p className="flex h-6 items-center px-2 text-meta text-fg-4">+{rows.length - ROWS} more</p>}
+        {rows.slice(0, shows).map((r) => <RowItem key={r.id} r={r} onOpen={onOpen} />)}
+        {rows.length > shows && <p className="flex h-6 items-center px-2 text-meta text-fg-4">+{rows.length - shows} more</p>}
       </div>
     </div>
   )
