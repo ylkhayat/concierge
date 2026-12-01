@@ -34,6 +34,17 @@ export function workFor(s: WorkStore, members: string[], now = new Date().toISOS
     delete s.works[o.id]
   }
   for (const m of members) s.workOf[m] = w.id
+  // the parts still on this Work but no longer linked to these members (a link undone): a Work of their own, with what
+  // was said on them. Left here, two unrelated groups shared one id, and a card on one read the other's diffs
+  // (a desktop PR's Understanding came out about fifty monorepo PRs). Several groups among them split again when read.
+  const gone = Object.keys(s.workOf).filter((k) => s.workOf[k] === w.id && !members.includes(k))
+  if (gone.length) {
+    const out = new Set(gone), id = randomUUID().slice(0, 8)
+    s.works[id] = { id, at: w.at, said: w.said.filter((x) => out.has(x.on)), links: w.links.filter(([a, b]) => out.has(a) || out.has(b)) }
+    for (const k of gone) s.workOf[k] = id
+    w.said = w.said.filter((x) => !out.has(x.on))
+    w.links = w.links.filter(([a, b]) => !out.has(a) && !out.has(b))
+  }
   return w
 }
 

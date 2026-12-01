@@ -35,3 +35,18 @@ test('a Work brief speaks only of its parts as they are now: memory from a link 
   assert.match(b, /keep the log line/)
   assert.doesNotMatch(b, /#5201/)
 })
+
+test('a Work that comes apart: the parts no longer linked get a Work of their own, with what was said on them', () => {
+  const s: WorkStore = { works: {}, workOf: {} }
+  const w = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515', 'pr:o/bliro#5201'])
+  remember(w, 'pr:o/bliro#5201', 'push it')
+  remember(w, 'pr:o/desk#2108', 'keep the log line')
+  // the link to #5201 is gone: #2108 and DA-1515 are read on their own
+  const a = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515'])
+  assert.equal(a.id, w.id)
+  assert.deepEqual(Object.keys(s.workOf).filter((k) => s.workOf[k] === a.id).sort(), ['pr:o/desk#2108', 'ticket:DA-1515'])
+  assert.deepEqual(a.said.map((x) => x.text), ['keep the log line'])
+  const b = workFor(s, ['pr:o/bliro#5201'])
+  assert.notEqual(b.id, a.id)
+  assert.deepEqual(b.said.map((x) => x.text), ['push it'])
+})
