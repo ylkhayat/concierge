@@ -51,7 +51,7 @@ export function TicketThread(given: TicketThreadProps) {
   // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
   const work = useWork(`ticket:${t.id}`)
   const target = work && work.members.length > 1 ? work.target : `ticket:${t.id}`
-  const talks = useDiscussions(target)
+  const talks = useDiscussions(target, `ticket:${t.id}`)
   const all = useWorkFeed(`ticket:${t.id}`, work, withTurns(feed, talks.d)) // one conversation: the run's work and the discussions' turns
   const count = all.filter((a) => a.kind !== 'section').length
   const intent = talks.d?.intent
@@ -117,7 +117,7 @@ export function TicketThread(given: TicketThreadProps) {
           <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
                                            why={t.queued ? queuedText(t.queued) : t.busy ? [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined : !next ? 'Nothing waits on you here.' : undefined} />}
-                  topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
+                  topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
       </>)}
       pane={pane === 'overview' ? <TicketOverview t={t} why={!t.busy && next ? TITLE[next](t) : undefined} onPr={openPr} onOpen={() => setPane('ticket')} onStack={props.onSelect} /> : pane === 'domain' ? <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
         : ticketBody}

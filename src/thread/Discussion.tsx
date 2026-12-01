@@ -16,8 +16,9 @@ export const TOPIC: Record<Topic, { label: string; icon: LucideIcon; question: s
 }
 
 /** A target's discussions, kept current: every 2s while one is answering, else every 20s. */
-export function useDiscussions(target: string | undefined) {
-  const path = target ? `/discussions?target=${encodeURIComponent(target)}` : undefined
+export function useDiscussions(target: string | undefined, member?: string) {
+  // a Work's cards are read with the page's own part, so the server reads the Work's parts as they are linked now
+  const path = target ? `/discussions?target=${encodeURIComponent(target)}${member && target.startsWith('work:') ? `&member=${encodeURIComponent(member)}` : ''}` : undefined
   // cached per target (the main chat's summaries and both discussions share it): every 2s while one answers, else 20s
   // the server says when a card changed (live.ts); a slow read covers a missed message
   const q = useApi<Discussions>(path, { refetchInterval: 60_000 })
