@@ -28,3 +28,10 @@ test('one memory: words on one member reach the others, and two Works linked lat
   assert.match(text, /on #1 .*No fallback/)
   assert.match(text, /You are on AI-9/)
 })
+
+test('a Work brief speaks only of its parts as they are now: memory from a link since undone stays out', () => {
+  const w = { id: 'w', at: '', links: [], said: [{ text: 'push #5201', at: '2026-11-19T00:00:00Z', on: 'pr:o/bliro#5201' }, { text: 'keep the log line', at: '2026-11-20T00:00:00Z', on: 'pr:o/desk#2108' }] }
+  const b = brief(w, [{ key: 'pr:o/desk#2108', label: '#2108', title: 'x' }, { key: 'ticket:DA-1515', label: 'DA-1515', title: 'y' }], 'pr:o/desk#2108')
+  assert.match(b, /keep the log line/)
+  assert.doesNotMatch(b, /#5201/)
+})

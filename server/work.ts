@@ -46,13 +46,17 @@ export function remember(w: WorkMemory, on: string, text: string, now = new Date
 
 /** What every run on a member is given: the Work's members, and what you said across them, newest last. */
 export function brief(w: WorkMemory, members: { key: string; label: string; title: string }[], here: string): string {
-  if (members.length < 2 && !w.said.some((x) => x.on !== here)) return ''
+  // only what was said on its parts as they are now: a Work merged with another while they were linked keeps that
+  // memory after the link goes, and #2108's cards came out about fifty other PRs (kept, not deleted: a new link brings it back)
+  const now = new Set([here, ...members.map((m) => m.key)])
+  const mine = w.said.filter((x) => now.has(x.on))
+  if (members.length < 2 && !mine.some((x) => x.on !== here)) return ''
   const label = (k: string) => members.find((m) => m.key === k)?.label ?? k.replace(/^\w+:/, '')
   const lines = [
     `\n\nThis is one piece of work with ${members.length} parts, sharing one memory: ${members.map((m) => `${m.label} "${m.title}"`).join('; ')}. You are on ${label(here)}.`,
     'What the developer said and decided across all of them holds for every part, here too: follow it, and never ask again what it already settles.',
   ]
-  const said = w.said.slice(-25)
+  const said = mine.slice(-25)
   if (said.length) lines.push('What the developer said, oldest first:', ...said.map((x) => `- on ${label(x.on)} (${x.at.slice(0, 16).replace('T', ' ')}): ${x.text.replace(/\s+/g, ' ').slice(0, 500)}`))
   return lines.join('\n')
 }

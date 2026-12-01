@@ -154,7 +154,7 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     const key = String(c.req.query('member') ?? '')
     if (!/^(pr|ticket):/.test(key)) return c.json({ error: 'member is pr:… or ticket:…' }, 400)
     const { w, members } = workOfMember(key) // (a work made here is kept with the next thing saved: a read doesn't write)
-    return c.json({ id: w.id, target: `work:${w.id}`, members, links: w.links, said: w.said.slice(-20) })
+    return c.json({ id: w.id, target: `work:${w.id}`, members, links: w.links, said: w.said.filter((x) => members.some((m) => m.key === x.on)).slice(-20) })
   })
   // a card asked (or, with no words, written): answered from the card, which is written again first when the work moved on
   app.post('/discussions/ask', async (c) => {
