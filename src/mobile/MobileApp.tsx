@@ -1,6 +1,6 @@
 import {
   Activity as ActivityIcon, ArrowUpRight, BookOpen, Bot, CheckCheck, ChevronDown, ChevronRight, GitPullRequest, LoaderCircle,
-  MessagesSquare, Moon, MoreHorizontal, Play, RefreshCw, Monitor, Sparkles, Square, Sun, Ticket as TicketIcon, Zap,
+  Check, Copy, Megaphone, MessagesSquare, Moon, MoreHorizontal, Play, RefreshCw, Monitor, Sparkles, Square, Sun, Ticket as TicketIcon, Zap,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast as sonner } from 'sonner'
@@ -22,8 +22,9 @@ import { Sheet } from './Sheet.tsx'
 import { ShippingVital, useLaneActions, Vitals } from '../thread/Vitals.tsx'
 import { useDiscussions } from '../thread/Discussion.tsx'
 import { List as BackgroundList, useBackground } from '../components/Background.tsx'
+import { lastWorkday, Own, planOf, progressOf, useStandup, WrittenPanel } from '../components/Standup.tsx'
 
-type Tab = 'tickets' | 'prs' | 'read' | 'agents'
+type Tab = 'tickets' | 'prs' | 'read' | 'standup' | 'agents'
 type Open = { kind: 'pr' | 'ticket'; id: string }
 const kept = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d } catch { return d } }
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window */ } }
@@ -59,7 +60,7 @@ export function MobileApp() {
       const dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y
       t0 = undefined
       if (Math.abs(dx) < 80 || Math.abs(dx) < 2.2 * Math.abs(dy)) return
-      const order: Tab[] = ['tickets', 'prs', 'read', 'agents']
+      const order: Tab[] = ['tickets', 'prs', 'read', 'standup', 'agents']
       const n = order[order.indexOf(tab) + (dx < 0 ? 1 : -1)]
       if (n) setTab(n)
     }
@@ -86,14 +87,15 @@ export function MobileApp() {
           // a tour fills the screen down to the tabs (pinned to them: a height from 100dvh is off on an iPhone; a grid row, as
           // pinning alone gives the tour no height to fill and it would grow past the screen instead of scrolling)
           : tab === 'read' ? <div data-noswipe={reading ? '' : undefined} className={reading ? 'fixed inset-x-0 top-0 z-30 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-fill/60 pt-[env(safe-area-inset-top)] bottom-[calc(61px+env(safe-area-inset-bottom))]' : ''}><Read prs={prs} tickets={tickets} rules={RULES} selected={reading} onSelect={setReading} toast={toast} /></div>
+          : tab === 'standup' ? <StandupTab tickets={tickets} toast={toast} onOpen={(id) => setOpen({ kind: 'ticket', id })} onMenu={() => setMenu(true)} machine={me?.machine} />
           : <Agents prs={prs} tickets={tickets} alerts={alerts} now={now} onOpen={setOpen} onMenu={() => setMenu(true)} machine={me?.machine} />}
       </div>
 
       {/* the tabs: thumb height, clear of the home bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:bg-zinc-950/85">
-        {([['tickets', TicketIcon, 'Tickets', ticketsWaiting], ['prs', GitPullRequest, 'Pull requests', prsWaiting], ['read', BookOpen, 'Read', toRead], ['agents', Bot, 'Agents', working]] as const).map(([k, Icon, label, n]) => (
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:bg-zinc-950/85">
+        {([['tickets', TicketIcon, 'Tickets', ticketsWaiting], ['prs', GitPullRequest, 'Pull requests', prsWaiting], ['read', BookOpen, 'Read', toRead], ['standup', Megaphone, 'Standup', 0], ['agents', Bot, 'Agents', working]] as const).map(([k, Icon, label, n]) => (
           <button key={k} onClick={() => setTab(k)} aria-current={tab === k} className="group relative flex h-[60px] items-center justify-center">
-            <span className={`flex h-[52px] w-[72px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group-active:scale-95 ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
+            <span className={`flex h-[52px] w-[64px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group-active:scale-95 ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
             <span className="relative flex h-7 items-center justify-center">
               <Icon className="size-[22px]" />
               {n > 0 && <span className={`absolute -right-3.5 -top-1 min-w-[18px] rounded-full px-1 text-center text-micro font-bold leading-[18px] text-white ring-2 ring-white dark:ring-zinc-950 ${k === 'agents' ? 'bg-run' : 'bg-wait'}`}>{n}</span>}
@@ -189,6 +191,47 @@ function Row({ onClick, dot, top, title, meta, right }: { onClick: () => void; d
 }
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="px-8 py-16 text-center text-reading text-fg-3">{children}</p>
+
+// --- Standup: the three parts to say, as rows; your notes and the written summary under them --------------------------
+
+/** The standup on the phone: the desktop's facts (useStandup) as lists to read out, Copy at the top, a tap opens the ticket. */
+function StandupTab({ tickets, toast, onOpen, onMenu, machine }: { tickets: TicketView[]; toast: (m: string, tone?: 'ok' | 'error') => void; onOpen: (id: string) => void; onMenu: () => void; machine?: string }) {
+  const [from] = useState(lastWorkday) // ponytail: the last working day; the desktop picks another day and teams
+  const { s, copied, copy, copyWritten, write, writing, notes, setNotes, done, blockers, plan, titles, since, day, empty } = useStandup(from, [], toast, tickets)
+  const top = (id: string, project?: string) => <><span className="font-mono font-medium">{id}</span>{project && <span className="truncate">{project}</span>}</>
+  return (
+    <>
+      <Head machine={machine} title="Standup" sub={since ? `${day === new Date().toLocaleDateString('sv') ? 'Today' : 'Next'} · since ${since}` : 'Gathering what you did…'} onMenu={onMenu}>
+        <div className="px-5 pb-2.5">
+          <button onClick={copy} disabled={!s} className="flex h-10 w-full items-center justify-center gap-2 rounded-full btn-primary text-body font-semibold disabled:opacity-40">
+            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}Copy the facts
+          </button>
+        </div>
+      </Head>
+      {!s ? <div className="flex justify-center py-16"><LoaderCircle className="size-6 animate-spin text-fg-3" /></div> : <>
+        {empty && <Empty>Nothing on your tickets for this standup yet.</Empty>}
+        <Section title="Did" dot="bg-ok" n={done.length}>
+          {done.map((d) => <Row key={d.id} onClick={() => onOpen(d.id)} dot="bg-ok" top={top(d.id, d.project)} title={d.title} meta={<span>{progressOf(d)}</span>} />)}
+        </Section>
+        <Section title="Blocked" dot="bg-fail" n={blockers.length}>
+          {blockers.map((b) => <Row key={b.id} onClick={() => onOpen(b.id)} dot="bg-fail" top={top(b.id, b.project)} title={b.title} meta={<span className="text-fail-text">{b.why}</span>} />)}
+        </Section>
+        <Section title="Next" dot="bg-accent" n={plan.length}>
+          {plan.map((n) => <Row key={n.id} onClick={() => onOpen(n.id)} dot="bg-accent" top={top(n.id, n.project)} title={n.title} meta={<span>{planOf(n)}</span>} />)}
+        </Section>
+        <section className="space-y-3 px-4 pt-5">
+          <h2 className="px-1 text-reading font-semibold text-fg-2">Your notes</h2>
+          <Own title="Did" own={notes.did} onOwn={(l) => setNotes('did', l)} placeholder="Something you did (a call, a spike)" />
+          <Own title="Blocked" own={notes.blockers} onOwn={(l) => setNotes('blockers', l)} placeholder="A blocker (design, an answer, access)" />
+          <Own title="Next" own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
+        </section>
+        <div className="px-4 pb-6 pt-5">
+          <WrittenPanel w={s.written} day={day} writing={writing} onWrite={write} onCopy={copyWritten} onOpen={onOpen} titles={titles} empty={empty} />
+        </div>
+      </>}
+    </>
+  )
+}
 
 // --- Tickets: by team and repo ---------------------------------------------------------------------------------------
 

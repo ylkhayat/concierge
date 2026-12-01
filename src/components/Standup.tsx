@@ -14,23 +14,15 @@ const dayOf = (k: string) => { const [y, m, d] = k.split('-').map(Number); retur
 const today = () => key(new Date())
 // the standup to prepare (today, or Monday's on a weekend) and where it counts from (the working day before)
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-const nextStandup = () => standupDay(new Date(), tz)
-const lastWorkday = () => workdayBefore(nextStandup())
+export const nextStandup = () => standupDay(new Date(), tz)
+export const lastWorkday = () => workdayBefore(nextStandup())
 const dayName = (k: string) => dayOf(k).toLocaleDateString('en-GB', { weekday: 'long' })
 
 /**
- * The standup as it is said: what I did, what blocks me, what I'll do. Each part lists what Concierge knows (your
- * tickets since the last working day) as sentences you can read out, plus your own lines (what only you know). Copy
- * gives the same three parts as a message; the written version beside it says them in the model's words.
+ * The standup's facts and what you do with them (read every minute, your notes, the written summary, copy): the
+ * desktop page and the phone's tab both draw from this.
  */
-export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (id: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void; tickets?: TicketView[] }) {
-  // the day "did" counts from: the last working day unless you pick another (in the URL)
-  const [from, setFromState] = useState(() => /^\d{4}-\d\d-\d\d$/.test(param('since') ?? '') ? param('since')! : lastWorkday())
-  const setFrom = (k: string) => { setFromState(k); setParam('since', k === lastWorkday() ? null : k) }
-  // the teams to speak for: none picked is all of them; kept in the URL
-  const [picked, setPickedState] = useState<string[]>(() => (param('teams') ?? '').split(',').filter(Boolean))
-  const setPicked = (ts: string[]) => { setPickedState(ts); setParam('teams', ts.length ? ts.join(',') : null) }
-  const toggle = (t: string) => setPicked(picked.includes(t) ? picked.filter((x) => x !== t) : [...picked, t].sort())
+export function useStandup(from: string, picked: string[], toast: (m: string, tone?: 'ok' | 'error') => void, tickets: TicketView[] = []) {
   const day = nextStandup()
   const [s, setS] = useState<StandupT & { notes?: Notes; written?: Written & { stale: boolean } }>()
   const [copied, setCopied] = useState(false)
@@ -73,6 +65,23 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
   const copyWritten = () => s?.written && (({ md, html }) => copyOut(md, html, 'Written standup copied'))(linkWritten(s.written.text, urls))
   const since = s && new Date(s.since).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })
   const empty = !did.length && !next.length && !blockers.length && !Object.values(notes).some((x) => x?.length)
+  return { day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty }
+}
+
+/**
+ * The standup as it is said: what I did, what blocks me, what I'll do. Each part lists what Concierge knows (your
+ * tickets since the last working day) as sentences you can read out, plus your own lines (what only you know). Copy
+ * gives the same three parts as a message; the written version beside it says them in the model's words.
+ */
+export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (id: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void; tickets?: TicketView[] }) {
+  // the day "did" counts from: the last working day unless you pick another (in the URL)
+  const [from, setFromState] = useState(() => /^\d{4}-\d\d-\d\d$/.test(param('since') ?? '') ? param('since')! : lastWorkday())
+  const setFrom = (k: string) => { setFromState(k); setParam('since', k === lastWorkday() ? null : k) }
+  // the teams to speak for: none picked is all of them; kept in the URL
+  const [picked, setPickedState] = useState<string[]>(() => (param('teams') ?? '').split(',').filter(Boolean))
+  const setPicked = (ts: string[]) => { setPickedState(ts); setParam('teams', ts.length ? ts.join(',') : null) }
+  const toggle = (t: string) => setPicked(picked.includes(t) ? picked.filter((x) => x !== t) : [...picked, t].sort())
+  const { day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty } = useStandup(from, picked, toast, tickets)
 
   return (
     // the page fits the window: the three parts scroll on their own, the side rail stays
@@ -111,9 +120,9 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
 }
 
 // what moved on a ticket, as a few words: "Opened a pull request", "Got approval", "Progress"
-const progressOf = (d: Did) => d.lead.replace(/\s+(on|for|of|to|in)$/i, '')
+export const progressOf = (d: Did) => d.lead.replace(/\s+(on|for|of|to|in)$/i, '')
 // what comes next on it, as a few words
-const planOf = (n: Next) => ({
+export const planOf = (n: Next) => ({
   answer: "Answer the agent's question", threads: `Answer ${n.count ?? ''} review thread${n.count === 1 ? '' : 's'}`.replace('  ', ' '), tend: 'Get its PR through review',
   continue: 'Keep going', pickup: 'Pick it back up', start: 'Start it', review: 'Review its PR',
 })[n.kind]
@@ -148,7 +157,7 @@ function lanesOf(did: Did[], blockers: Blocker[], next: Next[], byId: Map<string
 }
 
 /** Your own lines for one part (what only you know), and a field to add one: said in the copy and the written one. */
-function Own({ title, own = [], onOwn, placeholder }: { title: string; own?: string[]; onOwn: (lines: string[]) => void; placeholder: string }) {
+export function Own({ title, own = [], onOwn, placeholder }: { title: string; own?: string[]; onOwn: (lines: string[]) => void; placeholder: string }) {
   const [draft, setDraft] = useState('')
   const add = () => { const v = draft.trim(); if (v) { onOwn([...own, v]); setDraft('') } }
   return (
@@ -235,7 +244,7 @@ function Calendar({ from, onPick, busy }: { from: string; onPick: (k: string) =>
  * from, so when they move on (a merge, a new review) it says so and offers to write it again, instead of quietly
  * calling the model on every change.
  */
-function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles, empty }: { w?: Written & { stale: boolean }; day: string; writing: boolean; onWrite: () => void; onCopy: () => void; onOpen: (id: string) => void; titles: Map<string, string>; empty: boolean }) {
+export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles, empty }: { w?: Written & { stale: boolean }; day: string; writing: boolean; onWrite: () => void; onCopy: () => void; onOpen: (id: string) => void; titles: Map<string, string>; empty: boolean }) {
   const btn = 'inline-flex items-center gap-1.5 rounded-ctl px-2.5 py-1 text-small font-medium transition-all disabled:opacity-40'
   return (
     <section className="min-w-0 card p-4">
