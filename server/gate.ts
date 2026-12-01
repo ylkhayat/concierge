@@ -32,8 +32,14 @@ elif [ -f package.json ] && grep -q '"typecheck"[[:space:]]*:' package.json; the
   if [ -f pnpm-lock.yaml ]; then cmd="pnpm run typecheck"; elif [ -f yarn.lock ]; then cmd="yarn typecheck"; else cmd="npm run typecheck"; fi
 fi
 if [ -n "$cmd" ]; then
+  # a fresh worktree (a review's, a revise's) has none: install them from the lockfile here, rather than refusing a push
+  # the agent then hands to you (agents won't install on their own, and shouldn't have to)
   if [ -f package.json ] && [ ! -d node_modules ]; then
-    echo "Concierge refused the push: this checkout has no node_modules, so it can't be typechecked. Install the dependencies (e.g. pnpm install), then push again." >&2; exit 1
+    if [ -f pnpm-lock.yaml ]; then inst="pnpm install --frozen-lockfile --prefer-offline"; elif [ -f yarn.lock ]; then inst="yarn install --frozen-lockfile"; elif [ -f package-lock.json ]; then inst="npm ci"; else inst="npm install"; fi
+    echo "Concierge: this checkout has no node_modules; installing them to typecheck: $inst" >&2
+    if ! sh -c "$inst" >&2; then
+      echo "Concierge refused the push: \\\`$inst\\\` failed (above), so the code can't be typechecked. Fix the install, then push again." >&2; exit 1
+    fi
   fi
   # the store this checkout links into gets its @types (store-types below), so the check sees the types CI sees
   for p in node_modules/* node_modules/@*/*; do
