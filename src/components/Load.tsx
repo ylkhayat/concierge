@@ -234,7 +234,7 @@ function WorktreesSection({ wts, cleaning, armed, onClean, auto, onAuto }: {
                   <span className={`absolute top-0.5 size-3 rounded-full bg-white shadow transition-all ${auto.on ? 'left-3.5' : 'left-0.5'}`} />
                 </button>
                 <span className="leading-snug text-fg-2 ">
-                  Clean up automatically: when a PR closes, and nightly.
+                  Clean up automatically: when a PR closes, and every hour.
                   {auto.last && <span className="block text-fg-3">Last: {auto.last.removed ? `removed ${auto.last.removed} (${gb(auto.last.mb)})` : 'nothing to remove'} · {ago(auto.last.at)}</span>}
                 </span>
               </div>
