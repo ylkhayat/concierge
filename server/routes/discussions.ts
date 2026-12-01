@@ -106,8 +106,12 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     }
   }
   // each card says whether the work moved on since it was written (it is written again when next asked)
+  // a Work's parts as they are linked now, from the page's own PR or ticket (it keeps the Work's id): a link undone since
+  // the last read can't leave another group's PRs on the cards (work.ts splits what came apart)
+  const live = (target: string, member?: string) => { if (target.startsWith('work:') && member && /^(pr|ticket):/.test(member)) workOfMember(member) }
   app.get('/discussions', (c) => {
-    const target = String(c.req.query('target')), v = versionOf(target), d = discussionsOf(target)
+    const target = String(c.req.query('target')); live(target, c.req.query('member'))
+    const v = versionOf(target), d = discussionsOf(target)
     return c.json(Object.fromEntries(Object.entries(d).map(([k, x]) => [k, { ...x, stale: !!x.brief && !!v && x.brief.version !== v }])))
   })
   app.post('/discussions/say', async (c) => {
@@ -158,8 +162,9 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
   })
   // a card asked (or, with no words, written): answered from the card, which is written again first when the work moved on
   app.post('/discussions/ask', async (c) => {
-    const { target, topic, text } = await c.req.json<{ target: string; topic: Topic; text?: string }>()
+    const { target, topic, text, member } = await c.req.json<{ target: string; topic: Topic; text?: string; member?: string }>()
     if (!['intent', 'understanding'].includes(topic)) return c.json({ error: 'No such card' }, 400)
+    live(target, member)
     try {
       const { context, cwd, version } = await discussionContext(target, topic)
       askCard(target, topic, (text ?? '').trim().slice(0, 4000), { context, cwd, version, shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
@@ -167,5 +172,19 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
   app.post('/discussions/sent', async (c) => { const { target, topic, number } = await c.req.json<{ target: string; topic: Topic; number?: number }>(); markSent(target, topic, number); return c.json(discussionsOf(target)) })
+  // both cards at once (who wants one wants the other): written again where the work moved on, or from scratch (fresh:
+  // Start over, which forgets what was asked). They are written side by side, each showing its own progress
+  app.post('/discussions/refresh', async (c) => {
+    const { target, fresh, member } = await c.req.json<{ target: string; fresh?: boolean; member?: string }>()
+    live(target, member)
+    try {
+      if (fresh) { reset(target, 'intent'); reset(target, 'understanding') }
+      for (const topic of ['understanding', 'intent'] as const) {
+        const { context, cwd, version } = await discussionContext(target, topic)
+        askCard(target, topic, '', { context, cwd, version, shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
+      }
+      return c.json(discussionsOf(target))
+    } catch (e) { return c.json({ error: (e as Error).message }, 400) }
+  })
   app.post('/discussions/reset', async (c) => { const { target, topic } = await c.req.json<{ target: string; topic: Topic }>(); reset(target, topic); return c.json(discussionsOf(target)) })
 }

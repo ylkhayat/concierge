@@ -88,7 +88,7 @@ export function PrThread(given: PrThreadProps) {
   const whole = !!stack && wholeState
   // linked to a ticket or other PRs: one Work, whose cards every part shares (no more this-PR / the-stack choice)
   const work = useWork(`pr:${pr.id}`), shared = work && work.members.length > 1 ? work.target : undefined
-  const prTalks = useDiscussions(shared ?? `pr:${pr.id}`), stackTalks = useDiscussions(shared ? undefined : stackTarget)
+  const prTalks = useDiscussions(shared ?? `pr:${pr.id}`, `pr:${pr.id}`), stackTalks = useDiscussions(shared ? undefined : stackTarget)
   const target = shared ?? (whole ? stackTarget! : `pr:${pr.id}`)
   const talks = whole && !shared ? stackTalks : prTalks
   // a steer for one PR of the stack goes to that PR's own agent
@@ -204,7 +204,7 @@ export function PrThread(given: PrThreadProps) {
         vitals={(<>
             <Vitals key={whole && !shared ? 'stack' : 'own'} scope={stack && !shared ? { size: stack.length, stack: whole, set: (v) => { lastWhole = v; setWhole(v) } } : undefined}
                     shipping={<ShippingVital update={lastUpdate(feed)} title={shipTitle} tone={shipTone} busy={busy && !pr.waiting} at={next ? STEP[next] ?? 1 : busy ? 1 : 4} why={pr.status === 'queued' ? queuedText(pr.queued) : !next && !busy ? 'Nothing waits on you here.' : undefined} />}
-                    topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
+                    topics={{ target, member: `pr:${pr.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
         </>)}
         pane={pane === 'overview' ? <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setPane(t === 'stack' && !stackNext ? 'overview' : t)} /> : pane === 'stack' && stackNext ? <div className="flex h-full min-h-0 flex-col p-4">{stackNext}</div> : pane === 'explain' ? (
             <Suspense fallback={<div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-4" /></div>}>

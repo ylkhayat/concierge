@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import type { Action, Discussion as D, Topic } from '../../server/discussions.ts'
 import { CardPage } from './CardPage.tsx'
+import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import { api, type Activity } from '../lib.ts'
 import { ago } from '../time.ts'
 import { Tabs } from '../components/Tabs.tsx'
@@ -39,7 +40,7 @@ export function Vital({ name, status, lane, meter, foot, busy, idle, flag, back,
         <p key={status} className={`col-start-1 row-start-1 truncate text-small font-medium text-fg-1 transition-opacity duration-200 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[detail-in_400ms_var(--ease-out)]' : ''} ${back ?? foot ? 'group-hover/v:pointer-events-none group-hover/v:opacity-0 group-focus-within/v:pointer-events-none group-focus-within/v:opacity-0' : ''}`}>{status}</p>
         {(back ?? foot) && <div className="pointer-events-none relative z-10 col-start-1 row-start-1 flex min-w-0 items-center gap-2 opacity-0 transition-opacity duration-200 group-hover/v:pointer-events-auto group-hover/v:opacity-100 group-focus-within/v:pointer-events-auto group-focus-within/v:opacity-100">{back ?? foot}</div>}
       </div>
-      {stale && !busy && <span className="shrink-0 rounded-full bg-wait/12 px-1.5 text-micro font-medium text-wait-text" title="The work moved on since this card was written: it catches up the next time you ask it (or click Refresh)">new push</span>}
+      {stale && !busy && <span className="shrink-0 rounded-full bg-wait/12 px-1.5 text-micro font-medium text-wait-text" title="The work moved on since this card was written: Refresh both, in the card, writes both again">new push</span>}
       {flag && <span className="inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-2" title="It has something for the agent: point at it, or open it, to send"><Send className="size-3" /><span className="sr-only">has something for the agent</span></span>}
       {/* how far along: a hairline along its foot (what happened last shows under the pointer, in its line) */}
       {meter && <div className="pointer-events-none absolute inset-x-2.5 bottom-[3px] min-w-0">{meter}</div>}
@@ -159,7 +160,11 @@ const PHASE: Record<NonNullable<D['phase']>, string> = { refreshing: 'Catching u
 
 /** Intent or Understanding: a card that knows one side of the work. Its few words on the tile, its gist on hover, the
  *  whole page when clicked; asked from the chat's box (Send to Intent / Understanding), it lights up and answers here. */
-export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onView, toast, here, open, onOpen, pane = open, prId, explainPath, explaining }: {
+export function topicVital({ target, topic, d, other, member, pair, onChange, onSteer, onSteerPr, onView, toast, here, open, onOpen, pane = open, prId, explainPath, explaining }: {
+  other?: D // the other card: the two are refreshed together
+  member?: string // the page's own PR or ticket: the Work's parts are read from it (routes/discussions.ts live)
+  pair?: ReturnType<typeof useArm> // Start over waits for a second click
+
   explaining?: boolean // the PR's explanation is being written: both cards draw from it, so both show it
   target: string; topic: Topic; d?: D; onChange: (all: Discussions) => void; onSteer: (text: string) => Promise<unknown>
   onSteerPr?: (number: number, text: string) => Promise<unknown>; onView?: (v: View) => void; toast: Toast; here?: number; prId?: string; explainPath?: string
@@ -168,8 +173,12 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
   const t = TOPIC[topic], b = d?.brief, started = !!b || !!d?.messages.length, busy = !!d?.busy || !!explaining
   const asked = (d?.messages ?? []).slice(-6)
   const fail = (e: Error) => toast(e.message, 'error')
-  // written (or caught up) without a question: one short call
-  const write = () => { if (!open) onOpen?.(); return api('/discussions/ask', { target, topic }).then(onChange, fail) }
+  // both cards, written (or caught up) together: whoever wants one wants the other, and they load side by side. Stale or
+  // missing: Refresh. Both current: the same button is Start over (forgets what was asked, writes both from scratch)
+  const write = (fresh = false) => { if (!open) onOpen?.(); return api('/discussions/refresh', { target, member, fresh }).then(onChange, fail) }
+  const otherBusy = !!other?.busy, anyBusy = busy || otherBusy
+  const behind = !b || !other?.brief || !!d?.stale || !!other?.stale
+  const neither = !b && !other?.brief
   const sendSteer = () => d?.steer && onSteer(d.steer).then(() => api('/discussions/sent', { target, topic }).then(onChange)).then(() => toast('Sent to the agent'), fail)
   const sendPr = (n: number, text: string) => onSteerPr?.(n, text).then(() => api('/discussions/sent', { target, topic, number: n }).then(onChange)).then(() => toast(`Sent to #${n}'s agent`), fail)
   const act = (a: Action) => actOn(a, { target, topic, onChange, onSteer, onView, toast })
@@ -181,7 +190,7 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
   const unsent = !!d?.steer && !d.sentAt
   const tile = (
     <Vital name={t.label} icon={<t.icon className="size-3.5" style={{ color: lane }} />} status={status} lane={lane} busy={busy} idle={!started && !busy} flag={unsent}
-           glow={busy && (!d?.busy || d.phase !== 'refreshing')} stale={d?.stale} open={open} onOpen={started || busy ? onOpen : write}
+           glow={busy && (!d?.busy || d.phase !== 'refreshing')} stale={d?.stale} open={open} onOpen={started || busy ? onOpen : () => write()}
            foot={busy ? undefined : b ? <Update at={d!.messages.at(-1)?.at && d!.messages.at(-1)!.at > b.at ? d!.messages.at(-1)!.at : b.at} text={d!.messages.at(-1)?.who === 'agent' ? `answered: ${d!.messages.at(-1)!.text.replace(/[#*_`>]/g, '').slice(0, 80)}` : `written${asked.length ? ` · ${asked.filter((m) => m.who === 'you').length} asked` : ''}`} />
              : <p className="truncate text-micro text-fg-4">{started ? 'asked before cards' : 'click to write it'}</p>}
            peek={draft?.short ? (
@@ -194,7 +203,7 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
              <>
                <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {b.status}</p>
                <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{b.short}</p>
-               <p className="mt-2 text-meta text-fg-3">{d?.stale ? 'New work since: it catches up when you ask. ' : ''}Click for the whole card · ask it from the box (Send to {t.label})</p>
+               <p className="mt-2 text-meta text-fg-3">{d?.stale ? 'New work since: Refresh both in the card brings both up to date. ' : ''}Click for the whole card · ask it from the box (Send to {t.label})</p>
              </>
            ) : !busy ? (
              <>
@@ -228,8 +237,12 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
         <span className="text-small text-fg-3">· {status}</span>
         <span className="ml-auto inline-flex items-center gap-3 text-meta text-fg-3">
           {d && d.costUsd > 0 && <span className="tabular-nums text-fg-4" title="What this card has cost so far">${d.costUsd.toFixed(2)}</span>}
-          {(d?.stale || !b) && !busy && <button onClick={write} className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"><RotateCcw className="size-3" />{b ? 'Refresh' : 'Write it'}</button>}
-          {started && <button onClick={() => api('/discussions/reset', { target, topic }).then(onChange, fail)} className="inline-flex items-center gap-1 hover:text-fg-1" title="Forget this card and what was asked">Start over</button>}
+          {anyBusy ? <span className="inline-flex items-center gap-1 text-fg-3"><LoaderCircle className="size-3 animate-spin" />Writing both…</span>
+            : behind ? <button onClick={() => write()} title="Write Understanding and Intent again from the latest work, together" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"><RotateCcw className="size-3" />{neither ? 'Write both' : 'Refresh both'}</button>
+            : <button onClick={() => pair ? pair.arm('start-over', () => void write(true)) : void write(true)} title="Both are up to date: forget them and what was asked, and write both from scratch"
+                      className={`relative inline-flex items-center gap-1 rounded-chip px-1 hover:text-fg-1 ${pair?.armed === 'start-over' ? `${armedCls} font-medium text-fail-text` : ''}`}>
+                {pair?.armed === 'start-over' && <ArmBar on="plain" />}<RotateCcw className="size-3" /><ArmLabel>{pair?.armed === 'start-over' ? 'Confirm: start both over' : 'Start over'}</ArmLabel>
+              </button>}
         </span>
       </div>
       {busy && <p className="flex items-center gap-2 text-small text-fg-2"><LoaderCircle className="size-3.5 animate-spin" style={{ color: lane }} />{status}</p>}
@@ -260,7 +273,7 @@ export function topicVital({ target, topic, d, onChange, onSteer, onSteerPr, onV
   return { tile, details }
 }
 
-type TopicProps = Omit<Parameters<typeof topicVital>[0], 'topic' | 'd' | 'open' | 'onOpen' | 'pane'> & { d?: Discussions }
+type TopicProps = Omit<Parameters<typeof topicVital>[0], 'topic' | 'd' | 'other' | 'pair' | 'open' | 'onOpen' | 'pane'> & { d?: Discussions }
 /** The row over the panel: the three boxes; under them what a clicked one holds, and (a PR in a stack) whether Intent
  *  and Understanding are about this PR or all of them. A click on one not assessed yet starts it. */
 export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNode; topics: TopicProps; scope?: { size: number; stack: boolean; set: (stack: boolean) => void }; inline?: boolean }) {
@@ -299,7 +312,8 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
   if (was.now !== open) setWas({ now: open, was: open && was.now ? was.now : undefined })
   useEffect(() => { if (!was.was) return; const t = setTimeout(() => setWas((x) => ({ now: x.now })), 220); return () => clearTimeout(t) }, [was])
   const { d, ...rest } = topics
-  const v = (['intent', 'understanding'] as const).map((tp) => topicVital({ ...rest, topic: tp, d: d?.[tp], open: open === tp, pane: open === tp || was.was === tp, onOpen: () => setOpen(open === tp ? undefined : tp) }))
+  const pair = useArm()
+  const v = (['intent', 'understanding'] as const).map((tp) => topicVital({ ...rest, topic: tp, d: d?.[tp], other: d?.[tp === 'intent' ? 'understanding' : 'intent'], pair, open: open === tp, pane: open === tp || was.was === tp, onOpen: () => setOpen(open === tp ? undefined : tp) }))
   return (
     <div ref={box} className={`relative space-y-2.5 ${inline ? '' : 'px-3 py-2'}`}>
       <div className="grid grid-cols-3 gap-2">{shipping}{v[0].tile}{v[1].tile}</div>
