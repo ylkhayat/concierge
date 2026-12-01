@@ -47,3 +47,16 @@ test('a squash-merged or rebased branch counts as landed; one with work main lac
   writeFileSync(`${dir}/d`, 'new\n'); g('add', '.'); g('commit', '-qm', 'more')
   assert.equal(await landed(dir), false)
 })
+
+test("a closed PR's worktree is found by its branch or its folder's name", async () => {
+  const { closedPrOf } = await import('./worktrees.ts')
+  const { state } = await import('./store.ts')
+  state.prs['o/r#5596'] = { id: 'o/r#5596', repo: 'o/r', number: 5596, head: 'fix-x', closed: true } as never
+  state.prs['o/r#5600'] = { id: 'o/r#5600', repo: 'o/r', number: 5600, head: 'open-y' } as never
+  assert.equal(closedPrOf('o/r', '/h/.local/state/revise/wt-5596'), 5596)
+  assert.equal(closedPrOf('o/r', '/h/.local/state/revise/5596/wt'), 5596)
+  assert.equal(closedPrOf('o/r', '/h/.local/state/review-deck/worktrees/o-r-5596'), 5596)
+  assert.equal(closedPrOf('o/r', '/anywhere', 'fix-x'), 5596)
+  assert.equal(closedPrOf('o/r', '/h/.local/state/revise/wt-5600'), undefined) // still open
+  assert.equal(closedPrOf('o/other', '/h/.local/state/revise/wt-5596'), undefined)
+})

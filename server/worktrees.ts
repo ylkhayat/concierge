@@ -1,6 +1,6 @@
 // Worktrees across the watched repos: what each one is, whether it can go, and one call to remove those that can.
 // Never loses work: anything with uncommitted changes, commits not on a remote (whose changes haven't landed another way), recent activity, a running crit or an
-// open PR's review stays. Only the folder goes; branches are kept.
+// open PR's review stays. Only the folder goes; branches are kept, and a detached HEAD is kept under refs/concierge/kept/.
 import { execFile } from 'node:child_process'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -54,6 +54,14 @@ export function verdict(w: { path: string; gone: boolean; dirty: number; unpushe
   if (w.own?.base) return { remove: false, why: 'the codebase map' }
   if (w.own?.prOpen) return { remove: false, why: 'Explain for an open PR' }
   return { remove: true, why: 'clean, pushed and idle' }
+}
+
+/** The closed PR a worktree was for: its branch is the PR's head, or its folder is named for the PR (revise/5542,
+ * revise/wt-5596, review-pr-5521, owner-repo-5614). */
+export function closedPrOf(repo: string, path: string, branch?: string): number | undefined {
+  const n = Number(/(?:revise\/(?:wt-)?|review-pr-|worktrees\/[^/]+-)(\d+)(?:[/-]|$)/.exec(path)?.[1])
+  const pr = Object.values(state.prs).find((p) => p.repo === repo && ((branch && p.head === branch) || p.number === n))
+  return pr?.closed ? pr.number : undefined
 }
 
 let cache: { at: number; list: Worktree[] } | undefined
@@ -112,10 +120,13 @@ export async function worktrees(fresh = false): Promise<Worktree[]> {
         git(e.path, 'status', '--porcelain').then((s) => s.split('\n').filter(Boolean).length, () => 0),
         git(e.path, 'rev-list', '--count', 'HEAD', '--not', '--remotes').then(async (s) => (Number(s.trim()) && !(await landed(e.path)) ? Number(s.trim()) : 0), () => 0),
       ]).then(([d, u]) => { asked.set(e.path, { sig, at: Date.now(), dirty: d, unpushed: u }); return [d, u] })
+      // a closed PR's worktree: its commits are on GitHub in the PR (merged into a stacked base, or since buried under
+      // main's own changes, which the landed check can't see), so they don't keep it
+      const closed = unpushed ? closedPrOf(repo, e.path, e.branch) : undefined
       const touchedAgo = marks.length ? Date.now() - Math.max(...marks) : Infinity
       const name = e.path.startsWith(OWN) ? e.path.slice(OWN.length + 1) : undefined
       const v = verdict({
-        path: e.path, gone, dirty, unpushed, touchedAgo, crit: crit.has(e.path), openReviewOf: reviewDir.get(e.path),
+        path: e.path, gone, dirty, unpushed: closed ? 0 : unpushed, touchedAgo, crit: crit.has(e.path), openReviewOf: reviewDir.get(e.path),
         own: name ? { base: name.endsWith('-base'), prOpen: openIds.has(name) } : undefined,
       })
       if (!gone) sizeLater(e.path)
@@ -143,6 +154,8 @@ export async function cleanWorktrees(only?: (w: Worktree) => boolean): Promise<{
   for (const w of list) {
     const main = config.repos[w.repo]
     try {
+      // no branch holds its commits: kept under refs/concierge/kept/ first, so removing the folder never orphans them
+      if (await there(w.path) && !w.branch) { const head = (await git(w.path, 'rev-parse', 'HEAD')).trim(); await git(main, 'update-ref', `refs/concierge/kept/${w.path.split('/').slice(-2).join('-')}`, head) }
       if (await there(w.path)) await git(main, 'worktree', 'remove', w.path)
       removed++; mb += w.mb ?? 0; sizes.delete(w.path)
     } catch (e) { failed.push(`${w.path}: ${(e as Error).message.split('\n')[0]}`) }
