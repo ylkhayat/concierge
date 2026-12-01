@@ -66,7 +66,7 @@ import { claudeAuth, claudeLoginState, finishClaudeLogin, keepAccountLogins, kee
 import { readSecrets, rereadSecrets, saveSecrets, scrub, SECRETS_FILE } from './scrub.ts'
 import { applyConnectors, connections, accountConnections } from './connections.ts'
 import { spentText } from './usage.ts'
-import { belongsTo, cleanWorktrees, sweepDue, worktrees } from './worktrees.ts'
+import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { flowInOf, flowOf, type Flow } from './flow.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
@@ -1734,7 +1734,7 @@ app.get('/worktrees', async (c) => c.json(await worktrees(c.req.query('fresh') =
 app.post('/worktrees/clean', async (c) => c.json(await cleanWorktrees()))
 app.post('/worktrees/auto', async (c) => { const { on } = await c.req.json<{ on?: boolean }>(); state.autoClean = !!on; save(); return c.json({ on: state.autoClean, last: state.lastClean }) })
 app.get('/worktrees/auto', (c) => c.json({ on: state.autoClean, last: state.lastClean }))
-/** The automatic cleanup: after a PR closes (only its worktrees), and every night at 03:00 (everything the rules allow). */
+/** The automatic cleanup: after a PR closes (only its worktrees), and every hour on each machine (everything the rules allow). */
 async function autoClean(why: string, only?: Parameters<typeof cleanWorktrees>[0]) {
   const r = await cleanWorktrees(only).catch((e: Error) => { console.error('auto clean:', e.message); return undefined })
   if (!r || !r.removed) return
@@ -1742,14 +1742,13 @@ async function autoClean(why: string, only?: Parameters<typeof cleanWorktrees>[0
   console.log(`auto clean (${why}): removed ${r.removed} worktree(s), ${r.mb} MB`)
   save()
 }
-// the nightly sweep: due when the last one ran before the most recent 03:00. Checked at boot and every 10 minutes, so
-// a PC that was off at 03:00 sweeps soon after it starts, still once a night.
+// the hourly sweep, on every machine (each runs its own): checked at boot and every 10 minutes, due an hour after the last
 const sweep = () => {
   // a worker sweeps only while it runs nothing for the control plane: it can't tell which worktrees those runs use
   // (and the sweep never takes one with uncommitted or unpushed work either way)
-  if ((fleet.elsewhere() && hosted().size) || !state.autoClean || !sweepDue(state.lastSweepAt)) return
+  if ((fleet.elsewhere() && hosted().size) || !state.autoClean || Date.now() - Date.parse(state.lastSweepAt ?? '0') < 3600_000) return
   state.lastSweepAt = new Date().toISOString(); save() // claimed first: a slow sweep is not started twice
-  void autoClean('nightly sweep')
+  void autoClean('hourly sweep')
 }
 setTimeout(sweep, 2 * 60_000) // after boot, once restarted work has settled
 every('worktree sweep', sweep, 10 * 60_000)

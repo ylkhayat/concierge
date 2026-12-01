@@ -151,10 +151,3 @@ export async function cleanWorktrees(only?: (w: Worktree) => boolean): Promise<{
   cache = undefined
   return { removed, mb, failed }
 }
-
-/** The nightly sweep is due when the last one ran before the most recent 03:00 (local time). */
-export function sweepDue(lastSweepAt: string | undefined, now = new Date()) {
-  const last3 = new Date(now); last3.setHours(3, 0, 0, 0)
-  if (now < last3) last3.setDate(last3.getDate() - 1)
-  return !lastSweepAt || new Date(lastSweepAt) < last3
-}

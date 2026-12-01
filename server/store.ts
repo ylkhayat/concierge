@@ -256,7 +256,7 @@ type State = {
   sessions: Record<string, { id: string; total: number; provider?: import('./providers.ts').ProviderId }> // PR id or ticket id → its one agent session, and that session's cost so far
   autoClean: boolean // remove a PR's worktrees when it merges or closes, and sweep every night
   lastClean?: { at: string; removed: number; mb: number; why: string } // what the last automatic cleanup did
-  lastSweepAt?: string // when the nightly sweep last ran (it catches up after the PC was off)
+  lastSweepAt?: string // when the hourly worktree sweep last ran
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   background?: Record<string, import('./background.ts').BgTask[]> // what agents started in the background, per run key
   claudeLogin?: boolean // agents run on your full claude.ai login (its connectors come with it), not the model-only token

@@ -32,16 +32,6 @@ test("a PR's own worktrees: its Explain copy, its review folder, and its branch,
   assert.ok(!belongsTo({ repo: 'o/other', path: '/anywhere', branch: 'fix-7' }, pr))
 })
 
-test('the nightly sweep runs once a night, and catches up after the PC was off', async () => {
-  const { sweepDue } = await import('./worktrees.ts')
-  const at = (s: string) => new Date(s) // local time
-  assert.ok(sweepDue(undefined, at('2026-10-20T09:00')))                              // never ran
-  assert.ok(sweepDue('2026-10-19T03:05', at('2026-10-20T09:00')))                     // off at 03:00 today: catch up at boot
-  assert.ok(!sweepDue('2026-10-20T03:01', at('2026-10-20T09:00')))                    // already swept tonight
-  assert.ok(!sweepDue('2026-10-19T22:00', at('2026-10-20T02:00')))                    // before 03:00: last night's still counts
-  assert.ok(sweepDue('2026-10-19T02:00', at('2026-10-20T02:00')))                     // but not the night before's
-})
-
 test('a squash-merged or rebased branch counts as landed; one with work main lacks does not', async () => {
   const { landed } = await import('./worktrees.ts')
   const { execFileSync } = await import('node:child_process')
