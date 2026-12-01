@@ -1,5 +1,5 @@
 // Worktrees across the watched repos: what each one is, whether it can go, and one call to remove those that can.
-// Never loses work: anything with uncommitted changes, commits not on a remote, recent activity, a running crit or an
+// Never loses work: anything with uncommitted changes, commits not on a remote (whose changes haven't landed another way), recent activity, a running crit or an
 // open PR's review stays. Only the folder goes; branches are kept.
 import { execFile } from 'node:child_process'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
@@ -27,6 +27,21 @@ async function liveCritDirs(): Promise<Set<string>> {
   return new Set(sessions.filter((s) => s?.pid && s.cwd && alive(s.pid)).map((s) => s.cwd as string))
 }
 const there = (p: string) => access(p).then(() => true, () => false)
+
+/**
+ * Whether everything its commits change is already on GitHub in other commits: squash-merged into the default branch, or
+ * rebased onto its own remote branch. Its old commits then count as "not on GitHub" forever, and the worktree (with its
+ * branch, which `git branch -D` then refuses to delete) stayed. Merging HEAD into that ref changes nothing when it landed;
+ * a conflict or any difference keeps it.
+ */
+export async function landed(path: string): Promise<boolean> {
+  for (const ref of ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', '@{upstream}']) {
+    const same = await Promise.all([git(path, 'merge-tree', '--write-tree', ref, 'HEAD'), git(path, 'rev-parse', `${ref}^{tree}`)])
+      .then(([m, t]) => m.split('\n')[0].trim() === t.trim(), () => false)
+    if (same) return true
+  }
+  return false
+}
 
 /** The rule list, in order; the first that applies decides. Pure, so it is tested on its own. */
 export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean } }): { remove: boolean; why: string } {
@@ -95,7 +110,7 @@ export async function worktrees(fresh = false): Promise<Worktree[]> {
       const had = asked.get(e.path)
       const [dirty, unpushed] = gone ? [0, 0] : had && had.sig === sig && Date.now() - had.at < 10 * 60_000 ? [had.dirty, had.unpushed] : await Promise.all([
         git(e.path, 'status', '--porcelain').then((s) => s.split('\n').filter(Boolean).length, () => 0),
-        git(e.path, 'rev-list', '--count', 'HEAD', '--not', '--remotes').then((s) => Number(s.trim()) || 0, () => 0),
+        git(e.path, 'rev-list', '--count', 'HEAD', '--not', '--remotes').then(async (s) => (Number(s.trim()) && !(await landed(e.path)) ? Number(s.trim()) : 0), () => 0),
       ]).then(([d, u]) => { asked.set(e.path, { sig, at: Date.now(), dirty: d, unpushed: u }); return [d, u] })
       const touchedAgo = marks.length ? Date.now() - Math.max(...marks) : Infinity
       const name = e.path.startsWith(OWN) ? e.path.slice(OWN.length + 1) : undefined

@@ -41,3 +41,19 @@ test('the nightly sweep runs once a night, and catches up after the PC was off',
   assert.ok(!sweepDue('2026-10-19T22:00', at('2026-10-20T02:00')))                    // before 03:00: last night's still counts
   assert.ok(sweepDue('2026-10-19T02:00', at('2026-10-20T02:00')))                     // but not the night before's
 })
+
+test('a squash-merged or rebased branch counts as landed; one with work main lacks does not', async () => {
+  const { landed } = await import('./worktrees.ts')
+  const { execFileSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const dir = mkdtempSync(`${tmpdir()}/wt-`), g = (...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' }).toString()
+  g('init', '-q', '-b', 'main'); writeFileSync(`${dir}/a`, '1\n'); g('add', '.'); g('commit', '-qm', 'base')
+  g('checkout', '-qb', 'feat'); writeFileSync(`${dir}/b`, 'x\n'); g('add', '.'); g('commit', '-qm', 'feat')
+  // main gets the same change squashed, plus more; origin/main points at it
+  g('checkout', '-q', 'main'); writeFileSync(`${dir}/b`, 'x\n'); writeFileSync(`${dir}/c`, 'y\n'); g('add', '.'); g('commit', '-qm', 'squash')
+  g('update-ref', 'refs/remotes/origin/main', 'main'); g('checkout', '-q', 'feat')
+  assert.equal(await landed(dir), true)
+  writeFileSync(`${dir}/d`, 'new\n'); g('add', '.'); g('commit', '-qm', 'more')
+  assert.equal(await landed(dir), false)
+})
