@@ -26,3 +26,9 @@ test("a fork's branch of the same name is not what a PR is built on; a PR on a b
   assert.deepEqual(got[3], { below: undefined, line: [3] })
   assert.deepEqual(got[4].line.slice().sort(), [4, 5])
 })
+
+test('a long stack (24 PRs) is one line for every member, not a window around each', () => {
+  const ps = Array.from({ length: 24 }, (_, i) => pull(i + 1, `b${i + 1}`, i ? `b${i}` : 'main'))
+  const got = lines(stacksFrom('o/r', ps, 'main'))
+  for (const n of [1, 12, 24]) assert.deepEqual(got[n].line, ps.map((p) => p.number))
+})
