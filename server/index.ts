@@ -42,7 +42,7 @@ import { activeHandover, carryNote, carryOf, handoverDue, mainOf, ROUTE_SCHEMA, 
 import { pendingOf, routeSteps } from './reply.ts'
 import { alert, alerts, condition, seeAlerts, whenAlerts } from './alerts.ts'
 import { pin, pins, prText, prYours, ticketText, ticketYours, watch, type Seen } from './pins.ts'
-import { infraView } from './infra.ts'
+import { inControl, infraView } from './infra.ts'
 import { runs, totals } from './lifecycle.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { freemem, homedir, tmpdir } from 'node:os'
@@ -939,7 +939,7 @@ app.get('/machines', async (c) => {
     if (b.name === fleet.machine || b.name.includes('.sync-conflict-')) continue
     const m = machines.get(b.name), s = m?.status
     // a standby doesn't poll the other machines' workers (the control plane does): their heartbeat says they are up
-    list.push({ name: b.name, role: b.role, control: !!b.active, online: !!s || (b.agoS ?? Infinity) < 90, slots: s?.slots ?? 0, room: capped(b.name, s?.slots ?? 0), running: s?.running ?? 0, freeMb: s?.freeMb ?? 0 })
+    list.push({ name: b.name, role: b.role, control: inControl(b), online: !!s || (b.agoS ?? Infinity) < 90, slots: s?.slots ?? 0, room: capped(b.name, s?.slots ?? 0), running: s?.running ?? 0, freeMb: s?.freeMb ?? 0 })
   }
   return c.json({ machines: list, workMachine: state.settings.workMachine, workSlots: state.settings.workSlots ?? 1, several: !!fleet.machine })
 })

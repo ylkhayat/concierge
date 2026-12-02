@@ -15,6 +15,9 @@ type Machines = {
 /** The bin/standby this build was made with, by content (bin/standby's own CODE): a machine's standby that beats with
  *  another one runs an older script (bin/update restarts it). undefined: no fleet in this build. */
 export const fleetCode = async () => readFile(join(process.cwd(), 'fleet', 'bin', 'standby')).then((b) => createHash('sha1').update(b).digest('hex').slice(0, 12), () => undefined)
+/** Whether a machine runs Concierge now: its heartbeat says so and is fresh. A machine that went away (asleep, Docker
+ *  quit) keeps "active" in its last beat for hours, beside the standby that took over. */
+export const inControl = (b: Pick<Beat, 'active' | 'agoS'>) => !!b.active && (b.agoS ?? Infinity) < 90
 /** A beating standby left on an older script than this build's: "" means one from before heartbeats said (old too). */
 export const behind = (b: Beat, code: string | undefined) => !!code && b.agoS != null && b.agoS < 60 && (b.code ?? '') !== code
 
