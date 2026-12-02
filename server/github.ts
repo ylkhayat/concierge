@@ -639,7 +639,7 @@ export function defaultBranch(repo: string): Promise<string> {
 type OpenPull = { number: number; title: string; html_url: string; draft: boolean; user: { login: string }; head: { ref: string; repo?: { full_name?: string } | null }; base: { ref: string } }
 const ref = (repo: string, p: OpenPull): StackRef => ({ repo, number: p.number, title: p.title, url: p.html_url, head: p.head.ref, base: p.base.ref, author: p.user.login, draft: p.draft })
 const STACK_EVERY = 10 * 60_000
-const MAX_DEPTH = 200 // a guard only: `seen` already stops a circle. 12 cut a 24-PR stack into windows that never grouped
+const MAX_DEPTH = 30 // PRs followed each way; `seen` already stops a circle. 12 cut a 24-PR stack into windows that never grouped
 
 /**
  * How a repository's open PRs sit on each other, from ONE list of them: a PR is built on the PR whose head branch is
