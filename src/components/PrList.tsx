@@ -60,7 +60,9 @@ export function grouped(prs: PrView[], q: string, tab: Tab): { group: Group; uni
   const hits = prs.filter((p) => tabOf(p) === tab && gi(p) >= 0 && (!needle || `${p.title} ${p.repo}#${p.number} ${p.author.login}`.toLowerCase().includes(needle)))
     .sort(tab === 'mine' ? minePrOrder : reviewPrOrder)
   const units = new Map<string, PrView[]>() // in the order of each unit's first (most pressing) member
-  for (const p of hits) { const k = stackKey(p) ?? p.id; units.set(k, [...(units.get(k) ?? []), p]) }
+  // a stack's key is prefixed: its bottom PR's id alone would pull the stack into that PR's own row (a bottom PR that
+  // closed has no stack of its own, and its row swallowed all 24 PRs above it)
+  for (const p of hits) { const k = stackKey(p) ? `stack:${stackKey(p)}` : p.id; units.set(k, [...(units.get(k) ?? []), p]) }
   const every = [...units.values()].map((u) => { if (u.length < 2) return u; const at = new Map(treeOf(u).map((x, i) => [x.number, i])); return u.sort((a, b) => (at.get(a.number) ?? 0) - (at.get(b.number) ?? 0)) })
   // bookmarked ones lead, whatever their state; the rest sit in the group that says where they stand (no "recent"
   // group: it pulled PRs out of their state and read as if they needed you)

@@ -325,12 +325,20 @@ const fullDue = (at: number, now = Date.now()) => now - at > FULL_EVERY - 30_000
  */
 async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
   const repos = Object.keys(config.repos).map((r) => `repo:${r}`).join(' ')
-  const list = await graphql<{ search: { nodes: { id: string; number: number; updatedAt: string; repository: { nameWithOwner: string } }[] } }>(
-    `query($q:String!){ rateLimit{remaining resetAt} search(query:$q, type:ISSUE, first:50){ nodes{ ... on PullRequest { id number updatedAt repository{nameWithOwner} } } } }`,
-    { q: `is:pr is:open author:@me archived:false ${repos}` })
+  // every page: a PR past the first page counted as gone, and was shown closed (68 open, 50 read)
+  type Hit = { id: string; number: number; updatedAt: string; repository: { nameWithOwner: string } }
+  const list = { search: { nodes: [] as Hit[] } }
+  for (let after: string | null = null, page = 0; page < 10; page++) { // ponytail: 1000 open PRs; past that the rest read as closed
+    const r: { search: { nodes: Hit[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await graphql(
+      `query($q:String!, $after:String){ rateLimit{remaining resetAt} search(query:$q, type:ISSUE, first:100, after:$after){ pageInfo{hasNextPage endCursor} nodes{ ... on PullRequest { id number updatedAt repository{nameWithOwner} } } } }`,
+      { q: `is:pr is:open author:@me archived:false ${repos}`, after })
+    list.search.nodes.push(...r.search.nodes)
+    if (!r.search.pageInfo.hasNextPage) break
+    after = r.search.pageInfo.endCursor
+  }
   // a light sync (webhooks deliver the hooked repos: poll's comment) reads none of theirs, and none in full
   const full = !skip && fullDue(mineFullAt)
-  const stale = list.search.nodes.filter((n) => { const id = `${n.repository.nameWithOwner}#${n.number}`; return forceMine.has(id) || (!skip?.(n.repository.nameWithOwner) && (full || state.prs[id]?.updatedAt !== n.updatedAt)) })
+  const stale = list.search.nodes.filter((n) => { const id = `${n.repository.nameWithOwner}#${n.number}`; return forceMine.has(id) || state.prs[id]?.closed || (!skip?.(n.repository.nameWithOwner) && (full || state.prs[id]?.updatedAt !== n.updatedAt)) }) // one shown closed but still open: read again now
   forceMine.clear() // every one named is in stale, light sync or not
   const nodes: MineNode[] = []
   for (let k = 0; k < stale.length; k += 20) {
