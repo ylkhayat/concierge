@@ -123,7 +123,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
   const p = plan.data, showPlan = !!p && !raw
   // decisions that clash (one agent asks "keep A or B?", another the opposite) are what a merged decision in the plan is
   // for: answered there, every one of them gets the same answer, so they no longer clash. Only clashes the plan didn't
-  // merge stand, and only those hold Send back
+  // merge stand; none holds Send back: Answer hands them to the agent with your picks
   const isDecide = (id: string) => all.some(({ m, i, s: st }) => idOf(m, i) === id && st.kind === 'decide')
   const merged = (g: { items: string[] }) => !!p && g.items.every(isDecide) && p.decisions.some((d) => g.items.every((id) => d.options.some((o) => o.picks.some((x) => x.id === id))))
   // two steps that can't both happen (push this, rebase that) are git work against branches that keep moving: the stack's
@@ -140,7 +140,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
   // force-pushed with lease (Smart rebase on the stack). After the pushes have landed; asks for a second click
   const restackable = acts.data?.find((a) => a.id === 'smart-rebase')?.counts.stack ?? 0
   const restack = () => arm('restack', () => void api(`/prs/${enc(anchor!.id)}/actions`, { action: 'smart-rebase', scope: 'stack' }).then((r: { count: number }) => toast(`Restacking ${r.count} PRs: each on the one below, pushed with lease`), (e: Error) => toast(e.message, 'error')))
-  // a conflict still standing: Send waits until one side is left out (or its decision unpicked); its card keeps one side in a click
+  // a conflict still standing: its card keeps one side in a click, or Answer hands it to the agent with your picks
   // a conflict's sides as buttons: each side in its agent's words (a decision: the question and the option chosen now)
   const sideLabel = (id: string) => {
     const x = all.find(({ m, i }) => idOf(m, i) === id)
@@ -171,7 +171,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
         const msg = composeChecklist(m.steps, p, c, '')
         return msg ? `## #${m.pr.number}\n${msg}` : ''
       }).filter(Boolean)
-      const clash = forAgent.length ? `Steps above that can't both happen (settle each against the branches as they are now; a step written against an older head may be moot):\n${forAgent.map((g) => `- ${g.items.map(sideLabel).join(' / versus / ')}: ${g.why}`).join('\n')}` : ''
+      const clash = [...forAgent, ...standing].length ? `Items above that can't both happen (settle each with my picks above and against the branches as they are now; a step written against an older head may be moot):\n${[...forAgent, ...standing].map((g) => `- ${g.items.map(sideLabel).join(' / versus / ')}: ${g.why}`).join('\n')}` : ''
       const text = [note.trim() && `For the whole stack: ${note.trim()}`, ...parts, clash].filter(Boolean).join('\n\n')
       if (!text) return
       await api('/stacks/drive', { pr: waiting[0].pr.id, text, push: pushDone })
@@ -253,7 +253,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
                 className="w-full resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-accent/60" />
       {(review.isFetching || standing.length > 0 || unanswered.length > 0) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {review.isFetching && <span className="flex items-center gap-1 text-meta text-fg-3"><LoaderCircle className="size-3 animate-spin" />Checking for duplicates and conflicts…</span>}
-        {standing.length > 0 && <span className="text-meta text-wait-text" title="Two lines that can't both happen are both ticked: each is marked ⚠ above. Untick one, or press Keep this one on the side you want">{standing.length} conflict{standing.length === 1 ? '' : 's'}: keep one side of each (above)</span>}
+        {standing.length > 0 && <span className="text-meta text-fg-3" title="Two items that can't both happen: Answer sends them to the agent with your picks, which settles them. Tap a side above to decide it yourself">{standing.length} conflict{standing.length === 1 ? '' : 's'}: the agent settles {standing.length === 1 ? 'it' : 'them'} with your picks, or keep one side above</span>}
         {unanswered.length > 0 && <span className="text-meta text-wait-text">Decide {unanswered.length} first</span>}
       </div>}
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -262,8 +262,8 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
           <span className={`flex size-3.5 items-center justify-center rounded ${pushDone ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{pushDone && <Check className="size-2.5" strokeWidth={3} />}</span>and push when done
         </button>
         {note.trim() && note.trim() !== (plan.data?.steer ?? steer) && <button onClick={() => { setRaw(false); setSteer(note.trim()) }} disabled={plan.isFetching} title="Read the PRs' suggestions again with your steer: it settles what it can and suggests the rest" className="inline-flex items-center gap-1.5 btn-outline btn-sm"><RefreshCw className="size-3.5" />Reanalyze with this steer</button>}
-        <button disabled={sending || unanswered.length > 0 || standing.length > 0} onClick={() => void send()}
-                title={standing.length ? 'Two ticked lines can’t both happen: keep one side of each (marked ⚠)' : unanswered.length ? `Decide ${unanswered.length} first` : undefined}
+        <button disabled={sending || unanswered.length > 0} onClick={() => void send()}
+                title={unanswered.length ? `Decide ${unanswered.length} first` : undefined}
                 className="relative isolate inline-flex items-center gap-1.5 overflow-hidden btn-primary">
           {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Send className="size-3.5" />}
           {armed === 'send' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : `Answer the stack · ${waiting.length} PRs`}
