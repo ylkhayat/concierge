@@ -222,7 +222,13 @@ export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[
   const missing = missingFor(commandOf(id, p))
   if (missing.length) throw new Error(missingError(missing))
   const list = targets(d, p, scope)
-  if (!list.length) throw new Error(`${d.label}: nothing to do here`)
+  if (!list.length) {
+    // trying a failed one again, and there's nothing left to do (another run did it, or GitHub caught up): what it failed
+    // at is no longer so, so the failure goes instead of staying on the PR with a button that can only refuse
+    const o = ops.get(p.id)
+    if (o?.action === id && o.state === 'failed') { ops.delete(p.id); save(); bus.emit('change'); return { label: d.label, count: 0, done: `${d.label}: already done, so the old failure is cleared` } }
+    throw new Error(`${d.label}: nothing to do here`)
+  }
   await d.go(list, scope, mirror)
   // remember how it was run, so a failure can offer the same run again
   for (const t of list) { const o = ops.get(t.id); if (o?.action === id) o.scope = scope }
