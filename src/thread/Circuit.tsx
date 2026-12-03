@@ -1,70 +1,90 @@
-// The stack as a circuit: one node per PR, bottom first as the stack table lists them, wired to the one it is built on.
+// The stack as a circuit: one line per PR, bottom first as the stack table lists them, wired to the one it is built on.
 // Everything here is the server's pipeline (server/pipeline.ts) as it is now: each node's lane, the wire the next land
-// runs along (from the bottom to its tip), the fixes waiting on side branches, and where the land stops and why. It
-// redraws on every change the server sends, so what it shows is what the pipeline will do next.
+// runs along (from the base to its tip), fixes waiting on side branches, and where the land stops. Three or more PRs in
+// a row with nothing to show fold into one line. It redraws on every change the server sends.
+import { useState } from 'react'
 import type { Lane } from '../../server/pipeline.ts'
 import type { PrView } from '../lib.ts'
 import { plain } from '../components/StackNav.tsx'
 
 const LANE: Record<Lane, { label: string; dot: string; text: string }> = {
   busy: { label: 'working', dot: 'bg-run animate-pulse', text: 'text-run-text' },
-  landing: { label: 'landing', dot: 'bg-run animate-pulse ring-4 ring-run/25', text: 'text-run-text' },
-  todo: { label: 'up next', dot: 'bg-surface-1 ring-2 ring-run', text: 'text-run-text' },
-  yours: { label: 'waits on you', dot: 'bg-wait', text: 'text-wait-text' },
-  ready: { label: 'ready to publish', dot: 'bg-accent', text: 'text-accent-text' },
-  done: { label: 'finished', dot: 'bg-ok', text: 'text-ok-text' },
+  landing: { label: 'landing', dot: 'bg-run animate-pulse ring-2 ring-run/30', text: 'text-run-text' },
+  todo: { label: 'next', dot: 'bg-surface-1 ring-2 ring-run', text: 'text-run-text' },
+  yours: { label: 'yours', dot: 'bg-wait', text: 'text-wait-text' },
+  ready: { label: 'ready', dot: 'bg-accent', text: 'text-accent-text' },
+  done: { label: 'done', dot: 'bg-ok', text: 'text-fg-4' },
 }
-const STOP: Partial<Record<Lane, string>> = { busy: 'is working', landing: 'is landing', todo: 'has steps to go', yours: 'waits on you' }
+const STOP: Partial<Record<Lane, string>> = { busy: 'working', landing: 'landing', todo: 'steps to go', yours: 'waits on you' }
 
 export function Circuit({ members, base, onSelect }: { members: PrView[]; base: string; onSelect: (id: string) => void }) {
+  const [open, setOpen] = useState<string[]>([])
   const plan = members.find((p) => p.plan)?.plan
-  if (!plan) return <p className="p-4 text-small text-fg-3">Nothing to wire yet: the pipeline reads this stack on the next sync.</p>
-  const land = new Set(plan.land?.ids ?? []), tip = plan.land?.ids.at(-1), sides = new Set(plan.sides), stop = plan.stop && members.find((p) => p.id === plan.stop!.id)
-  // the wire into a node is lit when the land runs through it: from the base up to its tip
-  const lit = (i: number) => land.has(members[i].id)
+  if (!plan) return <p className="p-3 text-meta text-fg-3">The pipeline reads this stack on the next sync.</p>
+  const land = new Set(plan.land?.ids ?? []), tip = plan.land?.ids.at(-1), sides = new Set(plan.sides)
+  const num = (id?: string) => members.find((p) => p.id === id)?.number
+  const quiet = (p: PrView) => (p.lane ?? 'done') === 'done' && !sides.has(p.id) && p.id !== tip && p.id !== plan.stop?.id
+  // rows: a PR, or a fold of 3+ quiet ones in a row (same wire state on both ends, so the fold keeps the circuit honest)
+  type Row = { p: PrView; i: number } | { fold: PrView[]; i: number }
+  const rows: Row[] = []
+  for (let i = 0; i < members.length;) {
+    let j = i
+    while (j < members.length && quiet(members[j]) && land.has(members[j].id) === land.has(members[i].id)) j++
+    if (j - i >= 3 && !open.includes(members[i].id)) { rows.push({ fold: members.slice(i, j), i }); i = j }
+    else { rows.push({ p: members[i], i }); i++ }
+  }
+  const wire = (on: boolean) => `w-0.5 flex-1 ${on ? 'bg-accent' : 'bg-line'}`
   return (
-    <div className="p-3.5">
-      <p className="text-small text-fg-1">
-        {plan.landing.length ? `Landing ${plan.landing.length} PR${plan.landing.length === 1 ? '' : 's'} in one push.`
-          : plan.land ? `The next land takes #${members.find((p) => p.id === plan.land!.ids[0])?.number}–#${members.find((p) => p.id === tip)?.number}: ${plan.land.fixes} with fixes or replies.`
-          : 'Nothing can land yet.'}
-        {stop && STOP[plan.stop!.lane] && <span className="text-fg-3"> It stops at #{stop.number}, which {STOP[plan.stop!.lane]}.</span>}
+    <div className="px-3 py-2.5">
+      <p className="text-meta text-fg-2">
+        {plan.landing.length ? <>Landing <b className="font-medium text-run-text">{plan.landing.length}</b></>
+          : plan.land ? <>Land <b className="font-medium text-accent-text">#{num(plan.land.ids[0])}–#{num(tip)}</b> · {plan.land.fixes} carry</>
+          : 'Nothing can land yet'}
+        {plan.stop && STOP[plan.stop.lane] && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
-      <ol className="mt-3">
-        <li className="flex items-center gap-3 pb-1">
-          <span className="flex w-4 justify-center"><span className={`size-2 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} /></span>
-          <span className="font-mono text-meta text-fg-3">{base}</span>
+      <ol className="mt-1.5 text-meta">
+        <li className="flex h-5 items-center gap-2">
+          <span className="flex w-3 justify-center"><span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} /></span>
+          <span className="font-mono text-fg-4">{base}</span>
         </li>
-        {members.map((p, i) => {
-          const lane = p.lane ?? 'done', l = LANE[lane]
+        {rows.map((r) => {
+          const lit = land.has(members[r.i].id), last = 'fold' in r ? r.i + r.fold.length >= members.length : r.i + 1 >= members.length
+          const next = 'fold' in r ? members[r.i + r.fold.length] : members[r.i + 1]
+          const rail = (node: React.ReactNode) => (
+            <span className="flex w-3 shrink-0 flex-col items-center">
+              <span className={wire(lit)} />{node}<span className={last ? 'flex-1' : wire(!!next && land.has(next.id))} />
+            </span>
+          )
+          if ('fold' in r) return (
+            <li key={`f${r.i}`}>
+              <button onClick={() => setOpen((o) => [...o, r.fold[0].id])} title={r.fold.map((p) => `#${p.number} ${p.title}`).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
+                {rail(<span className="my-0.5 h-2 w-1.5 shrink-0 rounded-chip bg-ok/60" />)}
+                <span className="flex min-w-0 flex-1 items-center text-fg-4">#{r.fold[0].number}–#{r.fold.at(-1)!.number} · {r.fold.length} done</span>
+              </button>
+            </li>
+          )
+          const p = r.p, l = LANE[p.lane ?? 'done']
           return (
             <li key={p.id}>
-              <button onClick={() => onSelect(p.id)} title={`${p.title}\n${p.flow.why}`} className="group flex w-full items-stretch gap-3 rounded-ctl text-left hover:bg-hover">
-                {/* the rail: the wire in from below, the node, the wire on up */}
-                <span className="relative flex w-4 shrink-0 flex-col items-center">
-                  <span className={`w-0.5 flex-1 ${lit(i) ? 'bg-accent' : 'bg-line'}`} />
-                  <span className={`my-0.5 size-3 shrink-0 rounded-full ${l.dot}`} />
-                  <span className={`w-0.5 flex-1 ${i + 1 < members.length && lit(i + 1) ? 'bg-accent' : i + 1 < members.length ? 'bg-line' : 'bg-transparent'}`} />
+              <button onClick={() => onSelect(p.id)} title={`${p.title}\n${p.flow.why}`} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
+                {rail(<span className={`my-0.5 size-2 shrink-0 rounded-full ${l.dot}`} />)}
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span className="font-mono text-fg-3">#{p.number}</span>
+                  <span className="truncate text-fg-2">{plain(p.title)}</span>
                 </span>
-                <span className="min-w-0 flex-1 py-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="font-mono text-meta text-fg-3">#{p.number}</span>
-                    <span className="truncate text-small text-fg-1">{plain(p.title)}</span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-2 text-meta">
-                    <span className={l.text}>{l.label}</span>
-                    {sides.has(p.id) && <span className="text-fg-3" title="Fix commits wait on its side branch: the land puts them on the PR">· fixes waiting</span>}
-                    {p.id === tip && !plan.landing.length && <span className="font-medium text-accent-text">· land tip</span>}
-                    {p.driven && <span className="text-fg-4">· driven</span>}
-                  </span>
+                <span className="flex shrink-0 items-center gap-1.5 pr-1">
+                  {sides.has(p.id) && <span className="size-1.5 rounded-full bg-accent/70" title="Fix commits wait on its side branch: the land puts them on the PR" />}
+                  {p.id === tip && !plan.landing.length && <span className="font-medium text-accent-text">tip</span>}
+                  <span className={l.text}>{l.label}</span>
                 </span>
               </button>
             </li>
           )
         })}
       </ol>
-      <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-meta text-fg-3">
-        {(['busy', 'todo', 'yours', 'ready', 'done'] as const).map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className={`size-2 rounded-full ${LANE[k].dot.replace(' animate-pulse', '')}`} />{LANE[k].label} {plan.counts[k]}</span>)}
+      <p className="mt-1.5 flex flex-wrap gap-x-2.5 text-micro text-fg-4">
+        {(['busy', 'todo', 'yours', 'ready', 'done'] as const).filter((k) => plan.counts[k]).map((k) => <span key={k} className="inline-flex items-center gap-1"><span className={`size-1.5 rounded-full ${LANE[k].dot.replace(' animate-pulse', '')}`} />{plan.counts[k]} {LANE[k].label}</span>)}
+        {plan.sides.length > 0 && <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-accent/70" />{plan.sides.length} with fixes waiting</span>}
       </p>
     </div>
   )
