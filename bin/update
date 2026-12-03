@@ -221,7 +221,11 @@ draining="$state/draining${name:+.$name}"
 date +%s > "$draining"; trap 'rm -rf "$lock" "$draining"' EXIT
 echo "$(date -u): built; no new runs start here until it restarts (at most 30 minutes)"
 for _ in $(seq 1 180); do
-  if now_asked || ! docker compose ps -q review-deck | grep -q . || { idle && sleep 2 && idle; }; then swap; exit 0; fi
+  if now_asked || ! docker compose ps -q review-deck | grep -q . || { idle && sleep 2 && idle; }; then
+    # why it swaps now, for the log: an ask, no container, or what the server said (a restart that cut a land must be traceable)
+    echo "$(date -u): swapping (asked now: $(now_asked && echo yes || echo no); load: $(docker compose exec -T review-deck node -e 'fetch(`http://127.0.0.1:${process.env.CONCIERGE_PORT ?? process.env.REVIEW_DECK_PORT ?? 4747}/api/load`).then((r) => r.json()).then((d) => console.log(`runs ${d.runs.length} tools ${d.tools}`), (e) => console.log(e.message))' 2>&1 | tail -1))"
+    swap; exit 0
+  fi
   sleep 10
 done
 echo "$(date -u): agents still working after 30 minutes: restarting anyway, they continue where they left off"

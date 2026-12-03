@@ -76,6 +76,30 @@ test('a land takes side branches a restack rewrote (same commits, new parents), 
   assert.equal(git(work, 'show', 'origin/a:d.txt'), 'd')
 })
 
+test('a stack of three lands in one rebase at the tip: every branch moves in that pass, each keeps only its own commit', async () => {
+  const { root, work } = setup()
+  git(work, 'checkout', '-q', 'b'); git(work, 'checkout', '-q', '-b', 'c'); commit(work, 'c.txt', 'c\n'); git(work, 'push', '-q', 'origin', 'c')
+  git(work, 'checkout', '-q', 'b'); commit(work, 'fb.txt', 'fix b\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/b') // b's fix, not under c
+  git(work, 'checkout', '-q', 'develop'); commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
+  const three = [...chain, { number: 3, base: 'b', head: 'c' }]
+  const lines: string[] = []
+  // b's side branch (with its fix) isn't under c: not one line, so this goes branch by branch
+  await rebaseChain(work, join(root, 'wt'), three, () => { throw new Error('no conflict expected') }, (e) => lines.push(String((e as { text?: string }).text ?? '')), true)
+  assert.ok(!lines.some((l) => l.startsWith('Rebasing all')))
+  git(work, 'fetch', '-q', '--prune', 'origin')
+  assert.equal(git(work, 'show', 'origin/c:fb.txt'), 'fix b') // c sits on the new b, fix included
+  // now one line (nothing on the side): develop moves again, and all three move in one pass
+  git(work, 'checkout', '-q', 'develop'); git(work, 'pull', '-q', 'origin', 'develop'); commit(work, 'e.txt', 'e\n'); git(work, 'push', '-q', 'origin', 'develop')
+  lines.length = 0
+  await rebaseChain(work, join(root, 'wt'), three, () => { throw new Error('no conflict expected') }, (e) => lines.push(String((e as { text?: string }).text ?? '')), true)
+  assert.ok(lines.some((l) => l.startsWith('Rebasing all 3 in one pass')))
+  git(work, 'fetch', '-q', 'origin')
+  assert.equal(git(work, 'show', 'origin/a:e.txt'), 'e')
+  assert.equal(git(work, 'rev-parse', 'origin/b~2'), git(work, 'rev-parse', 'origin/a')) // b: its commit and its fix, on a
+  assert.equal(git(work, 'rev-parse', 'origin/c~1'), git(work, 'rev-parse', 'origin/b')) // c: only its own commit, on b
+  assert.equal(git(work, 'branch', '--list', 'concierge-land/*'), '') // the pass's own branches are gone
+})
+
 test('a conflict goes to the resolver, and the resolved result is pushed', async () => {
   const { root, work } = setup()
   commit(work, 'a.txt', 'develop wrote this\n'); git(work, 'push', '-q', 'origin', 'develop')
