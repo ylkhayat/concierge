@@ -30,14 +30,15 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   // a land's latest step, so a long one shows it moves (actions.ts track: op.last)
   const lastStep = members.find((p) => p.lane === 'landing' && p.op?.last)?.op?.last
   const num = (id?: string) => members.find((p) => p.id === id)?.number
-  const quiet = (p: PrView) => (p.lane ?? 'done') === 'done' && !sides.has(p.id) && p.id !== tip && p.id !== plan.stop?.id
+  // a PR you opened a fold over stays out of folds: one click opens the whole run, not one row of it
+  const quiet = (p: PrView) => !open.includes(p.id) && (p.lane ?? 'done') === 'done' && !sides.has(p.id) && p.id !== tip && p.id !== plan.stop?.id
   // rows: a PR, or a fold of 3+ quiet ones in a row (same wire state on both ends, so the fold keeps the circuit honest)
   type Row = { p: PrView; i: number } | { fold: PrView[]; i: number }
   const rows: Row[] = []
   for (let i = 0; i < members.length;) {
     let j = i
     while (j < members.length && quiet(members[j]) && land.has(members[j].id) === land.has(members[i].id)) j++
-    if (j - i >= 3 && !open.includes(members[i].id)) { rows.push({ fold: members.slice(i, j), i }); i = j }
+    if (j - i >= 3) { rows.push({ fold: members.slice(i, j), i }); i = j }
     else { rows.push({ p: members[i], i }); i++ }
   }
   const wire = (on: boolean) => `w-0.5 flex-1 ${on ? 'bg-accent' : 'bg-line'}`
@@ -64,7 +65,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           )
           if ('fold' in r) return (
             <li key={`f${r.i}`}>
-              <button onClick={() => setOpen((o) => [...o, r.fold[0].id])} title={r.fold.map((p) => `#${p.number} ${p.title}`).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
+              <button onClick={() => setOpen((o) => [...o, ...r.fold.map((p) => p.id)])} title={r.fold.map((p) => `#${p.number} ${p.title}`).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
                 {rail(<span className="my-0.5 h-2 w-1.5 shrink-0 rounded-chip bg-ok/60" />)}
                 <span className="flex min-w-0 flex-1 items-center text-fg-4">#{r.fold[0].number}–#{r.fold.at(-1)!.number} · {r.fold.length} done</span>
               </button>
