@@ -29,6 +29,9 @@ import { PHASES } from '../phases.ts'
 const STEPS = PHASES.map((p) => p.id)
 const STEP_LABEL: Record<string, string> = Object.fromEntries(PHASES.map((p) => [p.id, p.step]))
 
+/** Built and committed by its last run but not shipped: a branch only on the machine that ran it, no PR yet. */
+export const localOnly = (t: TicketView) => { const o = t.run?.outcomes[t.id]; return !t.busy && !t.prs.length && o?.outcome === 'ready' && o.branch ? o : undefined }
+
 /** Where a ticket stands in the exec steps: the step it is at (past the end: done), and whether it is stuck there. */
 function stageOf(t: TicketView): { at: number; broken: boolean } {
   const run = t.run
@@ -210,6 +213,12 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
                   {run ? <><RotateCcw className="size-4" />Run again</> : <><Play className="size-4 fill-current" />Run</>}
                 </button>
                 <Missing names={missing} />
+              </>
+            ) : localOnly(t) && run ? (
+              <>
+                <p className="text-body leading-relaxed text-fg-2">Committed on <code className="text-small">{localOnly(t)!.branch}</code>{localOnly(t)!.sha && ` (${localOnly(t)!.sha!.slice(0, 9)})`}, <span className="font-semibold">not pushed</span>: nobody can review it yet.</p>
+                <button onClick={() => api(`/exec/${run.id}/reply`, { text: `Push ${localOnly(t)!.branch} and open its PR now (stacked with gh stack if it sits on another PR's branch). End with the shipped line.` }).then(() => toast('Opening the PR'), (e: Error) => toast(e.message, 'error'))}
+                        className={`${primary} w-full justify-center py-2.5`}><GitPullRequest className="size-4" />Push it and open the PR</button>
               </>
             ) : (
               <p className="text-body text-fg-3">The run finished. Reply or steer below if anything should change.</p>
