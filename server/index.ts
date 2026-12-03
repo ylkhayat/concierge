@@ -111,7 +111,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -192,7 +192,7 @@ function views(): PrView[] {
       if (stackAnswered && pr.job) pr.job = { ...pr.job, next: undefined }
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = stackAnswered && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2393,15 +2393,20 @@ app.post('/prs/:id/norms/:cid/deliberate', async (c) => {
   logged(p.id, `Kept on purpose: ${n.norm}`)
   return c.json({ ok: true })
 })
+/** Ask who opened its threads or asked for changes, and hasn't approved (p.reviewers), to review again. */
+function rerequestReviews(p: Pr): Promise<string[]> {
+  if (!p.mine || !p.reviewers?.length) return Promise.resolve([])
+  const args = ['api', '-X', 'POST', `repos/${p.repo}/pulls/${p.number}/requested_reviewers`, ...p.reviewers.flatMap((r) => ['-f', `reviewers[]=${r}`])]
+  return new Promise((resolve, reject) => execFile('gh', args, (err) => {
+    if (err) return reject(new Error(err.message.split('\n').pop()))
+    logged(p.id, `Asked ${p.reviewers!.join(', ')} to review again`)
+    resolve(p.reviewers!)
+  }))
+}
 app.post('/prs/:id/rerequest', async (c) => {
   const p = pr(c.req.param('id'))
   if (!p?.mine || !p.reviewers?.length) return c.json({ error: 'no reviewers to ask' }, 400)
-  const args = ['api', '-X', 'POST', `repos/${p.repo}/pulls/${p.number}/requested_reviewers`, ...p.reviewers.flatMap((r) => ['-f', `reviewers[]=${r}`])]
-  return new Promise<Response>((resolve) => execFile('gh', args, (err) => {
-    if (err) return resolve(c.json({ error: err.message.split('\n').pop() }, 502))
-    logged(p.id, `Asked ${p.reviewers!.join(', ')} to review again`)
-    resolve(c.json({ ok: true, reviewers: p.reviewers }))
-  }))
+  return rerequestReviews(p).then((reviewers) => c.json({ ok: true, reviewers }), (e: Error) => c.json({ error: e.message }, 502))
 })
 app.post('/prs/:id/run', (c) => {
   const p = pr(c.req.param('id'))
@@ -2521,6 +2526,8 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
   void smartRebase(upTo).then((op) => {
     if (op.state !== 'done') return
     for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push anything: post the drafted replies.', 'Post the drafted replies (the fixes are landed)')
+    // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch
+    if (state.rerequest?.[key]) for (const m of upTo) void rerequestReviews(m).catch((e: Error) => note(`pr:${m.id}`, { at: new Date().toISOString(), kind: 'error', text: `Couldn't ask the reviewers again: ${e.message}` }))
     save(); bus.emit('change')
   }).finally(() => publishing.delete(key))
   return { landing: upTo.map((m) => m.number), posting: ready.map((m) => m.number) }
@@ -2533,6 +2540,15 @@ app.post('/stacks/publish', async (c) => {
   return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r })
 })
 // publish by itself once every driven PR of the stack is ready (or has nothing left): your tick on the stack page
+app.post('/stacks/rerequest', async (c) => {
+  const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
+  const p = id ? pr(id) : undefined
+  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
+  state.rerequest ??= {}
+  if (on) state.rerequest[driveKey(p)] = true; else delete state.rerequest[driveKey(p)]
+  save(); bus.emit('change')
+  return c.json({ ok: true })
+})
 app.post('/stacks/auto-publish', async (c) => {
   const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
   const p = id ? pr(id) : undefined
