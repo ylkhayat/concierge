@@ -22,6 +22,8 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   const plan = members.find((p) => p.plan)?.plan
   if (!plan) return <p className="p-3 text-meta text-fg-3">The pipeline reads this stack on the next sync.</p>
   const land = new Set(plan.land?.ids ?? []), tip = plan.land?.ids.at(-1), sides = new Set(plan.sides)
+  // a land's latest step, so a long one shows it moves (actions.ts track: op.last)
+  const lastStep = members.find((p) => p.lane === 'landing' && p.op?.last)?.op?.last
   const num = (id?: string) => members.find((p) => p.id === id)?.number
   const quiet = (p: PrView) => (p.lane ?? 'done') === 'done' && !sides.has(p.id) && p.id !== tip && p.id !== plan.stop?.id
   // rows: a PR, or a fold of 3+ quiet ones in a row (same wire state on both ends, so the fold keeps the circuit honest)
@@ -37,10 +39,10 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   return (
     <div className="px-3 py-2.5">
       <p className="text-meta text-fg-2">
-        {plan.landing.length ? <>Landing <b className="font-medium text-run-text">{plan.landing.length}</b></>
+        {plan.landing.length ? <>Landing <b className="font-medium text-run-text">{plan.landing.length}</b>{lastStep && <span className="text-fg-3"> · {lastStep}</span>}</>
           : plan.land ? <>Land <b className="font-medium text-accent-text">#{num(plan.land.ids[0])}–#{num(tip)}</b> · {plan.land.fixes} carry</>
           : 'Nothing can land yet'}
-        {plan.stop && STOP[plan.stop.lane] && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
+        {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
       <ol className="mt-1.5 text-meta">
         <li className="flex h-5 items-center gap-2">
