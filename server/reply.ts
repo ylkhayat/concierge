@@ -52,7 +52,11 @@ export function optionsOf(q: string): string[] {
     if (m) runs.at(-1)!.push(m[1].replace(/\*\*|__|`/g, '').trim())
     else if (line.trim()) runs.push([])
   }
-  return runs.filter((r) => r.length >= 2 && r.length <= 6).at(-1) ?? []
+  const listed = runs.filter((r) => r.length >= 2 && r.length <= 6).at(-1)
+  if (listed) return listed
+  // inline, on one line: "… (a) do this, or (b) do that." (the stack agent's `STACK needs you:` line)
+  const inline = [...q.matchAll(/\(([a-f])\)\s*(.+?)(?=,?\s*(?:or\s+)?\([a-f]\)\s|$)/gs)].map((m) => m[2].replace(/\*\*|__|`/g, '').replace(/[.,;]\s*$/, '').trim())
+  return inline.length >= 2 && inline.length <= 6 ? inline : []
 }
 
 /**
