@@ -12,6 +12,8 @@ import { watch as fsWatch } from 'node:fs'
 import { openTasks, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { gitStep, SIDE } from './side.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -2706,7 +2708,9 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // aside), so a new suggestion worded the same is recognised and one worded differently is shown
     const gone = new Set((p?.handoffs ?? []).map((h) => stepHash(h.text)))
     const handed = (text: string) => gone.has(stepHash(text))
-    return c.json({ steps: n && gone.size ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text)) } : n })
+    // in a stack, pushing and rebasing is Land's (side.ts): an agent's "push X to its branch" isn't put to you
+    const stacked = !!p?.stack && p.stack.length > 1
+    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitStep(x.text))) } : n })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -2839,6 +2843,22 @@ const driveOf = (key: string) => {
   }
   return drives.by.get(key)
 }
+// which of a stack's PRs have fix commits waiting on their side branch (side.ts): one look at GitHub, kept 20s
+const execFileP = promisify(execFile)
+const fixes = new Map<string, { at: number; heads: Promise<string[]> }>()
+app.get('/stacks/fixes', async (c) => {
+  const p = pr(c.req.query('pr') ?? '')
+  const dir = p && config.repos[p.repo]
+  if (!p || !dir) return c.json({ fixes: [] })
+  let f = fixes.get(p.repo)
+  if (!f || Date.now() - f.at > 20_000) {
+    f = { at: Date.now(), heads: execFileP('git', ['ls-remote', '--heads', 'origin', `refs/heads/${SIDE}*`], { cwd: dir, timeout: 15_000 })
+      .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => []) }
+    fixes.set(p.repo, f)
+  }
+  const heads = new Set(await f.heads)
+  return c.json({ fixes: treeChain(p).filter((s) => heads.has(state.prs[`${s.repo}#${s.number}`]?.head ?? '')).map((s) => s.number) })
+})
 app.get('/stacks/drive', (c) => {
   const p = pr(c.req.query('pr') ?? '')
   const r = p && driveOf(driveKey(p))
@@ -2863,7 +2883,7 @@ app.post('/stacks/drive', async (c) => {
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
-    b.push ? 'Push each changed branch when its part is done (with lease).' : 'Do not push: commit in the worktrees and report the shas.',
+    `Never push to the PRs' branches, and never rebase or force-push them: other agents may be working on them. Commit each PR's fixes on top of its branch as it is on GitHub, then ${b.push ? 'push them' : 'when its part is done push them'} only to its side branch: \`git push --force-with-lease origin HEAD:refs/heads/${SIDE}<branch>\`. Concierge lands every side branch onto its PR in one go, bottom first, once no agent in the stack is working. A fix that needs the fix below it: build on that PR's side branch.`,
   ].filter(Boolean).join('\n\n')
   const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: words || 'Resolve the stack', role: 'stack' })
   return run ? c.json({ ok: true, run: { id: run.id, state: run.state } }) : c.json({ error: 'Could not start the stack run' }, 400)

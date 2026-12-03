@@ -16,6 +16,7 @@ import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
 import { restack } from './github.ts'
 import { shq } from './shell.ts'
+import { SIDE, sideOf } from './side.ts'
 
 const run = promisify(execFile)
 const sh = async (cmd: string, args: string[], cwd?: string) => (await run(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
@@ -91,6 +92,9 @@ const DEFS: Def[] = [
         // a merged PR has left the stack: its branch is often deleted, and what sat on it now sits on its base
         if (!chains.has(key)) chains.set(key, chain ? chain.map(tracked).filter((x): x is Pr => !!x && !x.closed) : [p])
       }
+      // a stack moves only when none of its agents is working: one mid-run would build on a branch that just moved
+      const working = [...chains.values()].filter((c) => c.length > 1).flatMap((c) => c.filter((x) => x.job?.state === 'running' || x.job?.state === 'queued'))
+      if (working.length) throw new Error(`${working.map((x) => `#${x.number}`).join(', ')} ${working.length === 1 ? 'is' : 'are'} still working: land once ${working.length === 1 ? 'it finishes' : 'they finish'}`)
       for (const chain of chains.values()) void smartRebase(chain, mirror)
     },
   },
@@ -312,7 +316,7 @@ function smartRebase(chain: Pr[], mirror: string[] = []) {
   return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
-  }, log), [...others.map((p) => p.id), ...mirror]).then((op) => {
+  }, log, chain.length > 1), [...others.map((p) => p.id), ...mirror]).then((op) => {
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
   })
@@ -423,17 +427,24 @@ async function syncGhStack(repo: string, chain: { base: string; head: string }[]
  * The cascade itself: in a detached worktree at `dir`, rebase the bottom of `chain` onto origin/<its base> and each
  * next one onto the new tip below it (only its own commits move), then push every moved branch atomically with lease.
  */
-export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}) {
+export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, land = false) {
   const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
   await git(['fetch', '-q', 'origin', ...new Set(chain.flatMap((p) => [p.base, p.head]))])
   const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
+  // a land: each PR's fix commits from its side branch (side.ts) go along, on top of the PR as it is on GitHub
+  if (land) await git(['fetch', '-q', '--prune', 'origin', `+refs/heads/${SIDE}*:refs/remotes/origin/${SIDE}*`])
+  const side = await Promise.all(chain.map((p) => land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
+  for (const [i, p] of chain.entries()) {
+    if (side[i] && !(await git(['merge-base', '--is-ancestor', old[i], side[i]]).then(() => true, () => false))) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head}: nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
+  }
+  const tip = chain.map((_, i) => side[i] || old[i])
   mkdirSync(dirname(dir), { recursive: true })
   await clearWorktree(git, dir)
   await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
   try {
     const fresh: string[] = []
     for (const [i, p] of chain.entries()) {
-      await git(['checkout', '-q', '--detach', old[i]], dir)
+      await git(['checkout', '-q', '--detach', tip[i]], dir)
       const onto = i === 0 ? `origin/${p.base}` : fresh[i - 1]
       const upstream = i === 0 ? `origin/${p.base}` : old[i - 1]
       let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(() => true, () => false)
@@ -450,15 +461,20 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       log({ kind: 'text', text: `#${p.number} ${fresh[i] === old[i] ? 'already on its base' : `rebased onto ${i === 0 ? `origin/${p.base}` : `#${chain[i - 1].number}`}`}` })
     }
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
-    if (moved.length) {
+    // the side branches landed go in the same push: gone once their commits are on the PRs, kept if anything fails
+    const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] }] : []))
+    if (moved.length || landed.length) {
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
-        ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`)])
+        ...landed.map((l) => `--force-with-lease=${l.ref}:${l.sha}`),
+        ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`),
+        ...landed.map((l) => `:${l.ref}`)])
     }
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
     await syncGhStack(repo, chain, fresh, git, log)
     // where each branch was: a port you'd rather not keep goes back with git push --force-with-lease origin <old>:<branch>
+    if (landed.length) return `landed the fixes of ${chain.filter((_, i) => side[i]).map((p) => `#${p.number}`).join(', ')}; ${moved.length ? `pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}` : 'nothing else moved'}`
     return moved.length ? `rebased and pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}` : 'already up to date'
   } finally {
     await git(['worktree', 'remove', '--force', dir]).catch(() => {})
