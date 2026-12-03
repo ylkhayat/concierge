@@ -2479,7 +2479,8 @@ app.post('/prs/:id/publish', async (c) => {
 const DRIVE_RUNS = 4
 const DRIVE_FIX = 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Publish.'
 const busyPr = (p: Pr) => p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
-const asksYou = (p: Pr) => !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking)
+// a decision still open, as the page shows it (prNext): not one the stack agent already took up, nor one handed over
+const asksYou = (p: Pr) => !answered(p) && !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking && !(p.handoffs ?? []).some((h) => stepHash(h.text) === stepHash(x.text)))
 export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS,
   stale: !!state.driven?.[p.id] && (p.job?.queuedAt ?? '') < state.driven[p.id].at,
   sideOnly: v.flow.next === 'answer' && !!p.stack && p.stack.length > 1 && !!p.job?.next?.steps?.length && p.job.next.steps.every((x) => gitStep(x.text)) })
