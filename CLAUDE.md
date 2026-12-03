@@ -11,6 +11,10 @@ toward it.
 - **Nothing waits on anything else.** Items run side by side, up to the parallel limit. No stack-wide "wait until no
   agent works" gate: one running agent never holds the others back. In a stack each PR's agent commits to its own side
   branch (`concierge/fix/<branch>`, `server/side.ts`), so none needs the one below it first.
+- **One writer per stack.** In a stack, only Publish's land moves PR branches: it rebases bottom-first and pushes them
+  in one atomic push. Agents write to their side branches only, and the push gate refuses anything else
+  (`CONCIERGE_SIDE_ONLY`, `server/gate.ts`), whatever the prompt said or whichever tool runs it. The automatic align
+  leaves driven stacks, and stacks with side branches, alone. Updates wait for a running land (`tools` in `/api/load`).
 - **It stops only for a person.** A decision only you can make, comments it found nothing to do about, or a cap on
   automatic runs. Once you answer, it carries on by itself; your answer resets the cap.
 - **An item that finishes after you clicked still gets its turn.** Driving is state on the server, read on every tick,

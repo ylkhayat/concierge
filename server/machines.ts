@@ -18,6 +18,7 @@ import { writeFileSync } from 'node:fs'
 import { state } from './store.ts'
 import { accountOf, accounts, identityOf, loginText, spawnAgent, type ProviderId } from './providers.ts'
 import { UNTRUSTED_ARGS, untrustedEnv } from './untrusted.ts'
+import { sideOnlyEnv } from './gate.ts'
 import { critElsewhere, liveCrit } from './crit.ts'
 import { lapsedLogins } from './claudeLogin.ts'
 import { fleetMachines } from './perMachine.ts'
@@ -245,7 +246,7 @@ export function serve(cap: () => number, own: () => Promise<{ cpu: number; mb: n
   served = serveWorker({
     port, host, token: accepted,
     // someone else's work keeps its fence here too: the control plane only marks it (runner.ts runAgent)
-    start: (s) => spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, { cwd: s.cwd, stdin: s.stdin, ...(s.untrusted && { env: untrustedEnv() }) }),
+    start: (s) => spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, { cwd: s.cwd, stdin: s.stdin, ...(s.untrusted ? { env: untrustedEnv() } : s.sideOnly && { env: sideOnlyEnv() }) }),
     // no room while this machine is the control plane itself (it runs its own), or low on memory
     status: () => {
       const freeMb = Math.round(freemem() / 1048576)

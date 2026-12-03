@@ -104,6 +104,12 @@ side_only=0
 while read -r _l _ls rref _rs; do case "$rref" in refs/heads/concierge/fix/*) ;; *) side_only=0 ;; esac; done <<REFS
 $refs
 REFS
+# an agent on a stacked PR (CONCIERGE_SIDE_ONLY): side branches only. The PR branches move by Publish's land alone, so no
+# agent's rebase or push lands under another's side branch, whatever its instructions said
+if [ "\${CONCIERGE_SIDE_ONLY:-}" = 1 ] && [ "$side_only" = 0 ] && [ -n "$refs" ]; then
+  echo "Concierge: refused. This PR is in a stack: push your fixes to its side branch (git push --force-with-lease origin HEAD:concierge/fix/<this PR's branch>), never to a PR branch. Publish lands them." >&2
+  exit 1
+fi
 [ "$side_only" = 1 ] && echo "Concierge: a push to side branches only (concierge/fix/*): no typecheck, Land checks nothing either, CI does once it lands" >&2
 `
 
@@ -125,6 +131,9 @@ export async function linkStoreTypes(bases: string[]) {
 }
 
 /** The environment that puts the gate in front of an agent run's git (added to what it already sets). */
+/** The env of an agent on a stacked PR: the gate lets its pushes reach side branches only. */
+export const sideOnlyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({ ...base, CONCIERGE_SIDE_ONLY: '1' })
+
 export function gateEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const n = Number(base.GIT_CONFIG_COUNT ?? 0) || 0
   return { ...base, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR }

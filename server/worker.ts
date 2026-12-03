@@ -20,7 +20,8 @@ import { every } from './every.ts'
 
 // untrusted: it reads someone else's work (their PR): the worker fences its tools and keeps its secrets to what it needs,
 // as the control plane does for one it runs itself (untrusted.ts)
-export type Spawn = { provider: string; args: string[]; cwd: string; stdin?: boolean; untrusted?: boolean }
+// sideOnly: an agent on a stacked PR: its pushes may go to side branches only (gate.ts), wherever it runs
+export type Spawn = { provider: string; args: string[]; cwd: string; stdin?: boolean; untrusted?: boolean; sideOnly?: boolean }
 export type WorkerStatus = { name: string; role?: string; slots: number; running: number; freeMb: number; cores?: number; mb?: number; cpu?: number; usedMb?: number; can?: string[]; repos?: string[]
   who?: Record<string, string> // each account's login there (providers.ts identityOf): one account is one login on every machine
   crit?: { key: string; port?: number }[] // the crit sessions running there, so the page finds a review's crit on the machine that ran it

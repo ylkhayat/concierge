@@ -43,6 +43,7 @@ import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
 import { DECIDE_NOTE, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
 import { stackNote } from './side.ts'
+import { sideOnlyEnv } from './gate.ts'
 import { every } from './every.ts'
 
 /** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps. */
@@ -1025,6 +1026,7 @@ export function runAgent(o: {
   onEnd: (e: Ended) => void // the process is gone, and the server isn't going down
   onError: (e: Error) => void
   repo?: string // the repository it works in: its workspace decides which connections it may use (launch.ts reach)
+  sideOnly?: boolean // a stacked PR of yours: its pushes may go to side branches only, the land alone moves the PR (gate.ts)
   untrusted?: boolean // it reads work by someone else (their PR): its secrets kept to what it needs, and its tools fenced (untrusted.ts)
 }) {
   newRun(o.key) // what ended in the background before is history; what still runs stays in view
@@ -1036,8 +1038,8 @@ export function runAgent(o: {
   const sub = o.repo ? config.startIn?.[o.repo] : undefined
   if (sub) o = { ...o, cwd: join(o.cwd, sub) }
   const start = (args: string[], stdin: boolean) => m
-    ? remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted })
-    : spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted && { env: untrustedEnv() }) })
+    ? remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly })
+    : spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted ? { env: untrustedEnv() } : o.sideOnly && { env: sideOnlyEnv() }) })
   // its part of the connection bank (bank.ts): every run, on whichever account. Not a review of someone else's PR,
   // which is kept away from your keys
   // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank
@@ -1273,7 +1275,7 @@ function start(pr: Pr, on?: string) {
   bus.emit('started', pr.id, job)
 
   const go = () => runAgent({
-    key: pr.id, label: `${LABEL[job.kind]} #${pr.number}`, cwd, repo: pr.repo, provider: job.provider, on,
+    key: pr.id, label: `${LABEL[job.kind]} #${pr.number}`, cwd, repo: pr.repo, provider: job.provider, on, sideOnly: !!pr.mine && !!stackNote(pr),
     onSession: (id) => { if (job.sessionId !== id) { job.sessionId = id; save() } },
     args: [
       ...(job.continuing ? ['-p', continuePrompt(asked, pr.id), '--resume', job.sessionId]

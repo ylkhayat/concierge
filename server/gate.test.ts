@@ -46,6 +46,25 @@ test('a push only to side branches skips the typecheck; one to a PR branch runs 
   await rm(repo, { recursive: true, force: true })
 })
 
+test("an agent on a stacked PR may push to side branches only: a PR branch is refused, nothing runs", async () => {
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const { existsSync } = await import('node:fs')
+  const { HOOKS_DIR, sideOnlyEnv } = await import('./gate.ts')
+  await writeGate()
+  const repo = await mkdtemp(join(tmpdir(), 'gate-'))
+  const log = join(repo, 'log')
+  await writeFile(join(repo, 'package.json'), JSON.stringify({ scripts: { typecheck: `echo ran >> ${log}` } }))
+  await mkdir(join(repo, 'node_modules'))
+  await promisify(execFile)('git', ['init', '-q', repo])
+  const push = (refs: string) => { const r = promisify(execFile)(join(HOOKS_DIR, 'pre-push'), [], { cwd: repo, env: sideOnlyEnv() }); r.child.stdin?.end(refs); return r }
+  await push('refs/heads/a 1 refs/heads/concierge/fix/a 0\n') // its side branch: fine
+  await assert.rejects(push('refs/heads/a 1 refs/heads/a 0\n'), /side branch/) // the PR branch itself
+  await assert.rejects(push('refs/heads/a 1 refs/heads/concierge/fix/a 0\nrefs/heads/b 1 refs/heads/b 0\n'), /side branch/)
+  assert.equal(existsSync(log), false)
+  await rm(repo, { recursive: true, force: true })
+})
+
 test('two pushes typecheck one after the other, not side by side', async () => {
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')

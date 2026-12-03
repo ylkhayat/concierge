@@ -115,6 +115,9 @@ export async function load() {
   const add = (k: 'cpu' | 'usedMb' | 'cores' | 'mb' | 'freeMb') => up.reduce((n, s) => n + (s[k] ?? 0), 0)
   const here = await machine()
   return {
+    // tool runs under way (a land, an align: git work between processes): bin/update waits for these too, or a restart
+    // cuts a land between its rebases and its push
+    tools: Object.values(state.ops ?? {}).filter((o) => o.state === 'running').length,
     // this machine's own, and the ones it runs for another machine's control plane (bin/update waits for both)
     runs: [...[...children.keys()].map((k) => ({ key: k, label: label(k), target: targetOf(k), machine: (children.get(k) as { machine?: string }).machine })),
       ...[...hosted().values()].map((h) => ({ key: `hosted:${h.label}`, label: `${h.label} (for the control plane)`, target: undefined }))],
