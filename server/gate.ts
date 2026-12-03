@@ -92,7 +92,19 @@ const script = (name: string) => `#!/bin/sh
 # written by Concierge (server/gate.ts): ${name === 'pre-push' ? 'typecheck before a push, then ' : ''}the repository's own hook
 name=${name}
 top=$(git rev-parse --show-toplevel)
-${name === 'pre-push' ? CHECK + '\n' : ''}${CHAIN}
+${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK + '\nfi\n' + CHAIN.replace('exec "$own/$name" "$@"', 'printf \'%s\\n\' "$refs" | "$own/$name" "$@"; exit $?') : CHAIN}
+`
+
+// a push only to side branches (concierge/fix/*, server/side.ts) skips the typecheck: they hold a stack agent's fixes
+// until Land, nothing reviews or deploys them, and a typecheck of each (one at a time per machine) kept a stack's agents
+// waiting on each other for many minutes. The refs come on stdin, so they're kept for the repository's own hook
+const SIDE_ONLY = `refs=$(cat)
+side_only=0
+[ -n "$refs" ] && side_only=1
+while read -r _l _ls rref _rs; do case "$rref" in refs/heads/concierge/fix/*) ;; *) side_only=0 ;; esac; done <<REFS
+$refs
+REFS
+[ "$side_only" = 1 ] && echo "Concierge: a push to side branches only (concierge/fix/*): no typecheck, Land checks nothing either, CI does once it lands" >&2
 `
 
 /** Write the hooks folder (at start, on every machine). */
