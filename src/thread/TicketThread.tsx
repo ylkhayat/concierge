@@ -5,7 +5,7 @@ import { queuedText } from '../time.ts'
 import { ArrowRight, GitPullRequest, LoaderCircle, MessageCircleQuestion } from 'lucide-react'
 import { useState } from 'react'
 import { ActivityFeed, FeedMode } from '../components/ActivityFeed.tsx'
-import { handoverBox, useTicketThread, type TicketThreadProps } from '../components/ExecDetail.tsx'
+import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from '../components/ExecDetail.tsx'
 import { handedPlaceholder } from '../components/Handed.tsx'
 import { StackNav } from '../components/StackNav.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
@@ -26,7 +26,7 @@ const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> =
   run: (t) => (t.run ? 'Run it again' : 'Run it'),
   pr: (t) => (t.prs.length > 1 ? 'Review its PRs' : 'Review the PR'),
   tend: () => 'The PR needs you',
-  dock: (t) => (t.agentWaiting ? 'Answer the agent on Linear' : 'Tell the agent what next'),
+  dock: (t) => (t.agentWaiting ? 'Answer the agent on Linear' : localOnly(t) ? 'Open the PR' : 'Tell the agent what next'),
 }
 
 type Pane = 'overview' | 'ticket' | 'domain'

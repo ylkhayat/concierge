@@ -1603,7 +1603,10 @@ Scope moves count too, and they are often said in passing, mid-sentence: "part o
 "keep this ticket only about X". Read every ticket id or Linear link in the message as a possible move: the part it
 points at (a comment, a requirement, a case) leaves ${ids.join(', ')}. Hand it over as above, with that part spelled out,
 take it out of this ticket's scope, and say in your reply what moved where. Unsure whether they meant a move? Ask in
-one line; never decide that nothing moves.`
+one line; never decide that nothing moves.
+A run that leaves commits for ${ids.join(', ')} that are not pushed, or pushed with no PR (you were told not to push yet,
+or stopped before it), ends with \`<ID> <branch> <sha> ready\` for it, also after refining: never "refined" alone, or
+nobody sees there is work to open a PR for.`
 
 function startExec(run: ExecRun, on?: string) {
   const key = runKey(run)
