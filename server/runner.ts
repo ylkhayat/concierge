@@ -662,8 +662,8 @@ export function pump() {
   }
 }
 
-// a land (Smart rebase on the stack) moves every branch of it: its PRs' runs wait until it ends, so none works on a branch mid-move
-const landing = (p: Pr) => !!p.stack && p.stack.length > 1 && p.stack.some((x) => { const o = state.ops?.[`${x.repo}#${x.number}`]; return o?.action === 'smart-rebase' && o.state === 'running' })
+// held by a tool run on this PR (pipeline.ts locks): a land holds every PR it covers, so one above its tip still starts
+const landing = (p: Pr) => state.ops?.[p.id]?.state === 'running'
 
 /** The tracked PRs below this one in its stack, bottom first: its explanation builds on theirs. */
 export const below = (pr: Pr): Pr[] => {
