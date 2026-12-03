@@ -98,7 +98,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   const stepBtn = mineHere.length > 0 && (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       {readyN > 0 && <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack that are ready or have fixes waiting (one push), then post the replies still drafted`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
         {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
       </button>}
@@ -176,9 +176,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
         : mineHere.length > 0 || failed.length > 0 ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
-            {mineHere.length > 0 && <div className="flex items-center gap-2">
+            {mineHere.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <span className={`size-1.5 shrink-0 rounded-full ${drivenOn && goal - tally.ready > 0 ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
-              <span className="min-w-0 flex-1 text-fg-1">{step.why}</span>
+              <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
             {yours.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
