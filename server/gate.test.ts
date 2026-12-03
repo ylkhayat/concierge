@@ -27,6 +27,25 @@ test('each store gets its newest @types where the typings in it find them', asyn
   await rm(base, { recursive: true, force: true })
 })
 
+test('a push only to side branches skips the typecheck; one to a PR branch runs it', async () => {
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const { existsSync } = await import('node:fs')
+  const { HOOKS_DIR } = await import('./gate.ts')
+  await writeGate()
+  const repo = await mkdtemp(join(tmpdir(), 'gate-'))
+  const log = join(repo, 'log')
+  await writeFile(join(repo, 'package.json'), JSON.stringify({ scripts: { typecheck: `echo ran >> ${log}` } }))
+  await mkdir(join(repo, 'node_modules'))
+  await promisify(execFile)('git', ['init', '-q', repo])
+  const push = (refs: string) => { const r = promisify(execFile)(join(HOOKS_DIR, 'pre-push'), [], { cwd: repo }); r.child.stdin?.end(refs); return r }
+  await push('refs/heads/a 1 refs/heads/concierge/fix/a 0\n')
+  assert.equal(existsSync(log), false)
+  await push('refs/heads/a 1 refs/heads/concierge/fix/a 0\nrefs/heads/b 1 refs/heads/b 0\n')
+  assert.equal(existsSync(log), true)
+  await rm(repo, { recursive: true, force: true })
+})
+
 test('two pushes typecheck one after the other, not side by side', async () => {
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')
@@ -39,7 +58,8 @@ test('two pushes typecheck one after the other, not side by side', async () => {
   await writeFile(join(repo, 'package.json'), JSON.stringify({ scripts: { typecheck: `echo start >> ${log}; sleep 1; echo end >> ${log}` } }))
   await mkdir(join(repo, 'node_modules'))
   await promisify(execFile)('git', ['init', '-q', repo])
-  const push = () => promisify(execFile)(join(HOOKS_DIR, 'pre-push'), [], { cwd: repo })
+  // git hands pre-push the refs on stdin and closes it
+  const push = () => { const r = promisify(execFile)(join(HOOKS_DIR, 'pre-push'), [], { cwd: repo }); r.child.stdin?.end('refs/heads/a 1 refs/heads/a 0\n'); return r }
   await Promise.all([push(), push()])
   assert.deepEqual((await readFile(log, 'utf8')).trim().split('\n'), ['start', 'end', 'start', 'end'])
   await rm(repo, { recursive: true, force: true })
