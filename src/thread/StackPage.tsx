@@ -61,6 +61,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const stackOpts = stackAsk ? optionsOf(stackAsk) : []
   // a step that broke on a PR (linking the stack on GitHub, say): nothing retries it by itself
   const failed = members.filter((p) => p.flow.state === 'tool-failed')
+  // conflicts between PRs (the Agreement check): only then is one agent for the whole stack worth starting
+  const checkPath = anchor ? `/prs/${enc(anchor.id)}/stack-check` : undefined
+  const checkSig = members.map((p) => `${p.headSha.slice(0, 5)}${p.job?.endedAt ?? ''}`).join('')
+  const crossIssues = useApi<{ check: StackCheck | null }>(all.length > 1 && checkPath ? `${checkPath}?v=${checkSig}` : undefined, { placeholderData: (prev) => prev }).data?.check?.issues.length ?? 0
   const failGroups = [...failed.reduce((g, p) => g.set(p.flow.why, [...(g.get(p.flow.why) ?? []), p]), new Map<string, PrView[]>()).entries()]
   // Drive: every PR of yours goes on to ready-to-publish by itself on the server (index.ts driveTick), each on its own side
   // branch, none waiting for another; one still running gets its next step as it ends. Publish lands the ready ones from the
@@ -139,19 +143,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           {fact(asks.length, 'waiting on you', 'wait')}{fact(working.length, working.length === 1 ? 'agent working' : 'agents working', 'run')}{fact(fresh.length, 'not started', 'quiet')}
           <span className="text-meta tabular-nums text-fg-3"><span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span></span>
         </>}
-        meta={members.length > 0 && <>
-          <span className="mr-1 text-meta text-fg-3">For the whole stack</span>
-          <button onClick={() => void drive()} disabled={driving} title={driveRun?.summary ? driveRun.summary.slice(-600) : 'One agent for the whole stack: settles what crosses the PRs, bottom first, restacks and checks again after each, and ends done or with one question'} className="inline-flex items-center gap-1.5 btn-primary btn-sm">
-            {driving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Layers className="size-3.5" />}{driving ? 'Resolving the stack…' : 'Resolve the stack'}
-          </button>
-          {!driving && driveEnd && <span className={`max-w-[28rem] truncate text-meta ${driveEnd === 'done' ? 'text-ok-text' : 'text-wait-text'}`} title={driveRun?.summary?.slice(-600)}>{driveEnd === 'done' ? 'Last run: done' : `Last run ${driveEnd}`}</span>}
-          {stepBtn}
-          {offered.filter((a) => a.id !== 'smart-rebase').map((a) => (
-            <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-outline btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
-              {armed === a.id ? <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel> : <>{a.label}<span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span></>}{armed === a.id && <ArmBar on="plain" />}
-            </button>
-          ))}
-        </>} />}
+        />}
       next={stackAsk ? (
           <div className="card px-3.5 py-2.5 text-small">
             <p className="text-fg-1"><span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />The stack agent asks: {stackAsk}</p>
@@ -180,6 +172,19 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Answer<ArrowRight className="size-3.5" /></span>
             </button>)}
+            {(driving || crossIssues > 0) && <div className="flex flex-wrap items-center gap-2">
+              <Layers className="size-3.5 shrink-0 text-accent-text" />
+              <span className="min-w-48 flex-1 text-fg-2">{driving ? 'One agent is settling what crosses the PRs, bottom first.' : `The Agreement check found ${crossIssues} conflict${crossIssues === 1 ? '' : 's'} between PRs: one agent settles them for the whole stack.`}</span>
+              {driving ? <LoaderCircle className="size-3.5 animate-spin text-run-text" /> : <button onClick={() => void drive()} title={driveRun?.summary ? driveRun.summary.slice(-600) : 'One agent for the whole stack: settles what crosses the PRs, bottom first, restacks and checks again after each'} className="btn-outline btn-sm">Resolve {crossIssues === 1 ? 'it' : 'them'}</button>}
+            </div>}
+            {offered.some((a) => a.id !== 'smart-rebase') && <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-meta text-fg-3">Also</span>
+              {offered.filter((a) => a.id !== 'smart-rebase').map((a) => (
+                <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-ghost btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
+                  {armed === a.id ? <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel> : <>{a.label}<span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span></>}{armed === a.id && <ArmBar on="plain" />}
+                </button>
+              ))}
+            </div>}
             {/* one line per failure, not per PR: a land that failed once fails on every PR it held */}
             {failGroups.map(([why, ps]) => <button key={why} onClick={() => onSelect(ps[0].id)} title={ps.map((p) => `#${p.number}`).join(', ')} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
               <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">{ps.length > 1 ? `#${ps[0].number}–#${ps.at(-1)!.number} (${ps.length})` : `#${ps[0].number}`}: {why}</span>
@@ -200,7 +205,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'flow' as const, label: 'Pipeline', rail: true }, { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
       pane={tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'flow' ? <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} /> : tab === 'tickets'
         ? (tickets.length ? <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul> : <p className="p-4 text-small text-fg-3">No ticket of yours is linked to these pull requests.</p>)
-        : all.length > 1 && anchor ? <Check path={`/prs/${enc(anchor.id)}/stack-check`} sig={members.map((p) => `${p.headSha.slice(0, 5)}${p.job?.endedAt ?? ''}`).join('')} members={members} onSelect={onSelect} toast={toast} />
+        : all.length > 1 && anchor ? <Check path={checkPath!} sig={checkSig} members={members} onSelect={onSelect} toast={toast} />
         : <p className="p-4 text-small text-fg-3">A stack of one has nothing to compare with.</p>}>
       {/* where the conversation is on a PR's page: the stack's PRs, bottom first, one compact row each */}
       {all.length === 0 && <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul>}
