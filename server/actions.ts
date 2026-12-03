@@ -550,6 +550,10 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
   }
 }
 
+/** Does any of these branches have a side branch (concierge/fix/<head>) on GitHub? Unsure (offline): yes, so nothing moves. */
+const hasSides = (repo: string, heads: string[]): Promise<boolean> => run('git', ['ls-remote', '--heads', 'origin', ...heads.map((h) => `refs/heads/${sideOf(h)}`)], { cwd: repo, timeout: 15_000 })
+  .then(({ stdout }) => !!stdout.trim(), () => true)
+
 // a stack whose alignment failed is not tried again on the same heads: something has to move first
 const alignTried = new Map<string, string>()
 
@@ -569,12 +573,15 @@ export function alignStacks(prs: Pr[]) {
     const heads = chain.map((x) => x.headSha).join()
     if (alignTried.get(key) === heads) continue
     alignTried.set(key, heads)
+    // a stack whose fixes wait on side branches, or that Drive is moving, is Publish's: its land restacks it in the same
+    // push. Aligning it now would move PR heads under those side branches (and race the agents writing them)
+    if (chain.some((x) => state.driven?.[x.id])) continue
     const top = chain.at(-1)!, dir = join(STATE_DIR, 'worktrees', `align-${top.repo.replace('/', '-')}-${chain[0].number}`)
     const others = chain.slice(0, -1).map((x) => x.id)
-    void track(top, 'align-stack', 'Aligning the stack after a push', (log) => alignChain(config.repos[top.repo], dir,
+    void hasSides(config.repos[top.repo], chain.map((x) => x.head)).then((sides) => sides ? undefined : track(top, 'align-stack', 'Aligning the stack after a push', (log) => alignChain(config.repos[top.repo], dir,
       chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: reviewed(x) })),
       (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log), others)
-      .then(() => { save(); bus.emit('change') })
+      .then(() => { save(); bus.emit('change') }))
   }
 }
 

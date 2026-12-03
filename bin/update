@@ -211,7 +211,7 @@ idle() {
   docker compose exec -T review-deck node -e '
     const e = process.env, pw = e.CONCIERGE_PASSWORD ?? e.REVIEW_DECK_PASSWORD, h = pw ? { authorization: "Basic " + btoa((e.CONCIERGE_USER ?? e.REVIEW_DECK_USER ?? "deck") + ":" + pw) } : {}
     fetch(`http://127.0.0.1:${e.CONCIERGE_PORT ?? e.REVIEW_DECK_PORT ?? 4747}/api/load`, { headers: h, signal: AbortSignal.timeout(15000) })
-      .then((r) => r.json()).then((d) => process.exit(d.runs.length ? 1 : 0), () => process.exit(1))' 2>/dev/null &&
+      .then((r) => r.json()).then((d) => process.exit(d.runs.length || d.tools ? 1 : 0), () => process.exit(1))' 2>/dev/null &&
   [[ $(docker compose exec -T review-deck sh -c 'ps -eo stat,comm | awk "\$2==\"git\" && \$1 !~ /Z/" | wc -l' 2>/dev/null | tr -d ' ') == 0 ]]
 }
 # Draining: while this file is there, Concierge starts no new run here (queued ones wait for the new version), so the
