@@ -111,7 +111,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: boolean }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: boolean; autoPublish?: boolean }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -192,7 +192,7 @@ function views(): PrView[] {
       if (stackAnswered && pr.job) pr.job = { ...pr.job, next: undefined }
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = stackAnswered && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: true }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2473,6 +2473,17 @@ function driveTick() {
     if (step === 'revise') { enqueue(p, 'revise'); d.runs++; moved = true }
     else if (step === 'fix') { sendReply(p, DRIVE_FIX); d.runs++; moved = true }
   }
+  // a stack ticked to publish by itself: once none of its driven PRs is working or still has steps to go, and one is ready
+  for (const key of Object.keys(state.autoPublish ?? {})) {
+    const head = Object.values(state.prs).find((x) => !x.closed && x.stack && x.stack.length > 1 && driveKey(x) === key)
+    if (!head) { delete state.autoPublish![key]; moved = true; continue }
+    const driven = treeChain(head).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!dv[x.id])
+    const steps = driven.map((x) => byId.get(x.id) ? driveStep(x, byId.get(x.id)!) : 'busy')
+    if (steps.includes('ready') && steps.every((st) => st === 'ready' || st === 'done')) {
+      const r = publishStack(head)
+      if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')})` })
+    }
+  }
   if (moved) { save(); bus.emit('change') }
 }
 setInterval(driveTick, 10_000)
@@ -2488,23 +2499,42 @@ app.post('/stacks/drive-prs', async (c) => {
 })
 // Publish: from the bottom of the stack up to the first PR that isn't ready, land their fixes (one push) and then post each
 // ready one's drafted replies. A PR above keeps working meanwhile: its side branch lands with a later Publish
-app.post('/stacks/publish', async (c) => {
-  const { pr: id } = await c.req.json<{ pr?: string }>().catch(() => ({} as { pr?: string }))
-  const p = id ? pr(id) : undefined
-  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
+const publishing = new Set<string>() // stacks landing now: a second Publish (yours or the automatic one) waits for it
+/** Land the ready PRs from the bottom up to the first one that isn't, then post their drafted replies. */
+function publishStack(p: Pr): { landing: number[]; posting: number[] } | { error: string } {
+  const key = driveKey(p)
+  if (publishing.has(key)) return { error: 'The stack is publishing already' }
   const byId = new Map(views().map((v) => [v.id, v]))
   const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
   const prefix: Pr[] = []
   for (const m of chain) { const v = byId.get(m.id); const st = v && driveStep(m, v); if (st !== 'ready' && st !== 'done') break; prefix.push(m) }
   const ready = prefix.filter((m) => driveStep(m, byId.get(m.id)!) === 'ready')
-  if (!ready.length) return c.json({ error: chain[0] && prefix.length === 0 ? `#${chain[0].number} isn't ready yet, and the PRs above it land after it` : 'Nothing is ready to publish yet' }, 409)
+  if (!ready.length) return { error: chain[0] && prefix.length === 0 ? `#${chain[0].number} isn't ready yet, and the PRs above it land after it` : 'Nothing is ready to publish yet' }
   const upTo = prefix.slice(0, prefix.indexOf(ready.at(-1)!) + 1)
+  publishing.add(key)
   void smartRebase(upTo).then((op) => {
     if (op.state !== 'done') return
     for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push anything: post the drafted replies.', 'Post the drafted replies (the fixes are landed)')
     save(); bus.emit('change')
-  })
-  return c.json({ ok: true, landing: upTo.map((m) => m.number), posting: ready.map((m) => m.number) })
+  }).finally(() => publishing.delete(key))
+  return { landing: upTo.map((m) => m.number), posting: ready.map((m) => m.number) }
+}
+app.post('/stacks/publish', async (c) => {
+  const { pr: id } = await c.req.json<{ pr?: string }>().catch(() => ({} as { pr?: string }))
+  const p = id ? pr(id) : undefined
+  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
+  const r = publishStack(p)
+  return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r })
+})
+// publish by itself once every driven PR of the stack is ready (or has nothing left): your tick on the stack page
+app.post('/stacks/auto-publish', async (c) => {
+  const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
+  const p = id ? pr(id) : undefined
+  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
+  state.autoPublish ??= {}
+  if (on) state.autoPublish[driveKey(p)] = true; else delete state.autoPublish[driveKey(p)]
+  save(); bus.emit('change'); if (on) driveTick()
+  return c.json({ ok: true })
 })
 // The PR overlay plus only the slice of the repo map it references.
 app.get('/prs/:id/explain', (c) => {
