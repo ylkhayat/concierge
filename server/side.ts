@@ -16,9 +16,12 @@ export const gitStep = (text: string) => /^\s*(?:\W*\s*)?(?:force[- ]push|push|r
 
 /** A driven PR's step now (index.ts driveTick): what to start, or why it rests. runs: automatic runs since your last words. */
 export type DriveStep = 'revise' | 'fix' | 'ready' | 'yours' | 'busy' | 'done'
-export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; runs: number; cap: number }): DriveStep {
+// weak: the last run was on a fallback that skims (Copilot): its "found nothing to do" isn't taken as the last word, and
+// the PR gets one proper revise instead of waiting on you
+export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; runs: number; cap: number; weak?: boolean }): DriveStep {
   if (o.busy) return 'busy'
   if (o.next === 'publish') return 'ready'
+  if (o.next === 'read' && o.weak && !o.asks && o.runs < o.cap) return 'revise'
   if (o.asks || ['read', 'answer', 'crit', 'restart-crit'].includes(o.next ?? '')) return 'yours'
   if (o.runs >= o.cap) return 'yours'
   if (o.next === 'run' || o.next === 'retry' || o.next === 'finalize') return 'revise'
@@ -33,6 +36,7 @@ export function demo() {
   console.assert(s({ next: 'fix' }) === 'fix' && s({ next: 'fix', runs: 4 }) === 'yours')
   console.assert(s({ next: 'fix', asks: true }) === 'yours' && s({ next: 'read' }) === 'yours')
   console.assert(s({ next: 'publish', runs: 9 }) === 'ready' && s({}) === 'done')
+  console.assert(s({ next: 'read', weak: true }) === 'revise' && s({ next: 'read' }) === 'yours')
   console.assert(sideOf('bims/10') === 'concierge/fix/bims/10')
   console.assert(gitStep('Push 20781618f0 to bims/10-meeting-tools (plain push)'))
   console.assert(gitStep('Rebase bims/22..24 onto the fix commit'))

@@ -2460,7 +2460,7 @@ const DRIVE_RUNS = 4
 const DRIVE_FIX = 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Publish.'
 const busyPr = (p: Pr) => p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
 const asksYou = (p: Pr) => !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking)
-export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS })
+export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS, weak: accountOf(p.job?.provider ?? 'claude').kind === 'copilot' })
 function driveTick() {
   const dv = state.driven
   if (!dv || !Object.keys(dv).length || fleet.elsewhere()) return
