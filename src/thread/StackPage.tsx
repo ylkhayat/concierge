@@ -48,7 +48,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const [words, setWords] = useState('')
   const [skip] = useState<string[]>([]) // the PRs left out of the next message
   const [sending, setSending] = useState(false)
-  const [justSent, setJustSent] = useState<{ words: string; at: string; n: number }[]>([]) // shown at once; an agent at work only shows it as its own once it gets to it
+  const [justSent, setJustSent] = useState<{ words: string; at: string; n: number; run?: string }[]>([]) // shown at once; an agent at work only shows it as its own once it gets to it
   const to = members.filter((p) => !skip.includes(p.id))
   // one agent for the whole stack (drive-stack): your words, the check's issues and every PR's open work in one run
   const drivePath = anchor ? `/stacks/drive?pr=${enc(anchor.id)}` : undefined
@@ -119,7 +119,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const say = () => {
     if (!words.trim() || !to.length || sending) return
     setSending(true)
-    drive(words).then((ok) => { if (ok) { setJustSent((x) => [...x, { words: words.trim(), at: new Date().toISOString(), n: 1 }]); setWords('') } }).finally(() => setSending(false))
+    drive(words).then((ok) => { if (ok) { setJustSent((x) => [...x, { words: words.trim(), at: new Date().toISOString(), n: 1, run: driveRun?.id }]); setWords('') } }).finally(() => setSending(false))
   }
   const MARK = '\n\n(To the whole stack'
   const talks = new Map<string, { words: string; at: string; to: PrView[] }>()
@@ -252,7 +252,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       ))}
       {/* the stack's own run (Resolve the stack): its feed live, here where the stack is */}
       {driveRun && <DriveFeed id={driveRun.id} live={driving} toast={toast} />}
-      {justSent.filter((m) => !talks.has(m.words)).map((m) => (
+      {/* shown until the stack agent's next run has it: a run newer than the one there when you sent it */}
+      {justSent.filter((m) => !talks.has(m.words) && driveRun?.id === m.run).map((m) => (
         <div key={m.at} className="border-t border-line px-4 py-3 text-small">
           <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-card bg-accent-soft/70 px-3 py-1.5 text-fg-1">{m.words}</p>
           <p className="mt-1 text-right text-meta text-fg-3">One agent works it through the stack, bottom first: its work shows below</p>
@@ -263,7 +264,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
 }
 
 function DriveFeed({ id, live, toast }: { id: string; live: boolean; toast: (m: string, tone?: 'ok' | 'error') => void }) {
-  const feed = useApi<Activity[]>(`/exec/${id}/activity`, { refetchInterval: live ? 30_000 : false }) // each new step refreshes it at once; this covers a missed one
+  // read again as it ends (live → done), so its final answer is there even when the last live update was missed
+  const feed = useApi<Activity[]>(`/exec/${id}/activity?end=${live ? 0 : 1}`, { refetchInterval: live ? 30_000 : false }) // each new step refreshes it at once; this covers a missed one
   return (
     <div className="border-t border-line px-4 py-3">
       <p className="label mb-2 flex items-center gap-1.5 text-fg-3"><Layers className="size-3.5" />Resolving the stack{live ? '…' : ''}</p>
