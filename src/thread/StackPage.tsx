@@ -65,6 +65,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // the stack agent's one question: answered here with a tap (its choices) or in the composer, which starts the next run
   const stackAsk = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined
   const stackOpts = stackAsk ? optionsOf(stackAsk) : []
+  // a step that broke on a PR (linking the stack on GitHub, say): nothing retries it by itself
+  const failed = members.filter((p) => p.flow.state === 'tool-failed')
   const say = () => {
     if (!words.trim() || !to.length || sending) return
     setSending(true)
@@ -125,6 +127,20 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-1">Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}</span>
             <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
           </button>
+        )
+        // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
+        : !driving && !working.length && (feedback.length > 0 || failed.length > 0) ? (
+          <div className="card space-y-2 px-3.5 py-2.5 text-small">
+            {feedback.length > 0 && <div className="flex items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+              <span className="min-w-0 flex-1 text-fg-1">Next: {feedback.length === 1 ? `#${feedback[0].number} has` : `${feedback.length} PRs have`} reviewer comments no agent has worked through yet.</span>
+              <button onClick={revise} className="btn-primary btn-sm shrink-0">Revise {feedback.length === 1 ? `#${feedback[0].number}` : `the ${feedback.length}, bottom first`}</button>
+            </div>}
+            {failed.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
+              <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.flow.why}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
+            </button>)}
+          </div>
         ) : undefined}
       composer={members.length > 0 && (
         <Composer>
