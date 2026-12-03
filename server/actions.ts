@@ -305,7 +305,8 @@ const STAT_SAFE_ENV = { GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'core.checkStat
  * each next one onto the new tip below it. Works in a detached throwaway worktree, so branches checked out
  * elsewhere (crit, revise) are untouched, then force-pushes every moved branch in one atomic push with lease.
  */
-function smartRebase(chain: Pr[], mirror: string[] = []) {
+/** Rebase (and, in a stack, land) a chain: the op it ended with, once every branch moved or nothing did. */
+export function smartRebase(chain: Pr[], mirror: string[] = []) {
   const top = chain.at(-1)!
   const label = chain.length > 1 ? `Smart rebase (stack of ${chain.length})` : 'Smart rebase'
   const repo = config.repos[top.repo]
@@ -316,9 +317,10 @@ function smartRebase(chain: Pr[], mirror: string[] = []) {
   return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
-  }, log, chain.length > 1), [...others.map((p) => p.id), ...mirror]).then((op) => {
+  }, log, chain.length > 1 || (chain[0].stack?.length ?? 0) > 1), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
+    return op
   })
 }
 

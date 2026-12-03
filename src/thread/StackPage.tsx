@@ -30,21 +30,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const asks = members.filter((p) => waiting(p) || !!askOf(p)), working = members.filter(busy)
   // no agent has looked at them yet: started bottom first, each after the one below it (it reads what that one found)
   const fresh = members.filter((p) => p.flow.next === 'run' && !p.job && !p.missing.length)
-  const [starting, setStarting] = useState(false)
-  const run = () => {
-    setStarting(true)
-    api('/review/run', { stacks: [fresh.map((p) => p.id)] }).then(() => toast(`Started ${fresh.length === 1 ? `#${fresh[0].number}` : `${fresh.length} PRs, bottom first`}`), (e: Error) => toast(e.message, 'error')).finally(() => setStarting(false))
-  }
-  // your PRs with reviewers' threads waiting: a revise each, all at once (each commits to its side branch; Land puts them on in order)
-  // (one already revised waits on its fix round, or on you: Revise again would only read the same threads again)
-  const feedback = members.filter((p) => p.mine && (p.awaiting ?? 0) > 0 && !busy(p) && !['fix', 'read', 'publish', 'crit', 'restart-crit'].includes(p.flow.next ?? ''))
-  // revised: the threads are classed, and the fix round is next (a PR's own Fix): each applies its fixes, commits them to its
-  // side branch and drafts the replies, all at once; Land then puts them on, and Push & reply posts
-  const toFix = members.filter((p) => p.mine && p.flow.next === 'fix' && !busy(p))
-  const fixAll = () => Promise.all(toFix.map((p) => api(`/prs/${enc(p.id)}/reply`, {
-    text: 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Push & reply.',
-  }))).then(() => toast(`Fix round started on ${toFix.length === 1 ? `#${toFix[0].number}` : `${toFix.length} PRs side by side`}`), (e: Error) => toast(e.message, 'error'))
-  const revise = () => api('/review/run', { stacks: [feedback.map((p) => p.id)] }).then(() => toast(`Revising ${feedback.length === 1 ? `#${feedback[0].number}` : `${feedback.length} PRs side by side`}`), (e: Error) => toast(e.message, 'error'))
   // the actions a PR's own menu offers for "its stack", here where the stack is: each says how many PRs it reaches
   const enc = encodeURIComponent, anchor = members[0]
   type Action = { id: string; label: string; hint: string; confirm?: string; missing: string[]; counts: { stack?: number } }
@@ -74,25 +59,29 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const stackOpts = stackAsk ? optionsOf(stackAsk) : []
   // a step that broke on a PR (linking the stack on GitHub, say): nothing retries it by itself
   const failed = members.filter((p) => p.flow.state === 'tool-failed')
-  // fix commits the agents left on side branches (server/side.ts): Land puts them on their PRs at once, bottom first,
-  // only when no agent of the stack is working (the server refuses otherwise)
-  const fixes = useApi<{ fixes: number[] }>(all.length > 1 && anchor ? `/stacks/fixes?pr=${enc(anchor.id)}&v=${members.map((p) => p.job?.endedAt ?? '').join('')}` : undefined, { placeholderData: (prev) => prev }).data?.fixes ?? []
-  const land = () => arm('land', () => void api(`/prs/${enc(anchor.id)}/actions`, { action: 'smart-rebase', scope: 'stack' })
-    .then(() => toast(`Landing the fixes of ${fixes.length} PR${fixes.length === 1 ? '' : 's'}, bottom first`), (e: Error) => toast(e.message, 'error')))
-  // the stack's one next step, in order: start the PRs no agent has read, work through reviewers' comments (a revise, which
-  // in a stack goes straight on to the fixes; a PR revised before gets its fix round), then land what the agents committed.
-  // Nothing while an agent works: the step after it depends on what it finds
-  const comments = [...feedback, ...toFix]
-  const step: { label: string; why: string; go: () => void; busy?: boolean } | undefined = driving || working.length ? undefined
-    : fresh.length ? { label: fresh.length === 1 ? `Start #${fresh[0].number}` : `Start ${fresh.length} PRs`, why: `${fresh.length === 1 ? 'One PR' : `${fresh.length} PRs`} no agent has read yet: each starts once the one below it is done.`, go: run, busy: starting }
-    : comments.length ? { label: `Work through comments · ${comments.length}`, why: `${comments.length === 1 ? `#${comments[0].number} has` : `${comments.length} PRs have`} reviewer comments: an agent on each fixes what it should and drafts the replies, side by side. Nothing goes public.`,
-      go: () => { if (feedback.length) void revise(); if (toFix.length) void fixAll() } }
-    : fixes.length ? { label: `Land · ${fixes.length}`, why: `The agents' fixes on ${fixes.map((n) => `#${n}`).join(', ')} go on their PRs in one push, bottom first.`, go: land }
-    : undefined
-  const stepBtn = step && (
-    <button onClick={step.go} disabled={step.busy} title={step.why} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'land' ? 'isolate overflow-hidden' : ''}`}>
-      {armed === 'land' ? <ArmLabel>{`Confirm: land ${fixes.length}`}</ArmLabel> : <>{step.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{step.label}</>}{armed === 'land' && <ArmBar on="color" />}
-    </button>
+  // Drive: every PR of yours goes on to ready-to-publish by itself on the server (index.ts driveTick), each on its own side
+  // branch, none waiting for another; one still running gets its next step as it ends. Publish lands the ready ones from the
+  // bottom up and posts their replies
+  const mineHere = members.filter((p) => p.mine)
+  const drivenOn = mineHere.some((p) => p.driven)
+  const stOf = (p: PrView) => busy(p) || p.job?.state === 'running' ? 'busy' : p.flow.next === 'publish' ? 'ready'
+    : askOf(p) || ['read', 'answer', 'crit', 'restart-crit'].includes(p.flow.next ?? '') ? 'yours' : ['run', 'retry', 'fix', 'finalize'].includes(p.flow.next ?? '') ? 'todo' : 'done'
+  const tally = { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
+  for (const p of mineHere) tally[stOf(p)]++
+  let readyN = 0
+  for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; if (st === 'ready') readyN++ }
+  const autopilot = (on: boolean) => api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error'))
+  const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
+  const step = { why: drivenOn ? `Driving: ${tally.busy} working, ${tally.todo} up next, ${tally.yours} wait on you, ${tally.ready} ready to publish.` : `${tally.todo + tally.yours + tally.busy} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
+  const stepBtn = mineHere.length > 0 && (
+    <span className="inline-flex items-center gap-1.5">
+      {readyN > 0 && <button onClick={publish} title={`Put the fixes of the ${readyN} ready PR${readyN === 1 ? '' : 's'} at the bottom of the stack on their branches (one push), then post their drafted replies on GitHub`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
+        {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
+      </button>}
+      {drivenOn
+        ? <button onClick={() => void autopilot(false)} title="Stop starting new runs; what runs now finishes" className="btn-ghost btn-sm shrink-0">Stop driving</button>
+        : <button onClick={() => void autopilot(true)} title={step.why} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${readyN ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Drive to ready</button>}
+    </span>
   )
   const say = () => {
     if (!words.trim() || !to.length || sending) return
@@ -151,11 +140,11 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           </button>
         )
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
-        : step || (!driving && !working.length && failed.length > 0) ? (
+        : mineHere.length > 0 || failed.length > 0 ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
-            {step && <div className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-              <span className="min-w-0 flex-1 text-fg-1">Next: {step.why}</span>
+            {mineHere.length > 0 && <div className="flex items-center gap-2">
+              <span className={`size-1.5 shrink-0 rounded-full ${drivenOn ? 'bg-run animate-pulse' : 'bg-wait'}`} />
+              <span className="min-w-0 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
             {failed.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">

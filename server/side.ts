@@ -14,7 +14,25 @@ This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs
 /** A step that is only git plumbing on the PR's branch (push it, rebase it, restack): in a stack, Land does that. */
 export const gitStep = (text: string) => /^\s*(?:\W*\s*)?(?:force[- ]push|push|re-?push|rebase|restack|re-?stack|cherry-pick)\b/i.test(text) && !/\b(?:repl(?:y|ies)|post|comment|review|description)\b/i.test(text)
 
+/** A driven PR's step now (index.ts driveTick): what to start, or why it rests. runs: automatic runs since your last words. */
+export type DriveStep = 'revise' | 'fix' | 'ready' | 'yours' | 'busy' | 'done'
+export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; runs: number; cap: number }): DriveStep {
+  if (o.busy) return 'busy'
+  if (o.next === 'publish') return 'ready'
+  if (o.asks || ['read', 'answer', 'crit', 'restart-crit'].includes(o.next ?? '')) return 'yours'
+  if (o.runs >= o.cap) return 'yours'
+  if (o.next === 'run' || o.next === 'retry' || o.next === 'finalize') return 'revise'
+  if (o.next === 'fix') return 'fix'
+  return 'done' // nothing waits on it: reviewers have the next move
+}
+
 export function demo() {
+  const s = (o: Partial<Parameters<typeof driveStepOf>[0]>) => driveStepOf({ busy: false, asks: false, runs: 0, cap: 4, ...o })
+  console.assert(s({ busy: true, next: 'fix' }) === 'busy')
+  console.assert(s({ next: 'run' }) === 'revise' && s({ next: 'retry' }) === 'revise')
+  console.assert(s({ next: 'fix' }) === 'fix' && s({ next: 'fix', runs: 4 }) === 'yours')
+  console.assert(s({ next: 'fix', asks: true }) === 'yours' && s({ next: 'read' }) === 'yours')
+  console.assert(s({ next: 'publish', runs: 9 }) === 'ready' && s({}) === 'done')
   console.assert(sideOf('bims/10') === 'concierge/fix/bims/10')
   console.assert(gitStep('Push 20781618f0 to bims/10-meeting-tools (plain push)'))
   console.assert(gitStep('Rebase bims/22..24 onto the fix commit'))
