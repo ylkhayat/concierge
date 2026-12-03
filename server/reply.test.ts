@@ -44,6 +44,8 @@ test('optionsOf picks the last list of choices in a question', () => {
   assert.deepEqual(optionsOf('Context:\n- a fact\n- another\n\nWhich way?\n1. **Backend cron** for v1\n2) Client timer\n'), ['Backend cron for v1', 'Client timer'])
   assert.deepEqual(optionsOf('Option A: keep it\nOption B: drop it'), ['keep it', 'drop it'])
   assert.deepEqual(optionsOf('No list here.\n- only one'), [])
+  assert.deepEqual(optionsOf('#37 D3 wording — (a) state the interim in D3 and restack (my pick), or (b) move both `Tool` writers and leave the sentence.'),
+    ['state the interim in D3 and restack (my pick)', 'move both Tool writers and leave the sentence'])
 })
 
 test('steps for another PR go to that PR, the rest stay', async () => {

@@ -5,7 +5,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // page shows. A single PR is a stack of one. Each PR keeps its own conversation, one click away.
 import { ArrowRight, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, Play, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { askLine } from '../../server/reply.ts'
+import { askLine, optionsOf } from '../../server/reply.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { api, type Activity, type PrView, type TicketView, sendKey } from '../lib.ts'
@@ -62,6 +62,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const driveRun = driven.data?.run, driving = driveRun?.state === 'running' || driveRun?.state === 'queued'
   const drive = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then(() => { toast('One agent resolves the whole stack now, bottom first'); if (drivePath) refresh(drivePath); return true }, (e: Error) => { toast(e.message, 'error'); return false })
   const driveEnd = driveRun?.summary?.match(/STACK (done|needs you:.*)$/m)?.[1]
+  // the stack agent's one question: answered here with a tap (its choices) or in the composer, which starts the next run
+  const stackAsk = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined
+  const stackOpts = stackAsk ? optionsOf(stackAsk) : []
   const say = () => {
     if (!words.trim() || !to.length || sending) return
     setSending(true)
@@ -107,7 +110,16 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             </button>
           ))}
         </>} />}
-      next={card ? undefined
+      next={stackAsk ? (
+          <div className="card px-3.5 py-2.5 text-small">
+            <p className="text-fg-1"><span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />The stack agent asks: {stackAsk}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {stackOpts.map((o, i) => <button key={o} onClick={() => void drive(`Your question: ${stackAsk}\nMy answer: (${String.fromCharCode(97 + i)}) ${o}`)} className="btn-outline btn-sm max-w-full truncate text-left" title={o}>({String.fromCharCode(97 + i)}) {o}</button>)}
+              <span className="text-meta text-fg-3">{stackOpts.length ? 'or answer below' : 'Answer below: the next run starts with it'}</span>
+            </div>
+          </div>
+        )
+        : card ? undefined
         : asks.length === 1 ? (
           <button onClick={() => onSelect(asks[0].id)} className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover">
             <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-1">Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}</span>
