@@ -27,6 +27,12 @@ toward it.
   separate Revise / Fix / Land). The count covers only the items being driven that still have a way to go: finished or
   approved items with nothing left drop out, so the number moves.
 
+**The pipeline decides, nothing else.** `server/pipeline.ts` `planStack` takes each PR's state (its step, its lock, fixes
+on its side branch) and returns what may start now: PR steps side by side, and at most one land, from the bottom to the
+highest PR with something to carry, only while every PR up to there is idle and settled. The tick, Publish, the align
+and the page all read that plan; add a rule there (with its test), never a check beside it. The page draws it as a
+circuit (`src/thread/Circuit.tsx`).
+
 Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/publish`, `/stacks/auto-publish` in
 `server/index.ts`; the step for one item in `driveStepOf` (`server/side.ts`); the stack page in
 `src/thread/StackPage.tsx`. Tickets (Ship runs) are next to move onto it.
