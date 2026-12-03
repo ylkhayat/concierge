@@ -25,14 +25,16 @@ export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; ru
   if (o.sideOnly && o.runs < o.cap) return 'push'
   if (o.next === 'read' && o.stale && !o.asks && o.runs < o.cap) return 'revise'
   if (o.asks || ['read', 'answer', 'crit', 'restart-crit'].includes(o.next ?? '')) return 'yours'
-  if (o.runs >= o.cap) return 'yours'
-  if (o.next === 'run' || o.next === 'retry' || o.next === 'finalize') return 'revise'
-  if (o.next === 'fix') return 'fix'
+  // the cap stops automatic runs only: a PR with nothing left to run is finished, however many it took
+  const run = o.next === 'run' || o.next === 'retry' || o.next === 'finalize' ? 'revise' : o.next === 'fix' ? 'fix' : undefined
+  if (run) return o.runs >= o.cap ? 'yours' : run
   return 'done' // nothing waits on it: reviewers have the next move
 }
 
 export function demo() {
   const s = (o: Partial<Parameters<typeof driveStepOf>[0]>) => driveStepOf({ busy: false, asks: false, runs: 0, cap: 4, ...o })
+  console.assert(s({ next: 'rerequest', runs: 4 }) === 'done', 'used up its runs, nothing left: finished, so Publish goes past it')
+  console.assert(s({ next: 'fix', runs: 4 }) === 'yours', 'used up its runs with a fix to go: yours')
   console.assert(s({ busy: true, next: 'fix' }) === 'busy')
   console.assert(s({ next: 'run' }) === 'revise' && s({ next: 'retry' }) === 'revise')
   console.assert(s({ next: 'fix' }) === 'fix' && s({ next: 'fix', runs: 4 }) === 'yours')
