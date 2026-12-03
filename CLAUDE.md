@@ -1,0 +1,27 @@
+# Working on Concierge
+
+## How work moves: drive to ready
+
+This is the model for every flow that moves work (pull requests, stacks, tickets). New flows follow it; old ones move
+toward it.
+
+- **Each item drives itself to ready.** Concierge gives every item its next step the moment it is idle (a revise, a fix
+  round, a retry), on the server, not behind a button. Ready means everything is done but the publish: fixes committed,
+  replies drafted, nothing left to decide.
+- **Nothing waits on anything else.** Items run side by side, up to the parallel limit. No stack-wide "wait until no
+  agent works" gate: one running agent never holds the others back. In a stack each PR's agent commits to its own side
+  branch (`concierge/fix/<branch>`, `server/side.ts`), so none needs the one below it first.
+- **It stops only for a person.** A decision only you can make, comments it found nothing to do about, or a cap on
+  automatic runs. Once you answer, it carries on by itself; your answer resets the cap.
+- **An item that finishes after you clicked still gets its turn.** Driving is state on the server, read on every tick,
+  not a one-off fan-out from the page.
+- **Publishing is yours to tick.** Ready items publish (land the fixes, post the replies) when you press Publish, or by
+  themselves once every driven item is ready if "publish when ready" is ticked. New comments bring an item back into
+  the drive.
+- **One clear next action, and an honest count.** The page shows the one thing to do next, not a row of steps (no
+  separate Revise / Fix / Land). The count covers only the items being driven that still have a way to go: finished or
+  approved items with nothing left drop out, so the number moves.
+
+Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/publish`, `/stacks/auto-publish` in
+`server/index.ts`; the step for one item in `driveStepOf` (`server/side.ts`); the stack page in
+`src/thread/StackPage.tsx`. Tickets (Ship runs) are next to move onto it.
