@@ -61,6 +61,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const stackOpts = stackAsk ? optionsOf(stackAsk) : []
   // a step that broke on a PR (linking the stack on GitHub, say): nothing retries it by itself
   const failed = members.filter((p) => p.flow.state === 'tool-failed')
+  const failGroups = [...failed.reduce((g, p) => g.set(p.flow.why, [...(g.get(p.flow.why) ?? []), p]), new Map<string, PrView[]>()).entries()]
   // Drive: every PR of yours goes on to ready-to-publish by itself on the server (index.ts driveTick), each on its own side
   // branch, none waiting for another; one still running gets its next step as it ends. Publish lands the ready ones from the
   // bottom up and posts their replies
@@ -169,7 +170,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         )
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
         : mineHere.length > 0 || failed.length > 0 ? (
-          <div className="card space-y-2 px-3.5 py-2.5 text-small">
+          <div className="card max-h-[40vh] space-y-2 overflow-y-auto px-3.5 py-2.5 text-small">
             {mineHere.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || (drivenOn && goal - tally.ready > 0) ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
@@ -179,8 +180,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Answer<ArrowRight className="size-3.5" /></span>
             </button>)}
-            {failed.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
-              <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.flow.why}</span>
+            {/* one line per failure, not per PR: a land that failed once fails on every PR it held */}
+            {failGroups.map(([why, ps]) => <button key={why} onClick={() => onSelect(ps[0].id)} title={ps.map((p) => `#${p.number}`).join(', ')} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
+              <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">{ps.length > 1 ? `#${ps[0].number}–#${ps.at(-1)!.number} (${ps.length})` : `#${ps[0].number}`}: {why}</span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
             </button>)}
           </div>
