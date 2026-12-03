@@ -472,6 +472,12 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     const own = (range: string[]) => git(['log', '--no-merges', '--format=%an|%at|%s', ...range]).then((o) => o.split('\n').filter(Boolean))
     const copies = new Set(await own([side[i], `^${old[i]}`]))
     const lost = (await own([old[i], `^${side[i]}`, `^${i === 0 ? `origin/${p.base}` : old[i - 1]}`])).filter((c) => !copies.has(c))
+    // a stale copy of the stack: the side adds nothing the PR (and the PRs below it) don't already have. Drop it, the PR wins
+    const mine = new Set(await own([old[i], `^origin/${chain[0].base}`]))
+    if (lost.length && !(await own([side[i], `^${old[i]}`, `^origin/${chain[0].base}`])).some((c) => !mine.has(c))) {
+      log({ kind: 'text', text: `#${p.number}: ${sideOf(p.head)} is an older copy of the stack with no fix of its own; landing the PR as it is` })
+      side[i] = ''; continue
+    }
     if (lost.length) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head} and miss ${lost.length} of its commit${lost.length === 1 ? '' : 's'} (${lost.slice(0, 3).map((c) => `"${c.split('|')[2]}"`).join(', ')}): nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
   }
   const tip = chain.map((_, i) => side[i] || old[i])

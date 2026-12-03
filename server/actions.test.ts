@@ -62,6 +62,16 @@ test('a land refuses a side branch built on an older head, and pushes nothing', 
   assert.equal(git(work, 'ls-remote', 'origin', 'refs/heads/a'), before)
 })
 
+test('a land drops a side branch that is only an older copy of its PR, and lands the PR as it is', async () => {
+  const { root, work } = setup()
+  git(work, 'push', '-q', 'origin', 'origin/a:refs/heads/concierge/fix/a') // the side: a as it was, nothing new
+  git(work, 'checkout', '-q', '-B', 'a2', 'origin/a'); commit(work, 'moved.txt', 'm\n'); git(work, 'push', '-q', '-f', 'origin', 'HEAD:a') // a moved on
+  git(work, 'checkout', '-q', 'develop')
+  await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
+  git(work, 'fetch', '-q', '--prune', 'origin')
+  assert.equal(git(work, 'show', 'origin/a:moved.txt'), 'm')
+})
+
 test('a land takes side branches a restack rewrote (same commits, new parents), each PR keeping only its own', async () => {
   const { root, work } = setup()
   commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
