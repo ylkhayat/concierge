@@ -53,23 +53,31 @@ export const modelOf = (p: ProviderId, size: 'large' | 'small') => config.provid
 /**
  * Which model does each kind of work, per account (Settings → Accounts, an account's Models). Every call names its kind
  * by a word, and a Claude account turns the word into the model picked for it there; unpicked, it inherits:
- *   agents    reviews, revisions, Ship runs, explanations: no word, so they inherit Claude Code's own default (your /model)
+ *   agents    reviews, revisions, Ship runs, explanations: no word, so Sonnet (with Opus as its advisor, below)
  *   planner   breaking a brief into a project (Plans): inherits Opus
  *   reading   deeper structured reads (the stack's check and answer, the business lens, discussions, skill reviews): Sonnet
  *   quick     small structured calls (next steps, turns, briefs, the standup, the stack tour): Haiku
+ *   advisor   Claude Code's advisor: the agents' model asks it before an approach, on a repeated error, before "done":
+ *             Opus (off: 'off'). Only where it ranks above the main model, so never on Haiku or an Opus main
+ *   subagents what the agents' own subagents run on (CLAUDE_CODE_SUBAGENT_MODEL): Haiku. A skill's agent that names a
+ *             model keeps it
  * The other tools take only agents and quick calls (modelOf large and small); their deeper reads and plans use the agents' model.
  */
-export type Tier = 'agents' | 'planner' | 'reading' | 'quick'
+export type Tier = 'agents' | 'planner' | 'reading' | 'quick' | 'advisor' | 'subagents'
 const WORD: Partial<Record<string, Tier>> = { planner: 'planner', sonnet: 'reading', haiku: 'quick' }
-const INHERIT: Record<Tier, string | undefined> = { agents: undefined, planner: 'opus', reading: 'sonnet', quick: 'haiku' }
-const SLOT: Record<Tier, 'large' | 'small' | 'reading' | 'planner'> = { agents: 'large', quick: 'small', reading: 'reading', planner: 'planner' }
+// Sonnet doing the work with Opus advising and Haiku for its subagents: most of Opus's judgement for far less usage
+const INHERIT: Record<Tier, string | undefined> = { agents: 'sonnet', planner: 'opus', reading: 'sonnet', quick: 'haiku', advisor: 'opus', subagents: 'haiku' }
+const SLOT: Record<Tier, 'large' | 'small' | 'reading' | 'planner' | 'advisor' | 'subagents'> = { agents: 'large', quick: 'small', reading: 'reading', planner: 'planner', advisor: 'advisor', subagents: 'subagents' }
 export const tierModel = (p: ProviderId, t: Tier) => config.providers?.models?.[p]?.[SLOT[t]]?.trim() || INHERIT[t]
 /** Claude Code's flags with each kind's word turned into the model this account runs it on (and the agents' one added when picked). */
 export function claudeModels(args: string[], p: ProviderId = 'claude'): string[] {
   const out = [...args], at = out.indexOf('--model')
-  if (at < 0) { const m = tierModel(p, 'agents'); return m ? [...out, '--model', m] : out }
-  const t = WORD[out[at + 1]]
-  if (t) out[at + 1] = tierModel(p, t)!
+  if (at < 0) { const m = tierModel(p, 'agents'); if (m) out.push('--model', m) }
+  else { const t = WORD[out[at + 1]]; if (t) out[at + 1] = tierModel(p, t)! }
+  // the advisor, for the agents and deeper reads: only above the main model (Claude Code refuses Haiku as an advisor,
+  // and Opus advising Opus buys nothing)
+  const main = out[out.indexOf('--model') + 1] ?? '', adv = tierModel(p, 'advisor')
+  if (adv && adv !== 'off' && !out.includes('--advisor') && !/haiku|opus|fable/i.test(main) && main !== adv) out.push('--advisor', adv)
   return out
 }
 /** The models an account can be told to use, for its Models picker: read from the tool where it can say, else the known names. */
@@ -515,7 +523,9 @@ export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; e
     let a = claudeModels(args, p)
     // what holds for every launch (launch.ts): connectors that start have their tools deferred (ToolSearch), never
     // loaded whole; a prompt too long for one argument (128 KB on Linux) goes in on stdin; its context is measured
-    const e = a.includes('--strict-mcp-config') ? env : { ...env, ENABLE_TOOL_SEARCH: env.ENABLE_TOOL_SEARCH ?? 'true' }
+    // its subagents run on the subagents' model (a skill's agent that names one keeps it); a quick call has none to start
+    const sub = tierModel(p, 'subagents')
+    const e = { ...(a.includes('--strict-mcp-config') ? env : { ...env, ENABLE_TOOL_SEARCH: env.ENABLE_TOOL_SEARCH ?? 'true' }), ...(sub && !env.CLAUDE_CODE_SUBAGENT_MODEL && { CLAUDE_CODE_SUBAGENT_MODEL: sub }) }
     const at = a.indexOf('-p'), prompt = at >= 0 ? a[at + 1] : undefined
     const big = !opts.stdin && prompt !== undefined && !prompt.startsWith('--') && Buffer.byteLength(prompt) > 100_000
     if (big) a = [...a.slice(0, at + 1), ...a.slice(at + 2)]

@@ -2359,8 +2359,10 @@ function RoleSlots({ role, v, onSaved }: { role: Role; v: RolesView; onSaved: (x
 }
 
 // each kind of work an account can run, what it inherits when nothing is picked, and whether the kind takes it
-const MODEL_KINDS: { slot: 'large' | 'planner' | 'reading' | 'small'; label: string; hint: string; inherit: string; claudeOnly?: boolean }[] = [
-  { slot: 'large', label: 'Agents', hint: 'Reviews, revisions, Ship runs, explanations: most of the tokens', inherit: 'its default' },
+const MODEL_KINDS: { slot: 'large' | 'planner' | 'reading' | 'small' | 'advisor' | 'subagents'; label: string; hint: string; inherit: string; claudeOnly?: boolean; off?: boolean }[] = [
+  { slot: 'large', label: 'Agents', hint: 'Reviews, revisions, Ship runs, explanations: most of the tokens. On Claude, Sonnet unless you pick another', inherit: 'Sonnet on Claude, else its default' },
+  { slot: 'advisor', label: 'Advisor', hint: 'The agents ask it before picking an approach, on a repeated error and before saying done. Used only above the agents’ model: never with Haiku or Opus agents', inherit: 'Opus', claudeOnly: true, off: true },
+  { slot: 'subagents', label: 'Subagents', hint: 'What an agent’s own helpers run on (searches, fan-outs). A skill’s agent that names its model keeps it', inherit: 'Haiku', claudeOnly: true },
   { slot: 'planner', label: 'Plans', hint: 'Breaking a brief down into a project', inherit: 'Opus', claudeOnly: true },
   { slot: 'reading', label: 'Deeper reads', hint: 'The stack’s check and answer, the business lens, discussions, skill reviews', inherit: 'Sonnet', claudeOnly: true },
   { slot: 'small', label: 'Quick calls', hint: 'Next steps, turns, briefs, the standup, the stack tour', inherit: 'its default' },
@@ -2388,7 +2390,8 @@ function AccountModels({ a, set, startOpen }: { a: AccountView; set: (b: object,
         <div className="mt-2 space-y-2">
           {kinds.map((k) => {
             const cur = picked[k.slot] ?? ''
-            const list = q.data!.models.some((m) => m.id === cur) || !cur ? q.data!.models : [...q.data!.models, { id: cur, label: cur }]
+            const offered = k.off ? [...q.data!.models, { id: 'off', label: 'Off' }] : q.data!.models
+            const list = offered.some((m) => m.id === cur) || !cur ? offered : [...offered, { id: cur, label: cur }]
             return (
               <div key={k.slot}>
                 <p className="text-meta text-fg-2" title={k.hint}>{k.label}</p>
