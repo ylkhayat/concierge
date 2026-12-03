@@ -1,0 +1,24 @@
+// A stack's agents work side by side, so none of them moves a PR's branch: each pushes its fix commits to a side branch,
+// and Concierge lands them all at once, bottom first, when no agent in the stack is working (Land: actions.ts). Pure, so
+// the page can use it too.
+
+export const SIDE = 'concierge/fix/'
+/** The side branch that holds an agent's fixes for a PR's branch until they land. */
+export const sideOf = (head: string) => `${SIDE}${head}`
+
+/** What a stacked PR's agent is told on every run. */
+export const stackNote = (p: { head: string; stack?: { number: number }[] }) => !p.stack || p.stack.length < 2 ? '' : `
+
+This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. So you never push to this PR's branch (${p.head}) or any other, and never rebase, restack or force-push: that only confuses the others. When you start, \`git fetch origin\` and continue from origin/${sideOf(p.head)} if it exists (your earlier fixes, not landed yet), else from origin/${p.head} (a land rewrote it, with your earlier fixes in it). Commit your fixes on top, then push them only to the side branch: \`git push --force-with-lease origin HEAD:refs/heads/${sideOf(p.head)}\`, even if I said to push. Concierge lands every side branch onto its PR in one go, bottom first, once no agent in the stack is working. Never propose pushing, rebasing or restacking as a next step; say how many fix commits wait on the side branch instead. A reply to a reviewer names the fix by what it does, never by its sha: the sha changes when it lands.`
+
+/** A step that is only git plumbing on the PR's branch (push it, rebase it, restack): in a stack, Land does that. */
+export const gitStep = (text: string) => /^\s*(?:\W*\s*)?(?:force[- ]push|push|re-?push|rebase|restack|re-?stack|cherry-pick)\b/i.test(text) && !/\b(?:repl(?:y|ies)|post|comment|review|description)\b/i.test(text)
+
+export function demo() {
+  console.assert(sideOf('bims/10') === 'concierge/fix/bims/10')
+  console.assert(gitStep('Push 20781618f0 to bims/10-meeting-tools (plain push)'))
+  console.assert(gitStep('Rebase bims/22..24 onto the fix commit'))
+  console.assert(!gitStep('Push and post the replies'))
+  console.assert(!gitStep('Rename the helper'))
+  console.assert(stackNote({ head: 'x' }) === '')
+}

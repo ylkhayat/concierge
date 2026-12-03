@@ -217,7 +217,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
         </section>
       ))}
       {showPlan && <PlanView p={p!} chosen={chosen} choose={choose} stepOn={stepOn} toggle={toggle} prsOf={prsOf}
-        restack={restackable > 1 ? <button onClick={restack} title="Rebase each PR of the stack on the one below it and push it with lease, in one go (Smart rebase on the stack). Best once the pushes above have landed" className={`relative ml-auto inline-flex items-center gap-1 btn-outline btn-sm ${armed === 'restack' ? 'isolate overflow-hidden' : ''}`}>{armed === 'restack' ? <ArmLabel>{`Confirm: restack ${restackable} PRs`}</ArmLabel> : <><Layers className="size-3.5" />Restack all {restackable}</>}{armed === 'restack' && <ArmBar on="plain" />}</button> : null} />}
+        restack={restackable > 1 ? <button onClick={restack} title="Rebase each PR of the stack on the one below it, with the fixes its agent left on its side branch, and push it with lease, in one go. Waits until no agent in the stack is working" className={`relative ml-auto inline-flex items-center gap-1 btn-outline btn-sm ${armed === 'restack' ? 'isolate overflow-hidden' : ''}`}>{armed === 'restack' ? <ArmLabel>{`Confirm: restack ${restackable} PRs`}</ArmLabel> : <><Layers className="size-3.5" />Land and restack {restackable}</>}{armed === 'restack' && <ArmBar on="plain" />}</button> : null} />}
       {!showPlan && plan.isFetching && !raw && <p className="flex items-center gap-2 px-1 py-3 text-small text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading the {all.length} items of {waiting.length} PRs together…</p>}
       {!showPlan && plan.isError && !raw && <p className="px-1 text-meta text-wait-text">Couldn’t boil them down ({(plan.error as Error).message}): here is every item as the agents wrote it.</p>}
       {(raw || (!showPlan && !plan.isFetching)) && waiting.map((m) => (
@@ -257,7 +257,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
         {unanswered.length > 0 && <span className="text-meta text-wait-text">Decide {unanswered.length} first</span>}
       </div>}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" role="switch" aria-checked={pushDone} onClick={() => setPush(!pushDone)} title="Each agent pushes what it fixes for this answer (a plain push, never a force-push) and posts the replies it drafted for it, instead of stopping to ask. Only for this answer"
+        <button type="button" role="switch" aria-checked={pushDone} onClick={() => setPush(!pushDone)} title="The agent pushes what it fixes for this answer to the PRs' side branches (never the PRs themselves: Land puts them on) and posts the replies it drafted, instead of stopping to ask. Only for this answer"
                 className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-medium transition-colors ${pushDone ? 'bg-ok/15 text-ok-text ring-1 ring-ok/30' : 'text-fg-3 ring-1 ring-line hover:text-fg-1'}`}>
           <span className={`flex size-3.5 items-center justify-center rounded ${pushDone ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{pushDone && <Check className="size-2.5" strokeWidth={3} />}</span>and push when done
         </button>

@@ -42,6 +42,7 @@ import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf }
 import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
 import { DECIDE_NOTE, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
+import { stackNote } from './side.ts'
 import { every } from './every.ts'
 
 /** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps. */
@@ -624,7 +625,7 @@ export function pump() {
   const waiting: { prio: number; at: string; go: (on?: string) => void; exec?: ExecRun; place?: { repo: string; provider: ProviderId; prefer?: string; review?: boolean } }[] = [
     ...Object.values(state.prs).flatMap((p) => [
       // a planned review waits while the one below it in its stack is still queued or running
-      ...(p.job?.state === 'queued' && !children.has(p.id) && !waitsBelow(p) && canRun(p.job, p.mine ? 'revise' : 'review', p.repo) && waited(p.job) ? [{ prio: 0, at: p.job.queuedAt, go: (on?: string) => start(p, on),
+      ...(p.job?.state === 'queued' && !children.has(p.id) && !waitsBelow(p) && !landing(p) && canRun(p.job, p.mine ? 'revise' : 'review', p.repo) && waited(p.job) ? [{ prio: 0, at: p.job.queuedAt, go: (on?: string) => start(p, on),
         place: { repo: p.repo, provider: p.job.provider ?? providerFor(p.mine ? 'revise' : 'review', p.repo), prefer: p.job.machine, review: true } }] : []),
       // a capture of its screens (visuals.ts): after the reviews, on a machine that has the checkout (its session is
       // where it ran before); someone else's PR runs fenced, as a review of it does
@@ -659,6 +660,9 @@ export function pump() {
     if (!to || to === fleet.machine) { here++; w.go() } else { out.set(to, (out.get(to) ?? 0) + 1); w.go(to) }
   }
 }
+
+// a land (Smart rebase on the stack) moves every branch of it: its PRs' runs wait until it ends, so none works on a branch mid-move
+const landing = (p: Pr) => !!p.stack && p.stack.length > 1 && p.stack.some((x) => { const o = state.ops?.[`${x.repo}#${x.number}`]; return o?.action === 'smart-rebase' && o.state === 'running' })
 
 /** The tracked PRs below this one in its stack, bottom first: its explanation builds on theirs. */
 export const below = (pr: Pr): Pr[] => {
@@ -1286,7 +1290,7 @@ function start(pr: Pr, on?: string) {
       '--allowedTools', ...config.agent.allowedTools, ...(pr.mine ? RUN_TESTS : []),
       // its goal: reach you (crit up with its findings or replies, and next steps for you), not stop on the way
       ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind)] : []),
-      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
+      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
     onMessage: (_m, line) => {

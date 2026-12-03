@@ -37,6 +37,31 @@ test('smart rebase cascades a stack onto the moved base and pushes each branch o
   assert.equal(await rebaseChain(work, join(root, 'wt'), chain, async () => {}), 'already up to date')
 })
 
+test('a land puts each side branch\'s fixes on its PR, bottom first, and deletes the side branches', async () => {
+  const { root, work } = setup()
+  // the agents' fixes: one on a (pushed to concierge/fix/a), one on b (on b as it is on GitHub)
+  git(work, 'checkout', '-q', 'a'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
+  git(work, 'checkout', '-q', 'b'); commit(work, 'fb.txt', 'fix b\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/b')
+  git(work, 'checkout', '-q', 'develop')
+  const out = await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
+  assert.match(out, /^landed the fixes of #1, #2/)
+  git(work, 'fetch', '-q', '--prune', 'origin')
+  assert.equal(git(work, 'show', 'origin/a:fa.txt'), 'fix a')
+  assert.equal(git(work, 'show', 'origin/b:fb.txt'), 'fix b')
+  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a') // b sits on the new a
+  assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '')
+})
+
+test('a land refuses a side branch built on an older head, and pushes nothing', async () => {
+  const { root, work } = setup()
+  git(work, 'checkout', '-q', 'a'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
+  git(work, 'checkout', '-q', '-B', 'a2', 'origin/a'); commit(work, 'moved.txt', 'm\n'); git(work, 'push', '-q', '-f', 'origin', 'HEAD:a') // a moved on without the fix
+  git(work, 'checkout', '-q', 'develop')
+  const before = git(work, 'ls-remote', 'origin', 'refs/heads/a')
+  await assert.rejects(rebaseChain(work, join(root, 'wt'), chain, async () => {}, () => {}, true), /sit on an older a/)
+  assert.equal(git(work, 'ls-remote', 'origin', 'refs/heads/a'), before)
+})
+
 test('a conflict goes to the resolver, and the resolved result is pushed', async () => {
   const { root, work } = setup()
   commit(work, 'a.txt', 'develop wrote this\n'); git(work, 'push', '-q', 'origin', 'develop')
