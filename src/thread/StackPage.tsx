@@ -35,9 +35,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     setStarting(true)
     api('/review/run', { stacks: [fresh.map((p) => p.id)] }).then(() => toast(`Started ${fresh.length === 1 ? `#${fresh[0].number}` : `${fresh.length} PRs, bottom first`}`), (e: Error) => toast(e.message, 'error')).finally(() => setStarting(false))
   }
-  // your PRs with reviewers' threads waiting: a revise each, bottom first (a fix below may change what is above it)
+  // your PRs with reviewers' threads waiting: a revise each, all at once (each commits to its side branch; Land puts them on in order)
   const feedback = members.filter((p) => p.mine && (p.awaiting ?? 0) > 0 && !busy(p))
-  const revise = () => api('/review/run', { stacks: [feedback.map((p) => p.id)] }).then(() => toast(`Revising ${feedback.length === 1 ? `#${feedback[0].number}` : `${feedback.length} PRs, bottom first`}`), (e: Error) => toast(e.message, 'error'))
+  const revise = () => api('/review/run', { stacks: [feedback.map((p) => p.id)] }).then(() => toast(`Revising ${feedback.length === 1 ? `#${feedback[0].number}` : `${feedback.length} PRs side by side`}`), (e: Error) => toast(e.message, 'error'))
   // the actions a PR's own menu offers for "its stack", here where the stack is: each says how many PRs it reaches
   const enc = encodeURIComponent, anchor = members[0]
   type Action = { id: string; label: string; hint: string; confirm?: string; missing: string[]; counts: { stack?: number } }
@@ -118,7 +118,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               {starting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}{fresh.length === 1 ? `Start #${fresh[0].number}` : `Start the ${fresh.length} not started`}
             </button>
           )}
-          {feedback.length > 0 && <button onClick={revise} className="btn-outline btn-sm" title="A revise on each of your PRs with reviewers' threads waiting, bottom first">Revise the {feedback.length} with feedback</button>}
+          {feedback.length > 0 && <button onClick={revise} className="btn-outline btn-sm" title="A revise on each of your PRs with reviewers' threads waiting, side by side: each commits to its side branch, and Land puts them on in order">Revise the {feedback.length} with feedback</button>}
           {offered.filter((a) => !(fixes.length && a.id === 'smart-rebase')).map((a) => (
             <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-outline btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
               {armed === a.id ? <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel> : <>{a.label}<span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span></>}{armed === a.id && <ArmBar on="plain" />}
@@ -152,7 +152,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {feedback.length > 0 && <div className="flex items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
               <span className="min-w-0 flex-1 text-fg-1">Next: {feedback.length === 1 ? `#${feedback[0].number} has` : `${feedback.length} PRs have`} reviewer comments no agent has worked through yet.</span>
-              <button onClick={revise} className="btn-primary btn-sm shrink-0">Revise {feedback.length === 1 ? `#${feedback[0].number}` : `the ${feedback.length}, bottom first`}</button>
+              <button onClick={revise} className="btn-primary btn-sm shrink-0">Revise {feedback.length === 1 ? `#${feedback[0].number}` : `all ${feedback.length}`}</button>
             </div>}
             {failed.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
               <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.flow.why}</span>

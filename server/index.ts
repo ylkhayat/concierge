@@ -2425,7 +2425,9 @@ app.post('/review/run', async (c) => {
   for (const s of ps) {
     let prev: string | undefined
     for (const p of s) {
-      enqueue(p!, p!.mine ? 'revise' : 'review', undefined, undefined, prev)
+      // a review of someone's stack reads what the one below found, so it waits for it; your own PRs' revises run side by
+      // side: each commits to its side branch (side.ts) and Land puts them on in order, so none needs the one below first
+      enqueue(p!, p!.mine ? 'revise' : 'review', undefined, undefined, p!.mine && s.length > 1 ? undefined : prev)
       prev = p!.id
     }
   }
