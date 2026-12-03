@@ -3,7 +3,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // one answer, the actions that make sense for the whole stack, and the tickets it carries. Nothing is stored for a
 // stack: every number here is rolled up from its PRs as they are now, so unstacking or restacking just changes what the
 // page shows. A single PR is a stack of one. Each PR keeps its own conversation, one click away.
-import { ArrowRight, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, Play, RefreshCw, Send, TriangleAlert, Upload } from 'lucide-react'
+import { ArrowRight, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
@@ -77,13 +77,21 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // fix commits the agents left on side branches (server/side.ts): Land puts them on their PRs at once, bottom first,
   // only when no agent of the stack is working (the server refuses otherwise)
   const fixes = useApi<{ fixes: number[] }>(all.length > 1 && anchor ? `/stacks/fixes?pr=${enc(anchor.id)}&v=${members.map((p) => p.job?.endedAt ?? '').join('')}` : undefined, { placeholderData: (prev) => prev }).data?.fixes ?? []
-  const landable = fixes.length > 0 && !driving && !working.length
   const land = () => arm('land', () => void api(`/prs/${enc(anchor.id)}/actions`, { action: 'smart-rebase', scope: 'stack' })
     .then(() => toast(`Landing the fixes of ${fixes.length} PR${fixes.length === 1 ? '' : 's'}, bottom first`), (e: Error) => toast(e.message, 'error')))
-  const landBtn = fixes.length > 0 && (
-    <button onClick={land} disabled={!landable} title={landable ? `Put the fix commits of ${fixes.map((n) => `#${n}`).join(', ')} on their PRs: each PR rebased on the one below, pushed with lease, in one go` : 'Waits until no agent in the stack is working'}
-            className={`relative inline-flex items-center gap-1.5 btn-primary btn-sm ${armed === 'land' ? 'isolate overflow-hidden' : ''}`}>
-      {armed === 'land' ? <ArmLabel>{`Confirm: land ${fixes.length}`}</ArmLabel> : <><Upload className="size-3.5" />Land {fixes.length} PR{fixes.length === 1 ? '’s' : 's’'} fixes</>}{armed === 'land' && <ArmBar on="color" />}
+  // the stack's one next step, in order: start the PRs no agent has read, work through reviewers' comments (a revise, which
+  // in a stack goes straight on to the fixes; a PR revised before gets its fix round), then land what the agents committed.
+  // Nothing while an agent works: the step after it depends on what it finds
+  const comments = [...feedback, ...toFix]
+  const step: { label: string; why: string; go: () => void; busy?: boolean } | undefined = driving || working.length ? undefined
+    : fresh.length ? { label: fresh.length === 1 ? `Start #${fresh[0].number}` : `Start ${fresh.length} PRs`, why: `${fresh.length === 1 ? 'One PR' : `${fresh.length} PRs`} no agent has read yet: each starts once the one below it is done.`, go: run, busy: starting }
+    : comments.length ? { label: `Work through comments · ${comments.length}`, why: `${comments.length === 1 ? `#${comments[0].number} has` : `${comments.length} PRs have`} reviewer comments: an agent on each fixes what it should and drafts the replies, side by side. Nothing goes public.`,
+      go: () => { if (feedback.length) void revise(); if (toFix.length) void fixAll() } }
+    : fixes.length ? { label: `Land · ${fixes.length}`, why: `The agents' fixes on ${fixes.map((n) => `#${n}`).join(', ')} go on their PRs in one push, bottom first.`, go: land }
+    : undefined
+  const stepBtn = step && (
+    <button onClick={step.go} disabled={step.busy} title={step.why} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'land' ? 'isolate overflow-hidden' : ''}`}>
+      {armed === 'land' ? <ArmLabel>{`Confirm: land ${fixes.length}`}</ArmLabel> : <>{step.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{step.label}</>}{armed === 'land' && <ArmBar on="color" />}
     </button>
   )
   const say = () => {
@@ -119,15 +127,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {driving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Layers className="size-3.5" />}{driving ? 'Resolving the stack…' : 'Resolve the stack'}
           </button>
           {!driving && driveEnd && <span className={`max-w-[28rem] truncate text-meta ${driveEnd === 'done' ? 'text-ok-text' : 'text-wait-text'}`} title={driveRun?.summary?.slice(-600)}>{driveEnd === 'done' ? 'Last run: done' : `Last run ${driveEnd}`}</span>}
-          {landBtn}
-          {fresh.length > 0 && (
-            <button onClick={run} disabled={starting} className="inline-flex items-center gap-1.5 btn-outline btn-sm" title="Each starts once the one below it is done, so it reads what that one found">
-              {starting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}{fresh.length === 1 ? `Start #${fresh[0].number}` : `Start the ${fresh.length} not started`}
-            </button>
-          )}
-          {toFix.length > 0 && <button onClick={fixAll} className="btn-outline btn-sm" title="The fix round on each revised PR, side by side: it applies the fixes it classed, commits them to its side branch and drafts the replies. Nothing is posted">Fix the {toFix.length} revised</button>}
-          {feedback.length > 0 && <button onClick={revise} className="btn-outline btn-sm" title="A revise on each of your PRs with reviewers' threads waiting, side by side: each commits to its side branch, and Land puts them on in order">Revise the {feedback.length} with feedback</button>}
-          {offered.filter((a) => !(fixes.length && a.id === 'smart-rebase')).map((a) => (
+          {stepBtn}
+          {offered.filter((a) => a.id !== 'smart-rebase').map((a) => (
             <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-outline btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
               {armed === a.id ? <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel> : <>{a.label}<span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span></>}{armed === a.id && <ArmBar on="plain" />}
             </button>
@@ -150,22 +151,12 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           </button>
         )
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
-        : !driving && !working.length && (feedback.length > 0 || failed.length > 0 || fixes.length > 0 || toFix.length > 0) ? (
+        : step || (!driving && !working.length && failed.length > 0) ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
-            {fixes.length > 0 && <div className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-ok" />
-              <span className="min-w-0 flex-1 text-fg-1">Fixes wait to land on {fixes.map((n) => `#${n}`).join(', ')}. No agent is working, so they can go on now.</span>
-              {landBtn}
-            </div>}
-            {toFix.length > 0 && <div className="flex items-center gap-2">
+            {step && <div className="flex items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-              <span className="min-w-0 flex-1 text-fg-1">Next: {toFix.length === 1 ? `#${toFix[0].number} is` : `${toFix.length} PRs are`} revised: the threads are sorted, and the fixes are listed but not made yet.</span>
-              <button onClick={fixAll} className="btn-primary btn-sm shrink-0">Fix {toFix.length === 1 ? `#${toFix[0].number}` : `all ${toFix.length}`}</button>
-            </div>}
-            {feedback.length > 0 && <div className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-              <span className="min-w-0 flex-1 text-fg-1">Next: {feedback.length === 1 ? `#${feedback[0].number} has` : `${feedback.length} PRs have`} reviewer comments no agent has worked through yet.</span>
-              <button onClick={revise} className="btn-primary btn-sm shrink-0">Revise {feedback.length === 1 ? `#${feedback[0].number}` : `all ${feedback.length}`}</button>
+              <span className="min-w-0 flex-1 text-fg-1">Next: {step.why}</span>
+              {stepBtn}
             </div>}
             {failed.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
               <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.flow.why}</span>
