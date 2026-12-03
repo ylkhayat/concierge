@@ -16,8 +16,9 @@ toward it.
 - **An item that finishes after you clicked still gets its turn.** Driving is state on the server, read on every tick,
   not a one-off fan-out from the page.
 - **Publishing is yours to tick.** Ready items publish (land the fixes, post the replies) when you press Publish, or by
-  themselves once every driven item is ready if "publish when ready" is ticked. New comments bring an item back into
-  the drive.
+  themselves once every driven item is ready if "publish when ready" is ticked; with "ask reviewers again" ticked, who
+  hasn't approved is asked to review once the fixes land. New comments bring an item back into the drive. All
+  finished, the drive only watches (no spinner) until a new comment arrives.
 - **One clear next action, and an honest count.** The page shows the one thing to do next, not a row of steps (no
   separate Revise / Fix / Land). The count covers only the items being driven that still have a way to go: finished or
   approved items with nothing left drop out, so the number moves.
