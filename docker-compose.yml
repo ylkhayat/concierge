@@ -11,6 +11,10 @@ services:
     # are reachable from your browser as-is. On Docker Desktop turn it on once:
     # Settings → Resources → Network → "Enable host networking" (Docker Desktop 4.34+).
     network_mode: host
+    # DECK_MEMORY=20g: the most the agents may take together. Past it the kernel ends the biggest process in here (a
+    # typecheck, as a rule) instead of starving the machine: Tailscale, the standby and the server's own host stay up.
+    # Unset: no limit
+    mem_limit: ${DECK_MEMORY:-0}
     # your settings, then the fleet's (.env.fleet: several machines, written by its bin/sync-setup) when there is one
     env_file:
       - .env
