@@ -3,7 +3,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // one answer, the actions that make sense for the whole stack, and the tickets it carries. Nothing is stored for a
 // stack: every number here is rolled up from its PRs as they are now, so unstacking or restacking just changes what the
 // page shows. A single PR is a stack of one. Each PR keeps its own conversation, one click away.
-import { ArrowRight, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
@@ -66,18 +66,29 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const drivenOn = mineHere.some((p) => p.driven)
   const stOf = (p: PrView) => busy(p) || p.job?.state === 'running' ? 'busy' : p.flow.next === 'publish' ? 'ready'
     : askOf(p) || ['read', 'answer', 'crit', 'restart-crit'].includes(p.flow.next ?? '') ? 'yours' : ['run', 'retry', 'fix', 'finalize'].includes(p.flow.next ?? '') ? 'todo' : 'done'
+  // the count is only the PRs pushed toward ready that still have a way to go: one approved with nothing left drops out,
+  // a new comment brings it back. Not driving: the PRs of yours with work left
   const tally = { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
-  for (const p of mineHere) tally[stOf(p)]++
+  for (const p of mineHere.filter((x) => !drivenOn || x.driven)) tally[stOf(p)]++
+  const goal = tally.busy + tally.todo + tally.yours + tally.ready
+  const autoOn = members.some((p) => p.autoPublish)
+  const setAuto = (on: boolean) => api('/stacks/auto-publish', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
   let readyN = 0
   for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; if (st === 'ready') readyN++ }
   const autopilot = (on: boolean) => api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error'))
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
-  const step = { why: drivenOn ? `Driving: ${tally.busy} working, ${tally.todo} up next, ${tally.yours} wait on you, ${tally.ready} ready to publish.` : `${tally.todo + tally.yours + tally.busy} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
+  const step = { why: drivenOn
+    ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
+    : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex items-center gap-1.5">
       {readyN > 0 && <button onClick={publish} title={`Put the fixes of the ${readyN} ready PR${readyN === 1 ? '' : 's'} at the bottom of the stack on their branches (one push), then post their drafted replies on GitHub`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
         {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
       </button>}
+      <button type="button" role="switch" aria-checked={autoOn} onClick={() => void setAuto(!autoOn)} title="Once every driven PR is ready, Concierge lands their fixes and posts their replies by itself, without asking again"
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-medium transition-colors ${autoOn ? 'bg-ok/15 text-ok-text ring-1 ring-ok/30' : 'text-fg-3 ring-1 ring-line hover:text-fg-1'}`}>
+        <span className={`flex size-3.5 items-center justify-center rounded ${autoOn ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{autoOn && <Tick className="size-2.5" strokeWidth={3} />}</span>publish when ready
+      </button>
       {drivenOn
         ? <button onClick={() => void autopilot(false)} title="Stop starting new runs; what runs now finishes" className="btn-ghost btn-sm shrink-0">Stop driving</button>
         : <button onClick={() => void autopilot(true)} title={step.why} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${readyN ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Drive to ready</button>}
