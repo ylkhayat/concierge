@@ -6,7 +6,6 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { ArrowRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
-import { gitStep } from '../../server/side.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { api, type Activity, type PrView, type TicketView, sendKey } from '../lib.ts'
@@ -15,6 +14,7 @@ import { StatusBadge } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
+import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
 
 // what its agent asks you, once it has finished
@@ -40,8 +40,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const { armed, arm } = useArm()
   const act = (a: Action) => { const go = () => api(`/prs/${enc(anchor.id)}/actions`, { action: a.id, scope: 'stack' }).then((r: { label: string; count: number }) => toast(`${r.label}: ${r.count} PR${r.count === 1 ? '' : 's'}`), (e: Error) => toast(e.message, 'error')); return a.confirm ? arm(a.id, go) : go() }
   const add = members.reduce((n, p) => n + p.additions, 0), del = members.reduce((n, p) => n + p.deletions, 0)
-  const [tabPicked, setTab] = useState<'answer' | 'check' | 'tickets'>()
-  const tab = tabPicked === 'answer' && !card ? 'check' : tabPicked ?? (card ? 'answer' : 'check')
+  const [tabPicked, setTab] = useState<'answer' | 'flow' | 'check' | 'tickets'>()
+  // the pipeline's circuit by default: where each PR stands and what lands next; what waits on you comes first when anything does
+  const tab = tabPicked === 'answer' && !card ? 'flow' : tabPicked ?? (card ? 'answer' : 'flow')
   // the stack's own chat: one message, sent to each PR's agent in its own conversation (each told it is one of several).
   // What was said and what came back is read from the PRs themselves, so there is nothing to keep for the stack
   const [words, setWords] = useState('')
@@ -65,37 +66,28 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // bottom up and posts their replies
   const mineHere = members.filter((p) => p.mine)
   const drivenOn = mineHere.some((p) => p.driven)
-  const stOf = (p: PrView) => busy(p) || p.job?.state === 'running' ? 'busy' : p.flow.next === 'publish' ? 'ready'
-    // the same rules as the server's (server/side.ts driveStepOf): a "found nothing" from before the drive gets a revise,
-    // and an ask that is only "push to the side branch" is said yes to, so both are up next, not yours
-    : p.driven && p.flow.next === 'read' && (p.job?.queuedAt ?? '') < p.driven ? 'todo'
-    : p.driven && p.flow.next === 'answer' && !!p.job?.next?.steps?.length && p.job.next.steps.every((x) => gitStep(x.text)) ? 'todo'
-    : askOf(p) || ['read', 'answer', 'crit', 'restart-crit'].includes(p.flow.next ?? '') ? 'yours' : ['run', 'retry', 'fix', 'finalize'].includes(p.flow.next ?? '') ? 'todo' : 'done'
-  // the count is only the PRs pushed toward ready that still have a way to go: one approved with nothing left drops out,
-  // a new comment brings it back. Not driving: the PRs of yours with work left
-  const tally = { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
-  for (const p of mineHere.filter((x) => !drivenOn || x.driven)) tally[stOf(p)]++
-  const goal = tally.busy + tally.todo + tally.yours + tally.ready
+  // the server's pipeline (server/pipeline.ts) says where each PR stands and what the stack may do next: the page only
+  // shows it, so the two can never disagree. The count is only the PRs pushed toward ready that still have a way to go
+  const plan = members.find((p) => p.plan)?.plan
+  const tally = plan?.counts ?? { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
+  const goal = plan?.goal ?? 0
   const autoOn = members.some((p) => p.autoPublish)
   const setAuto = (on: boolean) => api('/stacks/auto-publish', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
   // who hasn't approved, on the PRs Publish takes: asked to review again once their fixes land (ticked here)
   const reqOn = members.some((p) => p.rerequestOn)
   const setReq = (on: boolean) => api('/stacks/rerequest', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
-  // what Publish takes, the server's way: from the bottom up while each is ready or finished; ready (replies to post) or with
-  // fixes still on its side branch (they must land, or a posted reply says "fixed" over code the PR doesn't have)
-  const sides = useApi<{ fixes: number[] }>(all.length > 1 && anchor ? `/stacks/fixes?pr=${encodeURIComponent(anchor.id)}&v=${members.map((p) => p.job?.endedAt ?? '').join('')}` : undefined, { placeholderData: (prev) => prev }).data?.fixes ?? []
-  let readyN = 0
-  let reach = 0 // how far up Publish goes: the PRs below the first that isn't ready or finished
-  for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; reach++; if (st === 'ready' || sides.includes(p.number)) readyN++ }
-  const askers = [...new Set(members.slice(0, reach).flatMap((p) => p.reviewers ?? []))]
+  // what Publish takes: the plan's land, from the bottom up to the highest PR that is ready or has fixes waiting
+  const readyN = plan?.land?.fixes ?? 0
+  const landIds = plan?.land?.ids ?? []
+  const askers = [...new Set(members.filter((p) => landIds.includes(p.id)).flatMap((p) => p.reviewers ?? []))]
   // the click shows at once: the drive starts on the server, and the list catches up a moment later
   const [flipping, setFlipping] = useState(false)
   const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
   // the PRs only you can move on, each with where to answer it
-  const yours = mineHere.filter((p) => (!drivenOn || p.driven) && stOf(p) === 'yours')
+  const yours = mineHere.filter((p) => (!drivenOn || p.driven) && p.lane === 'yours')
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
   // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
-  const landingNow = members.filter((p) => p.op?.action === 'smart-rebase' && p.op.state === 'running')
+  const landingNow = members.filter((p) => p.lane === 'landing')
   const step = { why: landingNow.length ? `Landing the fixes of ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'} (#${landingNow[0].number}–#${landingNow.at(-1)!.number}) in one push; the replies post after it.` : drivenOn
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
@@ -203,8 +195,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           </div>
         </Composer>
       )}
-      tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
-      pane={tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'tickets'
+      tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'flow' as const, label: 'Pipeline', rail: true }, { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
+      pane={tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'flow' ? <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} /> : tab === 'tickets'
         ? (tickets.length ? <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul> : <p className="p-4 text-small text-fg-3">No ticket of yours is linked to these pull requests.</p>)
         : all.length > 1 && anchor ? <Check path={`/prs/${enc(anchor.id)}/stack-check`} sig={members.map((p) => `${p.headSha.slice(0, 5)}${p.job?.endedAt ?? ''}`).join('')} members={members} onSelect={onSelect} toast={toast} />
         : <p className="p-4 text-small text-fg-3">A stack of one has nothing to compare with.</p>}>

@@ -14,6 +14,7 @@ import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { driveStepOf, gitStep, SIDE } from './side.ts'
+import { planStack as pipelinePlan, type Lane, type Member, type Plan } from './pipeline.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -27,7 +28,7 @@ import { createGzip, constants as zconst } from 'node:zlib'
 import { etag } from 'hono/etag'
 import { bodyLimit } from 'hono/body-limit'
 import { basicAuth } from 'hono/basic-auth'
-import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, runAction, setTerminal, smartRebase, type Op, type Scope } from './actions.ts'
+import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, runAction, setAlignGate, setTerminal, smartRebase, type Op, type Scope } from './actions.ts'
 import { critFor, critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf, type Crit, type Status } from './crit.ts'
 import { addException, exceptionsOf } from './norms.ts'
 import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraffic, outside, poll, pollPrs, prHealth, prHealthMany, refreshOne, setOnStacks, slowedUntil } from './github.ts'
@@ -111,7 +112,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -164,7 +165,21 @@ every('crit keys', () => {
   if (changed) save()
 }, 10_000)
 
+/** Every PR as the page sees it, each stack's with its lane and the stack's plan (pipeline.ts) on it. */
 function views(): PrView[] {
+  const vs = baseViews(), byId = new Map(vs.map((v) => [v.id, v])), done = new Set<string>()
+  for (const v of vs) {
+    const p = state.prs[v.id]
+    if (!p || p.closed || !((p.stack?.length ?? 0) > 1 || state.driven?.[p.id])) continue
+    const key = driveKey(p)
+    if (done.has(key)) continue
+    done.add(key)
+    const { chain, plan: { lanes, ...plan } } = planOf(p, byId)
+    for (const m of chain) { const mv = byId.get(m.id); if (mv) { mv.lane = lanes[m.id]; mv.plan = plan } }
+  }
+  return vs
+}
+function baseViews(): PrView[] {
   const critOff = reviewIn() === 'concierge' // reviews read in Concierge: no crit to show or open
   const maps = new Map<string, string | undefined>()
   const mappedAt = (repo: string) => { if (!maps.has(repo)) maps.set(repo, loadBase(repo)?.mappedAt); return maps.get(repo) }
@@ -2468,34 +2483,51 @@ const asksYou = (p: Pr) => !!p.job?.next?.steps?.some((x) => x.kind === 'decide'
 export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS,
   stale: !!state.driven?.[p.id] && (p.job?.queuedAt ?? '') < state.driven[p.id].at,
   sideOnly: v.flow.next === 'answer' && !!p.stack && p.stack.length > 1 && !!p.job?.next?.steps?.length && p.job.next.steps.every((x) => gitStep(x.text)) })
+/** What holds a PR now: its agent (running or queued), or a tool run on it (a land holds every PR it covers). */
+const lockOf = (p: Pr): string | undefined => p.job?.state === 'running' || p.job?.state === 'queued' ? 'agent' : ops.get(p.id)?.state === 'running' ? ops.get(p.id)!.action : undefined
+// the side branches seen last (sideHeads keeps it fresh): the plan is computed often, and synchronously
+const sidesSeen = new Map<string, Set<string>>()
+/** A stack's members as the pipeline reads them, from the sync's stack, and its plan (pipeline.ts). */
+function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) => [v.id, v]))) {
+  const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
+  const sides = sidesSeen.get(p.repo) ?? new Set<string>()
+  const members: Member[] = chain.map((x) => {
+    const v = byId.get(x.id), op = ops.get(x.id)
+    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', side: sides.has(x.head),
+      landFailed: op?.action === 'smart-rebase' && op.state === 'failed' }
+  })
+  return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
+}
+/** Every 10s, each stack Drive moves or that publishes by itself: start what its plan says may start now. Nothing else decides. */
 function driveTick() {
-  const dv = state.driven
-  if (!dv || !Object.keys(dv).length || fleet.elsewhere()) return
-  const byId = new Map(views().map((v) => [v.id, v]))
+  if (fleet.elsewhere()) return
+  const dv = (state.driven ??= {})
   let moved = false
-  for (const [id, d] of Object.entries(dv)) {
-    const p = state.prs[id], v = byId.get(id)
-    if (!p || p.closed || !v) { delete dv[id]; moved = true; continue }
-    const step = driveStep(p, v)
-    if (step === 'revise') { enqueue(p, 'revise'); d.runs++; moved = true }
-    else if (step === 'fix') { sendReply(p, DRIVE_FIX); d.runs++; moved = true }
-    else if (step === 'push') { sendReply(p, `Yes: push your fix commits to your side branch (git push --force-with-lease origin HEAD:refs/heads/${SIDE}${p.head}). That is always allowed in this stack, so never ask for it; then carry on to ready.`); d.runs++; moved = true }
-  }
-  // a stack ticked to publish by itself: once none of its driven PRs is working or still has steps to go, and one is ready
-  for (const key of Object.keys(state.autoPublish ?? {})) {
-    const head = Object.values(state.prs).find((x) => !x.closed && x.stack && x.stack.length > 1 && driveKey(x) === key)
-    if (!head) { delete state.autoPublish![key]; moved = true; continue }
-    const driven = treeChain(head).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!dv[x.id])
-    const steps = driven.map((x) => byId.get(x.id) ? driveStep(x, byId.get(x.id)!) : 'busy')
-    // a land that failed waits for you (Publish, or its error's fix): retrying it every tick only repeats the failure
-    const failed = driven.some((x) => byId.get(x.id)?.op?.action === 'smart-rebase' && byId.get(x.id)?.op?.state === 'failed')
-    if (!failed && steps.length && steps.every((st) => st === 'ready' || st === 'done')) void publishStack(head).then((r) => {
+  for (const id of Object.keys(dv)) if (!state.prs[id] || state.prs[id].closed) { delete dv[id]; moved = true }
+  const open = Object.values(state.prs).filter((x) => !x.closed)
+  for (const key of Object.keys(state.autoPublish ?? {})) if (!open.some((x) => (x.stack?.length ?? 0) > 1 && driveKey(x) === key)) { delete state.autoPublish![key]; moved = true }
+  const heads = new Map<string, Pr>()
+  for (const x of open) if (dv[x.id] || ((x.stack?.length ?? 0) > 1 && state.autoPublish?.[driveKey(x)])) heads.set(driveKey(x), x)
+  if (!heads.size) { if (moved) { save(); bus.emit('change') } return }
+  const byId = new Map(baseViews().map((v) => [v.id, v]))
+  for (const [, head] of heads) {
+    void sideHeads(head.repo) // the plan reads what this saw last; a change shows on the next tick
+    const { plan } = planOf(head, byId)
+    for (const { id, step } of plan.start) {
+      const p = state.prs[id], d = dv[id]
+      if (step === 'revise') enqueue(p, 'revise')
+      else if (step === 'fix') sendReply(p, DRIVE_FIX)
+      else sendReply(p, `Yes: push your fix commits to your side branch (git push --force-with-lease origin HEAD:refs/heads/${SIDE}${p.head}). That is always allowed in this stack, so never ask for it; then carry on to ready.`)
+      d.runs++; moved = true
+    }
+    if (plan.auto) void publishStack(head).then((r) => {
       if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ') || 'none'})` })
     })
   }
   if (moved) { save(); bus.emit('change') }
 }
 setInterval(driveTick, 10_000)
+setAlignGate(async (chain) => { await sideHeads(chain[0].repo, true); return planOf(chain[0]).plan.alignable && sidesSeen.has(chain[0].repo) })
 app.post('/stacks/drive-prs', async (c) => {
   const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
   const p = id ? pr(id) : undefined
@@ -2515,16 +2547,11 @@ const publishing = new Set<string>() // stacks landing now: a second Publish (yo
 async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number[] } | { error: string }> {
   const key = driveKey(p)
   if (publishing.has(key)) return { error: 'The stack is publishing already' }
-  const byId = new Map(views().map((v) => [v.id, v]))
-  const sides = await sideHeads(p.repo, true)
-  const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
-  const prefix: Pr[] = []
-  for (const m of chain) { const v = byId.get(m.id); const st = v && driveStep(m, v); if (st !== 'ready' && st !== 'done') break; prefix.push(m) }
-  const ready = prefix.filter((m) => driveStep(m, byId.get(m.id)!) === 'ready')
-  const goes = prefix.filter((m) => ready.includes(m) || sides.has(m.head))
-  if (!goes.length) return { error: chain[0] && prefix.length === 0 ? `#${chain[0].number} isn't ready yet, and the PRs above it land after it` : 'Nothing is ready to publish yet' }
-  const upTo = prefix.slice(0, prefix.indexOf(goes.at(-1)!) + 1)
-  publishing.add(key)
+  publishing.add(key) // a land being planned: its locks are taken the moment it starts (smartRebase), this covers the look before
+  await sideHeads(p.repo, true).catch(() => {})
+  const { plan } = planOf(p)
+  if (!plan.land) { publishing.delete(key); return { error: plan.landing.length ? 'The stack is landing already' : 'Nothing is ready to publish yet: the PRs at the bottom are still working or wait on you' } }
+  const upTo = plan.land.ids.map((id) => state.prs[id]), ready = plan.land.post.map((id) => state.prs[id])
   void smartRebase(upTo).then((op) => {
     if (op.state !== 'done') return
     for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push anything: post the drafted replies.', 'Post the drafted replies (the fixes are landed)')
@@ -2965,17 +2992,12 @@ async function sideHeads(repo: string, fresh = false): Promise<Set<string>> {
   let f = fixes.get(repo)
   if (fresh || !f || Date.now() - f.at > 20_000) {
     f = { at: Date.now(), heads: execFileP('git', ['ls-remote', '--heads', 'origin', `refs/heads/${SIDE}*`], { cwd: dir, timeout: 15_000 })
-      .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => []) }
+      .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => [] as string[])
+      .then((h) => { const was = [...(sidesSeen.get(repo) ?? [])].sort().join(); sidesSeen.set(repo, new Set(h)); if (was !== [...h].sort().join()) bus.emit('change'); return h }) }
     fixes.set(repo, f)
   }
   return new Set(await f.heads)
 }
-app.get('/stacks/fixes', async (c) => {
-  const p = pr(c.req.query('pr') ?? '')
-  if (!p) return c.json({ fixes: [] })
-  const heads = await sideHeads(p.repo)
-  return c.json({ fixes: treeChain(p).filter((s) => heads.has(state.prs[`${s.repo}#${s.number}`]?.head ?? '')).map((s) => s.number) })
-})
 app.get('/stacks/drive', (c) => {
   const p = pr(c.req.query('pr') ?? '')
   const r = p && driveOf(driveKey(p))
