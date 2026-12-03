@@ -78,8 +78,11 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const goal = tally.busy + tally.todo + tally.yours + tally.ready
   const autoOn = members.some((p) => p.autoPublish)
   const setAuto = (on: boolean) => api('/stacks/auto-publish', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
+  // what Publish takes, the server's way: from the bottom up while each is ready or finished; ready (replies to post) or with
+  // fixes still on its side branch (they must land, or a posted reply says "fixed" over code the PR doesn't have)
+  const sides = useApi<{ fixes: number[] }>(all.length > 1 && anchor ? `/stacks/fixes?pr=${encodeURIComponent(anchor.id)}&v=${members.map((p) => p.job?.endedAt ?? '').join('')}` : undefined, { placeholderData: (prev) => prev }).data?.fixes ?? []
   let readyN = 0
-  for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; if (st === 'ready') readyN++ }
+  for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; if (st === 'ready' || sides.includes(p.number)) readyN++ }
   // the click shows at once: the drive starts on the server, and the list catches up a moment later
   const [flipping, setFlipping] = useState(false)
   const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
@@ -91,7 +94,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex items-center gap-1.5">
-      {readyN > 0 && <button onClick={publish} title={`Put the fixes of the ${readyN} ready PR${readyN === 1 ? '' : 's'} at the bottom of the stack on their branches (one push), then post their drafted replies on GitHub`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
+      {readyN > 0 && <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack that are ready or have fixes waiting (one push), then post the replies still drafted`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
         {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
       </button>}
       <button type="button" role="switch" aria-checked={autoOn} onClick={() => void setAuto(!autoOn)} title="Once every driven PR is ready, Concierge lands their fixes and posts their replies by itself, without asking again"

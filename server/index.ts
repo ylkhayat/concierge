@@ -2482,10 +2482,9 @@ function driveTick() {
     if (!head) { delete state.autoPublish![key]; moved = true; continue }
     const driven = treeChain(head).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!dv[x.id])
     const steps = driven.map((x) => byId.get(x.id) ? driveStep(x, byId.get(x.id)!) : 'busy')
-    if (steps.includes('ready') && steps.every((st) => st === 'ready' || st === 'done')) {
-      const r = publishStack(head)
-      if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')})` })
-    }
+    if (steps.length && steps.every((st) => st === 'ready' || st === 'done')) void publishStack(head).then((r) => {
+      if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ') || 'none'})` })
+    })
   }
   if (moved) { save(); bus.emit('change') }
 }
@@ -2504,16 +2503,20 @@ app.post('/stacks/drive-prs', async (c) => {
 // ready one's drafted replies. A PR above keeps working meanwhile: its side branch lands with a later Publish
 const publishing = new Set<string>() // stacks landing now: a second Publish (yours or the automatic one) waits for it
 /** Land the ready PRs from the bottom up to the first one that isn't, then post their drafted replies. */
-function publishStack(p: Pr): { landing: number[]; posting: number[] } | { error: string } {
+// ready: replies drafted, to post. landable too: one whose replies are out (or that had none) but whose fixes still sit on
+// its side branch: they must land, or a reply says "fixed" over code the PR doesn't have
+async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number[] } | { error: string }> {
   const key = driveKey(p)
   if (publishing.has(key)) return { error: 'The stack is publishing already' }
   const byId = new Map(views().map((v) => [v.id, v]))
+  const sides = await sideHeads(p.repo, true)
   const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
   const prefix: Pr[] = []
   for (const m of chain) { const v = byId.get(m.id); const st = v && driveStep(m, v); if (st !== 'ready' && st !== 'done') break; prefix.push(m) }
   const ready = prefix.filter((m) => driveStep(m, byId.get(m.id)!) === 'ready')
-  if (!ready.length) return { error: chain[0] && prefix.length === 0 ? `#${chain[0].number} isn't ready yet, and the PRs above it land after it` : 'Nothing is ready to publish yet' }
-  const upTo = prefix.slice(0, prefix.indexOf(ready.at(-1)!) + 1)
+  const goes = prefix.filter((m) => ready.includes(m) || sides.has(m.head))
+  if (!goes.length) return { error: chain[0] && prefix.length === 0 ? `#${chain[0].number} isn't ready yet, and the PRs above it land after it` : 'Nothing is ready to publish yet' }
+  const upTo = prefix.slice(0, prefix.indexOf(goes.at(-1)!) + 1)
   publishing.add(key)
   void smartRebase(upTo).then((op) => {
     if (op.state !== 'done') return
@@ -2526,7 +2529,7 @@ app.post('/stacks/publish', async (c) => {
   const { pr: id } = await c.req.json<{ pr?: string }>().catch(() => ({} as { pr?: string }))
   const p = id ? pr(id) : undefined
   if (!p) return c.json({ error: 'Unknown pull request' }, 400)
-  const r = publishStack(p)
+  const r = await publishStack(p)
   return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r })
 })
 // publish by itself once every driven PR of the stack is ready (or has nothing left): your tick on the stack page
@@ -2937,17 +2940,22 @@ const driveOf = (key: string) => {
 // which of a stack's PRs have fix commits waiting on their side branch (side.ts): one look at GitHub, kept 20s
 const execFileP = promisify(execFile)
 const fixes = new Map<string, { at: number; heads: Promise<string[]> }>()
-app.get('/stacks/fixes', async (c) => {
-  const p = pr(c.req.query('pr') ?? '')
-  const dir = p && config.repos[p.repo]
-  if (!p || !dir) return c.json({ fixes: [] })
-  let f = fixes.get(p.repo)
-  if (!f || Date.now() - f.at > 20_000) {
+/** The branches with a side branch of fixes on GitHub (side.ts), one look per repository, kept 20s (fresh: look again). */
+async function sideHeads(repo: string, fresh = false): Promise<Set<string>> {
+  const dir = config.repos[repo]
+  if (!dir) return new Set()
+  let f = fixes.get(repo)
+  if (fresh || !f || Date.now() - f.at > 20_000) {
     f = { at: Date.now(), heads: execFileP('git', ['ls-remote', '--heads', 'origin', `refs/heads/${SIDE}*`], { cwd: dir, timeout: 15_000 })
       .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => []) }
-    fixes.set(p.repo, f)
+    fixes.set(repo, f)
   }
-  const heads = new Set(await f.heads)
+  return new Set(await f.heads)
+}
+app.get('/stacks/fixes', async (c) => {
+  const p = pr(c.req.query('pr') ?? '')
+  if (!p) return c.json({ fixes: [] })
+  const heads = await sideHeads(p.repo)
   return c.json({ fixes: treeChain(p).filter((s) => heads.has(state.prs[`${s.repo}#${s.number}`]?.head ?? '')).map((s) => s.number) })
 })
 app.get('/stacks/drive', (c) => {
