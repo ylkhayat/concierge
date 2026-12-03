@@ -442,8 +442,15 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   // a land: each PR's fix commits from its side branch (side.ts) go along, on top of the PR as it is on GitHub
   if (land) await git(['fetch', '-q', '--prune', 'origin', `+refs/heads/${SIDE}*:refs/remotes/origin/${SIDE}*`])
   const side = await Promise.all(chain.map((p) => land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
+  const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
   for (const [i, p] of chain.entries()) {
-    if (side[i] && !(await git(['merge-base', '--is-ancestor', old[i], side[i]]).then(() => true, () => false))) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head}: nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
+    if (!side[i] || (await isAnc(old[i], side[i]))) continue
+    // not built on the PR: a restack rewrote it (same commits, new parents), or it was cut from an older head. Only the
+    // first is fine: every PR commit must have its copy on the side branch (rebase keeps author, date and subject)
+    const own = (range: string[]) => git(['log', '--no-merges', '--format=%an|%at|%s', ...range]).then((o) => o.split('\n').filter(Boolean))
+    const copies = new Set(await own([side[i], `^${old[i]}`]))
+    const lost = (await own([old[i], `^${side[i]}`, `^${i === 0 ? `origin/${p.base}` : old[i - 1]}`])).filter((c) => !copies.has(c))
+    if (lost.length) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head} and miss ${lost.length} of its commit${lost.length === 1 ? '' : 's'} (${lost.slice(0, 3).map((c) => `"${c.split('|')[2]}"`).join(', ')}): nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
   }
   const tip = chain.map((_, i) => side[i] || old[i])
   mkdirSync(dirname(dir), { recursive: true })
@@ -454,7 +461,8 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     for (const [i, p] of chain.entries()) {
       await git(['checkout', '-q', '--detach', tip[i]], dir)
       const onto = i === 0 ? `origin/${p.base}` : fresh[i - 1]
-      const upstream = i === 0 ? `origin/${p.base}` : old[i - 1]
+      // its own commits start where it was built: the PR below as on GitHub, or (restacked) that PR's side branch
+      const upstream = i === 0 ? `origin/${p.base}` : side[i - 1] && tip[i] !== old[i] && (await isAnc(tip[i - 1], tip[i])) ? tip[i - 1] : old[i - 1]
       let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(() => true, () => false)
       // stopped with nothing actually conflicted: a stale view of the files, not a conflict. Refresh and go on, a few times.
       for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {

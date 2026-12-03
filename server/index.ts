@@ -2487,7 +2487,9 @@ function driveTick() {
     if (!head) { delete state.autoPublish![key]; moved = true; continue }
     const driven = treeChain(head).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!dv[x.id])
     const steps = driven.map((x) => byId.get(x.id) ? driveStep(x, byId.get(x.id)!) : 'busy')
-    if (steps.length && steps.every((st) => st === 'ready' || st === 'done')) void publishStack(head).then((r) => {
+    // a land that failed waits for you (Publish, or its error's fix): retrying it every tick only repeats the failure
+    const failed = driven.some((x) => byId.get(x.id)?.op?.action === 'smart-rebase' && byId.get(x.id)?.op?.state === 'failed')
+    if (!failed && steps.length && steps.every((st) => st === 'ready' || st === 'done')) void publishStack(head).then((r) => {
       if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ') || 'none'})` })
     })
   }
