@@ -70,6 +70,7 @@ test('a land drops a side branch that is only an older copy of its PR, and lands
   await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
   git(work, 'fetch', '-q', '--prune', 'origin')
   assert.equal(git(work, 'show', 'origin/a:moved.txt'), 'm')
+  assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '') // gone, or the next tick lands again
 })
 
 test('a land takes side branches a restack rewrote (same commits, new parents), each PR keeping only its own', async () => {

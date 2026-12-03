@@ -464,6 +464,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   // a land: each PR's fix commits from its side branch (side.ts) go along, on top of the PR as it is on GitHub
   if (land) await git(['fetch', '-q', '--prune', 'origin', `+refs/heads/${SIDE}*:refs/remotes/origin/${SIDE}*`])
   const side = await Promise.all(chain.map((p) => land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
+  const stale: { ref: string; sha: string }[] = []
   const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
   for (const [i, p] of chain.entries()) {
     if (!side[i] || (await isAnc(old[i], side[i]))) continue
@@ -476,7 +477,8 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     const mine = new Set(await own([old[i], `^origin/${chain[0].base}`]))
     if (lost.length && !(await own([side[i], `^${old[i]}`, `^origin/${chain[0].base}`])).some((c) => !mine.has(c))) {
       log({ kind: 'text', text: `#${p.number}: ${sideOf(p.head)} is an older copy of the stack with no fix of its own; landing the PR as it is` })
-      side[i] = ''; continue
+      // deleted in the land's push too: left on GitHub, the pipeline would see a side branch and land again, forever
+      stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] }); side[i] = ''; continue
     }
     if (lost.length) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head} and miss ${lost.length} of its commit${lost.length === 1 ? '' : 's'} (${lost.slice(0, 3).map((c) => `"${c.split('|')[2]}"`).join(', ')}): nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
   }
@@ -537,13 +539,14 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
     // the side branches landed go in the same push: gone once their commits are on the PRs, kept if anything fails
     const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] }] : []))
-    if (moved.length || landed.length) {
+    const gone = [...landed, ...stale]
+    if (moved.length || gone.length) {
       all('pushing')
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
-        ...landed.map((l) => `--force-with-lease=${l.ref}:${l.sha}`),
+        ...gone.map((l) => `--force-with-lease=${l.ref}:${l.sha}`),
         ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`),
-        ...landed.map((l) => `:${l.ref}`)])
+        ...gone.map((l) => `:${l.ref}`)])
     }
     all('landed')
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
