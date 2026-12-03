@@ -6,6 +6,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { ArrowRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
+import { gitStep } from '../../server/side.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { api, type Activity, type PrView, type TicketView, sendKey } from '../lib.ts'
@@ -65,8 +66,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const mineHere = members.filter((p) => p.mine)
   const drivenOn = mineHere.some((p) => p.driven)
   const stOf = (p: PrView) => busy(p) || p.job?.state === 'running' ? 'busy' : p.flow.next === 'publish' ? 'ready'
-    // found nothing to do on a Copilot run: the drive gives it a proper revise (server/side.ts driveStepOf), so it's up next
-    : p.driven && p.flow.next === 'read' && !askOf(p) && /copilot/i.test(p.job?.provider ?? '') ? 'todo'
+    // the same rules as the server's (server/side.ts driveStepOf): a "found nothing" from before the drive gets a revise,
+    // and an ask that is only "push to the side branch" is said yes to, so both are up next, not yours
+    : p.driven && p.flow.next === 'read' && (p.job?.queuedAt ?? '') < p.driven ? 'todo'
+    : p.driven && p.flow.next === 'answer' && !!p.job?.next?.steps?.length && p.job.next.steps.every((x) => gitStep(x.text)) ? 'todo'
     : askOf(p) || ['read', 'answer', 'crit', 'restart-crit'].includes(p.flow.next ?? '') ? 'yours' : ['run', 'retry', 'fix', 'finalize'].includes(p.flow.next ?? '') ? 'todo' : 'done'
   // the count is only the PRs pushed toward ready that still have a way to go: one approved with nothing left drops out,
   // a new comment brings it back. Not driving: the PRs of yours with work left
