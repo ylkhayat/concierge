@@ -126,7 +126,11 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
   // merge stand, and only those hold Send back
   const isDecide = (id: string) => all.some(({ m, i, s: st }) => idOf(m, i) === id && st.kind === 'decide')
   const merged = (g: { items: string[] }) => !!p && g.items.every(isDecide) && p.decisions.some((d) => g.items.every((id) => d.options.some((o) => o.picks.some((x) => x.id === id))))
-  const standing = standingAll.filter((g) => !merged(g))
+  // two steps that can't both happen (push this, rebase that) are git work against branches that keep moving: the stack's
+  // agent settles them against the heads as they are when it runs, so they're handed to it, not put to you. Only a
+  // clash that involves a decision is yours
+  const forAgent = standingAll.filter((g) => !g.items.some(isDecide))
+  const standing = standingAll.filter((g) => !merged(g) && g.items.some(isDecide))
   const chosen = (d: StackPlan['decisions'][number]) => d.options.findIndex((o) => o.picks.length > 0 && o.picks.every((x) => (pickK(keyById.get(x.id)!) ?? -1) === x.option))
   const choose = (d: StackPlan['decisions'][number], j: number) => setPicks((cur) => ({ ...cur, ...Object.fromEntries(d.options.flatMap((o) => o.picks.map((x) => [keyById.get(x.id)!, -1]))), ...(chosen(d) === j ? {} : Object.fromEntries(d.options[j].picks.map((x) => [keyById.get(x.id)!, x.option]))) }))
   const stepOn = (st: StackPlan['steps'][number]) => st.items.some((id) => !!onK(keyById.get(id)!))
@@ -167,7 +171,8 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
         const msg = composeChecklist(m.steps, p, c, '')
         return msg ? `## #${m.pr.number}\n${msg}` : ''
       }).filter(Boolean)
-      const text = [note.trim() && `For the whole stack: ${note.trim()}`, ...parts].filter(Boolean).join('\n\n')
+      const clash = forAgent.length ? `Steps above that can't both happen (settle each against the branches as they are now; a step written against an older head may be moot):\n${forAgent.map((g) => `- ${g.items.map(sideLabel).join(' / versus / ')}: ${g.why}`).join('\n')}` : ''
+      const text = [note.trim() && `For the whole stack: ${note.trim()}`, ...parts, clash].filter(Boolean).join('\n\n')
       if (!text) return
       await api('/stacks/drive', { pr: waiting[0].pr.id, text, push: pushDone })
       refresh(`/stacks/drive?pr=${enc(waiting[0].pr.id)}`)
