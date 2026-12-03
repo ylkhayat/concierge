@@ -78,11 +78,16 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const goal = tally.busy + tally.todo + tally.yours + tally.ready
   const autoOn = members.some((p) => p.autoPublish)
   const setAuto = (on: boolean) => api('/stacks/auto-publish', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
+  // who hasn't approved, on the PRs Publish takes: asked to review again once their fixes land (ticked here)
+  const reqOn = members.some((p) => p.rerequestOn)
+  const setReq = (on: boolean) => api('/stacks/rerequest', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
   // what Publish takes, the server's way: from the bottom up while each is ready or finished; ready (replies to post) or with
   // fixes still on its side branch (they must land, or a posted reply says "fixed" over code the PR doesn't have)
   const sides = useApi<{ fixes: number[] }>(all.length > 1 && anchor ? `/stacks/fixes?pr=${encodeURIComponent(anchor.id)}&v=${members.map((p) => p.job?.endedAt ?? '').join('')}` : undefined, { placeholderData: (prev) => prev }).data?.fixes ?? []
   let readyN = 0
-  for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; if (st === 'ready' || sides.includes(p.number)) readyN++ }
+  let reach = 0 // how far up Publish goes: the PRs below the first that isn't ready or finished
+  for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; reach++; if (st === 'ready' || sides.includes(p.number)) readyN++ }
+  const askers = [...new Set(members.slice(0, reach).flatMap((p) => p.reviewers ?? []))]
   // the click shows at once: the drive starts on the server, and the list catches up a moment later
   const [flipping, setFlipping] = useState(false)
   const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
@@ -97,12 +102,18 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       {readyN > 0 && <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack that are ready or have fixes waiting (one push), then post the replies still drafted`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
         {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
       </button>}
+      {readyN > 0 && <button type="button" role="switch" aria-checked={reqOn} onClick={() => void setReq(!reqOn)} title={askers.length ? `Once the fixes land, ask ${askers.join(', ')} to review again: they opened threads or asked for changes and haven't approved` : "Once the fixes land, ask who hasn't approved to review again (nobody to ask on these PRs right now)"}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-medium transition-colors ${reqOn ? 'bg-ok/15 text-ok-text ring-1 ring-ok/30' : 'text-fg-3 ring-1 ring-line hover:text-fg-1'}`}>
+        <span className={`flex size-3.5 items-center justify-center rounded ${reqOn ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{reqOn && <Tick className="size-2.5" strokeWidth={3} />}</span>and ask {askers.length ? `${askers.length} reviewer${askers.length === 1 ? '' : 's'}` : 'reviewers'} again
+      </button>}
       <button type="button" role="switch" aria-checked={autoOn} onClick={() => void setAuto(!autoOn)} title="Once every driven PR is ready, Concierge lands their fixes and posts their replies by itself, without asking again"
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-medium transition-colors ${autoOn ? 'bg-ok/15 text-ok-text ring-1 ring-ok/30' : 'text-fg-3 ring-1 ring-line hover:text-fg-1'}`}>
         <span className={`flex size-3.5 items-center justify-center rounded ${autoOn ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{autoOn && <Tick className="size-2.5" strokeWidth={3} />}</span>publish when ready
       </button>
       {drivenOn
-        ? <button onClick={() => void autopilot(false)} disabled={flipping} title="Stop starting new runs; what runs now finishes" className="inline-flex shrink-0 items-center gap-1.5 btn-ghost btn-sm"><LoaderCircle className={`size-3.5 animate-spin ${flipping ? '' : 'text-run-text'}`} />Driving · Stop</button>
+        // working or with steps to go: it spins. All finished: it only watches, so a new comment starts that PR again
+        ? <button onClick={() => void autopilot(false)} disabled={flipping} title={goal - tally.ready > 0 ? 'Stop starting new runs; what runs now finishes' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again. Stop to let go'} className="inline-flex shrink-0 items-center gap-1.5 btn-ghost btn-sm">
+            {flipping || goal - tally.ready > 0 ? <LoaderCircle className={`size-3.5 animate-spin ${flipping ? '' : 'text-run-text'}`} /> : <Tick className="size-3.5 text-ok-text" />}{goal - tally.ready > 0 ? 'Driving · Stop' : 'Watching · Stop'}</button>
         : <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${readyN ? 'btn-outline' : 'btn-primary'}`}>{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
     </span>
   )
@@ -166,7 +177,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         : mineHere.length > 0 || failed.length > 0 ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
             {mineHere.length > 0 && <div className="flex items-center gap-2">
-              <span className={`size-1.5 shrink-0 rounded-full ${drivenOn ? 'bg-run animate-pulse' : 'bg-wait'}`} />
+              <span className={`size-1.5 shrink-0 rounded-full ${drivenOn && goal - tally.ready > 0 ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
               <span className="min-w-0 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
