@@ -44,7 +44,8 @@ async function clearWorktree(git: (args: string[], cwd?: string) => Promise<stri
 }
 
 export type Scope = 'this' | 'stack' | 'all'
-export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope }
+// last: its latest step while it runs ("#5848 rebased onto #5847"), so a long one never looks stuck
+export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string }
 /** The latest tool run per PR, kept in state so it survives a restart. One still running when the server stopped did
  * not finish: it comes back as interrupted, so the page never claims it is running or forgets it failed. */
 class Ops extends Map<string, Op> {
@@ -246,7 +247,17 @@ export const setTerminal = (f: (cmd: string) => void) => { openTerminal = f }
  * `chip`: show it as the PR's current op (off for actions that hand over to a run with its own status).
  */
 async function track(p: Pr, action: string, label: string, work: (log: Log) => Promise<string>, mirror: string[] = [], chip = true) {
-  const log = feedLog([p.id, ...mirror])
+  const feed = feedLog([p.id, ...mirror])
+  // every step also becomes the op's latest line, on it and on the PRs it holds (a land's), shown at most every 2s
+  let shown = 0
+  const log: Log = (e) => {
+    feed(e)
+    if (e.kind === 'result' || e.kind === 'you' || !('text' in e) || !e.text) return
+    // a git command reads as one: its -c settings dropped, its shas cut to 9
+    const last = String(e.text).split('\n')[0].replace(/ -c \S+/g, '').replace(/\b([0-9a-f]{9})[0-9a-f]{31}\b/g, '$1').slice(0, 160)
+    for (const id of [p.id, ...mirror]) { const o = ops.get(id); if (o?.state === 'running') o.last = last }
+    if (Date.now() - shown > 2000) { shown = Date.now(); bus.emit('change') }
+  }
   const at = new Date().toISOString()
   const op = transition('op', p.id, at, { action, label, state: 'queued', at } as unknown as Op, 'running', 'you asked', {}, { kind: action })
   if (chip) ops.set(p.id, op)
