@@ -111,7 +111,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: boolean; autoPublish?: boolean }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -192,7 +192,7 @@ function views(): PrView[] {
       if (stackAnswered && pr.job) pr.job = { ...pr.job, next: undefined }
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = stackAnswered && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: true }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2460,7 +2460,9 @@ const DRIVE_RUNS = 4
 const DRIVE_FIX = 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Publish.'
 const busyPr = (p: Pr) => p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
 const asksYou = (p: Pr) => !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking)
-export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS, weak: accountOf(p.job?.provider ?? 'claude').kind === 'copilot' })
+export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS,
+  stale: !!state.driven?.[p.id] && (p.job?.queuedAt ?? '') < state.driven[p.id].at,
+  sideOnly: v.flow.next === 'answer' && !!p.stack && p.stack.length > 1 && !!p.job?.next?.steps?.length && p.job.next.steps.every((x) => gitStep(x.text)) })
 function driveTick() {
   const dv = state.driven
   if (!dv || !Object.keys(dv).length || fleet.elsewhere()) return
@@ -2472,6 +2474,7 @@ function driveTick() {
     const step = driveStep(p, v)
     if (step === 'revise') { enqueue(p, 'revise'); d.runs++; moved = true }
     else if (step === 'fix') { sendReply(p, DRIVE_FIX); d.runs++; moved = true }
+    else if (step === 'push') { sendReply(p, `Yes: push your fix commits to your side branch (git push --force-with-lease origin HEAD:refs/heads/${SIDE}${p.head}). That is always allowed in this stack, so never ask for it; then carry on to ready.`); d.runs++; moved = true }
   }
   // a stack ticked to publish by itself: once none of its driven PRs is working or still has steps to go, and one is ready
   for (const key of Object.keys(state.autoPublish ?? {})) {
