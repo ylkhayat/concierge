@@ -65,6 +65,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const mineHere = members.filter((p) => p.mine)
   const drivenOn = mineHere.some((p) => p.driven)
   const stOf = (p: PrView) => busy(p) || p.job?.state === 'running' ? 'busy' : p.flow.next === 'publish' ? 'ready'
+    // found nothing to do on a Copilot run: the drive gives it a proper revise (server/side.ts driveStepOf), so it's up next
+    : p.driven && p.flow.next === 'read' && !askOf(p) && /copilot/i.test(p.job?.provider ?? '') ? 'todo'
     : askOf(p) || ['read', 'answer', 'crit', 'restart-crit'].includes(p.flow.next ?? '') ? 'yours' : ['run', 'retry', 'fix', 'finalize'].includes(p.flow.next ?? '') ? 'todo' : 'done'
   // the count is only the PRs pushed toward ready that still have a way to go: one approved with nothing left drops out,
   // a new comment brings it back. Not driving: the PRs of yours with work left
@@ -75,7 +77,11 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const setAuto = (on: boolean) => api('/stacks/auto-publish', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
   let readyN = 0
   for (const p of members) { const st = stOf(p); if (st !== 'ready' && st !== 'done') break; if (st === 'ready') readyN++ }
-  const autopilot = (on: boolean) => api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error'))
+  // the click shows at once: the drive starts on the server, and the list catches up a moment later
+  const [flipping, setFlipping] = useState(false)
+  const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
+  // the PRs only you can move on, each with where to answer it
+  const yours = mineHere.filter((p) => (!drivenOn || p.driven) && stOf(p) === 'yours')
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
   const step = { why: drivenOn
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
@@ -90,8 +96,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         <span className={`flex size-3.5 items-center justify-center rounded ${autoOn ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{autoOn && <Tick className="size-2.5" strokeWidth={3} />}</span>publish when ready
       </button>
       {drivenOn
-        ? <button onClick={() => void autopilot(false)} title="Stop starting new runs; what runs now finishes" className="btn-ghost btn-sm shrink-0">Stop driving</button>
-        : <button onClick={() => void autopilot(true)} title={step.why} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${readyN ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Drive to ready</button>}
+        ? <button onClick={() => void autopilot(false)} disabled={flipping} title="Stop starting new runs; what runs now finishes" className="inline-flex shrink-0 items-center gap-1.5 btn-ghost btn-sm"><LoaderCircle className={`size-3.5 animate-spin ${flipping ? '' : 'text-run-text'}`} />Driving · Stop</button>
+        : <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${readyN ? 'btn-outline' : 'btn-primary'}`}>{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
     </span>
   )
   const say = () => {
@@ -158,6 +164,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className="min-w-0 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
+            {yours.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Answer<ArrowRight className="size-3.5" /></span>
+            </button>)}
             {failed.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
               <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.flow.why}</span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
