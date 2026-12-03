@@ -12,7 +12,7 @@ export type Why =
   | 'other'        // it failed for a reason of its own (the error says)
 
 const NETWORK = /agent hung|lost the connection to|Can't reach the API server|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|socket hang up/i
-const SESSION_GONE = /No conversation found|session .* not found/i
+const SESSION_GONE = /No conversation found|session .* not found|No session, task, or name matched/i // Claude Code's words, then Copilot's
 
 /** Read how a run ended: its error (what it is left with) and what its tool printed on the way out. None: it didn't fail. */
 export function whyEnded(error?: string, stderr = ''): Why | undefined {
