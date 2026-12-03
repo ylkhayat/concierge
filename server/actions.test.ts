@@ -62,6 +62,20 @@ test('a land refuses a side branch built on an older head, and pushes nothing', 
   assert.equal(git(work, 'ls-remote', 'origin', 'refs/heads/a'), before)
 })
 
+test('a land takes side branches a restack rewrote (same commits, new parents), each PR keeping only its own', async () => {
+  const { root, work } = setup()
+  commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
+  // the stack agent's merge-free restack: a and b copied onto the new develop, with a fix each, on the side branches only
+  git(work, 'checkout', '-q', '-B', 'sa', 'origin/a'); git(work, 'rebase', '-q', 'develop'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
+  git(work, 'checkout', '-q', '-B', 'sb', 'origin/b'); git(work, 'rebase', '-q', '--onto', 'sa', 'origin/a'); commit(work, 'fb.txt', 'fix b\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/b')
+  git(work, 'checkout', '-q', 'develop')
+  assert.match(await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true), /^landed the fixes of #1, #2/)
+  git(work, 'fetch', '-q', '--prune', 'origin')
+  assert.equal(git(work, 'rev-parse', 'origin/b~2'), git(work, 'rev-parse', 'origin/a')) // b = new a + its own commit + its fix
+  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a')
+  assert.equal(git(work, 'show', 'origin/a:d.txt'), 'd')
+})
+
 test('a conflict goes to the resolver, and the resolved result is pushed', async () => {
   const { root, work } = setup()
   commit(work, 'a.txt', 'develop wrote this\n'); git(work, 'push', '-q', 'origin', 'develop')
