@@ -94,12 +94,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // the PRs only you can move on, each with where to answer it
   const yours = mineHere.filter((p) => (!drivenOn || p.driven) && stOf(p) === 'yours')
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
-  const step = { why: drivenOn
+  // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
+  const landingNow = members.filter((p) => p.op?.action === 'smart-rebase' && p.op.state === 'running')
+  const step = { why: landingNow.length ? `Landing the fixes of ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'} (#${landingNow[0].number}–#${landingNow.at(-1)!.number}) in one push; the replies post after it.` : drivenOn
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      {readyN > 0 && <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack that are ready or have fixes waiting (one push), then post the replies still drafted`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
+      {readyN > 0 && !landingNow.length && <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack that are ready or have fixes waiting (one push), then post the replies still drafted`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
         {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
       </button>}
       {readyN > 0 && <button type="button" role="switch" aria-checked={reqOn} onClick={() => void setReq(!reqOn)} title={askers.length ? `Once the fixes land, ask ${askers.join(', ')} to review again: they opened threads or asked for changes and haven't approved` : "Once the fixes land, ask who hasn't approved to review again (nobody to ask on these PRs right now)"}
@@ -177,7 +179,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         : mineHere.length > 0 || failed.length > 0 ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
             {mineHere.length > 0 && <div className="flex flex-wrap items-center gap-2">
-              <span className={`size-1.5 shrink-0 rounded-full ${drivenOn && goal - tally.ready > 0 ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
+              <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || (drivenOn && goal - tally.ready > 0) ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
