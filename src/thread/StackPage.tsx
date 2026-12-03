@@ -36,7 +36,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     api('/review/run', { stacks: [fresh.map((p) => p.id)] }).then(() => toast(`Started ${fresh.length === 1 ? `#${fresh[0].number}` : `${fresh.length} PRs, bottom first`}`), (e: Error) => toast(e.message, 'error')).finally(() => setStarting(false))
   }
   // your PRs with reviewers' threads waiting: a revise each, all at once (each commits to its side branch; Land puts them on in order)
-  const feedback = members.filter((p) => p.mine && (p.awaiting ?? 0) > 0 && !busy(p))
+  // (one already revised waits on its fix round, or on you: Revise again would only read the same threads again)
+  const feedback = members.filter((p) => p.mine && (p.awaiting ?? 0) > 0 && !busy(p) && !['fix', 'read', 'publish', 'crit', 'restart-crit'].includes(p.flow.next ?? ''))
+  // revised: the threads are classed, and the fix round is next (a PR's own Fix): each applies its fixes, commits them to its
+  // side branch and drafts the replies, all at once; Land then puts them on, and Push & reply posts
+  const toFix = members.filter((p) => p.mine && p.flow.next === 'fix' && !busy(p))
+  const fixAll = () => Promise.all(toFix.map((p) => api(`/prs/${enc(p.id)}/reply`, {
+    text: 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Push & reply.',
+  }))).then(() => toast(`Fix round started on ${toFix.length === 1 ? `#${toFix[0].number}` : `${toFix.length} PRs side by side`}`), (e: Error) => toast(e.message, 'error'))
   const revise = () => api('/review/run', { stacks: [feedback.map((p) => p.id)] }).then(() => toast(`Revising ${feedback.length === 1 ? `#${feedback[0].number}` : `${feedback.length} PRs side by side`}`), (e: Error) => toast(e.message, 'error'))
   // the actions a PR's own menu offers for "its stack", here where the stack is: each says how many PRs it reaches
   const enc = encodeURIComponent, anchor = members[0]
@@ -118,6 +125,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               {starting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}{fresh.length === 1 ? `Start #${fresh[0].number}` : `Start the ${fresh.length} not started`}
             </button>
           )}
+          {toFix.length > 0 && <button onClick={fixAll} className="btn-outline btn-sm" title="The fix round on each revised PR, side by side: it applies the fixes it classed, commits them to its side branch and drafts the replies. Nothing is posted">Fix the {toFix.length} revised</button>}
           {feedback.length > 0 && <button onClick={revise} className="btn-outline btn-sm" title="A revise on each of your PRs with reviewers' threads waiting, side by side: each commits to its side branch, and Land puts them on in order">Revise the {feedback.length} with feedback</button>}
           {offered.filter((a) => !(fixes.length && a.id === 'smart-rebase')).map((a) => (
             <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-outline btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
@@ -142,12 +150,17 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           </button>
         )
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
-        : !driving && !working.length && (feedback.length > 0 || failed.length > 0 || fixes.length > 0) ? (
+        : !driving && !working.length && (feedback.length > 0 || failed.length > 0 || fixes.length > 0 || toFix.length > 0) ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
             {fixes.length > 0 && <div className="flex items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-ok" />
               <span className="min-w-0 flex-1 text-fg-1">Fixes wait to land on {fixes.map((n) => `#${n}`).join(', ')}. No agent is working, so they can go on now.</span>
               {landBtn}
+            </div>}
+            {toFix.length > 0 && <div className="flex items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+              <span className="min-w-0 flex-1 text-fg-1">Next: {toFix.length === 1 ? `#${toFix[0].number} is` : `${toFix.length} PRs are`} revised: the threads are sorted, and the fixes are listed but not made yet.</span>
+              <button onClick={fixAll} className="btn-primary btn-sm shrink-0">Fix {toFix.length === 1 ? `#${toFix[0].number}` : `all ${toFix.length}`}</button>
             </div>}
             {feedback.length > 0 && <div className="flex items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
