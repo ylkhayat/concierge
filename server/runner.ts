@@ -1598,7 +1598,12 @@ ticket, one with its own id (a follow-up you filed, one the person names, "stack
 Finish what belongs to ${ids.join(', ')}, then end your final message with one line per such ticket:
 HANDOVER <ID>: <what to do there, with everything a fresh agent needs: the decisions made, the branch or PR to build on, the order>
 and stop. Concierge assigns that ticket to the person and starts its own run with your brief. Only for work wanted now:
-what they said to do later stays a note on the ticket.`
+what they said to do later stays a note on the ticket.
+Scope moves count too, and they are often said in passing, mid-sentence: "part of AI-12", "this belongs to <link>",
+"keep this ticket only about X". Read every ticket id or Linear link in the message as a possible move: the part it
+points at (a comment, a requirement, a case) leaves ${ids.join(', ')}. Hand it over as above, with that part spelled out,
+take it out of this ticket's scope, and say in your reply what moved where. Unsure whether they meant a move? Ask in
+one line; never decide that nothing moves.`
 
 function startExec(run: ExecRun, on?: string) {
   const key = runKey(run)
