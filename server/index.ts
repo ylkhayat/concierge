@@ -2527,7 +2527,12 @@ function driveTick() {
   }
   if (moved) { save(); bus.emit('change') }
 }
-setInterval(driveTick, 10_000)
+// the pipeline runs on events: any change (a run ended, a sync brought a comment or a merge, a land finished) re-plans
+// within a second, a burst of changes as one pass. The tick sends a change only when it starts something, so the pass
+// after finds nothing new and stops. Once a minute too, for what changes without an event
+let tickSoon: NodeJS.Timeout | undefined
+bus.on('change', () => { tickSoon ??= setTimeout(() => { tickSoon = undefined; driveTick() }, 1000) })
+setInterval(driveTick, 60_000)
 setAlignGate(async (chain) => { await sideHeads(chain[0].repo, true); return planOf(chain[0]).plan.alignable && sidesSeen.has(chain[0].repo) })
 app.post('/stacks/drive-prs', async (c) => {
   const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))

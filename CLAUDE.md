@@ -29,7 +29,7 @@ toward it.
 
 **The pipeline decides, nothing else.** `server/pipeline.ts` `planStack` takes each PR's state (its step, its lock, fixes
 on its side branch) and returns what may start now: PR steps side by side, and at most one land, from the bottom to the
-highest PR with something to carry, only while every PR up to there is idle and settled. The tick, Publish, the align
+highest PR with something to carry, only while every PR up to there is idle and settled. The tick (on every change, within a second), Publish, the align
 and the page all read that plan; add a rule there (with its test), never a check beside it. The page draws it as a
 circuit (`src/thread/Circuit.tsx`).
 
