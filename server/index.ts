@@ -2495,7 +2495,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
   const members: Member[] = chain.map((x) => {
     const v = byId.get(x.id), op = ops.get(x.id)
     return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', side: sides.has(x.head),
-      landFailed: op?.action === 'smart-rebase' && op.state === 'failed' }
+      landFailed: op?.action === 'smart-rebase' && op.state === 'failed' && !op.interrupted }
   })
   return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
 }

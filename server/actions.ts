@@ -45,7 +45,7 @@ async function clearWorktree(git: (args: string[], cwd?: string) => Promise<stri
 
 export type Scope = 'this' | 'stack' | 'all'
 // last: its latest step while it runs ("#5848 rebased onto #5847"), so a long one never looks stuck
-export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string }
+export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string; interrupted?: boolean }
 /** The latest tool run per PR, kept in state so it survives a restart. One still running when the server stopped did
  * not finish: it comes back as interrupted, so the page never claims it is running or forgets it failed. */
 class Ops extends Map<string, Op> {
@@ -53,7 +53,8 @@ class Ops extends Map<string, Op> {
   delete(id: string) { const had = super.delete(id); if (state.ops) delete state.ops[id]; return had }
 }
 export const ops = new Ops(Object.entries(state.ops ?? {}).map(([id, op]) => [id, op.state === 'running'
-  ? (op.result = 'interrupted when Concierge restarted; nothing more was done',
+  // interrupted: a restart cut it, nothing of it went out (a land pushes once, at its end), so it isn't a failure to hold for you
+  ? (op.result = 'interrupted when Concierge restarted; nothing more was done', op.interrupted = true,
     transition('op', id, op.at, op, 'failed', 'restart', { endedAt: new Date().toISOString() }, { kind: op.action })) : op]))
 
 const busy = (p: Pr) => p.job?.state === 'queued' || p.job?.state === 'running' || ops.get(p.id)?.state === 'running'
@@ -468,8 +469,35 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   await clearWorktree(git, dir)
   await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
   try {
-    const fresh: string[] = []
-    for (const [i, p] of chain.entries()) {
+    let fresh: string[] = []
+    // one rebase at the tip: when each branch sits on the one below it (a restacked stack does), rebasing the top onto the
+    // base with --update-refs moves every branch in between in the same pass: one checkout, each conflict met once, not
+    // once per branch. Otherwise, branch by branch below
+    const linear = chain.length > 2 && (await Promise.all(chain.slice(1).map((_, i) => isAnc(tip[i], tip[i + 1])))).every(Boolean)
+    if (linear) fresh = await oneRebase()
+    async function oneRebase() {
+      const names = chain.map((_, i) => `concierge-land/${chain[0].number}/${i}`), base = `origin/${chain[0].base}`
+      try {
+        for (const [i, n] of names.entries()) await git(['branch', '-f', n, tip[i]])
+        await git(['checkout', '-q', names.at(-1)!], dir)
+        log({ kind: 'text', text: `Rebasing all ${chain.length} in one pass at the tip, #${chain.at(-1)!.number}` })
+        let ok = await git(['-c', 'core.editor=true', 'rebase', '--update-refs', '--onto', base, base], dir).then(() => true, () => false)
+        for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {
+          await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
+          ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, () => false)
+        }
+        if (!ok) await onConflict(chain.at(-1)!.number)
+        const out = await Promise.all(names.map((n) => git(['rev-parse', n])))
+        // the result must be a chain on the new base, or nothing is pushed
+        if (!(await isAnc(base, out[0])) || !(await Promise.all(out.slice(1).map((o, i) => isAnc(out[i], o)))).every(Boolean)) throw new Error('the one-pass rebase did not leave a chain on the base; nothing was pushed')
+        for (const [i, p] of chain.entries()) log({ kind: 'text', text: `#${p.number} ${out[i] === old[i] ? 'already on its base' : 'rebased'}` })
+        return out
+      } finally {
+        await git(['checkout', '-q', '--detach'], dir).catch(() => {})
+        for (const n of names) await git(['branch', '-D', n]).catch(() => {})
+      }
+    }
+    if (!linear) for (const [i, p] of chain.entries()) {
       await git(['checkout', '-q', '--detach', tip[i]], dir)
       const onto = i === 0 ? `origin/${p.base}` : fresh[i - 1]
       // its own commits start where it was built: the PR below as on GitHub, or (restacked) that PR's side branch
