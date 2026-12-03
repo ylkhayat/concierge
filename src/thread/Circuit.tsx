@@ -15,6 +15,11 @@ const LANE: Record<Lane, { label: string; dot: string; text: string }> = {
   ready: { label: 'ready', dot: 'bg-accent', text: 'text-accent-text' },
   done: { label: 'done', dot: 'bg-ok', text: 'text-fg-4' },
 }
+// a land, per PR: where it is in it (actions.ts rebaseChain's phases)
+const PHASE: Record<string, { label: string; text: string }> = {
+  queued: { label: 'queued', text: 'text-fg-3' }, rebasing: { label: 'rebasing…', text: 'text-run-text' }, resolving: { label: 'resolving conflict…', text: 'text-wait-text' },
+  rebased: { label: 'rebased', text: 'text-ok-text' }, unchanged: { label: 'up to date', text: 'text-fg-3' }, pushing: { label: 'pushing…', text: 'text-run-text' }, landed: { label: 'landed', text: 'text-ok-text' },
+}
 const STOP: Partial<Record<Lane, string>> = { busy: 'working', landing: 'landing', todo: 'steps to go', yours: 'waits on you' }
 
 export function Circuit({ members, base, onSelect }: { members: PrView[]; base: string; onSelect: (id: string) => void }) {
@@ -77,7 +82,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
                 <span className="flex shrink-0 items-center gap-1.5 pr-1">
                   {sides.has(p.id) && <span className="size-1.5 rounded-full bg-accent/70" title="Fix commits wait on its side branch: the land puts them on the PR" />}
                   {p.id === tip && !plan.landing.length && <span className="font-medium text-accent-text">tip</span>}
-                  <span className={l.text}>{l.label}</span>
+                  <span className={p.lane === 'landing' && PHASE[p.op?.phase ?? ''] ? PHASE[p.op!.phase!].text : l.text}>{p.lane === 'landing' ? PHASE[p.op?.phase ?? '']?.label ?? 'queued' : l.label}</span>
                 </span>
               </button>
             </li>

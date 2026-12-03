@@ -45,7 +45,7 @@ async function clearWorktree(git: (args: string[], cwd?: string) => Promise<stri
 
 export type Scope = 'this' | 'stack' | 'all'
 // last: its latest step while it runs ("#5848 rebased onto #5847"), so a long one never looks stuck
-export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string; interrupted?: boolean }
+export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string; interrupted?: boolean; phase?: string }
 /** The latest tool run per PR, kept in state so it survives a restart. One still running when the server stopped did
  * not finish: it comes back as interrupted, so the page never claims it is running or forgets it failed. */
 class Ops extends Map<string, Op> {
@@ -323,6 +323,10 @@ const STAT_SAFE_ENV = { GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'core.checkStat
  * each next one onto the new tip below it. Works in a detached throwaway worktree, so branches checked out
  * elsewhere (crit, revise) are untouched, then force-pushes every moved branch in one atomic push with lease.
  */
+// many phases change at once (a one-pass land: all at the end): one change to the page per half second, not one each
+let pending: NodeJS.Timeout | undefined
+const soon = () => { pending ??= setTimeout(() => { pending = undefined; bus.emit('change') }, 500) }
+
 /** Rebase (and, in a stack, land) a chain: the op it ended with, once every branch moved or nothing did. */
 export function smartRebase(chain: Pr[], mirror: string[] = []) {
   const top = chain.at(-1)!
@@ -335,7 +339,10 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
   return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
-  }, log, chain.length > 1 || (chain[0].stack?.length ?? 0) > 1), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
+  }, log, chain.length > 1 || (chain[0].stack?.length ?? 0) > 1, (i, s) => {
+    const o = ops.get(chain[i].id)
+    if (o?.state === 'running' && o.phase !== s) { o.phase = s; soon() }
+  }), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op
@@ -447,7 +454,10 @@ async function syncGhStack(repo: string, chain: { base: string; head: string }[]
  * The cascade itself: in a detached worktree at `dir`, rebase the bottom of `chain` onto origin/<its base> and each
  * next one onto the new tip below it (only its own commits move), then push every moved branch atomically with lease.
  */
-export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, land = false) {
+// phase: where each PR of the chain is (queued, rebasing, resolving, rebased, pushing, landed), for the page
+export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, land = false, phase: (i: number, s: string) => void = () => {}) {
+  const all = (s: string) => chain.forEach((_, i) => phase(i, s))
+  all('queued')
   const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
   await git(['fetch', '-q', 'origin', ...new Set(chain.flatMap((p) => [p.base, p.head]))])
   const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
@@ -481,16 +491,17 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
         for (const [i, n] of names.entries()) await git(['branch', '-f', n, tip[i]])
         await git(['checkout', '-q', names.at(-1)!], dir)
         log({ kind: 'text', text: `Rebasing all ${chain.length} in one pass at the tip, #${chain.at(-1)!.number}` })
+        all('rebasing')
         let ok = await git(['-c', 'core.editor=true', 'rebase', '--update-refs', '--onto', base, base], dir).then(() => true, () => false)
         for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {
           await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
           ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, () => false)
         }
-        if (!ok) await onConflict(chain.at(-1)!.number)
+        if (!ok) { phase(chain.length - 1, 'resolving'); await onConflict(chain.at(-1)!.number) }
         const out = await Promise.all(names.map((n) => git(['rev-parse', n])))
         // the result must be a chain on the new base, or nothing is pushed
         if (!(await isAnc(base, out[0])) || !(await Promise.all(out.slice(1).map((o, i) => isAnc(out[i], o)))).every(Boolean)) throw new Error('the one-pass rebase did not leave a chain on the base; nothing was pushed')
-        for (const [i, p] of chain.entries()) log({ kind: 'text', text: `#${p.number} ${out[i] === old[i] ? 'already on its base' : 'rebased'}` })
+        for (const [i, p] of chain.entries()) { log({ kind: 'text', text: `#${p.number} ${out[i] === old[i] ? 'already on its base' : 'rebased'}` }); phase(i, out[i] === old[i] ? 'unchanged' : 'rebased') }
         return out
       } finally {
         await git(['checkout', '-q', '--detach'], dir).catch(() => {})
@@ -498,6 +509,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       }
     }
     if (!linear) for (const [i, p] of chain.entries()) {
+      phase(i, 'rebasing')
       await git(['checkout', '-q', '--detach', tip[i]], dir)
       const onto = i === 0 ? `origin/${p.base}` : fresh[i - 1]
       // its own commits start where it was built: the PR below as on GitHub, or (restacked) that PR's side branch
@@ -509,22 +521,25 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
         await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
         ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, () => false)
       }
-      if (!ok) await onConflict(p.number)
+      if (!ok) { phase(i, 'resolving'); await onConflict(p.number) }
       // whatever happened above, the result must sit on its new base, or nothing is pushed
       if (!(await git(['merge-base', '--is-ancestor', onto, 'HEAD'], dir).then(() => true, () => false))) throw new Error(`#${p.number} did not end up on its base; nothing was pushed`)
       fresh.push(await git(['rev-parse', 'HEAD'], dir))
+      phase(i, fresh[i] === old[i] ? 'unchanged' : 'rebased')
       log({ kind: 'text', text: `#${p.number} ${fresh[i] === old[i] ? 'already on its base' : `rebased onto ${i === 0 ? `origin/${p.base}` : `#${chain[i - 1].number}`}`}` })
     }
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
     // the side branches landed go in the same push: gone once their commits are on the PRs, kept if anything fails
     const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] }] : []))
     if (moved.length || landed.length) {
+      all('pushing')
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
         ...landed.map((l) => `--force-with-lease=${l.ref}:${l.sha}`),
         ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`),
         ...landed.map((l) => `:${l.ref}`)])
     }
+    all('landed')
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
     await syncGhStack(repo, chain, fresh, git, log)
