@@ -13,7 +13,7 @@ import { openTasks, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from '
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { gitStep, SIDE } from './side.ts'
+import { driveStepOf, gitStep, SIDE } from './side.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -27,7 +27,7 @@ import { createGzip, constants as zconst } from 'node:zlib'
 import { etag } from 'hono/etag'
 import { bodyLimit } from 'hono/body-limit'
 import { basicAuth } from 'hono/basic-auth'
-import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, runAction, setTerminal, type Op, type Scope } from './actions.ts'
+import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, runAction, setTerminal, smartRebase, type Op, type Scope } from './actions.ts'
 import { critFor, critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf, type Crit, type Status } from './crit.ts'
 import { addException, exceptionsOf } from './norms.ts'
 import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraffic, outside, poll, pollPrs, prHealth, prHealthMany, refreshOne, setOnStacks, slowedUntil } from './github.ts'
@@ -111,7 +111,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackAnswered?: string; critOff?: boolean; driven?: boolean }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -192,7 +192,7 @@ function views(): PrView[] {
       if (stackAnswered && pr.job) pr.job = { ...pr.job, next: undefined }
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = stackAnswered && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2451,6 +2451,61 @@ app.post('/prs/:id/publish', async (c) => {
   enqueue(p, 'publish', config.agent.publish + first, first ? 'Rebase onto the PR below, push the fixes and post the drafted replies' : 'Push the fixes and post the drafted replies')
   return c.json({ ok: true })
 })
+// --- Drive: each PR of a stack you mark goes on to ready-to-publish by itself. Whenever one is idle (one still running when
+// you clicked included: it gets its turn as it ends), it gets its next step: a revise (which in a stack fixes in the same
+// run), a fix round for what it classed as fix, a retry after a failure. It stops where only you can go on: a decision it
+// asks, comments it found nothing to do about, ready (fixes committed, replies drafted). No PR waits for another: each
+// works on its own side branch, and Publish lands them and posts the replies. DRIVE_RUNS a PR at most between your words
+const DRIVE_RUNS = 4
+const DRIVE_FIX = 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Publish.'
+const busyPr = (p: Pr) => p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
+const asksYou = (p: Pr) => !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking)
+export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), next: v.flow.next, asks: asksYou(p), runs: state.driven?.[p.id]?.runs ?? 0, cap: DRIVE_RUNS })
+function driveTick() {
+  const dv = state.driven
+  if (!dv || !Object.keys(dv).length || fleet.elsewhere()) return
+  const byId = new Map(views().map((v) => [v.id, v]))
+  let moved = false
+  for (const [id, d] of Object.entries(dv)) {
+    const p = state.prs[id], v = byId.get(id)
+    if (!p || p.closed || !v) { delete dv[id]; moved = true; continue }
+    const step = driveStep(p, v)
+    if (step === 'revise') { enqueue(p, 'revise'); d.runs++; moved = true }
+    else if (step === 'fix') { sendReply(p, DRIVE_FIX); d.runs++; moved = true }
+  }
+  if (moved) { save(); bus.emit('change') }
+}
+setInterval(driveTick, 10_000)
+app.post('/stacks/drive-prs', async (c) => {
+  const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
+  const p = id ? pr(id) : undefined
+  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
+  const members = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine && !!config.repos[x.repo])
+  state.driven ??= {}
+  for (const m of members) { if (on === false) delete state.driven[m.id]; else state.driven[m.id] = { at: new Date().toISOString(), runs: 0 } }
+  save(); bus.emit('change'); if (on !== false) driveTick()
+  return c.json({ ok: true, count: members.length })
+})
+// Publish: from the bottom of the stack up to the first PR that isn't ready, land their fixes (one push) and then post each
+// ready one's drafted replies. A PR above keeps working meanwhile: its side branch lands with a later Publish
+app.post('/stacks/publish', async (c) => {
+  const { pr: id } = await c.req.json<{ pr?: string }>().catch(() => ({} as { pr?: string }))
+  const p = id ? pr(id) : undefined
+  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
+  const byId = new Map(views().map((v) => [v.id, v]))
+  const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
+  const prefix: Pr[] = []
+  for (const m of chain) { const v = byId.get(m.id); const st = v && driveStep(m, v); if (st !== 'ready' && st !== 'done') break; prefix.push(m) }
+  const ready = prefix.filter((m) => driveStep(m, byId.get(m.id)!) === 'ready')
+  if (!ready.length) return c.json({ error: chain[0] && prefix.length === 0 ? `#${chain[0].number} isn't ready yet, and the PRs above it land after it` : 'Nothing is ready to publish yet' }, 409)
+  const upTo = prefix.slice(0, prefix.indexOf(ready.at(-1)!) + 1)
+  void smartRebase(upTo).then((op) => {
+    if (op.state !== 'done') return
+    for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push anything: post the drafted replies.', 'Post the drafted replies (the fixes are landed)')
+    save(); bus.emit('change')
+  })
+  return c.json({ ok: true, landing: upTo.map((m) => m.number), posting: ready.map((m) => m.number) })
+})
 // The PR overlay plus only the slice of the repo map it references.
 app.get('/prs/:id/explain', (c) => {
   const p = pr(c.req.param('id'))
@@ -2763,6 +2818,7 @@ app.post('/prs/:id/reply', async (c) => {
   if (!p) return c.json({ error: 'Unknown PR' }, 404)
   if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
   rememberSaid(`pr:${p.id}`, msg)
+  if (state.driven?.[p.id]) state.driven[p.id].runs = 0 // your words: a driven PR may go on again as far as before
   const linked = linkMentions(`pr:${p.id}`, msg, p.repo)
   // steps that name another open PR of the same repo go to that PR's agent, as a handover with this one's last word
   // only my own PRs have an agent of mine to take work; a review PR's agent reviews, and someone else's branch isn't ours

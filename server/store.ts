@@ -257,6 +257,7 @@ type State = {
   autoClean: boolean // remove a PR's worktrees when it merges or closes, and sweep every night
   lastClean?: { at: string; removed: number; mb: number; why: string } // what the last automatic cleanup did
   lastSweepAt?: string // when the hourly worktree sweep last ran
+  driven?: Record<string, { at: string; runs: number }> // PRs Concierge drives to ready-to-publish on its own (index.ts driveTick)
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   background?: Record<string, import('./background.ts').BgTask[]> // what agents started in the background, per run key
   claudeLogin?: boolean // agents run on your full claude.ai login (its connectors come with it), not the model-only token
