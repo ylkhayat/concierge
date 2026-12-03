@@ -48,10 +48,21 @@ if [ -n "$cmd" ]; then
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); case $t in */links/*) "$(dirname "$0")/store-types" "\${t%%/links/*}/links" ;; esac; break
   done
+  # one typecheck at a time on this machine: agents pushing together each started a tsc of several GB, and together they
+  # ran it out of memory (the server froze, and Tailscale with it). The others wait their turn, 30 minutes at most. The
+  # check itself runs without the lock's descriptor, so a daemon it leaves behind (nx's) never holds the lock
+  exec 9>"$(dirname "$0")/.typecheck.lock"
+  if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+    echo "Concierge: another agent's push is typechecking on this machine; waiting for it (30 minutes at most)" >&2
+    if ! flock -w 1800 9; then
+      echo "Concierge refused the push: another typecheck still held this machine after 30 minutes. Push again." >&2; exit 1
+    fi
+  fi
   echo "Concierge: checking the code compiles before the push: $cmd" >&2
-  if ! sh -c "$cmd" >&2; then
+  if ! sh -c "$cmd" >&2 9>&-; then
     echo "Concierge refused the push: \\\`$cmd\\\` failed (the errors are above). Fix them, commit, and push again. Never push with --no-verify." >&2; exit 1
   fi
+  exec 9>&-
 fi`
 
 // pnpm's global virtual store (docker-compose.yml) keeps each package in a folder of its own, beside its dependencies

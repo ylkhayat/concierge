@@ -26,3 +26,21 @@ test('each store gets its newest @types where the typings in it find them', asyn
   await assert.rejects(at('gone')) // a package the store no longer has loses its link
   await rm(base, { recursive: true, force: true })
 })
+
+test('two pushes typecheck one after the other, not side by side', async () => {
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const { readFile } = await import('node:fs/promises')
+  const { HOOKS_DIR } = await import('./gate.ts')
+  await writeGate()
+  const repo = await mkdtemp(join(tmpdir(), 'gate-'))
+  const log = join(repo, 'log')
+  // the typecheck notes when it starts and ends, and takes a moment
+  await writeFile(join(repo, 'package.json'), JSON.stringify({ scripts: { typecheck: `echo start >> ${log}; sleep 1; echo end >> ${log}` } }))
+  await mkdir(join(repo, 'node_modules'))
+  await promisify(execFile)('git', ['init', '-q', repo])
+  const push = () => promisify(execFile)(join(HOOKS_DIR, 'pre-push'), [], { cwd: repo })
+  await Promise.all([push(), push()])
+  assert.deepEqual((await readFile(log, 'utf8')).trim().split('\n'), ['start', 'end', 'start', 'end'])
+  await rm(repo, { recursive: true, force: true })
+})
