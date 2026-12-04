@@ -2609,7 +2609,7 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
   const upTo = plan.land.ids.map((id) => state.prs[id]), ready = plan.land.post.map((id) => state.prs[id])
   void smartRebase(upTo).then((op) => {
     if (op.state !== 'done') return
-    for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push anything: post the drafted replies.', 'Post the drafted replies (the fixes are landed)')
+    for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push, commit or mark anything (no git update-ref): post the drafted replies, and nothing else.', 'Post the drafted replies (the fixes are landed)')
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch
     if (state.rerequest?.[key]) for (const m of upTo) void rerequestReviews(m).catch((e: Error) => note(`pr:${m.id}`, { at: new Date().toISOString(), kind: 'error', text: `Couldn't ask the reviewers again: ${e.message}` }))
     save(); bus.emit('change')

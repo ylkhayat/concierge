@@ -485,6 +485,23 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   const stale: { ref: string; sha: string }[] = []
   const sideWas = [...side] // the side branches' shas as on GitHub: their delete in the push leases on these
   const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
+  // a mark whose every change is already in the PR is spent (landed before, or marked again from an old worktree): it is
+  // dropped, never landed again. By content, not by author, time and subject: a cherry-picked fix keeps those of the
+  // commit it came from, and a real fix was thrown away as "an older copy". `merge-tree` prints nothing when the commit
+  // changes nothing on top of the PR
+  const applied = (c: string, onto: string) => git(['merge-tree', `${c}^`, onto, c]).then((o) => !o.trim(), () => false)
+  for (const [i, p] of chain.entries()) {
+    if (!side[i]) continue
+    const from = await git(['merge-base', side[i], old[i]]).catch(() => '')
+    const mine = from ? (await git(['rev-list', '--no-merges', side[i], `^${from}`])).split('\n').filter(Boolean) : []
+    let news = false
+    for (const c of mine) if (!(await applied(c, old[i]))) { news = true; break }
+    if (news) continue
+    log({ kind: 'text', text: `#${p.number}: everything marked on ${sideOf(p.head)} is already in it; dropped, not landed again` })
+    if (marked[i]) await git(['update-ref', '-d', fixRef(p.head), marked[i]]).catch(() => {})
+    else stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] })
+    side[i] = ''; marked[i] = ''
+  }
   for (const [i, p] of chain.entries()) {
     if (!side[i] || (await isAnc(old[i], side[i]))) continue
     // not built on the PR: a restack rewrote it (same commits, new parents), or it was cut from an older head. Only the
@@ -500,15 +517,6 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     const lost: string[] = []
     for (const c of await own([old[i], `^${side[i]}`, `^${i === 0 ? `origin/${p.base}` : old[i - 1]}`], '%an|%at|%s|%H'))
       if (!copies.has(c.split('|').slice(0, 3).join('|')) && !(await inSide(c.split('|')[3]))) lost.push(c)
-    // a stale copy of the stack: the side adds nothing the PR (and the PRs below it) don't already have. Drop it, the PR wins
-    const mine = new Set(await own([old[i], `^origin/${chain[0].base}`]))
-    if (lost.length && !(await own([side[i], `^${old[i]}`, `^origin/${chain[0].base}`])).some((c) => !mine.has(c))) {
-      log({ kind: 'text', text: `#${p.number}: ${sideOf(p.head)} is an older copy of the stack with no fix of its own; landing the PR as it is` })
-      // deleted in the land's push too: left on GitHub, the pipeline would see a side branch and land again, forever
-      if (marked[i]) await git(['update-ref', '-d', fixRef(p.head), marked[i]]).catch(() => {}) // only in this clone: nothing to push
-      else stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] })
-      side[i] = ''; marked[i] = ''; continue
-    }
     if (lost.length) {
       // cut from an older head (the PR moved on after the fixes: a push, autofix.ci): move the fixes onto the PR as it is
       // now, as the person would, instead of refusing. Patches already in the PR drop out; a conflict goes to the agent
