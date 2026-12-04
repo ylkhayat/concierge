@@ -11,7 +11,7 @@ import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { LANE } from './NextSteps.tsx'
 import { BgNow, turnOver } from './Background.tsx'
-import { chaptersOf, HANDOVER, once, type Chapter } from '../chapters.ts'
+import { chaptersOf, HANDOVER, once, quietWaits, type Chapter } from '../chapters.ts'
 import { clock, stamp, when } from '../time.ts'
 
 const TOOL_ICON: Record<string, LucideIcon> = {
@@ -44,7 +44,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
   // the line that stands for what came before the part that was read (lib.ts): a way to it, not an entry
   const earlier = feed.find((a) => a.earlier)
   const [reading, setReading] = useState(false)
-  const chapters = chaptersOf(once(earlier ? feed.filter((a) => !a.earlier) : feed))
+  const chapters = chaptersOf(quietWaits(once(earlier ? feed.filter((a) => !a.earlier) : feed)))
   const [details] = useFeedDetails()
   // the newest chapter is open, earlier ones folded; a click flips one from its default
   const [flipped, setFlipped] = useState<Set<string>>(new Set())
@@ -318,7 +318,7 @@ function Worked({ items, until, open: start, live, render }: { items: Activity[]
   useNow(live ? 1000 : 3_600_000)
   const open = start !== flip
   const count = new Map<string, number>()
-  for (const a of items.filter((x) => x.kind === 'tool')) { const n = a.tool === 'Bash' ? a.text.trim().split(/\s+/)[0].replace(/^.*\//, '') : a.tool ?? 'tool'; count.set(n, (count.get(n) ?? 0) + 1) }
+  for (const a of items.filter((x) => x.kind === 'tool')) { const n = /^in the background\b/.test(a.text) ? 'helpers' : a.tool === 'Bash' ? a.text.trim().split(/\s+/)[0].replace(/^.*\//, '') : a.tool ?? 'tool'; count.set(n, (count.get(n) ?? 0) + 1) }
   const names = [...count].sort((x, y) => y[1] - x[1]).map(([n]) => n)
   const steps = items.filter((a) => a.kind === 'tool').length, notes = items.length - steps
   const ms = (until ? Date.parse(until) : live ? Date.now() : Date.parse(items.at(-1)!.at)) - Date.parse(items[0].at)
