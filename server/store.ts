@@ -226,6 +226,9 @@ export type Pr = {
   ghStack?: { number: number; position: number; size: number } | null // the stack GitHub lists it in (yours only): null when none, absent until read
   unlinked?: boolean // built on another PR, but GitHub doesn't list it in that stack, and linking it is not clear-cut
   job?: Job
+  // what the stack's agent did on this PR (its "PR #N: …" lines, runner.ts): the PR's own state while it is newer than
+  // the PR's own last run. The stack's view is these, combined
+  byStack?: { run: string; at: string; state: 'working' | 'marked' | 'checked' | 'check-failed' | 'clean' | 'yours'; sha?: string; note?: string }
 }
 
 /** A written standup: the model's wording of the facts, and a fingerprint of the facts it was written from. */

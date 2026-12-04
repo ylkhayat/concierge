@@ -177,3 +177,9 @@ test('tickets shipped as one PR stay one group once it is up, even after one of 
   assert.deepEqual(s.get('ELBU-5')?.ids, ['ELBU-3', 'ELBU-4', 'ELBU-5'])
   assert.equal(s.get('ELBU-6'), undefined)
 })
+
+test("a stack run's word per PR: marked, checked, failed, clean, needs you", async () => {
+  const { prStatesIn } = await import('./exec.ts')
+  const got = prStatesIn('Done.\nPR #5859: marked 9d2ffe4e94\n- `PR #5860: check failed: the test for /off is missing`\nPR #5861: nothing to change\nPR #5862: needs you: keep A or B? (I pick A)\nPR #5863: checked 75f5b53')
+  assert.deepEqual(got, [{ n: 5859, state: 'marked', sha: '9d2ffe4e94' }, { n: 5860, state: 'check-failed', note: 'the test for /off is missing' }, { n: 5861, state: 'clean' }, { n: 5862, state: 'yours', note: 'keep A or B? (I pick A)' }, { n: 5863, state: 'checked', sha: '75f5b53' }])
+})
