@@ -9,6 +9,7 @@ import { dirname, join, resolve as resolvePath } from 'node:path'
 import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
+import { marksSettled } from './marks.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
@@ -336,13 +337,14 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'smart-rebase', label, state: 'running', at: new Date().toISOString() })
   const dir = join(WT_DIR, `rebase-${top.repo.replace('/', '-')}-${chain[0].number}`)
-  return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
+  // marks a run on another machine just made are still on their way here (marks.ts): the land waits for them
+  return track(top, 'smart-rebase', label, (log) => marksSettled(top.repo).then(() => rebaseChain(repo, dir, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
   }, log, chain.length > 1 || (chain[0].stack?.length ?? 0) > 1, (i, s) => {
     const o = ops.get(chain[i].id)
     if (o?.state === 'running' && o.phase !== s) { o.phase = s; soon() }
-  }), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
+  })), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op

@@ -12,6 +12,9 @@ toward it.
   agent works" gate: one running agent never holds the others back. In a stack each PR's agent commits on its PR's branch as
   GitHub has it, in its own worktree, and marks the fixes for Publish in the clone (`refs/concierge/fix/<head>`,
   `server/side.ts` fixRef); none needs the one below it first. No extra fix branches on GitHub.
+- **Any machine, same result.** A run may run on any machine of the fleet; nothing may depend on which. What a run
+  leaves in a machine's clone (its fix marks) comes to the control plane when it ends (`server/marks.ts`), and Publish waits
+  for that. Never pin work to a machine to make it work.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
   through the macOS bind mount: a worktree there took minutes. The person's own clones stay theirs.
 - **One state per PR.** The stack's agent says how each PR stands (`PR #N: marked <sha>`, `checked`, `needs you: …`); that
