@@ -571,6 +571,16 @@ export function routing() {
   })
 }
 
+// the machine you work on keeps to its few slots (Settings → Machines), and no other machine has room: what holds the
+// queue then, said plainly (it read "starts in a moment" while 20 runs waited on a cap of 3)
+function workCapped(): string | undefined {
+  const me = fleet.machine, cap = state.settings.workSlots ?? 1
+  if (!me || state.settings.workMachine !== me) return
+  const here = [...children.values()].filter((c) => !(c as { machine?: string }).machine).length
+  if (here < cap) return
+  const other = [...machines.values()].some((m) => m.status && m.status.slots > Math.max(m.status.running, 0))
+  return other ? undefined : `${me} is the machine you work on, so it runs ${cap} at a time (Settings → Machines), and no other machine is up`
+}
 export function waitReason(): string | undefined {
   const queued = Object.values(state.prs).filter((p) => p.job?.state === 'queued' || p.explain?.state === 'queued').length
     + Object.values(state.execs).filter((r) => r.state === 'queued').length + Object.values(state.base).filter((t) => t.state === 'queued').length
@@ -582,6 +592,8 @@ export function waitReason(): string | undefined {
   if (plan && !(['review', 'revise', 'exec'] as Work[]).some((w) => available(providerFor(w)))) return `${spentText(plan)}: ${queued} queued until then`
   if (held) return `under ${(LOW_MB / 1024).toFixed(1)} GB of memory free: ${queued} queued until more is`
   if (children.size >= state.settings.maxJobs) return `all ${state.settings.maxJobs} slots busy: ${queued} queued`
+  const capped = workCapped()
+  if (capped) return `${capped}: ${queued} queued`
   return undefined
 }
 
@@ -1209,7 +1221,7 @@ export function waitingOn(t: Parameters<typeof fresh>[0], work: Work, repo?: str
   const acct = t.provider ?? providerFor(work, repo)
   const nowhere = repo ? whyNowhere(repo, acct) : undefined
   if (nowhere) return { label: 'Machines', why: nowhere, until: undefined, signIn: signInFor(repo!, acct) }
-  if (canRun(t, work, repo)) return undefined
+  if (canRun(t, work, repo)) { const c = workCapped(); return c ? { label: 'Machines', why: c, until: undefined } : undefined }
   const p = providerFor(work, repo), w = whyNot(p)
   return { label: accountOf(p).label, why: w?.why ?? 'busy', until: w?.until }
 }
