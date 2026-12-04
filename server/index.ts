@@ -3004,6 +3004,15 @@ async function sideHeads(repo: string, fresh = false): Promise<Set<string>> {
   }
   return new Set(await f.heads)
 }
+// the stack's page on GitHub (gh stack links a stack there: /<owner>/<repo>/stack/<number>), found by any of its PRs.
+// gh() keeps an ETag, so asking again costs no quota when nothing changed
+app.get('/stacks/github', async (c) => {
+  const repo = c.req.query('repo') ?? '', nums = (c.req.query('prs') ?? '').split(',').map(Number).filter(Boolean)
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !nums.length) return c.json({ error: 'repo and prs are needed' }, 400)
+  const all = await gh<{ number: number; open: boolean; pull_requests: { number: number }[] }[]>(`/repos/${repo}/stacks`).catch(() => [])
+  const s = all.find((x) => x.open && x.pull_requests.some((p) => nums.includes(p.number)))
+  return c.json({ url: s ? `https://github.com/${repo}/stack/${s.number}` : null })
+})
 app.get('/stacks/drive', (c) => {
   const p = pr(c.req.query('pr') ?? '')
   const r = p && driveOf(driveKey(p))
