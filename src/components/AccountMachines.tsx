@@ -1,10 +1,10 @@
-import { KeyRound, LoaderCircle, RotateCcw } from 'lucide-react'
+import { KeyRound, LoaderCircle, Monitor, RotateCcw } from 'lucide-react'
+import { Group } from '../ui/settings.tsx'
 import { useEffect, useState } from 'react'
 import { api } from '../lib.ts'
 import { SignInSteps, useMachineSignIn } from './MachineSignIn.tsx'
 
 const btn = 'inline-flex items-center gap-1.5 btn-primary'
-const link = 'text-meta font-medium text-accent-text hover:underline' // a word that acts, like the page's other links
 
 type State = 'signed-in' | 'key' | 'signed-out' | 'other-login' | 'no-answer'
 export type Machines = { machines: { name: string; state: State; who?: string }[]; login?: string; key?: { set?: string; everywhere: boolean } }
@@ -45,44 +45,45 @@ export function AccountMachines({ account, label, m, again, toast }: { account: 
   const busy = pasting !== undefined || !!signIn.flow
   const notReady = notReadyOn(m)
 
+  const summary = everywhere ? 'Every machine uses this account’s one key: nothing to sign in.'
+    : notReady.length ? `Runs only where it is signed in. Not ready on ${notReady.join(' and ')}: sign in there to use it.` : 'Ready on every machine that answered.'
   return (
-    <div className="mt-3 border-t border-line pt-2.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-meta font-semibold text-fg-2">Machines</span>
-        <span className="text-meta text-fg-3">
-          {everywhere ? 'Every machine uses this account’s one key: nothing to sign in.' : notReady.length ? `Not ready on ${notReady.join(' and ')}.` : 'Ready everywhere it answered.'}
-        </span>
-        {m.key && !busy && <span className="ml-auto flex gap-3">
+    <Group title="Machines" hint={summary}>
+      {m.machines.map((x) => {
+        const ready = READY.includes(x.state), silent = x.state === 'no-answer'
+        return (
+          <div key={x.name} className="px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="relative flex size-7 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3"><Monitor className="size-3.5" aria-hidden />
+                <span className={`absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-surface-1 ${ready ? 'bg-ok' : silent ? 'bg-fill-strong' : 'bg-wait'}`} aria-hidden /></span>
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="text-small font-medium text-fg-1">{x.name}</p>
+                <p className={`text-meta ${ready ? 'text-fg-3' : silent ? 'text-fg-4' : 'text-wait-text'}`}>
+                  {LINE[x.state]}{x.state === 'signed-in' && x.who ? ` as ${x.who}` : x.state === 'other-login' && x.who ? ` (${x.who}${m.login ? `, not ${m.login}` : ''})` : ''}
+                </p>
+              </div>
+              {!ready && !silent && !busy && <button onClick={() => signIn.start(x.name)} className={btn}>{x.state === 'other-login' ? <RotateCcw className="size-3.5" /> : null}Sign in on {x.name}</button>}
+            </div>
+            {signIn.flow?.machine === x.name && <SignInSteps s={signIn} />}
+          </div>
+        )
+      })}
+      {m.key && !busy && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3"><KeyRound className="size-3.5" aria-hidden /></span>
+          <div className="min-w-0 flex-1 basis-48">
+            <p className="text-small font-medium text-fg-1">{everywhere ? 'One key on every machine' : 'Or: one key for every machine'}</p>
+            <p className="text-meta text-fg-3">{everywhere ? (m.key.set ? `Made ${new Date(m.key.set).toLocaleDateString()}, lasts a year. Runs on it don’t have the account’s claude.ai connectors.` : 'Runs on it don’t have the account’s claude.ai connectors.') : 'No sign-in per machine and nothing that lapses, but no claude.ai connectors.'}</p>
+          </div>
           {everywhere
-            ? <button onClick={() => setKeyEverywhere(false)} className={link} title="Each machine then needs its own claude.ai sign-in again (which brings the account's claude.ai connectors)">Sign in per machine instead</button>
+            ? <button onClick={() => setKeyEverywhere(false)} className="btn-outline btn-sm">Sign in per machine instead</button>
             : m.key.set
-              ? <button onClick={() => setKeyEverywhere(true)} className={link}>Use its key on all machines</button>
-              : <button onClick={() => setPasting('')} className={link} title="One key for every machine: no sign-ins, nothing that lapses">Use one key on all machines</button>}
-        </span>}
-      </div>
-
-      <ul className="mt-1.5 space-y-1">
-        {m.machines.map((x) => {
-          const ready = READY.includes(x.state), silent = x.state === 'no-answer'
-          return (
-            <li key={x.name} className="flex flex-wrap items-center gap-2 text-small">
-              <span className={`size-1.5 shrink-0 rounded-full ${ready ? 'bg-ok' : silent ? 'bg-fill-strong' : 'bg-wait'}`} aria-hidden />
-              <span className="font-medium text-fg-1">{x.name}</span>
-              <span className={`text-meta ${ready ? 'text-fg-3' : silent ? 'text-fg-4' : 'text-wait-text'}`}>
-                {LINE[x.state]}{x.state === 'signed-in' && x.who ? ` as ${x.who}` : x.state === 'other-login' && x.who ? ` (${x.who}${m.login ? `, not ${m.login}` : ''})` : ''}
-              </span>
-              {!ready && !silent && !busy && (
-                <button onClick={() => signIn.start(x.name)} className={`ml-auto ${btn}`}>{x.state === 'other-login' ? <RotateCcw className="size-3.5" /> : null}Sign in on {x.name}</button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-
-      <SignInSteps s={signIn} />
-
+              ? <button onClick={() => setKeyEverywhere(true)} className="btn-outline btn-sm">Use its key everywhere</button>
+              : <button onClick={() => setPasting('')} className="btn-outline btn-sm">Set up a key</button>}
+        </div>
+      )}
       {pasting !== undefined && (
-        <div className="mt-2 space-y-2 border-t border-line pt-2 text-small">
+        <div className="space-y-2 px-3.5 py-3 text-small">
           <p className="text-fg-2">1. In a terminal on any computer with Claude Code, run this and approve in the browser it opens (signed in to this account):</p>
           <div className="flex items-center gap-2">
             <code className="rounded-chip bg-fill px-2 py-1 font-mono text-meta text-fg-1">claude setup-token</code>
@@ -97,8 +98,7 @@ export function AccountMachines({ account, label, m, again, toast }: { account: 
           </div>
         </div>
       )}
-      {everywhere && m.key?.set && <p className="mt-1.5 text-meta text-fg-4">Key made {new Date(m.key.set).toLocaleDateString()}; it lasts a year. Runs on it don&apos;t have the account&apos;s claude.ai connectors (Linear and GitHub still work through Concierge&apos;s own keys).</p>}
-    </div>
+    </Group>
   )
 }
 

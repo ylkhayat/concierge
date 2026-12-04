@@ -38,19 +38,26 @@ export type MachineSignIn = ReturnType<typeof useMachineSignIn>
 export function SignInSteps({ s }: { s: MachineSignIn }) {
   const f = s.flow
   if (!f) return null
+  const step = 'flex flex-wrap items-center gap-x-2 gap-y-1.5'
+  const n = (i: number) => <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-fill text-meta font-semibold tabular-nums text-fg-2">{i}</span>
   return (
-    <div className="mt-2 space-y-2 border-t border-line pt-2 text-small">
+    <div className="mt-2 space-y-2.5 rounded-ctl bg-fill/40 px-3 py-2.5 text-small ring-1 ring-line">
+      <p className="text-meta font-medium text-fg-2">Signing in on {f.machine}</p>
       {f.error ? <p className="text-fail-text">{f.error}</p>
-        : !f.url ? <p className="text-fg-3">Starting the sign-in on {f.machine}…</p>
-        : <>
-            <p className="text-fg-2">1. <a href={f.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">Open the sign-in page</a> and approve{f.code ? <> with the code <code className="rounded bg-fill px-1 font-mono">{f.code}</code></> : ''}.</p>
-            {!f.code && <div className="flex gap-1.5">
-              <input value={f.input} onChange={(e) => s.setInput(e.target.value)} placeholder="2. Paste the code it shows" className="min-w-0 flex-1 rounded-chip bg-surface-1 px-2 py-1 font-mono text-meta ring-1 ring-line-strong" />
-              <button onClick={s.finish} disabled={!f.input.trim() || f.waiting} className={btn}>{f.waiting ? <LoaderCircle className="size-3.5 animate-spin" /> : null}Finish</button>
-            </div>}
-            {f.code && <button onClick={() => s.poll(f.machine)} className={btn}>I approved it</button>}
-          </>}
-      <button onClick={s.cancel} className="text-meta text-fg-4 hover:text-fg-1">Cancel</button>
+        : !f.url ? <p className="flex items-center gap-1.5 text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Starting the sign-in…</p>
+        : <ol className="space-y-2">
+            <li className={step}>{n(1)}<a href={f.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">Open the sign-in page</a><span className="text-fg-3">and sign in with this account</span></li>
+            {f.code
+              ? <li className={step}>{n(2)}<span className="text-fg-2">Enter this code there:</span><code className="rounded-chip bg-surface-1 px-2 py-0.5 font-mono text-small font-semibold tracking-wider text-fg-1 ring-1 ring-line-strong">{f.code}</code></li>
+              : <li className={step}>{n(2)}<span className="text-fg-2">Paste the code it shows:</span>
+                  <input value={f.input} onChange={(e) => s.setInput(e.target.value)} aria-label="Sign-in code" className="min-w-0 flex-1 basis-48 rounded-chip bg-surface-1 px-2 py-1 font-mono text-meta ring-1 ring-line-strong" /></li>}
+          </ol>}
+      <div className="flex items-center gap-2">
+        {f.url && !f.error && (f.code
+          ? <button onClick={() => s.poll(f.machine)} className={btn}>Done, I approved it</button>
+          : <button onClick={s.finish} disabled={!f.input.trim() || f.waiting} className={btn}>{f.waiting ? <LoaderCircle className="size-3.5 animate-spin" /> : null}Finish</button>)}
+        <button onClick={s.cancel} className="btn-ghost btn-sm">Cancel</button>
+      </div>
     </div>
   )
 }
