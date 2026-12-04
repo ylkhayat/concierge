@@ -28,7 +28,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const { members, all, tickets } = stack
   const { card } = useStackNext({ stack: all, prs, toast })
   // the panel opens on what waits on you, when anything does; you move between them, never both at once
-  const asks = members.filter((p) => waiting(p) || !!askOf(p)), working = members.filter(busy)
+  const asks = members.filter((p) => waiting(p) || !!askOf(p)), working = members.filter((p) => busy(p) || !!p.stackWorking) // its own run, or a helper of the stack's run on it now
   // no agent has looked at them yet: started bottom first, each after the one below it (it reads what that one found)
   const fresh = members.filter((p) => p.flow.next === 'run' && !p.job && !p.missing.length)
   // the actions a PR's own menu offers for "its stack", here where the stack is: each says how many PRs it reaches
