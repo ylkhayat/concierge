@@ -20,6 +20,8 @@ toward it.
   fix is already in is decided by content, never by author, date or subject.
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
+- **Agents take worktrees from the pool** (`concierge-wt <ref>`, server/gate.ts), never `git worktree add`: a reused one, the
+  free one closest to the ref, leased to the run until its processes end. Disk stays bounded and packages install once.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
   through the macOS bind mount: a worktree there took minutes. The person's own clones stay theirs.
 - **One state per PR.** The stack's agent says how each PR stands (`PR #N: marked <sha>`, `checked`, `needs you: …`); that

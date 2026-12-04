@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { execSync } from 'node:child_process'
 import { linkStoreTypes, writeGate } from './gate.ts'
+
+const hasFlock = () => { try { execSync('command -v flock', { stdio: 'ignore' }); return true } catch { return false } }
 
 // a store as pnpm's global virtual store lays it out: links/<name>/<version>/<hash>/node_modules/<name>
 async function pkg(links: string, name: string, version: string, hash = 'h1') {
@@ -65,7 +68,9 @@ test("an agent on a stacked PR may push to side branches only: a PR branch is re
   await rm(repo, { recursive: true, force: true })
 })
 
-test('two pushes typecheck one after the other, not side by side', async () => {
+// ponytail: needs flock (Linux, where agents run); macOS has none, so there the gate can't hold a push back
+test('two pushes typecheck one after the other, not side by side', { skip: !hasFlock() && 'no flock here' }, async () => {
+  process.env.DECK_TYPECHECKS = '1'
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')
   const { readFile } = await import('node:fs/promises')
