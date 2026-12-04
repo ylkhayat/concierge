@@ -6,16 +6,18 @@ import { access, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { CRIT_DIR } from './crit.ts'
-import { fill, WT_DIR } from './config.ts'
+import { fill, formerRepos, WT_DIR } from './config.ts'
 import { config, state, type Pr } from './store.ts'
 import { STATE_DIR } from './paths.ts'
 
 const run = promisify(execFile)
 const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).then((r) => r.stdout)
 
-export type Worktree = { repo: string; path: string; branch?: string; mb?: number; remove: boolean; why: string } // mb: undefined while it is being sized
+// mb: undefined while it is being sized; main: the clone it belongs to (Concierge's own, or the one used before it)
+export type Worktree = { repo: string; main?: string; path: string; branch?: string; mb?: number; remove: boolean; why: string }
 
-const OWN = WT_DIR
+// where Concierge makes its worktrees, and where it made them before its own clones
+const OWN = [...new Set([WT_DIR, join(STATE_DIR, 'worktrees')])]
 const RECENT = 15 * 60_000
 
 /** Folders crit is serving right now. */
@@ -100,7 +102,8 @@ export async function worktrees(fresh = false): Promise<Worktree[]> {
   if (config.agent.worktree) for (const p of openPrs) if (config.repos[p.repo]) reviewDir.set(fill(config.agent.worktree, { repoPath: config.repos[p.repo], number: p.number, repo: p.repo }), p.number)
   const openIds = new Set(openPrs.map((p) => p.id.replace(/[/#]/g, '-')))
   const out: Worktree[] = []
-  for (const [repo, main] of Object.entries(config.repos)) {
+  // the clones repos used before Concierge's own too: the worktrees made there are still to be seen and cleaned
+  for (const [repo, main] of [...Object.entries(config.repos), ...Object.entries(formerRepos())]) {
     if (!(await there(main))) continue
     const porcelain = await git(main, 'worktree', 'list', '--porcelain').catch(() => '')
     const entries = porcelain.split('\n\n').map((b) => ({
@@ -124,13 +127,14 @@ export async function worktrees(fresh = false): Promise<Worktree[]> {
       // main's own changes, which the landed check can't see), so they don't keep it
       const closed = unpushed ? closedPrOf(repo, e.path, e.branch) : undefined
       const touchedAgo = marks.length ? Date.now() - Math.max(...marks) : Infinity
-      const name = e.path.startsWith(OWN) ? e.path.slice(OWN.length + 1) : undefined
+      const own = OWN.find((d) => e.path.startsWith(d + '/'))
+      const name = own ? e.path.slice(own.length + 1) : undefined
       const v = verdict({
         path: e.path, gone, dirty, unpushed: closed ? 0 : unpushed, touchedAgo, crit: crit.has(e.path), openReviewOf: reviewDir.get(e.path),
         own: name ? { base: name.endsWith('-base'), prOpen: openIds.has(name) } : undefined,
       })
       if (!gone) sizeLater(e.path)
-      out.push({ repo, path: e.path, branch: e.branch, mb: gone ? 0 : sizes.get(e.path)?.mb, ...v })
+      out.push({ repo, main, path: e.path, branch: e.branch, mb: gone ? 0 : sizes.get(e.path)?.mb, ...v })
     }))
   }
   out.sort((a, b) => Number(b.remove) - Number(a.remove) || (b.mb ?? 0) - (a.mb ?? 0))
@@ -141,7 +145,7 @@ export async function worktrees(fresh = false): Promise<Worktree[]> {
 /** A PR's own worktrees: its Explain copy, its crit review folder, and any worktree on its branch. */
 export function belongsTo(w: Pick<Worktree, 'path' | 'branch' | 'repo'>, pr: Pick<Pr, 'id' | 'repo' | 'number' | 'head'>) {
   if (w.repo !== pr.repo) return false
-  if (w.path === join(OWN, pr.id.replace(/[/#]/g, '-'))) return true
+  if (OWN.some((d) => w.path === join(d, pr.id.replace(/[/#]/g, '-')))) return true
   if (config.agent.worktree && w.path === fill(config.agent.worktree, { repoPath: config.repos[pr.repo], number: pr.number, repo: pr.repo })) return true
   return !!w.branch && w.branch === pr.head
 }
@@ -152,7 +156,7 @@ export async function cleanWorktrees(only?: (w: Worktree) => boolean): Promise<{
   let removed = 0, mb = 0
   const failed: string[] = []
   for (const w of list) {
-    const main = config.repos[w.repo]
+    const main = w.main ?? config.repos[w.repo]
     try {
       // no branch holds its commits: kept under refs/concierge/kept/ first, so removing the folder never orphans them
       if (await there(w.path) && !w.branch) { const head = (await git(w.path, 'rev-parse', 'HEAD')).trim(); await git(main, 'update-ref', `refs/concierge/kept/${w.path.split('/').slice(-2).join('-')}`, head) }
@@ -160,7 +164,7 @@ export async function cleanWorktrees(only?: (w: Worktree) => boolean): Promise<{
       removed++; mb += w.mb ?? 0; sizes.delete(w.path)
     } catch (e) { failed.push(`${w.path}: ${(e as Error).message.split('\n')[0]}`) }
   }
-  for (const main of new Set(list.map((w) => config.repos[w.repo]))) await git(main, 'worktree', 'prune').catch(() => {})
+  for (const main of new Set(list.map((w) => w.main ?? config.repos[w.repo]))) await git(main, 'worktree', 'prune').catch(() => {})
   cache = undefined
   return { removed, mb, failed }
 }
