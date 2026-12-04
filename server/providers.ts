@@ -302,6 +302,7 @@ function parse(args: string[]): Parsed {
 
 // the models this account may run, as Codex last fetched them (a ChatGPT sign-in offers its own list, and refuses the
 // API's names such as gpt-5-mini). Read at most once a minute
+const IN_DOCKER = existsSync('/.dockerenv')
 const offeredSeen = new Map<string, { at: number; models: { slug: string; description?: string }[] }>()
 function offered(p: ProviderId) {
   const home = accountOf(p).home ?? CODEX_HOME, hit = offeredSeen.get(home)
@@ -327,7 +328,8 @@ export function codexArgs(p: ProviderId, claudeArgs: string[]): { args: string[]
   const conf = [
     `approval_policy="never"`,
     // runs push branches and read GitHub: the network is on; quick calls need neither files nor shell
-    o.readOnly ? `sandbox_mode="read-only"` : `sandbox_mode="workspace-write"`, `sandbox_workspace_write.network_access=true`,
+    // in Docker the container is the sandbox: Codex's own (bubblewrap) needs user namespaces Docker doesn't allow
+    IN_DOCKER ? `sandbox_mode="danger-full-access"` : o.readOnly ? `sandbox_mode="read-only"` : `sandbox_mode="workspace-write"`, `sandbox_workspace_write.network_access=true`,
     ...(o.addDirs.length ? [`sandbox_workspace_write.writable_roots=${JSON.stringify(o.addDirs)}`] : []),
     ...(bank?.conf ?? []), // the connection bank, as Codex takes it: overrides for this run, its keys by variable
   ].flatMap((c) => ['-c', c])
