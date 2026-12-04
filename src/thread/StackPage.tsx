@@ -109,26 +109,33 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const step = { why: landingNow.length ? `Landing the fixes of ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'} (#${landingNow[0].number}–#${landingNow.at(-1)!.number}) in one push; the replies post after it.${landingNow.find((p) => p.op?.last) ? ` Now: ${landingNow.find((p) => p.op?.last)!.op!.last}` : ''}` : drivenOn
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
+  // one primary button at a time: Publish when something is ready, else Drive. Stop is a quiet link; the two switches sit
+  // on their own line (stepOpts), never beside the button
+  const spinning = drivenOn && goal - tally.ready > 0
   const stepBtn = mineHere.length > 0 && (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      {readyN > 0 && !landingNow.length && <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack that are ready or have fixes waiting (one push), then post the replies still drafted`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
-        {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
-      </button>}
-      {readyN > 0 && <button type="button" role="switch" aria-checked={reqOn} onClick={() => void setReq(!reqOn)} title={askers.length ? `Once the fixes land, ask ${askers.join(', ')} to review again: they opened threads or asked for changes and haven't approved` : "Once the fixes land, ask who hasn't approved to review again (nobody to ask on these PRs right now)"}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-medium transition-colors ${reqOn ? 'bg-ok/15 text-ok-text ring-1 ring-ok/30' : 'text-fg-3 ring-1 ring-line hover:text-fg-1'}`}>
-        <span className={`flex size-3.5 items-center justify-center rounded ${reqOn ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{reqOn && <Tick className="size-2.5" strokeWidth={3} />}</span>and ask {askers.length ? `${askers.length} reviewer${askers.length === 1 ? '' : 's'}` : 'reviewers'} again
-      </button>}
-      <button type="button" role="switch" aria-checked={autoOn} onClick={() => void setAuto(!autoOn)} title="Once every driven PR is ready, Concierge lands their fixes and posts their replies by itself, without asking again"
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-medium transition-colors ${autoOn ? 'bg-ok/15 text-ok-text ring-1 ring-ok/30' : 'text-fg-3 ring-1 ring-line hover:text-fg-1'}`}>
-        <span className={`flex size-3.5 items-center justify-center rounded ${autoOn ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{autoOn && <Tick className="size-2.5" strokeWidth={3} />}</span>publish when ready
-      </button>
-      {drivenOn
-        // working or with steps to go: it spins. All finished: it only watches, so a new comment starts that PR again
-        ? <button onClick={() => void autopilot(false)} disabled={flipping} title={goal - tally.ready > 0 ? 'Stop starting new runs; what runs now finishes' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again. Stop to let go'} className="inline-flex shrink-0 items-center gap-1.5 btn-ghost btn-sm">
-            {flipping || goal - tally.ready > 0 ? <LoaderCircle className={`size-3.5 animate-spin ${flipping ? '' : 'text-run-text'}`} /> : <Tick className="size-3.5 text-ok-text" />}{goal - tally.ready > 0 ? 'Driving · Stop' : 'Watching · Stop'}</button>
-        : <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${readyN ? 'btn-outline' : 'btn-primary'}`}>{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {readyN > 0 && !landingNow.length
+        ? <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack (one push), then post the drafted replies`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
+            {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
+          </button>
+        : !drivenOn && <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className="inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm">{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
+      {drivenOn && <button onClick={() => void autopilot(false)} disabled={flipping} title={spinning ? 'Stop starting new runs; what runs now finishes' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
+          {spinning || flipping ? <LoaderCircle className="size-3 animate-spin text-run-text" /> : <Tick className="size-3 text-ok-text" />}{spinning ? 'Driving' : 'Watching'} · Stop</button>}
     </span>
   )
+  const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (
+    <button type="button" role="switch" aria-checked={on} onClick={() => void set(!on)} title={title} className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}>
+      <span className={`flex size-3 items-center justify-center rounded ${on ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{on && <Tick className="size-2" strokeWidth={3} />}</span>{label}
+    </button>
+  )
+  const stepOpts = mineHere.length > 0 && (
+    <div className="flex flex-wrap items-center gap-3 text-meta">
+      <span className="text-fg-4">When publishing</span>
+      {toggle(reqOn, setReq, `ask ${askers.length ? `${askers.length} reviewer${askers.length === 1 ? '' : 's'}` : 'reviewers'} again`, askers.length ? `Once the fixes land, ask ${askers.join(', ')} to review again` : "Once the fixes land, ask who hasn't approved to review again")}
+      {toggle(autoOn, setAuto, 'publish by itself when ready', 'Once every driven PR is ready, Concierge lands their fixes and posts their replies without asking')}
+    </div>
+  )
+  const [more, setMore] = useState(false)
   const say = () => {
     if (!words.trim() || !to.length || sending) return
     setSending(true)
@@ -185,6 +192,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
+            {mineHere.length > 0 && <div className="pl-3.5">{stepOpts}</div>}
             {pubFailed && <div className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-fail-text" />
               <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fail-text">Publish failed</span>{pubFailed.endedAt && ` at ${new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}: {pubFailed.result ?? pubFailed.error}</span>
@@ -197,9 +205,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {yours.map((p) => <div key={p.id} className="flex w-full flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
               <button onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="min-w-48 flex-1 truncate text-left text-fg-2 hover:text-fg-1">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</button>
-              {!driving && <button onClick={() => void drive(`Work #${p.number} (${p.head}) to ready: ${askOf(p) ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} className="btn-outline btn-sm shrink-0">Fix with the stack agent</button>}
-              {(p.flow.next === 'read' || p.flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(p.id)}/read`, {}).then(() => toast(`#${p.number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm shrink-0">Nothing to answer</button>}
-              <button onClick={() => onSelect(p.id)} className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></button>
+              {(p.flow.next === 'read' || p.flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(p.id)}/read`, {}).then(() => toast(`#${p.number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Nothing to answer</button>}
+              {!driving && <button onClick={() => void drive(`Work #${p.number} (${p.head}) to ready: ${askOf(p) ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads its threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">Fix it</button>}
             </div>)}
             {(driving || crossIssues > 0) && <div className="flex flex-wrap items-center gap-2">
               <Layers className="size-3.5 shrink-0 text-accent-text" />
@@ -207,8 +214,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               {driving ? <LoaderCircle className="size-3.5 animate-spin text-run-text" /> : <button onClick={() => void drive()} title={driveRun?.summary ? driveRun.summary.slice(-600) : 'One agent for the whole stack: settles what crosses the PRs, bottom first, restacks and checks again after each'} className="btn-outline btn-sm">Resolve {crossIssues === 1 ? 'it' : 'them'}</button>}
             </div>}
             {offered.some((a) => a.id !== 'smart-rebase') && <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-meta text-fg-3">Also</span>
-              {offered.filter((a) => a.id !== 'smart-rebase').map((a) => (
+              <button onClick={() => setMore(!more)} aria-expanded={more} className="text-meta text-fg-3 hover:text-fg-1">{more ? 'Less' : `More actions (${offered.filter((a) => a.id !== 'smart-rebase').length})`}</button>
+              {more && offered.filter((a) => a.id !== 'smart-rebase').map((a) => (
                 <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-ghost btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
                   {armed === a.id ? <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel> : <>{a.label}<span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span></>}{armed === a.id && <ArmBar on="plain" />}
                 </button>
