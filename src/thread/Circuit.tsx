@@ -28,24 +28,30 @@ const FADE_MS = 60_000
 const ago = (iso: string, now: number) => { const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000)); return s < 60 ? `${s}s` : `${Math.round(s / 60)}m` }
 // a PR's branches: the agent the stack's agent put on it, and under that what the agent itself runs right now. Live ones
 // pulse; a finished one dims, then leaves the board
-type Node = { state: string; what: string; at: string; endedAt?: string; kids: { state: string; what: string; at: string; endedAt?: string }[] }
-function Branches({ h, now }: { h?: Node; now: number }) {
-  const gone = (b: { state: string; endedAt?: string }) => b.state === 'done' && (!b.endedAt || now - Date.parse(b.endedAt) > FADE_MS)
+type Node = { state: string; what: string; at: string; endedAt?: string; kids: Node[] }
+// a horizontal tree: a wire, a dot, and what it runs fanning out to the right (one branch inline, several stacked on a
+// vertical wire). No words on the board: hovering a dot says what it is
+function Branches({ h, now, depth = 0 }: { h?: Node; now: number; depth?: number }) {
+  const gone = (b: Node) => b.state === 'done' && (!b.endedAt || now - Date.parse(b.endedAt) > FADE_MS)
   if (!h || gone(h)) return null
-  const kids = h.kids.filter((k) => !gone(k)).slice(-4)
-  // a wire, then a dot: no words on the board, hovering a dot says what it is
-  const node = (b: { state: string; what: string; at: string; endedAt?: string }, small: boolean) => {
-    const done = b.state === 'done', tip = `${b.what}\n${done ? `finished ${ago(b.endedAt ?? b.at, now)} ago` : b.state === 'waiting' ? 'waits for a free slot (Claude runs 20 at once)' : `running for ${ago(b.at, now)}`}`
-    return (
-      <span key={`${b.what}${b.at}`} title={tip} className={`flex items-center transition-opacity duration-1000 ${done ? 'opacity-40' : ''}`}>
+  const kids = h.kids.filter((k) => !gone(k)).slice(-3)
+  const done = h.state === 'done', tip = `${h.what}\n${done ? `finished ${ago(h.endedAt ?? h.at, now)} ago` : h.state === 'waiting' ? 'waits for a free slot (Claude runs 20 at once)' : `running for ${ago(h.at, now)}`}`
+  return (
+    <span className={`flex items-center transition-opacity duration-1000 ${done ? 'opacity-40' : ''}`}>
+      <span title={tip} className="flex items-center">
         <span className={`relative h-px w-2.5 overflow-hidden ${done ? 'bg-line' : 'bg-run/40'}`}>
-          {b.state === 'working' && <span className="absolute inset-y-0 w-1/2 animate-[shimmer_1.4s_ease-in-out_infinite] bg-run" />}
+          {h.state === 'working' && <span className="absolute inset-y-0 w-1/2 animate-[shimmer_1.4s_ease-in-out_infinite] bg-run" />}
         </span>
-        <span className={`${small ? 'size-1' : 'size-1.5'} rounded-full ${done ? 'bg-ok' : b.state === 'waiting' ? 'ring-1 ring-fg-4' : 'bg-run animate-pulse'}`} />
+        <span className={`${depth ? 'size-1' : 'size-1.5'} rounded-full ${done ? 'bg-ok' : h.state === 'waiting' ? 'ring-1 ring-fg-4' : 'bg-run animate-pulse'}`} />
       </span>
-    )
-  }
-  return <span className="flex items-center">{node(h, false)}{kids.map((k) => node(k, true))}</span>
+      {kids.length === 1 && <Branches h={kids[0]} now={now} depth={depth + 1} />}
+      {kids.length > 1 && (
+        <span className="ml-1.5 flex flex-col gap-0.5 border-l border-line py-0.5">
+          {kids.map((k) => <Branches key={`${k.what}${k.at}`} h={k} now={now} depth={depth + 1} />)}
+        </span>
+      )}
+    </span>
+  )
 }
 const STOP: Partial<Record<Lane, string>> = { busy: 'working', landing: 'landing', todo: 'steps to go', yours: 'waits on you' }
 
@@ -83,7 +89,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
         {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
       {/* the stack's agent itself: the root every PR's agent branches from, with what it runs right now */}
-      {root && <div className="mt-1.5 flex h-5 items-center gap-2 text-meta" title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}>
+      {root && <div className="mt-1.5 flex min-h-5 items-center gap-2 text-meta" title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}>
         <span className="flex w-3 justify-center"><span className="size-2 rounded-chip bg-run animate-pulse" /></span>
         <Branches h={{ state: 'working', what: 'The stack agent', at: root.since, kids: root.branches }} now={now} />
       </div>}
@@ -111,7 +117,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || LANE[p.lane ?? 'done']
           return (
             <li key={p.id}>
-              <button onClick={() => onSelect(p.id)} title={[plain(p.title), p.lane === 'landing' ? `Landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}` : l.label, p.flow.why, p.id === tip && !plan.landing.length && 'The tip of the next land', sides.has(p.id) && 'Fix commits wait on its side branch: the land puts them on the PR', h && `Agent: ${h.what} (${h.state === 'done' ? 'done' : h.state})`].filter(Boolean).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
+              <button onClick={() => onSelect(p.id)} title={[plain(p.title), p.lane === 'landing' ? `Landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}` : l.label, p.flow.why, p.id === tip && !plan.landing.length && 'The tip of the next land', sides.has(p.id) && 'Fix commits wait on its side branch: the land puts them on the PR', h && `Agent: ${h.what} (${h.state === 'done' ? 'done' : h.state})`].filter(Boolean).join('\n')} className="flex min-h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
                 {rail(<span className={`my-0.5 size-2 shrink-0 rounded-full ${l.dot}`} />)}
                 {/* the number and its agents' dots, nothing else: the row's hover says the rest */}
                 <span className="flex min-w-0 flex-1 items-center gap-1">

@@ -220,14 +220,23 @@ idle() {
 draining="$state/draining${name:+.$name}"
 date +%s > "$draining"; trap 'rm -rf "$lock" "$draining"' EXIT
 echo "$(date -u): built; no new runs start here until it restarts (at most 30 minutes)"
-for _ in $(seq 1 180); do
-  if now_asked || ! docker compose ps -q review-deck | grep -q . || { idle && sleep 2 && idle; }; then
+# a stack run (one agent with up to 20 helpers, for an hour or more) is never cut by the 30 minutes: after them new runs
+# may start again (they continue after the swap), and it swaps the moment no stack run is going. "Now" still wins
+stacks() {
+  docker compose exec -T review-deck node -e '
+    const e = process.env, pw = e.CONCIERGE_PASSWORD ?? e.REVIEW_DECK_PASSWORD, h = pw ? { authorization: "Basic " + btoa((e.CONCIERGE_USER ?? e.REVIEW_DECK_USER ?? "deck") + ":" + pw) } : {}
+    fetch(`http://127.0.0.1:${e.CONCIERGE_PORT ?? e.REVIEW_DECK_PORT ?? 4747}/api/load`, { headers: h, signal: AbortSignal.timeout(15000) })
+      .then((r) => r.json()).then((d) => process.exit(d.stackRuns ? 0 : 1), () => process.exit(0))' 2>/dev/null
+}
+for i in $(seq 1 2160); do  # 6 hours at most, then it swaps whatever runs
+  if (( i == 181 )); then rm -f "$draining"; echo "$(date -u): 30 minutes: new runs start again; it swaps once no stack run is going"; fi
+  if now_asked || ! docker compose ps -q review-deck | grep -q . || { idle && sleep 2 && idle; } || { (( i > 180 )) && ! stacks; }; then
     # why it swaps now, for the log: an ask, no container, or what the server said (a restart that cut a land must be traceable)
     echo "$(date -u): swapping (asked now: $(now_asked && echo yes || echo no); load: $(docker compose exec -T review-deck node -e 'fetch(`http://127.0.0.1:${process.env.CONCIERGE_PORT ?? process.env.REVIEW_DECK_PORT ?? 4747}/api/load`).then((r) => r.json()).then((d) => console.log(`runs ${d.runs.length} tools ${d.tools}`), (e) => console.log(e.message))' 2>&1 | tail -1))"
     swap; exit 0
   fi
   sleep 10
 done
-echo "$(date -u): agents still working after 30 minutes: restarting anyway, they continue where they left off"
+echo "$(date -u): a stack run still going after 6 hours: restarting anyway, it continues where it left off"
 swap
 echo "$(date -u): built, but agents kept running for 2 hours; it tries again shortly"; exit 1

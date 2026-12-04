@@ -105,7 +105,13 @@ export function newRun(key: string) {
   if (l) state.background![key] = l.filter((t) => (!t.endedAt && !t.stoppedAt && t.kind !== 'agent' && !t.parent) || (key.startsWith('exec:') && t.kind === 'agent' && !!t.endedAt && !t.parent))
 }
 
-export type Branch = { what: string; state: 'working' | 'done'; at: string; endedAt?: string }
+export type Branch = { what: string; state: 'working' | 'done'; at: string; endedAt?: string; kids: Branch[] }
+// a task's branches, as deep as they go: what it runs, and what those run (a subagent's own subagents). A parent no
+// longer working means its branches aren't either; a cycle can't happen (ids are Claude's), the depth cap is a guard
+const tree = (all: BgTask[], parent: string | undefined, live: boolean, depth = 0): Branch[] => !parent || depth > 4 ? [] : all.filter((k) => k.parent === parent).map((k) => {
+  const working = live && !k.endedAt && !k.stoppedAt
+  return { what: k.cmd, state: working ? 'working' as const : 'done' as const, at: k.at, ...((k.endedAt ?? k.stoppedAt) && { endedAt: k.endedAt ?? k.stoppedAt }), kids: tree(all, k.task, working, depth + 1) }
+})
 export type Helper = { state: 'working' | 'waiting' | 'done'; at: string; endedAt?: string; what: string; kids: Branch[] }
 /**
  * What a run's subagents do per PR, read off their descriptions ("CI fix #5866"): the latest one per PR wins. Working
@@ -118,14 +124,13 @@ export function helpers(key: string) {
     if (t.kind !== 'agent' || t.parent) continue
     const st: Helper['state'] | undefined = t.refused ? 'waiting' : !t.endedAt && !t.stoppedAt ? 'working' : t.endedAt ? 'done' : undefined
     for (const m of t.cmd.matchAll(/#(\d+)/g)) if (st) out.set(Number(m[1]), { state: st, at: t.at, ...(t.endedAt && { endedAt: t.endedAt }), what: t.cmd,
-      kids: all.filter((k) => !!t.task && k.parent === t.task).map((k) => ({ what: k.cmd, state: k.endedAt || k.stoppedAt || st !== 'working' ? 'done' as const : 'working' as const, at: k.at, ...((k.endedAt ?? k.stoppedAt) && { endedAt: k.endedAt ?? k.stoppedAt }) })) })
+      kids: tree(all, t.task, st === 'working') })
       else out.delete(Number(m[1])) // stopped: nothing on it any more
   }
   return out
 }
 /** The run's own latest commands: what the agent itself is doing (the circuit's root). */
-export const ownBranches = (key: string): Branch[] => (state.background?.[key] ?? []).filter((k) => k.parent === 'run')
-  .map((k) => ({ what: k.cmd, state: k.endedAt || k.stoppedAt ? 'done' as const : 'working' as const, at: k.at, ...((k.endedAt ?? k.stoppedAt) && { endedAt: k.endedAt ?? k.stoppedAt }) }))
+export const ownBranches = (key: string): Branch[] => tree(state.background?.[key] ?? [], 'run', true)
 export const helping = (key: string) => new Set([...helpers(key)].filter(([, h]) => h.state === 'working').map(([n]) => n))
 
 /** Background work you haven't seen end: what the page counts. */
