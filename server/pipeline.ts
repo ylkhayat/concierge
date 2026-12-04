@@ -2,8 +2,8 @@
 // too), so the server and the page can never disagree, and every rule has a test (pipeline.test.ts).
 //
 // Two kinds of step, nothing else:
-//   a PR's own step   revise, a fix round, a yes to its side-branch push. It writes only its side branch
-//                     (concierge/fix/<head>, side.ts), so it never waits on the PRs below: any number run side by side
+//   a PR's own step   revise, a fix round, a yes to its push. It adds commits to its own branch with a plain push
+//                     (side.ts stackNote), so it never waits on the PRs below: any number run side by side
 //   the stack's land  one rebase for the whole stack, at its tip: from the bottom up to the highest PR that is ready or
 //                     has fixes waiting, with every PR up to there idle and settled. One atomic push (actions.ts
 //                     rebaseChain); a PR above the tip keeps working, its fixes land with a later one
@@ -16,7 +16,8 @@ export type Member = {
   driven: boolean // Drive takes it on to ready by itself
   lock?: string // what holds it now: 'agent', or a tool run's action ('smart-rebase' is a land)
   step: DriveStep // its own next step (side.ts driveStepOf)
-  side: boolean // fixes waiting on its side branch
+  side: boolean // fixes waiting on an old side branch (concierge/fix/<head>, from before agents pushed their own branch)
+  behind?: boolean // its base moved past it (the PR below was pushed to): the land restacks it
   landFailed?: boolean // the last land over it failed: nothing retries it by itself
 }
 // what the page shows per PR: working, up next (Drive starts it), waits on you, ready (replies drafted), finished, landing
@@ -48,7 +49,7 @@ export function planStack(ms: Member[], o: { auto?: boolean } = {}): Plan {
   // the land: from the bottom while each is idle and settled; its tip the highest of those with something to carry
   const reach: Member[] = []
   for (const m of ms) { if (m.lock || (m.step !== 'ready' && m.step !== 'done')) break; reach.push(m) }
-  const carries = (m: Member) => m.step === 'ready' || m.side
+  const carries = (m: Member) => m.step === 'ready' || m.side || !!m.behind
   const tip = reach.findLastIndex(carries)
   const land = tip < 0 ? undefined : { ids: reach.slice(0, tip + 1).map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }
   const landing = ms.filter((m) => m.lock === 'smart-rebase').map((m) => m.id)

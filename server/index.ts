@@ -2477,7 +2477,7 @@ app.post('/prs/:id/publish', async (c) => {
 // asks, comments it found nothing to do about, ready (fixes committed, replies drafted). No PR waits for another: each
 // works on its own side branch, and Publish lands them and posts the replies. DRIVE_RUNS a PR at most between your words
 const DRIVE_RUNS = 4
-const DRIVE_FIX = 'Apply the fixes for the threads you classed as fix and commit them (to your side branch, as this stack works), and draft a reply on every open thread in your final message. Do not post anything to GitHub: that waits for Publish.'
+const DRIVE_FIX = `Apply the fixes for the threads you classed as fix and commit them, then push them to the PR's own branch (a plain push), and draft a reply on every open thread in your final message. Do not post replies or comments on GitHub: those wait for Publish.`
 const busyPr = (p: Pr) => p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
 // a decision still open, as the page shows it (prNext): not one the stack agent already took up, nor one handed over
 const asksYou = (p: Pr) => !answered(p) && !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking && !(p.handoffs ?? []).some((h) => stepHash(h.text) === stepHash(x.text)))
@@ -2494,7 +2494,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
   const sides = sidesSeen.get(p.repo) ?? new Set<string>()
   const members: Member[] = chain.map((x) => {
     const v = byId.get(x.id), op = ops.get(x.id)
-    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', side: sides.has(x.head),
+    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', side: sides.has(x.head), behind: !!x.behindBase,
       landFailed: op?.action === 'smart-rebase' && op.state === 'failed' && !op.interrupted }
   })
   return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
@@ -2518,7 +2518,7 @@ function driveTick() {
       const p = state.prs[id], d = dv[id]
       if (step === 'revise') enqueue(p, 'revise')
       else if (step === 'fix') sendReply(p, DRIVE_FIX)
-      else sendReply(p, `Yes: push your fix commits to your side branch (git push --force-with-lease origin HEAD:refs/heads/${SIDE}${p.head}). That is always allowed in this stack, so never ask for it; then carry on to ready.`)
+      else sendReply(p, `Yes: push your fix commits to your branch (git push origin HEAD:refs/heads/${p.head}, a plain push). That is always allowed in this stack, so never ask for it; then carry on to ready.`)
       d.runs++; moved = true
     }
     if (plan.auto) void publishStack(head).then((r) => {
@@ -2852,9 +2852,9 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // aside), so a new suggestion worded the same is recognised and one worded differently is shown
     const gone = new Set((p?.handoffs ?? []).map((h) => stepHash(h.text)))
     const handed = (text: string) => gone.has(stepHash(text))
-    // in a stack, pushing and rebasing is Land's (side.ts): an agent's "push X to its branch" isn't put to you
+    // in a stack, rebasing and restacking is Publish's: an agent's "rebase X" isn't put to you. A push is (unpushed commits are yours to see)
     const stacked = !!p?.stack && p.stack.length > 1
-    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitStep(x.text))) } : n })
+    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitStep(x.text) && !/\bpush\b/i.test(x.text))) } : n })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -3028,7 +3028,7 @@ app.post('/stacks/drive', async (c) => {
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
-    `Never push to the PRs' branches, and never rebase or force-push them: other agents may be working on them. Commit each PR's fixes on top of its branch as it is on GitHub, then ${b.push ? 'push them' : 'when its part is done push them'} only to its side branch: \`git push --force-with-lease origin HEAD:refs/heads/${SIDE}<branch>\`. Concierge lands every side branch onto its PR in one go, bottom first, once no agent in the stack is working. A fix that needs the fix below it: build on that PR's side branch.`,
+    `Never rebase, restack or force-push the PRs' branches: other agents may be working on them, and Concierge restacks the stack when it publishes. Commit each PR's fixes on top of its own branch as it is on GitHub, then ${b.push ? 'push them' : 'when its part is done push them'} to that same branch with a plain push: \`git push origin HEAD:refs/heads/<branch>\` (refused because it moved: fetch, rebase only your new commits onto it, push again). Never make a new branch for fixes. Commits you leave unpushed: list them in your final message as "Push N commits to <branch>", never leave them silent.`,
   ].filter(Boolean).join('\n\n')
   const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: words || 'Resolve the stack', role: 'stack' })
   return run ? c.json({ ok: true, run: { id: run.id, state: run.state } }) : c.json({ error: 'Could not start the stack run' }, 400)
