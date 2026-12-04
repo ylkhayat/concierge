@@ -16,7 +16,7 @@ import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
 import { restack } from './github.ts'
 import { shq } from './shell.ts'
-import { SIDE, sideOf } from './side.ts'
+import { SIDE, fixRef, sideOf } from './side.ts'
 
 const run = promisify(execFile)
 const sh = async (cmd: string, args: string[], cwd?: string) => (await run(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
@@ -463,7 +463,10 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
   // a land: each PR's fix commits from its side branch (side.ts) go along, on top of the PR as it is on GitHub
   if (land) await git(['fetch', '-q', '--prune', 'origin', `+refs/heads/${SIDE}*:refs/remotes/origin/${SIDE}*`])
-  const side = await Promise.all(chain.map((p) => land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
+  // the fixes agents marked in this clone (side.ts fixRef: they never push a stack's branches themselves) come first;
+  // a side branch on GitHub is from before. A mark already in the PR is spent: nothing to carry
+  const marked = await Promise.all(chain.map((p, i) => land ? git(['rev-parse', '-q', '--verify', `${fixRef(p.head)}^{commit}`]).then(async (sha) => sha && sha !== old[i] && !(await git(['merge-base', '--is-ancestor', sha, old[i]]).then(() => true, () => false)) ? sha : '', () => '') : Promise.resolve('')))
+  const side = await Promise.all(chain.map((p, i) => marked[i] ? Promise.resolve(marked[i]) : land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
   const stale: { ref: string; sha: string }[] = []
   const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
   for (const [i, p] of chain.entries()) {
@@ -486,7 +489,9 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     if (lost.length && !(await own([side[i], `^${old[i]}`, `^origin/${chain[0].base}`])).some((c) => !mine.has(c))) {
       log({ kind: 'text', text: `#${p.number}: ${sideOf(p.head)} is an older copy of the stack with no fix of its own; landing the PR as it is` })
       // deleted in the land's push too: left on GitHub, the pipeline would see a side branch and land again, forever
-      stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] }); side[i] = ''; continue
+      if (marked[i]) await git(['update-ref', '-d', fixRef(p.head), marked[i]]).catch(() => {}) // only in this clone: nothing to push
+      else stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] })
+      side[i] = ''; marked[i] = ''; continue
     }
     if (lost.length) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head} and miss ${lost.length} of its commit${lost.length === 1 ? '' : 's'} (${lost.slice(0, 3).map((c) => `"${c.split('|')[2]}"`).join(', ')}): nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
   }
@@ -546,8 +551,9 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     }
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
     // the side branches landed go in the same push: gone once their commits are on the PRs, kept if anything fails
-    const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] }] : []))
-    const gone = [...landed, ...stale]
+    const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i], i }] : []))
+    // a fix marked in this clone has no branch on GitHub to delete: its mark goes once the push is through
+    const gone = [...landed.filter((l) => !marked[l.i]), ...stale]
     if (moved.length || gone.length) {
       all('pushing')
       await git(['push', '-q', '--atomic', 'origin',
@@ -557,6 +563,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
         ...gone.map((l) => `:${l.ref}`)])
     }
     all('landed')
+    for (const [i, p] of chain.entries()) if (marked[i]) await git(['update-ref', '-d', fixRef(p.head), marked[i]]).catch(() => {})
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
     await syncGhStack(repo, chain, fresh, git, log)
