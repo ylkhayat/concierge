@@ -26,8 +26,13 @@ exit 0`
 const CHECK = `cd "$top" || exit 1
 cmd=""
 if [ -f nx.json ]; then
-  base=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo origin/develop)
-  cmd="npx nx affected -t typecheck --base=$(git merge-base HEAD "$base" 2>/dev/null || echo "$base") --head=HEAD"
+  base=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null) || base=origin/develop
+  from=$(git merge-base HEAD "$base" 2>/dev/null || echo "$base")
+  # what the push adds to the branch as GitHub has it: only that is checked. Against the default branch, a PR high in a
+  # stack typechecked every PR below it too (the whole monorepo, minutes, one push at a time per machine): 20 agents of
+  # a stack queued behind each other for hours. A new branch, or a head not here, checks against the default branch
+  case "\${push_base:-}" in ''|*[!0]*) [ -n "\${push_base:-}" ] && git merge-base --is-ancestor "$push_base" HEAD 2>/dev/null && from=$push_base ;; esac
+  cmd="npx nx affected -t typecheck --base=$from --head=HEAD"
 elif [ -f package.json ] && grep -q '"typecheck"[[:space:]]*:' package.json; then
   if [ -f pnpm-lock.yaml ]; then cmd="pnpm run typecheck"; elif [ -f yarn.lock ]; then cmd="yarn typecheck"; else cmd="npm run typecheck"; fi
 fi
@@ -101,7 +106,8 @@ ${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK + 
 const SIDE_ONLY = `refs=$(cat)
 side_only=0
 [ -n "$refs" ] && side_only=1
-while read -r _l _ls rref _rs; do case "$rref" in refs/heads/concierge/fix/*) ;; *) side_only=0 ;; esac; done <<REFS
+push_base=""
+while read -r _l _ls rref _rs; do case "$rref" in refs/heads/concierge/fix/*) ;; *) side_only=0; [ -z "$push_base" ] && push_base=$_rs ;; esac; done <<REFS
 $refs
 REFS
 # an agent on a stacked PR (CONCIERGE_SIDE_ONLY): side branches only. The PR branches move by Publish's land alone, so no
