@@ -14,6 +14,7 @@ import { StatusBadge } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
+import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
 
@@ -283,6 +284,7 @@ function DriveFeed({ id, live, toast }: { id: string; live: boolean; toast: (m: 
     <div className="border-t border-line px-4 py-3">
       <p className="label mb-2 flex items-center gap-1.5 text-fg-3"><Layers className="size-3.5" />Resolving the stack{live ? '…' : ''}</p>
       <ActivityFeed feed={feed.data ?? []} live={live} toast={toast} />
+      <Helpers run={id} live={live} />
     </div>
   )
 }

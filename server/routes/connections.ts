@@ -1,7 +1,7 @@
 // The connections routes, out of server/index.ts: mounted on the API there.
 import { USES, type Use } from '../launch.ts'
 import { contextView } from '../context.ts'
-import { ended as bgEnded, stop as bgStop, view as bgView } from '../background.ts'
+import { ended as bgEnded, helperLines, helperList, stop as bgStop, view as bgView } from '../background.ts'
 import { type Ticket } from '../linear.ts'
 import { sentryRef } from '../envOf.ts'
 import { ask } from '../machines.ts'
@@ -84,6 +84,9 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
   })
   /** A run another machine hosts (machines.ts): its background lives there, and that machine is asked. */
   const hostedOn = (key: string) => { const ch = children.get(key) as { machine?: string; remoteId?: string } | undefined; return ch?.machine && ch.remoteId ? { machine: ch.machine, id: ch.remoteId } : undefined }
+  // the stack's helpers, live: the list, and one helper's newest lines (background.ts)
+  app.get('/exec/:run/helpers', (c) => c.json({ helpers: helperList(`exec:${c.req.param('run')}`) }))
+  app.get('/exec/:run/helpers/:id', (c) => c.json({ lines: helperLines(`exec:${c.req.param('run')}`, c.req.param('id')) }))
   app.get('/exec/:run/background', async (c) => {
     const key = `exec:${c.req.param('run')}`, there = hostedOn(key)
     if (!there) return c.json(await bgView(key, agentPid(key)))

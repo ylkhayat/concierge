@@ -31,9 +31,42 @@ const short = (s: unknown, n = 400) => String(s ?? '').replace(/\s+/g, ' ').trim
 // a command that leaves something running after it returns: nohup, setsid, disown, or a lone & (not && or 2>&1)
 const DETACHED = /\bnohup\b|\bsetsid\b|\bdisown\b|(?<![&>|0-9])&(?![&>])\s*(?:$|;|\n|\))/
 
+// what each helper (a subagent) does, as its own messages come through the run's stream (they carry the tool call that
+// started it): the dashboard's live view of it. ponytail: in memory, the newest 300 lines per helper; a restart starts
+// them empty (the helper's own transcript still has it all)
+export type HelperLine = { at: string; kind: 'text' | 'tool' | 'out' | 'error'; text: string }
+const said = new Map<string, HelperLine[]>()
+const hk = (key: string, id: string) => `${key}|${id}`
+function hear(key: string, m: any) {
+  const id = m.parent_tool_use_id
+  if (!id || (m.type !== 'assistant' && m.type !== 'user')) return
+  const at = new Date().toISOString(), out: HelperLine[] = []
+  for (const c of m.message?.content ?? []) {
+    if (c.type === 'text' && String(c.text ?? '').trim()) out.push({ at, kind: 'text', text: short(c.text, 600) })
+    else if (c.type === 'tool_use') { const i = c.input ?? {}; out.push({ at, kind: 'tool', text: `${c.name} ${short(i.command ?? i.description ?? i.file_path ?? i.pattern ?? i.url ?? JSON.stringify(i), 300)}` }) }
+    else if (c.type === 'tool_result') {
+      const text = typeof c.content === 'string' ? c.content : (c.content ?? []).map((x: any) => x.text ?? '').join('\n')
+      if (text.trim()) out.push({ at, kind: c.is_error ? 'error' : 'out', text: String(text).trim().split('\n').slice(-6).join('\n').slice(0, 600) })
+    }
+  }
+  if (!out.length) return
+  const l = said.get(hk(key, id)) ?? []
+  l.push(...out)
+  said.set(hk(key, id), l.slice(-300))
+}
+/** The run's helpers for the live view: each subagent it started, what it does, and its newest line. */
+export function helperList(key: string) {
+  return (state.background?.[key] ?? []).filter((t) => t.kind === 'agent' && !t.parent && !t.refused).map((t) => {
+    const l = said.get(hk(key, t.id))
+    return { id: t.id, what: t.cmd, at: t.at, endedAt: t.endedAt ?? t.stoppedAt, state: t.endedAt || t.stoppedAt ? 'done' as const : 'working' as const, last: l?.at(-1), lines: l?.length ?? 0, summary: t.summary }
+  })
+}
+export const helperLines = (key: string, id: string): HelperLine[] => said.get(hk(key, id)) ?? []
+
 /** One line of an agent's stream: note what it starts in the background, the answers that say where, and stops. */
 export function watch(key: string, m: any) {
   let changed = false
+  hear(key, m)
   if (m.type === 'assistant') for (const c of m.message?.content ?? []) {
     if (c.type !== 'tool_use') continue
     const i = c.input ?? {}

@@ -96,3 +96,14 @@ test('branches fan out as deep as they go: a subagent\'s own subagent and its co
   assert.deepEqual(h.kids.map((k) => k.what), ['Inspect logs', 'git fetch'])
   assert.deepEqual(h.kids[0].kids.map((k) => [k.what, k.state]), [['gh run view', 'working']])
 })
+
+test("a helper's own messages come through the run's stream: its live lines, newest last", async () => {
+  const { watch, helperList, helperLines } = await import('./background.ts')
+  const key = 'exec:helpers-1'
+  watch(key, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu-1', name: 'Agent', input: { description: 'PR #5859 work', run_in_background: true } }] } })
+  watch(key, { type: 'assistant', parent_tool_use_id: 'tu-1', message: { content: [{ type: 'text', text: 'Reading the threads.' }, { type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 5859' } }] } })
+  watch(key, { type: 'user', parent_tool_use_id: 'tu-1', message: { content: [{ type: 'tool_result', content: 'title: x', is_error: false }] } })
+  const [h] = helperList(key)
+  assert.equal(h.what, 'PR #5859 work'); assert.equal(h.state, 'working'); assert.equal(h.lines, 3)
+  assert.deepEqual(helperLines(key, 'tu-1').map((l) => `${l.kind}:${l.text}`), ['text:Reading the threads.', 'tool:Bash gh pr view 5859', 'out:title: x'])
+})

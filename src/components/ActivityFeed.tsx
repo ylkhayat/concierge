@@ -318,7 +318,7 @@ function Worked({ items, until, open: start, live, render }: { items: Activity[]
   useNow(live ? 1000 : 3_600_000)
   const open = start !== flip
   const count = new Map<string, number>()
-  for (const a of items.filter((x) => x.kind === 'tool')) { const n = /^in the background\b/.test(a.text) ? 'helpers' : a.tool === 'Bash' ? a.text.trim().split(/\s+/)[0].replace(/^.*\//, '') : a.tool ?? 'tool'; count.set(n, (count.get(n) ?? 0) + 1) }
+  for (const a of items.filter((x) => x.kind === 'tool')) { const n = /^in the background\b/.test(a.text) && a.tool !== 'Bash' ? 'helpers' : a.tool === 'Bash' ? a.text.replace(/^in the background: /, '').trim().split(/\s+/)[0].replace(/^.*\//, '') : a.tool ?? 'tool'; count.set(n, (count.get(n) ?? 0) + 1) }
   const names = [...count].sort((x, y) => y[1] - x[1]).map(([n]) => n)
   const steps = items.filter((a) => a.kind === 'tool').length, notes = items.length - steps
   const ms = (until ? Date.parse(until) : live ? Date.now() : Date.parse(items.at(-1)!.at)) - Date.parse(items[0].at)
