@@ -4,8 +4,7 @@
 // Two kinds of step, nothing else:
 //   a PR's own step   revise, a fix round, a yes to its push. It adds commits to its own branch with a plain push
 //                     (side.ts stackNote), so it never waits on the PRs below: any number run side by side
-//   the stack's land  one rebase for the whole stack, at its tip: from the bottom up to the highest PR that is ready or
-//                     has fixes waiting, with every PR up to there idle and settled. One atomic push (actions.ts
+//   the stack's land  from the bottom through every idle, settled PR, when one of them is ready or has fixes waiting. One atomic push (actions.ts
 //                     landStack); a PR above the tip keeps working, its fixes land with a later one
 // Locks are what runs now: an agent on the PR, or a tool run (a land holds every PR it covers). The sync rebuilds the
 // stack each time, so a PR merged below, one added or a new order just reads differently on the next tick.
@@ -52,7 +51,8 @@ export function planStack(ms: Member[], o: { auto?: boolean } = {}): Plan {
   for (const m of ms) { if (m.lock || (m.step !== 'ready' && m.step !== 'done')) break; reach.push(m) }
   const carries = (m: Member) => m.step === 'ready' || m.fixes || !!m.behind
   const tip = reach.findLastIndex(carries)
-  const land = tip < 0 ? undefined : { ids: reach.slice(0, tip + 1).map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }
+  // past the tip too: every settled PR above it is restacked in the same push, or it would sit on the old head below
+  const land = tip < 0 ? undefined : { ids: reach.map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }
   const landing = ms.filter((m) => isLand(m.lock)).map((m) => m.id)
   const auto = !!o.auto && !!land && !landing.length && driven.length > 0 && driven.every((m) => !m.lock && (m.step === 'ready' || m.step === 'done')) && !ms.some((m) => m.landFailed)
   return { lanes, start, land, landing, auto, counts, goal: counts.busy + counts.todo + counts.yours + counts.ready,
