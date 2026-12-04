@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Make a fresh Ubuntu/Debian box (a DigitalOcean droplet) the fleet's server, in one command:
+#   from your Mac, with doctl:  bin/server <droplet-name>
+#   or on the droplet itself:   curl -fsSL https://raw.githubusercontent.com/ylkhayat/concierge/main/bin/server | bash
+# It installs Docker and Tailscale, signs the box in to your tailnet (a link to open, or TS_AUTHKEY), clones Concierge
+# under a user of its own and runs bin/join --server. Approve the join on your current dashboard; from then on the
+# server copies the state over, takes over the dashboard and the queue, and every other machine becomes a worker.
+# It runs no agents itself (DECK_SLOTS=0). Safe to run again.
+set -euo pipefail
+say() { printf '\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+REPO=${CONCIERGE_REPO:-https://github.com/ylkhayat/concierge.git}
+RAW=https://raw.githubusercontent.com/ylkhayat/concierge/main/bin/server
+USER_NAME=${CONCIERGE_USER:-concierge}
+
+# --- from a laptop: run this same script on the droplet over doctl's ssh (Tailscale prints a sign-in link there)
+[[ -n ${1:-} || -f /etc/debian_version ]] || fail "usage: bin/server <droplet-name>   (or run it on the droplet itself)"
+if [[ -n ${1:-} ]]; then
+  command -v doctl >/dev/null || fail "doctl is missing: brew install doctl && doctl auth init"
+  say "Setting up $1 as the server over ssh"
+  exec doctl compute ssh "$1" --ssh-command "curl -fsSL $RAW | ${TS_AUTHKEY:+TS_AUTHKEY=$TS_AUTHKEY }bash"
+fi
+
+# --- on the droplet
+[[ $(id -u) == 0 ]] || fail "run it as root (a fresh droplet's default): it installs Docker and Tailscale"
+export DEBIAN_FRONTEND=noninteractive
+say "Installing git, python3, curl"
+apt-get update -qq && apt-get install -y -qq git python3 curl ca-certificates >/dev/null
+command -v docker >/dev/null || { say "Installing Docker"; curl -fsSL https://get.docker.com | sh >/dev/null; }
+command -v tailscale >/dev/null || { say "Installing Tailscale"; curl -fsSL https://tailscale.com/install.sh | sh >/dev/null; }
+# ponytail: 4 GB swap so a 4 GB droplet survives the image build; drop it on a bigger box if you like
+[[ -n $(swapon --show) ]] || { fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; }
+
+if ! tailscale status >/dev/null 2>&1; then
+  say "Signing this server in to your tailnet${TS_AUTHKEY:+ with TS_AUTHKEY}${TS_AUTHKEY:- (open the link it prints)}"
+  tailscale up --hostname="$(hostname -s)" ${TS_AUTHKEY:+--auth-key="$TS_AUTHKEY"}
+fi
+
+# Concierge runs as a user of its own, in the docker group: never as root
+id "$USER_NAME" >/dev/null 2>&1 || useradd -m -s /bin/bash "$USER_NAME"
+usermod -aG docker "$USER_NAME"
+tailscale set --operator="$USER_NAME" # bin/join reads the tailnet as that user
+home=$(getent passwd "$USER_NAME" | cut -d: -f6)
+[[ -d $home/concierge/.git ]] || sudo -u "$USER_NAME" git clone -q "$REPO" "$home/concierge"
+sudo -u "$USER_NAME" git -C "$home/concierge" pull -q --ff-only || true
+
+say "Joining your fleet as the server (approve it on your dashboard when it asks)"
+sudo -iu "$USER_NAME" bash -s <<EOF
+set -euo pipefail
+cd ~/concierge
+put() { { grep -vE "^\$1=" .env 2>/dev/null || true; printf '%s=%s\n' "\$1" "\$2"; } > .env.tmp && mv .env.tmp .env && chmod 600 .env; }
+[[ -f .env ]] || { cp .env.example .env && chmod 600 .env; }
+put HOST_UID \$(id -u); put HOST_GID \$(id -g); put DECK_APP "\$PWD"; put HOST_NAME "$(hostname -s)"
+put STANDBY_USER "\$(id -u):\$(id -g)"; put DOCKER_GID "\$(stat -c %g /var/run/docker.sock)"
+mkdir -p ~/.config/concierge ~/.local/state/concierge/codebases ~/.local/state/concierge/no-links ~/.claude ~/.codex
+bin/join --server --yes --wait --name "$(hostname -s)"
+EOF
+say "Done. Open the dashboard, Settings → Accounts → $(hostname -s), and sign in Claude there (its explanations and maps run here)."

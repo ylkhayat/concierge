@@ -53,3 +53,14 @@ test('a run goes only where its repository is checked out', () => {
   assert.equal(place(undefined, { ...here, lacks: true }, new Map(), undefined, 'a/two'), undefined) // on neither: nowhere
   machines.delete('windows')
 })
+
+test('DECK_SLOTS=0 means no agents here (a hosted server); unset or junk means the cap', async () => {
+  const { slotsHere } = await import('./machines.ts')
+  const was = process.env.DECK_SLOTS
+  try {
+    process.env.DECK_SLOTS = '0'; assert.equal(slotsHere(4), 0)
+    process.env.DECK_SLOTS = '2'; assert.equal(slotsHere(4), 2)
+    process.env.DECK_SLOTS = ''; assert.equal(slotsHere(4), 4)
+    process.env.DECK_SLOTS = 'x'; assert.equal(slotsHere(4), 4)
+  } finally { if (was === undefined) delete process.env.DECK_SLOTS; else process.env.DECK_SLOTS = was }
+})

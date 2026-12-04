@@ -48,7 +48,8 @@ export function rotateToken(next = randomBytes(32).toString('hex')) {
 
 const LOW_MB = 1536
 /** How many agents this machine takes at once: its own DECK_SLOTS, else the app's parallel cap. */
-export const slotsHere = (cap: number) => Math.max(0, Number(process.env.DECK_SLOTS) || cap)
+// 0 is a real answer (a hosted server that runs no agents of its own: every run goes to a worker), not "unset"
+export const slotsHere = (cap: number) => { const v = process.env.DECK_SLOTS?.trim(); return v && Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : cap }
 
 /** A machine's room, after the cap on the one you work on (Settings → Machines): set here, so it holds at once. */
 export const capped = (name: string | undefined, slots: number) =>

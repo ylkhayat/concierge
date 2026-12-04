@@ -4,6 +4,9 @@
   bin/join                 find Concierge on your tailnet, ask to join, and set this machine up
   bin/join --name laptop   this machine's name among them (default: its hostname)
   bin/join --yes           don't ask before joining
+  bin/join --server        join as the server: an always-on machine (a hosted droplet) that runs the dashboard and
+                           the queue for good, takes over once the state is here, and runs no agents itself; every
+                           other machine becomes a worker by itself (bin/server does all of it on a fresh droplet)
   bin/join --check         check everything a join needs, change nothing, and say how to fix what is missing
   bin/join --wait          until it has joined: wait for Tailscale to be signed in and for another machine to be
                            online, however long (what the fleet's standby runs by itself on a machine with no role yet)
@@ -361,6 +364,7 @@ def main():
     a.add_argument('--yes', action='store_true', help="don't ask before joining")
     a.add_argument('--check', action='store_true', help='check everything a join needs, change nothing')
     a.add_argument('--wait', action='store_true', help='wait as long as it takes, for Tailscale and for another machine')
+    a.add_argument('--server', action='store_true', help='join as the server: the control plane for good, no agents here; the others become workers')
     o = a.parse_args()
     global WAIT, NOTE
     WAIT = o.wait
@@ -459,7 +463,12 @@ def main():
            # run by the standby itself: it carries on as the new role by itself, sync-setup mustn't restart it from inside
            *(['--no-service'] if os.environ.get('CONCIERGE_STANDBY') else [])]
     subprocess.run(cmd, cwd=ROOT, check=True)
-    if s['role'] == 'worker':
+    if getattr(o, 'server', False):
+        # the server: the control plane for good, no peer, no agents of its own (DECK_SLOTS=0: every run goes to a
+        # worker). Its standby takes it over once the state is here; the primary and the standby become workers
+        env_set({'DECK_ROLE': 'server', 'DECK_PEER': '', 'DECK_PEER_IP': '', 'DECK_SLOTS': '0'}, '.env.fleet')
+        s['role'] = 'server'
+    elif s['role'] == 'worker':
         env_set({'DECK_ROLE': 'worker'}, '.env.fleet')  # bin/standby restarts with it
     if not env_get('LINK'):  # which Tailscale carries this machine's worker: the link when it has none of its own
         env_set({'LINK': 'container' if via_link() else 'host'}, '.env.fleet')
