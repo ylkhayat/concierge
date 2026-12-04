@@ -336,7 +336,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, now
       </a>
       {prs.map((p, i) => {
         const active = p.id === selected, lit = here.includes(p.status)
-        const working = p.status === 'preparing' || p.status === 'posting' || p.stackRun === 'running'
+        const working = p.status === 'preparing' || p.status === 'posting' || !!p.stackWorking // only the PRs a helper is on now, not the whole stack
         return (
           <a key={p.id} data-flip={p.id} ref={active ? activeRef : undefined} {...linkTo(hrefOf('pr', p.id), () => onSelect(p.id), away.has(p.repo))} data-away={away.has(p.repo) || undefined} data-held={(!!held[p.repo] && !away.has(p.repo)) || undefined} {...bindRow(p, pick, pickable(p) && !held[p.repo])} aria-current={active} title={`${p.title}\n${p.repo}#${p.number} · ${statusMeta(p.status, p.mine).label}${held[p.repo] ? `\nActions off: ${held[p.repo]}` : ''}`}
                   className={`group relative flex w-full items-center gap-2.5 overflow-hidden rounded-ctl py-1.5 pl-2.5 pr-2 text-left -outline-offset-2 transition-[background-color,box-shadow] duration-[120ms] ${active ? ACTIVE : pick.picked.includes(p.id) ? PICKED : IDLE}`}>

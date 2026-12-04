@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-bg-'))
-const { watch, openTasks, newRun } = await import('./background.ts')
+const { watch, openTasks, newRun, helping } = await import('./background.ts')
 const { state } = await import('./store.ts')
 
 const use = (id: string, name: string, input: object) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } })
@@ -34,4 +34,16 @@ test('commands detached by hand count; && and 2>&1 do not', () => {
   const l = state.background!['o/app#2']
   assert.deepEqual(l.map((t) => `${t.id}:${t.kind}`), ['a:detached', 'c:detached', 'd:agent'])
   assert.equal(l[0].output, '/tmp/serve.log') // its own redirect
+})
+
+test('helping names the PRs live subagents work on; a new process ends the subagents, not the shells', () => {
+  const key = 'exec:helpers'
+  const agent = (id: string, description: string) => watch(key, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Agent', input: { description, run_in_background: true } }] } })
+  agent('a1', 'CI fix #5866'); agent('a2', 'CI fix #5867')
+  watch(key, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 's1', name: 'Bash', input: { command: 'sleep 99', run_in_background: true } }] } })
+  watch(key, { type: 'system', subtype: 'task_notification', tool_use_id: 'a2', status: 'completed' })
+  assert.deepEqual([...helping(key)], [5866])
+  newRun(key) // a restart: the subagent died with its process
+  assert.deepEqual([...helping(key)], [])
+  assert.equal(openTasks(key), 1) // the shell may still run
 })

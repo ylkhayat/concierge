@@ -65,8 +65,14 @@ export function watch(key: string, m: any) {
 /** A new run starts: what ended or was stopped before is history; what still runs stays in view. */
 export function newRun(key: string) {
   const l = state.background?.[key]
-  if (l) state.background![key] = l.filter((t) => !t.endedAt && !t.stoppedAt)
+  // a subagent lives inside its parent's process: a new process (a restart, a pause, a handover) means it is gone,
+  // and no task_notification will ever say so. Shells may outlive it (detached), so only agents end here
+  if (l) state.background![key] = l.filter((t) => !t.endedAt && !t.stoppedAt && t.kind !== 'agent')
 }
+
+/** The PR numbers a run's live subagents work on, read off their descriptions ("CI fix #5866"). */
+export const helping = (key: string) => new Set((state.background?.[key] ?? []).filter((t) => t.kind === 'agent' && !t.endedAt && !t.stoppedAt)
+  .flatMap((t) => [...t.cmd.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))))
 
 /** Background work you haven't seen end: what the page counts. */
 export const openTasks = (key: string) => (state.background?.[key] ?? []).filter((t) => !t.endedAt && !t.stoppedAt).length
