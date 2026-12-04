@@ -11,7 +11,7 @@ import { freemem, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { explain, loadOverlay, mapBase } from './explain.ts'
 import { issueNote, issueOf, shipIssuesPrompt } from './issues.ts'
-import { execCommand, furthest, goalSettings, handGoalSettings, handoversIn, MULTI_NOTE, outcomesIn, phaseOf, prLinksIn, stackLinesIn, type Phase } from './exec.ts'
+import { execCommand, furthest, goalSettings, handGoalSettings, handoversIn, MULTI_NOTE, outcomesIn, phaseOf, prLinksIn, prStatesIn, stackLinesIn, type Phase } from './exec.ts'
 import { defaultBranch, runOwns } from './github.ts'
 import { fill } from './config.ts'
 import { baselineId, boardPrompt, capturePrompt, chatPrompt, hasSet, setsOf, setupPrompt, shotsDir, slugOf, VISUALS_DIR, type ChatView } from './visuals.ts'
@@ -1669,6 +1669,16 @@ function startExec(run: ExecRun, on?: string) {
   const changed = () => { if (Date.now() - last > 400) { last = Date.now(); bus.emit('exec') } }
   const read = (text: string) => {
     Object.assign(run.outcomes, outcomesIn(text))
+    // a stack run's word on each of its PRs goes into that PR's own state, and its history says so (CLAUDE.md "One
+    // state per PR")
+    if (run.role === 'stack') for (const s of prStatesIn(text)) {
+      const p = state.prs[`${run.repo}#${s.n}`]
+      if (!p || (p.byStack?.run === run.id && p.byStack.state === s.state && p.byStack.sha === s.sha)) continue
+      p.byStack = { run: run.id, at: new Date().toISOString(), ...s }
+      const what = { working: 'is working on it', marked: `marked its fixes for Publish (${s.sha ?? 'committed'})`, checked: `checked its fixes${s.sha ? ` (${s.sha})` : ''}: they hold`, 'check-failed': `found its fixes don't hold yet: ${s.note ?? ''}`, clean: 'found nothing to change in it', yours: `needs you on it: ${s.note ?? ''}` }[s.state]
+      note(`pr:${p.id}`, { at: p.byStack.at, kind: 'event', text: `The stack's agent ${what}` })
+      bus.emit('change')
+    }
     // a linked PR is the run's only when GitHub says so (runOwns): a run cites other PRs while it investigates
     for (const p of prLinksIn(text)) if (!run.prs.some((x) => x.url === p.url) && !checking.has(p.url)) {
       checking.add(p.url)

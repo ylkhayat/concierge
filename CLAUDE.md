@@ -14,6 +14,8 @@ toward it.
   `server/side.ts` fixRef); none needs the one below it first. No extra fix branches on GitHub.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
   through the macOS bind mount: a worktree there took minutes. The person's own clones stay theirs.
+- **One state per PR.** The stack's agent says how each PR stands (`PR #N: marked <sha>`, `checked`, `needs you: …`); that
+  goes into the PR's own state (`byStack`) and its history, and the stack's view is its PRs combined. No second state.
 - **One driver per stack.** While the stack's agent runs, it alone works that stack: per-PR revise runs wait for it, and
   what the person says on any PR of the stack is sent to that agent (or held for it while it is queued).
 - **A stack is pushed together, never alone.** No agent pushes a stack's branches (the push gate refuses it for stacked

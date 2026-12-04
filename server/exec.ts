@@ -141,6 +141,20 @@ export const prLinksIn = (text: string) =>
     .map((k) => { const [repo, n] = k.split('#'); return { repo, number: Number(n), url: `https://github.com/${repo}/pull/${n}` } })
 
 /** "stack #4109: #4109 → #4110 → #4111" style lines. */
+/** A stack run's word on one of its PRs, a line of its own: "PR #5859: marked 9d2ffe4e94", "PR #5859: checked 9d2ffe4",
+ *  "PR #5859: check failed: <why>", "PR #5859: nothing to change", "PR #5859: needs you: <question>", "PR #5859: working". */
+export function prStatesIn(text: string): { n: number; state: 'working' | 'marked' | 'checked' | 'check-failed' | 'clean' | 'yours'; sha?: string; note?: string }[] {
+  const out: ReturnType<typeof prStatesIn> = []
+  for (const l of text.split('\n')) {
+    const m = l.replace(/^[\s>*`-]+/, '').replace(/`/g, '').match(/^PR #(\d+):\s*(working|marked|checked|check failed|nothing to change|needs you)\b[:\s]*(.*)$/i)
+    if (!m) continue
+    const w = m[2].toLowerCase(), rest = m[3].trim()
+    const state = w === 'check failed' ? 'check-failed' : w === 'nothing to change' ? 'clean' : w === 'needs you' ? 'yours' : w as 'working' | 'marked' | 'checked'
+    const sha = state === 'marked' || state === 'checked' ? rest.match(/\b[0-9a-f]{7,40}\b/)?.[0] : undefined
+    out.push({ n: Number(m[1]), state, ...(sha && { sha }), ...(rest && !sha && { note: rest.slice(0, 400) }) })
+  }
+  return out
+}
 export const stackLinesIn = (text: string) => text.split('\n').map((l) => l.trim()).filter((l) => /^stack\s*#?\d*\s*:/i.test(l) || /#\d+\s*(→|->)\s*#\d+/.test(l))
 
 /** Which phase a tool call means. Phases only move forward; the caller keeps the furthest one. */
