@@ -481,6 +481,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   const marked = await Promise.all(chain.map((p, i) => land ? git(['rev-parse', '-q', '--verify', `${fixRef(p.head)}^{commit}`]).then(async (sha) => sha && sha !== old[i] && !(await git(['merge-base', '--is-ancestor', sha, old[i]]).then(() => true, () => false)) ? sha : '', () => '') : Promise.resolve('')))
   const side = await Promise.all(chain.map((p, i) => marked[i] ? Promise.resolve(marked[i]) : land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
   const stale: { ref: string; sha: string }[] = []
+  const sideWas = [...side] // the side branches' shas as on GitHub: their delete in the push leases on these
   const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
   for (const [i, p] of chain.entries()) {
     if (!side[i] || (await isAnc(old[i], side[i]))) continue
@@ -506,7 +507,22 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       else stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] })
       side[i] = ''; marked[i] = ''; continue
     }
-    if (lost.length) throw new Error(`#${p.number}'s fixes on ${sideOf(p.head)} sit on an older ${p.head} and miss ${lost.length} of its commit${lost.length === 1 ? '' : 's'} (${lost.slice(0, 3).map((c) => `"${c.split('|')[2]}"`).join(', ')}): nothing was pushed. Ask its agent to move them onto origin/${p.head}`)
+    if (lost.length) {
+      // cut from an older head (the PR moved on after the fixes: a push, autofix.ci): move the fixes onto the PR as it is
+      // now, as the person would, instead of refusing. Patches already in the PR drop out; a conflict goes to the agent
+      log({ kind: 'text', text: `#${p.number}: its fixes sit on an older ${p.head} (${lost.length} of its commits came after); moving them onto it` })
+      phase(i, 'rebasing')
+      await clearWorktree(git, dir)
+      await git(['worktree', 'add', '-q', '--detach', dir, side[i]])
+      const from = await git(['merge-base', side[i], old[i]])
+      let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', old[i], from], dir).then(() => true, () => false)
+      if (!ok) { phase(i, 'resolving'); await onConflict(p.number) }
+      const moved = await git(['rev-parse', 'HEAD'], dir)
+      await clearWorktree(git, dir)
+      if (!(await isAnc(old[i], moved))) throw new Error(`#${p.number}'s fixes could not be moved onto ${p.head}; nothing was pushed`)
+      if (marked[i]) { await git(['update-ref', fixRef(p.head), moved, marked[i]]).catch(() => {}); marked[i] = moved }
+      side[i] = moved
+    }
   }
   const tip = chain.map((_, i) => side[i] || old[i])
   mkdirSync(dirname(dir), { recursive: true })
@@ -564,7 +580,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     }
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
     // the side branches landed go in the same push: gone once their commits are on the PRs, kept if anything fails
-    const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i], i }] : []))
+    const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: sideWas[i], i }] : []))
     // a fix marked in this clone has no branch on GitHub to delete: its mark goes once the push is through
     const gone = [...landed.filter((l) => !marked[l.i]), ...stale]
     if (moved.length || gone.length) {

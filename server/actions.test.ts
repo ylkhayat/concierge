@@ -52,14 +52,16 @@ test('a land puts each side branch\'s fixes on its PR, bottom first, and deletes
   assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '')
 })
 
-test('a land refuses a side branch built on an older head, and pushes nothing', async () => {
+test('a land moves fixes cut from an older head onto the PR as it is now', async () => {
   const { root, work } = setup()
   git(work, 'checkout', '-q', 'a'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
   git(work, 'checkout', '-q', '-B', 'a2', 'origin/a'); commit(work, 'moved.txt', 'm\n'); git(work, 'push', '-q', '-f', 'origin', 'HEAD:a') // a moved on without the fix
   git(work, 'checkout', '-q', 'develop')
-  const before = git(work, 'ls-remote', 'origin', 'refs/heads/a')
-  await assert.rejects(rebaseChain(work, join(root, 'wt'), chain, async () => {}, () => {}, true), /sit on an older a/)
-  assert.equal(git(work, 'ls-remote', 'origin', 'refs/heads/a'), before)
+  await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
+  git(work, 'fetch', '-q', '--prune', 'origin')
+  assert.equal(git(work, 'show', 'origin/a:moved.txt'), 'm') // what a gained since is kept
+  assert.equal(git(work, 'show', 'origin/a:fa.txt'), 'fix a') // and the fix is on it
+  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a')
 })
 
 test('a land drops a side branch that is only an older copy of its PR, and lands the PR as it is', async () => {
