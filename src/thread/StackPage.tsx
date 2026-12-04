@@ -147,7 +147,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           {fact(asks.length, 'waiting on you', 'wait')}{fact(working.length, working.length === 1 ? 'agent working' : 'agents working', 'run')}{fact(fresh.length, 'not started', 'quiet')}
           <span className="text-meta tabular-nums text-fg-3"><span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span></span>
         </>}
-        actions={onGitHub?.url && <a href={onGitHub.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm" title="This stack on GitHub">GitHub<ArrowUpRight className="size-3.5" /></a>}
+        actions={onGitHub?.url && <a href={onGitHub.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm inline-flex shrink-0 items-center gap-1 whitespace-nowrap" title="This stack on GitHub">GitHub<ArrowUpRight className="size-3.5" /></a>}
         />}
       next={stackAsk ? (
           <div className="card px-3.5 py-2.5 text-small">
