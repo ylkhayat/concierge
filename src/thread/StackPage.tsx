@@ -3,7 +3,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // one answer, the actions that make sense for the whole stack, and the tickets it carries. Nothing is stored for a
 // stack: every number here is rolled up from its PRs as they are now, so unstacking or restacking just changes what the
 // page shows. A single PR is a stack of one. Each PR keeps its own conversation, one click away.
-import { ArrowRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
@@ -52,6 +52,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const to = members.filter((p) => !skip.includes(p.id))
   // one agent for the whole stack (drive-stack): your words, the check's issues and every PR's open work in one run
   const drivePath = anchor ? `/stacks/drive?pr=${enc(anchor.id)}` : undefined
+  const onGitHub = useApi<{ url: string | null }>(all.length > 1 ? `/stacks/github?repo=${enc(all[0].repo)}&prs=${all.map((p) => p.number).join(',')}` : undefined, { staleTime: 300_000 }).data
   const driven = useApi<{ run: { id: string; state: string; summary?: string; costUsd?: number } | null }>(drivePath, { refetchInterval: 60_000 }) // its run's changes refresh it at once (query.ts staleNow)
   const driveRun = driven.data?.run, driving = driveRun?.state === 'running' || driveRun?.state === 'queued'
   const drive = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then(() => { toast('One agent resolves the whole stack now, bottom first'); if (drivePath) refresh(drivePath); return true }, (e: Error) => { toast(e.message, 'error'); return false })
@@ -146,6 +147,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           {fact(asks.length, 'waiting on you', 'wait')}{fact(working.length, working.length === 1 ? 'agent working' : 'agents working', 'run')}{fact(fresh.length, 'not started', 'quiet')}
           <span className="text-meta tabular-nums text-fg-3"><span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span></span>
         </>}
+        actions={onGitHub?.url && <a href={onGitHub.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm" title="This stack on GitHub">GitHub<ArrowUpRight className="size-3.5" /></a>}
         />}
       next={stackAsk ? (
           <div className="card px-3.5 py-2.5 text-small">
