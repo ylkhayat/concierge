@@ -165,4 +165,7 @@ test('a stack goes on in its latest run\'s session (stopped, or moved to a new o
   const run = (id: string, sessionId: string, queuedAt: string) => ({ id, ids: ['STACK-x-1'], repo: 'o/x', sessionId, state: 'cancelled', queuedAt, startedAt: queuedAt, phases: {}, outcomes: {}, prs: [], stack: [] })
   state.execs = { a: run('a', 's-first', '2026-12-01T00:00:00Z'), b: run('b', 's-later', '2026-12-02T00:00:00Z') } as never
   assert.equal(sessionOf('STACK-x-1')?.id, 's-later')
+  // a run that ended: a new answer starts fresh, never the old session's scope
+  state.execs.b.state = 'done'
+  assert.equal(sessionOf('STACK-x-1'), undefined)
 })
