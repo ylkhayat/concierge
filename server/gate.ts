@@ -154,16 +154,39 @@ mkdir -p "$dir/.leases"
 g() { git -c core.hooksPath=/dev/null "$@"; }
 alive() {
   case "$1" in
+    free) return 1 ;;
     pid-*) kill -0 "\${1#pid-}" 2>/dev/null ;;
     *) if [ -d /proc/self ]; then grep -aqs "CONCIERGE_RUN=$1" /proc/[0-9]*/environ; else [ -z "$(find "$2" -mmin +720 2>/dev/null)" ]; fi ;;
   esac
 }
-if [ "$1" = done ]; then rm -f "$dir/.leases/$(basename "$2")"; exit 0; fi
+lock() { i=0; until mkdir "$dir/.lock" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && rm -rf "$dir/.lock"; sleep 0.2; done; }
+# what a run left in the worktree it's in (uncommitted changes, commits on no remote and in no fix mark): kept, never lost
+keep_left() {
+  if [ -n "$(g status --porcelain)" ]; then g add -A && g -c user.name=Concierge -c user.email=concierge@localhost commit -qm "concierge-wt: left uncommitted in $(pwd)" --no-verify || true; fi
+  if [ -n "$(g rev-list -n 1 HEAD --not --remotes=origin --glob='refs/concierge/*')" ]; then g update-ref "refs/concierge/kept/pool-$(basename "$main")-$(basename "$(pwd)")-$(date +%s)" HEAD; fi
+}
+# concierge-wt shrink <keep> <minutes>: past <keep> worktrees, the free ones idle that long go, highest first
+if [ "$1" = shrink ]; then
+  lock
+  count=$(ls -d "$dir"/[0-9]* 2>/dev/null | wc -l)
+  for l in $(ls -d "$dir"/[0-9]* 2>/dev/null | sort -t/ -k1 -V -r); do
+    [ "$count" -le "$2" ] && break
+    f="$dir/.leases/$(basename "$l")"
+    if [ -f "$f" ] && alive "$(cat "$f")" "$f"; then continue; fi
+    # ponytail: idle since the lease was written (its give-back, or its take for a run that ended without one)
+    [ "$3" != 0 ] && [ -f "$f" ] && [ -z "$(find "$f" -mmin +"$3")" ] && continue
+    (cd "$l" && keep_left) || true
+    g -C "$main" worktree remove --force "$l" 2>/dev/null || rm -rf "$l"
+    rm -f "$f"; count=$((count-1))
+  done
+  g -C "$main" worktree prune; rmdir "$dir/.lock"; exit 0
+fi
+if [ "$1" = done ]; then echo free > "$dir/.leases/$(basename "$2")"; exit 0; fi
 ref="$1"
 [ -n "$ref" ] || { echo "usage: concierge-wt <ref> | concierge-wt done <path>" >&2; exit 2; }
 sha=$(g -C "$main" rev-parse --verify -q "$ref^{commit}") || { g -C "$main" fetch -q origin; sha=$(g -C "$main" rev-parse --verify "$ref^{commit}"); }
 # one taker at a time (a lock left by a killed one goes after a minute)
-i=0; until mkdir "$dir/.lock" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && rm -rf "$dir/.lock"; sleep 0.2; done
+lock
 # which free one: the closest to <ref>, so a checkout writes the fewest files (a branch of the same stack is a few
 # files away; another stack or develop, thousands), and one with the same lockfile first (no install). Full: wait for
 # one to free up (the run before ends, or gives it back), and make a new one only past 20 minutes
@@ -184,15 +207,12 @@ while :; do
   [ -n "$slot" ] && break
   if [ "$count" -lt ${max} ] || [ $waited -ge 1200 ]; then n=1; while [ -e "$dir/$n" ]; do n=$((n+1)); done; slot="$dir/$n"; mkdir -p "$slot"; break; fi
   [ $waited = 0 ] && echo "concierge-wt: all ${max} worktrees are in use; waiting for one to free up" >&2
-  rmdir "$dir/.lock"; sleep 3; waited=$((waited+3))
-  i=0; until mkdir "$dir/.lock" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && rm -rf "$dir/.lock"; sleep 0.2; done
+  rmdir "$dir/.lock"; sleep 3; waited=$((waited+3)); lock
 done
 echo "$run" > "$dir/.leases/$(basename "$slot")"
 rmdir "$dir/.lock"
 if [ -e "$slot/.git" ]; then
-  cd "$slot"
-  if [ -n "$(g status --porcelain)" ]; then g add -A && g -c user.name=Concierge -c user.email=concierge@localhost commit -qm "concierge-wt: left uncommitted in $slot" --no-verify || true; fi
-  if [ -n "$(g rev-list -n 1 HEAD --not --remotes=origin --glob='refs/concierge/*')" ]; then g update-ref "refs/concierge/kept/pool-$(basename "$main")-$(basename "$slot")-$(date +%s)" HEAD; fi
+  cd "$slot"; keep_left
   g checkout -q -f --detach "$sha"; g clean -fdq
 else
   rmdir "$slot" 2>/dev/null || true
@@ -212,6 +232,13 @@ if [ -n "$lockf" ]; then
 fi
 pwd
 `
+
+/** The pool breathes: it grows when every worktree is busy (POOL_SCRIPT), and here, every sweep, the free ones past
+ *  POOL_KEEP that sat idle half an hour go. Never throws. */
+export const POOL_KEEP = Number(process.env.DECK_WORKTREES_KEEP) || 4
+export async function shrinkPool(repos: string[]) {
+  for (const dir of repos) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['shrink', String(POOL_KEEP), '30'], { cwd: dir, timeout: 600_000 }).catch(() => {})
+}
 
 /** Write the hooks folder (at start, on every machine). */
 export async function writeGate() {

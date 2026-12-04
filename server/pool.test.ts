@@ -49,3 +49,16 @@ test('concierge-wt takes the free worktree closest to the ref, and waits for one
   setTimeout(() => execFileSync(tool, ['done', near], { cwd: work }), 1000)
   assert.equal(await waiting, near)
 })
+
+test('concierge-wt shrink removes free worktrees past the warm ones, never a leased one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pool-test-')), origin = join(root, 'origin.git'), work = join(root, 'work'), tool = join(root, 'concierge-wt')
+  git(root, 'init', '-q', '--bare', origin); git(root, 'clone', '-q', origin, work)
+  git(work, 'checkout', '-q', '-b', 'a'); commit(work, 'a.txt', 'a\n'); git(work, 'push', '-q', 'origin', 'a')
+  writeFileSync(tool, POOL_SCRIPT(join(root, 'pool'))); chmodSync(tool, 0o755)
+  const take = (run: string) => execFileSync(tool, ['origin/a'], { cwd: work, encoding: 'utf8', env: { ...process.env, CONCIERGE_RUN: run } }).trim()
+  const ws = [take('r1'), take('r1'), take('r1'), take('r1')]
+  for (const w of ws.slice(0, 3)) execFileSync(tool, ['done', w], { cwd: work })
+  execFileSync(tool, ['shrink', '1', '0'], { cwd: work }) // keep 1, idle 0 minutes
+  const left = git(work, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ') && l.includes('/pool/')).map((l) => l.slice(9))
+  assert.deepEqual(left.map((p) => p.split('/').pop()), ['4']) // the leased one stays, though it's the highest
+})
