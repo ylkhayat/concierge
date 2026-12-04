@@ -2523,6 +2523,8 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
 }
 /** A PR's state from what the stack's agent did on it; undefined: its own state stands (the agent works on it, or a check failed). */
 function stackFlow(b: NonNullable<Pr['byStack']>): { status: Status; flow: Flow } | undefined {
+  // a mark that is already the PR's head (the agent marked what GitHub has): nothing to land, the reviewers' move
+  if ((b.state === 'marked' || b.state === 'checked') && b.sha && b.head?.startsWith(b.sha)) return { status: 'in-review', flow: { state: 'waiting', step: 4, why: 'Its fixes are on GitHub: the reviewers have the next move.', next: undefined, also: [] } }
   if (b.state === 'marked' || b.state === 'checked') return { status: 'in-review', flow: { state: 'fixed', step: 3, why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'} and marked them for Publish; nothing is on GitHub yet. Publish lands the stack and posts the replies.`, next: 'publish', also: [] } }
   if (b.state === 'clean') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "The stack's agent found nothing to change here: the reviewers have the next move.", also: [] } }
   if (b.state === 'yours') return { status: 'ready', flow: { state: 'asks', step: 3, why: `The stack's agent needs you: ${b.note ?? 'see its report'}`, next: 'answer', also: [] } }

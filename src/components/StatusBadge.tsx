@@ -36,6 +36,8 @@ const MINE: Partial<Record<PrView['status'], Meta>> = {
   'new': m('Feedback waiting', CircleDot, 'wait'),
   'ready': m('Ready for you', CircleDot, 'run'),
   'posting': m('Publishing', LoaderCircle, 'run', true),
+  // yours, in review: the reviewers' move, nothing for you or an agent. Quiet, not the blue of work going on
+  'in-review': m('In review', CircleDashed, 'idle'),
 }
 export const statusMeta = (status: PrView['status'], mine?: boolean): Meta => (mine && MINE[status]) || STATUS[status]
 
