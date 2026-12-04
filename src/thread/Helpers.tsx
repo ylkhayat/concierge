@@ -17,7 +17,7 @@ export function Helpers({ run, live }: { run: string; live: boolean }) {
   const [showDone, setShowDone] = useState(false)
   if (!all.length) return null
   const working = all.filter((h) => h.state === 'working'), done = all.filter((h) => h.state === 'done')
-  const shown = open ?? (all.length === 1 ? all[0].id : undefined)
+  const shown = open ?? (working.length === 1 && all.length === 1 ? all[0].id : undefined)
   const chip = (h: H) => (
     <button key={h.id} onClick={() => setOpen(shown === h.id ? undefined : h.id)} aria-expanded={shown === h.id}
             title={`${h.what}${h.last ? `\n${h.last.text}` : ''}${h.summary ? `\n${h.summary}` : ''}`}
@@ -27,6 +27,12 @@ export function Helpers({ run, live }: { run: string; live: boolean }) {
     </button>
   )
   const current = all.find((h) => h.id === shown)
+  // nothing working and none open: one quiet line, the finished ones behind it
+  if (!working.length && !showDone && !current) return (
+    <button onClick={() => setShowDone(true)} className="mt-3 inline-flex items-center gap-1.5 text-meta text-fg-3 hover:text-fg-1">
+      <SquareTerminal className="size-3.5" />Helpers · {done.length} done<ChevronRight className="size-3" />
+    </button>
+  )
   return (
     <section className="mt-3 flex flex-col gap-2 rounded-ctl bg-surface-1 p-2.5 ring-1 ring-line">
       <p className="flex items-center gap-1.5 text-meta text-fg-3">
@@ -35,7 +41,7 @@ export function Helpers({ run, live }: { run: string; live: boolean }) {
       </p>
       <div className="flex flex-wrap gap-1">
         {working.map(chip)}
-        {done.length > 0 && (showDone || !working.length ? done.map(chip)
+        {done.length > 0 && (showDone ? done.map(chip)
           : <button onClick={() => setShowDone(true)} className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-micro text-fg-3 hover:text-fg-1">{done.length} done<ChevronRight className="size-3" /></button>)}
       </div>
       {current && <Terminal run={run} h={current} />}

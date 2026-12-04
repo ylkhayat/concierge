@@ -214,10 +214,13 @@ function baseViews(): PrView[] {
       const stackUnfinished = lastDrive && (lastDrive.state === 'failed' || lastDrive.state === 'interrupted') ? (lastDrive.error ?? 'it stopped').slice(0, 300) : undefined
       const stackHelper = stackRun === 'running' ? onIt.get(driveKey(p))?.get(p.number) : undefined, stackWorking = stackHelper?.state === 'working'
       const stackRoot = stackRun === 'running' && treeChain(p)[0]?.number === p.number ? roots.get(driveKey(p)) : undefined
+      // the stack's agent worked it and marked its fixes for Publish: that is where it stands, not what its own last run
+      // left ("30 comments wait on you"): no per-PR step, no "next", nothing to start again from the PR itself
+      const markedByStack = !!stackAnswered && !stackRun && p.mine && (sidesSeen.get(p.repo)?.has(p.head) ?? false)
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(markedByStack ? { status: 'in-review' as const, flow: MARKED_FLOW } : { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2508,6 +2511,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
   })
   return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
 }
+const MARKED_FLOW: Flow = { state: 'fixed', step: 3, why: "The stack's agent committed the fixes and marked them for Publish; nothing is on GitHub yet. Publish lands the stack and posts the replies.", next: 'publish', also: [] }
 const toldStack = new Set<string>() // `${stack run}:${pr}:${step}` its agent was told about (driveTick)
 /** Every 10s, each stack Drive moves or that publishes by itself: start what its plan says may start now. Nothing else decides. */
 function driveTick() {
@@ -2519,25 +2523,30 @@ function driveTick() {
   for (const key of Object.keys(state.autoPublish ?? {})) if (!open.some((x) => (x.stack?.length ?? 0) > 1 && driveKey(x) === key)) { delete state.autoPublish![key]; moved = true }
   const heads = new Map<string, Pr>()
   for (const x of open) if (dv[x.id] || ((x.stack?.length ?? 0) > 1 && state.autoPublish?.[driveKey(x)])) heads.set(driveKey(x), x)
+  for (const x of open) if (!heads.has(driveKey(x)) && stackRunOf(x)) heads.set(driveKey(x), x) // a stack its agent runs: told what its PRs still need
   if (!heads.size) { if (moved) { save(); bus.emit('change') } return }
   const byId = new Map(baseViews().map((v) => [v.id, v]))
   for (const [, head] of heads) {
     void sideHeads(head.repo) // the plan reads what this saw last; a change shows on the next tick
     const sr = stackRunOf(head)
     const { plan } = planOf(head, byId)
-    for (const { id, step } of plan.start) {
-      const p = state.prs[id], d = dv[id]
-      // the stack's own agent drives it now: no PR's run starts beside it, it is told once what this PR still needs
-      if (sr) {
-        const k = `${sr.id}:${id}:${step}`
+    // the stack's own agent drives it now: no PR's run starts beside it; each PR with steps to go is told to it once
+    if (sr) {
+      for (const [id, lane] of Object.entries(plan.lanes)) {
+        const p = state.prs[id]
+        if (lane !== 'todo' || !p?.mine) continue
+        const v = byId.get(id), step = v ? driveStep(p, v) : 'revise', k = `${sr.id}:${id}:${step}`
         if (toldStack.has(k)) continue
         toldStack.add(k)
-        const need = step === 'revise' ? 'open review threads to answer and fix' : step === 'fix' ? 'failing CI checks to fix' : 'fix commits to mark for Publish'
-        const words = `From Concierge: #${p.number} (${p.head}) also has ${need}. Take it in this run, with a helper of its own, side by side with the rest.`
+        const need = step === 'fix' ? 'review comments waiting for fixes and replies' : step === 'push' ? 'fix commits to mark for Publish' : 'review threads to answer and fix'
+        const words = `From Concierge: #${p.number} (${p.head}) also has ${need}. Take it in this run, with a helper of its own, side by side with the rest, and mark its fixes for Publish.`
         if (sr.state === 'queued') holdWords(sr, `exec:${sr.id}`, words); else tell(`exec:${sr.id}`, words, continueExec(sr))
         note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'event', text: `The stack's agent was told #${p.number} has ${need}: it takes it in its run` })
-        continue
       }
+      continue
+    }
+    for (const { id, step } of plan.start) {
+      const p = state.prs[id], d = dv[id]
       if (step === 'revise') enqueue(p, 'revise')
       else if (step === 'fix') sendReply(p, DRIVE_FIX)
       else sendReply(p, `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`)
