@@ -7,7 +7,7 @@ import { gateEnv } from './gate.ts'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { codexBank, copilotBank } from './bank.ts'
 import { agentSkills, CLAUDE_HOME, claudeSkills, CODEX_HOME, CONCIERGE_SKILLS, link, USER_CLAUDE } from './agentHome.ts'
@@ -18,7 +18,7 @@ import { orgSkills } from './orgSkills.ts'
 import { onFallbackToken } from './claudeLogin.ts'
 import { accountToken } from './sharedEnv.ts'
 
-export type Kind = 'claude' | 'openai' | 'llama' | 'copilot'
+export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 /** An account's id. The first three are their kinds (one of each, as before accounts existed); more can be added. */
 export type ProviderId = string
 export type Work = 'review' | 'revise' | 'exec' | 'small' // what a run is for; `small`: the quick structured calls
@@ -47,6 +47,7 @@ const MODELS: Record<Kind, { large?: string; small: string }> = {
   openai: { small: 'gpt-5-mini' },
   llama: { large: 'llama3.1:8b', small: 'llama3.2:3b' },
   copilot: { large: 'auto', small: 'auto' }, // Copilot picks the best model its plan has
+  gemini: { small: 'gemini-2.5-flash' }, // agents: the Gemini CLI's own pick for the plan
 }
 export const modelOf = (p: ProviderId, size: 'large' | 'small') => config.providers?.models?.[p]?.[size] ?? MODELS[kindOf(p)][size]
 
@@ -89,6 +90,7 @@ export async function modelsOf(p: ProviderId): Promise<{ id: string; label: stri
     const out = await new Promise<string>((res) => execFile('codex', ['debug', 'models'], { env: envOf(p), timeout: 30_000 }, (_e, so) => res(so ?? '')))
     try { return (JSON.parse(out).models as { slug: string; display_name?: string; visibility?: string }[]).filter((m) => m.visibility !== 'hide').map((m) => ({ id: m.slug, label: m.display_name ?? m.slug })) } catch { return [] }
   }
+  if (a.kind === 'gemini') return GEMINI_MODELS.map((id) => ({ id, label: id }))
   if (a.kind === 'llama') return (await ollamaState(p)).models.map((m) => ({ id: m.replace(/:latest$/, ''), label: m.replace(/:latest$/, '') }))
   // Copilot can't list them: auto, and every model it has run on here
   return ['auto', ...copilotSeen].map((m) => ({ id: m, label: m === 'auto' ? 'Auto' : m }))
@@ -126,7 +128,7 @@ const day = () => new Date().toLocaleDateString('en-CA') // local, like the spen
 export const available = (p: ProviderId) => {
   const budget = config.providers?.budgets?.[p], kind = kindOf(p)
   return (limited.get(p) ?? 0) < Date.now() && !(budget && spentBy(p, day()) >= budget)
-    && (kind !== 'openai' || openaiAuth(p) !== 'none') && !(kind === 'claude' && claudeHeld(p)) && (kind !== 'llama' || llamaReady(p)) && (kind !== 'copilot' || copilotReady())
+    && (kind !== 'openai' || openaiAuth(p) !== 'none') && !(kind === 'claude' && claudeHeld(p)) && (kind !== 'llama' || llamaReady(p)) && (kind !== 'copilot' || copilotReady()) && (kind !== 'gemini' || geminiSignedIn(p))
 }
 
 // --- a Llama account takes work once its Ollama is up and has both its models; one it lacks is downloaded here
@@ -203,6 +205,8 @@ export function envOf(p: ProviderId, base: NodeJS.ProcessEnv = process.env): Nod
     return env
   }
   if (a.kind === 'openai' && a.home) return { ...base, CODEX_HOME: a.home }
+  // a Google account: its own Gemini CLI folder, signed in with Google (its plan), the sign-in kept in a plain file
+  if (a.kind === 'gemini') return { ...base, GEMINI_CLI_HOME: geminiHome(p), GOOGLE_GENAI_USE_GCA: 'true', GEMINI_FORCE_FILE_STORAGE: 'true', GEMINI_API_KEY: '' }
   // Copilot finds the person's skills where Claude keeps them, so a skill that loads another one works there too
   if (a.kind === 'copilot') return { ...base, COPILOT_SKILLS_DIRS: [base.COPILOT_SKILLS_DIRS, skillsDir].filter(Boolean).join(',') }
   return base
@@ -470,6 +474,111 @@ export function copilotTranslator(p: ProviderId, model: string, json: boolean, s
   }
 }
 
+// --- Gemini: a Google account's plan through the Gemini CLI (`gemini -p`), Claude Code's flags translated and its
+// stream-json events read back as Claude's. Its folder is the account's (GEMINI_CLI_HOME): sign-in, sessions, skills
+export const GEMINI_MODELS = ['auto-gemini-3', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
+export const geminiHome = (p: ProviderId) => accountOf(p).home ?? join(homedir(), '.concierge-gemini', p)
+const geminiCreds = (p: ProviderId) => join(geminiHome(p), '.gemini', 'oauth_creds.json')
+export const geminiSignedIn = (p: ProviderId) => { try { return !!JSON.parse(readFileSync(geminiCreds(p), 'utf8')).refresh_token } catch { return false } }
+
+export function geminiArgs(p: ProviderId, claudeArgs: string[]): { args: string[]; prompt: string; json: boolean; model?: string } {
+  const o = parse(claudeArgs)
+  const small = !!o.schema || o.readOnly || o.model === 'haiku'
+  const model = modelOf(p, small ? 'small' : 'large')
+  const prompt = forCodex(o.prompt ?? '', [o.system, o.append].filter(Boolean).join('\n\n') || undefined)
+    + (o.schema ? `\n\nAnswer with only one JSON object, nothing before or after it, matching this JSON schema:\n${o.schema}` : '')
+  // no one is there to approve: every tool (yolo), or reading only (plan); the run's folder is trusted
+  const args = ['-p', ' ', '-o', 'stream-json', '--skip-trust', '--approval-mode', o.readOnly ? 'plan' : 'yolo', ...(model ? ['-m', model] : []),
+    ...(o.addDirs.length ? ['--include-directories', o.addDirs.join(',')] : []),
+    ...(o.resume ? ['--resume', o.resume] : o.session ? ['--session-id', o.session] : [])]
+  // ponytail: the connection bank (bank.ts) isn't handed to Gemini runs yet; add a settings.json mcpServers per run when needed
+  return { args, prompt, json: o.json, model }
+}
+
+const GEMINI_TOOL: Record<string, (a: any) => [string, object]> = {
+  run_shell_command: (a) => ['Bash', { command: a.command }], read_file: (a) => ['Read', { file_path: a.absolute_path ?? a.file_path ?? a.path }],
+  replace: (a) => ['Edit', { file_path: a.file_path ?? a.absolute_path }], write_file: (a) => ['Write', { file_path: a.file_path ?? a.absolute_path }],
+  search_file_content: (a) => ['Grep', { pattern: a.pattern }], grep_search: (a) => ['Grep', { pattern: a.pattern }], glob: (a) => ['Glob', { pattern: a.pattern }],
+}
+/** Gemini's stream-json events as Claude Code's stream lines, and one result at the end (a Google plan costs nothing per token). */
+export function geminiTranslator(p: ProviderId, model: string | undefined, json: boolean) {
+  let session: string | undefined, text = '', last = '', error = '', turns = 0, used = model
+  const usage: Usage = { input: 0, cached: 0, output: 0 }
+  const flush = (): object[] => { if (!text) return []; last = text; text = ''; turns++; return [{ type: 'assistant', message: { content: [{ type: 'text', text: last }] } }] }
+  const result = () => {
+    const r = {
+      type: 'result', subtype: error && !last ? 'error_during_execution' : 'success', is_error: !!error && !last, result: last || error,
+      num_turns: turns, session_id: session, provider: p, model: used,
+      usage: { input_tokens: usage.input - usage.cached, cache_read_input_tokens: usage.cached, output_tokens: usage.output }, total_cost_usd: 0, structured_output: undefined as unknown,
+    }
+    const m = last.match(/\{[\s\S]*\}/)
+    try { if (m) r.structured_output = JSON.parse(m[0]) } catch { /* not JSON: a plain answer */ }
+    return r
+  }
+  const one = (e: any): object[] => {
+    switch (e.type) {
+      case 'init': session = e.session_id; used = e.model ?? used; return [{ type: 'system', subtype: 'init', session_id: session, model: used, provider: p }]
+      case 'message': if (e.role !== 'assistant') return []; text += String(e.content ?? ''); if (!e.delta) return flush(); return []
+      case 'tool_use': { const [name, input] = (GEMINI_TOOL[e.tool_name] ?? ((a: any): [string, object] => [e.tool_name, a ?? {}]))(e.parameters ?? {}); return [...flush(), { type: 'assistant', message: { content: [{ type: 'tool_use', id: e.tool_id, name, input }] } }] }
+      case 'tool_result': return [{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: e.tool_id, content: String(e.output ?? e.error?.message ?? '').slice(0, 4000), is_error: e.status === 'error' }] } }]
+      case 'error': error = String(e.message ?? 'Gemini failed'); return []
+      case 'result': {
+        const s = e.stats ?? {}
+        Object.assign(usage, { input: s.input_tokens ?? 0, cached: s.cached ?? 0, output: s.output_tokens ?? 0 })
+        if (e.status === 'error') error = String(e.error?.message ?? 'Gemini failed')
+        return flush()
+      }
+      default: return []
+    }
+  }
+  return {
+    line: (raw: string): string[] => {
+      // a lapsed or revoked Google sign-in: the CLI asks to open a browser (and takes the prompt as the answer)
+      if (/Opening authentication page|Authentication cancelled|Manual authorization is required/.test(raw)) { error = 'The Google sign-in lapsed: sign in again in Settings → Accounts'; return [] }
+      let e: any; try { e = JSON.parse(raw) } catch { return [] } const out = one(e); return json ? [] : out.map((m) => JSON.stringify(m))
+    },
+    end: (): string[] => [...(json ? [] : flush().map((m) => JSON.stringify(m))), JSON.stringify((flush(), result()))],
+    usage, get session() { return session },
+  }
+}
+
+// signing a Google account in from the page: Google's sign-in with the Gemini CLI's own app (the "enter the code" kind:
+// Google shows a code, it is pasted on the page), then the tokens go where the CLI keeps them. The app's id is read
+// from the installed CLI, never kept here. One sign-in at a time
+let gsign: { p: ProviderId; verifier: string; client: { id: string; secret: string } } | undefined
+const GEMINI_REDIRECT = 'https://codeassist.google.com/authcode'
+async function geminiClient(): Promise<{ id: string; secret: string }> {
+  const { realpath, readdir, readFile } = await import('node:fs/promises')
+  const which = await new Promise<string>((res, rej) => execFile('which', ['gemini'], (e, out) => (e ? rej(new Error("The Gemini CLI isn't installed here: rebuild the image (bin/update --force)")) : res(out.trim()))))
+  const dir = join(await realpath(which), '..')
+  for (const f of (await readdir(dir)).filter((x) => x.endsWith('.js'))) {
+    const t = await readFile(join(dir, f), 'utf8')
+    const id = t.match(/var OAUTH_CLIENT_ID = "([^"]+)"/)?.[1], secret = t.match(/var OAUTH_CLIENT_SECRET = "([^"]+)"/)?.[1]
+    if (id && secret) return { id, secret }
+  }
+  throw new Error("Couldn't read the Gemini CLI's sign-in app: its version may have changed how it signs in")
+}
+export async function startGeminiLogin(p: ProviderId): Promise<{ url: string }> {
+  const client = await geminiClient()
+  const verifier = randomBytes(48).toString('base64url')
+  const challenge = createHash('sha256').update(verifier).digest('base64url')
+  gsign = { p, verifier, client }
+  const q = new URLSearchParams({ client_id: client.id, redirect_uri: GEMINI_REDIRECT, response_type: 'code', access_type: 'offline', prompt: 'consent',
+    scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+    code_challenge: challenge, code_challenge_method: 'S256', state: randomBytes(16).toString('hex') })
+  return { url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` }
+}
+export async function finishGeminiLogin(p: ProviderId, code: string) {
+  if (!gsign || gsign.p !== p) throw new Error('Start the sign-in again: this one is gone')
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ code: code.trim(), client_id: gsign.client.id, client_secret: gsign.client.secret, redirect_uri: GEMINI_REDIRECT, grant_type: 'authorization_code', code_verifier: gsign.verifier }) })
+  const t = await r.json() as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; token_type?: string; id_token?: string; error_description?: string; error?: string }
+  if (!r.ok || !t.refresh_token) throw new Error(`Google refused the code: ${t.error_description ?? t.error ?? r.status}`)
+  const { mkdir, writeFile } = await import('node:fs/promises')
+  await mkdir(join(geminiHome(p), '.gemini'), { recursive: true })
+  await writeFile(geminiCreds(p), JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, scope: t.scope, token_type: t.token_type, id_token: t.id_token, expiry_date: Date.now() + (t.expires_in ?? 3600) * 1000 }, null, 2), { mode: 0o600 })
+  gsign = undefined
+}
+
 // --- Llama: Claude Code on Ollama (its Anthropic-compatible API), with Claude's model names swapped for Ollama's
 export function llamaArgs(args: string[], p: ProviderId = 'llama'): string[] {
   const out = [...args], at = out.indexOf('--model')
@@ -535,6 +644,13 @@ export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; e
     return child
   }
   if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio)
+  if (kind === 'gemini') {
+    const g = geminiArgs(p, args)
+    // the prompt on stdin (it can be larger than one argument may be); -p only says "headless"
+    const child = spawn('gemini', g.args, { cwd: opts.cwd, env, signal: opts.signal, stdio: ['pipe', 'pipe', 'pipe'] })
+    child.stdin!.on('error', () => {}); child.stdin!.end(g.prompt)
+    return translated(child, geminiTranslator(p, g.model, g.json))
+  }
   if (kind === 'copilot') {
     const c = copilotArgs(p, args)
     const child = spawn('copilot', c.args, { cwd: opts.cwd, env, signal: opts.signal, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -603,9 +719,10 @@ export async function ollamaState(p: ProviderId = 'llama'): Promise<{ up: boolea
  * A new account's sign-in folder: empty but for links to what you set up once in ~/.claude (skills, commands, agents,
  * plugins, settings, CLAUDE.md) or ~/.codex (its config, skills), so every account works the same. Its login is its own.
  */
-export async function prepareHome(home: string, kind: 'claude' | 'openai') {
+export async function prepareHome(home: string, kind: 'claude' | 'openai' | 'gemini') {
   const { mkdir } = await import('node:fs/promises')
   await mkdir(home, { recursive: true })
+  if (kind === 'gemini') { await mkdir(join(home, '.gemini'), { recursive: true }); await link(await agentSkills(), join(home, '.gemini', 'skills')); return }
   if (kind === 'openai') { await link(join(CODEX_HOME, 'config.toml'), join(home, 'config.toml'), true); await link(await agentSkills(), join(home, 'skills')); return }
   // yours: what you wrote. Concierge's own Claude folder: the settings as adapted for it, and the plugins installed for
   // this machine. A copy another machine sent in a link's place (links don't travel) is replaced by the link

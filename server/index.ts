@@ -73,7 +73,7 @@ import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { flowInOf, flowOf, type Flow } from './flow.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
-import { accountOf, accounts, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin } from './providers.ts'
+import { accountOf, accounts, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
@@ -813,7 +813,7 @@ app.use('*', (c, next) => withRole(c.req.header('x-concierge-role'), next))
 // (replica.ts). No machine that saves answering: refused, as before
 // What acts on this machine itself stays here, on any machine: updating it, its own sign-ins, its clones and worktrees,
 // a terminal on it. None of it is the shared state
-const HERE_ONLY = /^\/api\/(update$|claude-auth\/|azure\/login$|github\/login$|connections\/login|accounts\/[^/]+\/(login|adopt-login)$|setup\/(clone|validate|skills)$|worktrees\/clean$|debug\/|(prs|exec)\/[^/]+\/resume-terminal$)/
+const HERE_ONLY = /^\/api\/(update$|claude-auth\/|azure\/login$|github\/login$|connections\/login|accounts\/[^/]+\/(login|adopt-login|gemini-code)$|setup\/(clone|validate|skills)$|worktrees\/clean$|debug\/|(prs|exec)\/[^/]+\/resume-terminal$)/
 // what only the main server knows whole (every machine, how full each is, the joins, where they differ): a follower
 // shows the main server's, so Settings → Machines lists the whole fleet on any machine's localhost
 // (an account's machines and its sync check ask every machine, which only the main one knows)
@@ -2102,7 +2102,7 @@ const providersView = async () => ({
     models: { large: modelOf(a.id, 'large'), small: modelOf(a.id, 'small') },
     available: available(a.id), why: whyNot(a.id)?.why, limitedUntil: limitedUntil(a.id), plan: a.kind === 'claude' ? planSpent(a.id) : undefined,
     who: who && { ...who, ...(twinOf(a.id) && { samePlanAs: accountOf(twinOf(a.id)!.id).label }) },
-    signedIn: a.kind === 'claude' ? who!.signedIn || (!!a.keyEverywhere && !!accountToken(a.id)) : a.kind === 'openai' ? openaiAuth(a.id) !== 'none' : undefined,
+    signedIn: a.kind === 'claude' ? who!.signedIn || (!!a.keyEverywhere && !!accountToken(a.id)) : a.kind === 'openai' ? openaiAuth(a.id) !== 'none' : a.kind === 'gemini' ? geminiSignedIn(a.id) : undefined,
     // an added Claude account's own setup token: since when it is set (never the value), and whether runs here use it now
     fallbackToken: a.kind === 'claude' && a.home ? { set: accountTokenAt(a.id), inUse: onFallbackToken(a.id), everywhere: !!a.keyEverywhere } : undefined,
     openai: a.kind === 'openai' ? openaiAuth(a.id) : undefined,
@@ -2225,13 +2225,13 @@ app.post('/accounts', async (c) => {
   const b = await c.req.json() as { label?: string; kind?: string; host?: string }
   const label = typeof b.label === 'string' ? b.label.trim().slice(0, 40) : ''
   if (!label) return c.json({ error: 'Give it a name, like Claude (personal)' }, 400)
-  if (b.kind !== 'claude' && b.kind !== 'openai' && b.kind !== 'llama') return c.json({ error: 'Claude, OpenAI or Llama' }, 400)
+  if (b.kind !== 'claude' && b.kind !== 'openai' && b.kind !== 'llama' && b.kind !== 'gemini') return c.json({ error: 'Claude, OpenAI, Llama or Gemini' }, 400)
   if (b.kind === 'llama' && b.host && !/^https?:\/\/[\w.-]+(:\d+)?\/?$/.test(b.host)) return c.json({ error: 'An Ollama address looks like http://host:11434' }, 400)
   const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || b.kind
   let id = base
   for (let n = 2; isAccount(id); n++) id = `${base}-${n}`
-  const home = b.kind === 'llama' ? undefined : join(CONFIG_DIR, 'accounts', id, b.kind === 'claude' ? 'claude' : 'codex')
-  if (home) await prepareHome(home, b.kind as 'claude' | 'openai')
+  const home = b.kind === 'llama' ? undefined : join(CONFIG_DIR, 'accounts', id, b.kind === 'claude' ? 'claude' : b.kind === 'gemini' ? 'gemini' : 'codex')
+  if (home) await prepareHome(home, b.kind as 'claude' | 'openai' | 'gemini')
   saveConfig({ accounts: [...(userConfig().accounts ?? []), { id, label, kind: b.kind, ...(home && { home }), ...(b.host && { host: b.host.replace(/\/$/, '') }) }] })
   void readOpenaiAuth()
   alignLater() // a new account: which machines have it signed in
@@ -2248,7 +2248,15 @@ app.delete('/accounts/:id', async (c) => {
 app.post('/accounts/:id/login', async (c) => {
   const a = accounts().find((x) => x.id === c.req.param('id'))
   if (!a || a.kind === 'llama') return c.json({ error: 'Nothing to sign in to' }, 400)
-  try { return c.json(a.kind === 'openai' ? await startOpenaiLogin(a.id) : { url: await startClaudeLogin(a.home) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
+  try { return c.json(a.kind === 'openai' ? await startOpenaiLogin(a.id) : a.kind === 'gemini' ? await startGeminiLogin(a.id) : { url: await startClaudeLogin(a.home) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
+})
+// a Google account's sign-in, finished with the code Google showed
+app.post('/accounts/:id/gemini-code', async (c) => {
+  const a = accounts().find((x) => x.id === c.req.param('id') && x.kind === 'gemini')
+  if (!a) return c.json({ error: 'No such Google account' }, 400)
+  const { code } = await c.req.json<{ code?: string }>().catch(() => ({} as { code?: string }))
+  if (!code?.trim()) return c.json({ error: 'Paste the code Google showed' }, 400)
+  try { await finishGeminiLogin(a.id, code); return c.json(await providersView()) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
 })
 
 // an added Claude account's key (claude setup-token, run in a terminal and pasted on the page: making it from here, by
@@ -3529,6 +3537,7 @@ async function signedInHere(account = 'claude') {
   if (!a) return false
   if (a.kind === 'openai') return openaiAuth(a.id) !== 'none'
   if (a.kind === 'llama') return (await ollamaState(a.id)).up
+  if (a.kind === 'gemini') return geminiSignedIn(a.id) // its Google sign-in is on the machine it was made on
   if (a.keyEverywhere && accountToken(a.id)) return true // its one key, shared with every machine: nothing to sign in here
   return (await claudeAuth(a.home)).loggedIn
 }

@@ -808,7 +808,7 @@ function Skills({ setup, toast, saveConfig, reload }: { setup?: SetupView; toast
 
 // --- who does the work: accounts (Claude, OpenAI through Codex, Llama on Ollama), each signed in on its own ------------
 
-type Kind = 'claude' | 'openai' | 'llama' | 'copilot'
+type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'
 type Spend = { usd: number; input: number; output: number; runs: number }
 export type AccountView = {
   id: string; label: string; kind: Kind; host?: string; builtIn: boolean; models: { large?: string; small: string }
@@ -827,7 +827,7 @@ export type ProvidersView = {
   routing: { work: string; chosen: string; using: string; label: string; chosenLabel: string; why?: string; until?: number; stuck: boolean }[]
   accounts: AccountView[]
 }
-const KINDS: [Kind, string][] = [['claude', 'Claude'], ['openai', 'OpenAI'], ['llama', 'Llama'], ['copilot', 'Copilot']]
+const KINDS: [Kind, string][] = [['claude', 'Claude'], ['openai', 'OpenAI'], ['llama', 'Llama'], ['copilot', 'Copilot'], ['gemini', 'Gemini']]
 const WORKS: [string, string, string][] = [
   ['review', 'Reviews', 'Reviewing PRs you were asked to look at, and explaining them'],
   ['revise', 'Your PRs', 'Working through review feedback on your own PRs'],
@@ -840,6 +840,7 @@ const KIND_TONE: Record<Kind, string> = {
   openai: 'bg-ok/10 text-ok-text ring-ok/20',
   llama: 'bg-run/10 text-run-text ring-run/20',
   copilot: 'bg-fg-3/10 text-fg-2 ring-zinc-500/25',
+  gemini: 'bg-accent/10 text-accent-text ring-accent/20',
 }
 
 // a time today, or with its day when it isn't today ("Fri 02:00")
@@ -847,7 +848,7 @@ const when = (ms: number) => new Date(ms).toDateString() === new Date().toDateSt
 /** Why an account can't take work now, in a few words; nothing when it can. */
 export function blocked(a: AccountView): string {
   if (a.kind === 'openai' && a.openai === 'none') return 'not signed in'
-  if (a.kind === 'claude' && a.signedIn === false) return 'not signed in'
+  if ((a.kind === 'claude' || a.kind === 'gemini') && a.signedIn === false) return 'not signed in'
   if (a.kind === 'llama' && !a.llama?.up) return 'Ollama is not running'
   if (a.kind === 'llama' && a.llama?.pulling?.length) return `downloading ${a.llama.pulling.join(' and ')}`
   if (a.kind === 'llama' && a.llama && [a.models.large, a.models.small].some((m) => m && !hasModel(a.llama!.models, m))) return 'a chosen model is missing from its Ollama'
@@ -856,10 +857,10 @@ export function blocked(a: AccountView): string {
   return a.available ? '' : a.why ?? 'unavailable'
 }
 
-const signedOut = (a: AccountView) => (a.kind === 'claude' && a.signedIn === false) || (a.kind === 'openai' && a.openai === 'none')
+const signedOut = (a: AccountView) => ((a.kind === 'claude' || a.kind === 'gemini') && a.signedIn === false) || (a.kind === 'openai' && a.openai === 'none')
 /** What a signed-out account would run on, in onboarding's words. */
 const SIGN_IN_HINT: Record<Kind, string> = {
-  claude: 'Your claude.ai plan (Pro or Max)', openai: 'Your ChatGPT plan', llama: 'Local models through Ollama', copilot: 'Your GitHub Copilot plan',
+  claude: 'Your claude.ai plan (Pro or Max)', openai: 'Your ChatGPT plan', llama: 'Local models through Ollama', copilot: 'Your GitHub Copilot plan', gemini: 'Your Google account (Gemini plan)',
 }
 
 /** Whose plan a Claude account spends, in one line: the login's email and tier, or what is known of a setup token. */
@@ -906,10 +907,10 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
   const test = (a: AccountView) => { setTested((t) => ({ ...t, [a.id]: { busy: true } })); api(`/providers/${encodeURIComponent(a.id)}/test`, {}).then((r) => setTested((t) => ({ ...t, [a.id]: r })), (e: Error) => setTested((t) => ({ ...t, [a.id]: { ok: false, error: e.message } }))) }
   const signIn = (a: AccountView) => {
     // the tab opens now, while the click still counts (a popup opened after the call is blocked), then goes to claude.ai
-    const tab = a.kind === 'claude' ? window.open('about:blank', '_blank') : null
+    const tab = a.kind === 'claude' || a.kind === 'gemini' ? window.open('about:blank', '_blank') : null
     api(`/accounts/${encodeURIComponent(a.id)}/login`, {}).then((r: { url: string; code?: string }) => {
       setSigning({ id: a.id, kind: a.kind, ...r })
-      if (a.kind === 'claude') { if (tab) tab.location.href = r.url; else window.open(r.url, '_blank') }
+      if (a.kind === 'claude' || a.kind === 'gemini') { if (tab) tab.location.href = r.url; else window.open(r.url, '_blank') }
     }, (e: Error) => { tab?.close(); toast(e.message, 'error') })
   }
   const add = () => adding && api('/accounts', { kind: adding.kind, label: adding.label, host: adding.host || undefined })
@@ -1056,13 +1057,14 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
                     : a.kind === 'claude' ? whoText(a)
                     : a.kind === 'openai' ? (a.openai === 'none' ? 'Not signed in' : `${a.openai === 'chatgpt' ? 'ChatGPT plan' : 'API key, billed per token'} · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`)
                     : a.kind === 'copilot' ? (a.available ? `Your GitHub Copilot plan, through its CLI · model ${a.models.large ?? 'auto'} (auto: Copilot picks)` : `Can't run now: ${a.why ?? 'checking its CLI'}`)
+                    : a.kind === 'gemini' ? (a.signedIn ? `Your Google account's Gemini plan, through the Gemini CLI · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}` : 'Not signed in with Google')
                     : `${a.host ?? 'This machine'} · ${a.llama?.models.length ?? 0} model${a.llama?.models.length === 1 ? '' : 's'} · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`}
                 </div>
                 {a.id === 'claude' && !compact && <div className="mt-0.5"><ClaudeAccount toast={toast} /></div>}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {/* onboarding signs the built-in Claude in here too; Settings keeps its claude.ai/token switch (ClaudeAccount) */}
-                {compact && (a.kind === 'openai' || (a.kind === 'claude' && (!a.builtIn || signedOut(a)))) && signing?.id !== a.id && (signedOut(a)
+                {((compact && (a.kind === 'openai' || (a.kind === 'claude' && (!a.builtIn || signedOut(a))))) || a.kind === 'gemini') && signing?.id !== a.id && (signedOut(a)
                   ? <button onClick={() => signIn(a)} className={primary}>Sign in</button>
                   : <button onClick={() => signIn(a)} className={`${quiet} px-2`} title="Sign in again" aria-label={`Sign ${a.label} in again`}><RotateCcw className="size-3.5" /></button>)}
                 {!compact && <button onClick={() => test(a)} disabled={tested[a.id]?.busy} className={`${quiet} px-2`} title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}</button>}
@@ -1078,9 +1080,11 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
             {signing?.id === a.id && (signing.code
               ? <p className="mt-2 text-small">Open <a href={signing.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">{signing.url.replace('https://', '')}</a> and enter <b className="font-mono">{signing.code}</b></p>
               : <div className="mt-2 flex flex-wrap items-center gap-2 text-small">
-                  <span className="text-fg-2">Approve it in the tab that opened (<a href={signing.url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">open again</a>), then paste the code it shows:</span>
+                  <span className="text-fg-2">{signing.kind === 'gemini' ? 'Sign in with Google in the tab that opened' : 'Approve it in the tab that opened'} (<a href={signing.url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">open again</a>), then paste the code it shows:</span>
                   <input value={paste} onChange={(e) => setPaste(e.target.value)} className={`${input} w-56 font-mono`} aria-label="Sign-in code" />
-                  <button disabled={!paste.trim()} onClick={() => api('/claude-auth/finish', { input: paste }).then(() => toast('Code sent'), (e: Error) => toast(e.message, 'error'))} className={primary}>Send</button>
+                  <button disabled={!paste.trim()} onClick={() => signing.kind === 'gemini'
+                    ? api(`/accounts/${encodeURIComponent(a.id)}/gemini-code`, { code: paste }).then((r) => { setV(r as ProvidersView); setSigning(undefined); setPaste(''); toast('Signed in with Google', 'ok') }, (e: Error) => toast(e.message, 'error'))
+                    : api('/claude-auth/finish', { input: paste }).then(() => toast('Code sent'), (e: Error) => toast(e.message, 'error'))} className={primary}>Send</button>
                 </div>)}
             {/* a quiet footer: what it reaches, what it did today, and its cap; not while setting up */}
             {!compact && <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-2.5 text-meta text-fg-3 [&:not(:first-child)]:mt-3">
@@ -1108,7 +1112,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
         {adding ? (
           <div className="card flex flex-wrap items-center gap-2 px-3.5 py-3 md:col-span-2">
             <Tabs size="sm" label="Kind" value={adding.kind} onChange={(k) => setAdding({ ...adding, kind: k })} options={KINDS.map(([k, label]) => ({ id: k, label }))} />
-            <input autoFocus value={adding.label} onChange={(e) => setAdding({ ...adding, label: e.target.value })} placeholder={adding.kind === 'claude' ? 'Claude (personal)' : adding.kind === 'openai' ? 'OpenAI (work)' : 'Llama on the desktop'} className={`${input} w-52`} aria-label="Name" />
+            <input autoFocus value={adding.label} onChange={(e) => setAdding({ ...adding, label: e.target.value })} placeholder={adding.kind === 'claude' ? 'Claude (personal)' : adding.kind === 'openai' ? 'OpenAI (work)' : adding.kind === 'gemini' ? 'Gemini (Google account)' : 'Llama on the desktop'} className={`${input} w-52`} aria-label="Name" />
             {adding.kind === 'llama' && <input value={adding.host} onChange={(e) => setAdding({ ...adding, host: e.target.value })} placeholder="http://desktop:11434" className={`${input} w-48 font-mono`} aria-label="Ollama address" />}
             <button onClick={add} disabled={!adding.label.trim()} className={primary}><Plus className="size-3.5" />Add</button>
             <button onClick={() => setAdding(undefined)} className={quiet}>Cancel</button>
@@ -1211,6 +1215,7 @@ function accountLine(a: AccountView): string {
   return a.kind === 'claude' ? whoText(a)
     : a.kind === 'openai' ? (a.openai === 'none' ? 'Not signed in' : `${a.openai === 'chatgpt' ? 'ChatGPT plan' : 'API key, billed per token'} · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`)
     : a.kind === 'copilot' ? (a.available ? `Your GitHub Copilot plan, through its CLI · model ${a.models.large ?? 'auto'} (auto: Copilot picks)` : `Can't run now: ${a.why ?? 'checking its CLI'}`)
+    : a.kind === 'gemini' ? (a.signedIn ? `Your Google account's Gemini plan, through the Gemini CLI · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}` : 'Not signed in with Google')
     : `${a.host ?? 'This machine'} · ${a.llama?.models.length ?? 0} model${a.llama?.models.length === 1 ? '' : 's'} · agents ${a.models.large ?? 'its default'}, quick calls ${a.models.small}`
 }
 

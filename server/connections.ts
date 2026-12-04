@@ -348,12 +348,13 @@ export function allowLoggedIn(name: string) {
 export type AccountConnection = { name: string; status: Connection['status']; via: 'claude.ai' | 'claude code' | 'codex' | 'copilot' }
 const byAccount = new Map<string, { at: number; list: AccountConnection[] }>()
 const viaOf = (name: string): AccountConnection['via'] => (name.startsWith('claude.ai ') ? 'claude.ai' : 'claude code')
-export async function accountConnections(id: string, kind: 'claude' | 'openai' | 'llama' | 'copilot', env: NodeJS.ProcessEnv, fresh = false): Promise<AccountConnection[]> {
+export async function accountConnections(id: string, kind: 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini', env: NodeJS.ProcessEnv, fresh = false): Promise<AccountConnection[]> {
   const had = byAccount.get(id)
   if (!fresh && had && Date.now() - had.at < 300_000) return had.list
   let list: AccountConnection[]
   // Copilot brings GitHub's own connector; it reads no Claude or Codex configuration
   if (kind === 'copilot') list = [{ name: 'github', status: 'connected', via: 'copilot' }]
+  else if (kind === 'gemini') list = [] // ponytail: Gemini runs get no connections yet
   else if (kind === 'openai') {
     const out = await run('codex', ['mcp', 'list', '--json'], { timeout: 60_000, cwd: '/tmp', env }).then((r) => r.stdout, () => '[]')
     list = (JSON.parse(out || '[]') as { name: string; enabled?: boolean }[]).map((s) => ({ name: s.name, status: s.enabled === false ? 'failed' : 'connected', via: 'codex' }))
