@@ -1,6 +1,6 @@
 // first: the keys every machine shares go into the environment before any module reads it
 import { reach } from './launch.ts'
-import { linkStoreTypes, writeGate } from './gate.ts'
+import { linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
 import { markNotWaiting } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, rereadMethods, skillFor, skillPath } from './method.ts'
@@ -1796,6 +1796,8 @@ const sweep = () => {
 }
 setTimeout(sweep, 2 * 60_000) // after boot, once restarted work has settled
 every('worktree sweep', sweep, 10 * 60_000)
+// the agents' worktree pool shrinks back to its warm few (gate.ts shrinkPool); leased ones are never touched
+every('worktree pool', () => void shrinkPool(Object.values(config.repos)), 10 * 60_000)
 setTimeout(() => void worktrees().catch(() => {}), 30_000) // size them in the background before anyone opens the list
 // stopped runs go again: one (its key), or every one in the list
 app.post('/load/again', async (c) => {
