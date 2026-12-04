@@ -86,11 +86,12 @@ export function PrThread(given: PrThreadProps) {
   const [wholeState, setWhole] = useState(() => lastWhole)
   const [ownFor, setOwnFor] = useState<string>() // the PR whose own card you asked for while the Stack tab is open
   const whole = !!stack && wholeState
-  // linked to a ticket or other PRs: one Work, whose cards every part shares (no more this-PR / the-stack choice)
-  const work = useWork(`pr:${pr.id}`), shared = work && work.members.length > 1 ? work.target : undefined
-  const prTalks = useDiscussions(shared ?? `pr:${pr.id}`, `pr:${pr.id}`), stackTalks = useDiscussions(shared ? undefined : stackTarget)
-  const target = shared ?? (whole ? stackTarget! : `pr:${pr.id}`)
-  const talks = whole && !shared ? stackTalks : prTalks
+  // the cards are this PR's own (what it brings, why it was built so): a stack's or a Work's shared card blurs every
+  // PR into one story and can't say whether to approve this one. The whole stack is a choice, never the default
+  const work = useWork(`pr:${pr.id}`)
+  const prTalks = useDiscussions(`pr:${pr.id}`), stackTalks = useDiscussions(stackTarget)
+  const target = whole ? stackTarget! : `pr:${pr.id}`
+  const talks = whole ? stackTalks : prTalks
   // a steer for one PR of the stack goes to that PR's own agent
   const steerPr = (n: number, text: string) => {
     const p = prs.find((x) => x.repo === pr.repo && x.number === n)
@@ -202,7 +203,7 @@ export function PrThread(given: PrThreadProps) {
         tab={pane === 'turns' ? 'explain' : pane} onTab={setPane}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
         vitals={(<>
-            <Vitals key={whole && !shared ? 'stack' : 'own'} scope={stack && !shared ? { size: stack.length, stack: whole, set: (v) => { lastWhole = v; setWhole(v) } } : undefined}
+            <Vitals key={whole ? 'stack' : 'own'} scope={stack ? { size: stack.length, stack: whole, set: (v) => { lastWhole = v; setWhole(v) } } : undefined}
                     shipping={<ShippingVital update={lastUpdate(feed)} title={shipTitle} tone={shipTone} busy={busy && !pr.waiting} at={next ? STEP[next] ?? 1 : busy ? 1 : 4} why={pr.status === 'queued' ? queuedText(pr.queued) : !next && !busy ? 'Nothing waits on you here.' : undefined} />}
                     topics={{ target, member: `pr:${pr.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
         </>)}
