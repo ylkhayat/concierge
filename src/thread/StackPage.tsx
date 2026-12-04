@@ -55,7 +55,11 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const onGitHub = useApi<{ url: string | null }>(all.length > 1 ? `/stacks/github?repo=${enc(all[0].repo)}&prs=${all.map((p) => p.number).join(',')}` : undefined, { staleTime: 300_000 }).data
   const driven = useApi<{ run: { id: string; state: string; summary?: string; costUsd?: number } | null }>(drivePath, { refetchInterval: 60_000 }) // its run's changes refresh it at once (query.ts staleNow)
   const driveRun = driven.data?.run, driving = driveRun?.state === 'running' || driveRun?.state === 'queued'
-  const drive = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then(() => { toast('One agent resolves the whole stack now, bottom first'); if (drivePath) refresh(drivePath); return true }, (e: Error) => { toast(e.message, 'error'); return false })
+  const drive = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then((r: { sent?: string; busy?: string[] }) => {
+    toast(r.sent === 'queued' ? 'Sent: the stack agent reads it as it starts'
+      : r.sent ? `Sent to the running stack agent: it takes it in after its current step${r.busy?.length ? ` (it leaves ${r.busy.join(', ')} to their own agents)` : ''}`
+      : 'One agent resolves the whole stack now, bottom first')
+    if (drivePath) refresh(drivePath); return true }, (e: Error) => { toast(e.message, 'error'); return false })
   const driveEnd = driveRun?.summary?.match(/STACK (done|needs you:.*)$/m)?.[1]
   // the stack agent's one question: answered here with a tap (its choices) or in the composer, which starts the next run
   const stackAsk = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined

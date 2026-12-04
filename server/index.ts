@@ -3031,7 +3031,18 @@ app.post('/stacks/drive', async (c) => {
   const p = b.pr ? pr(b.pr) : undefined
   if (!p || !config.repos[p.repo]) return c.json({ error: 'Unknown pull request, or no local checkout for its repository' }, 400)
   const key = driveKey(p)
-  if (ticketBusy(key)) return c.json({ error: 'The stack already has a run going: it reads new words once it ends', code: 'busy' }, 409)
+  // a run going: your words steer it (between its steps; a queued one reads them as it starts), never refused. It is
+  // told which PRs have their own agent working right now, so it leaves those to them instead of doing the work twice
+  if (ticketBusy(key)) {
+    const words = String(b.text ?? '').trim().slice(0, 12_000), r = driveOf(key)
+    if (!words || !r) return c.json({ error: 'The stack already has a run going: it reads new words once it ends', code: 'busy' }, 409)
+    rememberSaid(`pr:${p.id}`, words)
+    const busyPrs = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && busyPr(x)).map((x) => `#${x.number}`)
+    const msg = `${words}\n\n(Sent while you run. ${busyPrs.length ? `PRs whose own agent is working right now: ${busyPrs.join(', ')}. Don't redo what they are doing, and don't push to their branches until they end: fold this in for the others, and for those say what you left them.` : 'No PR agent in the stack is working right now.'} Finish what you are in the middle of first, then take this in.)`
+    if (r.state === 'queued') { holdWords(r, `exec:${r.id}`, msg); return c.json({ ok: true, sent: 'queued' }) }
+    const sent = tell(`exec:${r.id}`, msg, continueExec(r))
+    if (sent !== 'idle') return c.json({ ok: true, sent, busy: busyPrs })
+  }
   if (b.text?.trim()) rememberSaid(`pr:${p.id}`, b.text)
   const chain = treeChain(p), dir = directionOf(p)?.text, check = await cachedStackCheck(chain)
   const lines = chain.map((s, i) => { const t = state.prs[`${s.repo}#${s.number}`]; return `${i + 1}. #${s.number} "${s.title}" branch ${t?.head ?? '?'} into ${s.base}${t?.mine ? '' : " (not the person's: never change it)"}` })
