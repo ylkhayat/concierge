@@ -47,7 +47,7 @@ const NAV: { group: string; pages: Page[] }[] = [
     { id: 'workflows', label: SETTINGS.workflows, hint: 'What starts a review, a revision or a ticket, and the command each runs', icon: Wand },
     { id: 'skills', label: SETTINGS.skills, hint: 'Where the skills come from, which one each feature runs, and your organization’s', icon: Sparkles },
     { id: 'limits', label: SETTINGS.limits, hint: 'How much runs at once, what it may spend, and what a run may use without asking', icon: Gauge },
-    { id: 'accounts', label: SETTINGS.accounts, hint: 'Claude, OpenAI or Llama, and which one takes what', icon: Bot },
+    { id: 'accounts', label: SETTINGS.accounts, hint: 'Claude, OpenAI, Copilot, Gemini or Llama, and which one takes what', icon: Bot },
     { id: 'spend', label: SETTINGS.spend, hint: 'What the runs cost, by account and by day', icon: Coins },
     { id: 'compliance', label: SETTINGS.compliance, hint: 'What plans are checked against (regions, certifications, data, reviews) and the people who build them', icon: ShieldCheck },
   ] },
@@ -917,6 +917,15 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
     .then((r) => { setV(r as ProvidersView); setAdding(undefined); toast(`${adding.label} added: sign it in below`) }, (e: Error) => toast(e.message, 'error'))
   const remove = (a: AccountView) => fetch(`/api/accounts/${encodeURIComponent(a.id)}`, { method: 'DELETE' }).then((r) => r.json())
     .then((r) => { if (r.error) throw new Error(r.error); setV(r); toast(`${a.label} removed`) }).catch((e: Error) => toast(e.message, 'error'))
+  const signingSteps = (a: AccountView) => signing?.id === a.id && (signing.code
+      ? <p className="mt-2 text-small">Open <a href={signing.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">{signing.url.replace('https://', '')}</a> and enter <b className="font-mono">{signing.code}</b></p>
+      : <div className="mt-2 flex flex-wrap items-center gap-2 text-small">
+          <span className="text-fg-2">{signing.kind === 'gemini' ? 'Sign in with Google in the tab that opened' : 'Approve it in the tab that opened'} (<a href={signing.url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">open again</a>), then paste the code it shows:</span>
+          <input value={paste} onChange={(e) => setPaste(e.target.value)} className={`${input} w-56 font-mono`} aria-label="Sign-in code" />
+          <button disabled={!paste.trim()} onClick={() => signing.kind === 'gemini'
+            ? api(`/accounts/${encodeURIComponent(a.id)}/gemini-code`, { code: paste }).then((r) => { setV(r as ProvidersView); setSigning(undefined); setPaste(''); toast('Signed in with Google', 'ok') }, (e: Error) => toast(e.message, 'error'))
+            : api('/claude-auth/finish', { input: paste }).then(() => toast('Code sent'), (e: Error) => toast(e.message, 'error'))} className={primary}>Send</button>
+        </div>)
   const byId = new Map(v.accounts.map((a) => [a.id, a]))
   const openA = !compact && open ? byId.get(open) : undefined
   if (openA) {
@@ -938,6 +947,9 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
             {a.id === 'claude' && <div className="mt-0.5"><ClaudeAccount toast={toast} /></div>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {(signedOut(a) || (notReady[a.id]?.length ?? 0) > 0) && signing?.id !== a.id && (a.kind === 'gemini'
+              ? <button onClick={() => signIn(a)} className={primary}>Sign in with Google</button>
+              : (a.kind === 'claude' || a.kind === 'openai') && at !== 'machines' && <button onClick={() => setSub('machines')} className={primary}>Sign in</button>)}
             <button onClick={() => test(a)} disabled={tested[a.id]?.busy} className={`${quiet} px-2`} title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}Test</button>
             {!a.builtIn && <button onClick={() => arm(`rm-${a.id}`, () => { void remove(a); setOpen(undefined) })} className={`${quiet} relative isolate overflow-hidden px-2 hover:text-fail-text`} title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` ? <><ArmLabel>Confirm: remove</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</button>}
           </div>
@@ -947,6 +959,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
             {tested[a.id].ok ? `It answers (${((tested[a.id].ms ?? 0) / 1000).toFixed(1)}s): “${tested[a.id].text}”` : `It doesn't answer: ${tested[a.id].error}`}
           </p>
         )}
+        {signing?.id === a.id && <div className="card px-4 pb-3 pt-1">{signingSteps(a)}</div>}
         <Tabs size="sm" label="Account section" value={at} onChange={(x) => setSub(x)} options={SUBS} />
         {at === 'overview' && (
           <div className="card space-y-2.5 px-4 py-3.5 text-meta text-fg-3">
@@ -963,18 +976,10 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
             </div>
           </div>
         )}
-        {at === 'models' && (
-          <div className="card px-4 py-3.5">
-            {a.kind !== 'llama' ? <AccountModels a={a} set={set} startOpen />
-              : a.llama?.up ? <LlamaModels a={a} set={set} />
-              : <p className="text-meta text-fg-3">Its Ollama isn&apos;t running: its models show once it is.</p>}
-          </div>
-        )}
-        {at === 'machines' && (
-          <div className="card px-4 py-3.5">
-            <AccountMachinesFor account={a.id} label={a.label} toast={toast} onNotReady={(ms) => setNotReady((x) => ({ ...x, [a.id]: ms }))} />
-          </div>
-        )}
+        {at === 'models' && (a.kind !== 'llama'
+          ? <Group title="Which model does what" hint={`Each kind of work runs on its default until you pick one of the models ${a.label} offers.`}><AccountModels a={a} set={set} startOpen /></Group>
+          : <div className="card px-4 py-3.5">{a.llama?.up ? <LlamaModels a={a} set={set} /> : <p className="text-meta text-fg-3">Its Ollama isn&apos;t running: its models show once it is.</p>}</div>)}
+        {at === 'machines' && <AccountMachinesFor account={a.id} label={a.label} toast={toast} onNotReady={(ms) => setNotReady((x) => ({ ...x, [a.id]: ms }))} />}
         {at === 'security' && <AccountSecurity account={a.id} kind={a.kind} keyed={keyed} />}
       </div>
     )
@@ -1077,15 +1082,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
               </p>
             )}
             {a.who?.samePlanAs && <p className="mt-2 rounded-ctl bg-wait/7 px-2.5 py-1.5 text-meta text-wait-text ring-1 ring-wait/20">Same claude.ai login as {a.who.samePlanAs}: runs on either spend one plan.</p>}
-            {signing?.id === a.id && (signing.code
-              ? <p className="mt-2 text-small">Open <a href={signing.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">{signing.url.replace('https://', '')}</a> and enter <b className="font-mono">{signing.code}</b></p>
-              : <div className="mt-2 flex flex-wrap items-center gap-2 text-small">
-                  <span className="text-fg-2">{signing.kind === 'gemini' ? 'Sign in with Google in the tab that opened' : 'Approve it in the tab that opened'} (<a href={signing.url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">open again</a>), then paste the code it shows:</span>
-                  <input value={paste} onChange={(e) => setPaste(e.target.value)} className={`${input} w-56 font-mono`} aria-label="Sign-in code" />
-                  <button disabled={!paste.trim()} onClick={() => signing.kind === 'gemini'
-                    ? api(`/accounts/${encodeURIComponent(a.id)}/gemini-code`, { code: paste }).then((r) => { setV(r as ProvidersView); setSigning(undefined); setPaste(''); toast('Signed in with Google', 'ok') }, (e: Error) => toast(e.message, 'error'))
-                    : api('/claude-auth/finish', { input: paste }).then(() => toast('Code sent'), (e: Error) => toast(e.message, 'error'))} className={primary}>Send</button>
-                </div>)}
+            {signingSteps(a)}
             {/* a quiet footer: what it reaches, what it did today, and its cap; not while setting up */}
             {!compact && <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-2.5 text-meta text-fg-3 [&:not(:first-child)]:mt-3">
               <AccountConnections a={a} first={byId.get('claude')} onMore={onConnections} />
@@ -2382,32 +2379,39 @@ function AccountModels({ a, set, startOpen }: { a: AccountView; set: (b: object,
   const picked = q.data?.picked ?? {}
   const kinds = MODEL_KINDS.filter((k) => !k.claudeOnly || a.kind === 'claude')
   const pick = (slot: string, label: string, m: string, name: string) => {
-    set({ models: { [a.id]: { [slot]: m } } }, `${a.label} · ${label}: ${m ? name : 'inherits'}`)
+    set({ models: { [a.id]: { [slot]: m } } }, `${a.label} · ${label}: ${m ? name : 'back to the default'}`)
     void q.refetch()
   }
   const shown = Object.values(picked).filter(Boolean).length
+  const rows = !q.data ? <p className="px-3.5 py-3 text-meta text-fg-3">{q.isError ? 'Couldn’t read the models this account offers: every kind of work uses its default.' : 'Reading the models this account offers…'}</p> : (
+    <>
+      {kinds.map((k) => {
+        const cur = picked[k.slot] ?? ''
+        const offered = k.off ? [...q.data!.models, { id: 'off', label: 'Off' }] : q.data!.models
+        const list = offered.some((m) => m.id === cur) || !cur ? offered : [...offered, { id: cur, label: cur }]
+        const opts = [{ id: '', label: 'Default' }, ...list]
+        return (
+          <div key={k.slot} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-3.5 py-3">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-small font-medium text-fg-1">{k.label}</p>
+              <p className="text-meta leading-snug text-fg-3">{k.hint}. Default: {k.inherit}.</p>
+            </div>
+            <Pick className="justify-end" label={`${a.label}: ${k.label}`} value={cur} options={opts.map((m) => ({ value: m.id, label: m.label, hint: m.id ? undefined : `Uses ${k.inherit}` }))}
+                  onChange={(id) => { const m = opts.find((x) => x.id === id)!; if (cur !== id) pick(k.slot, k.label, id, m.label) }} />
+          </div>
+        )
+      })}
+      {!q.data.models.length && <p className="px-3.5 py-3 text-meta text-fg-4">This account can’t list its models right now: every kind of work uses its default.</p>}
+    </>
+  )
+  // its own page: the rows as they are. A card in the list: folded under one line
+  if (startOpen) return <div className="divide-y divide-line">{rows}</div>
   return (
-    <details className="group/am mt-2" open={startOpen} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+    <details className="group/am mt-2" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="flex cursor-pointer list-none items-center gap-1 text-meta font-medium text-fg-3 hover:text-fg-1">
-        <ChevronRight className="size-3.5 transition-transform group-open/am:rotate-90" />Models<span className="font-normal text-fg-4">{shown ? `· ${shown} picked` : '· all inherited'}</span>
+        <ChevronRight className="size-3.5 transition-transform group-open/am:rotate-90" />Models<span className="font-normal text-fg-4">{shown ? `· ${shown} picked` : '· all default'}</span>
       </summary>
-      {open && (!q.data ? <p className="mt-2 text-meta text-fg-3">{q.isError ? 'Couldn’t read the models this account offers: everything inherits.' : 'Reading the models this account offers…'}</p> : (
-        <div className="mt-2 space-y-2">
-          {kinds.map((k) => {
-            const cur = picked[k.slot] ?? ''
-            const offered = k.off ? [...q.data!.models, { id: 'off', label: 'Off' }] : q.data!.models
-            const list = offered.some((m) => m.id === cur) || !cur ? offered : [...offered, { id: cur, label: cur }]
-            return (
-              <div key={k.slot}>
-                <p className="text-meta text-fg-2" title={k.hint}>{k.label}</p>
-                <Pick className="mt-1" label={`${a.label}: ${k.label}`} value={cur} options={[{ id: '', label: `Inherit (${k.inherit})` }, ...list].map((m) => ({ value: m.id, label: m.label }))}
-                      onChange={(id) => { const m = [{ id: '', label: `Inherit (${k.inherit})` }, ...list].find((x) => x.id === id)!; if (cur !== id) pick(k.slot, k.label, id, m.label) }} />
-              </div>
-            )
-          })}
-          {!q.data.models.length && <p className="text-meta text-fg-4">This account can’t list its models right now: everything inherits.</p>}
-        </div>
-      ))}
+      {open && <div className="mt-2 divide-y divide-line rounded-ctl ring-1 ring-line">{rows}</div>}
     </details>
   )
 }
