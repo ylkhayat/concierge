@@ -1064,7 +1064,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {/* onboarding signs the built-in Claude in here too; Settings keeps its claude.ai/token switch (ClaudeAccount) */}
-                {((compact && (a.kind === 'openai' || (a.kind === 'claude' && (!a.builtIn || signedOut(a))))) || a.kind === 'gemini') && signing?.id !== a.id && (signedOut(a)
+                {((compact && a.kind === 'claude' && (!a.builtIn || signedOut(a))) || a.kind === 'openai' || a.kind === 'gemini') && signing?.id !== a.id && (signedOut(a)
                   ? <button onClick={() => signIn(a)} className={primary}>Sign in</button>
                   : <button onClick={() => signIn(a)} className={`${quiet} px-2`} title="Sign in again" aria-label={`Sign ${a.label} in again`}><RotateCcw className="size-3.5" /></button>)}
                 {!compact && <button onClick={() => test(a)} disabled={tested[a.id]?.busy} className={`${quiet} px-2`} title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}</button>}
