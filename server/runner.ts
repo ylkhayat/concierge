@@ -35,7 +35,8 @@ import { mine, readLines } from './perMachine.ts'
 import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
 import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
-import { remoteAgent } from './worker.ts'
+import { call, remoteAgent } from './worker.ts'
+import { pullMarks } from './marks.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
@@ -648,11 +649,11 @@ export function pump() {
   if (short && !machines.size) return
   // reviews and explanations share the parallel cap, oldest first; the codebase map only takes what is left
   // place: work that may run on any machine with its checkout (the matrix: machines.ts route); the rest runs here
-  const waiting: { prio: number; at: string; go: (on?: string) => void; exec?: ExecRun; place?: { repo: string; provider: ProviderId; prefer?: string; review?: boolean; here?: boolean } }[] = [
+  const waiting: { prio: number; at: string; go: (on?: string) => void; exec?: ExecRun; place?: { repo: string; provider: ProviderId; prefer?: string; review?: boolean } }[] = [
     ...Object.values(state.prs).flatMap((p) => [
       // a planned review waits while the one below it in its stack is still queued or running
       ...(p.job?.state === 'queued' && !children.has(p.id) && !waitsBelow(p) && !landing(p) && !stackHolds(p) && canRun(p.job, p.mine ? 'revise' : 'review', p.repo) && waited(p.job) ? [{ prio: 0, at: p.job.queuedAt, go: (on?: string) => start(p, on),
-        place: { repo: p.repo, provider: p.job.provider ?? providerFor(p.mine ? 'revise' : 'review', p.repo), prefer: p.job.machine, review: true, here: marksHere(p) } }] : []),
+        place: { repo: p.repo, provider: p.job.provider ?? providerFor(p.mine ? 'revise' : 'review', p.repo), prefer: p.job.machine, review: true } }] : []),
       // a capture of its screens (visuals.ts): after the reviews, on a machine that has the checkout (its session is
       // where it ran before); someone else's PR runs fenced, as a review of it does
       ...(p.visuals?.state === 'queued' && !children.has(`visuals:${p.id}`) && available(p.visuals.provider ?? providerFor('review', p.repo)) ? [{ prio: 1, at: p.visuals.queuedAt, go: (on?: string) => void startVisuals(p, on),
@@ -677,8 +678,8 @@ export function pump() {
   }
   const slots = Math.min(state.settings.maxJobs, slotsHere(state.settings.maxJobs))
   for (const w of waiting) {
-    const p: { repo: string; provider: ProviderId; prefer?: string; review?: boolean; here?: boolean } | undefined = w.exec ? { repo: w.exec.repo, provider: w.exec.provider ?? providerFor('exec', w.exec.repo), prefer: w.exec.machine, here: w.exec.role === 'stack' } : w.place
-    if (!p || p.here) { if (short || here >= state.settings.maxJobs) continue; here++; w.go(); continue }
+    const p: { repo: string; provider: ProviderId; prefer?: string; review?: boolean } | undefined = w.exec ? { repo: w.exec.repo, provider: w.exec.provider ?? providerFor('exec', w.exec.repo), prefer: w.exec.machine } : w.place
+    if (!p) { if (short || here >= state.settings.maxJobs) continue; here++; w.go(); continue }
     // the machine its repository's route picks (the main server when it has the checkout), with room and the account
     // signed in as itself; the machine it ran on before first, where its worktree and session are
     const to = place(p.prefer, { running: here, slots, freeMb: short ? 0 : freemem() / 1048576, lacks: p.repo in cloneState() }, out, p.provider, p.repo, p.review)
@@ -687,10 +688,6 @@ export function pump() {
   }
 }
 
-// a run that marks fixes for Publish (a stack's, or one PR of a stack of mine) runs on this machine: marks are refs in
-// this machine's clone, and Publish lands from here. On another machine they stayed there and Publish never saw them
-// ponytail: pinned here; bundle the marks back from the worker if the other machines' slots are ever needed for these
-const marksHere = (p: Pr) => p.mine && (p.stack?.length ?? 0) > 1
 // held by a tool run on this PR (pipeline.ts locks): a land holds every PR it covers, so one above its tip still starts
 const landing = (p: Pr) => state.ops?.[p.id]?.state === 'running'
 
@@ -1066,8 +1063,13 @@ export function runAgent(o: {
   // a repository whose runs must start in a folder of it (its own hooks refuse the root): that folder, in whichever checkout
   const sub = o.repo ? config.startIn?.[o.repo] : undefined
   if (sub) o = { ...o, cwd: join(o.cwd, sub) }
+  // a run on another machine: the fix marks it made there come here when it ends, where Publish lands from (marks.ts)
+  const fromThere = <P extends { on(e: 'close', f: () => void): unknown }>(child: P) => {
+    if (m && o.repo && config.repos[o.repo]) { const repo = o.repo; child.on('close', () => void pullMarks({ repo, dir: config.repos[repo], ask: (what, input) => call(m.base, token(), 'POST', `/x/${what}`, input, 180_000), log: (text) => note(o.key, { at: new Date().toISOString(), kind: 'event', text }) })) }
+    return child
+  }
   const start = (args: string[], stdin: boolean) => m
-    ? remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly })
+    ? fromThere(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly }))
     : spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted ? { env: untrustedEnv() } : o.sideOnly && { env: sideOnlyEnv() }) })
   // its part of the connection bank (bank.ts): every run, on whichever account. Not a review of someone else's PR,
   // which is kept away from your keys

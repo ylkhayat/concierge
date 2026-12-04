@@ -78,6 +78,7 @@ import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
+import { marksDrop, marksOut } from './marks.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -3547,6 +3548,9 @@ fleet.watch?.(condition)
 serveMachine(() => state.settings.maxJobs, ownUsage, {
   // the state and the files the other machines follow this one by (replica.ts)
   ...replicaExtras,
+  // a run here for the control plane made fix marks: they go to it when the run ends, then are dropped here (marks.ts)
+  'marks-out': async (b: { repo?: string }) => { const dir = config.repos[String(b.repo)]; return dir ? marksOut(dir) : { refs: [] } },
+  'marks-drop': async (b: { repo?: string; refs?: [string, string][] }) => { const dir = config.repos[String(b.repo)]; if (dir && Array.isArray(b.refs)) await marksDrop(dir, b.refs) },
   // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
   api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {
     if (!fleet.mayWrite()) throw new Error('this machine does not run Concierge now')
