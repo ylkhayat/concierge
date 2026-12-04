@@ -195,9 +195,10 @@ export const CODE_DIR_SET = !!(process.env.DECK_CODE || process.env.CODE_DIR)
 export const WORK_DIR = expand(process.env.DECK_CODE || process.env.CODE_DIR || (!process.env.CLAUDE_CONFIG_DIR && existsSync(join(homedir(), 'code')) ? '~/code' : join(STATE_DIR, 'codebases')))
 /** A repository's checkout on this machine: a bare folder name sits in the working directory. */
 export const repoPath = (v: string) => { const p = expand(v); return isAbsolute(p) ? p : join(WORK_DIR, p) }
-/** Concierge's own clones, on a disk of the container's own (a Docker volume): git through the macOS bind mount takes
- *  minutes per worktree, here seconds. Unset (a native install, Linux): it works in the configured clones as before. */
-export const CLONES = process.env.DECK_CLONES || ''
+/** Concierge's own clones, on every machine: agents never work in the person's clones, and in Docker they sit on a volume
+ *  of the container's own (git through the macOS bind mount took minutes per worktree, there seconds). A native install
+ *  keeps them in its state. DECK_CLONES= (empty) works in the configured clones instead. */
+export const CLONES = process.env.DECK_CLONES ?? join(STATE_DIR, 'clones')
 /** Where worktrees go: next to Concierge's own clones when it has them, so they sit on the same fast disk. */
 export const WT_DIR = CLONES ? join(CLONES, '.worktrees') : join(STATE_DIR, 'worktrees')
 const ready = new Set<string>() // repos whose own clone is made: config.repos points there

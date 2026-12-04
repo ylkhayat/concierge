@@ -23,8 +23,8 @@ test("a PR's own worktrees: its Explain copy, its review folder, and its branch,
   config.repos['o/r'] = '/code/r'
   config.agent.worktree = '{repoPath}/.claude/worktrees/review-pr-{number}'
   const pr = { id: 'o/r#7', repo: 'o/r', number: 7, head: 'fix-7' }
-  const { STATE_DIR } = await import('./paths.ts')
-  const own = `${STATE_DIR}/worktrees/o-r-7`
+  const { WT_DIR } = await import('./config.ts')
+  const own = `${WT_DIR}/o-r-7`
   assert.ok(belongsTo({ repo: 'o/r', path: own }, pr))
   assert.ok(belongsTo({ repo: 'o/r', path: '/code/r/.claude/worktrees/review-pr-7' }, pr))
   assert.ok(belongsTo({ repo: 'o/r', path: '/anywhere', branch: 'fix-7' }, pr))

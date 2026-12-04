@@ -19,6 +19,7 @@ import { reloadConfig } from './config.ts'
 import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { CONFIG_DIR, STATE_DIR } from './paths.ts'
+import { CLONES } from './config.ts'
 import { applyRemote, changedAt, db, keepBeforeReplace } from './store.ts'
 import { call } from './worker.ts'
 import { expired } from './retention.ts'
@@ -83,7 +84,7 @@ async function pullState() {
 // --- files: an index of what may travel, and a pull of what is newer elsewhere --------------------------------------
 type Root = { id: string; dir: string; walk: string[]; keep?: (rel: string) => boolean } // walk: the top-level files and folders that travel ('' : all); keep: which of what is under them
 // the session folders of runs Concierge started: Claude names one after the run's working directory, every other character a dash
-const SESSION_DIRS = [process.env.DECK_CODE || process.env.CODE_DIR, STATE_DIR].filter((x): x is string => !!x).map(sessionDir)
+const SESSION_DIRS = [process.env.DECK_CODE || process.env.CODE_DIR, STATE_DIR, CLONES].filter((x): x is string => !!x).map(sessionDir)
 const ROOTS: Root[] = [
   { id: 'state', dir: STATE_DIR, walk: ['logs', 'explain', 'domain', 'drafts', 'devlogs', 'atlas', 'crit', 'evals', 'review-records', 'review-pr-records', 'review-pr', 'revise', 'norms.json', 'events.jsonl',
     // your organization's skills, as every machine shares them (orgSkills.ts): a machine claude.ai never synced them to runs them from here
