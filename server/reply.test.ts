@@ -79,3 +79,11 @@ test('a list row says what the agent asks: the blocking decision first, then how
   assert.equal(askLine({ steps: [{ text: 'Push the fix', kind: 'publish' }] }), 'Push the fix')
   assert.equal(askLine({ steps: [] }), undefined)
 })
+
+test("the stack agent's question always has choices", async () => {
+  const { stackChoices } = await import('./reply.ts')
+  assert.deepEqual(stackChoices('keep manual recovery or block new activity for automatic recovery? Recommended: manual.'),
+    [{ label: 'keep manual recovery', recommended: true }, { label: 'block new activity for automatic recovery' }])
+  assert.equal(stackChoices('Which owner? (a) team A, or (b) team B. My pick: team B').find((o) => o.recommended)?.label, 'team B')
+  assert.equal(stackChoices('Ship it now').length, 2)
+})
