@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-bg-'))
-const { watch, openTasks, newRun, helping, helpers } = await import('./background.ts')
+const background = await import('./background.ts')
+const { watch, openTasks, newRun, helping, helpers } = background
 const { state } = await import('./store.ts')
 
 const use = (id: string, name: string, input: object) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } })
@@ -72,4 +73,15 @@ test('a subagent\'s own commands hang under it, not in the run\'s count, and a r
   assert.equal(helpers(key).get(7)!.kids[0].state, 'done')
   watch(key, { type: 'system', subtype: 'task_notification', task_id: 'A', tool_use_id: 'h1', status: 'completed', summary: 'This agent has not reported yet: it is waiting on its own background work' })
   assert.equal(helpers(key).get(7)!.state, 'working') // its turn ended, its work didn't
+})
+
+test('the run\'s own commands are its root branches; its background shells are not', () => {
+  const { ownBranches } = background
+  const key = 'exec:root'
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_bash', is_backgrounded: false, tool_use_id: 'r1', task_id: 'c1', description: 'Check remote heads' })
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_bash', is_backgrounded: true, tool_use_id: 'r2', task_id: 'c2', description: 'Watch pushes' })
+  assert.deepEqual(ownBranches(key).map((b) => [b.what, b.state]), [['Check remote heads', 'working']])
+  watch(key, { type: 'system', subtype: 'task_notification', task_id: 'c1', status: 'completed' })
+  assert.equal(ownBranches(key)[0].state, 'done')
+  assert.equal(openTasks(key), 0)
 })

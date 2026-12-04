@@ -72,11 +72,14 @@ export function watch(key: string, m: any) {
   // subagent starts are its business, not the run's
   // what a subagent itself runs (its commands, its own subagents), under it: the circuit draws them as its branches. Only
   // the latest few per subagent are kept, and finished ones go after a few minutes: a busy agent runs hundreds
-  if (m.type === 'system' && m.subtype === 'task_started' && m.owned_by_subagent && m.parent_task_id) {
+  // and the run's own commands (not backgrounded: those are its background tasks above), under parent 'run': the
+  // circuit's root node, so the agent itself is seen working when no helper is out
+  const parent = m.owned_by_subagent ? m.parent_task_id : m.task_type !== 'local_agent' && !m.is_backgrounded ? 'run' : undefined
+  if (m.type === 'system' && m.subtype === 'task_started' && parent) {
     const l = list(key), now = Date.now()
-    const kids = l.filter((x) => x.parent === m.parent_task_id)
+    const kids = l.filter((x) => x.parent === parent)
     const drop = new Set(kids.filter((x, i) => (x.endedAt && now - Date.parse(x.endedAt) > 180_000) || i < kids.length - 5))
-    state.background![key] = [...l.filter((x) => !drop.has(x)), { id: m.tool_use_id ?? m.task_id, kind: m.task_type === 'local_agent' ? 'agent' : 'shell', cmd: short(m.description, 160), at: new Date(now).toISOString(), task: m.task_id, parent: m.parent_task_id }]
+    state.background![key] = [...l.filter((x) => !drop.has(x)), { id: m.tool_use_id ?? m.task_id, kind: m.task_type === 'local_agent' ? 'agent' : 'shell', cmd: short(m.description, 160), at: new Date(now).toISOString(), task: m.task_id, parent }]
     changed = true
   }
   if (m.type === 'system' && m.subtype === 'task_started' && m.task_type === 'local_agent' && !m.owned_by_subagent && !list(key).some((x) => x.id === m.tool_use_id)) {
@@ -120,6 +123,9 @@ export function helpers(key: string) {
   }
   return out
 }
+/** The run's own latest commands: what the agent itself is doing (the circuit's root). */
+export const ownBranches = (key: string): Branch[] => (state.background?.[key] ?? []).filter((k) => k.parent === 'run')
+  .map((k) => ({ what: k.cmd, state: k.endedAt || k.stoppedAt ? 'done' as const : 'working' as const, at: k.at, ...((k.endedAt ?? k.stoppedAt) && { endedAt: k.endedAt ?? k.stoppedAt }) }))
 export const helping = (key: string) => new Set([...helpers(key)].filter(([, h]) => h.state === 'working').map(([n]) => n))
 
 /** Background work you haven't seen end: what the page counts. */
