@@ -474,10 +474,10 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     // a copy anywhere on the side counts, not only above the PR: a PR carrying a lower PR's commit twice (an old restack's
     // leftover) has nothing on the side to pair its second copy with
     const copies = new Set(await own([side[i], `^origin/${chain[0].base}`]))
-    const sideTree = await git(['rev-parse', `${side[i]}^{tree}`])
     // a commit the side has no copy of is still kept when its change is already in the side's files (a fix the restack
     // made needless, an amended copy): merging it into the side changes nothing
-    const inSide = (sha: string) => git(['merge-tree', '--write-tree', `--merge-base=${sha}^`, side[i], sha]).then((o) => o.split('\n')[0] === sideTree, () => false)
+    // (the old three-argument form: it prints what the merge would change, nothing when nothing; every git has it, unlike --write-tree)
+    const inSide = (sha: string) => git(['merge-tree', `${sha}^`, side[i], sha]).then((o) => !o.trim(), () => false)
     const lost: string[] = []
     for (const c of await own([old[i], `^${side[i]}`, `^${i === 0 ? `origin/${p.base}` : old[i - 1]}`], '%an|%at|%s|%H'))
       if (!copies.has(c.split('|').slice(0, 3).join('|')) && !(await inSide(c.split('|')[3]))) lost.push(c)
