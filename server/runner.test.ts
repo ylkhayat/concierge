@@ -157,3 +157,12 @@ test("a sign-in's output: a refused code is read through its colours and cursor 
   assert.equal(refusedIn('\x1b[2K\x1b[1G\x1b[31mOAuth error: Request failed with status code 400\x1b[39m\x1b[1C Press Enter to retry.'), 'OAuth error: Request failed with status code 400')
   assert.equal(refusedIn('Paste code here if prompted > ****'), undefined)
 })
+
+test('a stack goes on in its latest run\'s session (stopped, or moved to a new one), not the first one it kept', async () => {
+  const { remember, sessionOf } = await import('./runner.ts')
+  const { state } = await import('./store.ts')
+  remember(['STACK-x-1'], 's-first', 1)
+  const run = (id: string, sessionId: string, queuedAt: string) => ({ id, ids: ['STACK-x-1'], repo: 'o/x', sessionId, state: 'cancelled', queuedAt, startedAt: queuedAt, phases: {}, outcomes: {}, prs: [], stack: [] })
+  state.execs = { a: run('a', 's-first', '2026-12-01T00:00:00Z'), b: run('b', 's-later', '2026-12-02T00:00:00Z') } as never
+  assert.equal(sessionOf('STACK-x-1')?.id, 's-later')
+})

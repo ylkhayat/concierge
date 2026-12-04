@@ -58,7 +58,7 @@ import { updateStatus } from './updateStatus.ts'
 import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_KEYS, sharedNow, type SharedKey } from './sharedEnv.ts'
 import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
-import { heldAfter, tailOf } from './runner.ts'
+import { heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED } from './runner.ts'
 import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, reroute, probePlan, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
@@ -3055,6 +3055,8 @@ app.post('/stacks/drive', async (c) => {
     dir && `The direction the stack follows:\n${dir}`,
     words && `What the person says now (their answers and steer; it wins over the PRs' own notes):\n${words}`,
     driveOf(key)?.summary && `The last stack run ended with this (continue from its worktree and branches; don't redo what it did):\n${driveOf(key)!.summary!.slice(-6000)}`,
+    // stopped before it ended: this run goes on in its session (enqueueExec resumes the stack's last one), so it picks up its helpers
+    driveOf(key) && STOPPED.has(driveOf(key)!.state) && `Your last run on this stack was stopped before it finished; this is the same conversation. ${SUBAGENTS_RESUME}`,
     check?.issues.length ? `The agreement check found (it may be out of date: verify against the branches):\n${check.issues.map((x) => `- ${x.title} (${x.prs.map((n) => `#${n}`).join(', ')}): ${x.why} Fix: ${x.fix}`).join('\n')}` : '',
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack

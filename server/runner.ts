@@ -93,13 +93,18 @@ const feeds = new Map<string, Activity[]>()
 const resultIn = new Set<string>()
 let stopping = false // the server is going down: runs stay as they are, for the next start to continue
 
-// what a run stopped by a restart gets instead of its command, on its own session
-const continuePrompt = (asked: string, key?: string) => `Concierge restarted while you were working (a deploy), and your process was stopped mid-run. `
+// subagents stop with their parent, but their conversations are kept: resumed, each goes on from where it was instead of
+// redoing its work (a stack run's 20 helpers re-read 20 CI logs otherwise)
+export const SUBAGENTS_RESUME = 'Your subagents stopped with you, and their conversations are kept: resume each one that had not reported '
+  + 'with SendMessage to its agent id, telling it what its worktree now holds, instead of launching a new one. Do not redo what any of them already reported.\n'
+// what a run stopped mid-way gets instead of its command, on its own session
+const continuePrompt = (asked: string, key?: string) => `Your process was stopped mid-run (a Concierge restart, a pause, or the person stopping it). `
   + `Continue the same task from where you left off. It was: ${asked}\n\n`
   + 'Your last steps may or may not have landed, so look before you act: re-read the files, worktree and git state you were changing. '
   + 'Anything already posted, pushed, commented or moved on GitHub or Linear counts as done: never do it twice.\n'
   + (key ? didNote(activity(key)) : '')
   + 'Processes you started are gone (the crit daemon, background shells and tasks, dev servers): start again only what you still need. '
+  + SUBAGENTS_RESUME
   + 'The crit port is pinned, so its URL stays the same. If git reports an index.lock and no git is running, remove the lock.\n'
   + 'Then finish exactly as the original instructions say, including how to end your turn.'
 
@@ -298,6 +303,11 @@ export async function ticketActivity(id: string): Promise<Activity[]> {
 }
 
 export function sessionOf(key: string): { id: string; total: number; provider?: ProviderId } | undefined {
+  // a stack's own key: its latest run's session (one stopped mid-way, or moved to another account's new session), never
+  // the first one remember() kept for it
+  const latest = () => Object.values(state.execs).filter((r) => r.ids.includes(key) && r.startedAt).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0]
+  const top = key.startsWith('STACK-') ? latest() : undefined
+  if (top) return { id: top.sessionId, total: (top.costBefore ?? 0) + (top.costUsd ?? 0), provider: top.provider }
   if (state.sessions[key]) return state.sessions[key]
   const job = state.prs[key]?.job
   if (job) return { id: job.sessionId, total: job.sessionCostUsd ?? job.costUsd ?? 0, provider: job.provider }
