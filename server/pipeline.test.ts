@@ -5,9 +5,9 @@ import { planStack, type Member } from './pipeline.ts'
 const m = (number: number, o: Partial<Member> = {}): Member => ({ id: `r#${number}`, number, mine: true, driven: true, step: 'done', fixes: false, ...o })
 const nums = (ids: string[] = []) => ids.map((id) => Number(id.split('#')[1]))
 
-test('the land goes from the bottom to the highest PR with something to carry, while every one up to there is settled', () => {
+test('the land goes from the bottom through every settled PR, when one of them carries something', () => {
   const p = planStack([m(1, { fixes: true }), m(2), m(3, { step: 'ready' }), m(4), m(5, { step: 'busy', lock: 'agent' }), m(6, { step: 'ready' })])
-  assert.deepEqual(nums(p.land?.ids), [1, 2, 3]) // #4 carries nothing, #5 works: #6 lands later
+  assert.deepEqual(nums(p.land?.ids), [1, 2, 3, 4]) // #4 carries nothing but sits on #3: restacked too. #5 works: #6 lands later
   assert.deepEqual(nums(p.land?.post), [3])
   assert.equal(p.land?.fixes, 2)
   assert.deepEqual(p.stop, { id: 'r#5', lane: 'busy' }) // where its reach ends, and why
@@ -18,6 +18,8 @@ test('a PR out of automatic runs with nothing left is finished, so the land goes
   // driveStepOf gives done for it (side.ts): the plan only has to keep going
   const p = planStack([m(1, { fixes: true }), m(2, { step: 'done' }), m(3, { fixes: true })])
   assert.deepEqual(nums(p.land?.ids), [1, 2, 3])
+  // finished PRs above the last fix come along (the 27-PR stack's top two were left on the old head)
+  assert.deepEqual(nums(planStack([m(1, { fixes: true }), m(2), m(3)]).land?.ids), [1, 2, 3])
 })
 
 test('nothing below the tip may run: one working at the bottom holds the land, one above it does not', () => {
@@ -60,6 +62,6 @@ test('the old align may move a stack only when nobody drives it, no side branch 
 })
 
 test('a PR behind the one below it (pushed to directly) is restacked by the land, and still leaves the align free', () => {
-  assert.deepEqual(nums(planStack([m(1), m(2, { behind: true }), m(3)]).land?.ids), [1, 2])
+  assert.deepEqual(nums(planStack([m(1), m(2, { behind: true }), m(3)]).land?.ids), [1, 2, 3])
   assert.equal(planStack([m(1, { driven: false }), m(2, { driven: false, behind: true })]).alignable, true)
 })
