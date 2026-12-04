@@ -172,7 +172,7 @@ if [ "$1" = shrink ]; then
   for l in $(ls -d "$dir"/[0-9]* 2>/dev/null | sort -t/ -k1 -V -r); do
     [ "$count" -le "$2" ] && break
     f="$dir/.leases/$(basename "$l")"
-    if [ -f "$f" ] && alive "$(cat "$f")" "$f"; then continue; fi
+    if [ -f "$f" ] && alive "$(cut -d" " -f1 "$f")" "$f"; then continue; fi
     # ponytail: idle since the lease was written (its give-back, or its take for a run that ended without one)
     [ "$3" != 0 ] && [ -f "$f" ] && [ -z "$(find "$f" -mmin +"$3")" ] && continue
     (cd "$l" && keep_left) || true
@@ -198,7 +198,7 @@ while :; do
     [ -d "$l" ] || continue
     count=$((count+1))
     f="$dir/.leases/$(basename "$l")"
-    if [ -f "$f" ] && alive "$(cat "$f")" "$f"; then continue; fi
+    if [ -f "$f" ] && alive "$(cut -d" " -f1 "$f")" "$f"; then continue; fi
     h=$(g -C "$l" rev-parse -q --verify HEAD 2>/dev/null) || h=""
     if [ -n "$h" ]; then c=$(g -C "$main" diff --name-only "$h" "$sha" 2>/dev/null | wc -l); else c=1000000; fi
     [ -n "$h" ] && [ "$(lockblob "$h")" != "$want_lock" ] && c=$((c+100000))
@@ -209,7 +209,7 @@ while :; do
   [ $waited = 0 ] && echo "concierge-wt: all ${max} worktrees are in use; waiting for one to free up" >&2
   rmdir "$dir/.lock"; sleep 3; waited=$((waited+3)); lock
 done
-echo "$run" > "$dir/.leases/$(basename "$slot")"
+echo "$run $ref $sha" > "$dir/.leases/$(basename "$slot")"
 rmdir "$dir/.lock"
 if [ -e "$slot/.git" ]; then
   cd "$slot"; keep_left

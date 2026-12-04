@@ -1,21 +1,50 @@
 // The stack as a circuit: one line per PR, bottom first as the stack table lists them, wired to the one it is built on.
 // Everything here is the server's pipeline (server/pipeline.ts) as it is now: each node's lane, the wire the next land
-// runs along (from the base to its tip), fixes waiting on side branches, and where the land stops. Three or more PRs in
-// a row with nothing to show fold into one line. Under a PR, its branches: the agent the stack's agent put on it and
+// runs along (from the base to its tip), fixes waiting on side branches, and where the land stops. Under a PR, its branches: the agent the stack's agent put on it and
 // what that agent runs, pulsing while live, dimmed a minute once done, then gone. It redraws on every change the server sends.
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Lane } from '../../server/pipeline.ts'
+import type { Slot } from '../../server/pool.ts'
 import type { PrView } from '../lib.ts'
+import { useApi } from '../query.ts'
 import { plain } from '../components/StackNav.tsx'
 
-const LANE: Record<Lane, { label: string; dot: string; text: string }> = {
+/** A hover card on its anchor (a popover, so the pane's scroll never clips it): what a dot is, in a few lines. */
+function Tip({ card, children, className = '' }: { card: ReactNode; children: ReactNode; className?: string }) {
+  const id = 'tip' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const ref = useRef<HTMLSpanElement>(null)
+  const show = () => { try { ref.current?.showPopover() } catch { /* shown */ } }
+  const hide = () => { try { ref.current?.hidePopover() } catch { /* gone */ } }
+  return (
+    <span onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ anchorName: `--${id}` } as CSSProperties} className={className}>
+      {children}
+      <span ref={ref} popover="manual" role="tooltip" style={{ positionAnchor: `--${id}`, positionArea: 'left span-bottom', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
+            className="pointer-events-none m-0 mr-2 block w-56 rounded-ctl border-0 bg-surface-2 p-3 text-left text-meta leading-relaxed text-fg-2 shadow-e3">{card}</span>
+    </span>
+  )
+}
+// a hover card's facts: a label and its value, one per line, only those there are
+const Facts = ({ rows }: { rows: [string, ReactNode | false | undefined][] }) => !rows.some(([, v]) => v) ? null : (
+  <span className="mt-1.5 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-0.5 border-t border-line pt-1.5">
+    {rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><span className="text-fg-4">{k}</span><span className="min-w-0 break-words text-fg-1">{v}</span></Fragment>)}
+  </span>
+)
+const short = (m: string) => m.split(/[\s-]/)[0]
+
+const LANE: Record<Lane, { label: string; dot: string; text: string; num?: string }> = {
   busy: { label: 'working', dot: 'bg-run animate-pulse', text: 'text-run-text' },
   landing: { label: 'landing', dot: 'bg-run animate-pulse ring-2 ring-run/30', text: 'text-run-text' },
-  todo: { label: 'next', dot: 'bg-surface-1 ring-2 ring-run', text: 'text-run-text' },
+  todo: { label: 'next', dot: 'bg-surface-1 ring-2 ring-run', text: 'text-run-text', num: 'text-run-text' },
   yours: { label: 'yours', dot: 'bg-wait', text: 'text-wait-text' },
   ready: { label: 'ready', dot: 'bg-accent', text: 'text-accent-text' },
   done: { label: 'done', dot: 'bg-ok', text: 'text-fg-4' },
 }
+// being checked right now: a checker helper on it, or a check its agent runs (typecheck, tests, lint)
+const CHECKER = /\b(check|verif|review)/i, CHECK_CMD = /typecheck|\btsc\b|nx affected|vitest|jest|eslint|oxlint|\blint\b|\btest\b/i
+const liveCheck = (b: { state: string; what: string; kids: { state: string; what: string; kids: unknown[] }[] }): string | undefined =>
+  b.state !== 'working' ? undefined : CHECK_CMD.test(b.what) ? b.what : (b.kids as typeof b.kids).map((k) => liveCheck(k as Parameters<typeof liveCheck>[0])).find(Boolean)
+const checkingOf = (h?: { state: string; what: string; kids: { state: string; what: string; kids: unknown[] }[] }) => !h || h.state !== 'working' ? undefined : CHECKER.test(h.what) ? h.what : liveCheck(h)
+const NUMW = 'w-11 shrink-0 text-right' // the PR numbers' column, at the very left
 // a land, per PR: where it is in it (actions.ts rebaseChain's phases)
 const PHASE: Record<string, { label: string; text: string }> = {
   queued: { label: 'queued', text: 'text-fg-3' }, rebasing: { label: 'rebasing…', text: 'text-run-text' }, resolving: { label: 'resolving conflict…', text: 'text-wait-text' },
@@ -56,29 +85,25 @@ function Branches({ h, now, depth = 0 }: { h?: Node; now: number; depth?: number
 const STOP: Partial<Record<Lane, string>> = { busy: 'working', landing: 'landing', todo: 'steps to go', yours: 'waits on you' }
 
 export function Circuit({ members, base, onSelect }: { members: PrView[]; base: string; onSelect: (id: string) => void }) {
-  const [open, setOpen] = useState<string[]>([])
   // a clock for the board: ages tick and finished agents dim, then leave, without waiting for the server to send more
   const [now, setNow] = useState(Date.now())
   const root = members.find((p) => p.stackRoot)?.stackRoot
   const live = !!root || members.some((p) => p.stackHelper)
   useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t) }, [live])
+  // the agents' worktrees (server/pool.ts), on every machine: which one each PR is worked in
+  const repo = members[0]?.repo
+  const pool = (useApi<Slot[]>('/pool', { refetchInterval: 15_000 }).data ?? []).filter((x) => x.repo === repo)
+  const prOf = (x: Slot) => members.find((p) => x.ref === `origin/${p.head}` || x.ref === p.head || (!!x.ref && x.ref === p.headSha) || x.sha === p.headSha)
+  const machinesIn = new Set(pool.map((x) => x.machine))
+  const wtName = (x: Slot) => `wt${x.slot}${machinesIn.size > 1 ? `·${short(x.machine)}` : ''}`
   const plan = members.find((p) => p.plan)?.plan
   if (!plan) return <p className="p-3 text-meta text-fg-3">The pipeline reads this stack on the next sync.</p>
   const land = new Set(plan.land?.ids ?? []), tip = plan.land?.ids.at(-1), sides = new Set(plan.sides)
   // a land's latest step, so a long one shows it moves (actions.ts track: op.last)
   const lastStep = members.find((p) => p.lane === 'landing' && p.op?.last)?.op?.last
   const num = (id?: string) => members.find((p) => p.id === id)?.number
-  // a PR you opened a fold over stays out of folds: one click opens the whole run, not one row of it
-  const quiet = (p: PrView) => !p.stackHelper && !open.includes(p.id) && (p.lane ?? 'done') === 'done' && !sides.has(p.id) && p.id !== tip && p.id !== plan.stop?.id
-  // rows: a PR, or a fold of 3+ quiet ones in a row (same wire state on both ends, so the fold keeps the circuit honest)
-  type Row = { p: PrView; i: number } | { fold: PrView[]; i: number }
-  const rows: Row[] = []
-  for (let i = 0; i < members.length;) {
-    let j = i
-    while (j < members.length && quiet(members[j]) && land.has(members[j].id) === land.has(members[i].id)) j++
-    if (j - i >= 3) { rows.push({ fold: members.slice(i, j), i }); i = j }
-    else { rows.push({ p: members[i], i }); i++ }
-  }
+  // every PR its own dot, always: no folding
+  const rows = members.map((p, i) => ({ p, i }))
   const wire = (on: boolean) => `w-0.5 flex-1 ${on ? 'bg-accent' : 'bg-line'}`
   return (
     <div className="px-3 py-2.5">
@@ -88,40 +113,67 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           : 'Nothing can land yet'}
         {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
+      {/* the worktrees agents take (concierge-wt): one square each, lit while a run holds it */}
+      {pool.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-fg-4">
+        {[...machinesIn].map((m) => { const mine = pool.filter((x) => x.machine === m); return (
+          <span key={m} className="inline-flex items-center gap-1">
+            <span className="mr-0.5">{short(m)}</span>
+            {mine.map((x) => { const p = prOf(x); return (
+              <Tip key={x.slot} card={<>
+                <span className="block font-medium text-fg-1">Worktree {x.slot} · {short(x.machine)}</span>
+                <span className="block text-fg-3">{x.busy ? `${p ? `#${p.number}` : x.ref?.replace(/^origin\//, '') ?? 'in use'} · ${x.since ? ago(x.since, now) : ''}` : `free${x.since ? ` · idle ${ago(x.since, now)}` : ''}`}</span>
+              </>}>
+                <span className={`block size-2.5 rounded-[3px] transition-colors ${x.busy ? 'bg-run' : p ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
+              </Tip>
+            ) })}
+            <span className="ml-0.5 tabular-nums">{mine.filter((x) => x.busy).length}/{mine.length}</span>
+          </span>
+        ) })}
+      </div>}
       {/* the stack's agent itself: the root every PR's agent branches from, with what it runs right now */}
       {root && <div className="mt-1.5 flex min-h-5 items-center gap-2 text-meta" title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}>
-        <span className="flex w-3 justify-center"><span className="size-2 rounded-chip bg-run animate-pulse" /></span>
+        <span className={`${NUMW} font-mono text-micro text-run-text`}>stack</span>
+        <span className="flex w-4 justify-center"><span className="size-2 rounded-chip bg-run animate-pulse" /></span>
         <Branches h={{ state: 'working', what: 'The stack agent', at: root.since, kids: root.branches }} now={now} />
       </div>}
       <ol className="mt-1.5 text-meta">
         <li className="flex h-5 items-center gap-2">
-          <span className="flex w-3 justify-center"><span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} /></span>
-          <span className="font-mono text-fg-4">{base}</span>
+          <span className={`${NUMW} truncate font-mono text-fg-4`} title={base}>{base}</span>
+          <span className="flex w-4 justify-center"><span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} /></span>
         </li>
         {rows.map((r) => {
-          const lit = land.has(members[r.i].id), last = 'fold' in r ? r.i + r.fold.length >= members.length : r.i + 1 >= members.length
-          const next = 'fold' in r ? members[r.i + r.fold.length] : members[r.i + 1]
+          const lit = land.has(members[r.i].id), last = r.i + 1 >= members.length, next = members[r.i + 1]
           const rail = (node: React.ReactNode) => (
-            <span className="flex w-3 shrink-0 flex-col items-center">
+            <span className="flex w-4 shrink-0 flex-col items-center">
               <span className={wire(lit)} />{node}<span className={last ? 'flex-1' : wire(!!next && land.has(next.id))} />
             </span>
           )
-          if ('fold' in r) return (
-            <li key={`f${r.i}`}>
-              <button onClick={() => setOpen((o) => [...o, ...r.fold.map((p) => p.id)])} title={r.fold.map((p) => `#${p.number} ${p.title}`).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
-                {rail(<span className="my-0.5 h-2 w-1.5 shrink-0 rounded-chip bg-ok/60" />)}
-                <span className="flex min-w-0 flex-1 items-center font-mono text-fg-4">#{r.fold[0].number}–#{r.fold.at(-1)!.number}</span>
-              </button>
-            </li>
-          )
           const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || LANE[p.lane ?? 'done']
+          const wts = pool.filter((x) => prOf(x)?.id === p.id).sort((a, b) => Number(b.busy) - Number(a.busy))
+          const checking = checkingOf(h)
+          const card = <>
+            <span className="flex items-baseline gap-1.5"><span className="font-mono text-fg-3">#{p.number}</span><span className="min-w-0 flex-1 truncate font-medium text-fg-1">{plain(p.title)}</span></span>
+            <span className={`block ${l.text}`}>{checking ? 'being checked' : p.lane === 'landing' ? `landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}` : l.label}</span>
+            <Facts rows={[
+              ['Worktree', wts[0] && `${wts[0].slot} on ${short(wts[0].machine)}${wts[0].busy ? '' : ', free now'}`],
+              ['Agent', h && h.state !== 'done' && `${h.state === 'waiting' ? 'waiting for a slot' : `running ${ago(h.at, now)}`}`],
+              ['Publish', p.lane === 'landing' ? undefined : sides.has(p.id) ? 'has fixes to land' : p.id === tip ? 'tip of the next one' : undefined],
+              ['Threads', p.unresolved ? `${p.unresolved} open${p.awaiting ? `, ${p.awaiting} on you` : ''}` : undefined],
+            ]} />
+          </>
+          const wt = wts.find((x) => x.busy) // the dot carries the number of the worktree it's worked in now
           return (
             <li key={p.id}>
-              <button onClick={() => onSelect(p.id)} title={[plain(p.title), p.lane === 'landing' ? `Landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}` : l.label, p.flow.why, p.id === tip && !plan.landing.length && 'The tip of the next land', sides.has(p.id) && 'Fix commits wait on its side branch: the land puts them on the PR', h && `Agent: ${h.what} (${h.state === 'done' ? 'done' : h.state})`].filter(Boolean).join('\n')} className="flex min-h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
-                {rail(<span className={`my-0.5 size-2 shrink-0 rounded-full ${l.dot}`} />)}
-                {/* the number and its agents' dots, nothing else: the row's hover says the rest */}
-                <span className="flex min-w-0 flex-1 items-center gap-1">
-                  <span className={`font-mono ${p.id === tip && !plan.landing.length ? 'text-accent-text' : 'text-fg-3'}`}>#{p.number}</span>
+              <button onClick={() => onSelect(p.id)} aria-label={`#${p.number} ${plain(p.title)}: ${l.label}${checking ? ', being checked' : ''}`} className="relative flex min-h-5 w-full items-stretch gap-2 overflow-hidden rounded-ctl text-left hover:bg-hover">
+                {/* a check running on it: a sweep across the row */}
+                {checking && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-[shimmer_1.8s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-accent/15 to-transparent motion-reduce:hidden" />}
+                <Tip card={card} className={`${NUMW} self-center font-mono ${p.id === tip && !plan.landing.length ? 'text-accent-text' : 'text-fg-3'}`}>#{p.number}</Tip>
+                {rail(<Tip card={card} className="my-0.5 flex">
+                  {wt ? <span className={`flex size-4 shrink-0 items-center justify-center rounded-full text-micro font-semibold leading-none tabular-nums ${l.dot.replace(' animate-pulse', '')} ${('num' in l && l.num) || 'text-white'} ${checking ? 'ring-2 ring-accent/50' : ''}`}>{wt.slot}</span>
+                    : <span className={`size-2 shrink-0 rounded-full ${l.dot} ${checking ? 'ring-2 ring-accent/50' : ''}`} />}
+                </Tip>)}
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  {checking && <span className="shrink-0 text-micro text-shimmer">checking</span>}
                   <Branches h={h} now={now} />
                 </span>
               </button>
