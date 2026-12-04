@@ -33,25 +33,19 @@ function Branches({ h, now }: { h?: Node; now: number }) {
   const gone = (b: { state: string; endedAt?: string }) => b.state === 'done' && (!b.endedAt || now - Date.parse(b.endedAt) > FADE_MS)
   if (!h || gone(h)) return null
   const kids = h.kids.filter((k) => !gone(k)).slice(-4)
-  const node = (state: string, what: string, at: string, endedAt: string | undefined, deep: boolean) => {
-    const done = state === 'done', tip = `${what}\n${done ? `finished ${ago(endedAt ?? at, now)} ago` : state === 'waiting' ? 'waits for a free slot (Claude runs 20 at once)' : `running for ${ago(at, now)}`}`
+  // a wire, then a dot: no words on the board, hovering a dot says what it is
+  const node = (b: { state: string; what: string; at: string; endedAt?: string }, small: boolean) => {
+    const done = b.state === 'done', tip = `${b.what}\n${done ? `finished ${ago(b.endedAt ?? b.at, now)} ago` : b.state === 'waiting' ? 'waits for a free slot (Claude runs 20 at once)' : `running for ${ago(b.at, now)}`}`
     return (
-      <li key={`${what}${at}`} title={tip} className={`flex h-4 items-center gap-1.5 transition-opacity duration-1000 ${done ? 'opacity-40' : ''} ${deep ? 'pl-4' : ''}`}>
-        <span className={`relative h-px w-3 shrink-0 overflow-hidden ${done ? 'bg-line' : 'bg-run/40'}`}>
-          {state === 'working' && <span className="absolute inset-y-0 w-1/2 animate-[shimmer_1.4s_ease-in-out_infinite] bg-run" />}
+      <span key={`${b.what}${b.at}`} title={tip} className={`flex items-center transition-opacity duration-1000 ${done ? 'opacity-40' : ''}`}>
+        <span className={`relative h-px w-2.5 overflow-hidden ${done ? 'bg-line' : 'bg-run/40'}`}>
+          {b.state === 'working' && <span className="absolute inset-y-0 w-1/2 animate-[shimmer_1.4s_ease-in-out_infinite] bg-run" />}
         </span>
-        <span className={`size-1.5 shrink-0 rounded-full ${done ? 'bg-ok' : state === 'waiting' ? 'ring-1 ring-fg-4' : 'bg-run animate-pulse'}`} />
-        <span className={`truncate ${deep ? 'text-fg-4' : done ? 'text-fg-3' : 'text-fg-2'}`}>{what}</span>
-        <span className="ml-auto shrink-0 pr-1 tabular-nums text-fg-4">{done ? 'done' : state === 'waiting' ? 'waits' : ago(at, now)}</span>
-      </li>
+        <span className={`${small ? 'size-1' : 'size-1.5'} rounded-full ${done ? 'bg-ok' : b.state === 'waiting' ? 'ring-1 ring-fg-4' : 'bg-run animate-pulse'}`} />
+      </span>
     )
   }
-  return (
-    <ul className="ml-1 border-l border-line/70 pl-1 text-micro">
-      {node(h.state, h.what, h.at, h.endedAt, false)}
-      {kids.map((k) => node(k.state, k.what, k.at, k.endedAt, true))}
-    </ul>
-  )
+  return <span className="flex items-center">{node(h, false)}{kids.map((k) => node(k, true))}</span>
 }
 const STOP: Partial<Record<Lane, string>> = { busy: 'working', landing: 'landing', todo: 'steps to go', yours: 'waits on you' }
 
@@ -89,7 +83,10 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
         {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
       {/* the stack's agent itself: the root every PR's agent branches from, with what it runs right now */}
-      {root && <div className="mt-1.5 text-meta"><Branches h={{ state: 'working', what: `Stack agent · ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out`, at: root.since, kids: root.branches }} now={now} /></div>}
+      {root && <div className="mt-1.5 flex h-5 items-center gap-2 text-meta" title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}>
+        <span className="flex w-3 justify-center"><span className="size-2 rounded-chip bg-run animate-pulse" /></span>
+        <Branches h={{ state: 'working', what: 'The stack agent', at: root.since, kids: root.branches }} now={now} />
+      </div>}
       <ol className="mt-1.5 text-meta">
         <li className="flex h-5 items-center gap-2">
           <span className="flex w-3 justify-center"><span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} /></span>
@@ -107,27 +104,21 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
             <li key={`f${r.i}`}>
               <button onClick={() => setOpen((o) => [...o, ...r.fold.map((p) => p.id)])} title={r.fold.map((p) => `#${p.number} ${p.title}`).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
                 {rail(<span className="my-0.5 h-2 w-1.5 shrink-0 rounded-chip bg-ok/60" />)}
-                <span className="flex min-w-0 flex-1 items-center text-fg-4">#{r.fold[0].number}–#{r.fold.at(-1)!.number} · {r.fold.length} done</span>
+                <span className="flex min-w-0 flex-1 items-center font-mono text-fg-4">#{r.fold[0].number}–#{r.fold.at(-1)!.number}</span>
               </button>
             </li>
           )
           const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || LANE[p.lane ?? 'done']
           return (
             <li key={p.id}>
-              <button onClick={() => onSelect(p.id)} title={`${p.title}\n${p.flow.why}${h ? `\nThe stack's agent: ${h.what} (${h.state})` : ''}`} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
+              <button onClick={() => onSelect(p.id)} title={[plain(p.title), p.lane === 'landing' ? `Landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}` : l.label, p.flow.why, p.id === tip && !plan.landing.length && 'The tip of the next land', sides.has(p.id) && 'Fix commits wait on its side branch: the land puts them on the PR', h && `Agent: ${h.what} (${h.state === 'done' ? 'done' : h.state})`].filter(Boolean).join('\n')} className="flex h-5 w-full items-stretch gap-2 rounded-ctl text-left hover:bg-hover">
                 {rail(<span className={`my-0.5 size-2 shrink-0 rounded-full ${l.dot}`} />)}
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span className="font-mono text-fg-3">#{p.number}</span>
-                  <span className="truncate text-fg-2">{plain(p.title)}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5 pr-1">
-                  {sides.has(p.id) && <span className="size-1.5 rounded-full bg-accent/70" title="Fix commits wait on its side branch: the land puts them on the PR" />}
-                  {p.id === tip && !plan.landing.length && <span className="font-medium text-accent-text">tip</span>}
-                  <span className={p.lane === 'landing' && PHASE[p.op?.phase ?? ''] ? PHASE[p.op!.phase!].text : l.text}>{p.lane === 'landing' ? PHASE[p.op?.phase ?? '']?.label ?? 'queued' : l.label}{h?.state === 'done' && p.lane !== 'landing' ? ' · checked' : ''}</span>
+                {/* the number and its agents' dots, nothing else: the row's hover says the rest */}
+                <span className="flex min-w-0 flex-1 items-center gap-1">
+                  <span className={`font-mono ${p.id === tip && !plan.landing.length ? 'text-accent-text' : 'text-fg-3'}`}>#{p.number}</span>
+                  <Branches h={h} now={now} />
                 </span>
               </button>
-              {/* the stack's wire runs on past the branches to the next PR */}
-              <div className="flex gap-2"><span className="flex w-3 shrink-0 justify-center"><span className={last ? '' : wire(!!next && land.has(next.id))} /></span><div className="min-w-0 flex-1"><Branches h={p.stackHelper} now={now} /></div></div>
             </li>
           )
         })}
