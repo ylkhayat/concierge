@@ -64,3 +64,7 @@ export function demo() {
   console.assert(gitAsk('Allow the plain push of 084b488abb to bims/08-calls') && gitAsk('Merge or rebase the fix into #5867?'))
   console.assert(!gitAsk('Post the drafted reply on the push thread') && !gitAsk('Merge erasure handoff'))
 }
+/** A stack run that ended "done" but never said `STACK done` or `STACK needs you`: it stopped mid-work (Codex ends its
+ * turn while helpers' work is still owed). Unfinished, like one that failed: the page offers Continue. */
+export const stackEndedEarly = (r: { role?: string; state: string; summary?: string } | undefined) =>
+  !!r && r.role === 'stack' && r.state === 'done' && !/^\W*STACK (done|needs you)\b/m.test(r.summary ?? '')

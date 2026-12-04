@@ -13,7 +13,7 @@ import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bg
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { driveStepOf, FIX_REF, fixRef, gitAsk, gitStep, SIDE, stackWordHolds } from './side.ts'
+import { driveStepOf, FIX_REF, fixRef, gitAsk, gitStep, SIDE, stackEndedEarly, stackWordHolds } from './side.ts'
 import { planStack as pipelinePlan, type Lane, type Member, type Plan } from './pipeline.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
@@ -196,7 +196,8 @@ function baseViews(): PrView[] {
     .map((p) => {
       const repoPath = config.repos[p.repo]
       const crit = critOfView(p)
-      const op = ops.get(p.id)
+      // a Publish that failed before the stack's agent last worked here is history, not something waiting on you
+      const op0 = ops.get(p.id), op = op0?.state === 'failed' && p.byStack && p.byStack.at > (op0.endedAt ?? op0.at) ? undefined : op0
       // the description is fetched when you open it (/prs/:id/body): the live list stays small
       const { body, bodyHtml: _html, lastSaid: _said, ...pr } = p
       // and the job without what only the server reads (its prompt, the last run's words and steps): the list is sent
@@ -211,7 +212,9 @@ function baseViews(): PrView[] {
       const stackAnswered = answeredAt(p)
       // the stack's agent stopped before it finished (a restart, a provider that failed): offer to go on, not its half-done asks
       const lastDrive = !stackRun && p.mine && p.stack && p.stack.length > 1 && !p.closed ? driveOf(driveKey(p)) : undefined
-      const stackUnfinished = lastDrive && (lastDrive.state === 'failed' || lastDrive.state === 'interrupted') ? (lastDrive.error ?? 'it stopped').slice(0, 300) : undefined
+      const early = stackEndedEarly(lastDrive) ? treeChain(p).filter((x) => { const s = state.prs[`${x.repo}#${x.number}`]?.byStack; return s?.run === lastDrive!.id && (s.state === 'working' || s.state === 'check-failed') }).map((x) => `#${x.number}`) : undefined
+      const stackUnfinished = lastDrive && (lastDrive.state === 'failed' || lastDrive.state === 'interrupted') ? (lastDrive.error ?? 'it stopped').slice(0, 300)
+        : early ? `It ended before it said it was done${early.length ? `: ${early.join(', ')} still open` : ''}` : undefined
       const stackHelper = stackRun === 'running' ? onIt.get(driveKey(p))?.get(p.number) : undefined, stackWorking = stackHelper?.state === 'working'
       const stackRoot = stackRun === 'running' && treeChain(p)[0]?.number === p.number ? roots.get(driveKey(p)) : undefined
       // what the stack's agent did on it (its "PR #N: …" lines): the PR's own state while newer than the PR's own last
@@ -435,6 +438,12 @@ bus.on('exec-finished', (run: ExecRun) => {
     })
   }
   if (run.state === 'done') for (const h of run.handovers ?? []) void handOver(run, h)
+  // the stack's agent ended its turn with PRs still open and no STACK line: go on once by itself (a second early end
+  // shows the Continue card instead)
+  if (stackEndedEarly(run) && run.said !== AUTO_GO_ON) {
+    const bottom = Object.values(state.prs).find((p) => p.mine && !p.closed && p.stack && p.stack.length > 1 && driveKey(p) === run.ids[0])
+    if (bottom) void driveStack(bottom, '', AUTO_GO_ON)
+  }
   batchStep(run)
   setTimeout(() => pollTickets(), 3000) // Linear and the PRs are the truth: re-read them
 })
@@ -3071,24 +3080,30 @@ app.post('/stacks/drive', async (c) => {
   const b = await c.req.json<{ pr?: string; text?: string; push?: boolean }>().catch(() => ({} as { pr?: string; text?: string; push?: boolean }))
   const p = b.pr ? pr(b.pr) : undefined
   if (!p || !config.repos[p.repo]) return c.json({ error: 'Unknown pull request, or no local checkout for its repository' }, 400)
+  const r = await driveStack(p, b.text)
+  return c.json(r.body, r.status)
+})
+const AUTO_GO_ON = 'Go on: the last run ended before it finished'
+async function driveStack(p: Pr, text?: string, said?: string): Promise<{ status: 200 | 400 | 409; body: Record<string, unknown> }> {
+  const res = (body: Record<string, unknown>, status: 200 | 400 | 409 = 200) => ({ body, status })
   const key = driveKey(p)
   // a run going: your words steer it (between its steps; a queued one reads them as it starts), never refused. It is
   // told which PRs have their own agent working right now, so it leaves those to them instead of doing the work twice
   if (ticketBusy(key)) {
-    const words = String(b.text ?? '').trim().slice(0, 12_000), r = driveOf(key)
-    if (!words || !r) return c.json({ error: 'The stack already has a run going: it reads new words once it ends', code: 'busy' }, 409)
+    const words = String(text ?? '').trim().slice(0, 12_000), r = driveOf(key)
+    if (!words || !r) return res({ error: 'The stack already has a run going: it reads new words once it ends', code: 'busy' }, 409)
     rememberSaid(`pr:${p.id}`, words)
     const busyPrs = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && busyPr(x)).map((x) => `#${x.number}`)
     const msg = `${words}\n\n(Sent while you run. ${busyPrs.length ? `PRs whose own agent is working right now: ${busyPrs.join(', ')}. Don't redo what they are doing, and don't push to their branches until they end: fold this in for the others, and for those say what you left them.` : 'No PR agent in the stack is working right now.'} Finish what you are in the middle of first, then take this in.)`
-    if (r.state === 'queued') { holdWords(r, `exec:${r.id}`, msg); return c.json({ ok: true, sent: 'queued' }) }
+    if (r.state === 'queued') { holdWords(r, `exec:${r.id}`, msg); return res({ ok: true, sent: 'queued' }) }
     const sent = tell(`exec:${r.id}`, msg, continueExec(r))
-    if (sent !== 'idle') return c.json({ ok: true, sent, busy: busyPrs })
+    if (sent !== 'idle') return res({ ok: true, sent, busy: busyPrs })
   }
-  if (b.text?.trim()) rememberSaid(`pr:${p.id}`, b.text)
+  if (text?.trim()) rememberSaid(`pr:${p.id}`, text)
   const chain = treeChain(p), dir = directionOf(p)?.text, check = await cachedStackCheck(chain)
   const lines = chain.map((s, i) => { const t = state.prs[`${s.repo}#${s.number}`]; return `${i + 1}. #${s.number} "${s.title}" branch ${t?.head ?? '?'} into ${s.base}${t?.mine ? '' : " (not the person's: never change it)"}` })
   const parts = chain.map((s, i) => partOf(s, i, state.prs[`${s.repo}#${s.number}`]).text)
-  const words = String(b.text ?? '').trim().slice(0, 12_000)
+  const words = String(text ?? '').trim().slice(0, 12_000)
   const prompt = [`Use the drive-stack skill. The stack in ${p.repo}, bottom first:\n${lines.join('\n')}`,
     dir && `The direction the stack follows:\n${dir}`,
     words && `What the person says now (their answers and steer; it wins over the PRs' own notes):\n${words}`,
@@ -3101,9 +3116,9 @@ app.post('/stacks/drive', async (c) => {
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
     `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: work in a worktree from origin/<its branch>, commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit). Never make a new branch for fixes. You drive every PR of this stack: an item that says to hand something to #N's agent, or to ask the #N agent, is yours (do it, or give it to your subagent for #N), never a HANDOVER line, and never "not worked in this run". Every PR with an item gets worked before you end. Git's way here is always a rebase, never a merge commit, and how branches move is Publish's (gh stack's restack): never ask the person how to push, merge or rebase. Fan out: one subagent per PR that has work, all at once, up to 20 (Claude Code refuses more); start the next as one ends. Don't do PRs one after another when they can go side by side. Never sleep, poll or start a background command to wait for helpers: each one's report comes to you by itself, so end your turn and you are woken when one does. While helpers work, don't answer each of their reports with a status line ("Waiting on 3 agents"): say something only when a PR is finished or something needs the person. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Check in parallel, never one after another: as a PR's helper marks its fixes, start a checker helper for that PR (fresh eyes, read-only: every item and open thread for the PR is answered by the marked commits, and the narrow typecheck passes); checkers run side by side with the fixers, and a failed check goes back to a fixer for that PR, then is checked again. Say how each PR stands the moment it changes, on a line of its own, exactly one of: \`PR #<n>: working\`, \`PR #<n>: marked <sha>\`, \`PR #<n>: checked <sha>\`, \`PR #<n>: check failed: <why>\`, \`PR #<n>: nothing to change\`, \`PR #<n>: needs you: <the question, your pick>\`. Concierge writes each into that PR's own state, so the PR shows where it stands. Your final message repeats each PR's last line.`,
   ].filter(Boolean).join('\n\n')
-  const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: words || 'Resolve the stack', role: 'stack' })
-  return run ? c.json({ ok: true, run: { id: run.id, state: run.state } }) : c.json({ error: 'Could not start the stack run' }, 400)
-})
+  const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: said ?? (words || 'Resolve the stack'), role: 'stack' })
+  return run ? res({ ok: true, run: { id: run.id, state: run.state } }) : res({ error: 'Could not start the stack run' }, 400)
+}
 /**
  * Your words on a PR that is merged or closed: there is no branch to change any more, so they are new work that follows
  * it, from the latest of its base on a new branch, opened as a new PR (which Concierge then tracks like any of yours).

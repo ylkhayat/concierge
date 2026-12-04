@@ -9,3 +9,11 @@ test("the latest wins between the stack's word on a PR and what the PR did on it
   assert.ok(!stackWordHolds({ byStack: word, headSha: 'h1', job: { state: 'running' } as never }), 'its own run is going')
   assert.ok(!stackWordHolds({ byStack: word, headSha: 'h2', job: undefined }), 'pushed or landed since')
 })
+
+test('a stack run that ended without its STACK line is unfinished', async () => {
+  const { stackEndedEarly } = await import('./side.ts')
+  assert.equal(stackEndedEarly({ role: 'stack', state: 'done', summary: 'PR #1: working\nSTACK-x ready' }), true)
+  assert.equal(stackEndedEarly({ role: 'stack', state: 'done', summary: 'PR #1: checked abc\n`STACK done`' }), false)
+  assert.equal(stackEndedEarly({ role: 'stack', state: 'done', summary: 'STACK needs you: a or b?' }), false)
+  assert.equal(stackEndedEarly({ role: 'stack', state: 'running' }), false)
+})
