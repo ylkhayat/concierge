@@ -36,7 +36,7 @@ import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
 import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { call, remoteAgent } from './worker.ts'
-import { pullMarks } from './marks.ts'
+import { drain, record, type Harvest } from './fixes.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
@@ -688,6 +688,25 @@ export function pump() {
   }
 }
 
+/** A run ended: the fixes it marked go into the ledger. Collected on the machine it ran on (a worker answers
+ *  `fixes-out` with patch text), recorded here. Each one said on the PR it is for. Never throws. */
+export async function collectFixes(repo: string, since: string, key: string, on?: { name: string; base: string }) {
+  try {
+    const got = on ? await call<{ head: string; sha: string; got: Harvest }[]>(on.base, token(), 'POST', '/x/fixes-out', { repo, since }, 180_000) : await drain(config.repos[repo], since)
+    if (!got.length) return
+    state.fixes ??= {}
+    for (const g of got) {
+      const p = Object.values(state.prs).find((x) => x.repo === repo && x.head === g.head && !x.closed)
+      if (!p) continue
+      const r = record(state.fixes, p.id, g.head, g.got, { run: key, ...(on && { machine: on.name }) })
+      const text = r === 'spent' ? `The fix marked at ${g.sha.slice(0, 9)} is already in the PR: nothing to land`
+        : r === 'missing' ? `A fix was marked at ${g.sha.slice(0, 9)}, but Concierge couldn't take it: ${'missing' in g.got ? g.got.missing : ''}`
+        : r === 'same' ? '' : `Fix taken for Publish: ${r.subjects.join('; ').slice(0, 300)} (${r.commits.length} commit${r.commits.length === 1 ? '' : 's'})`
+      if (text) note(`pr:${p.id}`, { at: new Date().toISOString(), kind: r === 'missing' ? 'error' : 'event', text })
+    }
+    save(); bus.emit('change')
+  } catch (e) { console.warn(`fixes: couldn't collect after ${key}: ${(e as Error).message}`) }
+}
 // held by a tool run on this PR (pipeline.ts locks): a land holds every PR it covers, so one above its tip still starts
 const landing = (p: Pr) => state.ops?.[p.id]?.state === 'running'
 
@@ -1063,14 +1082,15 @@ export function runAgent(o: {
   // a repository whose runs must start in a folder of it (its own hooks refuse the root): that folder, in whichever checkout
   const sub = o.repo ? config.startIn?.[o.repo] : undefined
   if (sub) o = { ...o, cwd: join(o.cwd, sub) }
-  // a run on another machine: the fix marks it made there come here when it ends, where Publish lands from (marks.ts)
-  const fromThere = <P extends { on(e: 'close', f: () => void): unknown }>(child: P) => {
-    if (m && o.repo && config.repos[o.repo]) { const repo = o.repo; child.on('close', () => void pullMarks({ repo, dir: config.repos[repo], ask: (what, input) => call(m.base, token(), 'POST', `/x/${what}`, input, 180_000), log: (text) => note(o.key, { at: new Date().toISOString(), kind: 'event', text }) })) }
+  // when it ends, the fixes it marked go into the ledger, collected where it ran (fixes.ts): Publish lands from there
+  const began = new Date().toISOString()
+  const collected = <P extends { on(e: 'close', f: () => void): unknown }>(child: P) => {
+    if (o.repo && config.repos[o.repo]) { const repo = o.repo; child.on('close', () => void collectFixes(repo, began, o.key, m ? { name: m.name, base: m.base } : undefined)) }
     return child
   }
   const start = (args: string[], stdin: boolean) => m
-    ? fromThere(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly }))
-    : spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted ? { env: untrustedEnv() } : o.sideOnly && { env: sideOnlyEnv() }) })
+    ? collected(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly }))
+    : collected(spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted ? { env: untrustedEnv() } : o.sideOnly && { env: sideOnlyEnv() }) }))
   // its part of the connection bank (bank.ts): every run, on whichever account. Not a review of someone else's PR,
   // which is kept away from your keys
   // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank

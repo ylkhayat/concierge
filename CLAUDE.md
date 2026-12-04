@@ -13,8 +13,13 @@ toward it.
   GitHub has it, in its own worktree, and marks the fixes for Publish in the clone (`refs/concierge/fix/<head>`,
   `server/side.ts` fixRef); none needs the one below it first. No extra fix branches on GitHub.
 - **Any machine, same result.** A run may run on any machine of the fleet; nothing may depend on which. What a run
-  leaves in a machine's clone (its fix marks) comes to the control plane when it ends (`server/marks.ts`), and Publish waits
-  for that. Never pin work to a machine to make it work.
+  leaves in a machine's clone (its fix marks) is collected into the fix ledger when it ends, on that machine. Never pin work
+  to a machine to make it work.
+- **A fix is a record Concierge owns** (`state.fixes`, `server/fixes.ts`): patch text, replicated with the state. The
+  `refs/concierge/fix/<head>` ref an agent writes is only a drop box, emptied into the ledger when its run ends. Whether a
+  fix is already in is decided by content, never by author, date or subject.
+- **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
+  above them, and pushes once. Bringing a stack up to date with develop is a separate action.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
   through the macOS bind mount: a worktree there took minutes. The person's own clones stay theirs.
 - **One state per PR.** The stack's agent says how each PR stands (`PR #N: marked <sha>`, `checked`, `needs you: …`); that

@@ -9,7 +9,7 @@ import { dirname, join, resolve as resolvePath } from 'node:path'
 import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
-import { marksSettled } from './marks.ts'
+import { applyFixes, pendingFor } from './fixes.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
@@ -17,7 +17,6 @@ import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
 import { restack } from './github.ts'
 import { shq } from './shell.ts'
-import { SIDE, fixRef, sideOf } from './side.ts'
 
 const run = promisify(execFile)
 const sh = async (cmd: string, args: string[], cwd?: string) => (await run(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
@@ -337,20 +336,57 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'smart-rebase', label, state: 'running', at: new Date().toISOString() })
   const dir = join(WT_DIR, `rebase-${top.repo.replace('/', '-')}-${chain[0].number}`)
-  // marks a run on another machine just made are still on their way here (marks.ts): the land waits for them
-  return track(top, 'smart-rebase', label, (log) => marksSettled(top.repo).then(() => rebaseChain(repo, dir, chain, (n) => {
+  return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
-  }, log, chain.length > 1 || (chain[0].stack?.length ?? 0) > 1, (i, s) => {
+  }, log, (i, s) => {
     const o = ops.get(chain[i].id)
     if (o?.state === 'running' && o.phase !== s) { o.phase = s; soon() }
-  })), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
+  }), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op
   })
 }
 
+/** Publish: the ledger's pending fixes of these PRs (bottom..tip) go on, each on its PR as GitHub has it; every PR above
+ *  one that changed is restacked onto it; one atomic push. Nothing else moves: no base update, no other PR rewritten.
+ *  The fixes it took are landed or spent, by content (fixes.ts). */
+export function landStack(chain: Pr[], mirror: string[] = []) {
+  const top = chain.at(-1)!
+  const label = `Publish (${chain.length === 1 ? `#${top.number}` : `stack of ${chain.length}`})`
+  const repo = config.repos[top.repo]
+  const others = chain.slice(0, -1)
+  for (const p of others) ops.set(p.id, { action: 'publish', label, state: 'running', at: new Date().toISOString() })
+  const dir = join(WT_DIR, `publish-${top.repo.replace('/', '-')}-${chain[0].number}`)
+  const fixes = chain.map((p) => pendingFor(state.fixes, p.id))
+  const outcomes: { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[] = []
+  return track(top, 'publish', label, async (log) => {
+    const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
+    if (!fixes.some((f) => f.length)) return 'nothing to land'
+    const r = await alignChain(repo, dir, chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
+      (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log,
+      { has: (i) => fixes[i].length > 0, go: async (i) => {
+        log({ kind: 'text', text: `#${chain[i].number}: applying ${fixes[i].length} fix${fixes[i].length === 1 ? '' : 'es'} from the ledger (${fixes[i].flatMap((f) => f.subjects).join('; ').slice(0, 200)})` })
+        outcomes.push(...await applyFixes(git, dir, fixes[i], () => { log({ kind: 'text', text: `#${chain[i].number}: a fix has conflicts; the agent is resolving them` }); return resolveConflicts(dir, top.id, log, 'am') }))
+      } })
+    // pushed (or nothing to push): the ledger says what happened to each fix
+    const at = new Date().toISOString()
+    for (const o of outcomes) { const f = state.fixes?.[o.id]; if (f) Object.assign(f, { state: o.state, endedAt: at, ...(o.why && { why: o.why }) }) }
+    const landedIn = chain.filter((_, i) => fixes[i].some((f) => outcomes.find((o) => o.id === f.id)?.state === 'landed')).map((p) => `#${p.number}`)
+    const spent = outcomes.filter((o) => o.state === 'spent').length, failed = outcomes.filter((o) => o.state === 'failed')
+    return [landedIn.length ? `landed the fixes of ${landedIn.join(', ')}` : 'no fix needed landing', spent && `${spent} already in`, failed.length && `${failed.length} couldn't apply: ${failed[0].why}`, r].filter(Boolean).join('; ')
+  }, [...others.map((p) => p.id), ...mirror]).then((op) => {
+    for (const p of others) ops.set(p.id, { ...op })
+    save(); bus.emit('change')
+    return op
+  })
+}
+
+const RESOLVE_AM = 'A `git am -3` in this directory stopped on conflicts: a fix (a patch from Concierge\'s ledger) is going onto the PR as '
+  + 'it is now, and the PR changed since the fix was made. Resolve them: the fix must still do what it did, on the code as it is now, '
+  + '`git add` the files, and `git am --continue` (with GIT_EDITOR=true). Repeat until it finishes. If a patch\'s change is already there, '
+  + '`git am --skip` it. Do not push, do not run `git am --abort`, and do not change anything beyond the conflicts.'
 const RESOLVE_MERGE = 'A git merge in this directory stopped on conflicts: the branch below this one in a stack moved, and this branch '
   + 'is taking its new commits in. Resolve them: keep the intent of both sides, `git add` the files, and `git commit --no-edit`. '
   + 'Do not push, do not run `git merge --abort`, and do not change anything beyond the conflicts. To keep one side of a file, edit the file '
@@ -362,7 +398,7 @@ const TRIES = 5
 const AGAIN = '\n\nAn earlier go ended with this still in progress: carry on from where it is (`git status` says), resolve what is left and continue until it finishes. Do the work now, in this turn.'
 /** Hand a stopped rebase (or merge) to a lean agent: files and git only, nothing else. Goes again while it is still open;
  *  throws when several goes leave it stuck. */
-async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' = 'rebase') {
+async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' | 'am' = 'rebase') {
   for (let i = 0; ; i++) {
     const r = await resolveOnce(dir, feedId, log, how, i ? AGAIN : '')
     if (r === 'done') return
@@ -373,11 +409,11 @@ async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'reb
     log({ kind: 'event', text: `The conflicts aren't resolved yet: the agent goes again (${i + 2} of ${TRIES})` })
   }
 }
-function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge', extra: string) {
+function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' | 'am', extra: string) {
   return new Promise<'done' | 'stuck' | 'signed-out'>((resolve, reject) => {
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
-    const child = spawnAgent(provider, ['-p', (how === 'merge' ? RESOLVE_MERGE : RESOLVE) + extra, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
+    const child = spawnAgent(provider, ['-p', (how === 'merge' ? RESOLVE_MERGE : how === 'am' ? RESOLVE_AM : RESOLVE) + extra, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
       ...reach({ purpose: 'chore', provider, allowed: ['Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'] })], { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' })
     children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
     let buf = '', signedOut = false
@@ -470,71 +506,15 @@ async function syncGhStack(repo: string, chain: { base: string; head: string }[]
  * next one onto the new tip below it (only its own commits move), then push every moved branch atomically with lease.
  */
 // phase: where each PR of the chain is (queued, rebasing, resolving, rebased, pushing, landed), for the page
-export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, land = false, phase: (i: number, s: string) => void = () => {}) {
+export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, phase: (i: number, s: string) => void = () => {}) {
   const all = (s: string) => chain.forEach((_, i) => phase(i, s))
   all('queued')
   const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
   await git(['fetch', '-q', 'origin', ...new Set(chain.flatMap((p) => [p.base, p.head]))])
   const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
-  // a land: each PR's fix commits from its side branch (side.ts) go along, on top of the PR as it is on GitHub
-  if (land) await git(['fetch', '-q', '--prune', 'origin', `+refs/heads/${SIDE}*:refs/remotes/origin/${SIDE}*`])
-  // the fixes agents marked in this clone (side.ts fixRef: they never push a stack's branches themselves) come first;
-  // a side branch on GitHub is from before. A mark already in the PR is spent: nothing to carry
-  const marked = await Promise.all(chain.map((p, i) => land ? git(['rev-parse', '-q', '--verify', `${fixRef(p.head)}^{commit}`]).then(async (sha) => sha && sha !== old[i] && !(await git(['merge-base', '--is-ancestor', sha, old[i]]).then(() => true, () => false)) ? sha : '', () => '') : Promise.resolve('')))
-  const side = await Promise.all(chain.map((p, i) => marked[i] ? Promise.resolve(marked[i]) : land ? git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${sideOf(p.head)}`]).catch(() => '') : Promise.resolve('')))
-  const stale: { ref: string; sha: string }[] = []
-  const sideWas = [...side] // the side branches' shas as on GitHub: their delete in the push leases on these
   const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
-  // a mark whose every change is already in the PR is spent (landed before, or marked again from an old worktree): it is
-  // dropped, never landed again. By content, not by author, time and subject: a cherry-picked fix keeps those of the
-  // commit it came from, and a real fix was thrown away as "an older copy". `merge-tree` prints nothing when the commit
-  // changes nothing on top of the PR
-  const applied = (c: string, onto: string) => git(['merge-tree', `${c}^`, onto, c]).then((o) => !o.trim(), () => false)
-  for (const [i, p] of chain.entries()) {
-    if (!side[i]) continue
-    const from = await git(['merge-base', side[i], old[i]]).catch(() => '')
-    const mine = from ? (await git(['rev-list', '--no-merges', side[i], `^${from}`])).split('\n').filter(Boolean) : []
-    let news = false
-    for (const c of mine) if (!(await applied(c, old[i]))) { news = true; break }
-    if (news) continue
-    log({ kind: 'text', text: `#${p.number}: everything marked on ${sideOf(p.head)} is already in it; dropped, not landed again` })
-    if (marked[i]) await git(['update-ref', '-d', fixRef(p.head), marked[i]]).catch(() => {})
-    else stale.push({ ref: `refs/heads/${sideOf(p.head)}`, sha: side[i] })
-    side[i] = ''; marked[i] = ''
-  }
-  for (const [i, p] of chain.entries()) {
-    if (!side[i] || (await isAnc(old[i], side[i]))) continue
-    // not built on the PR: a restack rewrote it (same commits, new parents), or it was cut from an older head. Only the
-    // first is fine: every PR commit must have its copy on the side branch (rebase keeps author, date and subject)
-    const own = (range: string[], format = '%an|%at|%s') => git(['log', '--no-merges', `--format=${format}`, ...range]).then((o) => o.split('\n').filter(Boolean))
-    // a copy anywhere on the side counts, not only above the PR: a PR carrying a lower PR's commit twice (an old restack's
-    // leftover) has nothing on the side to pair its second copy with
-    const copies = new Set(await own([side[i], `^origin/${chain[0].base}`]))
-    // a commit the side has no copy of is still kept when its change is already in the side's files (a fix the restack
-    // made needless, an amended copy): merging it into the side changes nothing
-    // (the old three-argument form: it prints what the merge would change, nothing when nothing; every git has it, unlike --write-tree)
-    const inSide = (sha: string) => git(['merge-tree', `${sha}^`, side[i], sha]).then((o) => !o.trim(), () => false)
-    const lost: string[] = []
-    for (const c of await own([old[i], `^${side[i]}`, `^${i === 0 ? `origin/${p.base}` : old[i - 1]}`], '%an|%at|%s|%H'))
-      if (!copies.has(c.split('|').slice(0, 3).join('|')) && !(await inSide(c.split('|')[3]))) lost.push(c)
-    if (lost.length) {
-      // cut from an older head (the PR moved on after the fixes: a push, autofix.ci): move the fixes onto the PR as it is
-      // now, as the person would, instead of refusing. Patches already in the PR drop out; a conflict goes to the agent
-      log({ kind: 'text', text: `#${p.number}: its fixes sit on an older ${p.head} (${lost.length} of its commits came after); moving them onto it` })
-      phase(i, 'rebasing')
-      await clearWorktree(git, dir)
-      await git(['worktree', 'add', '-q', '--detach', dir, side[i]])
-      const from = await git(['merge-base', side[i], old[i]])
-      let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', old[i], from], dir).then(() => true, () => false)
-      if (!ok) { phase(i, 'resolving'); await onConflict(p.number) }
-      const moved = await git(['rev-parse', 'HEAD'], dir)
-      await clearWorktree(git, dir)
-      if (!(await isAnc(old[i], moved))) throw new Error(`#${p.number}'s fixes could not be moved onto ${p.head}; nothing was pushed`)
-      if (marked[i]) { await git(['update-ref', fixRef(p.head), moved, marked[i]]).catch(() => {}); marked[i] = moved }
-      side[i] = moved
-    }
-  }
-  const tip = chain.map((_, i) => side[i] || old[i])
+  // a pure restack: Publish lands fixes from the ledger (landStack), never from here
+  const tip = old
   mkdirSync(dirname(dir), { recursive: true })
   await clearWorktree(git, dir)
   await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
@@ -573,7 +553,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       await git(['checkout', '-q', '--detach', tip[i]], dir)
       const onto = i === 0 ? `origin/${p.base}` : fresh[i - 1]
       // its own commits start where it was built: the PR below as on GitHub, or (restacked) that PR's side branch
-      const upstream = i === 0 ? `origin/${p.base}` : side[i - 1] && tip[i] !== old[i] && (await isAnc(tip[i - 1], tip[i])) ? tip[i - 1] : old[i - 1]
+      const upstream = i === 0 ? `origin/${p.base}` : old[i - 1]
       let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(() => true, () => false)
       // stopped with nothing actually conflicted: a stale view of the files, not a conflict. Refresh and go on, a few times.
       for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {
@@ -589,25 +569,17 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       log({ kind: 'text', text: `#${p.number} ${fresh[i] === old[i] ? 'already on its base' : `rebased onto ${i === 0 ? `origin/${p.base}` : `#${chain[i - 1].number}`}`}` })
     }
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
-    // the side branches landed go in the same push: gone once their commits are on the PRs, kept if anything fails
-    const landed = chain.flatMap((p, i) => (side[i] ? [{ ref: `refs/heads/${sideOf(p.head)}`, sha: sideWas[i], i }] : []))
-    // a fix marked in this clone has no branch on GitHub to delete: its mark goes once the push is through
-    const gone = [...landed.filter((l) => !marked[l.i]), ...stale]
-    if (moved.length || gone.length) {
+    if (moved.length) {
       all('pushing')
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
-        ...gone.map((l) => `--force-with-lease=${l.ref}:${l.sha}`),
-        ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`),
-        ...gone.map((l) => `:${l.ref}`)])
+        ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`)])
     }
     all('landed')
-    for (const [i, p] of chain.entries()) if (marked[i]) await git(['update-ref', '-d', fixRef(p.head), marked[i]]).catch(() => {})
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
     await syncGhStack(repo, chain, fresh, git, log)
     // where each branch was: a port you'd rather not keep goes back with git push --force-with-lease origin <old>:<branch>
-    if (landed.length) return `landed the fixes of ${chain.filter((_, i) => side[i]).map((p) => `#${p.number}`).join(', ')}; ${moved.length ? `pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}` : 'nothing else moved'}`
     return moved.length ? `rebased and pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}` : 'already up to date'
   } finally {
     await git(['worktree', 'remove', '--force', dir]).catch(() => {})
@@ -623,7 +595,8 @@ export const reviewed = (p: Pick<Pr, 'seenReviews' | 'reviewDecision'>) => (p.se
  * history); one nobody reviewed yet is rebased onto it. Works in a detached throwaway worktree, then pushes every moved
  * branch in one atomic push with lease, and brings your checkout and gh stack's record along.
  */
-export async function alignChain(repo: string, dir: string, chain: { number: number; base: string; head: string; merge: boolean }[], onConflict: (n: number, how: 'rebase' | 'merge') => Promise<void>, log: Log = () => {}) {
+// apply: Publish's step on a PR once it has the branch below (landStack): its pending fixes go on top
+export async function alignChain(repo: string, dir: string, chain: { number: number; base: string; head: string; merge: boolean }[], onConflict: (n: number, how: 'rebase' | 'merge') => Promise<void>, log: Log = () => {}, apply?: { has: (i: number) => boolean; go: (i: number) => Promise<void> }) {
   const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
   const contains = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b], dir).then(() => true, () => false)
   await git(['fetch', '-q', 'origin', ...new Set(chain.map((p) => p.head))])
@@ -632,12 +605,13 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
   await clearWorktree(git, dir)
   await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
   try {
-    const fresh = [old[0]]
+    const fresh: string[] = []
     for (const [i, p] of chain.entries()) {
-      if (i === 0) continue
-      const below = fresh[i - 1]
-      if (await contains(below, old[i])) { fresh.push(old[i]); continue }
+      const below = fresh[i - 1], fixes = !!apply?.has(i)
+      const settled = i === 0 || await contains(below, old[i])
+      if (settled && !fixes) { fresh.push(old[i]); continue }
       await git(['checkout', '-q', '--detach', old[i]], dir)
+      if (settled) { await apply!.go(i); fresh.push(await git(['rev-parse', 'HEAD'], dir)); continue }
       const how = p.merge ? 'merge' : 'rebase'
       // where this branch's own commits start: the tip of the branch below from before it moved. Moved in this run: its
       // old tip. Moved before (the push that started this): the remote's reflog knows its earlier tip (--fork-point).
@@ -650,6 +624,7 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
         : git(['-c', 'core.editor=true', 'rebase', '--onto', below, await from()], dir)).then(() => true, () => false)
       if (!ok) await onConflict(p.number, how)
       if (!(await contains(below, 'HEAD'))) throw new Error(`#${p.number} did not end up with the branch below it; nothing was pushed`)
+      if (fixes) await apply!.go(i)
       fresh.push(await git(['rev-parse', 'HEAD'], dir))
       log({ kind: 'text', text: `#${p.number} ${p.merge ? 'merged' : 'rebased onto'} #${chain[i - 1].number}${p.merge ? ' in (it has reviews, so its history stays)' : ' (nobody reviewed it yet)'}` })
     }
