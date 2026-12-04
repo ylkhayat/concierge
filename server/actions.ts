@@ -656,7 +656,8 @@ export function alignStacks(prs: Pr[]) {
     const top = chain.at(-1)!, dir = join(STATE_DIR, 'worktrees', `align-${top.repo.replace('/', '-')}-${chain[0].number}`)
     const others = chain.slice(0, -1).map((x) => x.id)
     void mayAlign(chain).then((may) => !may ? undefined : track(top, 'align-stack', 'Aligning the stack after a push', (log) => alignChain(config.repos[top.repo], dir,
-      chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: reviewed(x) })),
+      // always a rebase, never a merge commit, reviewed or not: the person's rule for every branch (gh stack's way)
+      chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
       (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log), others)
       .then(() => { save(); bus.emit('change') }))
   }

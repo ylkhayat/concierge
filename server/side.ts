@@ -13,10 +13,13 @@ export const fixRef = (head: string) => `${FIX_REF}${head}`
 /** What a stacked PR's agent is told on every run. */
 export const stackNote = (p: { head: string; stack?: { number: number }[] }) => !p.stack || p.stack.length < 2 ? '' : `
 
-This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. Nobody pushes a stack's branches alone: Concierge pushes the whole stack together when the person presses Publish, bottom first, in one push. So: \`git fetch origin\`, work in your worktree from origin/${p.head} (a branch named concierge/fix/${p.head} is from before: if it exists, cherry-pick its commits that ${p.head} lacks first), commit your fixes on top, and after each commit mark them for Publish with \`git update-ref ${fixRef(p.head)} HEAD\`. Never push (a push to a PR branch is refused), never rebase, restack or force-push, and never touch the other PRs' branches. In your final message say how many commits wait on ${p.head} for Publish. A reply to a reviewer names the fix by what it does. A revise here doesn't stop at sorting the threads: in the same run, apply the fixes for the ones you classed as fix, commit and mark them as above, and draft a reply on every open thread in your final message (replies wait for Publish). Still stop and ask when a thread needs a decision from me.`
+This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. Nobody pushes a stack's branches alone: Concierge pushes the whole stack together when the person presses Publish, bottom first, in one push. So: \`git fetch origin\`, work in your worktree from origin/${p.head} (a branch named concierge/fix/${p.head} is from before: if it exists, cherry-pick its commits that ${p.head} lacks first), commit your fixes on top, and after each commit mark them for Publish with \`git update-ref ${fixRef(p.head)} HEAD\`. Never push (a push to a PR branch is refused), never rebase, restack or force-push, and never touch the other PRs' branches. Always a rebase, never a merge commit, and never ask me how to push, merge or rebase: Publish does that. In your final message say how many commits wait on ${p.head} for Publish. A reply to a reviewer names the fix by what it does. A revise here doesn't stop at sorting the threads: in the same run, apply the fixes for the ones you classed as fix, commit and mark them as above, and draft a reply on every open thread in your final message (replies wait for Publish). Still stop and ask when a thread needs a decision from me.`
 export const gitStep = (text: string) => /^\s*(?:\W*\s*)?(?:force[- ]push|push|re-?push|rebase|restack|re-?stack|cherry-pick)\b/i.test(text) && !/\b(?:repl(?:y|ies)|post|comment|review|description)\b/i.test(text)
 
 /** A driven PR's step now (index.ts driveTick): what to start, or why it rests. runs: automatic runs since your last words. */
+// in a stack, any step about how a branch moves (push, rebase, restack, "allow the push of …"): Publish's land does that,
+// always by rebase, never a merge commit; the person is never asked. Replies and descriptions aren't git steps
+export const gitAsk = (text: string) => gitStep(text) || (/\b(?:push(?:es|ed|ing)?|rebas(?:e|ed|ing)|restack(?:ed|ing)?|force[- ]push|cherry-pick|merge commit)\b/i.test(text) && !/\b(?:repl(?:y|ies)|post|comment|description)\b/i.test(text))
 export type DriveStep = 'revise' | 'fix' | 'push' | 'ready' | 'yours' | 'busy' | 'done'
 // stale: its last run is from before this drive began, so its "found nothing to do" (a Copilot run skimmed, an old round)
 // isn't the last word: it gets one revise under the drive. sideOnly: all it asks is to push its fixes to its side branch,
@@ -51,4 +54,6 @@ export function demo() {
   console.assert(!gitStep('Push and post the replies'))
   console.assert(!gitStep('Rename the helper'))
   console.assert(stackNote({ head: 'x' }) === '')
+  console.assert(gitAsk('Allow the plain push of 084b488abb to bims/08-calls') && gitAsk('Merge or rebase the fix into #5867?'))
+  console.assert(!gitAsk('Post the drafted reply on the push thread') && !gitAsk('Merge erasure handoff'))
 }

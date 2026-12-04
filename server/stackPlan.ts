@@ -85,7 +85,9 @@ export async function planStack(items: PlanItem[], steer = '', direction = '', a
   const sig = hashOf(JSON.stringify([f, steer.trim(), direction.trim(), again ? Date.now() : 0]))
   const key = `${f}|${steer.trim()}`
   if (!reading.has(key)) {
-    reading.set(key, method('stackPlan', FORMAT).then((system) => haiku<StackPlan>(prompt(items, steer.trim() || undefined, direction.trim() || undefined), SCHEMA, system, 0.6, 'sonnet'))
+    reading.set(key, method('stackPlan', FORMAT).then((system) => haiku<StackPlan>(prompt(items, steer.trim() || undefined, direction.trim() || undefined), SCHEMA, system, 0.6, 'sonnet', undefined, undefined, undefined, true))
+      // now: the person is looking at the spinner. Quick calls queue 4 at a time (next steps, explanations for every PR),
+      // and the plan waited behind all of them
       .then(async ({ out, ...rest }) => {
         const made: Made = { ...settle(items, out), ...rest, sig, steer: steer.trim() }
         await mkdir(DIR, { recursive: true }); await writeFile(f, JSON.stringify(made))
