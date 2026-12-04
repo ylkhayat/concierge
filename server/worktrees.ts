@@ -46,8 +46,9 @@ export async function landed(path: string): Promise<boolean> {
 }
 
 /** The rule list, in order; the first that applies decides. Pure, so it is tested on its own. */
-export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean } }): { remove: boolean; why: string } {
+export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean; pool?: boolean } }): { remove: boolean; why: string } {
   if (w.gone) return { remove: true, why: 'its folder is already gone' }
+  if (w.own?.pool) return { remove: false, why: 'a reusable worktree (concierge-wt): checked out again for the next run' }
   if (w.dirty) return { remove: false, why: `${w.dirty} uncommitted change${w.dirty === 1 ? '' : 's'}` }
   if (w.unpushed) return { remove: false, why: `${w.unpushed} commit${w.unpushed === 1 ? '' : 's'} not on GitHub` }
   if (w.touchedAgo < RECENT) return { remove: false, why: 'in use in the last 15 minutes' }
@@ -131,7 +132,7 @@ export async function worktrees(fresh = false): Promise<Worktree[]> {
       const name = own ? e.path.slice(own.length + 1) : undefined
       const v = verdict({
         path: e.path, gone, dirty, unpushed: closed ? 0 : unpushed, touchedAgo, crit: crit.has(e.path), openReviewOf: reviewDir.get(e.path),
-        own: name ? { base: name.endsWith('-base'), prOpen: openIds.has(name) } : undefined,
+        own: name ? { base: name.endsWith('-base'), prOpen: openIds.has(name), pool: name.startsWith('pool/') } : undefined,
       })
       if (!gone) sizeLater(e.path)
       out.push({ repo, main, path: e.path, branch: e.branch, mb: gone ? 0 : sizes.get(e.path)?.mb, ...v })

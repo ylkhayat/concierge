@@ -7,8 +7,11 @@
 //                 otherwise none (a repository with nothing to typecheck pushes as before)
 import { execFile } from 'node:child_process'
 import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { WT_DIR } from './config.ts'
 import { STATE_DIR } from './paths.ts'
 
 export const HOOKS_DIR = join(STATE_DIR, 'githooks')
@@ -56,15 +59,21 @@ if [ -n "$cmd" ]; then
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); case $t in */links/*) "$(dirname "$0")/store-types" "\${t%%/links/*}/links" ;; esac; break
   done
-  # one typecheck at a time on this machine: agents pushing together each started a tsc of several GB, and together they
-  # ran it out of memory (the server froze, and Tailscale with it). The others wait their turn, 30 minutes at most. The
-  # check itself runs without the lock's descriptor, so a daemon it leaves behind (nx's) never holds the lock
-  exec 9>"$(dirname "$0")/.typecheck.lock"
-  if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
-    echo "Concierge: another agent's push is typechecking on this machine; waiting for it (30 minutes at most)" >&2
-    if ! flock -w 1800 9; then
-      echo "Concierge refused the push: another typecheck still held this machine after 30 minutes. Push again." >&2; exit 1
-    fi
+  # a few typechecks at a time on this machine (typechecks(), by its memory): agents pushing together each started a tsc of
+  # several GB, and all at once ran it out of memory (the server froze, and Tailscale with it). The others wait for a
+  # free slot, 30 minutes at most. The check runs without the lock's descriptor, so a daemon it leaves (nx's) never holds it
+  got=""
+  if command -v flock >/dev/null 2>&1; then
+    waited=0
+    while :; do
+      i=1
+      while [ $i -le __TYPECHECKS__ ]; do exec 9>"$(dirname "$0")/.typecheck.lock.$i"; if flock -n 9; then got=$i; break; fi; i=$((i+1)); done
+      [ -n "$got" ] && break
+      [ $waited = 0 ] && echo "Concierge: __TYPECHECKS__ typecheck(s) already run on this machine; waiting for a free one (30 minutes at most)" >&2
+      waited=$((waited+5))
+      if [ $waited -gt 1800 ]; then echo "Concierge refused the push: no typecheck slot freed up on this machine in 30 minutes. Push again." >&2; exit 1; fi
+      sleep 5
+    done
   fi
   echo "Concierge: checking the code compiles before the push: $cmd" >&2
   if ! sh -c "$cmd" >&2 9>&-; then
@@ -96,11 +105,14 @@ done
 exit 0
 `
 
+// how many typechecks may run at once here: one per 12 GB (a monorepo tsc takes several), 1 to 4. DECK_TYPECHECKS overrides
+export const typechecks = () => Number(process.env.DECK_TYPECHECKS) || Math.max(1, Math.min(4, Math.floor(totalmem() / (12 * 1024 ** 3))))
+
 const script = (name: string) => `#!/bin/sh
 # written by Concierge (server/gate.ts): ${name === 'pre-push' ? 'typecheck before a push, then ' : ''}the repository's own hook
 name=${name}
 top=$(git rev-parse --show-toplevel)
-${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK + '\nfi\n' + CHAIN.replace('exec "$own/$name" "$@"', 'printf \'%s\\n\' "$refs" | "$own/$name" "$@"; exit $?') : CHAIN}
+${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK.replaceAll('__TYPECHECKS__', String(typechecks())) + '\nfi\n' + CHAIN.replace('exec "$own/$name" "$@"', 'printf \'%s\\n\' "$refs" | "$own/$name" "$@"; exit $?') : CHAIN}
 `
 
 // a push only to side branches (concierge/fix/*, server/side.ts) skips the typecheck: they hold a stack agent's fixes
@@ -122,11 +134,92 @@ fi
 [ "$side_only" = 1 ] && echo "Concierge: a push to side branches only (concierge/fix/*): no typecheck, Land checks nothing either, CI does once it lands" >&2
 `
 
+// concierge-wt: a worktree for an agent from a pool kept per repository, instead of a new one each time. Branches of one
+// stack differ in a few files, so a checkout in a used one writes only those, and its node_modules stays (installed
+// again only when the lockfile changes). A worktree is leased to the run that took it (CONCIERGE_RUN, set per agent
+// run by gateEnv) and free again once no process of that run is left on this machine, or when given back. What a run
+// left in it (uncommitted changes, commits on no remote and in no fix mark) is kept under refs/concierge/kept/
+// worktrees per repository at most; past that a run waits for one to free up (20 minutes, then makes one anyway)
+const POOL_MAX = Number(process.env.DECK_WORKTREES) || 12
+export const POOL_SCRIPT = (pool: string, max = POOL_MAX) => `#!/bin/sh
+# written by Concierge (server/gate.ts)
+#   concierge-wt <ref>        a worktree of this repository at <ref> (detached), with its packages; prints its path
+#   concierge-wt done <path>  give it back now (otherwise it is free again when the run ends)
+set -e
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+main=$(dirname "$common")
+dir="${pool}/$(basename "$main")"
+run="$CONCIERGE_RUN"; [ -n "$run" ] || run="pid-$PPID"
+mkdir -p "$dir/.leases"
+g() { git -c core.hooksPath=/dev/null "$@"; }
+alive() {
+  case "$1" in
+    pid-*) kill -0 "\${1#pid-}" 2>/dev/null ;;
+    *) if [ -d /proc/self ]; then grep -aqs "CONCIERGE_RUN=$1" /proc/[0-9]*/environ; else [ -z "$(find "$2" -mmin +720 2>/dev/null)" ]; fi ;;
+  esac
+}
+if [ "$1" = done ]; then rm -f "$dir/.leases/$(basename "$2")"; exit 0; fi
+ref="$1"
+[ -n "$ref" ] || { echo "usage: concierge-wt <ref> | concierge-wt done <path>" >&2; exit 2; }
+sha=$(g -C "$main" rev-parse --verify -q "$ref^{commit}") || { g -C "$main" fetch -q origin; sha=$(g -C "$main" rev-parse --verify "$ref^{commit}"); }
+# one taker at a time (a lock left by a killed one goes after a minute)
+i=0; until mkdir "$dir/.lock" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && rm -rf "$dir/.lock"; sleep 0.2; done
+# which free one: the closest to <ref>, so a checkout writes the fewest files (a branch of the same stack is a few
+# files away; another stack or develop, thousands), and one with the same lockfile first (no install). Full: wait for
+# one to free up (the run before ends, or gives it back), and make a new one only past 20 minutes
+lockblob() { for f in pnpm-lock.yaml yarn.lock package-lock.json; do g -C "$main" rev-parse -q --verify "$1:$f" 2>/dev/null && return; done; echo none; }
+want_lock=$(lockblob "$sha"); waited=0
+while :; do
+  slot=""; best=""; count=0
+  for l in "$dir"/[0-9]*; do
+    [ -d "$l" ] || continue
+    count=$((count+1))
+    f="$dir/.leases/$(basename "$l")"
+    if [ -f "$f" ] && alive "$(cat "$f")" "$f"; then continue; fi
+    h=$(g -C "$l" rev-parse -q --verify HEAD 2>/dev/null) || h=""
+    if [ -n "$h" ]; then c=$(g -C "$main" diff --name-only "$h" "$sha" 2>/dev/null | wc -l); else c=1000000; fi
+    [ -n "$h" ] && [ "$(lockblob "$h")" != "$want_lock" ] && c=$((c+100000))
+    if [ -z "$best" ] || [ "$c" -lt "$best" ]; then best=$c; slot="$l"; fi
+  done
+  [ -n "$slot" ] && break
+  if [ "$count" -lt ${max} ] || [ $waited -ge 1200 ]; then n=1; while [ -e "$dir/$n" ]; do n=$((n+1)); done; slot="$dir/$n"; mkdir -p "$slot"; break; fi
+  [ $waited = 0 ] && echo "concierge-wt: all ${max} worktrees are in use; waiting for one to free up" >&2
+  rmdir "$dir/.lock"; sleep 3; waited=$((waited+3))
+  i=0; until mkdir "$dir/.lock" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && rm -rf "$dir/.lock"; sleep 0.2; done
+done
+echo "$run" > "$dir/.leases/$(basename "$slot")"
+rmdir "$dir/.lock"
+if [ -e "$slot/.git" ]; then
+  cd "$slot"
+  if [ -n "$(g status --porcelain)" ]; then g add -A && g -c user.name=Concierge -c user.email=concierge@localhost commit -qm "concierge-wt: left uncommitted in $slot" --no-verify || true; fi
+  if [ -n "$(g rev-list -n 1 HEAD --not --remotes=origin --glob='refs/concierge/*')" ]; then g update-ref "refs/concierge/kept/pool-$(basename "$main")-$(basename "$slot")-$(date +%s)" HEAD; fi
+  g checkout -q -f --detach "$sha"; g clean -fdq
+else
+  rmdir "$slot" 2>/dev/null || true
+  g -C "$main" worktree prune
+  g -C "$main" worktree add -q -f --detach "$slot" "$sha"
+  cd "$slot"
+fi
+# its packages: installed once, again only when the lockfile changed (pnpm links them from the shared store)
+lockf=""; for f in pnpm-lock.yaml yarn.lock package-lock.json; do if [ -f "$f" ]; then lockf=$f; break; fi; done
+if [ -n "$lockf" ]; then
+  want=$(git hash-object "$lockf")
+  if [ "$(cat node_modules/.concierge-lock 2>/dev/null)" != "$want" ]; then
+    case $lockf in pnpm-lock.yaml) inst="pnpm install --frozen-lockfile --prefer-offline --ignore-scripts" ;; yarn.lock) inst="yarn install --frozen-lockfile --ignore-scripts" ;; *) inst="npm ci --ignore-scripts" ;; esac
+    echo "concierge-wt: installing this lockfile's packages ($inst)" >&2
+    if CI=1 sh -c "$inst" >&2; then echo "$want" > node_modules/.concierge-lock; else echo "concierge-wt: the install failed; the push gate tries again" >&2; fi
+  fi
+fi
+pwd
+`
+
 /** Write the hooks folder (at start, on every machine). */
 export async function writeGate() {
   await mkdir(HOOKS_DIR, { recursive: true })
   for (const h of HOOKS) { const f = join(HOOKS_DIR, h); await writeFile(f, script(h)); await chmod(f, 0o755) }
   const f = join(HOOKS_DIR, 'store-types'); await writeFile(f, STORE_TYPES); await chmod(f, 0o755)
+  await mkdir(join(HOOKS_DIR, 'bin'), { recursive: true })
+  const wt = join(HOOKS_DIR, 'bin', 'concierge-wt'); await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX)); await chmod(wt, 0o755)
 }
 
 /** Link the newest @types into every pnpm store under these folders (the clones' and the worktrees'): see STORE_TYPES. */
@@ -145,5 +238,7 @@ export const sideOnlyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.Proce
 
 export function gateEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const n = Number(base.GIT_CONFIG_COUNT ?? 0) || 0
-  return { ...base, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR }
+  // concierge-wt on its PATH, and the run's id it leases a worktree under (POOL_SCRIPT)
+  return { ...base, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR,
+    PATH: `${join(HOOKS_DIR, 'bin')}:${base.PATH ?? process.env.PATH ?? ''}`, CONCIERGE_RUN: randomUUID() }
 }
