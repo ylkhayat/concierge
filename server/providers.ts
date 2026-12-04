@@ -300,10 +300,29 @@ function parse(args: string[]): Parsed {
   return o
 }
 
+// the models this account may run, as Codex last fetched them (a ChatGPT sign-in offers its own list, and refuses the
+// API's names such as gpt-5-mini). Read at most once a minute
+const offeredSeen = new Map<string, { at: number; models: { slug: string; description?: string }[] }>()
+function offered(p: ProviderId) {
+  const home = accountOf(p).home ?? CODEX_HOME, hit = offeredSeen.get(home)
+  if (hit && Date.now() - hit.at < 60_000) return hit.models
+  let models: { slug: string; description?: string }[] = []
+  try { models = (JSON.parse(readFileSync(join(home, 'models_cache.json'), 'utf8')) as { models?: typeof models }).models ?? [] } catch { /* none yet */ }
+  offeredSeen.set(home, { at: Date.now(), models })
+  return models
+}
+/** The model to ask Codex for: the one set (or the default) when the account offers it; else, for quick calls, the
+ *  account's own fast current model; else none, and Codex runs its default. */
+export function codexModel(want: string | undefined, small: boolean, models: { slug: string; description?: string }[]) {
+  if (!want || !models.length || models.some((m) => m.slug === want)) return want
+  if (!small) return undefined
+  return models.find((m) => /fast|affordable|easier|simpler/i.test(m.description ?? '') && !/legacy|previous/i.test(m.description ?? ''))?.slug
+}
+
 export function codexArgs(p: ProviderId, claudeArgs: string[]): { args: string[]; stdin: string; json: boolean; env?: Record<string, string> } {
   const o = parse(claudeArgs)
   const small = !!o.schema || o.readOnly || o.model === 'haiku'
-  const model = modelOf(p, small ? 'small' : 'large')
+  const model = codexModel(modelOf(p, small ? 'small' : 'large'), small, offered(p))
   const bank = o.mcp ? codexBank(p) : undefined
   const conf = [
     `approval_policy="never"`,

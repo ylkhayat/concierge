@@ -42,7 +42,10 @@ test("Claude Code's flags as Codex's (a slash command becomes its skill, resume,
   assert.ok(run.args.includes('sandbox_mode="workspace-write"')); assert.ok(run.args.includes('sandbox_workspace_write.writable_roots=["/w"]'))
   assert.match(run.stdin, /^<instructions>\nBe brief\.\n<\/instructions>\n\nRun the workflow named \/no-such-skill with these arguments: 12\.\nmore$/)
   assert.deepEqual(codexArgs('openai', ['-p', 'go on', '--resume', 'th-1']).args.slice(0, 3), ['exec', 'resume', 'th-1'])
+  const { config } = await import('./store.ts'), had = config.accounts
+  config.accounts = [{ id: 'openai', label: 'OpenAI', kind: 'openai', home: mkdtempSync(join(tmpdir(), 'codex-')) }] // no models fetched: as set
   const quick = codexArgs('openai', ['-p', 'q', '--json-schema', '{}', '--output-format', 'json', '--tools', '', '--model', 'haiku'])
+  config.accounts = had
   assert.ok(quick.json && quick.args.includes('sandbox_mode="read-only"') && quick.args.includes('--ephemeral') && quick.args.includes('--output-schema'))
   assert.equal(quick.args[quick.args.indexOf('-m') + 1], 'gpt-5-mini')
   assert.deepEqual(llamaArgs(['-p', 'q', '--model', 'haiku']), ['-p', 'q', '--model', 'llama3.2:3b']) // a quick call: the small model
@@ -150,4 +153,13 @@ test("an account on its key everywhere runs on that key on every machine, signed
   setAccountTokensForTest({})
   assert.equal(envOf('person', base).CLAUDE_CODE_OAUTH_TOKEN, undefined) // the key gone: its own login, never the first account's
   delete config.accounts
+})
+
+test('Codex asks only for a model the account offers: a ChatGPT sign-in has its own list', async () => {
+  const { codexModel } = await import('./providers.ts')
+  const list = [{ slug: 'gpt-6-sol', description: 'Legacy model' }, { slug: 'gpt-6-luna', description: 'Fast and affordable model for easier tasks.' }, { slug: 'gpt-5.6-luna', description: 'Legacy fast model' }]
+  assert.equal(codexModel('gpt-5-mini', true, list), 'gpt-6-luna')
+  assert.equal(codexModel('gpt-5-mini', false, list), undefined)
+  assert.equal(codexModel('gpt-6-sol', true, list), 'gpt-6-sol')
+  assert.equal(codexModel('gpt-5-mini', true, []), 'gpt-5-mini') // nothing fetched yet: as set
 })
