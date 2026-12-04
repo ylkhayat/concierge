@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""What Concierge is doing on this machine, on one screen: its role, the machines, runs, memory, the link and recent
+warnings. Changes nothing.
+
+  bin/status             once
+  bin/status --watch     again every 10 seconds (Ctrl-C ends it); --watch 30 for every 30
+  bin/status --since 2h  how far back the warnings go (default 30m)
+"""
+import argparse
+import base64
+import calendar
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+WARN = re.compile(r'server thread blocked ~(\d+)ms|oom|out of memory|killed|cut off|stuck|failed|refused the push|error', re.I)
+
+
+def env():
+    vals = {}
+    try:
+        for line in open(os.path.join(ROOT, '.env')):
+            k, _, v = line.strip().partition('=')
+            if k and not k.startswith('#'):
+                vals[k] = v
+    except OSError:
+        pass
+    return vals
+
+
+def sh(*cmd, timeout=15):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.stdout + r.stderr if r.returncode == 0 or r.stdout else ''
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def api(path, e):
+    port = e.get('CONCIERGE_PORT') or e.get('REVIEW_DECK_PORT') or '4747'
+    req = urllib.request.Request(f'http://127.0.0.1:{port}/api/{path}')
+    pw = e.get('CONCIERGE_PASSWORD') or e.get('REVIEW_DECK_PASSWORD')
+    if pw:  # the dashboard's own sign-in, when it has one (never printed)
+        user = e.get('CONCIERGE_USER') or e.get('REVIEW_DECK_USER') or 'deck'
+        req.add_header('Authorization', 'Basic ' + base64.b64encode(f'{user}:{pw}'.encode()).decode())
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.load(r)
+    except Exception:
+        return None
+
+
+def ago(s):
+    s = int(s)
+    return f'{s}s' if s < 90 else f'{s // 60}m' if s < 5400 else f'{s // 3600}h{s % 3600 // 60:02d}m'
+
+
+def gb(mb):
+    return f'{mb / 1024:.1f} GB'
+
+
+def section(title):
+    print(f'\n\033[1m{title}\033[0m')
+
+
+def bad(msg):
+    print(f'  \033[33m!!\033[0m {msg}')
+
+
+def show(since):
+    e = env()
+    name = e.get('DECK_NAME') or ''
+    infra = api('infra', e)
+    print(f"\033[1mConcierge on {name or 'this machine'}\033[0m  {time.strftime('%H:%M:%S')}")
+    if not infra:
+        bad('the server does not answer on this machine (not running here, or hung): docker ps -a; docker logs --tail 50 concierge')
+    else:
+        up = ''
+        try:  # startedAt is UTC
+            up = ' · up ' + ago(time.time() - calendar.timegm(time.strptime(infra.get('startedAt', '')[:19], '%Y-%m-%dT%H:%M:%S')))
+        except ValueError:
+            pass
+        print(f"  {infra.get('role', '?')} · build {infra.get('version', '?')}{up} · other machine: {infra.get('peer') or 'none'}")
+        rep = infra.get('replica') or {}
+        if rep.get('stateError'):
+            bad(f"replica: {rep['stateError']}")
+        if infra.get('conflicts'):
+            bad(f"{len(infra['conflicts'])} conflict(s) between machines: Settings → Machines")
+
+    machines = (api('machines', e) or {}).get('machines') or []
+    if machines:
+        section('Machines')
+        for m in machines:
+            state = 'online' if m.get('online') else 'offline'
+            print(f"  {m.get('name', '?'):<14} {m.get('role', ''):<9} {state:<8} {m.get('running', 0)}/{m.get('slots', 0)} running · {gb(m.get('freeMb', 0))} free")
+            if not m.get('online') and m.get('role') in ('primary', 'standby'):
+                bad(f"{m.get('name')} is offline")
+
+    load = api('load', e)
+    if load:
+        section('Runs')
+        runs = load.get('runs') or []
+        print(f"  {len(runs)} running · {load.get('queued', 0)} queued" + (f" · {load['waiting']}" if load.get('waiting') and load.get('queued') else ''))
+        for r in runs[:8]:
+            print(f"    {r.get('label', r.get('key', '?'))[:100]}")
+        if len(runs) > 8:
+            print(f'    … and {len(runs) - 8} more')
+        section('Memory and CPU')
+        mach, agents = load.get('machine') or {}, load.get('agents') or {}
+        if mach.get('mb'):
+            print(f"  machine: {gb(mach['mb'] - mach.get('freeMb', 0))} of {gb(mach['mb'])} used · {mach.get('cores', '?')} cores · disk {mach.get('diskFreeGb', '?')} GB free")
+            if mach.get('freeMb', 0) < 0.1 * mach['mb']:
+                bad('under 10% of memory free')
+        if agents:
+            print(f"  agents:  {gb(agents.get('mb', 0))} · {agents.get('cpu', 0)}% CPU")
+    swap = sh('free', '-m').splitlines()
+    for l in swap:
+        f = l.split()
+        if f and f[0] == 'Swap:' and int(f[1]) and int(f[2]) > 0.8 * int(f[1]):
+            bad(f'swap {gb(int(f[2]))} of {gb(int(f[1]))} used: the machine is short of memory')
+    if shutil.which('docker'):
+        st = sh('docker', 'stats', '--no-stream', '--format', '{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}', 'concierge').strip()
+        if st and '\t' in st:
+            mem, perc, cpu = st.split('\t')[:3]
+            print(f'  container: {mem} ({perc}) · {cpu} CPU')
+            try:
+                if float(perc.rstrip('%')) > 85:
+                    bad('the container is near its memory ceiling (DECK_MEMORY): the biggest process in it ends past it')
+            except ValueError:
+                pass
+
+    timers = api('debug/timers', e) or []
+    slow = [t for t in timers if t.get('errors') or t.get('maxMs', 0) > 10_000]
+    if slow:
+        section('Background jobs')
+        for t in sorted(slow, key=lambda t: -t.get('maxMs', 0))[:6]:
+            err = f" · {t['errors']} error(s): {t.get('lastError', '')[:70]}" if t.get('errors') else ''
+            print(f"  {t['name']:<22} slowest {t.get('maxMs', 0) / 1000:.1f}s{err}")
+
+    section('Link')
+    ts = shutil.which('tailscale')
+    if e.get('LINK', 'host') == 'host' and ts:
+        try:
+            st = json.loads(sh(ts, 'status', '--json', '--peers=false') or '{}')
+        except ValueError:
+            st = {}
+        health = st.get('Health') or []
+        print(f"  Tailscale {st.get('BackendState', '?')}" + (' · healthy' if not health else ''))
+        for h in health:
+            bad(h[:140])
+        serve = sh(ts, 'serve', 'status')
+        here = 'svc:concierge' in serve
+        print(f"  https://concierge… {'points here' if here else 'does not point here'}")
+        if infra and infra.get('role') == 'primary' and not here:
+            bad('this machine runs Concierge but the link does not point here (the standby sets it within a minute)')
+    else:
+        print('  served by the link container: docker compose exec link tailscale status')
+
+    section(f'Warnings (last {since})')
+    lines = []
+    if shutil.which('docker'):
+        lines += ['server   ' + l for l in sh('docker', 'logs', '--since', since, 'concierge', timeout=30).splitlines()]
+    if shutil.which('journalctl'):
+        lines += ['standby  ' + l for l in sh('journalctl', '--user', '-u', 'review-deck-standby', '--since', f'-{since}', '--no-pager', '-o', 'cat').splitlines()]
+    elif shutil.which('docker'):
+        lines += ['standby  ' + l for l in sh('docker', 'compose', '--project-directory', ROOT, 'logs', '--no-log-prefix', '--since', since, 'standby').splitlines()]
+    hits = []
+    for l in lines:
+        m = WARN.search(l)
+        # a blocked thread under 5 seconds is the server busy a moment, not a warning
+        if m and not (m.group(1) and int(m.group(1)) < 5000):
+            hits.append(l)
+    # the same warning again and again (a run retrying) is one line, with how many times
+    seen = {}
+    for l in hits:
+        k = l[:120]
+        seen[k] = (seen[k][0] + 1, l) if k in seen else (1, l)
+    for n, l in list(seen.values())[-10:]:
+        print(f"  {l[:150]}{f'  (×{n})' if n > 1 else ''}")
+    if not hits:
+        print('  none')
+    elif len(seen) > 10:
+        print(f'  … {len(seen) - 10} earlier')
+
+    # the state folder as the server picks it (server/paths.ts): review-deck's from before the rename, else concierge's
+    base = os.path.expanduser(os.environ.get('XDG_STATE_HOME') or '~/.local/state')
+    state = os.path.join(base, 'review-deck') if os.path.isdir(os.path.join(base, 'review-deck')) else os.path.join(base, 'concierge')
+    log = os.path.join(state, f"update{'.' + name if name else ''}.log")
+    try:
+        last = [l for l in open(log).read().splitlines() if re.search(r': (running|built|up to date|pull failed)', l)]
+        if last:
+            section('Last deploy')
+            print(f'  {last[-1][:150]}')
+    except OSError:
+        pass
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--watch', nargs='?', const=10, type=int, metavar='SECONDS')
+    p.add_argument('--since', default='30m')
+    a = p.parse_args()
+    if not a.watch:
+        show(a.since)
+        return
+    try:
+        while True:
+            print('\033[2J\033[H', end='')
+            show(a.since)
+            time.sleep(a.watch)
+    except KeyboardInterrupt:
+        print()
+
+
+if __name__ == '__main__':
+    main()
