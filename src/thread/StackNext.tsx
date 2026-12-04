@@ -129,6 +129,28 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
       </section>
     ) }
   }
+  // the stack's agent stopped before it finished (a restart, a provider that failed): its half-done notes aren't asks for
+  // you. Offer to go on: the next run continues the same conversation and picks up its helpers
+  const members0 = stack.map((s) => prs.find((p) => p.repo === s.repo && p.number === s.number)).filter((p): p is PrView => !!p)
+  const unfinished = members0.find((p) => p.stackUnfinished)
+  if (unfinished) {
+    const goOn = async () => {
+      setSending(true)
+      try { await api('/stacks/drive', { pr: unfinished.id, text: '', push: pushDone }); refresh(`/stacks/drive?pr=${enc(unfinished.id)}`) } finally { setSending(false) }
+    }
+    return { covers: members0.map((p) => p.id), card: (
+      <section className="card flex flex-col gap-2.5 p-3 text-small">
+        <div className="flex items-start gap-2 text-fg-2">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-wait-text" />
+          <span>The stack's agent stopped before it finished, so nothing here is asked of you yet. It goes on where it was, in the same conversation. What it still needs from you comes back here when it ends.</span>
+        </div>
+        <p className="line-clamp-3 text-meta text-fg-3" title={unfinished.stackUnfinished}>{unfinished.stackUnfinished}</p>
+        <button onClick={goOn} disabled={sending} className="inline-flex items-center gap-1.5 self-start btn-primary">
+          {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}Continue the run
+        </button>
+      </section>
+    ) }
+  }
   if (waiting.length < 2) return { card: null, covers: [] }
 
   const key = (m: Member, i: number) => `${m.pr.id}:${i}`
