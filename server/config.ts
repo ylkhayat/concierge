@@ -215,23 +215,37 @@ export async function makeClones() {
   for (const [k, v] of Object.entries(user.repos ?? {})) {
     const src = repoPath(v), dest = ownClone(k)
     if (ready.has(k)) continue
+    // a repo this machine has no clone of (one allowed only elsewhere): nothing to copy, nothing to say
+    if (!(await access(src).then(() => true, () => false))) continue
     try {
       if (!(await access(join(dest, '.git')).then(() => true, () => false))) {
         const url = await git('-C', src, 'remote', 'get-url', 'origin')
         await rm(dest + '.part', { recursive: true, force: true })
-        await git('clone', '-q', url, dest + '.part')
+        // its objects from the clone on disk, only what that lacks from GitHub (a fresh download is minutes and gigabytes)
+        await git('clone', '-q', '--reference-if-able', src, '--dissociate', url, dest + '.part')
         const hooks = await git('-C', src, 'config', '--local', '--get', 'core.hooksPath').catch(() => '')
         if (hooks) await git('-C', dest + '.part', 'config', 'core.hooksPath', hooks)
         await rename(dest + '.part', dest)
       }
       // marks made in the old clone since: copied every start until nothing is left there to copy
       await git('-C', dest, 'fetch', '-q', src, '+refs/concierge/*:refs/concierge/*').catch(() => '')
+      // the agents' branches there too (those its worktrees in Concierge's state have out, and revise-*), so a run on
+      // the PR finds a commit still waiting to be pushed. Only ever moved forward (no +): never over what this clone has
+      // since. Your own branches stay in your clone
+      const trees = await git('-C', src, 'worktree', 'list', '--porcelain').catch(() => '')
+      const agents = new Set(trees.split('\n\n').filter((b) => b.match(/^worktree (.+)$/m)?.[1]?.startsWith(STATE_DIR + '/'))
+        .map((b) => b.match(/^branch refs\/heads\/(.+)$/m)?.[1]).filter((b): b is string => !!b))
+      for (const b of (await git('-C', src, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/revise-*').catch(() => '')).split('\n')) if (b) agents.add(b)
+      if (agents.size) await git('-C', dest, 'fetch', '-q', src, ...[...agents].map((b) => `refs/heads/${b}:refs/heads/${b}`)).catch(() => '')
       ready.add(k)
       Object.assign(config, resolve(user))
       console.log(`own clone ready: ${k} at ${dest}`)
     } catch (e) { console.error(`own clone of ${k} failed (it keeps using ${src}):`, (e as Error).message) }
   }
 }
+/** The clones repos used before their own one: the worktrees made there (and runs still in them) belong to those. */
+export const formerRepos = (): Record<string, string> =>
+  Object.fromEntries(Object.entries(user.repos ?? {}).filter(([k]) => ready.has(k)).map(([k, v]) => [k, repoPath(v)]).filter(([k, p]) => p !== ownClone(k)))
 function resolve(u: UserConfig): Config {
   return {
     ...DEFAULTS, ...u,
