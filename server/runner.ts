@@ -1674,7 +1674,7 @@ function startExec(run: ExecRun, on?: string) {
     if (run.role === 'stack') for (const s of prStatesIn(text)) {
       const p = state.prs[`${run.repo}#${s.n}`]
       if (!p || (p.byStack?.run === run.id && p.byStack.state === s.state && p.byStack.sha === s.sha)) continue
-      p.byStack = { run: run.id, at: new Date().toISOString(), ...s }
+      p.byStack = { run: run.id, at: new Date().toISOString(), head: p.headSha, ...s }
       const what = { working: 'is working on it', marked: `marked its fixes for Publish (${s.sha ?? 'committed'})`, checked: `checked its fixes${s.sha ? ` (${s.sha})` : ''}: they hold`, 'check-failed': `found its fixes don't hold yet: ${s.note ?? ''}`, clean: 'found nothing to change in it', yours: `needs you on it: ${s.note ?? ''}` }[s.state]
       note(`pr:${p.id}`, { at: p.byStack.at, kind: 'event', text: `The stack's agent ${what}` })
       bus.emit('change')

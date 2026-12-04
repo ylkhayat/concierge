@@ -13,7 +13,7 @@ import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bg
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { driveStepOf, FIX_REF, fixRef, gitAsk, gitStep, SIDE } from './side.ts'
+import { driveStepOf, FIX_REF, fixRef, gitAsk, gitStep, SIDE, stackWordHolds } from './side.ts'
 import { planStack as pipelinePlan, type Lane, type Member, type Plan } from './pipeline.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
@@ -217,7 +217,7 @@ function baseViews(): PrView[] {
       // what the stack's agent did on it (its "PR #N: …" lines): the PR's own state while newer than the PR's own last
       // run, live as the stack works. Not what that last run left ("30 comments wait on you"), so no per-PR step or
       // "next" to start again from the PR itself (CLAUDE.md "One state per PR")
-      const byStack = p.mine && p.byStack && p.byStack.at > (p.job?.endedAt ?? '') ? stackFlow(p.byStack) : undefined
+      const byStack = p.mine && stackWordHolds(p) ? stackFlow(p.byStack!) : undefined
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
@@ -2882,6 +2882,11 @@ app.post('/stacks/steps-review', async (c) => {
 const prNext = (pay: boolean) => async (c: Context) => {
   const p = pr(c.req.param('id') ?? '')
   try {
+    // the stack's agent's word on it is its latest state: what it asks is this PR's ask, anything else asks nothing
+    if (p?.mine && stackWordHolds(p)) {
+      const b = p.byStack!
+      return c.json({ steps: b.state === 'yours' ? { steps: [{ kind: 'decide', text: b.note ?? "The stack's agent needs you on this PR", why: "The stack's agent asks", blocking: true }], decisions: [], actions: [], for: `stack:${b.run}:${b.at}`, costUsd: 0 } satisfies NextSteps : null })
+    }
     if (p && answered(p)) return c.json({ steps: null }) // answered with the whole stack: its agent took them up
     const n = pay ? await stepsFor(p?.job, p?.id ?? '') : await stepsKnown(p?.job, p?.id ?? '')
     if (n === ASK) return c.json({ pending: true, ask: `/prs/${encodeURIComponent(p?.id ?? '')}/next` })
