@@ -1275,7 +1275,7 @@ function start(pr: Pr, on?: string) {
   bus.emit('started', pr.id, job)
 
   const go = () => runAgent({
-    key: pr.id, label: `${LABEL[job.kind]} #${pr.number}`, cwd, repo: pr.repo, provider: job.provider, on, sideOnly: !!pr.mine && !!stackNote(pr),
+    key: pr.id, label: `${LABEL[job.kind]} #${pr.number}`, cwd, repo: pr.repo, provider: job.provider, on,
     onSession: (id) => { if (job.sessionId !== id) { job.sessionId = id; save() } },
     args: [
       ...(job.continuing ? ['-p', continuePrompt(asked, pr.id), '--resume', job.sessionId]

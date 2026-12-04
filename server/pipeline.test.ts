@@ -58,3 +58,8 @@ test('the old align may move a stack only when nobody drives it, no side branch 
   assert.equal(planStack([m(1), m(2, { driven: false })]).alignable, false)
   assert.equal(planStack([m(1, { driven: false, lock: 'agent', step: 'busy' }), m(2, { driven: false })]).alignable, false)
 })
+
+test('a PR behind the one below it (pushed to directly) is restacked by the land, and still leaves the align free', () => {
+  assert.deepEqual(nums(planStack([m(1), m(2, { behind: true }), m(3)]).land?.ids), [1, 2])
+  assert.equal(planStack([m(1, { driven: false }), m(2, { driven: false, behind: true })]).alignable, true)
+})

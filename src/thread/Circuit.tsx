@@ -92,7 +92,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
       </ol>
       <p className="mt-1.5 flex flex-wrap gap-x-2.5 text-micro text-fg-4">
         {(['busy', 'todo', 'yours', 'ready', 'done'] as const).filter((k) => plan.counts[k]).map((k) => <span key={k} className="inline-flex items-center gap-1"><span className={`size-1.5 rounded-full ${LANE[k].dot.replace(' animate-pulse', '')}`} />{plan.counts[k]} {LANE[k].label}</span>)}
-        {plan.sides.length > 0 && <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-accent/70" />{plan.sides.length} with fixes waiting</span>}
+        {plan.sides.length > 0 && <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-accent/70" />{plan.sides.length} to land</span>}
       </p>
     </div>
   )
