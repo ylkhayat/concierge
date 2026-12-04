@@ -581,6 +581,10 @@ function workCapped(): string | undefined {
   const other = [...machines.values()].some((m) => m.status && m.status.slots > Math.max(m.status.running, 0))
   return other ? undefined : `${me} is the machine you work on, so it runs ${cap} at a time (Settings → Machines), and no other machine is up`
 }
+// one driver per stack: while a stack's own run works it, its PRs' runs wait (index.ts sets who decides); they took
+// turns with it otherwise, each leaving the other's PRs alone
+let stackHolds: (p: Pr) => string | undefined = () => undefined
+export const setStackHolds = (f: (p: Pr) => string | undefined) => { stackHolds = f }
 export function waitReason(): string | undefined {
   const queued = Object.values(state.prs).filter((p) => p.job?.state === 'queued' || p.explain?.state === 'queued').length
     + Object.values(state.execs).filter((r) => r.state === 'queued').length + Object.values(state.base).filter((t) => t.state === 'queued').length
@@ -649,7 +653,7 @@ export function pump() {
   const waiting: { prio: number; at: string; go: (on?: string) => void; exec?: ExecRun; place?: { repo: string; provider: ProviderId; prefer?: string; review?: boolean } }[] = [
     ...Object.values(state.prs).flatMap((p) => [
       // a planned review waits while the one below it in its stack is still queued or running
-      ...(p.job?.state === 'queued' && !children.has(p.id) && !waitsBelow(p) && !landing(p) && canRun(p.job, p.mine ? 'revise' : 'review', p.repo) && waited(p.job) ? [{ prio: 0, at: p.job.queuedAt, go: (on?: string) => start(p, on),
+      ...(p.job?.state === 'queued' && !children.has(p.id) && !waitsBelow(p) && !landing(p) && !stackHolds(p) && canRun(p.job, p.mine ? 'revise' : 'review', p.repo) && waited(p.job) ? [{ prio: 0, at: p.job.queuedAt, go: (on?: string) => start(p, on),
         place: { repo: p.repo, provider: p.job.provider ?? providerFor(p.mine ? 'revise' : 'review', p.repo), prefer: p.job.machine, review: true } }] : []),
       // a capture of its screens (visuals.ts): after the reviews, on a machine that has the checkout (its session is
       // where it ran before); someone else's PR runs fenced, as a review of it does
