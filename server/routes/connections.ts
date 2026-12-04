@@ -87,7 +87,7 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
   app.get('/exec/:run/background', async (c) => {
     const key = `exec:${c.req.param('run')}`, there = hostedOn(key)
     if (!there) return c.json(await bgView(key, agentPid(key)))
-    const list = (state.background?.[key] ?? []).slice(-20)
+    const list = (state.background?.[key] ?? []).filter((t) => !t.parent).slice(-20) // a subagent's own commands are the circuit's, not this list's
     const [[, r]] = await ask<Awaited<ReturnType<typeof bgView>>>('bg', { id: there.id, tasks: list }, there.machine)
     if (!r) return c.json({ tasks: [], procs: [] })
     bgEnded(list, r.tasks)

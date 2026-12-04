@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-bg-'))
-const { watch, openTasks, newRun, helping } = await import('./background.ts')
+const { watch, openTasks, newRun, helping, helpers } = await import('./background.ts')
 const { state } = await import('./store.ts')
 
 const use = (id: string, name: string, input: object) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } })
@@ -46,4 +46,30 @@ test('helping names the PRs live subagents work on; a new process ends the subag
   newRun(key) // a restart: the subagent died with its process
   assert.deepEqual([...helping(key)], [])
   assert.equal(openTasks(key), 1) // the shell may still run
+})
+
+test('helpers: Claude-backgrounded subagents work, refused ones wait for a slot, ended ones are done and stay across a restart', () => {
+  const key = 'exec:stackrun'
+  const launch = (id: string, description: string) => watch(key, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Agent', input: { description } }] } })
+  launch('t1', 'CI fix #1'); watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_agent', tool_use_id: 't1', description: 'CI fix #1' })
+  launch('t2', 'CI fix #2'); watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_agent', tool_use_id: 't2', description: 'CI fix #2' })
+  launch('t3', 'CI fix #3'); watch(key, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't3', is_error: true, content: 'Concurrent subagent limit reached. You can run 20 subagents at once.' }] } })
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_agent', owned_by_subagent: true, tool_use_id: 'x', description: 'inner #9' })
+  watch(key, { type: 'system', subtype: 'task_notification', tool_use_id: 't2', status: 'completed', summary: 'nothing to push' })
+  const st = () => Object.fromEntries([...helpers(key)].map(([n, h]) => [n, h.state]))
+  assert.deepEqual(st(), { 1: 'working', 2: 'done', 3: 'waiting' })
+  newRun(key) // a restart: #1's helper died with it, #3 is asked again by the agent; #2's result stays
+  assert.deepEqual(st(), { 2: 'done' })
+})
+
+test('a subagent\'s own commands hang under it, not in the run\'s count, and a resume keeps them on the same agent', () => {
+  const key = 'exec:kids'
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_agent', tool_use_id: 'h1', task_id: 'A', description: 'CI fix #7' })
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_bash', owned_by_subagent: true, parent_task_id: 'A', tool_use_id: 'k1', task_id: 'b1', description: 'Read the CI log' })
+  assert.equal(openTasks(key), 1)
+  assert.deepEqual(helpers(key).get(7)!.kids.map((k) => [k.what, k.state]), [['Read the CI log', 'working']])
+  watch(key, { type: 'system', subtype: 'task_notification', owned_by_subagent: true, task_id: 'b1', status: 'completed' })
+  assert.equal(helpers(key).get(7)!.kids[0].state, 'done')
+  watch(key, { type: 'system', subtype: 'task_notification', task_id: 'A', tool_use_id: 'h1', status: 'completed', summary: 'This agent has not reported yet: it is waiting on its own background work' })
+  assert.equal(helpers(key).get(7)!.state, 'working') // its turn ended, its work didn't
 })
