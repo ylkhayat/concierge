@@ -111,3 +111,15 @@ export function askLine(n?: { steps?: Step[] }): string | undefined {
  */
 export const watchesCi = (text: string) =>
   /^(read|check|re-?check|watch|tend|wait|confirm|verify)\b/i.test(text.trim()) && /\b(CI|checks?|E2E|Native \(\w+\))\b/.test(text)
+
+/** The stack agent's `needs you` question as choices you can tap: its listed options, else the two sides of "A or B?",
+ * else its pick and "something else" (said in the steer box). Never none: a question with no choices can't be answered. */
+export function stackChoices(q: string): { label: string; recommended?: boolean }[] {
+  const pick = q.match(/\b(?:recommended|my pick|i(?:'d| would) pick|pick)\s*:?\s*(.+?)\s*[.)]?\s*$/i)?.[1]?.toLowerCase()
+  const head = q.replace(/\s*\(?\b(?:recommended|my pick)\b.*$/is, '')
+  let opts = optionsOf(head)
+  if (!opts.length) { const m = head.match(/^(.*?)\?/s)?.[1] ?? head; const sides = m.split(/,?\s+or\s+/i).map((s) => s.replace(/^(?:should (?:we|i)|do we|whether( to)?)\s+/i, '').trim()).filter(Boolean); if (sides.length >= 2 && sides.length <= 4) opts = sides }
+  if (!opts.length) return [{ label: pick ? `Go with its pick: ${pick}` : 'Go with its pick', recommended: true }, { label: 'Something else (say it in the steer box)' }]
+  const best = pick ? opts.findIndex((o) => o.toLowerCase().includes(pick) || pick.includes(o.toLowerCase())) : -1
+  return opts.map((label, i) => ({ label, ...(i === best && { recommended: true }) }))
+}
