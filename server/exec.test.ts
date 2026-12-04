@@ -183,3 +183,9 @@ test("a stack run's word per PR: marked, checked, failed, clean, needs you", asy
   const got = prStatesIn('Done.\nPR #5859: marked 9d2ffe4e94\n- `PR #5860: check failed: the test for /off is missing`\nPR #5861: nothing to change\nPR #5862: needs you: keep A or B? (I pick A)\nPR #5863: checked 75f5b53')
   assert.deepEqual(got, [{ n: 5859, state: 'marked', sha: '9d2ffe4e94' }, { n: 5860, state: 'check-failed', note: 'the test for /off is missing' }, { n: 5861, state: 'clean' }, { n: 5862, state: 'yours', note: 'keep A or B? (I pick A)' }, { n: 5863, state: 'checked', sha: '75f5b53' }])
 })
+
+test('a reply GitHub refused to post is not a failed check', async () => {
+  const { prStatesIn } = await import('./exec.ts')
+  assert.equal(prStatesIn('PR #5859: check failed: 12 replies blocked by GitHub HTTP 422 abuse')[0].state, 'checked')
+  assert.equal(prStatesIn('PR #1: check failed: typecheck breaks in a.ts')[0].state, 'check-failed')
+})
