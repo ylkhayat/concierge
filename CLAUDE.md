@@ -12,6 +12,8 @@ toward it.
   agent works" gate: one running agent never holds the others back. In a stack each PR's agent commits on its PR's branch as
   GitHub has it, in its own worktree, and marks the fixes for Publish in the clone (`refs/concierge/fix/<head>`,
   `server/side.ts` fixRef); none needs the one below it first. No extra fix branches on GitHub.
+- **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
+  through the macOS bind mount: a worktree there took minutes. The person's own clones stay theirs.
 - **One driver per stack.** While the stack's agent runs, it alone works that stack: per-PR revise runs wait for it, and
   what the person says on any PR of the stack is sent to that agent (or held for it while it is queued).
 - **A stack is pushed together, never alone.** No agent pushes a stack's branches (the push gate refuses it for stacked
