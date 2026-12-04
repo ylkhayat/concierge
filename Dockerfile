@@ -11,6 +11,7 @@ ARG CLAUDE_CODE_VERSION=2.1.306
 # OpenAI agents (Settings → Agents)
 ARG CODEX_VERSION=0.165.0
 ARG COPILOT_VERSION=1.0.112
+ARG GEMINI_CLI_VERSION=0.72.0
 ARG CRIT_VERSION=v0.23.0
 
 # git for worktrees, procps for the Running gauge (ps), util-linux for setpriv, curl for the healthcheck, bc for agents' shell math
@@ -23,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
 # pnpm (corepack is gone from Node 25+) and the Claude Code CLI
-RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" && npm cache clean --force
+RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" && npm cache clean --force
 
 # Design's visuals (server/visuals.ts): a headless Chromium and its system libraries, for the agents' Playwright
 # screenshots of a PR's screens. Shared by every repository (PLAYWRIGHT_BROWSERS_PATH), and writable: a repository on

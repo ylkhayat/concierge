@@ -1,6 +1,6 @@
 import { currentRole, slot } from './roles.ts'
 import { reach } from './launch.ts'
-import { copilotProblem } from './providers.ts'
+import { copilotProblem, geminiSignedIn } from './providers.ts'
 import { UNTRUSTED_ARGS, UNTRUSTED_NOTE, untrustedEnv } from './untrusted.ts'
 import { type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -542,6 +542,7 @@ export function whyNot(p: ProviderId): { why: string; until?: number } | undefin
   if (plan) return { why: `${plan.which} plan window full`, until: plan.w.resetsAt * 1000 }
   if (a.kind === 'openai' && openaiAuth(p) === 'none') return { why: 'not signed in' }
   if (a.kind === 'copilot' && copilotProblem()) return { why: copilotProblem()! }
+  if (a.kind === 'gemini' && !geminiSignedIn(p)) return { why: 'not signed in with Google' }
   if (a.kind === 'llama') { const pulling = llamaPulling(p); return { why: pulling.length ? `downloading ${pulling.join(' and ')}` : 'its Ollama is not running, or lacks its models' } }
   const until = limitedUntil(p)
   if (until) return { why: 'at its limit', until }

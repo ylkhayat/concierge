@@ -276,10 +276,10 @@ type Route = { work: string; chosen: string; using: string; label: string; chose
 const reason = (r: Route) => (r.why ?? '') + (r.until ? ` until ${resets(r.until / 1000)}` : '')
 const WORK_NAME: Record<string, string> = { review: 'Reviews', revise: 'Your PRs', exec: 'Tickets', small: 'Quick calls' }
 
-type Now = { id: string; label: string; kind: 'claude' | 'openai' | 'llama' | 'copilot'; windows?: { five?: { used: number; resetsAt: number }; seven?: { used: number; resetsAt: number } }
+type Now = { id: string; label: string; kind: 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini'; windows?: { five?: { used: number; resetsAt: number }; seven?: { used: number; resetsAt: number } }
   today?: { usd: number; input: number; output: number; runs: number }; standingInFor?: string }
-const KIND_LABEL = { claude: 'Claude', openai: 'OpenAI', llama: 'Llama', copilot: 'Copilot' }
-const KIND_TONE = { claude: 'bg-wait/10 text-wait-text ring-wait/20', openai: 'bg-ok/10 text-ok-text ring-ok/20', llama: 'bg-run/10 text-run-text ring-run/20', copilot: 'bg-fg-3/10 text-fg-2 ring-zinc-500/25' }
+const KIND_LABEL = { claude: 'Claude', openai: 'OpenAI', llama: 'Llama', copilot: 'Copilot', gemini: 'Gemini' }
+const KIND_TONE = { claude: 'bg-wait/10 text-wait-text ring-wait/20', openai: 'bg-ok/10 text-ok-text ring-ok/20', llama: 'bg-run/10 text-run-text ring-run/20', copilot: 'bg-fg-3/10 text-fg-2 ring-zinc-500/25' , gemini: 'bg-accent/10 text-accent-text ring-accent/20' }
 const tokensShort = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
 
 /**
