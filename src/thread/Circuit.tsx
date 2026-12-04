@@ -28,8 +28,8 @@ const FADE_MS = 60_000
 const ago = (iso: string, now: number) => { const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000)); return s < 60 ? `${s}s` : `${Math.round(s / 60)}m` }
 // a PR's branches: the agent the stack's agent put on it, and under that what the agent itself runs right now. Live ones
 // pulse; a finished one dims, then leaves the board
-function Branches({ p, now }: { p: PrView; now: number }) {
-  const h = p.stackHelper
+type Node = { state: string; what: string; at: string; endedAt?: string; kids: { state: string; what: string; at: string; endedAt?: string }[] }
+function Branches({ h, now }: { h?: Node; now: number }) {
   const gone = (b: { state: string; endedAt?: string }) => b.state === 'done' && (!b.endedAt || now - Date.parse(b.endedAt) > FADE_MS)
   if (!h || gone(h)) return null
   const kids = h.kids.filter((k) => !gone(k)).slice(-4)
@@ -59,7 +59,8 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   const [open, setOpen] = useState<string[]>([])
   // a clock for the board: ages tick and finished agents dim, then leave, without waiting for the server to send more
   const [now, setNow] = useState(Date.now())
-  const live = members.some((p) => p.stackHelper)
+  const root = members.find((p) => p.stackRoot)?.stackRoot
+  const live = !!root || members.some((p) => p.stackHelper)
   useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t) }, [live])
   const plan = members.find((p) => p.plan)?.plan
   if (!plan) return <p className="p-3 text-meta text-fg-3">The pipeline reads this stack on the next sync.</p>
@@ -87,6 +88,8 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           : 'Nothing can land yet'}
         {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
+      {/* the stack's agent itself: the root every PR's agent branches from, with what it runs right now */}
+      {root && <div className="mt-1.5 text-meta"><Branches h={{ state: 'working', what: `Stack agent · ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out`, at: root.since, kids: root.branches }} now={now} /></div>}
       <ol className="mt-1.5 text-meta">
         <li className="flex h-5 items-center gap-2">
           <span className="flex w-3 justify-center"><span className={`size-1.5 rounded-chip ${plan.land ? 'bg-accent' : 'bg-fg-4'}`} /></span>
@@ -124,7 +127,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
                 </span>
               </button>
               {/* the stack's wire runs on past the branches to the next PR */}
-              <div className="flex gap-2"><span className="flex w-3 shrink-0 justify-center"><span className={last ? '' : wire(!!next && land.has(next.id))} /></span><div className="min-w-0 flex-1"><Branches p={p} now={now} /></div></div>
+              <div className="flex gap-2"><span className="flex w-3 shrink-0 justify-center"><span className={last ? '' : wire(!!next && land.has(next.id))} /></span><div className="min-w-0 flex-1"><Branches h={p.stackHelper} now={now} /></div></div>
             </li>
           )
         })}

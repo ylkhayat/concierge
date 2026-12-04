@@ -9,7 +9,7 @@ import { recentLines } from './logRing.ts'
 import { profile } from './profile.ts'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
-import { helpers, openTasks, type Helper, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
+import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -112,7 +112,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackWorking?: boolean; stackHelper?: Helper; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -187,6 +187,8 @@ function baseViews(): PrView[] {
   // the stacks one agent is resolving now (Answer the stack): every PR of one shows it, in the list and on its page
   const driving = new Map(Object.values(state.execs).filter((r) => r.ids[0]?.startsWith('STACK-') && (r.state === 'running' || r.state === 'queued')).map((r) => [r.ids[0], r.state as 'queued' | 'running']))
   // which PRs of a running stack something is on right now: the stack agent's live subagents, one per PR they name
+  // the stack agent itself (its own latest commands), on the stack's bottom PR: the circuit draws it as the root
+  const roots = new Map(Object.values(state.execs).filter((r) => r.ids[0]?.startsWith('STACK-') && r.state === 'running').map((r) => [r.ids[0], { since: r.startedAt ?? r.queuedAt, branches: ownBranches(`exec:${r.id}`) }]))
   const onIt = new Map(Object.values(state.execs).filter((r) => r.ids[0]?.startsWith('STACK-') && r.state === 'running').map((r) => [r.ids[0], helpers(`exec:${r.id}`)]))
   return Object.values(state.prs)
     // a merged or closed one stays a few days, under Done, so it doesn't vanish from under you
@@ -207,10 +209,11 @@ function baseViews(): PrView[] {
       const stackRun = driving.size && p.stack && p.stack.length > 1 && !p.closed ? driving.get(driveKey(p)) : undefined
       const stackAnswered = answeredAt(p)
       const stackHelper = stackRun === 'running' ? onIt.get(driveKey(p))?.get(p.number) : undefined, stackWorking = stackHelper?.state === 'working'
+      const stackRoot = stackRun === 'running' && treeChain(p)[0]?.number === p.number ? roots.get(driveKey(p)) : undefined
       if (stackAnswered && pr.job) pr.job = { ...pr.job, next: undefined }
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = stackAnswered && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
