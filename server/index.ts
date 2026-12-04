@@ -112,7 +112,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackUnfinished?: string; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -209,12 +209,15 @@ function baseViews(): PrView[] {
       const queued = p.job?.state === 'queued' ? (stackHeld ? { why: `the stack's agent is working this stack: this waits until it ends (what you say to #${p.number} goes to it)` } : queuedWhy(p.job, p.mine ? 'revise' : 'review', below, p.repo)) : undefined
       const stackRun = driving.size && p.stack && p.stack.length > 1 && !p.closed ? driving.get(driveKey(p)) : undefined
       const stackAnswered = answeredAt(p)
+      // the stack's agent stopped before it finished (a restart, a provider that failed): offer to go on, not its half-done asks
+      const lastDrive = !stackRun && p.mine && p.stack && p.stack.length > 1 && !p.closed ? driveOf(driveKey(p)) : undefined
+      const stackUnfinished = lastDrive && (lastDrive.state === 'failed' || lastDrive.state === 'interrupted') ? (lastDrive.error ?? 'it stopped').slice(0, 300) : undefined
       const stackHelper = stackRun === 'running' ? onIt.get(driveKey(p))?.get(p.number) : undefined, stackWorking = stackHelper?.state === 'working'
       const stackRoot = stackRun === 'running' && treeChain(p)[0]?.number === p.number ? roots.get(driveKey(p)) : undefined
-      if (stackAnswered && pr.job) pr.job = { ...pr.job, next: undefined }
+      if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
-      const q = stackAnswered && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
+      const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
