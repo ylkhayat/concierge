@@ -264,6 +264,7 @@ type State = {
   autoPublish?: Record<string, boolean> // stacks (driveKey) that publish by themselves once every driven PR is ready
   driven?: Record<string, { at: string; runs: number }> // PRs Concierge drives to ready-to-publish on its own (index.ts driveTick)
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
+  fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)
   background?: Record<string, import('./background.ts').BgTask[]> // what agents started in the background, per run key
   claudeLogin?: boolean // agents run on your full claude.ai login (its connectors come with it), not the model-only token
   claudeLoginLapsed?: string // when that login last stopped working (agents fell back to the token)

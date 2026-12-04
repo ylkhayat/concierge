@@ -13,7 +13,7 @@ import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bg
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { driveStepOf, FIX_REF, fixRef, gitAsk, gitStep, SIDE, stackEndedEarly, stackWordHolds } from './side.ts'
+import { driveStepOf, fixRef, gitAsk, gitStep, stackEndedEarly, stackWordHolds } from './side.ts'
 import { planStack as pipelinePlan, type Lane, type Member, type Plan } from './pipeline.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
@@ -28,7 +28,7 @@ import { createGzip, constants as zconst } from 'node:zlib'
 import { etag } from 'hono/etag'
 import { bodyLimit } from 'hono/body-limit'
 import { basicAuth } from 'hono/basic-auth'
-import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, runAction, setAlignGate, setTerminal, smartRebase, type Op, type Scope } from './actions.ts'
+import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, landStack, runAction, setAlignGate, setTerminal, type Op, type Scope } from './actions.ts'
 import { critFor, critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf, type Crit, type Status } from './crit.ts'
 import { addException, exceptionsOf } from './norms.ts'
 import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraffic, outside, poll, pollPrs, prHealth, prHealthMany, refreshOne, setOnStacks, slowedUntil } from './github.ts'
@@ -58,7 +58,7 @@ import { updateStatus } from './updateStatus.ts'
 import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_KEYS, sharedNow, type SharedKey } from './sharedEnv.ts'
 import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
-import { heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
+import { collectFixes, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
 import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, reroute, probePlan, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
@@ -78,7 +78,7 @@ import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
-import { marksDrop, marksOut } from './marks.ts'
+import { drain as drainFixes, pendingFor } from './fixes.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -221,7 +221,7 @@ function baseViews(): PrView[] {
       // what the stack's agent did on it (its "PR #N: …" lines): the PR's own state while newer than the PR's own last
       // run, live as the stack works. Not what that last run left ("30 comments wait on you"), so no per-PR step or
       // "next" to start again from the PR itself (CLAUDE.md "One state per PR")
-      const byStack = p.mine && stackWordHolds(p) ? stackFlow(p.byStack!) : undefined
+      const byStack = p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, pendingFor(state.fixes, p.id).length > 0) : undefined
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
@@ -732,6 +732,8 @@ async function seedWorks() {
   console.log(`works: filled ${n} from what their parts held`)
 }
 setTimeout(() => void seedWorks(), 30_000).unref()
+// the fix marks left in this clone (from before the ledger, or a run that ended while this was down): into the ledger once
+setTimeout(() => { if (fleet.mayWrite()) for (const repo of Object.keys(config.repos)) void collectFixes(repo, '', 'boot') }, 20_000).unref()
 
 /** The parts your words name with @ (a ticket @AI-1500, a PR @#5201 of this repository or @owner/repo#12): linked into
  *  `here`'s Work. Returns what the agent should be told about the ones that are new to it. */
@@ -2509,24 +2511,21 @@ export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), ne
   sideOnly: v.flow.next === 'answer' && !!p.stack && p.stack.length > 1 && !!p.job?.next?.steps?.length && p.job.next.steps.every((x) => gitStep(x.text)) })
 /** What holds a PR now: its agent (running or queued), or a tool run on it (a land holds every PR it covers). */
 const lockOf = (p: Pr): string | undefined => p.job?.state === 'running' || p.job?.state === 'queued' ? 'agent' : ops.get(p.id)?.state === 'running' ? ops.get(p.id)!.action : undefined
-// the side branches seen last (sideHeads keeps it fresh): the plan is computed often, and synchronously
-const sidesSeen = new Map<string, Set<string>>()
 /** A stack's members as the pipeline reads them, from the sync's stack, and its plan (pipeline.ts). */
 function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) => [v.id, v]))) {
   const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
-  const sides = sidesSeen.get(p.repo) ?? new Set<string>()
   const members: Member[] = chain.map((x) => {
     const v = byId.get(x.id), op = ops.get(x.id)
-    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', side: sides.has(x.head), behind: !!x.behindBase,
-      landFailed: op?.action === 'smart-rebase' && op.state === 'failed' && !op.interrupted }
+    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0, behind: !!x.behindBase,
+      landFailed: (op?.action === 'publish' || op?.action === 'smart-rebase') && op.state === 'failed' && !op.interrupted }
   })
   return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
 }
 /** A PR's state from what the stack's agent did on it; undefined: its own state stands (the agent works on it, or a check failed). */
-function stackFlow(b: NonNullable<Pr['byStack']>): { status: Status; flow: Flow } | undefined {
-  // a mark that is already the PR's head (the agent marked what GitHub has): nothing to land, the reviewers' move
-  if ((b.state === 'marked' || b.state === 'checked') && b.sha && b.head?.startsWith(b.sha)) return { status: 'in-review', flow: { state: 'waiting', step: 4, why: 'Its fixes are on GitHub: the reviewers have the next move.', next: undefined, also: [] } }
-  if (b.state === 'marked' || b.state === 'checked') return { status: 'in-review', flow: { state: 'fixed', step: 3, why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'} and marked them for Publish; nothing is on GitHub yet. Publish lands the stack and posts the replies.`, next: 'publish', also: [] } }
+function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): { status: Status; flow: Flow } | undefined {
+  // marked or checked: what Publish lands is the ledger, not the agent's word. Said, but nothing reached it: said so
+  if ((b.state === 'marked' || b.state === 'checked') && pending) return { status: 'in-review', flow: { state: 'fixed', step: 3, why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'}; they wait for Publish. Publish lands them and posts the replies.`, next: 'publish', also: [] } }
+  if (b.state === 'marked' || b.state === 'checked') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "Nothing of it waits for Publish: its fixes are on GitHub (or the one the agent named didn't reach Concierge; its history says). The reviewers have the next move.", also: [] } }
   if (b.state === 'clean') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "The stack's agent found nothing to change here: the reviewers have the next move.", also: [] } }
   if (b.state === 'yours') return { status: 'ready', flow: { state: 'asks', step: 3, why: `The stack's agent needs you: ${b.note ?? 'see its report'}`, next: 'answer', also: [] } }
 }
@@ -2545,7 +2544,6 @@ function driveTick() {
   if (!heads.size) { if (moved) { save(); bus.emit('change') } return }
   const byId = new Map(baseViews().map((v) => [v.id, v]))
   for (const [, head] of heads) {
-    void sideHeads(head.repo) // the plan reads what this saw last; a change shows on the next tick
     const sr = stackRunOf(head)
     const { plan } = planOf(head, byId)
     // the stack's own agent drives it now: no PR's run starts beside it; each PR with steps to go is told to it once
@@ -2582,7 +2580,7 @@ function driveTick() {
 let tickSoon: NodeJS.Timeout | undefined
 bus.on('change', () => { tickSoon ??= setTimeout(() => { tickSoon = undefined; driveTick() }, 1000) })
 setInterval(driveTick, 60_000)
-setAlignGate(async (chain) => { await sideHeads(chain[0].repo, true); return planOf(chain[0]).plan.alignable && sidesSeen.has(chain[0].repo) })
+setAlignGate(async (chain) => planOf(chain[0]).plan.alignable)
 app.post('/stacks/drive-prs', async (c) => {
   const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
   const p = id ? pr(id) : undefined
@@ -2602,12 +2600,11 @@ const publishing = new Set<string>() // stacks landing now: a second Publish (yo
 async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number[] } | { error: string }> {
   const key = driveKey(p)
   if (publishing.has(key)) return { error: 'The stack is publishing already' }
-  publishing.add(key) // a land being planned: its locks are taken the moment it starts (smartRebase), this covers the look before
-  await sideHeads(p.repo, true).catch(() => {})
+  publishing.add(key) // a land being planned: its locks are taken the moment it starts (landStack), this covers the look before
   const { plan } = planOf(p)
   if (!plan.land) { publishing.delete(key); return { error: plan.landing.length ? 'The stack is landing already' : 'Nothing is ready to publish yet: the PRs at the bottom are still working or wait on you' } }
   const upTo = plan.land.ids.map((id) => state.prs[id]), ready = plan.land.post.map((id) => state.prs[id])
-  void smartRebase(upTo).then((op) => {
+  void landStack(upTo).then((op) => {
     if (op.state !== 'done') return
     for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push, commit or mark anything (no git update-ref): post the drafted replies, and nothing else.', 'Post the drafted replies (the fixes are landed)')
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch
@@ -3043,28 +3040,7 @@ const driveOf = (key: string) => {
   }
   return drives.by.get(key)
 }
-// which of a stack's PRs have fix commits waiting on their side branch (side.ts): one look at GitHub, kept 20s
 const execFileP = promisify(execFile)
-const fixes = new Map<string, { at: number; heads: Promise<string[]> }>()
-/** The branches with a side branch of fixes on GitHub (side.ts), one look per repository, kept 20s (fresh: look again). */
-async function sideHeads(repo: string, fresh = false): Promise<Set<string>> {
-  const dir = config.repos[repo]
-  if (!dir) return new Set()
-  let f = fixes.get(repo)
-  if (fresh || !f || Date.now() - f.at > 20_000) {
-    // and the fixes agents marked in the clone for Publish (side.ts fixRef), the ones not in the PR on GitHub yet
-    const marked = execFileP('git', ['for-each-ref', '--format=%(refname:strip=3) %(objectname)', FIX_REF], { cwd: dir, timeout: 15_000 })
-      .then(({ stdout }) => Promise.all(stdout.split('\n').filter(Boolean).map(async (l) => { const [h, sha] = l.split(' ')
-        const spent = await execFileP('git', ['merge-base', '--is-ancestor', sha, `refs/remotes/origin/${h}`], { cwd: dir, timeout: 15_000 }).then(() => true, () => false)
-        return spent ? '' : h })), () => [] as string[])
-    f = { at: Date.now(), heads: Promise.all([execFileP('git', ['ls-remote', '--heads', 'origin', `refs/heads/${SIDE}*`], { cwd: dir, timeout: 15_000 })
-      .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => [] as string[]), marked])
-      .then(([remote, local]) => [...new Set([...remote, ...local.filter(Boolean)])])
-      .then((h) => { const was = [...(sidesSeen.get(repo) ?? [])].sort().join(); sidesSeen.set(repo, new Set(h)); if (was !== [...h].sort().join()) bus.emit('change'); return h }) }
-    fixes.set(repo, f)
-  }
-  return new Set(await f.heads)
-}
 // the stack's page on GitHub (gh stack links a stack there: /<owner>/<repo>/stack/<number>), found by any of its PRs.
 // gh() keeps an ETag, so asking again costs no quota when nothing changed
 app.get('/stacks/github', async (c) => {
@@ -3548,9 +3524,8 @@ fleet.watch?.(condition)
 serveMachine(() => state.settings.maxJobs, ownUsage, {
   // the state and the files the other machines follow this one by (replica.ts)
   ...replicaExtras,
-  // a run here for the control plane made fix marks: they go to it when the run ends, then are dropped here (marks.ts)
-  'marks-out': async (b: { repo?: string }) => { const dir = config.repos[String(b.repo)]; return dir ? marksOut(dir) : { refs: [] } },
-  'marks-drop': async (b: { repo?: string; refs?: [string, string][] }) => { const dir = config.repos[String(b.repo)]; if (dir && Array.isArray(b.refs)) await marksDrop(dir, b.refs) },
+  // a run here for the control plane ended: the fixes it marked, as patch text, for the ledger there (fixes.ts)
+  'fixes-out': async (b: { repo?: string; since?: string }) => { const dir = config.repos[String(b.repo)]; return dir ? drainFixes(dir, b.since || undefined) : [] },
   // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
   api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {
     if (!fleet.mayWrite()) throw new Error('this machine does not run Concierge now')

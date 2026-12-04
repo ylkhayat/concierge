@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { alignChain, rebaseChain, reviewed, stackLink } from './actions.ts'
+import { applyFixes, harvest, record, type Fix } from './fixes.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 const commit = (cwd: string, file: string, body: string) => { writeFileSync(join(cwd, file), body); git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', file) }
@@ -35,82 +36,6 @@ test('smart rebase cascades a stack onto the moved base and pushes each branch o
   assert.equal(git(work, 'rev-parse', 'a'), git(work, 'rev-parse', 'origin/a'))
   assert.equal(git(work, 'rev-parse', 'b'), git(work, 'rev-parse', 'origin/b'))
   assert.equal(await rebaseChain(work, join(root, 'wt'), chain, async () => {}), 'already up to date')
-})
-
-test('a land puts each side branch\'s fixes on its PR, bottom first, and deletes the side branches', async () => {
-  const { root, work } = setup()
-  // the agents' fixes: one on a (pushed to concierge/fix/a), one on b (on b as it is on GitHub)
-  git(work, 'checkout', '-q', 'a'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
-  git(work, 'checkout', '-q', 'b'); commit(work, 'fb.txt', 'fix b\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/b')
-  git(work, 'checkout', '-q', 'develop')
-  const out = await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
-  assert.match(out, /^landed the fixes of #1, #2/)
-  git(work, 'fetch', '-q', '--prune', 'origin')
-  assert.equal(git(work, 'show', 'origin/a:fa.txt'), 'fix a')
-  assert.equal(git(work, 'show', 'origin/b:fb.txt'), 'fix b')
-  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a') // b sits on the new a
-  assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '')
-})
-
-test('a land moves fixes cut from an older head onto the PR as it is now', async () => {
-  const { root, work } = setup()
-  git(work, 'checkout', '-q', 'a'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
-  git(work, 'checkout', '-q', '-B', 'a2', 'origin/a'); commit(work, 'moved.txt', 'm\n'); git(work, 'push', '-q', '-f', 'origin', 'HEAD:a') // a moved on without the fix
-  git(work, 'checkout', '-q', 'develop')
-  await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
-  git(work, 'fetch', '-q', '--prune', 'origin')
-  assert.equal(git(work, 'show', 'origin/a:moved.txt'), 'm') // what a gained since is kept
-  assert.equal(git(work, 'show', 'origin/a:fa.txt'), 'fix a') // and the fix is on it
-  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a')
-})
-
-test('a land drops a side branch that is only an older copy of its PR, and lands the PR as it is', async () => {
-  const { root, work } = setup()
-  git(work, 'push', '-q', 'origin', 'origin/a:refs/heads/concierge/fix/a') // the side: a as it was, nothing new
-  git(work, 'checkout', '-q', '-B', 'a2', 'origin/a'); commit(work, 'moved.txt', 'm\n'); git(work, 'push', '-q', '-f', 'origin', 'HEAD:a') // a moved on
-  git(work, 'checkout', '-q', 'develop')
-  await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
-  git(work, 'fetch', '-q', '--prune', 'origin')
-  assert.equal(git(work, 'show', 'origin/a:moved.txt'), 'm')
-  assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '') // gone, or the next tick lands again
-})
-
-test('a land takes side branches a restack rewrote (same commits, new parents), each PR keeping only its own', async () => {
-  const { root, work } = setup()
-  commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
-  // the stack agent's merge-free restack: a and b copied onto the new develop, with a fix each, on the side branches only
-  git(work, 'checkout', '-q', '-B', 'sa', 'origin/a'); git(work, 'rebase', '-q', 'develop'); commit(work, 'fa.txt', 'fix a\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/a')
-  git(work, 'checkout', '-q', '-B', 'sb', 'origin/b'); git(work, 'rebase', '-q', '--onto', 'sa', 'origin/a'); commit(work, 'fb.txt', 'fix b\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/b')
-  git(work, 'checkout', '-q', 'develop')
-  assert.match(await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true), /^landed the fixes of #1, #2/)
-  git(work, 'fetch', '-q', '--prune', 'origin')
-  assert.equal(git(work, 'rev-parse', 'origin/b~2'), git(work, 'rev-parse', 'origin/a')) // b = new a + its own commit + its fix
-  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a')
-  assert.equal(git(work, 'show', 'origin/a:d.txt'), 'd')
-})
-
-test('a stack of three lands in one rebase at the tip: every branch moves in that pass, each keeps only its own commit', async () => {
-  const { root, work } = setup()
-  git(work, 'checkout', '-q', 'b'); git(work, 'checkout', '-q', '-b', 'c'); commit(work, 'c.txt', 'c\n'); git(work, 'push', '-q', 'origin', 'c')
-  git(work, 'checkout', '-q', 'b'); commit(work, 'fb.txt', 'fix b\n'); git(work, 'push', '-q', 'origin', 'HEAD:refs/heads/concierge/fix/b') // b's fix, not under c
-  git(work, 'checkout', '-q', 'develop'); commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
-  const three = [...chain, { number: 3, base: 'b', head: 'c' }]
-  const lines: string[] = []
-  // b's side branch (with its fix) isn't under c: not one line, so this goes branch by branch
-  await rebaseChain(work, join(root, 'wt'), three, () => { throw new Error('no conflict expected') }, (e) => lines.push(String((e as { text?: string }).text ?? '')), true)
-  assert.ok(!lines.some((l) => l.startsWith('Rebasing all')))
-  git(work, 'fetch', '-q', '--prune', 'origin')
-  assert.equal(git(work, 'show', 'origin/c:fb.txt'), 'fix b') // c sits on the new b, fix included
-  // now one line (nothing on the side): develop moves again, and all three move in one pass
-  git(work, 'checkout', '-q', 'develop'); git(work, 'pull', '-q', 'origin', 'develop'); commit(work, 'e.txt', 'e\n'); git(work, 'push', '-q', 'origin', 'develop')
-  lines.length = 0
-  await rebaseChain(work, join(root, 'wt'), three, () => { throw new Error('no conflict expected') }, (e) => lines.push(String((e as { text?: string }).text ?? '')), true)
-  assert.ok(lines.some((l) => l.startsWith('Rebasing all 3 in one pass')))
-  git(work, 'fetch', '-q', 'origin')
-  assert.equal(git(work, 'show', 'origin/a:e.txt'), 'e')
-  assert.equal(git(work, 'rev-parse', 'origin/b~2'), git(work, 'rev-parse', 'origin/a')) // b: its commit and its fix, on a
-  assert.equal(git(work, 'rev-parse', 'origin/c~1'), git(work, 'rev-parse', 'origin/b')) // c: only its own commit, on b
-  assert.equal(git(work, 'branch', '--list', 'concierge-land/*'), '') // the pass's own branches are gone
 })
 
 test('a conflict goes to the resolver, and the resolved result is pushed', async () => {
@@ -237,19 +162,26 @@ test('two unreviewed PRs in a row: the second carries only its own commits, not 
   assert.deepEqual(git(work, 'log', '--format=%s', 'origin/develop..origin/c').split('\n'), ['c.txt', 'b.txt', 'a.txt (amended)'])
 })
 
-test('a land takes the fixes agents marked in the clone (never pushed), pushes the stack in one go and clears the marks', async () => {
+
+test('Publish lands a ledger fix on PR 2 of 3: 2 changes, 3 restacks onto it, 1 stays, the base is not moved', async () => {
   const { root, work } = setup()
-  // agents in their own worktrees of the clone: commit on the PR as GitHub has it, mark it for Publish, push nothing
-  for (const [head, file] of [['a', 'fa.txt'], ['b', 'fb.txt']]) {
-    const wt = join(root, `agent-${head}`)
-    git(work, 'worktree', 'add', '-q', '--detach', wt, `origin/${head}`); commit(wt, file, `fix ${head}\n`)
-    git(wt, 'update-ref', `refs/concierge/fix/${head}`, 'HEAD')
-  }
-  assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '') // nothing on GitHub
-  const out = await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
-  assert.match(out, /^landed the fixes of #1, #2/)
+  git(work, 'checkout', '-q', 'b'); git(work, 'checkout', '-q', '-b', 'c'); commit(work, 'c.txt', 'c\n'); git(work, 'push', '-q', 'origin', 'c')
+  git(work, 'checkout', '-q', 'develop'); commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop') // develop moves on
+  // an agent's fix on b, in its own worktree, then taken into the ledger
+  const wt = join(root, 'agent'); git(work, 'worktree', 'add', '-q', '--detach', wt, 'origin/b'); commit(wt, 'fb.txt', 'fix b\n')
+  const ledger: Record<string, Fix> = {}
+  const fix = record(ledger, 'r#2', 'b', await harvest(work, 'b', git(wt, 'rev-parse', 'HEAD'))) as Fix
+  const a0 = git(work, 'rev-parse', 'origin/a'), c0 = git(work, 'rev-parse', 'origin/c')
+  const three = [...chain, { number: 3, base: 'b', head: 'c' }].map((p) => ({ ...p, merge: false }))
+  const dir = join(root, 'wt'), gitP = async (args: string[], cwd = work) => git(cwd, ...args)
+  const outcomes: { state: string }[] = []
+  await alignChain(work, dir, three, () => { throw new Error('no conflict expected') }, () => {},
+    { has: (i) => i === 1, go: async () => { outcomes.push(...await applyFixes(gitP, dir, [fix], async () => { throw new Error('no conflict expected') })) } })
   git(work, 'fetch', '-q', 'origin')
-  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a') // b sits on the new a
+  assert.deepEqual(outcomes.map((o) => o.state), ['landed'])
+  assert.equal(git(work, 'rev-parse', 'origin/a'), a0) // untouched
   assert.equal(git(work, 'show', 'origin/b:fb.txt'), 'fix b')
-  assert.equal(git(work, 'for-each-ref', 'refs/concierge/fix/'), '') // spent: the next tick lands nothing
+  assert.notEqual(git(work, 'rev-parse', 'origin/c'), c0)
+  assert.equal(git(work, 'rev-parse', 'origin/c~1'), git(work, 'rev-parse', 'origin/b')) // c: its own commit on the new b
+  assert.throws(() => git(work, 'show', 'origin/c:d.txt')) // develop's new commit was not pulled in
 })
