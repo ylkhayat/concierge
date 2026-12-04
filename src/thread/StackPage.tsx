@@ -193,10 +193,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-ok-text" />
               <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fg-1">Published</span> at {new Date(landed.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: {landed.result}</span>
             </div>}
-            {yours.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
-              <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</span>
-              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Answer<ArrowRight className="size-3.5" /></span>
-            </button>)}
+            {/* each PR that waits on you, with what moves it on right here: the stack's agent works it, or nothing to answer */}
+            {yours.map((p) => <div key={p.id} className="flex w-full flex-wrap items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+              <button onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="min-w-48 flex-1 truncate text-left text-fg-2 hover:text-fg-1">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</button>
+              {!driving && <button onClick={() => void drive(`Work #${p.number} (${p.head}) to ready: ${askOf(p) ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} className="btn-outline btn-sm shrink-0">Fix with the stack agent</button>}
+              {(p.flow.next === 'read' || p.flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(p.id)}/read`, {}).then(() => toast(`#${p.number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm shrink-0">Nothing to answer</button>}
+              <button onClick={() => onSelect(p.id)} className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></button>
+            </div>)}
             {(driving || crossIssues > 0) && <div className="flex flex-wrap items-center gap-2">
               <Layers className="size-3.5 shrink-0 text-accent-text" />
               <span className="min-w-48 flex-1 text-fg-2">{driving ? 'One agent is settling what crosses the PRs, bottom first.' : `The Agreement check found ${crossIssues} conflict${crossIssues === 1 ? '' : 's'} between PRs: one agent settles them for the whole stack.`}</span>
