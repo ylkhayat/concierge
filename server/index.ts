@@ -73,7 +73,7 @@ import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { flowInOf, flowOf, type Flow } from './flow.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
-import { accountOf, accounts, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
+import { accountOf, accounts, kindOf, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
@@ -3065,7 +3065,7 @@ app.get('/stacks/github', async (c) => {
 app.get('/stacks/drive', (c) => {
   const p = pr(c.req.query('pr') ?? '')
   const r = p && driveOf(driveKey(p))
-  return c.json({ run: r ? { id: r.id, state: r.state, summary: r.summary?.slice(-1500), costUsd: r.costUsd, at: r.endedAt ?? r.startedAt ?? r.queuedAt } : null })
+  return c.json({ run: r ? { id: r.id, state: r.state, summary: r.summary?.slice(-1500), costUsd: r.costUsd, at: r.endedAt ?? r.startedAt ?? r.queuedAt, helpers: kindOf(r.provider ?? 'claude') === 'claude' } : null })
 })
 app.post('/stacks/drive', async (c) => {
   const b = await c.req.json<{ pr?: string; text?: string; push?: boolean }>().catch(() => ({} as { pr?: string; text?: string; push?: boolean }))

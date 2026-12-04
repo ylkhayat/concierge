@@ -227,6 +227,18 @@ export async function makeClones() {
         if (hooks) await git('-C', dest + '.part', 'config', 'core.hooksPath', hooks)
         await rename(dest + '.part', dest)
       }
+      // its packages, before anything works in it: the repo's own commit hooks (husky: oxfmt, lint-staged) run from
+      // them, and every worktree inside the clone finds them by walking up. Scripts off: the hooks need the tools, not
+      // their native builds
+      if (!(await access(join(dest, 'node_modules')).then(() => true, () => false))) {
+        const has = (f: string) => access(join(dest, f)).then(() => true, () => false)
+        const inst = await has('pnpm-lock.yaml') ? ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--ignore-scripts']
+          : await has('yarn.lock') ? ['yarn', 'install', '--frozen-lockfile', '--ignore-scripts'] : await has('package-lock.json') ? ['npm', 'ci', '--ignore-scripts'] : undefined
+        if (inst) {
+          console.log(`own clone ${k}: installing its packages (${inst.join(' ')})`)
+          await run(inst[0], inst.slice(1), { cwd: dest, timeout: 3600_000, maxBuffer: 1 << 26, env: { ...process.env, CI: '1' } })
+        }
+      }
       // marks made in the old clone since: copied every start until nothing is left there to copy
       await git('-C', dest, 'fetch', '-q', src, '+refs/concierge/*:refs/concierge/*').catch(() => '')
       // the agents' branches there too (those its worktrees in Concierge's state have out, and revise-*), so a run on
