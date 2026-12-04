@@ -63,7 +63,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     if (drivePath) refresh(drivePath); return true }, (e: Error) => { toast(e.message, 'error'); return false })
   const driveEnd = driveRun?.summary?.match(/STACK (done|needs you:.*)$/m)?.[1]
   // the stack agent's one question: answered here with a tap (its choices) or in the composer, which starts the next run
-  const stackAsk = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined
+  const asked = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined
+  // "publish the fixes" isn't a question: Publish is the button below, so the usual step card shows instead
+  const stackAsk = asked && !(/\bpublish/i.test(asked) && !optionsOf(asked).length) ? asked : undefined
   const stackOpts = stackAsk ? optionsOf(stackAsk) : []
   // a step that broke on a PR (linking the stack on GitHub, say): nothing retries it by itself
   const failed = members.filter((p) => p.flow.state === 'tool-failed')
@@ -160,6 +162,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {stackOpts.map((o, i) => <button key={o} onClick={() => void drive(`Your question: ${stackAsk}\nMy answer: (${String.fromCharCode(97 + i)}) ${o}`)} className="btn-outline btn-sm max-w-full truncate text-left" title={o}>({String.fromCharCode(97 + i)}) {o}</button>)}
               <span className="text-meta text-fg-3">{stackOpts.length ? 'or answer below' : 'Answer below: the next run starts with it'}</span>
+              {stepBtn && <span className="ml-auto">{stepBtn}</span>}
             </div>
           </div>
         )
