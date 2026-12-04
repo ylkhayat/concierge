@@ -168,8 +168,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             </div>
           </div>
         )
-        : card ? undefined
-        : asks.length === 1 ? (
+        // something to land (or landing, or a land that failed): the step card, with Publish, even while a PR waits on you
+        // (it lists those too). Before, the "waits on you" panel hid Publish whenever one PR asked anything
+        : card && !readyN && !landingNow.length && !pubFailed ? undefined
+        : asks.length === 1 && !readyN && !landingNow.length && !pubFailed ? (
           <button onClick={() => onSelect(asks[0].id)} className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover">
             <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-1">Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}</span>
             <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
