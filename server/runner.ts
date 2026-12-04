@@ -303,11 +303,13 @@ export async function ticketActivity(id: string): Promise<Activity[]> {
 }
 
 export function sessionOf(key: string): { id: string; total: number; provider?: ProviderId } | undefined {
-  // a stack's own key: its latest run's session (one stopped mid-way, or moved to another account's new session), never
-  // the first one remember() kept for it
-  const latest = () => Object.values(state.execs).filter((r) => r.ids.includes(key) && r.startedAt).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0]
-  const top = key.startsWith('STACK-') ? latest() : undefined
-  if (top) return { id: top.sessionId, total: (top.costBefore ?? 0) + (top.costUsd ?? 0), provider: top.provider }
+  // a stack's own key: its latest run's session only when that run was stopped mid-way (it goes on where it was). After a
+  // run that ended, a new answer starts a fresh session: a resumed one read its last scope ("this run is for #3787") over
+  // the new prompt and left the other PRs undone
+  if (key.startsWith('STACK-')) {
+    const top = Object.values(state.execs).filter((r) => r.ids.includes(key) && r.startedAt).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0]
+    return top && STOPPED.has(top.state) ? { id: top.sessionId, total: (top.costBefore ?? 0) + (top.costUsd ?? 0), provider: top.provider } : undefined
+  }
   if (state.sessions[key]) return state.sessions[key]
   const job = state.prs[key]?.job
   if (job) return { id: job.sessionId, total: job.sessionCostUsd ?? job.costUsd ?? 0, provider: job.provider }
@@ -1673,7 +1675,8 @@ function startExec(run: ExecRun, on?: string) {
       void runOwns(run, p).then((own) => { if (own && !run.prs.some((x) => x.url === p.url)) { run.prs.push(p); save(); bus.emit('exec') } })
     }
     for (const l of stackLinesIn(text)) if (!run.stack.includes(l)) run.stack.push(l)
-    for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+    // a stack's run drives every PR of it: it never hands its work to a ticket's run (it did, and left 26 PRs undone)
+    if (run.role !== 'stack') for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
     // its DECISION lines go into its tickets' plan's PRD (index.ts)
     if (/DECISION:/i.test(text)) bus.emit('decisions', run.ids, text, `${run.ids.join(', ')} run`)
   }
