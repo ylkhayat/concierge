@@ -98,12 +98,37 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
     queryFn: () => api(`/prs/${enc(anchor!.id)}/actions`) as Promise<{ id: string; counts: { stack?: number } }[]> })
   // one agent is resolving the stack now: what it was answered is under way, so nothing is asked again until it ends
   const driving = stack.map((s) => prs.find((p) => p.repo === s.repo && p.number === s.number)).find((p) => p?.stackRun)?.stackRun
-  if (driving) return { covers: prs.filter((p) => stack.some((s) => s.repo === p.repo && s.number === p.number)).map((p) => p.id), card: (
-    <section className="flex items-center gap-2 rounded-ctl bg-run/5 p-3 text-small text-fg-2 ring-1 ring-run/20">
-      <LoaderCircle className="size-4 shrink-0 animate-spin text-run-text" />
-      <span>{driving === 'running' ? 'One agent is resolving the stack with your answers, bottom first.' : 'Your answers are queued for the stack\'s agent.'} What it still needs from you comes back here when it ends.</span>
-    </section>
-  ) }
+  if (driving) {
+    const members = stack.map((s) => prs.find((p) => p.repo === s.repo && p.number === s.number)).filter((p): p is PrView => !!p)
+    // what the stack's agent has on each PR right now: its helpers working, waiting for a slot, or done; the rest untouched
+    const by = (st: 'working' | 'waiting' | 'done') => members.filter((p) => p.stackHelper?.state === st)
+    const groups = [
+      { label: 'Working now', tone: 'bg-run animate-pulse', prs: by('working') },
+      { label: 'Waiting for a slot', tone: 'bg-wait', prs: by('waiting') },
+      { label: 'Done', tone: 'bg-ok', prs: by('done') },
+    ].filter((g) => g.prs.length)
+    return { covers: members.map((p) => p.id), card: (
+      <section className="card flex flex-col gap-2.5 p-3 text-small">
+        <div className="flex items-center gap-2 text-fg-2">
+          <LoaderCircle className="size-4 shrink-0 animate-spin text-run-text" />
+          <span>{driving === 'running' ? 'One agent is resolving the stack, bottom first.' : 'Your answers are queued for the stack\'s agent.'} What it still needs from you comes back here when it ends.</span>
+        </div>
+        {groups.map((g) => (
+          <div key={g.label} className="flex flex-col gap-1">
+            <span className="label">{g.label} · {g.prs.length}</span>
+            <div className="flex flex-wrap gap-1">
+              {g.prs.map((p) => (
+                <a key={p.id} href={`#${encodeURIComponent(p.id)}`} title={`${p.title}\n${p.stackHelper!.what}`} className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-mono ring-1 ring-line text-fg-2 hover:text-fg-1">
+                  <span className={`size-1.5 rounded-full ${g.tone}`} />#{p.number}
+                </a>
+              ))}
+            </div>
+          </div>
+        ))}
+        {driving === 'running' && !groups.length && <span className="text-fg-3">No helpers out: the agent works through the PRs itself.</span>}
+      </section>
+    ) }
+  }
   if (waiting.length < 2) return { card: null, covers: [] }
 
   const key = (m: Member, i: number) => `${m.pr.id}:${i}`

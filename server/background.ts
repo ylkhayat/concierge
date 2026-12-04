@@ -18,9 +18,15 @@ export type BgTask = {
   checkedAt?: string // the agent read its output since
   stoppedAt?: string // stopped, by the agent or by you
   endedAt?: string // no process of it left
+  parent?: string // started by a subagent (its Claude task id): drawn under it, not counted as the run's own
+  task?: string // a subagent: Claude's id for it (a resume starts it again under a new tool call, the same id)
+  summary?: string // a subagent: what Claude said when it ended
+  refused?: boolean // a subagent Claude wouldn't start (its limit of running ones): it waits for a slot
 }
 
 const list = (key: string): BgTask[] => ((state.background ??= {})[key] ??= [])
+// subagent launches not yet answered, by tool call: one Claude refuses is kept as waiting for a slot
+const asked = new Map<string, string>()
 const short = (s: unknown, n = 400) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 // a command that leaves something running after it returns: nohup, setsid, disown, or a lone & (not && or 2>&1)
 const DETACHED = /\bnohup\b|\bsetsid\b|\bdisown\b|(?<![&>|0-9])&(?![&>])\s*(?:$|;|\n|\))/
@@ -35,6 +41,7 @@ export function watch(key: string, m: any) {
     if (c.name === 'Bash' && i.run_in_background) add('shell', i.command)
     else if (c.name === 'Bash' && typeof i.command === 'string' && DETACHED.test(i.command)) add('detached', i.command)
     else if ((c.name === 'Agent' || c.name === 'Task') && i.run_in_background) add('agent', i.description || i.prompt)
+    else if (c.name === 'Agent' || c.name === 'Task') asked.set(c.id, short(i.description || i.prompt)) // backgrounded or not: task_started says
     else if (/^(BashOutput|TaskOutput)$/.test(c.name)) {
       const t = list(key).find((x) => x.shell && (x.shell === i.bash_id || x.shell === i.task_id || x.shell === i.shell_id))
       if (t) { t.checkedAt = new Date().toISOString(); changed = true }
@@ -45,17 +52,41 @@ export function watch(key: string, m: any) {
   }
   if (m.type === 'user') for (const c of m.message?.content ?? []) {
     if (c.type !== 'tool_result') continue
+    const text = typeof c.content === 'string' ? c.content : (c.content ?? []).map((x: any) => x.text ?? '').join('\n')
+    const launch = asked.get(c.tool_use_id)
+    if (launch !== undefined) {
+      asked.delete(c.tool_use_id)
+      if (c.is_error && /subagent limit|concurrent/i.test(text) && !list(key).some((x) => x.id === c.tool_use_id)) {
+        const now = new Date().toISOString()
+        list(key).push({ id: c.tool_use_id, kind: 'agent', cmd: launch, at: now, stoppedAt: now, refused: true }); changed = true
+      }
+    }
     const t = list(key).find((x) => x.id === c.tool_use_id)
     if (!t) continue
-    const text = typeof c.content === 'string' ? c.content : (c.content ?? []).map((x: any) => x.text ?? '').join('\n')
     t.shell ??= text.match(/\bID:?\s*([\w-]{4,})/)?.[1]
     t.output ??= text.match(/(?:written to|output (?:file|is in))[:\s]+(\S+)/i)?.[1]?.replace(/[.,;)]+$/, '')
     changed = true
   }
   // Claude says when a background task of its own ends (or is stopped): no need to wait for someone to look
+  // a subagent Claude ran in the background by itself (no run_in_background asked): its own start says so. The ones a
+  // subagent starts are its business, not the run's
+  // what a subagent itself runs (its commands, its own subagents), under it: the circuit draws them as its branches. Only
+  // the latest few per subagent are kept, and finished ones go after a few minutes: a busy agent runs hundreds
+  if (m.type === 'system' && m.subtype === 'task_started' && m.owned_by_subagent && m.parent_task_id) {
+    const l = list(key), now = Date.now()
+    const kids = l.filter((x) => x.parent === m.parent_task_id)
+    const drop = new Set(kids.filter((x, i) => (x.endedAt && now - Date.parse(x.endedAt) > 180_000) || i < kids.length - 5))
+    state.background![key] = [...l.filter((x) => !drop.has(x)), { id: m.tool_use_id ?? m.task_id, kind: m.task_type === 'local_agent' ? 'agent' : 'shell', cmd: short(m.description, 160), at: new Date(now).toISOString(), task: m.task_id, parent: m.parent_task_id }]
+    changed = true
+  }
+  if (m.type === 'system' && m.subtype === 'task_started' && m.task_type === 'local_agent' && !m.owned_by_subagent && !list(key).some((x) => x.id === m.tool_use_id)) {
+    list(key).push({ id: m.tool_use_id, kind: 'agent', cmd: short(m.description), at: new Date().toISOString(), task: m.task_id }); asked.delete(m.tool_use_id); changed = true
+  }
   if (m.type === 'system' && m.subtype === 'task_notification') {
-    const t = list(key).find((x) => x.id === m.tool_use_id)
-    if (t && !t.endedAt && !t.stoppedAt) { t[m.status === 'stopped' ? 'stoppedAt' : 'endedAt'] = new Date().toISOString(); changed = true }
+    // a subagent that ended its turn but still waits on its own background work reports later: it is still on it
+    const later = /has not reported yet/i.test(String(m.summary ?? ''))
+    const t = later ? undefined : list(key).findLast((x) => x.id === m.tool_use_id || (!!m.task_id && x.task === m.task_id))
+    if (t && !t.endedAt && !t.stoppedAt) { t[m.status === 'stopped' ? 'stoppedAt' : 'endedAt'] = new Date().toISOString(); if (m.summary) t.summary = short(m.summary, 200); changed = true }
   }
   // a detached command's own redirect is where its output goes
   for (const t of list(key)) if (t.kind === 'detached' && !t.output) { const r = t.cmd.match(/>>?\s*(\/\S+)/)?.[1]; if (r) { t.output = r; changed = true } }
@@ -67,15 +98,32 @@ export function newRun(key: string) {
   const l = state.background?.[key]
   // a subagent lives inside its parent's process: a new process (a restart, a pause, a handover) means it is gone,
   // and no task_notification will ever say so. Shells may outlive it (detached), so only agents end here
-  if (l) state.background![key] = l.filter((t) => !t.endedAt && !t.stoppedAt && t.kind !== 'agent')
+  // a stack run's finished subagents stay too: what each PR came to stays readable across its restarts
+  if (l) state.background![key] = l.filter((t) => (!t.endedAt && !t.stoppedAt && t.kind !== 'agent' && !t.parent) || (key.startsWith('exec:') && t.kind === 'agent' && !!t.endedAt && !t.parent))
 }
 
-/** The PR numbers a run's live subagents work on, read off their descriptions ("CI fix #5866"). */
-export const helping = (key: string) => new Set((state.background?.[key] ?? []).filter((t) => t.kind === 'agent' && !t.endedAt && !t.stoppedAt)
-  .flatMap((t) => [...t.cmd.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))))
+export type Branch = { what: string; state: 'working' | 'done'; at: string; endedAt?: string }
+export type Helper = { state: 'working' | 'waiting' | 'done'; at: string; endedAt?: string; what: string; kids: Branch[] }
+/**
+ * What a run's subagents do per PR, read off their descriptions ("CI fix #5866"): the latest one per PR wins. Working
+ * (running now), waiting (Claude refused it: too many running, it starts as one ends) or done.
+ */
+export function helpers(key: string) {
+  const out = new Map<number, Helper>()
+  const all = state.background?.[key] ?? []
+  for (const t of all) {
+    if (t.kind !== 'agent' || t.parent) continue
+    const st: Helper['state'] | undefined = t.refused ? 'waiting' : !t.endedAt && !t.stoppedAt ? 'working' : t.endedAt ? 'done' : undefined
+    for (const m of t.cmd.matchAll(/#(\d+)/g)) if (st) out.set(Number(m[1]), { state: st, at: t.at, ...(t.endedAt && { endedAt: t.endedAt }), what: t.cmd,
+      kids: all.filter((k) => !!t.task && k.parent === t.task).map((k) => ({ what: k.cmd, state: k.endedAt || k.stoppedAt || st !== 'working' ? 'done' as const : 'working' as const, at: k.at, ...((k.endedAt ?? k.stoppedAt) && { endedAt: k.endedAt ?? k.stoppedAt }) })) })
+      else out.delete(Number(m[1])) // stopped: nothing on it any more
+  }
+  return out
+}
+export const helping = (key: string) => new Set([...helpers(key)].filter(([, h]) => h.state === 'working').map(([n]) => n))
 
 /** Background work you haven't seen end: what the page counts. */
-export const openTasks = (key: string) => (state.background?.[key] ?? []).filter((t) => !t.endedAt && !t.stoppedAt).length
+export const openTasks = (key: string) => (state.background?.[key] ?? []).filter((t) => !t.endedAt && !t.stoppedAt && !t.parent).length
 
 type Proc = { pid: number; ppid: number; cpu: number; mb: number; cmd: string }
 const run = promisify(execFile)
