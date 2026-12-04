@@ -47,7 +47,7 @@ const MODELS: Record<Kind, { large?: string; small: string }> = {
   openai: { small: 'gpt-5-mini' },
   llama: { large: 'llama3.1:8b', small: 'llama3.2:3b' },
   copilot: { large: 'auto', small: 'auto' }, // Copilot picks the best model its plan has
-  gemini: { small: 'gemini-2.5-flash' }, // agents: the Gemini CLI's own pick for the plan
+  gemini: { large: 'gemini-4-neon', small: 'gemini-2.5-flash' }, // agents on Gemini 4 Neon (Google's mid tier, AI Pro and Ultra)
 }
 export const modelOf = (p: ProviderId, size: 'large' | 'small') => config.providers?.models?.[p]?.[size] ?? MODELS[kindOf(p)][size]
 
@@ -476,7 +476,7 @@ export function copilotTranslator(p: ProviderId, model: string, json: boolean, s
 
 // --- Gemini: a Google account's plan through the Gemini CLI (`gemini -p`), Claude Code's flags translated and its
 // stream-json events read back as Claude's. Its folder is the account's (GEMINI_CLI_HOME): sign-in, sessions, skills
-export const GEMINI_MODELS = ['auto-gemini-3', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
+export const GEMINI_MODELS = ['gemini-4-neon', 'auto-gemini-3', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
 export const geminiHome = (p: ProviderId) => accountOf(p).home ?? join(homedir(), '.concierge-gemini', p)
 const geminiCreds = (p: ProviderId) => join(geminiHome(p), '.gemini', 'oauth_creds.json')
 export const geminiSignedIn = (p: ProviderId) => { try { return !!JSON.parse(readFileSync(geminiCreds(p), 'utf8')).refresh_token } catch { return false } }
