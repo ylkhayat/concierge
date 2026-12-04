@@ -54,7 +54,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // one agent for the whole stack (drive-stack): your words, the check's issues and every PR's open work in one run
   const drivePath = anchor ? `/stacks/drive?pr=${enc(anchor.id)}` : undefined
   const onGitHub = useApi<{ url: string | null }>(all.length > 1 ? `/stacks/github?repo=${enc(all[0].repo)}&prs=${all.map((p) => p.number).join(',')}` : undefined, { staleTime: 300_000 }).data
-  const driven = useApi<{ run: { id: string; state: string; summary?: string; costUsd?: number } | null }>(drivePath, { refetchInterval: 60_000 }) // its run's changes refresh it at once (query.ts staleNow)
+  const driven = useApi<{ run: { id: string; state: string; summary?: string; costUsd?: number; helpers?: boolean } | null }>(drivePath, { refetchInterval: 60_000 }) // its run's changes refresh it at once (query.ts staleNow)
   const driveRun = driven.data?.run, driving = driveRun?.state === 'running' || driveRun?.state === 'queued'
   const drive = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then((r: { sent?: string; busy?: string[] }) => {
     toast(r.sent === 'queued' ? 'Sent: the stack agent reads it as it starts'
@@ -265,7 +265,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         </div>
       ))}
       {/* the stack's own run (Resolve the stack): its feed live, here where the stack is */}
-      {driveRun && <DriveFeed id={driveRun.id} live={driving} toast={toast} />}
+      {driveRun && <DriveFeed id={driveRun.id} live={driving} toast={toast} helpers={driveRun.helpers !== false} />}
       {/* shown until the stack agent's next run has it: a run newer than the one there when you sent it */}
       {justSent.filter((m) => !talks.has(m.words) && driveRun?.id === m.run).map((m) => (
         <div key={m.at} className="border-t border-line px-4 py-3 text-small">
@@ -277,14 +277,15 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   )
 }
 
-function DriveFeed({ id, live, toast }: { id: string; live: boolean; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+function DriveFeed({ id, live, toast, helpers }: { id: string; live: boolean; toast: (m: string, tone?: 'ok' | 'error') => void; helpers: boolean }) {
   // read again as it ends (live → done), so its final answer is there even when the last live update was missed
   const feed = useApi<Activity[]>(`/exec/${id}/activity?end=${live ? 0 : 1}`, { refetchInterval: live ? 30_000 : false }) // each new step refreshes it at once; this covers a missed one
   return (
     <div className="border-t border-line px-4 py-3">
       <p className="label mb-2 flex items-center gap-1.5 text-fg-3"><Layers className="size-3.5" />Resolving the stack{live ? '…' : ''}</p>
       <ActivityFeed feed={feed.data ?? []} live={live} toast={toast} />
-      <Helpers run={id} live={live} />
+      {helpers ? <Helpers run={id} live={live} />
+        : live && <p className="mt-3 text-meta text-fg-3">This run is on a provider without helpers (Claude's plan window is full): it works the PRs one after another, so there are none to watch. Runs on Claude fan out again.</p>}
     </div>
   )
 }

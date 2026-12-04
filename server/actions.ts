@@ -354,12 +354,28 @@ const RESOLVE_MERGE = 'A git merge in this directory stopped on conflicts: the b
   + 'Do not push, do not run `git merge --abort`, and do not change anything beyond the conflicts. To keep one side of a file, edit the file '
   + 'and remove the conflict markers: `git checkout --ours/--theirs` is refused here. End with one line per conflict you resolved.'
 
-/** Hand a stopped rebase (or merge) to a lean agent: files and git only, nothing else. Throws when it is still stuck. */
-function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' = 'rebase') {
-  return new Promise<void>((resolve, reject) => {
+// an agent that ends its turn with the rebase still open (Codex often stops after saying what it will do) gets another
+// go from where it is; only one that makes no progress over several goes fails the land
+const TRIES = 5
+const AGAIN = '\n\nAn earlier go ended with this still in progress: carry on from where it is (`git status` says), resolve what is left and continue until it finishes. Do the work now, in this turn.'
+/** Hand a stopped rebase (or merge) to a lean agent: files and git only, nothing else. Goes again while it is still open;
+ *  throws when several goes leave it stuck. */
+async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' = 'rebase') {
+  for (let i = 0; ; i++) {
+    const r = await resolveOnce(dir, feedId, log, how, i ? AGAIN : '')
+    if (r === 'done') return
+    if (r === 'signed-out' || i + 1 >= TRIES) {
+      await sh('git', [how, '--abort'], dir).catch(() => {})
+      throw new Error(r === 'signed-out' ? "the agent couldn't sign in to Claude, so the conflicts are as they were; nothing was pushed. Sign in again under Settings → Connections, then rerun" : `the agent could not resolve the conflicts in ${TRIES} goes; nothing was pushed`)
+    }
+    log({ kind: 'event', text: `The conflicts aren't resolved yet: the agent goes again (${i + 2} of ${TRIES})` })
+  }
+}
+function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge', extra: string) {
+  return new Promise<'done' | 'stuck' | 'signed-out'>((resolve, reject) => {
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
-    const child = spawnAgent(provider, ['-p', how === 'merge' ? RESOLVE_MERGE : RESOLVE, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
+    const child = spawnAgent(provider, ['-p', (how === 'merge' ? RESOLVE_MERGE : RESOLVE) + extra, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
       ...reach({ purpose: 'chore', provider, allowed: ['Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'] })], { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' })
     children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
     let buf = '', signedOut = false
@@ -381,10 +397,7 @@ function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' |
       // a worktree's .git is a file: ask git where its rebase state lives
       const paths = await Promise.all((how === 'merge' ? ['MERGE_HEAD'] : ['rebase-merge', 'rebase-apply']).map((d) => sh('git', ['rev-parse', '--git-path', d], dir).catch(() => '')))
       const stuck = paths.some((x) => x && existsSync(resolvePath(dir, x)))
-      if (stuck) {
-        await sh('git', [how, '--abort'], dir).catch(() => {})
-        reject(new Error(signedOut ? "the agent couldn't sign in to Claude, so the conflicts are as they were; nothing was pushed. Sign in again under Settings → Connections, then rerun" : 'the agent could not resolve the conflicts; nothing was pushed'))
-      } else resolve()
+      resolve(!stuck ? 'done' : signedOut ? 'signed-out' : 'stuck')
     })
   })
 }
