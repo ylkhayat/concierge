@@ -70,6 +70,7 @@ import { readSecrets, rereadSecrets, saveSecrets, scrub, SECRETS_FILE } from './
 import { applyConnectors, connections, accountConnections } from './connections.ts'
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
+import { poolAll, poolHere } from './pool.ts'
 import { flowInOf, flowOf, type Flow } from './flow.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
@@ -1774,6 +1775,8 @@ app.post('/org-skills/:name/mode', async (c) => {
 })
 // the connections routes: server/routes/connections.ts
 connectionsRoutes(app, { execBoard, pushConnectors: () => pushConnectors() }) // (defined further down: called through, not passed before it exists)
+// the agents' worktree pool on every machine (pool.ts): the Circuit shows which one each PR is worked in
+app.get('/pool', async (c) => c.json(await poolAll()))
 app.get('/worktrees', async (c) => c.json(await worktrees(c.req.query('fresh') === '1')))
 app.post('/worktrees/clean', async (c) => c.json(await cleanWorktrees()))
 app.post('/worktrees/auto', async (c) => { const { on } = await c.req.json<{ on?: boolean }>(); state.autoClean = !!on; save(); return c.json({ on: state.autoClean, last: state.lastClean }) })
@@ -3527,6 +3530,7 @@ serveMachine(() => state.settings.maxJobs, ownUsage, {
   // the state and the files the other machines follow this one by (replica.ts)
   ...replicaExtras,
   // a run here for the control plane ended: the fixes it marked, as patch text, for the ledger there (fixes.ts)
+  pool: async () => poolHere(),
   'fixes-out': async (b: { repo?: string; since?: string }) => { const dir = config.repos[String(b.repo)]; return dir ? drainFixes(dir, b.since || undefined) : [] },
   // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
   api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {
