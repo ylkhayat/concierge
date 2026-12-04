@@ -195,6 +195,42 @@ export const CODE_DIR_SET = !!(process.env.DECK_CODE || process.env.CODE_DIR)
 export const WORK_DIR = expand(process.env.DECK_CODE || process.env.CODE_DIR || (!process.env.CLAUDE_CONFIG_DIR && existsSync(join(homedir(), 'code')) ? '~/code' : join(STATE_DIR, 'codebases')))
 /** A repository's checkout on this machine: a bare folder name sits in the working directory. */
 export const repoPath = (v: string) => { const p = expand(v); return isAbsolute(p) ? p : join(WORK_DIR, p) }
+/** Concierge's own clones, on a disk of the container's own (a Docker volume): git through the macOS bind mount takes
+ *  minutes per worktree, here seconds. Unset (a native install, Linux): it works in the configured clones as before. */
+export const CLONES = process.env.DECK_CLONES || ''
+/** Where worktrees go: next to Concierge's own clones when it has them, so they sit on the same fast disk. */
+export const WT_DIR = CLONES ? join(CLONES, '.worktrees') : join(STATE_DIR, 'worktrees')
+const ready = new Set<string>() // repos whose own clone is made: config.repos points there
+const ownClone = (k: string) => join(CLONES, k.replace(/\//g, '__'))
+/** Make Concierge's own clone of each repo, one at a time, in the background; each repo switches over once its clone is
+ *  whole. The pending fix marks (refs/concierge/*) come along. Safe to call again: a made clone is skipped. */
+export async function makeClones() {
+  if (!CLONES) return
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const { rm, access, rename } = await import('node:fs/promises')
+  const run = promisify(execFile)
+  const git = (...a: string[]) => run('git', a, { timeout: 3 * 3600_000, maxBuffer: 1 << 24, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).then((r) => r.stdout.trim())
+  for (const [k, v] of Object.entries(user.repos ?? {})) {
+    const src = repoPath(v), dest = ownClone(k)
+    if (ready.has(k)) continue
+    try {
+      if (!(await access(join(dest, '.git')).then(() => true, () => false))) {
+        const url = await git('-C', src, 'remote', 'get-url', 'origin')
+        await rm(dest + '.part', { recursive: true, force: true })
+        await git('clone', '-q', url, dest + '.part')
+        const hooks = await git('-C', src, 'config', '--local', '--get', 'core.hooksPath').catch(() => '')
+        if (hooks) await git('-C', dest + '.part', 'config', 'core.hooksPath', hooks)
+        await rename(dest + '.part', dest)
+      }
+      // marks made in the old clone since: copied every start until nothing is left there to copy
+      await git('-C', dest, 'fetch', '-q', src, '+refs/concierge/*:refs/concierge/*').catch(() => '')
+      ready.add(k)
+      Object.assign(config, resolve(user))
+      console.log(`own clone ready: ${k} at ${dest}`)
+    } catch (e) { console.error(`own clone of ${k} failed (it keeps using ${src}):`, (e as Error).message) }
+  }
+}
 function resolve(u: UserConfig): Config {
   return {
     ...DEFAULTS, ...u,
@@ -206,7 +242,7 @@ function resolve(u: UserConfig): Config {
       review: { ...DEFAULTS.agent.review, ...u.agent?.review },
       revise: { ...DEFAULTS.agent.revise, ...u.agent?.revise },
     },
-    repos: Object.fromEntries(Object.entries(u.repos ?? {}).map(([k, v]) => [k, repoPath(v)])),
+    repos: Object.fromEntries(Object.entries(u.repos ?? {}).map(([k, v]) => [k, ready.has(k) ? ownClone(k) : repoPath(v)])),
     ...(setting('PORT') && { port: Number(setting('PORT')) }),
   }
 }

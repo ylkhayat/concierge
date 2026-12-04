@@ -15,7 +15,7 @@ import {
   ancestors, childOf, diff, ensureCommit, git, importGraph, listTree, mergeBase, parentOf, systemRoot,
   type Change, type Entry,
 } from './atlas.ts'
-import { fill } from './config.ts'
+import { fill, WT_DIR } from './config.ts'
 import { ticketBrief } from './linear.ts'
 import { config, STATE_DIR, type Pr } from './store.ts'
 import { kindOf, providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
@@ -375,7 +375,7 @@ async function worktree(pr: Pr, repo: string, head: string) {
   const at = async (wt: string) => existsSync(wt) && (await git(wt, 'rev-parse', 'HEAD').catch(() => '')).trim() === head
   const review = config.agent.worktree && fill(config.agent.worktree, { repoPath: repo, number: pr.number, repo: pr.repo })
   if (review && await at(review)) return review
-  const own = join(STATE_DIR, 'worktrees', `${slug(pr.repo)}-${pr.number}`)
+  const own = join(WT_DIR, `${slug(pr.repo)}-${pr.number}`)
   await worktreeAt(repo, own, head)
   return own
 }
@@ -596,7 +596,7 @@ export async function mapBase(repoName: string, repoPath: string, branch: string
     return meta
   }
   const { tree, idx, asks } = plan
-  const wt = join(STATE_DIR, 'worktrees', `${slug(repoName)}-base`)
+  const wt = join(WT_DIR, `${slug(repoName)}-base`)
   await worktreeAt(repoPath, wt, plan.sha)
 
   let cost = 0, done = 0

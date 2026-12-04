@@ -72,7 +72,7 @@ import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { flowInOf, flowOf, type Flow } from './flow.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
-import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
+import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
 import { accountOf, accounts, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
@@ -1027,9 +1027,10 @@ function sharedChanged(changed: SharedKey[]) {
   if (changed.includes('LINEAR_API_KEY')) void pollTickets()
 }
 every('shared keys', () => sharedChanged(applyShared()), 30_000)
-void writeGate().then(() => linkStoreTypes([WORK_DIR, STATE_DIR])).catch((e) => console.warn('push gate:', (e as Error).message)) // every agent's push typechecks first (gate.ts)
-every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR]), 600_000) // the agents' own typechecks see the @types CI sees (gate.ts)
+void writeGate().then(() => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])])).catch((e) => console.warn('push gate:', (e as Error).message)) // every agent's push typechecks first (gate.ts)
+every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])]), 600_000) // the agents' own typechecks see the @types CI sees (gate.ts)
 void gitIdentity() // a token from an earlier sign-in: commits carry its account from the start
+void makeClones() // Concierge's own clones on the container's disk (DECK_CLONES): repos switch over as each is made
 // a machine's recent log (scrubbed), this one's or another's through its worker
 // the page's slow moments (src/slowUi.ts), into this machine's log, where its logs page shows them
 app.post('/debug/ui', async (c) => {

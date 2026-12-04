@@ -8,7 +8,7 @@ import { rm } from 'node:fs/promises'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
-import { fill } from './config.ts'
+import { fill, WT_DIR } from './config.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
@@ -335,7 +335,7 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
   // the work runs once; every PR in the stack gets its steps, so each one's feed tells the whole story
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'smart-rebase', label, state: 'running', at: new Date().toISOString() })
-  const dir = join(STATE_DIR, 'worktrees', `rebase-${top.repo.replace('/', '-')}-${chain[0].number}`)
+  const dir = join(WT_DIR, `rebase-${top.repo.replace('/', '-')}-${chain[0].number}`)
   return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
@@ -653,7 +653,7 @@ export function alignStacks(prs: Pr[]) {
     if (alignTried.get(key) === heads) continue
     alignTried.set(key, heads)
     // the pipeline decides (pipeline.ts): a stack Drive moves, or with fixes waiting on side branches, is Publish's land's
-    const top = chain.at(-1)!, dir = join(STATE_DIR, 'worktrees', `align-${top.repo.replace('/', '-')}-${chain[0].number}`)
+    const top = chain.at(-1)!, dir = join(WT_DIR, `align-${top.repo.replace('/', '-')}-${chain[0].number}`)
     const others = chain.slice(0, -1).map((x) => x.id)
     void mayAlign(chain).then((may) => !may ? undefined : track(top, 'align-stack', 'Aligning the stack after a push', (log) => alignChain(config.repos[top.repo], dir,
       // always a rebase, never a merge commit, reviewed or not: the person's rule for every branch (gh stack's way)

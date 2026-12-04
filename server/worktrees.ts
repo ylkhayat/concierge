@@ -6,7 +6,7 @@ import { access, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { CRIT_DIR } from './crit.ts'
-import { fill } from './config.ts'
+import { fill, WT_DIR } from './config.ts'
 import { config, state, type Pr } from './store.ts'
 import { STATE_DIR } from './paths.ts'
 
@@ -15,7 +15,7 @@ const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args],
 
 export type Worktree = { repo: string; path: string; branch?: string; mb?: number; remove: boolean; why: string } // mb: undefined while it is being sized
 
-const OWN = join(STATE_DIR, 'worktrees')
+const OWN = WT_DIR
 const RECENT = 15 * 60_000
 
 /** Folders crit is serving right now. */

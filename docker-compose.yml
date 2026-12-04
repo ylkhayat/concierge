@@ -30,6 +30,9 @@ services:
       # them (agentHome.ts)
       CLAUDE_CONFIG_DIR: ${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}/claude-home
       CODEX_HOME: ${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codex-home
+      # Concierge's own clones and their worktrees, on the container's disk (git through a macOS bind mount takes minutes per
+      # worktree); set DECK_CLONES= (empty) in .env to work in your clones instead
+      DECK_CLONES: ${DECK_CLONES-${DECK_HOME:-${HOME}}/.local/share/clones}
       COPILOT_HOME: ${DECK_HOME:-${HOME}}/.local/state/${CONCIERGE_DIRNAME:-concierge}/copilot-home
       # the Azure sign-in in the config folder, which every machine syncs: one az login (Settings) for all of them
       AZURE_CONFIG_DIR: ${DECK_HOME:-${HOME}}/.config/${CONCIERGE_DIRNAME:-concierge}/azure
@@ -71,6 +74,7 @@ services:
       # tools (~/.cache), and the first runs after it are slow
       - npm-cache:${DECK_HOME:-${HOME}}/.npm
       - tool-cache:${DECK_HOME:-${HOME}}/.cache
+      - clones:${DECK_HOME:-${HOME}}/.local/share/clones # Concierge's own clones (DECK_CLONES)
       - gh-extensions:${DECK_HOME:-${HOME}}/.local/share/gh # gh stack
       - azure-config:${DECK_HOME:-${HOME}}/.azure # your Azure sign-in survives rebuilds
       - atlas-config:${DECK_HOME:-${HOME}}/.config/atlascli # your Atlas sign-in survives rebuilds
@@ -106,6 +110,7 @@ services:
     entrypoint: ["sh", "-c", "exec socat TCP-LISTEN:11434,bind=127.0.0.1,reuseaddr,fork TCP:$$(ip route | awk '/default/ {print $$3; exit}'):11434"]
 
 volumes:
+  clones:
   crit:
   npm-cache:
   tool-cache:

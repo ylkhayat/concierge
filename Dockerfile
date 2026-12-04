@@ -127,7 +127,7 @@ as gh auth setup-git --hostname github.com --force >/dev/null 2>&1 || echo "gh a
 # gh stack, which exec runs open their PRs with (kept in a volume; installed once)
 GH_STACK_VERSION="${GH_STACK_VERSION:-v0.1.0}"
 # mount points Docker made as root: the parents of the bind mounts, and the crit volume
-for d in "$HOME/.claude" "$HOME/.codex" "$HOME/.local" "$HOME/.local/state" "$HOME/.local/state/review-pr" "$HOME/.local/state/revise" "$HOME/.config" "$HOME/.crit" "$HOME/.npm" "$HOME/.cache" "$HOME/.config/atlascli" "$HOME/.azure" "$HOME/.local/share" "$HOME/.local/share/gh"; do mkdir -p "$d" && chown "$uid:$gid" "$d"; done
+for d in "$HOME/.claude" "$HOME/.codex" "$HOME/.local" "$HOME/.local/state" "$HOME/.local/state/review-pr" "$HOME/.local/state/revise" "$HOME/.config" "$HOME/.crit" "$HOME/.npm" "$HOME/.cache" "$HOME/.config/atlascli" "$HOME/.azure" "$HOME/.local/share" "$HOME/.local/share/gh" "$HOME/.local/share/clones"; do mkdir -p "$d" && chown "$uid:$gid" "$d"; done
 # the Atlas sign-in is yours even if something ran atlas as root
 chown -R "$uid:$gid" "$HOME/.config/atlascli" "$HOME/.azure"
 if [ -n "${GH_TOKEN:-}" ]; then
