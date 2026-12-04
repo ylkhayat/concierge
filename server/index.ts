@@ -58,7 +58,7 @@ import { updateStatus } from './updateStatus.ts'
 import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_KEYS, sharedNow, type SharedKey } from './sharedEnv.ts'
 import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
-import { heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED } from './runner.ts'
+import { heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
 import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, reroute, probePlan, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
@@ -205,7 +205,8 @@ function baseViews(): PrView[] {
       const waiting = p.job?.state === 'queued' ? waitingOn(p.job, p.mine ? 'revise' : 'review', p.repo) : undefined
       // queued: why it hasn't started (and when it should), shown on the PR
       const below = p.job?.state === 'queued' && p.job.after && ['queued', 'running'].includes(state.prs[p.job.after]?.job?.state ?? '') ? `#${state.prs[p.job.after].number}` : undefined
-      const queued = p.job?.state === 'queued' ? queuedWhy(p.job, p.mine ? 'revise' : 'review', below, p.repo) : undefined
+      const stackHeld = p.job?.state === 'queued' && !!stackRunOf(p)
+      const queued = p.job?.state === 'queued' ? (stackHeld ? { why: `the stack's agent is working this stack: this waits until it ends (what you say to #${p.number} goes to it)` } : queuedWhy(p.job, p.mine ? 'revise' : 'review', below, p.repo)) : undefined
       const stackRun = driving.size && p.stack && p.stack.length > 1 && !p.closed ? driving.get(driveKey(p)) : undefined
       const stackAnswered = answeredAt(p)
       const stackHelper = stackRun === 'running' ? onIt.get(driveKey(p))?.get(p.number) : undefined, stackWorking = stackHelper?.state === 'working'
@@ -2527,6 +2528,7 @@ function driveTick() {
   const byId = new Map(baseViews().map((v) => [v.id, v]))
   for (const [, head] of heads) {
     void sideHeads(head.repo) // the plan reads what this saw last; a change shows on the next tick
+    if (stackRunOf(head)) continue // the stack's own agent drives it now: no PR's run starts beside it
     const { plan } = planOf(head, byId)
     for (const { id, step } of plan.start) {
       const p = state.prs[id], d = dv[id]
@@ -3085,7 +3087,20 @@ const followUpNote = (p: Pr) => `\n\n(Sent from Concierge about ${p.mine ? 'my' 
   + `this is new work that follows it. Read #${p.number} with gh for what it did. Start from the latest ${p.base} on a new branch (a short name for this work), `
   + `do it there, and open a new pull request into ${p.base} whose description says it follows #${p.number}. Don't change #${p.number} or its branch. `
   + 'If what I asked needs a decision from me first, ask me before you change anything. Push and open the PR only once the work is done and checked.)'
+// the stack's own run, while it works or waits to: the one driver of its PRs (CLAUDE.md "One driver per stack")
+const stackRunOf = (p: Pr) => { if (!p.mine || (p.stack?.length ?? 0) < 2) return; const r = driveOf(driveKey(p)); return r && (r.state === 'running' || r.state === 'queued') ? r : undefined }
+setStackHolds((p) => p && stackRunOf(p) ? `the stack's agent is working this stack: your words for #${p.number} went to it, and this run waits until it ends` : undefined)
 function sendReply(p: Pr, msg: string): string | undefined {
+  // a stack its own agent drives now: words for one of its PRs go to that agent, not to a run of the PR's own (unless
+  // one is already going: it is never stopped, it reads them between steps)
+  const sr = !p.closed && p.job?.state !== 'running' ? stackRunOf(p) : undefined
+  if (sr) {
+    rememberSaid(`pr:${p.id}`, msg)
+    const about = `About #${p.number} (${p.head}), from the person: ${msg}`
+    if (sr.state === 'queued') { holdWords(sr, `exec:${sr.id}`, about); return 'queued' }
+    const sent = tell(`exec:${sr.id}`, about, continueExec(sr))
+    if (sent !== 'idle') return sent
+  }
   if (p.closed) {
     // what tickets handed over to it left open was about this PR (its builds, its merge): done with it, not carried on
     carriedTo(p, true)
