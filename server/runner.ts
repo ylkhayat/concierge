@@ -27,14 +27,14 @@ import { CLAUDE_HOME, agentHomesReady } from './agentHome.ts'
 import { cloneState, reviewIn } from './setup.ts'
 import { noCrit, NO_CRIT_REVISE, ownReviewKey } from './crit.ts'
 import { directionNote } from './stackDirection.ts'
-import { brief, capOf, GATHER_S, keepSession, modelOf, routeReply } from './replyRoute.ts'
+import { brief, capOf, keepSession, modelOf, routeReply } from './replyRoute.ts'
 import { accountOf, accounts, available, chosenFor, codexWindowsOf, kindOf, limitedUntil, limitUntil, llamaPulling, markLimited, openaiAuth, providerFor, identityOf, spawnAgent, tokensOf, watchClaudePlan, type ProviderId, type Work } from './providers.ts'
 import { eventsSync, eventsWritten, stateEpoch, transition } from './lifecycle.ts'
 import { fleet } from './fleet.ts'
 import { mine, readLines } from './perMachine.ts'
 import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
-import { draining, heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
+import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { remoteAgent } from './worker.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
@@ -353,8 +353,7 @@ export function enqueue(pr: Pr, kind: JobKind = 'review', prompt?: string, said?
   if (said) pr.job.said = said
   if (currentRole() !== 'developer') pr.job.as = currentRole()
   if (after) pr.job.after = after
-  // your words wait a moment for the rest of what you are typing, so a burst of messages is one run (replyRoute.ts)
-  if (kind === 'reply' && said) Object.assign(pr.job, { gathering: true, notBefore: new Date(Date.now() + GATHER_S * 1000).toISOString() })
+  // your words start a run at once: more of them reach it between its steps (tell), or join it while it is queued
   // what you sent shows in the conversation now, not once it starts (a queue, a full plan window can make that minutes)
   if (said) {
     note(pr.id, { at: now, kind: 'section', text: LABEL[kind] }, false)
@@ -591,7 +590,6 @@ export function waitReason(): string | undefined {
   if (!queued) return undefined
   if (fleet.elsewhere()) return `${fleet.elsewhere()} runs it now: nothing starts here`
   if (overBudget()) return `today's budget is spent ($${spentToday().toFixed(2)} of $${state.settings.dailyBudgetUsd})`
-  if (draining()) return 'an update is waiting for the running agents to finish (at most 30 minutes): new runs start right after'
   const plan = planSpent()
   if (plan && !(['review', 'revise', 'exec'] as Work[]).some((w) => available(providerFor(w)))) return `${spentText(plan)}: ${queued} queued until then`
   if (held) return `under ${(LOW_MB / 1024).toFixed(1)} GB of memory free: ${queued} queued until more is`
@@ -612,8 +610,6 @@ export function queuedWhy(t: Parameters<typeof waitingOn>[0] & { notBefore?: str
   if (acct) return { why: `${acct.label} can't take it now: ${acct.why}`, until: acct.until, ...('signIn' in acct && acct.signIn && { signIn: acct.signIn }) }
   if (below) return { why: `it starts after ${below}, below it in its stack` }
   if (t.notBefore && t.notBefore > new Date().toISOString()) return { why: (t as { gathering?: boolean }).gathering ? 'it waits a moment for more of your messages' : 'it tries again shortly', until: Date.parse(t.notBefore) }
-  const since = draining()
-  if (since && !fleet.elsewhere()) return { why: 'an update waits for the running agents to finish, then it starts', until: since + 30 * 60_000 }
   return { why: waitReason() ?? 'it starts in a moment' }
 }
 
@@ -639,7 +635,7 @@ export function pump() {
   // after two minutes of that, it is ended, so your words never wait on it for long
   for (const p of Object.values(state.prs)) if (p.job?.state === "queued" && children.has(p.id) && Date.now() - Date.parse(p.job.queuedAt) > 120_000) children.get(p.id)?.kill("SIGTERM")
   if (overBudget()) return bus.emit('health') // queued jobs wait for tomorrow or a higher cap
-  const drain = draining() // an update waits for this machine to be quiet: nothing new starts here, other machines still take runs
+  // an update waiting for a quiet moment never holds runs: it swaps when idle or after 30 minutes, and what that stops resumes
   // each waits on its own provider: fresh work can go to another one (fallback); a session waits for the one it is on
   // what runs here, and what this control plane sent to each other machine (fleet: machines.ts)
   const out = new Map<string, number>()
@@ -677,10 +673,10 @@ export function pump() {
     const why = explainWaits(p.repo)
     if (p.explain.step !== why) { p.explain.step = why; bus.emit('change') }
   }
-  const slots = drain ? 0 : Math.min(state.settings.maxJobs, slotsHere(state.settings.maxJobs))
+  const slots = Math.min(state.settings.maxJobs, slotsHere(state.settings.maxJobs))
   for (const w of waiting) {
     const p: { repo: string; provider: ProviderId; prefer?: string; review?: boolean } | undefined = w.exec ? { repo: w.exec.repo, provider: w.exec.provider ?? providerFor('exec', w.exec.repo), prefer: w.exec.machine } : w.place
-    if (!p) { if (drain || short || here >= state.settings.maxJobs) continue; here++; w.go(); continue }
+    if (!p) { if (short || here >= state.settings.maxJobs) continue; here++; w.go(); continue }
     // the machine its repository's route picks (the main server when it has the checkout), with room and the account
     // signed in as itself; the machine it ran on before first, where its worktree and session are
     const to = place(p.prefer, { running: here, slots, freeMb: short ? 0 : freemem() / 1048576, lacks: p.repo in cloneState() }, out, p.provider, p.repo, p.review)

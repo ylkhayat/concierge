@@ -17,7 +17,6 @@ export const capOf = (r: Route) => ({ answer: 0.05, edit: 0.5, change: 2, ...con
 /** The model per route on a Claude account (undefined: the account's own default, the large one). */
 export const modelOf = (r: Route) => (r === 'edit' ? 'sonnet' : undefined)
 /** Seconds a new reply waits for more of your messages, so they go to one run. */
-export const GATHER_S = 20
 
 // a session this small is cheap to continue whatever its age; past it, only while its cache is warm
 const SMALL_SESSION_USD = 1.5, WARM_MS = 5 * 60_000

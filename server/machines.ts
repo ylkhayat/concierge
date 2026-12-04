@@ -251,7 +251,7 @@ export function serve(cap: () => number, own: () => Promise<{ cpu: number; mb: n
     // no room while this machine is the control plane itself (it runs its own), or low on memory
     status: () => {
       const freeMb = Math.round(freemem() / 1048576)
-      return { name: fleet.machine!, role: process.env.DECK_ROLE, slots: fleet.elsewhere() && freeMb >= LOW_MB && !draining() ? slotsHere(cap()) : 0, running: served?.hosted.size ?? 0, freeMb,
+      return { name: fleet.machine!, role: process.env.DECK_ROLE, slots: fleet.elsewhere() && freeMb >= LOW_MB ? slotsHere(cap()) : 0, running: served?.hosted.size ?? 0, freeMb,
         cores: availableParallelism(), mb: Math.round(totalmem() / 1048576), cpu: usage.cpu, usedMb: usage.mb, can: can(), repos: Object.keys(config.repos).filter((r) => !(r in cloneState())), // checked out here (what isn't is in cloneState)
         who: Object.fromEntries(accounts().flatMap((a) => { const w = identityOf(a.id); return w ? [[a.id, w]] : [] })), crit: liveCrit(), takes: ['review'], lapsed: lapsedLogins() }
     },
