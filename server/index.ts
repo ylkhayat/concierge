@@ -2313,13 +2313,7 @@ app.post('/auto-start', async (c) => {
   // switched on: what already waits goes too, not only what is requested from now on; a stack bottom first, each
   // review after the one below it
   if (state.autoStart && !was) {
-    const prev = new Map<string, string>()
-    const at = (p: Pr) => p.stack?.findIndex((x) => x.number === p.number) ?? 0
-    for (const p of Object.values(state.prs).filter(autoReviews).sort((a, b) => at(a) - at(b))) {
-      const k = p.stack ? `${p.repo}#${p.stack[0].number}` : p.id
-      enqueue(p, 'review', undefined, undefined, prev.get(k))
-      prev.set(k, p.id)
-    }
+    for (const p of Object.values(state.prs).filter(autoReviews)) enqueue(p, 'review') // side by side, like a stack you start
   }
   save()
   bus.emit('health')
@@ -2462,13 +2456,9 @@ app.post('/review/run', async (c) => {
   const lacks = [...new Set(ps.flat().map((p) => p!.mine ? 'revise' as const : 'review' as const))].flatMap((k) => missingFor(slot(k)))
   if (lacks.length) return c.json({ error: missingError(lacks) }, 400)
   for (const s of ps) {
-    let prev: string | undefined
-    for (const p of s) {
-      // a review of someone's stack reads what the one below found, so it waits for it; your own PRs' revises run side by
-      // side: each commits to its side branch (side.ts) and Land puts them on in order, so none needs the one below first
-      enqueue(p!, p!.mine ? 'revise' : 'review', undefined, undefined, p!.mine && s.length > 1 ? undefined : prev)
-      prev = p!.id
-    }
+    // every PR of a stack at once: a review reads its own PR's diff, and your revises commit to side branches that Land
+    // puts on in order, so none waits for the one below
+    for (const p of s) enqueue(p!, p!.mine ? 'revise' : 'review')
   }
   return c.json({ ok: true })
 })
