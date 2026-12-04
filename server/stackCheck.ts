@@ -45,7 +45,9 @@ export function partOf(s: StackRef, i: number, p: Pr | undefined, about?: { head
   const open = p?.job?.next?.steps?.map((x) => `- ${x.text}`).join('\n')
   const text = [`## ${i + 1}. #${s.number} "${s.title}" (into ${s.base})`,
     about ? `What it is for: ${about.headline}. ${about.what}` : '',
-    said ? `What its agent found and did:\n${said.slice(0, 4000)}` : '(no agent has finished on it yet)',
+    said ? `What its own agent found and did${p?.job?.endedAt ? ` (ended ${p.job.endedAt})` : ''}:\n${said.slice(0, 4000)}` : '(no agent has finished on it yet)',
+    // the stack's own word on it, and which came last: a PR worked on its own since counts over the stack's older word
+    p?.byStack ? `The stack's agent last said on it (${p.byStack.at}): ${p.byStack.state}${p.byStack.sha ? ` ${p.byStack.sha}` : ''}${p.byStack.note ? `: ${p.byStack.note}` : ''}${p.byStack.at > (p.job?.endedAt ?? '') && (!p.byStack.head || p.byStack.head === p.headSha) ? ' (the latest)' : ' (older: the PR was worked on its own since, start from that)'}` : '',
     open ? `Still open on it:\n${open.slice(0, 1500)}` : ''].filter(Boolean).join('\n')
   return { text, has: !!said }
 }

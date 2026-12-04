@@ -2,6 +2,8 @@
 // and Concierge lands them all at once, bottom first, when no agent in the stack is working (Land: actions.ts). Pure, so
 // the page can use it too.
 
+import type { Pr } from './store.ts'
+
 export const SIDE = 'concierge/fix/'
 /** The side branch that holds an agent's fixes for a PR's branch until they land. */
 export const sideOf = (head: string) => `${SIDE}${head}`
@@ -24,6 +26,11 @@ export type DriveStep = 'revise' | 'fix' | 'push' | 'ready' | 'yours' | 'busy' |
 // stale: its last run is from before this drive began, so its "found nothing to do" (a Copilot run skimmed, an old round)
 // isn't the last word: it gets one revise under the drive. sideOnly: all it asks is to push its fixes to its side branch,
 // which a stack always allows: the drive says yes instead of waiting on you
+/** Whether the stack's agent's word on a PR is still its state: nothing the PR did on its own came after it (a run of its
+ *  own that is going or ended since, a push or a land that moved its head). Either way the latest wins, the stack's or the PR's. */
+export const stackWordHolds = (p: Pick<Pr, 'byStack' | 'job' | 'headSha'>) => !!p.byStack && p.job?.state !== 'running' && p.job?.state !== 'queued'
+  && p.byStack.at > (p.job?.endedAt ?? '') && (!p.byStack.head || p.byStack.head === p.headSha)
+
 export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; runs: number; cap: number; stale?: boolean; sideOnly?: boolean }): DriveStep {
   if (o.busy) return 'busy'
   if (o.next === 'publish') return 'ready'

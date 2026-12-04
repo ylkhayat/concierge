@@ -228,7 +228,7 @@ export type Pr = {
   job?: Job
   // what the stack's agent did on this PR (its "PR #N: …" lines, runner.ts): the PR's own state while it is newer than
   // the PR's own last run. The stack's view is these, combined
-  byStack?: { run: string; at: string; state: 'working' | 'marked' | 'checked' | 'check-failed' | 'clean' | 'yours'; sha?: string; note?: string }
+  byStack?: { run: string; at: string; state: 'working' | 'marked' | 'checked' | 'check-failed' | 'clean' | 'yours'; sha?: string; note?: string; head?: string } // head: the PR's head then (a push or a land since makes it history)
 }
 
 /** A written standup: the model's wording of the facts, and a fingerprint of the facts it was written from. */
