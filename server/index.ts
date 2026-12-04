@@ -2508,6 +2508,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
   })
   return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
 }
+const toldStack = new Set<string>() // `${stack run}:${pr}:${step}` its agent was told about (driveTick)
 /** Every 10s, each stack Drive moves or that publishes by itself: start what its plan says may start now. Nothing else decides. */
 function driveTick() {
   if (fleet.elsewhere()) return
@@ -2522,10 +2523,21 @@ function driveTick() {
   const byId = new Map(baseViews().map((v) => [v.id, v]))
   for (const [, head] of heads) {
     void sideHeads(head.repo) // the plan reads what this saw last; a change shows on the next tick
-    if (stackRunOf(head)) continue // the stack's own agent drives it now: no PR's run starts beside it
+    const sr = stackRunOf(head)
     const { plan } = planOf(head, byId)
     for (const { id, step } of plan.start) {
       const p = state.prs[id], d = dv[id]
+      // the stack's own agent drives it now: no PR's run starts beside it, it is told once what this PR still needs
+      if (sr) {
+        const k = `${sr.id}:${id}:${step}`
+        if (toldStack.has(k)) continue
+        toldStack.add(k)
+        const need = step === 'revise' ? 'open review threads to answer and fix' : step === 'fix' ? 'failing CI checks to fix' : 'fix commits to mark for Publish'
+        const words = `From Concierge: #${p.number} (${p.head}) also has ${need}. Take it in this run, with a helper of its own, side by side with the rest.`
+        if (sr.state === 'queued') holdWords(sr, `exec:${sr.id}`, words); else tell(`exec:${sr.id}`, words, continueExec(sr))
+        note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'event', text: `The stack's agent was told #${p.number} has ${need}: it takes it in its run` })
+        continue
+      }
       if (step === 'revise') enqueue(p, 'revise')
       else if (step === 'fix') sendReply(p, DRIVE_FIX)
       else sendReply(p, `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`)
