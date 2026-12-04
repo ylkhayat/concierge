@@ -85,3 +85,14 @@ test('the run\'s own commands are its root branches; its background shells are n
   assert.equal(ownBranches(key)[0].state, 'done')
   assert.equal(openTasks(key), 0)
 })
+
+test('branches fan out as deep as they go: a subagent\'s own subagent and its commands', () => {
+  const key = 'exec:tree'
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_agent', tool_use_id: 'h', task_id: 'H', description: 'CI fix #8' })
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_agent', owned_by_subagent: true, parent_task_id: 'H', tool_use_id: 's', task_id: 'S', description: 'Inspect logs' })
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_bash', owned_by_subagent: true, parent_task_id: 'H', tool_use_id: 'b', task_id: 'B', description: 'git fetch' })
+  watch(key, { type: 'system', subtype: 'task_started', task_type: 'local_bash', owned_by_subagent: true, parent_task_id: 'S', tool_use_id: 'c', task_id: 'C', description: 'gh run view' })
+  const h = helpers(key).get(8)!
+  assert.deepEqual(h.kids.map((k) => k.what), ['Inspect logs', 'git fetch'])
+  assert.deepEqual(h.kids[0].kids.map((k) => [k.what, k.state]), [['gh run view', 'working']])
+})

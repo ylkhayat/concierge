@@ -127,6 +127,8 @@ export async function load() {
       ...[...machines.values()].map((m) => ({ name: m.name, up: !!m.status, slots: m.status ? capped(m.name, m.status.slots) : 0, running: m.status?.running ?? 0, freeMb: m.status?.freeMb })),
     ] : [],
     queued,
+    // stack runs going: bin/update waits for these past its 30 minutes (a restart stops their helpers mid-work)
+    stackRuns: Object.values(state.execs).filter((r) => r.state === 'running' && r.ids[0]?.startsWith('STACK-')).length,
     waiting: waitReason(), // why the queued ones aren't starting
     stopped: stoppedRuns(),
 
