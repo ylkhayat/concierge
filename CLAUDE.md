@@ -15,7 +15,8 @@ toward it.
 - **A stack is pushed together, never alone.** No agent pushes a stack's branches (the push gate refuses it for stacked
   PRs and stack runs). Publish's land takes every PR's marked fixes, restacks bottom-first and pushes in one atomic push,
   up to the highest PR that is ready or behind the one below it (`behindBase`). Agents never rebase, restack or
-  force-push. Old `concierge/fix/*` branches on GitHub from before still land if any remain. Typechecks cover only what
+  force-push. Always a rebase, never a merge commit (reviewed PRs too); the person is never asked how a branch
+  moves (`gitAsk` hides such steps in a stack). Old `concierge/fix/*` branches on GitHub from before still land if any remain. Typechecks cover only what
   a change touches (`nx affected` from the branch's GitHub head, one Nx cache for every worktree), never the whole repo. The automatic align leaves driven stacks alone. Updates wait for a running land (`tools` in `/api/load`).
 - **It stops only for a person.** A decision only you can make, comments it found nothing to do about, or a cap on
   automatic runs. Once you answer, it carries on by itself; your answer resets the cap.

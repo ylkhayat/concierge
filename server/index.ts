@@ -13,7 +13,7 @@ import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bg
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { driveStepOf, FIX_REF, fixRef, gitStep, SIDE } from './side.ts'
+import { driveStepOf, FIX_REF, fixRef, gitAsk, gitStep, SIDE } from './side.ts'
 import { planStack as pipelinePlan, type Lane, type Member, type Plan } from './pipeline.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
@@ -2869,7 +2869,7 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // in a stack, pushing, rebasing and restacking are Publish's (it pushes the stack together): an agent's "push X" or
     // "rebase X" isn't put to you. Its marked fixes show in the pipeline as waiting for Publish
     const stacked = !!p?.stack && p.stack.length > 1
-    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitStep(x.text))) } : n })
+    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : n })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -3071,7 +3071,7 @@ app.post('/stacks/drive', async (c) => {
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
-    `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: work in a worktree from origin/<its branch>, commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit). Never make a new branch for fixes. Fanning out subagents (one per PR, say): at most 6 at once, start the next as one ends; Claude Code refuses more than 20, and the machine runs other work too. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Your final message lists, per PR, the commits marked for Publish.`,
+    `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: work in a worktree from origin/<its branch>, commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit). Never make a new branch for fixes. Git's way here is always a rebase, never a merge commit, and how branches move is Publish's (gh stack's restack): never ask the person how to push, merge or rebase. Fanning out subagents (one per PR, say): at most 6 at once, start the next as one ends; Claude Code refuses more than 20, and the machine runs other work too. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Your final message lists, per PR, the commits marked for Publish.`,
   ].filter(Boolean).join('\n\n')
   const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: words || 'Resolve the stack', role: 'stack' })
   return run ? c.json({ ok: true, run: { id: run.id, state: run.state } }) : c.json({ error: 'Could not start the stack run' }, 400)
