@@ -32,7 +32,10 @@ if [ -f nx.json ]; then
   # stack typechecked every PR below it too (the whole monorepo, minutes, one push at a time per machine): 20 agents of
   # a stack queued behind each other for hours. A new branch, or a head not here, checks against the default branch
   case "\${push_base:-}" in ''|*[!0]*) [ -n "\${push_base:-}" ] && git merge-base --is-ancestor "$push_base" HEAD 2>/dev/null && from=$push_base ;; esac
-  cmd="npx nx affected -t typecheck --base=$from --head=HEAD"
+  # one Nx cache for the clone and all its worktrees: a fresh worktree had its own empty one, so every project's typecheck
+  # ran from scratch there. Shared, only the projects the push changes (and the ones that use them) run; the rest replay
+  common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+  cmd="NX_CACHE_DIRECTORY='$common/concierge-nx-cache' npx nx affected -t typecheck --base=$from --head=HEAD"
 elif [ -f package.json ] && grep -q '"typecheck"[[:space:]]*:' package.json; then
   if [ -f pnpm-lock.yaml ]; then cmd="pnpm run typecheck"; elif [ -f yarn.lock ]; then cmd="yarn typecheck"; else cmd="npm run typecheck"; fi
 fi
@@ -110,10 +113,10 @@ push_base=""
 while read -r _l _ls rref _rs; do case "$rref" in refs/heads/concierge/fix/*) ;; *) side_only=0; [ -z "$push_base" ] && push_base=$_rs ;; esac; done <<REFS
 $refs
 REFS
-# an agent on a stacked PR (CONCIERGE_SIDE_ONLY): side branches only. The PR branches move by Publish's land alone, so no
-# agent's rebase or push lands under another's side branch, whatever its instructions said
+# an agent on a stacked PR or a stack's run (CONCIERGE_SIDE_ONLY): never a PR branch. A stack is pushed together, by
+# Publish's land, bottom first in one push; an agent marks its fixes in the clone for it (side.ts fixRef)
 if [ "\${CONCIERGE_SIDE_ONLY:-}" = 1 ] && [ "$side_only" = 0 ] && [ -n "$refs" ]; then
-  echo "Concierge: refused. This PR is in a stack: push your fixes to its side branch (git push --force-with-lease origin HEAD:concierge/fix/<this PR's branch>), never to a PR branch. Publish lands them." >&2
+  echo "Concierge: refused. This PR is in a stack, and a stack is pushed together by Publish, never by one agent. Commit, then mark the fixes for Publish: git update-ref refs/concierge/fix/<this PR's branch> HEAD" >&2
   exit 1
 fi
 [ "$side_only" = 1 ] && echo "Concierge: a push to side branches only (concierge/fix/*): no typecheck, Land checks nothing either, CI does once it lands" >&2

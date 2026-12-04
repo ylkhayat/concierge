@@ -59,8 +59,8 @@ test("an agent on a stacked PR may push to side branches only: a PR branch is re
   await promisify(execFile)('git', ['init', '-q', repo])
   const push = (refs: string) => { const r = promisify(execFile)(join(HOOKS_DIR, 'pre-push'), [], { cwd: repo, env: sideOnlyEnv() }); r.child.stdin?.end(refs); return r }
   await push('refs/heads/a 1 refs/heads/concierge/fix/a 0\n') // its side branch: fine
-  await assert.rejects(push('refs/heads/a 1 refs/heads/a 0\n'), /side branch/) // the PR branch itself
-  await assert.rejects(push('refs/heads/a 1 refs/heads/concierge/fix/a 0\nrefs/heads/b 1 refs/heads/b 0\n'), /side branch/)
+  await assert.rejects(push('refs/heads/a 1 refs/heads/a 0\n'), /pushed together by Publish/) // the PR branch itself
+  await assert.rejects(push('refs/heads/a 1 refs/heads/concierge/fix/a 0\nrefs/heads/b 1 refs/heads/b 0\n'), /pushed together by Publish/)
   assert.equal(existsSync(log), false)
   await rm(repo, { recursive: true, force: true })
 })
@@ -93,7 +93,7 @@ test('in an nx repo the push checks only what it adds to the branch as GitHub ha
   const run = promisify(execFile)
   const repo = await mkdtemp(join(tmpdir(), 'gate-nx-')), bin = join(repo, '.bin'), log = join(repo, 'npx.log')
   await mkdir(bin); await mkdir(join(repo, 'node_modules'))
-  await writeFile(join(bin, 'npx'), `#!/bin/sh\necho "$@" >> ${log}\n`); await chmod(join(bin, 'npx'), 0o755)
+  await writeFile(join(bin, 'npx'), `#!/bin/sh\necho "$@" "$NX_CACHE_DIRECTORY " >> ${log}\n`); await chmod(join(bin, 'npx'), 0o755)
   await writeFile(join(repo, 'nx.json'), '{}'); await writeFile(join(repo, '.gitignore'), '.bin\nnode_modules\nnpx.log\n')
   const git = (...a: string[]) => run('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo })
   await git('init', '-q'); await git('add', '.'); await git('commit', '-qm', 'one')
@@ -103,7 +103,7 @@ test('in an nx repo the push checks only what it adds to the branch as GitHub ha
   await push(`refs/heads/b 1 refs/heads/b ${first}\n`)
   await push(`refs/heads/b 1 refs/heads/b ${'0'.repeat(40)}\n`)
   const lines = (await readFile(log, 'utf8')).trim().split('\n')
-  assert.match(lines[0], new RegExp(`--base=${first} `))
+  assert.match(lines[0], new RegExp(`--base=${first} `)); assert.match(lines[0], /concierge-nx-cache /) // one Nx cache for every worktree of the clone
   assert.match(lines[1], /--base=origin\/develop /)
   await rm(repo, { recursive: true, force: true })
 })

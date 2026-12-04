@@ -5,13 +5,15 @@
 export const SIDE = 'concierge/fix/'
 /** The side branch that holds an agent's fixes for a PR's branch until they land. */
 export const sideOf = (head: string) => `${SIDE}${head}`
+// a PR's fixes waiting for Publish, kept in the clone and never pushed by an agent: every worktree of the clone sees it, and
+// Publish's land takes them all in one coordinated push, bottom first (actions.ts rebaseChain)
+export const FIX_REF = 'refs/concierge/fix/'
+export const fixRef = (head: string) => `${FIX_REF}${head}`
 
 /** What a stacked PR's agent is told on every run. */
 export const stackNote = (p: { head: string; stack?: { number: number }[] }) => !p.stack || p.stack.length < 2 ? '' : `
 
-This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. So you work on this PR's own branch (${p.head}) only: never rebase, restack or force-push it or any other branch, and never touch the other PRs' branches. When you start, \`git fetch origin\` and continue from origin/${p.head} (a branch named concierge/fix/${p.head} is from before: if it exists, cherry-pick its commits that ${p.head} lacks first). Commit your fixes on top and push them to ${p.head} with a plain push (\`git push origin HEAD:refs/heads/${p.head}\`): it only adds commits, so it needs no go-ahead from me, push it yourself. If the push is refused because the branch moved, fetch, rebase only your new commits onto origin/${p.head} and push again. Concierge restacks the PRs above when it publishes, so don't do that yourself. If you leave commits unpushed for any reason, say so in your final message and make "Push N commits to ${p.head}" a next step, never leave them silent. A reply to a reviewer names the fix by what it does. A revise here doesn't stop at sorting the threads: in the same run, apply the fixes for the ones you classed as fix, commit and push them as above, and draft a reply on every open thread in your final message (replies wait for Publish). Still stop and ask when a thread needs a decision from me.`
-
-/** A step that is only git plumbing on the PR's branch (push it, rebase it, restack): in a stack, Land does that. */
+This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. Nobody pushes a stack's branches alone: Concierge pushes the whole stack together when the person presses Publish, bottom first, in one push. So: \`git fetch origin\`, work in your worktree from origin/${p.head} (a branch named concierge/fix/${p.head} is from before: if it exists, cherry-pick its commits that ${p.head} lacks first), commit your fixes on top, and after each commit mark them for Publish with \`git update-ref ${fixRef(p.head)} HEAD\`. Never push (a push to a PR branch is refused), never rebase, restack or force-push, and never touch the other PRs' branches. In your final message say how many commits wait on ${p.head} for Publish. A reply to a reviewer names the fix by what it does. A revise here doesn't stop at sorting the threads: in the same run, apply the fixes for the ones you classed as fix, commit and mark them as above, and draft a reply on every open thread in your final message (replies wait for Publish). Still stop and ask when a thread needs a decision from me.`
 export const gitStep = (text: string) => /^\s*(?:\W*\s*)?(?:force[- ]push|push|re-?push|rebase|restack|re-?stack|cherry-pick)\b/i.test(text) && !/\b(?:repl(?:y|ies)|post|comment|review|description)\b/i.test(text)
 
 /** A driven PR's step now (index.ts driveTick): what to start, or why it rests. runs: automatic runs since your last words. */

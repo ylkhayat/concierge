@@ -1287,6 +1287,7 @@ function start(pr: Pr, on?: string) {
 
   const go = () => runAgent({
     key: pr.id, label: `${LABEL[job.kind]} #${pr.number}`, cwd, repo: pr.repo, provider: job.provider, on,
+    sideOnly: !!pr.mine && (pr.stack?.length ?? 0) > 1, // a stack is pushed together by Publish (side.ts stackNote)
     onSession: (id) => { if (job.sessionId !== id) { job.sessionId = id; save() } },
     args: [
       ...(job.continuing ? ['-p', continuePrompt(asked, pr.id), '--resume', job.sessionId]
@@ -1667,7 +1668,7 @@ function startExec(run: ExecRun, on?: string) {
   run.machine = on ?? fleet.machine
   if (on) note(key, { at: new Date().toISOString(), kind: 'event', text: `Runs on ${on}.` })
   runAgent({
-    key, label: `${run.label ?? 'Ship'} ${run.ids.join(' → ')}`, cwd: config.repos[run.repo], repo: run.repo, on,
+    key, label: `${run.label ?? 'Ship'} ${run.ids.join(' → ')}`, cwd: config.repos[run.repo], repo: run.repo, on, sideOnly: run.role === 'stack',
     provider: run.provider, onSession: (id) => { if (run.sessionId !== id) { run.sessionId = id; save() } },
     args: [
       ...(run.continuing ? ['-p', continuePrompt(asked, key), '--resume', run.sessionId]

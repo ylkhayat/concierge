@@ -13,7 +13,7 @@ import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bg
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { driveStepOf, gitStep, SIDE } from './side.ts'
+import { driveStepOf, FIX_REF, fixRef, gitStep, SIDE } from './side.ts'
 import { planStack as pipelinePlan, type Lane, type Member, type Plan } from './pipeline.ts'
 import { commandFor, scanSkills } from './skillScan.ts'
 import { serve } from '@hono/node-server'
@@ -2491,7 +2491,7 @@ app.post('/prs/:id/publish', async (c) => {
 // asks, comments it found nothing to do about, ready (fixes committed, replies drafted). No PR waits for another: each
 // works on its own side branch, and Publish lands them and posts the replies. DRIVE_RUNS a PR at most between your words
 const DRIVE_RUNS = 4
-const DRIVE_FIX = `Apply the fixes for the threads you classed as fix and commit them, then push them to the PR's own branch (a plain push), and draft a reply on every open thread in your final message. Do not post replies or comments on GitHub: those wait for Publish.`
+const DRIVE_FIX = `Apply the fixes for the threads you classed as fix and commit them, then mark them for Publish (git update-ref refs/concierge/fix/<the PR's branch> HEAD; never push: Publish pushes the stack together), and draft a reply on every open thread in your final message. Do not post replies or comments on GitHub: those wait for Publish.`
 const busyPr = (p: Pr) => p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
 // a decision still open, as the page shows it (prNext): not one the stack agent already took up, nor one handed over
 const asksYou = (p: Pr) => !answered(p) && !!p.job?.next?.steps?.some((x) => x.kind === 'decide' && x.blocking && !(p.handoffs ?? []).some((h) => stepHash(h.text) === stepHash(x.text)))
@@ -2532,7 +2532,7 @@ function driveTick() {
       const p = state.prs[id], d = dv[id]
       if (step === 'revise') enqueue(p, 'revise')
       else if (step === 'fix') sendReply(p, DRIVE_FIX)
-      else sendReply(p, `Yes: push your fix commits to your branch (git push origin HEAD:refs/heads/${p.head}, a plain push). That is always allowed in this stack, so never ask for it; then carry on to ready.`)
+      else sendReply(p, `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`)
       d.runs++; moved = true
     }
     if (plan.auto) void publishStack(head).then((r) => {
@@ -2866,9 +2866,10 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // aside), so a new suggestion worded the same is recognised and one worded differently is shown
     const gone = new Set((p?.handoffs ?? []).map((h) => stepHash(h.text)))
     const handed = (text: string) => gone.has(stepHash(text))
-    // in a stack, rebasing and restacking is Publish's: an agent's "rebase X" isn't put to you. A push is (unpushed commits are yours to see)
+    // in a stack, pushing, rebasing and restacking are Publish's (it pushes the stack together): an agent's "push X" or
+    // "rebase X" isn't put to you. Its marked fixes show in the pipeline as waiting for Publish
     const stacked = !!p?.stack && p.stack.length > 1
-    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitStep(x.text) && !/\bpush\b/i.test(x.text))) } : n })
+    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitStep(x.text))) } : n })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -3011,8 +3012,14 @@ async function sideHeads(repo: string, fresh = false): Promise<Set<string>> {
   if (!dir) return new Set()
   let f = fixes.get(repo)
   if (fresh || !f || Date.now() - f.at > 20_000) {
-    f = { at: Date.now(), heads: execFileP('git', ['ls-remote', '--heads', 'origin', `refs/heads/${SIDE}*`], { cwd: dir, timeout: 15_000 })
-      .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => [] as string[])
+    // and the fixes agents marked in the clone for Publish (side.ts fixRef), the ones not in the PR on GitHub yet
+    const marked = execFileP('git', ['for-each-ref', '--format=%(refname:strip=3) %(objectname)', FIX_REF], { cwd: dir, timeout: 15_000 })
+      .then(({ stdout }) => Promise.all(stdout.split('\n').filter(Boolean).map(async (l) => { const [h, sha] = l.split(' ')
+        const spent = await execFileP('git', ['merge-base', '--is-ancestor', sha, `refs/remotes/origin/${h}`], { cwd: dir, timeout: 15_000 }).then(() => true, () => false)
+        return spent ? '' : h })), () => [] as string[])
+    f = { at: Date.now(), heads: Promise.all([execFileP('git', ['ls-remote', '--heads', 'origin', `refs/heads/${SIDE}*`], { cwd: dir, timeout: 15_000 })
+      .then(({ stdout }) => stdout.split('\n').map((l) => l.split('refs/heads/' + SIDE)[1]?.trim()).filter((h): h is string => !!h), () => [] as string[]), marked])
+      .then(([remote, local]) => [...new Set([...remote, ...local.filter(Boolean)])])
       .then((h) => { const was = [...(sidesSeen.get(repo) ?? [])].sort().join(); sidesSeen.set(repo, new Set(h)); if (was !== [...h].sort().join()) bus.emit('change'); return h }) }
     fixes.set(repo, f)
   }
@@ -3064,7 +3071,7 @@ app.post('/stacks/drive', async (c) => {
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
-    `Never rebase, restack or force-push the PRs' branches: other agents may be working on them, and Concierge restacks the stack when it publishes. Commit each PR's fixes on top of its own branch as it is on GitHub, then ${b.push ? 'push them' : 'when its part is done push them'} to that same branch with a plain push: \`git push origin HEAD:refs/heads/<branch>\` (refused because it moved: fetch, rebase only your new commits onto it, push again). Never make a new branch for fixes. Fanning out subagents (one per PR, say): at most 6 at once, start the next as one ends; Claude Code refuses more than 20, and the machine runs other work too. Commits you leave unpushed: list them in your final message as "Push N commits to <branch>", never leave them silent.`,
+    `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: work in a worktree from origin/<its branch>, commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit). Never make a new branch for fixes. Fanning out subagents (one per PR, say): at most 6 at once, start the next as one ends; Claude Code refuses more than 20, and the machine runs other work too. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Your final message lists, per PR, the commits marked for Publish.`,
   ].filter(Boolean).join('\n\n')
   const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: words || 'Resolve the stack', role: 'stack' })
   return run ? c.json({ ok: true, run: { id: run.id, state: run.state } }) : c.json({ error: 'Could not start the stack run' }, 400)

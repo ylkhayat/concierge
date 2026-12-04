@@ -9,13 +9,14 @@ toward it.
   round, a retry), on the server, not behind a button. Ready means everything is done but the publish: fixes committed,
   replies drafted, nothing left to decide.
 - **Nothing waits on anything else.** Items run side by side, up to the parallel limit. No stack-wide "wait until no
-  agent works" gate: one running agent never holds the others back. In a stack each PR's agent commits to its PR's own
-  branch and pushes with a plain push (only adds commits; `server/side.ts` stackNote), so none needs the one below it
-  first. No extra fix branches: the user wants the PR branches themselves. Unpushed commits are always named as a "Push"
-  next step, never left silent.
-- **One rewriter per stack.** Agents never rebase, restack or force-push. Publish's land restacks bottom-first in one
-  atomic push, up to the highest PR that is ready or behind the one below it (`behindBase`). Old `concierge/fix/*`
-  branches from before still land if any remain. The automatic align leaves driven stacks alone. Updates wait for a running land (`tools` in `/api/load`).
+  agent works" gate: one running agent never holds the others back. In a stack each PR's agent commits on its PR's branch as
+  GitHub has it, in its own worktree, and marks the fixes for Publish in the clone (`refs/concierge/fix/<head>`,
+  `server/side.ts` fixRef); none needs the one below it first. No extra fix branches on GitHub.
+- **A stack is pushed together, never alone.** No agent pushes a stack's branches (the push gate refuses it for stacked
+  PRs and stack runs). Publish's land takes every PR's marked fixes, restacks bottom-first and pushes in one atomic push,
+  up to the highest PR that is ready or behind the one below it (`behindBase`). Agents never rebase, restack or
+  force-push. Old `concierge/fix/*` branches on GitHub from before still land if any remain. Typechecks cover only what
+  a change touches (`nx affected` from the branch's GitHub head, one Nx cache for every worktree), never the whole repo. The automatic align leaves driven stacks alone. Updates wait for a running land (`tools` in `/api/load`).
 - **It stops only for a person.** A decision only you can make, comments it found nothing to do about, or a cap on
   automatic runs. Once you answer, it carries on by itself; your answer resets the cap.
 - **An item that finishes after you clicked still gets its turn.** Driving is state on the server, read on every tick,

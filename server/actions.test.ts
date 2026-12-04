@@ -234,3 +234,20 @@ test('two unreviewed PRs in a row: the second carries only its own commits, not 
   assert.equal(git(work, 'rev-parse', 'origin/c~1'), git(work, 'rev-parse', 'origin/b'))
   assert.deepEqual(git(work, 'log', '--format=%s', 'origin/develop..origin/c').split('\n'), ['c.txt', 'b.txt', 'a.txt (amended)'])
 })
+
+test('a land takes the fixes agents marked in the clone (never pushed), pushes the stack in one go and clears the marks', async () => {
+  const { root, work } = setup()
+  // agents in their own worktrees of the clone: commit on the PR as GitHub has it, mark it for Publish, push nothing
+  for (const [head, file] of [['a', 'fa.txt'], ['b', 'fb.txt']]) {
+    const wt = join(root, `agent-${head}`)
+    git(work, 'worktree', 'add', '-q', '--detach', wt, `origin/${head}`); commit(wt, file, `fix ${head}\n`)
+    git(wt, 'update-ref', `refs/concierge/fix/${head}`, 'HEAD')
+  }
+  assert.equal(git(work, 'ls-remote', '--heads', 'origin', 'refs/heads/concierge/fix/*'), '') // nothing on GitHub
+  const out = await rebaseChain(work, join(root, 'wt'), chain, () => { throw new Error('no conflict expected') }, () => {}, true)
+  assert.match(out, /^landed the fixes of #1, #2/)
+  git(work, 'fetch', '-q', 'origin')
+  assert.equal(git(work, 'show', 'origin/b:fa.txt'), 'fix a') // b sits on the new a
+  assert.equal(git(work, 'show', 'origin/b:fb.txt'), 'fix b')
+  assert.equal(git(work, 'for-each-ref', 'refs/concierge/fix/'), '') // spent: the next tick lands nothing
+})
