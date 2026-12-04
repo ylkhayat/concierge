@@ -104,6 +104,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // a land that just went through: said for a while, or Publish only vanishes and the page looks like nothing happened
   // ponytail: the 15 minutes are checked on render, so the line leaves at the next update after that
   const landed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => o?.action === 'smart-rebase' && o.state === 'done' && o.result?.startsWith('landed') && o.endedAt && Date.now() - Date.parse(o.endedAt) < 15 * 60_000)
+  // a Publish that failed: said on the card (it fails in the background, after the click), until the next one starts
+  const pubFailed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => o?.action === 'smart-rebase' && o.state === 'failed' && Date.now() - Date.parse(o.endedAt ?? o.at) < 60 * 60_000)
   const step = { why: landingNow.length ? `Landing the fixes of ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'} (#${landingNow[0].number}–#${landingNow.at(-1)!.number}) in one push; the replies post after it.${landingNow.find((p) => p.op?.last) ? ` Now: ${landingNow.find((p) => p.op?.last)!.op!.last}` : ''}` : drivenOn
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
@@ -180,6 +182,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || (drivenOn && goal - tally.ready > 0) ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
+            </div>}
+            {pubFailed && <div className="flex items-start gap-2">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-fail-text" />
+              <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fail-text">Publish failed</span>{pubFailed.endedAt && ` at ${new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}: {pubFailed.result ?? pubFailed.error}</span>
             </div>}
             {landed && <div className="flex items-start gap-2">
               <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-ok-text" />
