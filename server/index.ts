@@ -2573,6 +2573,11 @@ function driveTick() {
       else sendReply(p, `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`)
       d.runs++; moved = true
     }
+    // once per state of the stack: the same heads, ledger fixes and ready PRs again (a Publish that changed nothing)
+    // never fires it again; anything moving (a push, a new fix, a PR turning ready) does
+    const sig = plan.land && [...plan.land.ids.map((id) => `${id}@${state.prs[id]?.headSha}`), ...plan.land.post, ...plan.land.ids.flatMap((id) => pendingFor(state.fixes, id).map((f) => f.id))].join()
+    if (plan.auto && sig && autoDone.get(driveKey(head)) !== sig) autoDone.set(driveKey(head), sig)
+    else if (plan.auto) continue
     if (plan.auto) void publishStack(head).then((r) => {
       if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ') || 'none'})` })
     })
@@ -2582,6 +2587,10 @@ function driveTick() {
 // the pipeline runs on events: any change (a run ended, a sync brought a comment or a merge, a land finished) re-plans
 // within a second, a burst of changes as one pass. The tick sends a change only when it starts something, so the pass
 // after finds nothing new and stops. Once a minute too, for what changes without an event
+// the stack state each automatic Publish last ran on (driveTick): kept here, so a restart may run it once more
+const autoDone = new Map<string, string>()
+// the head each PR's drafted replies were last sent out for (publishStack)
+const postedAt = new Map<string, string>()
 let tickSoon: NodeJS.Timeout | undefined
 bus.on('change', () => { tickSoon ??= setTimeout(() => { tickSoon = undefined; driveTick() }, 1000) })
 setInterval(driveTick, 60_000)
@@ -2611,7 +2620,8 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
   const upTo = plan.land.ids.map((id) => state.prs[id]), ready = plan.land.post.map((id) => state.prs[id])
   void landStack(upTo).then((op) => {
     if (op.state !== 'done') return
-    for (const m of ready) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push, commit or mark anything (no git update-ref): post the drafted replies, and nothing else.', 'Post the drafted replies (the fixes are landed)')
+    // once per head: a Publish again over the same commit posts nothing again (its replies went the first time)
+    for (const m of ready.filter((x) => postedAt.get(x.id) !== x.headSha && postedAt.set(x.id, x.headSha))) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push, commit or mark anything (no git update-ref): post the drafted replies, and nothing else.', 'Post the drafted replies (the fixes are landed)')
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch
     if (state.rerequest?.[key]) for (const m of upTo) void rerequestReviews(m).catch((e: Error) => note(`pr:${m.id}`, { at: new Date().toISOString(), kind: 'error', text: `Couldn't ask the reviewers again: ${e.message}` }))
     save(); bus.emit('change')
