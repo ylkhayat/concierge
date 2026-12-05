@@ -69,3 +69,16 @@ test('applying fixes lands new ones, drops ones already there, and leaves the re
   assert.deepEqual(r2.map((x) => x.state), ['spent'])
   assert.equal(git(work, 'rev-parse', 'HEAD'), head)
 })
+
+test("a fix marked on the PR's head from before a restack is only the agent's commits, not the PR's old copies", async () => {
+  const { work } = setup()
+  git(work, 'checkout', '-q', '-b', 'b'); commit(work, 'own.txt', 'b own\n', 'feat: the PR itself'); git(work, 'push', '-q', 'origin', 'HEAD:b'); git(work, 'fetch', '-q', 'origin')
+  // the agent: a worktree from origin/b as it was, one fix on top
+  git(work, 'checkout', '-q', '--detach', 'origin/b'); commit(work, 'fix.txt', 'fix\n', 'fix: the review'); const mark = git(work, 'rev-parse', 'HEAD')
+  // meanwhile the stack was restacked: a moved under b, b's own commit copied onto it
+  git(work, 'checkout', '-q', 'a'); commit(work, 'moved.txt', 'm\n', 'chore: a moved'); git(work, 'push', '-q', 'origin', 'HEAD:a')
+  git(work, 'checkout', '-q', 'b'); git(work, 'rebase', '-q', 'a'); commit(work, 'own.txt', 'b own, reworked\n', 'feat: rework'); git(work, 'push', '-q', '-f', 'origin', 'HEAD:b'); git(work, 'fetch', '-q', 'origin') // and the PR's own code changed since
+  const h = await harvest(work, 'b', mark)
+  assert.ok('subjects' in h, JSON.stringify(h))
+  assert.deepEqual(h.subjects, ['fix: the review']) // not "feat: the PR itself"
+})

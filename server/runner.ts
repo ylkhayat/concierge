@@ -36,7 +36,7 @@ import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
 import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { call, remoteAgent } from './worker.ts'
-import { drain, record, type Harvest } from './fixes.ts'
+import { drain, harvest, record, type Harvest } from './fixes.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
@@ -706,6 +706,21 @@ export async function collectFixes(repo: string, since: string, key: string, on?
     }
     save(); bus.emit('change')
   } catch (e) { console.warn(`fixes: couldn't collect after ${key}: ${(e as Error).message}`) }
+}
+/** Once at start: pending fixes taken before harvest knew where the agent started (fixes.ts) are taken again from their
+ *  last commit, so a fix holds only the agent's commits, not the PR's own old copies. Never throws. */
+export async function reharvestPending() {
+  for (const f of Object.values(state.fixes ?? {}).filter((x) => x.state === 'pending')) {
+    const dir = config.repos[f.pr.split('#')[0]], last = f.commits.at(-1)
+    if (!dir || !last) continue
+    const h = await harvest(dir, f.head, last).catch(() => undefined)
+    if (!h || 'missing' in h) continue // not this clone's to tell: left as it is
+    if ('spent' in h) { Object.assign(f, { state: 'spent', endedAt: new Date().toISOString(), why: 'already in the PR' }); continue }
+    if (h.commits.length === f.commits.length) continue
+    note(`pr:${f.pr}`, { at: new Date().toISOString(), kind: 'event', text: `Fix taken again: ${h.commits.length} of its ${f.commits.length} commits are the agent's (${h.subjects.join('; ').slice(0, 200)}); the rest were the PR's own` })
+    Object.assign(f, h)
+  }
+  save(); bus.emit('change')
 }
 // held by a tool run on this PR (pipeline.ts locks): a land holds every PR it covers, so one above its tip still starts
 const landing = (p: Pr) => state.ops?.[p.id]?.state === 'running'
