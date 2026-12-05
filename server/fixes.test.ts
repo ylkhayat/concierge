@@ -32,6 +32,10 @@ test('a mark becomes a pending fix, as patch text, and its ref is gone', async (
   assert.equal(pendingFor(ledger, 'o/r#1').length, 1)
   // the same commits again (an old worktree marking again): held once
   assert.equal(record(ledger, 'o/r#1', 'a', d.got), 'same')
+  // and once a Publish left it out, the same commits marked again stay out: no new pending fix to try (and hand back) again
+  Object.assign(f as Fix, { state: 'failed' })
+  assert.equal(record(ledger, 'o/r#1', 'a', d.got), 'same')
+  assert.equal(pendingFor(ledger, 'o/r#1').length, 0)
 })
 
 test('a mark whose change is already on the PR is spent, by content (a rebased copy has other ids)', async () => {

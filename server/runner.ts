@@ -710,6 +710,12 @@ export async function collectFixes(repo: string, since: string, key: string, on?
 /** Once at start: pending fixes taken before harvest knew where the agent started (fixes.ts) are taken again from their
  *  last commit, so a fix holds only the agent's commits, not the PR's own old copies. Never throws. */
 export async function reharvestPending() {
+  // a pending copy of a fix that already ended (taken again by an earlier restart, fixes.ts record): the copy goes
+  const all = Object.values(state.fixes ?? {})
+  for (const f of all.filter((x) => x.state === 'pending')) {
+    const was = all.find((o) => o !== f && o.pr === f.pr && ['landed', 'spent', 'failed'].includes(o.state) && f.commits.every((c) => o.commits.includes(c)))
+    if (was) Object.assign(f, { state: 'superseded', endedAt: new Date().toISOString(), why: `a copy of ${was.id}, ${was.state} already` })
+  }
   for (const f of Object.values(state.fixes ?? {}).filter((x) => x.state === 'pending')) {
     const dir = config.repos[f.pr.split('#')[0]], last = f.commits.at(-1)
     if (!dir || !last) continue
