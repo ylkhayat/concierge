@@ -363,7 +363,6 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
   const outcomes: { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[] = []
   return track(top, 'publish', label, async (log) => {
     const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
-    if (!fixes.some((f) => f.length)) return 'nothing to land'
     const r = await alignChain(repo, dir, chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
       (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log,
       { has: (i) => fixes[i].length > 0, go: async (i) => {
