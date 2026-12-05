@@ -84,8 +84,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const plan = members.find((p) => p.plan)?.plan
   const tally = plan?.counts ?? { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
   const goal = plan?.goal ?? 0
-  const autoOn = members.some((p) => p.autoPublish)
-  const setAuto = (on: boolean) => api('/stacks/auto-publish', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
   // who hasn't approved, on the PRs Publish takes: asked to review again once their fixes land (ticked here)
   const reqOn = members.some((p) => p.rerequestOn)
   const setReq = (on: boolean) => api('/stacks/rerequest', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
@@ -107,7 +105,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // a Publish that failed: said on the card (it fails in the background, after the click), until the next one starts
   const pubFailed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'failed' && Date.now() - Date.parse(o.endedAt ?? o.at) < 60 * 60_000)
   const step = { why: landingNow.length ? `Landing the fixes of ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'} (#${landingNow[0].number}–#${landingNow.at(-1)!.number}) in one push; the replies post after it.${landingNow.find((p) => p.op?.last) ? ` Now: ${landingNow.find((p) => p.op?.last)!.op!.last}` : ''}` : drivenOn
-    ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.${autoOn && tally.ready < goal ? ' Publishes by itself once all are ready.' : ''}` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
+    ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   // one primary button at a time: Publish when something is ready, else Drive. Stop is a quiet link; the two switches sit
   // on their own line (stepOpts), never beside the button
@@ -132,7 +130,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     <div className="flex flex-wrap items-center gap-3 text-meta">
       <span className="text-fg-4">When publishing</span>
       {toggle(reqOn, setReq, `ask ${askers.length ? `${askers.length} reviewer${askers.length === 1 ? '' : 's'}` : 'reviewers'} again`, askers.length ? `Once the fixes land, ask ${askers.join(', ')} to review again` : "Once the fixes land, ask who hasn't approved to review again")}
-      {toggle(autoOn, setAuto, 'publish by itself when ready', 'Once every driven PR is ready, Concierge lands their fixes and posts their replies without asking')}
     </div>
   )
   const [more, setMore] = useState(false)
