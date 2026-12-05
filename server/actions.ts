@@ -371,7 +371,7 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
  *  The fixes it took are landed or spent, by content (fixes.ts). */
 export function landStack(chain: Pr[], mirror: string[] = []) {
   const top = chain.at(-1)!
-  const label = `Publish (${chain.length === 1 ? `#${top.number}` : `stack of ${chain.length}`})`
+  const label = `Smart publish (${chain.length === 1 ? `#${top.number}` : `stack of ${chain.length}`})`
   const repo = config.repos[top.repo]
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'publish', label, state: 'running', at: new Date().toISOString() })
@@ -393,6 +393,19 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
       const git = (args: string[], cwd = repo) => step(() => {}, 'git', args, cwd)
       void syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: got.old[i], to: got.fresh[i] })), git, () => {}).catch(() => {})
       void syncGhStack(repo, shape, got.fresh, git, () => {}).catch(() => {})
+      // Smart publish: a PR that conflicted is rebased from there up, the agent resolving the conflict, and pushed at the
+      // end (its fixes and those above already landed, on the old copies). The fast land never waits; only this does
+      const k = got.stuck ? chain.findIndex((p) => p.number === got.stuck!.number) : -1
+      if (k > 0) {
+        say(`#${chain[k].number} conflicts with #${chain[k - 1].number}: rebasing from there up, the agent resolving the conflict`)
+        const up = chain.slice(k - 1)
+        const moved = await pooled(repo, up, async (d) => {
+          dir = d
+          return alignChain(repo, d, shape.slice(k - 1),
+            (n, how) => { say(`#${n} has conflicts: the agent is resolving them`); return resolveConflicts(d, top.id, log, how) }, log)
+        })
+        r = [got.moved.length ? `${got.moved.map((m) => `#${m.p.number}`).join(', ')} pushed` : '', `rebased from #${chain[k].number} up: ${moved}`].filter(Boolean).join('; ')
+      }
     }
     // a git without replay (before 2.44): through a worktree, a conflict there stops it, nothing pushed
     r ??= await pooled(repo, chain, async (d) => {

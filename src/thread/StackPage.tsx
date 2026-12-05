@@ -113,8 +113,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex flex-wrap items-center gap-2">
       {readyN > 0 && !landingNow.length
-        ? <button onClick={publish} title={`Land the fixes of the ${readyN} PR${readyN === 1 ? '' : 's'} at the bottom of the stack (one push), then post the drafted replies`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
-            {armed === 'publish' ? <ArmLabel>{`Confirm: publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
+        ? <button onClick={publish} title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'} (seconds); a PR that conflicts is rebased with the agent and pushed at the end. Then the drafted replies post`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
+            {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Smart publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
           </button>
         : !drivenOn && <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className="inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm">{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
       {drivenOn && <button onClick={() => void autopilot(false)} disabled={flipping} title={spinning ? 'Stop starting new runs; what runs now finishes' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
