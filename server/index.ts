@@ -2608,8 +2608,15 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
   const { plan } = planOf(p)
   if (!plan.land) { publishing.delete(key); return { error: plan.landing.length ? 'The stack is landing already' : 'Nothing is ready to publish yet: the PRs at the bottom are still working or wait on you' } }
   const upTo = plan.land.ids.map((id) => state.prs[id]), ready = plan.land.post.map((id) => state.prs[id])
+  const began = new Date().toISOString()
   void landStack(upTo).then((op) => {
     if (op.state !== 'done') return
+    // a fix that couldn't go on (the PR changed under it) was left out, so the push never waited: its PR's agent redoes
+    // it on the PR as it is now, and the next Publish lands that
+    for (const m of upTo) {
+      const out = Object.values(state.fixes ?? {}).filter((f) => f.pr === m.id && f.state === 'failed' && (f.endedAt ?? '') >= began)
+      if (out.length) sendReply(m, `Publish left out your fix (${out.flatMap((f) => f.subjects).join('; ').slice(0, 300)}): ${out[0].why}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${m.head})\`, make the same change there, commit, then \`git update-ref ${fixRef(m.head)} HEAD\` and \`concierge-wt done "$wt"\`. Don't push.`)
+    }
     // once per head: a Publish again over the same commit posts nothing again (its replies went the first time)
     for (const m of ready.filter((x) => postedAt.get(x.id) !== x.headSha && postedAt.set(x.id, x.headSha))) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push, commit or mark anything (no git update-ref): post the drafted replies, and nothing else.', 'Post the drafted replies (the fixes are landed)')
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch

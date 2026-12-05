@@ -11,6 +11,7 @@ import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
 import { applyFixes, pendingFor } from './fixes.ts'
 import { HOOKS_DIR } from './gate.ts'
+import { canReplay, landInMemory, type Outcome } from './land.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
@@ -373,33 +374,48 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
   for (const p of others) ops.set(p.id, { action: 'publish', label, state: 'running', at: new Date().toISOString() })
   let dir = ''
   const fixes = chain.map((p) => pendingFor(state.fixes, p.id))
-  const outcomes: { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[] = []
-  return track(top, 'publish', label, (log) => pooled(repo, chain, async (d) => {
-    dir = d
-    const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
-    const r = await alignChain(repo, dir, chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
-      (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log,
-      { has: (i) => fixes[i].length > 0, go: async (i) => {
-        log({ kind: 'text', text: `#${chain[i].number}: applying ${fixes[i].length} fix${fixes[i].length === 1 ? '' : 'es'} from the ledger (${fixes[i].flatMap((f) => f.subjects).join('; ').slice(0, 200)})` })
-        outcomes.push(...await applyFixes(git, dir, fixes[i], () => { log({ kind: 'text', text: `#${chain[i].number}: a fix has conflicts; the agent is resolving them` }); return resolveConflicts(dir, top.id, log, 'am') }))
-      } })
+  const outcomes: Outcome[] = []
+  const shape = chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false }))
+  return track(top, 'publish', label, async (log) => {
+    const say = (text: string) => log({ kind: 'text', text })
+    // nothing to do: said at once, no fetch, no worktree
+    if (!fixes.some((f) => f.length) && !chain.some((p) => p.behindBase)) return 'nothing to land: no fix waits and every PR sits on the one below'
+    let r: string | undefined
+    // in git's object store when this git can (seconds). A restack conflict stops the land at that PR: never an agent
+    if (await canReplay()) {
+      const got = await landInMemory(repo, shape, fixes, say)
+      outcomes.push(...got.outcomes)
+      r = [got.moved.length ? `${got.moved.map((m) => `#${m.p.number}`).join(', ')} pushed` : 'nothing moved', got.stuck?.why].filter(Boolean).join('; ')
+      // your local branches and gh stack's record follow after: the push is what you wait for
+      const git = (args: string[], cwd = repo) => step(() => {}, 'git', args, cwd)
+      void syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: got.old[i], to: got.fresh[i] })), git, () => {}).catch(() => {})
+      void syncGhStack(repo, shape, got.fresh, git, () => {}).catch(() => {})
+    }
+    // a git without replay (before 2.44): through a worktree, a conflict there stops it, nothing pushed
+    r ??= await pooled(repo, chain, async (d) => {
+      dir = d
+      const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
+      return alignChain(repo, dir, shape,
+        (n) => { throw new Error(`#${n} conflicts with the PR below it as it is now; nothing was pushed`) }, log,
+        { has: (i) => fixes[i].length > 0, go: async (i) => {
+          say(`#${chain[i].number}: applying ${fixes[i].length} fix${fixes[i].length === 1 ? '' : 'es'} from the ledger (${fixes[i].flatMap((f) => f.subjects).join('; ').slice(0, 200)})`)
+          // a fix that conflicts is left out (it goes back to its PR's agent): never the push waiting on an agent
+          outcomes.push(...await applyFixes(git, dir, fixes[i]))
+        } })
+    })
     // pushed (or nothing to push): the ledger says what happened to each fix
     const at = new Date().toISOString()
     for (const o of outcomes) { const f = state.fixes?.[o.id]; if (f) Object.assign(f, { state: o.state, endedAt: at, ...(o.why && { why: o.why }) }) }
     const landedIn = chain.filter((_, i) => fixes[i].some((f) => outcomes.find((o) => o.id === f.id)?.state === 'landed')).map((p) => `#${p.number}`)
     const spent = outcomes.filter((o) => o.state === 'spent').length, failed = outcomes.filter((o) => o.state === 'failed')
-    return [landedIn.length ? `landed the fixes of ${landedIn.join(', ')}` : 'no fix needed landing', spent && `${spent} already in`, failed.length && `${failed.length} couldn't apply: ${failed[0].why}`, r].filter(Boolean).join('; ')
-  }), [...others.map((p) => p.id), ...mirror]).then((op) => {
+    return [landedIn.length ? `landed the fixes of ${landedIn.join(', ')}` : 'no fix needed landing', spent && `${spent} already in`, failed.length && `${failed.length} left out (back to their PR's agent): ${failed[0].why}`, r].filter(Boolean).join('; ')
+  }, [...others.map((p) => p.id), ...mirror]).then((op) => {
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op
   })
 }
 
-const RESOLVE_AM = 'A `git am -3` in this directory stopped on conflicts: a fix (a patch from Concierge\'s ledger) is going onto the PR as '
-  + 'it is now, and the PR changed since the fix was made. Resolve them: the fix must still do what it did, on the code as it is now, '
-  + '`git add` the files, and `git am --continue` (with GIT_EDITOR=true). Repeat until it finishes. If a patch\'s change is already there, '
-  + '`git am --skip` it. Do not push, do not run `git am --abort`, and do not change anything beyond the conflicts.'
 const RESOLVE_MERGE = 'A git merge in this directory stopped on conflicts: the branch below this one in a stack moved, and this branch '
   + 'is taking its new commits in. Resolve them: keep the intent of both sides, `git add` the files, and `git commit --no-edit`. '
   + 'Do not push, do not run `git merge --abort`, and do not change anything beyond the conflicts. To keep one side of a file, edit the file '
@@ -411,7 +427,7 @@ const TRIES = 5
 const AGAIN = '\n\nAn earlier go ended with this still in progress: carry on from where it is (`git status` says), resolve what is left and continue until it finishes. Do the work now, in this turn.'
 /** Hand a stopped rebase (or merge) to a lean agent: files and git only, nothing else. Goes again while it is still open;
  *  throws when several goes leave it stuck. */
-async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' | 'am' = 'rebase') {
+async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' = 'rebase') {
   for (let i = 0; ; i++) {
     const r = await resolveOnce(dir, feedId, log, how, i ? AGAIN : '')
     if (r === 'done') return
@@ -422,11 +438,11 @@ async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'reb
     log({ kind: 'event', text: `The conflicts aren't resolved yet: the agent goes again (${i + 2} of ${TRIES})` })
   }
 }
-function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' | 'am', extra: string) {
+function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge', extra: string) {
   return new Promise<'done' | 'stuck' | 'signed-out'>((resolve, reject) => {
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
-    const child = spawnAgent(provider, ['-p', (how === 'merge' ? RESOLVE_MERGE : how === 'am' ? RESOLVE_AM : RESOLVE) + extra, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
+    const child = spawnAgent(provider, ['-p', (how === 'merge' ? RESOLVE_MERGE : RESOLVE) + extra, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '15',
       ...reach({ purpose: 'chore', provider, allowed: ['Read', 'Edit', 'Grep', 'Glob', 'Bash(git:*)', 'Bash(GIT_EDITOR=true git:*)'] })], { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' })
     children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
     let buf = '', signedOut = false
@@ -645,8 +661,9 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
         ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`)])
     }
+    // your local branches follow before it returns (a ref move each); gh stack's record (network) after
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
-    await syncGhStack(repo, chain, fresh, git, log)
+    void syncGhStack(repo, chain, fresh, git, log).catch(() => {})
     return moved.length ? `${moved.map((m) => `#${m.p.number}`).join(', ')} now ${moved.length === 1 ? 'has' : 'have'} the branch below` : 'already aligned'
   } finally {
     if (!inPool(dir)) await git(['worktree', 'remove', '--force', dir]).catch(() => {})

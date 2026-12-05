@@ -87,8 +87,9 @@ export function record(ledger: Record<string, Fix>, pr: string, head: string, h:
 export const pendingFor = (ledger: Record<string, Fix> | undefined, pr: string) => Object.values(ledger ?? {}).filter((f) => f.pr === pr && f.state === 'pending').sort((a, b) => a.at.localeCompare(b.at))
 
 /** Apply these fixes, oldest first, on the commit checked out in `dir`. A fix whose change is already there is spent
- *  (`git am --empty=drop` drops what changes nothing); a conflict goes to `onConflict` (an `am` stopped mid-way). */
-export async function applyFixes(git: Git, dir: string, list: Fix[], onConflict: () => Promise<void>): Promise<{ id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[]> {
+ *  (`git am --empty=drop` drops what changes nothing); a conflict goes to `onConflict` (an `am` stopped mid-way), or,
+ *  with none, leaves the fix out. */
+export async function applyFixes(git: Git, dir: string, list: Fix[], onConflict?: () => Promise<void>): Promise<{ id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[]> {
   const out: { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[] = []
   const tmp = mkdtempSync(join(tmpdir(), 'fix-'))
   try {
@@ -100,9 +101,10 @@ export async function applyFixes(git: Git, dir: string, list: Fix[], onConflict:
         // stopped with files in conflict: the agent resolves them; stopped with none (the patch can't even be
         // three-way merged here): said, and the fix stays out
         const conflicted = (await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => '')).trim()
-        if (!conflicted) {
+        // no one to resolve it (Publish: the push never waits on an agent): left out, and said
+        if (!conflicted || !onConflict) {
           await git(['am', '--abort'], dir).catch(() => {})
-          out.push({ id: f.id, state: 'failed', why: "its patch doesn't apply to the PR as it is now (no conflict to resolve)" })
+          out.push({ id: f.id, state: 'failed', why: conflicted ? `it conflicts with the PR as it is now (${conflicted.split('\n').slice(0, 3).join(', ')})` : "its patch doesn't apply to the PR as it is now (no conflict to resolve)" })
           continue
         }
         await onConflict()
