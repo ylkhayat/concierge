@@ -21,8 +21,9 @@ toward it.
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
 - **A Publish never waits on an agent** (server/land.ts): it lands in git's object store (`git replay`, a scratch index),
-  no checkout. A fix that doesn't apply is left out and goes back to its PR's agent; a restack that conflicts stops the land
-  at that PR, the ones below still push. Nothing inside a Publish is resolved by an agent.
+  no checkout. A fix that doesn't apply is left out and goes back to its PR's agent; a restack that conflicts stops the restack
+  only at that PR: it stays on the old copy below, its fixes and those above still land. Nothing inside a Publish is
+  resolved by an agent.
 - **Agents take worktrees from the pool** (`concierge-wt <ref>`, server/gate.ts), never `git worktree add`: a reused one, the
   free one closest to the ref, leased to the run until its processes end. Disk stays bounded and packages install once.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
