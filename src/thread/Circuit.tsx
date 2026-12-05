@@ -101,8 +101,6 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   const plan = members.find((p) => p.plan)?.plan
   if (!plan) return <p className="p-3 text-meta text-fg-3">The pipeline reads this stack on the next sync.</p>
   const land = new Set(plan.land?.ids ?? []), tip = plan.land?.ids.at(-1), sides = new Set(plan.sides)
-  // a land's latest step, so a long one shows it moves (actions.ts track: op.last)
-  const lastStep = members.find((p) => p.lane === 'landing' && p.op?.last)?.op?.last
   const num = (id?: string) => members.find((p) => p.id === id)?.number
   // every PR its own dot, always: no folding
   const rows = members.map((p, i) => ({ p, i }))
@@ -110,7 +108,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   return (
     <div className="px-3 py-2.5">
       <p className="text-meta text-fg-2">
-        {plan.landing.length ? <>Landing <b className="font-medium text-run-text">{plan.landing.length}</b>{lastStep && <span className="text-fg-3"> · {lastStep}</span>}</>
+        {plan.landing.length ? <>Landing <b className="font-medium text-run-text">{plan.landing.length}</b></>
           : plan.land ? <>Land <b className="font-medium text-accent-text">#{num(plan.land.ids[0])}–#{num(tip)}</b> · {plan.land.fixes} carry</>
           : 'Nothing can land yet'}
         {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
@@ -125,7 +123,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
                 <span className="block font-medium text-fg-1">Worktree {x.slot} · {short(x.machine)}</span>
                 <span className="block text-fg-3">{x.busy ? `${(x.for?.length ?? 0) > 1 ? `a Publish of ${x.for!.length} PRs` : p ? `#${p.number}` : x.ref?.replace(/^origin\//, '') ?? 'in use'} · ${x.since ? ago(x.since, now) : ''}` : `free${x.since ? ` · idle ${ago(x.since, now)}` : ''}`}</span>
               </>}>
-                <span className={`block size-2.5 rounded-[3px] transition-colors ${x.busy ? 'bg-run' : p ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
+                <span className={`block size-2.5 rounded-xs transition-colors ${x.busy ? 'bg-run' : p ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
               </Tip>
             ) })}
             <span className="ml-0.5 tabular-nums">{mine.filter((x) => x.busy).length}/{mine.length}</span>
@@ -166,7 +164,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           const wt = wts.find((x) => x.busy) // the dot carries the number of the worktree it's worked in now
           return (
             <li key={p.id}>
-              <button onClick={() => onSelect(p.id)} aria-label={`#${p.number} ${plain(p.title)}: ${l.label}${checking ? ', being checked' : ''}`} className="relative flex min-h-5 w-full items-stretch gap-2 overflow-hidden rounded-ctl text-left hover:bg-hover">
+              <button onClick={() => onSelect(p.id)} aria-label={`#${p.number} ${plain(p.title)}: ${l.label}${checking ? ', being checked' : ''}`} className="btn-ghost relative flex min-h-5 w-full items-stretch gap-2 overflow-hidden p-0 text-left text-meta font-normal text-fg-2">
                 {/* a check running on it: a sweep across the row */}
                 {checking && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-[shimmer_1.8s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-accent/15 to-transparent motion-reduce:hidden" />}
                 <Tip card={card} className={`${NUMW} self-center font-mono ${p.id === tip && !plan.landing.length ? 'text-accent-text' : 'text-fg-3'}`}>#{p.number}</Tip>
