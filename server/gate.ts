@@ -145,6 +145,8 @@ export const POOL_SCRIPT = (pool: string, max = POOL_MAX) => `#!/bin/sh
 # written by Concierge (server/gate.ts)
 #   concierge-wt <ref>        a worktree of this repository at <ref> (detached), with its packages; prints its path
 #   concierge-wt done <path>  give it back now (otherwise it is free again when the run ends)
+#   CONCIERGE_WT_FOR=<branches,...> the PRs it is taken for, when more than <ref> (a Publish: its whole stack)
+#   CONCIERGE_WT_NOINSTALL=1 no packages (git-only work)
 set -e
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 main=$(dirname "$common")
@@ -209,10 +211,13 @@ while :; do
   [ $waited = 0 ] && echo "concierge-wt: all ${max} worktrees are in use; waiting for one to free up" >&2
   rmdir "$dir/.lock"; sleep 3; waited=$((waited+3)); lock
 done
-echo "$run $ref $sha" > "$dir/.leases/$(basename "$slot")"
+echo "$run $ref $sha $CONCIERGE_WT_FOR" > "$dir/.leases/$(basename "$slot")"
 rmdir "$dir/.lock"
 if [ -e "$slot/.git" ]; then
-  cd "$slot"; keep_left
+  cd "$slot"
+  # a run stopped halfway (a crash, a kill) left its rebase, am or merge open: closed first, its work kept below
+  for op in rebase am merge cherry-pick; do g $op --abort >/dev/null 2>&1 || true; done
+  keep_left
   g checkout -q -f --detach "$sha"; g clean -fdq
 else
   rmdir "$slot" 2>/dev/null || true
@@ -222,7 +227,7 @@ else
 fi
 # its packages: installed once, again only when the lockfile changed (pnpm links them from the shared store)
 lockf=""; for f in pnpm-lock.yaml yarn.lock package-lock.json; do if [ -f "$f" ]; then lockf=$f; break; fi; done
-if [ -n "$lockf" ]; then
+if [ -n "$lockf" ] && [ -z "$CONCIERGE_WT_NOINSTALL" ]; then
   want=$(git hash-object "$lockf")
   if [ "$(cat node_modules/.concierge-lock 2>/dev/null)" != "$want" ]; then
     case $lockf in pnpm-lock.yaml) inst="pnpm install --frozen-lockfile --prefer-offline --ignore-scripts" ;; yarn.lock) inst="yarn install --frozen-lockfile --ignore-scripts" ;; *) inst="npm ci --ignore-scripts" ;; esac

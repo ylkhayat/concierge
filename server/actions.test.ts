@@ -185,3 +185,21 @@ test('Publish lands a ledger fix on PR 2 of 3: 2 changes, 3 restacks onto it, 1 
   assert.equal(git(work, 'rev-parse', 'origin/c~1'), git(work, 'rev-parse', 'origin/b')) // c: its own commit on the new b
   assert.throws(() => git(work, 'show', 'origin/c:d.txt')) // develop's new commit was not pulled in
 })
+
+test('a tool run in a pool worktree checks out there, pushes, and leaves the worktree for the next one', async () => {
+  const { WT_DIR } = await import('./config.ts')
+  const { POOL_SCRIPT } = await import('./gate.ts')
+  const { chmodSync, existsSync } = await import('node:fs')
+  const { root, work } = setup()
+  commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
+  git(work, 'checkout', '-q', 'a'); commit(work, 'a2.txt', 'a2\n'); git(work, 'push', '-q', 'origin', 'a'); git(work, 'checkout', '-q', 'develop') // b now behind a
+  const tool = join(root, 'concierge-wt'); writeFileSync(tool, POOL_SCRIPT(join(WT_DIR, 'pool'))); chmodSync(tool, 0o755)
+  const dir = execFileSync(tool, ['origin/a'], { cwd: work, encoding: 'utf8', env: { ...process.env, CONCIERGE_RUN: '', CONCIERGE_WT_FOR: 'a,b', CONCIERGE_WT_NOINSTALL: '1' } }).trim()
+  assert.ok(dir.startsWith(join(WT_DIR, 'pool')))
+  await alignChain(work, dir, chain.map((p) => ({ ...p, merge: false })), () => { throw new Error('no conflict expected') })
+  git(work, 'fetch', '-q', 'origin')
+  assert.equal(git(work, 'rev-parse', 'origin/b~1'), git(work, 'rev-parse', 'origin/a')) // b restacked onto a
+  assert.ok(existsSync(dir), 'the pool worktree stays for the next run')
+  const lease = readFileSync(join(dir, '..', '.leases', dir.split('/').pop()!), 'utf8')
+  assert.match(lease, / a,b\n$/) // taken for both PRs: the Circuit shows it on each
+})

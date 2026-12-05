@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
 import { applyFixes, pendingFor } from './fixes.ts'
+import { HOOKS_DIR } from './gate.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
@@ -30,14 +31,15 @@ const step = (log: Log, cmd: string, args: string[], cwd?: string) => { log({ ki
  * Our own worktree for a rebase or an alignment, made fresh. One stopped halfway (a restart, a crash) leaves git's lock
  * and its unfinished merge or rebase in it: cleared first, so the next run doesn't fail on "remove the file manually".
  */
+async function abortStopped(git: (args: string[], cwd?: string) => Promise<string>, dir: string) {
+  const gitdir = await git(['rev-parse', '--absolute-git-dir'], dir).then((t) => t.trim(), () => '')
+  if (gitdir) await Promise.all(['index.lock', 'HEAD.lock', 'AUTO_MERGE.lock'].map((f) => rm(join(gitdir, f), { force: true })))
+  for (const op of ['merge', 'rebase', 'am']) await git([op, '--abort'], dir).catch(() => {})
+}
 async function clearWorktree(git: (args: string[], cwd?: string) => Promise<string>, dir: string) {
   // a main checkout (its .git a folder, not a worktree's file) is never ours to clear
   if (existsSync(join(dir, '.git')) && statSync(join(dir, '.git')).isDirectory()) throw new Error(`${dir} is a checkout, not a worktree of ours`)
-  if (existsSync(dir)) {
-    const gitdir = await git(['rev-parse', '--absolute-git-dir'], dir).then((t) => t.trim(), () => '')
-    if (gitdir) await Promise.all(['index.lock', 'HEAD.lock', 'AUTO_MERGE.lock'].map((f) => rm(join(gitdir, f), { force: true })))
-    await git(['merge', '--abort'], dir).catch(() => {}); await git(['rebase', '--abort'], dir).catch(() => {})
-  }
+  if (existsSync(dir)) await abortStopped(git, dir)
   await git(['worktree', 'remove', '--force', '--force', dir]).catch(() => {})
   await rm(dir, { recursive: true, force: true })
   await git(['worktree', 'prune']).catch(() => {})
@@ -327,6 +329,17 @@ const STAT_SAFE_ENV = { GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'core.checkStat
 let pending: NodeJS.Timeout | undefined
 const soon = () => { pending ??= setTimeout(() => { pending = undefined; bus.emit('change') }, 500) }
 
+// a tool run's worktree (a Publish, an align, a smart rebase) comes from the agents' pool too (gate.ts concierge-wt), taken
+// for every branch of the chain, so the Circuit shows it on each PR it holds; given back when the run ends
+const inPool = (dir: string) => dir.startsWith(join(WT_DIR, 'pool') + '/')
+async function pooled<T>(repo: string, chain: { head: string }[], fn: (dir: string) => Promise<T>): Promise<T> {
+  const tool = join(HOOKS_DIR, 'bin', 'concierge-wt')
+  // its lease is this server's (no CONCIERGE_RUN: the script's parent, this process), so it holds until given back
+  const env = { ...process.env, CONCIERGE_RUN: '', CONCIERGE_WT_FOR: chain.map((p) => p.head).join(','), CONCIERGE_WT_NOINSTALL: '1' }
+  const dir = (await promisify(execFile)(tool, [`origin/${chain[0].head}`], { cwd: repo, env, timeout: 1_800_000, maxBuffer: 1 << 24 })).stdout.trim().split('\n').pop()!
+  try { return await fn(dir) } finally { await promisify(execFile)(tool, ['done', dir], { cwd: repo }).catch(() => {}) }
+}
+
 /** Rebase (and, in a stack, land) a chain: the op it ended with, once every branch moved or nothing did. */
 export function smartRebase(chain: Pr[], mirror: string[] = []) {
   const top = chain.at(-1)!
@@ -335,14 +348,14 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
   // the work runs once; every PR in the stack gets its steps, so each one's feed tells the whole story
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'smart-rebase', label, state: 'running', at: new Date().toISOString() })
-  const dir = join(WT_DIR, `rebase-${top.repo.replace('/', '-')}-${chain[0].number}`)
-  return track(top, 'smart-rebase', label, (log) => rebaseChain(repo, dir, chain, (n) => {
+  let dir = ''
+  return track(top, 'smart-rebase', label, (log) => pooled(repo, chain, (d) => rebaseChain(repo, dir = d, chain, (n) => {
     log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
     return resolveConflicts(dir, top.id, log)
   }, log, (i, s) => {
     const o = ops.get(chain[i].id)
     if (o?.state === 'running' && o.phase !== s) { o.phase = s; soon() }
-  }), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
+  })), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op
@@ -358,10 +371,11 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
   const repo = config.repos[top.repo]
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'publish', label, state: 'running', at: new Date().toISOString() })
-  const dir = join(WT_DIR, `publish-${top.repo.replace('/', '-')}-${chain[0].number}`)
+  let dir = ''
   const fixes = chain.map((p) => pendingFor(state.fixes, p.id))
   const outcomes: { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[] = []
-  return track(top, 'publish', label, async (log) => {
+  return track(top, 'publish', label, (log) => pooled(repo, chain, async (d) => {
+    dir = d
     const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
     const r = await alignChain(repo, dir, chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
       (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log,
@@ -375,7 +389,7 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
     const landedIn = chain.filter((_, i) => fixes[i].some((f) => outcomes.find((o) => o.id === f.id)?.state === 'landed')).map((p) => `#${p.number}`)
     const spent = outcomes.filter((o) => o.state === 'spent').length, failed = outcomes.filter((o) => o.state === 'failed')
     return [landedIn.length ? `landed the fixes of ${landedIn.join(', ')}` : 'no fix needed landing', spent && `${spent} already in`, failed.length && `${failed.length} couldn't apply: ${failed[0].why}`, r].filter(Boolean).join('; ')
-  }, [...others.map((p) => p.id), ...mirror]).then((op) => {
+  }), [...others.map((p) => p.id), ...mirror]).then((op) => {
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op
@@ -514,9 +528,8 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
   const isAnc = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b]).then(() => true, () => false)
   // a pure restack: Publish lands fixes from the ledger (landStack), never from here
   const tip = old
-  mkdirSync(dirname(dir), { recursive: true })
-  await clearWorktree(git, dir)
-  await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
+  if (inPool(dir)) { await abortStopped(git, dir); await git(['checkout', '-q', '-f', '--detach', old[0]], dir) }
+  else { mkdirSync(dirname(dir), { recursive: true }); await clearWorktree(git, dir); await git(['worktree', 'add', '-q', '--detach', dir, old[0]]) }
   try {
     let fresh: string[] = []
     // one rebase at the tip: when each branch sits on the one below it (a restacked stack does), rebasing the top onto the
@@ -581,7 +594,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     // where each branch was: a port you'd rather not keep goes back with git push --force-with-lease origin <old>:<branch>
     return moved.length ? `rebased and pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}` : 'already up to date'
   } finally {
-    await git(['worktree', 'remove', '--force', dir]).catch(() => {})
+    if (!inPool(dir)) await git(['worktree', 'remove', '--force', dir]).catch(() => {})
   }
 }
 
@@ -600,9 +613,8 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
   const contains = (a: string, b: string) => git(['merge-base', '--is-ancestor', a, b], dir).then(() => true, () => false)
   await git(['fetch', '-q', 'origin', ...new Set(chain.map((p) => p.head))])
   const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
-  mkdirSync(dirname(dir), { recursive: true })
-  await clearWorktree(git, dir)
-  await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
+  if (inPool(dir)) { await abortStopped(git, dir); await git(['checkout', '-q', '-f', '--detach', old[0]], dir) }
+  else { mkdirSync(dirname(dir), { recursive: true }); await clearWorktree(git, dir); await git(['worktree', 'add', '-q', '--detach', dir, old[0]]) }
   try {
     const fresh: string[] = []
     for (const [i, p] of chain.entries()) {
@@ -637,7 +649,7 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
     await syncGhStack(repo, chain, fresh, git, log)
     return moved.length ? `${moved.map((m) => `#${m.p.number}`).join(', ')} now ${moved.length === 1 ? 'has' : 'have'} the branch below` : 'already aligned'
   } finally {
-    await git(['worktree', 'remove', '--force', dir]).catch(() => {})
+    if (!inPool(dir)) await git(['worktree', 'remove', '--force', dir]).catch(() => {})
   }
 }
 
@@ -666,12 +678,12 @@ export function alignStacks(prs: Pr[]) {
     if (alignTried.get(key) === heads) continue
     alignTried.set(key, heads)
     // the pipeline decides (pipeline.ts): a stack Drive moves, or with fixes waiting on side branches, is Publish's land's
-    const top = chain.at(-1)!, dir = join(WT_DIR, `align-${top.repo.replace('/', '-')}-${chain[0].number}`)
+    const top = chain.at(-1)!
     const others = chain.slice(0, -1).map((x) => x.id)
-    void mayAlign(chain).then((may) => !may ? undefined : track(top, 'align-stack', 'Aligning the stack after a push', (log) => alignChain(config.repos[top.repo], dir,
+    void mayAlign(chain).then((may) => !may ? undefined : track(top, 'align-stack', 'Aligning the stack after a push', (log) => pooled(config.repos[top.repo], chain, (dir) => alignChain(config.repos[top.repo], dir,
       // always a rebase, never a merge commit, reviewed or not: the person's rule for every branch (gh stack's way)
       chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
-      (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log), others)
+      (n, how) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(dir, top.id, log, how) }, log)), others)
       .then(() => { save(); bus.emit('change') }))
   }
 }
