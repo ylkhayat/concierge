@@ -94,6 +94,8 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   const repo = members[0]?.repo
   const pool = (useApi<Slot[]>('/pool', { refetchInterval: 15_000 }).data ?? []).filter((x) => x.repo === repo)
   const prOf = (x: Slot) => members.find((p) => x.ref === `origin/${p.head}` || x.ref === p.head || (!!x.ref && x.ref === p.headSha) || x.sha === p.headSha)
+  // a worktree taken for several PRs (a Publish holds the whole stack's): it shows on each of them
+  const holds = (x: Slot, p: PrView) => x.for?.includes(p.head) || prOf(x)?.id === p.id
   const machinesIn = new Set(pool.map((x) => x.machine))
   const wtName = (x: Slot) => `wt${x.slot}${machinesIn.size > 1 ? `·${short(x.machine)}` : ''}`
   const plan = members.find((p) => p.plan)?.plan
@@ -121,7 +123,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
             {mine.map((x) => { const p = prOf(x); return (
               <Tip key={x.slot} card={<>
                 <span className="block font-medium text-fg-1">Worktree {x.slot} · {short(x.machine)}</span>
-                <span className="block text-fg-3">{x.busy ? `${p ? `#${p.number}` : x.ref?.replace(/^origin\//, '') ?? 'in use'} · ${x.since ? ago(x.since, now) : ''}` : `free${x.since ? ` · idle ${ago(x.since, now)}` : ''}`}</span>
+                <span className="block text-fg-3">{x.busy ? `${(x.for?.length ?? 0) > 1 ? `a Publish of ${x.for!.length} PRs` : p ? `#${p.number}` : x.ref?.replace(/^origin\//, '') ?? 'in use'} · ${x.since ? ago(x.since, now) : ''}` : `free${x.since ? ` · idle ${ago(x.since, now)}` : ''}`}</span>
               </>}>
                 <span className={`block size-2.5 rounded-[3px] transition-colors ${x.busy ? 'bg-run' : p ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
               </Tip>
@@ -149,7 +151,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
             </span>
           )
           const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || LANE[p.lane ?? 'done']
-          const wts = pool.filter((x) => prOf(x)?.id === p.id).sort((a, b) => Number(b.busy) - Number(a.busy))
+          const wts = pool.filter((x) => holds(x, p)).sort((a, b) => Number(b.busy) - Number(a.busy))
           const checking = checkingOf(h)
           const card = <>
             <span className="flex items-baseline gap-1.5"><span className="font-mono text-fg-3">#{p.number}</span><span className="min-w-0 flex-1 truncate font-medium text-fg-1">{plain(p.title)}</span></span>
