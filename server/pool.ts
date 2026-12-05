@@ -6,6 +6,7 @@ import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { WT_DIR } from './config.ts'
 import { fleet } from './fleet.ts'
+import { BOOT } from './gate.ts'
 import { ask } from './machines.ts'
 import { config } from './store.ts'
 
@@ -31,7 +32,7 @@ export async function poolHere(): Promise<Slot[]> {
       const lease = join(dir, '.leases', n), path = join(dir, n)
       const [line, st] = await Promise.all([readFile(lease, 'utf8').catch(() => ''), stat(lease).catch(() => undefined)])
       const [who, ref, sha, forList] = line.trim().split(' ')
-      const busy = !!who && who !== 'free' && (!live || live.has(who) || (who.startsWith('pid-') && (() => { try { process.kill(Number(who.slice(4)), 0); return true } catch { return false } })()))
+      const busy = !!who && who !== 'free' && (!live || live.has(who) || who === `srv-${BOOT}` || (who.startsWith('pid-') && (() => { try { process.kill(Number(who.slice(4)), 0); return true } catch { return false } })()))
       const head = await run('git', ['-C', path, 'rev-parse', 'HEAD'], { timeout: 5000 }).then((r) => r.stdout.trim(), () => undefined)
       out.push({ machine: fleet.machine ?? 'this machine', repo, slot: Number(n), path, busy, ...(ref && { ref }), ...(sha && { sha }), ...(forList && { for: forList.split(',') }), ...(head && { head }), ...(st && { since: st.mtime.toISOString() }) })
     }
