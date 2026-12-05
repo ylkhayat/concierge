@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
-import { api, type Activity, type PrView, type TicketView, sendKey } from '../lib.ts'
+import { api, type Activity, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { StatusBadge } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
@@ -104,7 +104,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const landed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'done' && o.result?.startsWith('landed') && o.endedAt && Date.now() - Date.parse(o.endedAt) < 15 * 60_000)
   // a Publish that failed: said on the card (it fails in the background, after the click), until the next one starts
   const pubFailed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'failed' && Date.now() - Date.parse(o.endedAt ?? o.at) < 60 * 60_000)
-  const step = { why: landingNow.length ? `Landing the fixes of ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'} (#${landingNow[0].number}–#${landingNow.at(-1)!.number}) in one push; the replies post after it.${landingNow.find((p) => p.op?.last) ? ` Now: ${landingNow.find((p) => p.op?.last)!.op!.last}` : ''}` : drivenOn
+  const step = { why: landingNow.length ? `Landing ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'}` : drivenOn
     ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   // one primary button at a time: Publish when something is ready, else Drive. Stop is a quiet link; the two switches sit
@@ -184,12 +184,13 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
         : mineHere.length > 0 || failed.length > 0 ? (
           <div className="card max-h-[40vh] space-y-2 overflow-y-auto px-3.5 py-2.5 text-small">
-            {mineHere.length > 0 && <div className="flex flex-wrap items-center gap-2">
+            {landingNow.length > 0 && <Landing prs={landingNow} />}
+            {mineHere.length > 0 && !landingNow.length && <div className="flex flex-wrap items-center gap-2">
               <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || (drivenOn && goal - tally.ready > 0) ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
-            {mineHere.length > 0 && <div className="pl-3.5">{stepOpts}</div>}
+            {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}
             {pubFailed && <div className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-fail-text" />
               <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fail-text">Publish failed</span>{pubFailed.endedAt && ` at ${new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}: {pubFailed.result ?? pubFailed.error}</span>
@@ -416,5 +417,36 @@ function Check({ path, sig, members, onSelect, toast }: { path: string; sig: str
         )}
       {c && c.unread.length > 0 && <p className="px-0.5 text-meta text-fg-4">Not checked (nothing to read yet: no run, and no commits found): {c.unread.map((n) => `#${n}`).join(', ')}</p>}
     </section>
+  )
+}
+
+/** A Publish landing now: what it lands, how long it has run, and its last steps at a fixed height (commands as code,
+ *  what it says as text), so the card never jumps while it works. */
+function Landing({ prs }: { prs: PrView[] }) {
+  const now = useNow(1000)
+  const op = prs.map((p) => p.op).find((o) => o?.state === 'running')
+  const secs = op ? Math.max(0, Math.floor((now - Date.parse(op.at)) / 1000)) : 0
+  const steps = op?.steps ?? (op?.last ? [{ text: op.last, at: op.at }] : [])
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <LoaderCircle className="size-3.5 shrink-0 animate-spin text-run-text" />
+        <span className="font-medium text-fg-1">Landing {prs.length} PR{prs.length === 1 ? '' : 's'}</span>
+        <span className="font-mono text-meta text-fg-3">#{prs[0].number}{prs.length > 1 && ` → #${prs.at(-1)!.number}`}</span>
+        <span className="ml-auto font-mono text-meta tabular-nums text-fg-3" title="Running for">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>
+      </div>
+      {/* three rows always: an older step fades, the newest is brightest */}
+      <ol className="flex h-17 flex-col justify-end gap-1 pl-5.5">
+        {steps.map((x, i) => {
+          const tone = i === steps.length - 1 ? 'text-fg-1' : 'text-fg-4'
+          return <li key={`${x.at}-${i}`} className="flex h-5 min-w-0 items-center" title={x.text}>
+            {'cmd' in x && x.cmd
+              ? <code className={`max-w-full truncate rounded-chip bg-fill px-1.5 font-mono text-micro leading-5 ${tone}`}><span className="select-none text-fg-4">$ </span>{x.text}</code>
+              : <span className={`truncate text-meta ${tone}`}>{x.text}</span>}
+          </li>
+        })}
+      </ol>
+      <p className="pl-5.5 text-micro text-fg-4">One push for all of them; the replies post after it.</p>
+    </div>
   )
 }
