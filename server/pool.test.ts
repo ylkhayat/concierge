@@ -62,3 +62,14 @@ test('concierge-wt shrink removes free worktrees past the warm ones, never a lea
   const left = git(work, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ') && l.includes('/pool/')).map((l) => l.slice(9))
   assert.deepEqual(left.map((p) => p.split('/').pop()), ['4']) // the leased one stays, though it's the highest
 })
+
+test("a worktree the server took is free once it restarts, even when the new server has the old one's pid", () => {
+  const root = mkdtempSync(join(tmpdir(), 'pool-test-')), origin = join(root, 'origin.git'), work = join(root, 'work'), tool = join(root, 'concierge-wt')
+  git(root, 'init', '-q', '--bare', origin); git(root, 'clone', '-q', origin, work)
+  git(work, 'checkout', '-q', '-b', 'a'); commit(work, 'a.txt', 'a\n'); git(work, 'push', '-q', 'origin', 'a')
+  writeFileSync(tool, POOL_SCRIPT(join(root, 'pool'))); chmodSync(tool, 0o755)
+  const take = (boot: string) => execFileSync(tool, ['origin/a'], { cwd: work, encoding: 'utf8', env: { ...process.env, CONCIERGE_RUN: `srv-${boot}`, CONCIERGE_BOOT: boot } }).trim()
+  const held = take('old')
+  assert.notEqual(take('old'), held) // the same server: still its own
+  assert.equal(take('new'), held) // a restart cut it: free
+})

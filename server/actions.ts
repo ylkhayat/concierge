@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
 import { applyFixes, pendingFor } from './fixes.ts'
-import { HOOKS_DIR } from './gate.ts'
+import { BOOT, HOOKS_DIR } from './gate.ts'
 import { canReplay, landInMemory, type Outcome } from './land.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
@@ -338,8 +338,8 @@ const soon = () => { pending ??= setTimeout(() => { pending = undefined; bus.emi
 const inPool = (dir: string) => dir.startsWith(join(WT_DIR, 'pool') + '/')
 async function pooled<T>(repo: string, chain: { head: string }[], fn: (dir: string) => Promise<T>): Promise<T> {
   const tool = join(HOOKS_DIR, 'bin', 'concierge-wt')
-  // its lease is this server's (no CONCIERGE_RUN: the script's parent, this process), so it holds until given back
-  const env = { ...process.env, CONCIERGE_RUN: '', CONCIERGE_WT_FOR: chain.map((p) => p.head).join(','), CONCIERGE_WT_NOINSTALL: '1' }
+  // its lease is this server's life (srv-<boot>): it holds until given back, or until the server restarts
+  const env = { ...process.env, CONCIERGE_RUN: `srv-${BOOT}`, CONCIERGE_WT_FOR: chain.map((p) => p.head).join(','), CONCIERGE_WT_NOINSTALL: '1' }
   const dir = (await promisify(execFile)(tool, [`origin/${chain[0].head}`], { cwd: repo, env, timeout: 1_800_000, maxBuffer: 1 << 24 })).stdout.trim().split('\n').pop()!
   try { return await fn(dir) } finally { await promisify(execFile)(tool, ['done', dir], { cwd: repo }).catch(() => {}) }
 }

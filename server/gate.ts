@@ -6,7 +6,7 @@
 //   which check   nx.json: `nx affected -t typecheck` against the default branch; a package.json "typecheck" script: that;
 //                 otherwise none (a repository with nothing to typecheck pushes as before)
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
@@ -141,6 +141,9 @@ fi
 // left in it (uncommitted changes, commits on no remote and in no fix mark) is kept under refs/concierge/kept/
 // worktrees per repository at most; past that a run waits for one to free up (20 minutes, then makes one anyway)
 const POOL_MAX = Number(process.env.DECK_WORKTREES) || 12
+// this server's life: a worktree it takes itself (a Publish, a rebase) is leased to it, and free once it restarts. A pid
+// can't say that: a restarted container's server often has the same pid, and a lease cut by the restart held forever
+export const BOOT = process.env.CONCIERGE_BOOT = randomUUID().slice(0, 8)
 export const POOL_SCRIPT = (pool: string, max = POOL_MAX) => `#!/bin/sh
 # written by Concierge (server/gate.ts)
 #   concierge-wt <ref>        a worktree of this repository at <ref> (detached), with its packages; prints its path
@@ -158,6 +161,7 @@ alive() {
   case "$1" in
     free) return 1 ;;
     pid-*) kill -0 "\${1#pid-}" 2>/dev/null ;;
+    srv-*) [ -z "$CONCIERGE_BOOT" ] || [ "\${1#srv-}" = "$CONCIERGE_BOOT" ] ;;
     *) if [ -d /proc/self ]; then grep -aqs "CONCIERGE_RUN=$1" /proc/[0-9]*/environ; else [ -z "$(find "$2" -mmin +720 2>/dev/null)" ]; fi ;;
   esac
 }
@@ -252,6 +256,15 @@ export async function writeGate() {
   const f = join(HOOKS_DIR, 'store-types'); await writeFile(f, STORE_TYPES); await chmod(f, 0o755)
   await mkdir(join(HOOKS_DIR, 'bin'), { recursive: true })
   const wt = join(HOOKS_DIR, 'bin', 'concierge-wt'); await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX)); await chmod(wt, 0o755)
+  // a lease under this process's pid was taken by an earlier server that had the same pid (a container restart): it's
+  // free. ponytail: only for leases written before srv-<boot> leases; drop once no machine has one
+  for (const repo of await readdir(join(WT_DIR, 'pool')).catch(() => [] as string[])) {
+    const leases = join(WT_DIR, 'pool', repo, '.leases')
+    for (const l of await readdir(leases).catch(() => [] as string[])) {
+      const file = join(leases, l)
+      if ((await readFile(file, 'utf8').catch(() => '')).split(' ')[0] === `pid-${process.pid}`) await writeFile(file, 'free\n')
+    }
+  }
 }
 
 /** Link the newest @types into every pnpm store under these folders (the clones' and the worktrees'): see STORE_TYPES. */
