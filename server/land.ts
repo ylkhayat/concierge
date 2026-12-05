@@ -101,7 +101,7 @@ export async function landInMemory(repo: string, chain: { number: number; head: 
         : (await run(repo, ['merge-base', '--fork-point', `refs/remotes/origin/${chain[i - 1].head}`, old[i]])).out.trim() || await must(repo, ['merge-base', old[i], fresh[i - 1]])
       const moved = await replay(repo, fresh[i - 1], from, old[i], `${chain[0].number}-${i}`)
       // conflicts: it stays where it is (on the old #below), its fixes still land, and the ones above follow it
-      if (!moved) stuck ??= { number: p.number, why: `#${p.number} conflicts with #${chain[i - 1].number}, so it stays on the old #${chain[i - 1].number}: rebase it to bring it up` }
+      if (!moved) stuck ??= { number: p.number, why: `#${p.number} conflicts with #${chain[i - 1].number}, so it stays on the old #${chain[i - 1].number}: the rebase takes it from there` }
       else cur = moved
     }
     for (const f of fixes[i]) {

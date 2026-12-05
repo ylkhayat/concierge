@@ -20,10 +20,10 @@ toward it.
   fix is already in is decided by content, never by author, date or subject.
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
-- **A Publish never waits on an agent** (server/land.ts): it lands in git's object store (`git replay`, a scratch index),
-  no checkout. A fix that doesn't apply is left out and goes back to its PR's agent; a restack that conflicts stops the restack
-  only at that PR: it stays on the old copy below, its fixes and those above still land. Nothing inside a Publish is
-  resolved by an agent.
+- **Smart publish lands fast, and only a conflict waits on an agent** (server/land.ts, actions.ts landStack): fixes and
+  restacks land in git's object store (`git replay`, a scratch index), no checkout, in seconds. A fix that doesn't apply
+  is left out and goes back to its PR's agent. A PR that conflicts with the one below is then rebased from there up, the
+  agent resolving the conflict, and pushed at the end: one button, no separate rebase to find.
 - **Agents take worktrees from the pool** (`concierge-wt <ref>`, server/gate.ts), never `git worktree add`: a reused one, the
   free one closest to the ref, leased to the run until its processes end. Disk stays bounded and packages install once.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
