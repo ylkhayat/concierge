@@ -75,8 +75,11 @@ export async function drain(dir: string, since?: string): Promise<{ head: string
 export function record(ledger: Record<string, Fix>, pr: string, head: string, h: Harvest, meta: { run?: string; machine?: string } = {}): Fix | 'same' | 'spent' | 'missing' {
   if ('spent' in h) return 'spent'
   if ('missing' in h) return 'missing'
+  // the same commits again, whatever became of them (landed, spent, left out): held once. A mark taken again (a restart
+  // collecting a clone's leftovers, an old worktree marking again) made a new pending fix of one Publish had already
+  // left out, and every Publish tried it and woke its agent again. Only a new commit makes a new fix
+  if (Object.values(ledger).some((f) => f.pr === pr && f.state !== 'superseded' && h.commits.every((c) => f.commits.includes(c)))) return 'same'
   const mine = Object.values(ledger).filter((f) => f.pr === pr && f.state === 'pending')
-  if (mine.some((f) => h.commits.every((c) => f.commits.includes(c)))) return 'same'
   const at = new Date().toISOString()
   for (const f of mine) if (f.commits.every((c) => h.commits.includes(c))) Object.assign(f, { state: 'superseded', endedAt: at })
   const fix: Fix = { id: randomUUID().slice(0, 12), pr, head, ...h, ...meta, at, state: 'pending' }
