@@ -58,7 +58,7 @@ import { updateStatus } from './updateStatus.ts'
 import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_KEYS, sharedNow, type SharedKey } from './sharedEnv.ts'
 import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
-import { collectFixes, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
+import { collectFixes, reharvestPending, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
 import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, reroute, probePlan, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
@@ -734,7 +734,7 @@ async function seedWorks() {
 }
 setTimeout(() => void seedWorks(), 30_000).unref()
 // the fix marks left in this clone (from before the ledger, or a run that ended while this was down): into the ledger once
-setTimeout(() => { if (fleet.mayWrite()) for (const repo of Object.keys(config.repos)) void collectFixes(repo, '', 'boot') }, 20_000).unref()
+setTimeout(() => { if (fleet.mayWrite()) void Promise.all(Object.keys(config.repos).map((repo) => collectFixes(repo, '', 'boot'))).then(() => reharvestPending()) }, 20_000).unref()
 
 /** The parts your words name with @ (a ticket @AI-1500, a PR @#5201 of this repository or @owner/repo#12): linked into
  *  `here`'s Work. Returns what the agent should be told about the ones that are new to it. */

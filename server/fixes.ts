@@ -39,8 +39,14 @@ export async function harvest(dir: string, head: string, sha: string): Promise<H
   await git(['fetch', '-q', 'origin', head]).catch(() => {})
   const tip = await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${head}`]).catch(() => '')
   if (!tip) return { missing: `origin/${head} isn't known here` }
-  const from = await git(['merge-base', sha, tip]).catch(() => '')
-  if (!from) return { missing: `${sha.slice(0, 9)} shares no history with ${head}` }
+  // where the agent started: the PR head it took. The clone's reflog of origin/<head> holds every head it fetched, so
+  // --fork-point finds it even after a restack moved the PR. A plain merge-base reached back past the old copies of the
+  // PR's own commits (and those below), and took them as the fix: 35 patches for a one-commit fix, each skipped by the
+  // conflict agent, ten minutes a Publish. Not known (the reflog doesn't have it): the fix sits on the PR as it is, or
+  // it's said, never guessed
+  const from = await git(['merge-base', '--fork-point', `refs/remotes/origin/${head}`, sha]).catch(() => '')
+    || (await git(['merge-base', '--is-ancestor', tip, sha]).then(() => tip, () => ''))
+  if (!from) return { missing: `can't tell which commits of ${sha.slice(0, 9)} are the fix: it isn't built on any head of ${head} this clone has seen` }
   const commits: string[] = []
   for (const c of (await git(['rev-list', '--reverse', '--no-merges', sha, `^${from}`])).split('\n').filter(Boolean)) if (!(await applied(git, c, tip))) commits.push(c)
   if (!commits.length) return { spent: true }
