@@ -114,7 +114,7 @@ import { every, timers } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackUnfinished?: string; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; autoPublish?: boolean; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackUnfinished?: string; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -226,7 +226,7 @@ function baseViews(): PrView[] {
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.autoPublish?.[driveKey(p)] && { autoPublish: true }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(byStack ? byStack : { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(byStack ? byStack : { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2524,7 +2524,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
     return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0, behind: !!x.behindBase,
       landFailed: (op?.action === 'publish' || op?.action === 'smart-rebase') && op.state === 'failed' && !op.interrupted }
   })
-  return { chain, plan: pipelinePlan(members, { auto: !!state.autoPublish?.[driveKey(p)] }) }
+  return { chain, plan: pipelinePlan(members) }
 }
 /** A PR's state from what the stack's agent did on it; undefined: its own state stands (the agent works on it, or a check failed). */
 function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): { status: Status; flow: Flow } | undefined {
@@ -2542,9 +2542,9 @@ function driveTick() {
   let moved = false
   for (const id of Object.keys(dv)) if (!state.prs[id] || state.prs[id].closed) { delete dv[id]; moved = true }
   const open = Object.values(state.prs).filter((x) => !x.closed)
-  for (const key of Object.keys(state.autoPublish ?? {})) if (!open.some((x) => (x.stack?.length ?? 0) > 1 && driveKey(x) === key)) { delete state.autoPublish![key]; moved = true }
+  if (state.autoPublish) { delete state.autoPublish; moved = true } // the old "publish by itself" switch, removed
   const heads = new Map<string, Pr>()
-  for (const x of open) if (dv[x.id] || ((x.stack?.length ?? 0) > 1 && state.autoPublish?.[driveKey(x)])) heads.set(driveKey(x), x)
+  for (const x of open) if (dv[x.id]) heads.set(driveKey(x), x)
   for (const x of open) if (!heads.has(driveKey(x)) && stackRunOf(x)) heads.set(driveKey(x), x) // a stack its agent runs: told what its PRs still need
   if (!heads.size) { if (moved) { save(); bus.emit('change') } return }
   const byId = new Map(baseViews().map((v) => [v.id, v]))
@@ -2573,22 +2573,12 @@ function driveTick() {
       else sendReply(p, `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`)
       d.runs++; moved = true
     }
-    // once per state of the stack: the same heads, ledger fixes and ready PRs again (a Publish that changed nothing)
-    // never fires it again; anything moving (a push, a new fix, a PR turning ready) does
-    const sig = plan.land && [...plan.land.ids.map((id) => `${id}@${state.prs[id]?.headSha}`), ...plan.land.post, ...plan.land.ids.flatMap((id) => pendingFor(state.fixes, id).map((f) => f.id))].join()
-    if (plan.auto && sig && autoDone.get(driveKey(head)) !== sig) autoDone.set(driveKey(head), sig)
-    else if (plan.auto) continue
-    if (plan.auto) void publishStack(head).then((r) => {
-      if (!('error' in r)) note(`pr:${head.id}`, { at: new Date().toISOString(), kind: 'event', text: `Every driven PR was ready: publishing by itself (landing ${r.landing.map((n) => `#${n}`).join(', ')}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ') || 'none'})` })
-    })
   }
   if (moved) { save(); bus.emit('change') }
 }
 // the pipeline runs on events: any change (a run ended, a sync brought a comment or a merge, a land finished) re-plans
 // within a second, a burst of changes as one pass. The tick sends a change only when it starts something, so the pass
 // after finds nothing new and stops. Once a minute too, for what changes without an event
-// the stack state each automatic Publish last ran on (driveTick): kept here, so a restart may run it once more
-const autoDone = new Map<string, string>()
 // the head each PR's drafted replies were last sent out for (publishStack)
 const postedAt = new Map<string, string>()
 let tickSoon: NodeJS.Timeout | undefined
@@ -2643,15 +2633,6 @@ app.post('/stacks/rerequest', async (c) => {
   state.rerequest ??= {}
   if (on) state.rerequest[driveKey(p)] = true; else delete state.rerequest[driveKey(p)]
   save(); bus.emit('change')
-  return c.json({ ok: true })
-})
-app.post('/stacks/auto-publish', async (c) => {
-  const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
-  const p = id ? pr(id) : undefined
-  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
-  state.autoPublish ??= {}
-  if (on) state.autoPublish[driveKey(p)] = true; else delete state.autoPublish[driveKey(p)]
-  save(); bus.emit('change'); if (on) driveTick()
   return c.json({ ok: true })
 })
 // The PR overlay plus only the slice of the repo map it references.

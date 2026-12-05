@@ -261,7 +261,7 @@ type State = {
   lastClean?: { at: string; removed: number; mb: number; why: string } // what the last automatic cleanup did
   lastSweepAt?: string // when the hourly worktree sweep last ran
   rerequest?: Record<string, boolean> // stacks (driveKey) whose Publish asks who hasn't approved to review again
-  autoPublish?: Record<string, boolean> // stacks (driveKey) that publish by themselves once every driven PR is ready
+  autoPublish?: Record<string, boolean> // removed ("publish by itself"): cleared from saved state at the next drive tick
   driven?: Record<string, { at: string; runs: number }> // PRs Concierge drives to ready-to-publish on its own (index.ts driveTick)
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)

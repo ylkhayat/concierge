@@ -26,7 +26,6 @@ export type Plan = {
   start: { id: string; step: 'revise' | 'fix' | 'push' }[] // PR steps to start now (driven, idle)
   land?: { ids: string[]; post: string[]; fixes: number } // the stack step: PRs it covers (bottom..tip), replies to post after it, how many carry something
   landing: string[] // PRs under a land now
-  auto: boolean // the land may go by itself ("publish when ready" ticked, every driven PR settled, no failed land)
   counts: Record<Exclude<Lane, 'landing'>, number> // over the driven PRs (all of yours when none is driven)
   goal: number // the driven PRs still with a way to go: working, up next, yours, ready
   alignable: boolean // the old align may move it: nobody drives it, no fix waits, nothing runs
@@ -39,7 +38,7 @@ const laneOf = (m: Member): Lane =>
   isLand(m.lock) ? 'landing' : m.lock || m.step === 'busy' ? 'busy'
     : m.step === 'revise' || m.step === 'fix' || m.step === 'push' ? 'todo' : m.step
 
-export function planStack(ms: Member[], o: { auto?: boolean } = {}): Plan {
+export function planStack(ms: Member[]): Plan {
   const lanes = Object.fromEntries(ms.map((m) => [m.id, laneOf(m)])) as Record<string, Lane>
   const driven = ms.filter((m) => m.driven)
   const counted = driven.length ? driven : ms.filter((m) => m.mine)
@@ -54,8 +53,7 @@ export function planStack(ms: Member[], o: { auto?: boolean } = {}): Plan {
   // past the tip too: every settled PR above it is restacked in the same push, or it would sit on the old head below
   const land = tip < 0 ? undefined : { ids: reach.map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }
   const landing = ms.filter((m) => isLand(m.lock)).map((m) => m.id)
-  const auto = !!o.auto && !!land && !landing.length && driven.length > 0 && driven.every((m) => !m.lock && (m.step === 'ready' || m.step === 'done')) && !ms.some((m) => m.landFailed)
-  return { lanes, start, land, landing, auto, counts, goal: counts.busy + counts.todo + counts.yours + counts.ready,
+  return { lanes, start, land, landing, counts, goal: counts.busy + counts.todo + counts.yours + counts.ready,
     alignable: !driven.length && !ms.some((m) => m.fixes || m.lock),
     sides: ms.filter((m) => m.fixes).map((m) => m.id), ...(reach.length < ms.length && { stop: { id: ms[reach.length].id, lane: lanes[ms[reach.length].id] } }) }
 }

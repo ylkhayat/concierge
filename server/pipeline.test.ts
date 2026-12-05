@@ -40,13 +40,6 @@ test('PR steps start side by side for driven, idle PRs only; none waits for the 
   assert.deepEqual(p.start, [{ id: 'r#2', step: 'fix' }, { id: 'r#3', step: 'push' }])
 })
 
-test('publish by itself: ticked, every driven PR settled, and no failed land waiting for you', () => {
-  const ok = [m(1, { step: 'ready' }), m(2, { fixes: true })]
-  assert.equal(planStack(ok, { auto: true }).auto, true)
-  assert.equal(planStack(ok).auto, false)
-  assert.equal(planStack([...ok, m(3, { step: 'yours' })], { auto: true }).auto, false)
-  assert.equal(planStack([m(1, { step: 'ready', landFailed: true }), m(2)], { auto: true }).auto, false)
-})
 
 test('the count covers the driven PRs with a way to go; finished ones drop out', () => {
   const p = planStack([m(1, { step: 'ready' }), m(2), m(3, { step: 'yours' }), m(4, { step: 'revise' }), m(5, { driven: false, step: 'yours' })])
