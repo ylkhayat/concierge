@@ -1,8 +1,8 @@
 // Publish without a checkout (git 2.44+): each PR's fixes go on through a scratch index (git apply --cached), and the PRs
 // above are restacked with `git replay`, all inside git's object store. Nothing but objects is written, so a stack of 27
 // lands in seconds instead of a checkout per PR. A fix that doesn't apply is left out and said (it goes back to its PR's
-// agent, never holding the push). A restack that conflicts stops the land there: the PRs below push, that PR and those above
-// stay as they were (fixes still pending), and it's said. No agent ever resolves anything inside a Publish.
+// agent, never holding the push). A PR that conflicts when restacked stays on the old copy of the PR below (said, to rebase
+// by hand); its fixes and those above still land. No agent ever resolves anything inside a Publish.
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -68,6 +68,8 @@ export async function applyInMemory(repo: string, base: string, fix: Pick<Fix, '
       if (!statSync(diff).size) continue // a commit that changes nothing
       await must(repo, ['read-tree', cur], { env })
       const ap = await run(repo, ['apply', '--cached', '--3way', diff], { env })
+      // doesn't apply: when undoing it does, the change is already there (a restack or the agent carried it over)
+      if (ap.code !== 0 && (await run(repo, ['apply', '--cached', '-R', '--check', diff], { env })).code === 0) continue
       if (ap.code !== 0) return { sha: base, state: 'failed', why: `"${head.Subject}" doesn't apply to the PR as it is now: ${ap.err.trim().split('\n').slice(-1)[0] ?? ''}` }
       const tree = await must(repo, ['write-tree'], { env })
       if (tree === await must(repo, ['rev-parse', `${cur}^{tree}`])) continue // already there
@@ -98,11 +100,9 @@ export async function landInMemory(repo: string, chain: { number: number; head: 
       const from = fresh[i - 1] !== old[i - 1] ? old[i - 1]
         : (await run(repo, ['merge-base', '--fork-point', `refs/remotes/origin/${chain[i - 1].head}`, old[i]])).out.trim() || await must(repo, ['merge-base', old[i], fresh[i - 1]])
       const moved = await replay(repo, fresh[i - 1], from, old[i], `${chain[0].number}-${i}`)
-      if (!moved) {
-        stuck = { number: p.number, why: `#${p.number} conflicts with #${chain[i - 1].number} as it is now, so it and the PRs above stay as they were` }
-        fresh.push(...old.slice(i)); break
-      }
-      cur = moved
+      // conflicts: it stays where it is (on the old #below), its fixes still land, and the ones above follow it
+      if (!moved) stuck ??= { number: p.number, why: `#${p.number} conflicts with #${chain[i - 1].number}, so it stays on the old #${chain[i - 1].number}: rebase it to bring it up` }
+      else cur = moved
     }
     for (const f of fixes[i]) {
       const r = await applyInMemory(repo, cur, f)

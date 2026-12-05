@@ -58,16 +58,28 @@ test('a fix that conflicts is left out; the rest lands and pushes', { skip: !(aw
   assert.equal(git(work, 'show', 'origin/c:fa.txt'), 'fix a') // c restacked over both
 })
 
-test('a restack that conflicts stops there: the PRs below push, it and those above stay as they were', { skip: !(await canReplay()) && 'git < 2.44' }, async () => {
+test('a PR that conflicts when restacked stays on the old one below, and the fixes above it still land', { skip: !(await canReplay()) && 'git < 2.44' }, async () => {
   const { root, work } = setup()
   const fix = await fixOn(work, root, 'a', 'b.txt', 'a writes b.txt first\n', 'r#1') // b adds b.txt too
+  const top = await fixOn(work, root, 'c', 'fc.txt', 'fix c\n', 'r#3')
   const b0 = git(work, 'rev-parse', 'origin/b'), c0 = git(work, 'rev-parse', 'origin/c')
-  const r = await landInMemory(work, chain, [[fix], [], []], () => {})
+  const r = await landInMemory(work, chain, [[fix], [], [top]], () => {})
   git(work, 'fetch', '-q', 'origin')
   assert.match(r.stuck?.why ?? '', /^#2 conflicts with #1/)
   assert.equal(git(work, 'show', 'origin/a:b.txt'), 'a writes b.txt first') // a landed
-  assert.equal(git(work, 'rev-parse', 'origin/b'), b0)
-  assert.equal(git(work, 'rev-parse', 'origin/c'), c0)
+  assert.equal(git(work, 'rev-parse', 'origin/b'), b0) // b where it was
+  assert.equal(git(work, 'rev-parse', 'origin/c~1'), c0) // c: its fix on top, still on b
+  assert.equal(git(work, 'show', 'origin/c:fc.txt'), 'fix c')
+})
+
+test('a fix whose change a restack already carried over is spent, though it no longer applies', async () => {
+  const { root, work } = setup()
+  const fix = await fixOn(work, root, 'a', 'x.txt', 'one\ntwo\n', 'r#1')
+  // the PR got the same change, then more on the next line: the patch no longer applies, undoing it would
+  git(work, 'checkout', '-q', '-B', 'a2', 'origin/a'); commit(work, 'x.txt', 'one\ntwo\n'); commit(work, 'y.txt', 'y\n'); git(work, 'push', '-q', 'origin', 'HEAD:a'); git(work, 'checkout', '-q', 'develop')
+  const head = git(work, 'rev-parse', 'origin/a')
+  const r = await applyInMemory(work, head, fix)
+  assert.deepEqual([r.state, r.sha], ['spent', head])
 })
 
 test('a fix already on the PR is spent, nothing committed', async () => {
