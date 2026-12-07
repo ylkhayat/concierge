@@ -19,6 +19,8 @@ import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
 
 // what its agent asks you, once it has finished
+// the PRs that wait on you, by what they wait for (CI failing is one reason, whatever its sentence says)
+const groupsOf = (ps: PrView[]) => [...ps.reduce((m, p) => { const k = p.flow.state === 'ci-failed' ? 'CI fails' : askOf(p) ?? p.flow.why; m.set(k, [...(m.get(k) ?? []), p]); return m }, new Map<string, PrView[]>())]
 const askOf = (p: PrView) => (p.job && p.job.state !== 'running' && p.job.state !== 'queued' ? askLine(p.job.next) : undefined)
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
@@ -251,12 +253,19 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <button onClick={() => arm('read-all', () => void Promise.allSettled(settled.map((p) => api(`/prs/${enc(p.id)}/read`, {}))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; toast(bad ? `${settled.length - bad} cleared; ${bad} failed` : `${settled.length} PRs: nothing waits on you there now`, bad ? 'error' : 'ok') }))} title="None of their comments needs an answer: they stop waiting on you, without a run" className={`relative shrink-0 btn-ghost btn-sm ${armed === 'read-all' ? 'isolate overflow-hidden' : ''}`}>{armed === 'read-all' ? <ArmLabel>{`Confirm: all ${settled.length}`}</ArmLabel> : `Nothing to answer on all ${settled.length}`}{armed === 'read-all' && <ArmBar />}</button>
               {!driving && <button onClick={() => void drive(`Work these to ready, bottom first: ${settled.map((p) => `#${p.number} (${p.head})`).join(', ')}. Each was looked at and nothing was done; read each one's open comments and threads again, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent goes through all of them again: fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">Fix all {settled.length}</button>}
             </div>}
-            {yours.map((p) => <div key={p.id} className="flex w-full flex-wrap items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-              <button onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="min-w-48 flex-1 truncate text-left text-fg-2 hover:text-fg-1">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</button>
-              {(p.flow.next === 'read' || p.flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(p.id)}/read`, {}).then(() => toast(`#${p.number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Nothing to answer</button>}
-              {!driving && <button onClick={() => void drive(`Work #${p.number} (${p.head}) to ready: ${askOf(p) ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads its threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">Fix it</button>}
-            </div>)}
+            {/* one line per reason, not per PR: the same ask on eleven PRs reads once, its PRs as chips, one move for all */}
+            {groupsOf(yours.filter((p) => !(settled.length > 1 && settled.includes(p)))).map(([why, ps]) => { const ci = ps[0].flow.state === 'ci-failed'; return (
+              <div key={why} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
+                <span className={`size-1.5 shrink-0 rounded-full ${ci ? 'bg-fail' : 'bg-wait'}`} />
+                <span className="min-w-48 flex-1 truncate text-fg-1" title={why}>{ci ? `CI fails on ${ps.length === 1 ? 'one PR' : `${ps.length} PRs`}` : ps.length > 1 ? `${ps.length} PRs: ${why}` : `#${ps[0].number}: ${why}`}</span>
+                {ci ? <button onClick={() => void Promise.allSettled(ps.map((p) => api(`/prs/${enc(p.id)}/actions`, { action: 'fix-ci', scope: 'this' }))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; toast(bad ? `Fix CI: ${ps.length - bad} started, ${bad} failed` : `Fix CI: an agent on ${ps.length === 1 ? `#${ps[0].number}` : `each of the ${ps.length}`}`, bad ? 'error' : 'ok') })} title="An agent per PR reads its failing checks, fixes the cause and commits; nothing is pushed until Publish" className="btn-outline btn-sm shrink-0">Fix CI{ps.length > 1 ? ` on all ${ps.length}` : ''}</button>
+                  : <>
+                    {ps.length === 1 && (ps[0].flow.next === 'read' || ps[0].flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(ps[0].id)}/read`, {}).then(() => toast(`#${ps[0].number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm shrink-0">Nothing to answer</button>}
+                    {!driving && <button onClick={() => void drive(`Work ${ps.length === 1 ? `#${ps[0].number} (${ps[0].head})` : `these, bottom first: ${ps.map((p) => `#${p.number} (${p.head})`).join(', ')}`} to ready: ${why} Read the open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads their threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">{ps.length > 1 ? `Fix all ${ps.length}` : 'Fix it'}</button>}
+                  </>}
+                <span className="flex w-full flex-wrap gap-1 pl-3.5">{ps.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} title={p.title} className="btn-ghost btn-sm px-1.5 py-0 font-mono text-micro text-fg-3">#{p.number}</button>)}</span>
+              </div>
+            ) })}
             {(driving || crossIssues > 0) && <div className="flex flex-wrap items-center gap-2">
               <Layers className="size-3.5 shrink-0 text-accent-text" />
               <span className="min-w-48 flex-1 text-fg-2">{driving ? 'One agent is settling what crosses the PRs, bottom first.' : `The Agreement check found ${crossIssues} conflict${crossIssues === 1 ? '' : 's'} between PRs: one agent settles them for the whole stack.`}</span>
