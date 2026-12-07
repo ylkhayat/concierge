@@ -1796,7 +1796,8 @@ app.get('/pool', async (c) => c.json(await poolAll()))
 // The Running view: every agent at work or queued, any run something it started still runs for (or ended unread), and
 // the worktrees they hold (pool.ts). Each background list itself is read from the run's own /background.
 app.get('/running', async (c) => {
-  const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && (!t.endedAt && !t.stoppedAt || (!t.checkedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000)))
+  // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
+  const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt))
   const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number }[] = []
   const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string) => {
     const l = live(key); runs.push({ key, kind, id, label, state: st, since, machine, tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length })
