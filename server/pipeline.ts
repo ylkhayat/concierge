@@ -46,14 +46,20 @@ export function planStack(ms: Member[]): Plan {
   for (const m of counted) { const l = lanes[m.id]; counts[l === 'landing' ? 'busy' : l]++ }
   const start = driven.filter((m) => !m.lock && (m.step === 'revise' || m.step === 'fix' || m.step === 'push')).map((m) => ({ id: m.id, step: m.step as 'revise' | 'fix' | 'push' }))
   // the land: from the bottom while each is idle and settled; its tip the highest of those with something to carry
-  const reach: Member[] = []
-  for (const m of ms) { if (m.lock || (m.step !== 'ready' && m.step !== 'done')) break; reach.push(m) }
   const carries = (m: Member) => m.step === 'ready' || m.fixes || !!m.behind
+  // it starts at the lowest PR with something of its own to land, not at the bottom: a PR below that waits on you
+  // isn't changing, and held every ready PR above it (#5844 ready, the stack offering nothing). The PRs below keep
+  // their heads; one that lands later restacks this part again
+  // One working below still holds it (its agent may yet change what this sits on); a PR only behind starts from the one below, to be restacked onto it
+  const low = ms.findIndex((m) => m.lock || m.step === 'busy' || carries(m))
+  const first = low < 0 || ms[low].lock || ms[low].step === 'busy' ? -1 : ms[low].step === 'ready' || ms[low].fixes || low === 0 ? low : low - 1
+  const reach: Member[] = []
+  for (const [i, m] of (first < 0 ? [] : ms.slice(first)).entries()) { if (m.lock || (i > 0 && m.step !== 'ready' && m.step !== 'done')) break; reach.push(m) }
   const tip = reach.findLastIndex(carries)
   // past the tip too: every settled PR above it is restacked in the same push, or it would sit on the old head below
   const land = tip < 0 ? undefined : { ids: reach.map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }
   const landing = ms.filter((m) => isLand(m.lock)).map((m) => m.id)
   return { lanes, start, land, landing, counts, goal: counts.busy + counts.todo + counts.yours + counts.ready,
     alignable: !driven.length && !ms.some((m) => m.fixes || m.lock),
-    sides: ms.filter((m) => m.fixes).map((m) => m.id), ...(reach.length < ms.length && { stop: { id: ms[reach.length].id, lane: lanes[ms[reach.length].id] } }) }
+    sides: ms.filter((m) => m.fixes).map((m) => m.id), ...(first >= 0 && first + reach.length < ms.length && { stop: { id: ms[first + reach.length].id, lane: lanes[ms[first + reach.length].id] } }) }
 }

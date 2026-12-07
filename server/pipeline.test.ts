@@ -58,3 +58,9 @@ test('a PR behind the one below it (pushed to directly) is restacked by the land
   assert.deepEqual(nums(planStack([m(1), m(2, { behind: true }), m(3)]).land?.ids), [1, 2, 3])
   assert.equal(planStack([m(1, { driven: false }), m(2, { driven: false, behind: true })]).alignable, true)
 })
+
+test('a PR waiting on you below holds nothing: the land starts at the lowest one with something to land', () => {
+  const p = planStack([m(1, { step: 'yours' }), m(2), m(3, { step: 'ready' }), m(4)])
+  assert.deepEqual(nums(p.land?.ids), [3, 4]) // #1 and #2 keep their heads
+  assert.deepEqual(nums(p.land?.post), [3])
+})
