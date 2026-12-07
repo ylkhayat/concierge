@@ -9,7 +9,7 @@ import { recentLines } from './logRing.ts'
 import { profile } from './profile.ts'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
-import { helpers, ownBranches, openTasks, type Branch, type Helper, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
+import { helpers, ownBranches, openTasks, view as bgView, type Branch, type Helper, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
 import { join, relative } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -1793,6 +1793,44 @@ app.post('/org-skills/:name/mode', async (c) => {
 connectionsRoutes(app, { execBoard, pushConnectors: () => pushConnectors() }) // (defined further down: called through, not passed before it exists)
 // the agents' worktree pool on every machine (pool.ts): the Circuit shows which one each PR is worked in
 app.get('/pool', async (c) => c.json(await poolAll()))
+// The Running view: every agent at work or queued, any run something it started still runs for (or ended unread), and
+// the worktrees they hold (pool.ts). Each background list itself is read from the run's own /background.
+app.get('/running', async (c) => {
+  const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && (!t.endedAt && !t.stoppedAt || (!t.checkedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000)))
+  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number }[] = []
+  const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string) => {
+    const l = live(key); runs.push({ key, kind, id, label, state: st, since, machine, tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length })
+  }
+  for (const p of Object.values(state.prs)) {
+    const j = p.job, on = j && (j.state === 'running' || j.state === 'queued')
+    if (on || live(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine)
+  }
+  for (const r of Object.values(state.execs)) {
+    const on = r.state === 'running' || r.state === 'queued', k = `exec:${r.id}`
+    if (on || live(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine)
+  }
+  // each worktree with the PR it is held for (by branch), when one is known
+  const open = Object.values(state.prs).filter((p) => !p.closed)
+  const slots = (await poolAll()).map((x) => { const p = open.find((q) => q.repo === x.repo && (x.for?.includes(q.head) || x.ref === `origin/${q.head}` || x.ref === q.head || (!!x.sha && x.sha === q.headSha))); return { ...x, ...(p && { pr: p.id, label: `#${p.number} ${p.title}` }) } })
+  return c.json({ runs: runs.sort((a, b) => Number(b.state !== 'done') - Number(a.state !== 'done') || (b.since ?? '').localeCompare(a.since ?? '')), slots })
+})
+// a side mission ended: a PR's run that finished while a command it left running (nohup, setsid, &) still ran was
+// waiting for its results, so it is told once the command ends, to read them and carry on. ponytail: PRs' own runs on
+// this machine, read once a minute; a stack pass's detached commands are only shown (Running), not told
+every('side missions', async () => {
+  if (fleet.elsewhere()) return
+  for (const [key, list] of Object.entries(state.background ?? {})) {
+    const p = state.prs[key], j = p?.job
+    const open = (t: BgTask) => t.kind === 'detached' && !t.endedAt && !t.stoppedAt
+    if (!p || p.closed || !j || j.state !== 'done' || !list.some((t) => t.kind === 'detached' && !t.told && !t.checkedAt && !t.stoppedAt)) continue
+    if (list.some(open)) await bgView(key).catch(() => undefined) // notes the ones gone
+    const done = list.filter((t) => t.kind === 'detached' && t.endedAt && !t.told && !t.checkedAt && j.endedAt && t.endedAt > j.endedAt)
+    if (!done.length || list.some(open)) continue // all of them first: one wake
+    for (const t of done) t.told = new Date().toISOString()
+    save()
+    sendReply(p, `What you left running in the background ended:\n${done.map((t) => `- ${t.cmd.slice(0, 200)}${t.output ? ` (output: ${t.output})` : ''}`).join('\n')}\nRead its results and carry on with what you were waiting for.`)
+  }
+}, 60_000)
 app.get('/worktrees', async (c) => c.json(await worktrees(c.req.query('fresh') === '1')))
 app.post('/worktrees/clean', async (c) => c.json(await cleanWorktrees()))
 app.post('/worktrees/auto', async (c) => { const { on } = await c.req.json<{ on?: boolean }>(); state.autoClean = !!on; save(); return c.json({ on: state.autoClean, last: state.lastClean }) })
