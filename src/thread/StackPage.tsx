@@ -99,6 +99,17 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
   // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
   const landingNow = members.filter((p) => p.lane === 'landing')
+  // someone else's stack: what's next is reviewing what no agent has read yet, then a verdict on each the review finished.
+  // The findings pick it (as on the PR, PrDetail Findings): nothing blocking is an approve, done here in one go; a blocking
+  // finding is your call, on its PR
+  const decide = mineHere.length ? [] : members.filter((p) => p.flow.next === 'post')
+  const answers = mineHere.length ? [] : members.filter((p) => p.flow.next === 'answer')
+  const clean = decide.filter((p) => !(p.crit?.blocking ?? 0)), blocked = decide.filter((p) => (p.crit?.blocking ?? 0) > 0)
+  const reviewFresh = () => void api('/review/run', { stacks: [fresh.map((p) => p.id)] }).then(() => toast(`Reviewing ${fresh.length} PR${fresh.length === 1 ? '' : 's'}, bottom first`), (e: Error) => toast(e.message, 'error'))
+  const approveClean = () => arm('approve', () => void Promise.allSettled(clean.map((p) => api(`/prs/${enc(p.id)}/submit`, { event: 'APPROVE' }))).then((rs) => {
+    const bad = rs.filter((r) => r.status === 'rejected').length
+    toast(bad ? `Approving ${clean.length - bad}; ${bad} couldn't start` : `Approving ${clean.length} on GitHub`, bad ? 'error' : 'ok')
+  }))
   // a land that just went through: said for a while, or Publish only vanishes and the page looks like nothing happened
   // ponytail: the 15 minutes are checked on render, so the line leaves at the next update after that
   const landed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'done' && o.result?.startsWith('landed') && o.endedAt && Date.now() - Date.parse(o.endedAt) < 15 * 60_000)
@@ -174,6 +185,30 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         )
         // something to land (or landing, or a land that failed): the step card, with Publish, even while a PR waits on you
         // (it lists those too). Before, the "waits on you" panel hid Publish whenever one PR asked anything
+        : !mineHere.length && (fresh.length > 0 || decide.length > 0 || answers.length > 0) ? (
+          <div className="card space-y-2 px-3.5 py-2.5 text-small">
+            {clean.length > 0 && <div className="flex flex-wrap items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-ok" />
+              <span className="min-w-48 flex-1 text-fg-1">{clean.length} reviewed with nothing blocking: {clean.map((p) => `#${p.number}`).join(', ')}</span>
+              <button onClick={approveClean} title="Approves each on GitHub; non-blocking findings go up as comments for the author" className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'approve' ? 'isolate overflow-hidden' : ''}`}>
+                {armed === 'approve' ? <ArmLabel>{`Confirm: approve ${clean.length}`}</ArmLabel> : <><Tick className="size-3.5" />Approve {clean.length}</>}{armed === 'approve' && <ArmBar on="color" />}
+              </button>
+            </div>}
+            {blocked.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
+              <span className="size-1.5 shrink-0 rounded-full bg-fail" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.crit!.blocking} blocking finding{p.crit!.blocking === 1 ? '' : 's'}, post them as comments</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
+            </button>)}
+            {answers.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: the agent asks you: {askOf(p) ?? p.flow.why}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Answer<ArrowRight className="size-3.5" /></span>
+            </button>)}
+            {fresh.length > 0 && <div className="flex flex-wrap items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+              <span className="min-w-48 flex-1 text-fg-1">{fresh.length} not reviewed yet: #{fresh[0].number}{fresh.length > 1 ? `–#${fresh.at(-1)!.number}` : ''}</span>
+              <button onClick={reviewFresh} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${clean.length ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}</button>
+            </div>}
+          </div>
+        )
         : card && !readyN && !landingNow.length && !pubFailed ? undefined
         : asks.length === 1 && !readyN && !landingNow.length && !pubFailed ? (
           <button onClick={() => onSelect(asks[0].id)} className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover">
