@@ -40,7 +40,7 @@ import { execCommand, POST_REFUSED, gate, prepOf, prepPrompt, repoFor, settledIn
 import { sentryEnv, sentryRef, textEnv, type Env } from './envOf.ts'
 import { cachedStackTour, makeStackTour, writingStackTour } from './stackTour.ts'
 import { trackTurns } from './turns.ts'
-import { haiku, hashOf, nextSteps, stepHash, toSteps, withoutCiWatch, type NextSteps } from './next.ts'
+import { haiku, hashOf, nextSteps, noPublish, stepHash, toSteps, withoutCiWatch, type NextSteps } from './next.ts'
 import { activeHandover, carryNote, carryOf, handoverDue, mainOf, ROUTE_SCHEMA, routeInstruction, routePrompt, stackedPrompt, type PrRef, type RouteTo, type Routed, type TicketHandover } from './handover.ts'
 import { pendingOf, routeSteps, stackChoices } from './reply.ts'
 import { alert, alerts, condition, seeAlerts, whenAlerts } from './alerts.ts'
@@ -229,7 +229,10 @@ function baseViews(): PrView[] {
       const byStack = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
-      const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
+      const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
+      // yours: pushing and posting are Smart publish's alone, so an agent's publish steps are never asks
+      if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: noPublish(pr.job.next) }
+      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: noPublish(q0.job.next) } } : q0
       return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(byStack ? byStack : { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
@@ -2498,7 +2501,8 @@ app.post('/prs/:id/publish', async (c) => {
   if (!p?.mine) return c.json({ error: 'publish is for your own PRs' }, 400)
   // fixes in the ledger: Concierge lands them (the stack's Publish, one push) and then has the replies posted. An agent
   // run here can't push (the gate refuses it), found the fixes not landed and asked again: Publish looped
-  if (pendingFor(state.fixes, p.id).length || draftsFor(state.replies, p.id).length) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
+  // and every PR of a stack: it's pushed together, by Smart publish, never by an agent run on one PR
+  if ((p.stack && p.stack.length > 1) || pendingFor(state.fixes, p.id).length || draftsFor(state.replies, p.id).length) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
   if (!p.job?.reviewDone) return c.json({ error: 'run revise before publishing' }, 400)
   if (p.job.state === 'running' || p.job.state === 'queued') return c.json({ error: 'an agent run is already in progress', code: 'busy' }, 409)
   // stacked on a PR that moved: you may ask for this branch to be rebased onto it first (the one rewrite you approve here)
