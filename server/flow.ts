@@ -44,6 +44,7 @@ export type FlowIn = {
   pushedSince?: boolean // theirs: the author pushed after your last review
   askedAgain?: boolean // theirs: they asked for your review again after it
   job?: Pick<Job, 'kind' | 'state' | 'headSha' | 'reviewDone' | 'roundAt'> & { asks: boolean }
+  toPublish?: boolean // your PR: the last run left work only a push or post finishes (its publish steps, hidden as asks), nothing pushed since
   settled?: boolean // every comment waiting on you was seen by a run that found nothing to do (no new one since)
   crit?: { live: boolean; finishes: number; known: boolean; findings?: number; open?: number; blocking?: number } // known: there is a crit session to open or restart; findings: the AI review's comments, open: unresolved
   op?: { label: string; state: 'running' | 'done' | 'failed'; result?: string } // the latest tool run
@@ -81,6 +82,7 @@ export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 
     reviewed: !!mineR && (mineR.commitId === p.headSha || !p.requested),
     myVerdict: mineR?.state, pushedSince: !!mineR && mineR.commitId !== p.headSha, askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
+    toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked),
     settled: !!p.waitingIds?.length && p.waitingIds.every((id) => p.settledIds?.includes(id)),
     crit: crit && { live: crit.live, finishes: crit.finishes, known: !!crit.port && !!crit.sessionKey, findings: crit.aiComments, open: crit.unresolved, blocking: crit.blocking },
     op,
@@ -116,6 +118,8 @@ function mine(f: FlowIn): Flow {
   const j = f.job
   const critUp = !!f.crit?.live
   const finished = (f.crit?.finishes ?? 0) > 0
+  // a fix (CI, a rebase) committed and waiting for its push: Publish, whether or not a comment waits
+  if (f.toPublish) return { state: 'fixed', step: 3, why: 'The last run committed a fix that is not on GitHub yet. Push & reply publishes it.', next: 'publish', also: [] }
   if (f.awaiting === 0) {
     if (f.reviewDecision === 'APPROVED') return { state: 'ready-to-merge', step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge', also: [] }
     // changes asked for in the review itself, with no thread to answer: nothing of it is answered yet, so it's yours
