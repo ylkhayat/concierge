@@ -54,6 +54,10 @@ hides it from the message and shows it as a checklist the user ticks, so keep th
   if they touch what you verified or flagged, ask first with a blocking decide step ("Approve on the new head?").
 - Nothing needed from the user: {"steps":[]}.`
 
+/** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
+ *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */
+export const noPublish = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.filter((s) => s.kind !== 'publish'), actions: n.actions.filter((a) => a.kind !== 'publish') })
+
 const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```\s*$/
 const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
 const KINDS = new Set(['go', 'publish', 'stop', 'other'])

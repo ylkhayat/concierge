@@ -229,7 +229,9 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
 
   const runFinalize = () => act('run', 'Revise queued: it brings the last comments into crit')
   const { armed, arm } = useArm()
-  const publish = () => arm('publish', () => act('publish', 'Publishing: the agent is pushing and replying'))
+  // a stack's PR is pushed with the stack: Smart publish lands every ready PR and posts the replies, never one agent run
+  const stacked = (pr.stack?.length ?? 0) > 1, pubLabel = stacked ? 'Smart publish the stack' : 'Push & reply'
+  const publish = () => arm('publish', () => act('publish', stacked ? 'Smart publish: landing the ready PRs, then posting the replies' : 'Publishing: the agent is pushing and replying'))
   const publishRebased = () => arm('publish-rebased', () => api(`/prs/${enc(pr.id)}/publish`, { rebaseFirst: true }).then(resumed('Rebasing onto the PR below, then pushing and replying', toast), (e: Error) => toast(e.message, 'error')))
   const big = 'w-full justify-center py-2.5'
   const linkCls = 'hover:text-accent-text'
@@ -247,7 +249,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
     crit: <a href={url} target="_blank" rel="noreferrer" className={`${primary} ${big}`}><MessagesSquare className="size-4" />{pr.mine ? 'Fix in crit' : 'Review in crit'}</a>,
     fix: <button className={`${primary} ${big}`} onClick={go('fix', fixThreads)}><Wand className="size-4" />Fix the {waiting === 1 ? 'thread' : `${waiting} threads`}</button>,
     publish: <>
-      <button className={`${green} ${big} ${armed === 'publish' ? armedCls : ''}`} onClick={go('publish', publish)}><Upload className="size-4" />{armed === 'publish' ? <ArmLabel>Confirm push &amp; reply</ArmLabel> : 'Push & reply'}{armed === 'publish' && <ArmBar />}</button>
+      <button className={`${green} ${big} ${armed === 'publish' ? armedCls : ''}`} onClick={go('publish', publish)}><Upload className="size-4" />{armed === 'publish' ? <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel> : pubLabel}{armed === 'publish' && <ArmBar />}</button>
       {pr.behindBase && below && (
         <button className={`${secondary} ${big} ${armed === 'publish-rebased' ? armedCls : ''}`} onClick={publishRebased}
                 title={`#${below.number} below moved past this branch. Rebase onto it first (a force-push with lease of this branch only), then push and reply.`}>
@@ -269,7 +271,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
   const LINK: Partial<Record<FlowAction, ReactNode>> = {
     crit: url && <a key="crit" href={url} target="_blank" rel="noreferrer" className={linkCls}>Open crit</a>,
     fix: <button key="fix" className={linkCls} onClick={go('fix', fixThreads)}>Fix the threads</button>,
-    publish: <button key="publish" className={armed === 'publish' ? 'font-semibold text-accent-text' : linkCls} onClick={publish}>{armed === 'publish' ? <ArmLabel>Confirm push &amp; reply</ArmLabel> : 'Push & reply'}</button>,
+    publish: <button key="publish" className={armed === 'publish' ? 'font-semibold text-accent-text' : linkCls} onClick={publish}>{armed === 'publish' ? <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel> : pubLabel}</button>,
     post: <button key="post" className={linkCls} onClick={() => setSubmit({ event: 'COMMENT' })}>Post review</button>,
     'restart-crit': <button key="rc" className={linkCls} onClick={restartCrit}>Restart crit to go through them yourself</button>,
     'dismiss-op': <button key="dismiss" className={linkCls} onClick={dismissOp}>Dismiss</button>,
