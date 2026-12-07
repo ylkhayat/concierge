@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ciRed, flowOf, type FlowIn } from './flow.ts'
+import { ciRed, flowOf, viewFlow, type FlowIn } from './flow.ts'
 
 const base: FlowIn = { mine: true, closed: false, hasCheckout: true, headSha: 'h1', awaiting: 0, unresolved: 0, reviewers: 1, reviewed: false }
 const job = (kind: string, extra: object = {}) => ({ kind, state: 'done', headSha: 'h1', reviewDone: true, roundAt: '2026-10-19T10:00:00Z', asks: false, ...extra }) as FlowIn['job']
@@ -68,10 +68,50 @@ test('a failed tool run keeps the PR\'s own step and next move one click away', 
   assert.deepEqual(f.also, ['dismiss-op', 'merge'])
 })
 
-test('red CI is offered once per head: the same red after a Fix CI is not, a new head\'s red is', () => {
-  const red = { ci: { sha: 'h1', state: 'failure' as const }, headSha: 'h1' }
-  assert.equal(ciRed(red), true)
-  assert.equal(ciRed({ ...red, ciFixedFor: 'h1' }), false)
-  assert.equal(ciRed({ ci: { sha: 'h2', state: 'failure' as const }, headSha: 'h2', ciFixedFor: 'h1' }), true)
-  assert.equal(ciRed({ ...red, headSha: 'h2' }), false) // the checks are an older head's
+test('red CI, every step of its life', () => {
+  const T = Date.parse('2026-12-07T20:00:00Z'), min = (m: number) => new Date(T + m * 60_000).toISOString()
+  const red = { ci: { sha: 'h1', state: 'failure' as const, sig: 'h1|test@t1' }, headSha: 'h1' }
+  const taken = { ...red, ciFixedFor: 'h1|test@t1', ciFixAt: min(0) }
+  // fresh red: yours
+  assert.equal(ciRed(red, T), true)
+  // just clicked, the pass not started yet: taken, not red (no flash)
+  assert.equal(ciRed(taken, T + 60_000), false)
+  // its run is going (a PR's own run, or the stack's pass on it): taken
+  assert.equal(ciRed({ ...taken, job: { state: 'running' } as never }, T + 60 * 60_000), false)
+  assert.equal(ciRed({ ...taken, byStack: { state: 'working', at: min(1) } as never }, T + 60 * 60_000), false)
+  // ended a minute ago: its patch may still be on its way to the ledger
+  assert.equal(ciRed({ ...taken, job: { state: 'done', endedAt: min(30) } as never }, T + 31 * 60_000), false)
+  // ended long ago and the same red is still there with nothing in the ledger: red again, not hidden for ever
+  assert.equal(ciRed({ ...taken, job: { state: 'done', endedAt: min(30) } as never }, T + 41 * 60_000), true)
+  // a re-run that failed again: another red, offered at once
+  assert.equal(ciRed({ ...taken, ci: { ...red.ci, sig: 'h1|test@t2' } }, T + 60_000), true)
+  // a new head (the publish landed): the old mark takes nothing
+  assert.equal(ciRed({ ...taken, headSha: 'h2', ci: { sha: 'h2', state: 'failure' as const, sig: 'h2|test@t3' } }, T + 60_000), true)
+  // checks of an older head, or still running: never red
+  assert.equal(ciRed({ ...red, headSha: 'h2' }, T), false)
+  assert.equal(ciRed({ ...red, ci: { sha: 'h1', state: 'pending' as const } }, T), false)
+  // an old mark (a head, before signatures) takes nothing
+  assert.equal(ciRed({ ...red, ciFixedFor: 'h1' }, T), true)
+})
+
+test('your PR in the list: purple beats red, a question beats red, red beats the stack\'s quiet word', () => {
+  const S = (state: string, status = 'in-review') => ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
+  const own = () => S('own', 'clear')
+  const at = (o: Partial<Parameters<typeof viewFlow>[0]>) => { const r = viewFlow({ red: false, approved: false, own, ...o }); return `${r.status}:${r.flow.state}` }
+  // a fix or a draft waits for Publish: purple, red or not, approved or not
+  assert.equal(at({ said: S('fixed'), red: true }), 'in-review:fixed')
+  assert.equal(at({ said: S('fixed'), approved: true }), 'in-review:fixed')
+  // the stack's agent needs you, or works on it: that stands over red
+  assert.equal(at({ said: S('asks', 'ready'), red: true }), 'ready:asks')
+  // the stack found nothing (or its fixes are on GitHub) but CI is red: red, Fix CI
+  assert.equal(at({ said: S('waiting'), red: true }), 'ci-failed:ci-failed')
+  assert.equal(at({ said: S('waiting'), red: true, approved: true }), 'ci-failed:ci-failed') // approved and red: red
+  // work its agent left, and red: red (Fix CI first; the pass takes the rest)
+  assert.equal(at({ work: S('needs-fix'), red: true }), 'ci-failed:ci-failed')
+  // quiet word, green: approved when GitHub approved, else the word
+  assert.equal(at({ said: S('waiting'), approved: true }), 'approved:ready-to-merge')
+  assert.equal(at({ said: S('waiting') }), 'in-review:waiting')
+  // no word from the stack: the PR's own flow decides (and orders red there itself, after a push it owes)
+  assert.equal(at({ red: true }), 'clear:own')
+  assert.equal(at({ work: S('needs-fix') }), 'in-review:needs-fix')
 })

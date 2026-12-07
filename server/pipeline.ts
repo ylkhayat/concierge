@@ -54,7 +54,9 @@ export function planStack(ms: Member[]): Plan {
   const low = ms.findIndex((m) => m.lock || m.step === 'busy' || carries(m))
   const first = low < 0 || ms[low].lock || ms[low].step === 'busy' ? -1 : ms[low].step === 'ready' || ms[low].fixes || low === 0 ? low : low - 1
   const reach: Member[] = []
-  for (const [i, m] of (first < 0 ? [] : ms.slice(first)).entries()) { if (m.lock || (i > 0 && m.step !== 'ready' && m.step !== 'done')) break; reach.push(m) }
+  // a PR that waits on you (a question, red CI) doesn't change while it waits: the land restacks it and goes on. Before,
+  // one red PR low in a 22-PR stack held the ten ready above it (Smart publish · 1). One working, or about to, stops it
+  for (const [i, m] of (first < 0 ? [] : ms.slice(first)).entries()) { if (m.lock || (i > 0 && m.step !== 'ready' && m.step !== 'done' && m.step !== 'yours')) break; reach.push(m) }
   const tip = reach.findLastIndex(carries)
   // past the tip too: every settled PR above it is restacked in the same push, or it would sit on the old head below
   const land = tip < 0 ? undefined : { ids: reach.map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }

@@ -71,7 +71,8 @@ import { applyConnectors, connections, accountConnections } from './connections.
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { poolAll, poolHere } from './pool.ts'
-import { ciRed, flowInOf, flowOf, type Flow } from './flow.ts'
+import { ciRed, flowInOf, flowOf, viewFlow, type Flow } from './flow.ts'
+import { ciAsk } from './ci.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
 import { accountOf, accounts, kindOf, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
@@ -227,9 +228,6 @@ function baseViews(): PrView[] {
       // replies) found the push not landed and asked again, and Go ahead only woke it to ask once more, a loop
       const pending = p.mine && (pendingFor(state.fixes, p.id).length > 0 || draftsFor(state.replies, p.id).length > 0) && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
       const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
-      // the stack's word with nothing left for you on an approved PR: approved, ready to merge (GitHub's verdict wins, as off a stack)
-      const red = p.mine && ciRed(p) && said?.flow.state === 'waiting'
-      const byStack = red ? undefined : said && said.flow.state === 'waiting' && p.reviewDecision === 'APPROVED' ? { status: 'approved' as const, flow: { state: 'ready-to-merge' as const, step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge' as const, also: [] } } : said
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
@@ -237,11 +235,11 @@ function baseViews(): PrView[] {
       // and on a PR of a stack, only decisions are asks: work left is the pass's (Drive), never orange
       const asksOf = (n: NextSteps) => (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n))
       if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: asksOf(pr.job.next) }
-      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next), publishLeft: q0.job.next.steps?.some((x) => x.kind === 'publish' && x.checked) } } : q0
+      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next), publishLeft: !(p.stack && p.stack.length > 1) && q0.job.next.steps?.some((x) => x.kind === 'publish' && x.checked) } } : q0 // in a stack only the ledger is published: a run's word to push means nothing there
       // a PR of a stack whose agent left work to do (not a decision): the pass's to take (Drive), never ready on a guess
-      const left = !byStack && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do') : []
+      const left = (!said || said.flow.state === 'waiting') && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do') : []
       const work = left.length && !(q.job?.next?.steps ?? []).length ? { status: 'in-review' as Status, flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.map((x) => x.text).join('; ').slice(0, 300)}`, next: 'fix', also: [] } as Flow } : undefined
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(byStack ?? work ?? { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...viewFlow({ said, red: !!p.mine && ciRed(p), approved: p.reviewDecision === 'APPROVED', awaiting: p.awaiting ?? 0, work, own: () => ({ status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2583,7 +2581,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
   const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
   const members: Member[] = chain.map((x) => {
     const v = byId.get(x.id), op = ops.get(x.id)
-    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0 || draftsFor(state.replies, x.id).length > 0, behind: !!x.behindBase,
+    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x) ?? (posting.has(x.id) ? 'publish' : undefined), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0 || draftsFor(state.replies, x.id).length > 0, behind: !!x.behindBase,
       landFailed: (op?.action === 'publish' || op?.action === 'smart-rebase') && op.state === 'failed' && !op.interrupted }
   })
   return { chain, plan: pipelinePlan(members) }
@@ -2651,8 +2649,6 @@ function driveTick() {
 // the pipeline runs on events: any change (a run ended, a sync brought a comment or a merge, a land finished) re-plans
 // within a second, a burst of changes as one pass. The tick sends a change only when it starts something, so the pass
 // after finds nothing new and stops. Once a minute too, for what changes without an event
-// the head each PR's drafted replies were last sent out for (publishStack)
-const postedAt = new Map<string, string>()
 let tickSoon: NodeJS.Timeout | undefined
 bus.on('change', () => { tickSoon ??= setTimeout(() => { tickSoon = undefined; driveTick() }, 1000) })
 setInterval(driveTick, 60_000)
@@ -2673,6 +2669,7 @@ const publishing = new Set<string>() // stacks landing now: a second Publish (yo
 /** Land the ready PRs from the bottom up to the first one that isn't, then post their drafted replies. */
 // ready: replies drafted, to post. landable too: one whose replies are out (or that had none) but whose fixes still sit on
 // its side branch: they must land, or a reply says "fixed" over code the PR doesn't have
+const posting = new Set<string>() // PRs whose drafted replies Concierge is posting now (publishStack)
 async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number[] } | { error: string }> {
   const key = driveKey(p)
   if (publishing.has(key)) return { error: 'The stack is publishing already' }
@@ -2693,14 +2690,44 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
     // once per head: a Publish again over the same commit posts nothing again (its replies went the first time)
     // drafted replies Concierge holds: posted by it, paced, one PR after another (no agent woken to post them)
     const held = upTo.filter((m) => draftsFor(state.replies, m.id).length)
-    void (async () => { for (const m of held) { const r = await postReplies(state.replies!, m, ghSend); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }); save(); bus.emit('change') } })()
-    for (const m of ready.filter((x) => !held.includes(x) && postedAt.get(x.id) !== x.headSha && postedAt.set(x.id, x.headSha))) enqueue(m, 'publish', config.agent.publish + '\n\nIn this stack Concierge has already put your fixes on the PR branch (it landed your side branch), so do not push, commit or mark anything (no git update-ref): post the drafted replies, and nothing else.', 'Post the drafted replies (the fixes are landed)')
+    // while they post, those PRs read as landing (planOf), never as still ready: the count drops once, not one by one
+    for (const m of held) posting.add(m.id)
+    bus.emit('change')
+    void (async () => { for (const m of held) { try { const r = await postReplies(state.replies!, m, ghSend); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }) } finally { posting.delete(m.id); save(); bus.emit('change') } } })()
+    // no agent is woken to post: what a stack publishes is the ledger (fixes, drafts), nothing else. One woken per PR
+    // found nothing to post, a run each, minutes and tokens for nothing
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch
     if (state.rerequest?.[key]) for (const m of upTo) void rerequestReviews(m).catch((e: Error) => note(`pr:${m.id}`, { at: new Date().toISOString(), kind: 'error', text: `Couldn't ask the reviewers again: ${e.message}` }))
     save(); bus.emit('change')
   }).finally(() => publishing.delete(key))
   return { landing: upTo.map((m) => m.number), posting: ready.map((m) => m.number) }
 }
+// Fix CI: a stack's red PRs go to its one pass in one message (a failure inherited from below is fixed once, where it
+// starts); a single PR's to its own agent. Either way the fix is a marked commit, so the PR turns ready to publish and
+// stays so across syncs; the red it took is noted (its signature, ci.ts), so the same red isn't offered again
+async function fixCi(p: Pr, ids?: string[]): Promise<{ status: 200 | 400 | 409; body: Record<string, unknown> }> {
+  const stacked = treeChain(p).length > 1
+  const chain = stacked ? treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine) : [p]
+  const reds = chain.filter((x) => (!ids || ids.includes(x.id)) && ciRed(x))
+  if (!reds.length) return { status: 400, body: { error: 'No red CI to fix: its checks pass, still run, or a fix of this red already ran' } }
+  const was = reds.map((x) => [x, x.ciFixedFor, x.ciFixAt] as const)
+  const at = new Date().toISOString()
+  for (const x of reds) { x.ciFixedFor = x.ci!.sig; x.ciFixAt = at }
+  save()
+  const r = stacked
+    ? await driveStack(chain[0], ciAsk(p.repo, reds.map((x) => ({ number: x.number, head: x.head, failing: x.ci?.failing })), true), `Concierge: CI fails on ${reds.length === 1 ? `#${reds[0].number}` : `${reds.length} PRs`}`)
+    : await runAction(p, 'fix-ci', 'this').then((b) => ({ status: 200 as const, body: b as unknown as Record<string, unknown> }), (e: Error) => ({ status: 400 as const, body: { error: e.message } }))
+  if (r.status !== 200) { for (const [x, f, a] of was) { x.ciFixedFor = f; x.ciFixAt = a }; save() } // it didn't start: the red is still yours
+  bus.emit('change')
+  return { status: r.status, body: { ...r.body, prs: reds.map((x) => x.number) } }
+}
+app.post('/prs/:id/fix-ci', async (c) => {
+  const p = pr(c.req.param('id'))
+  if (!p) return c.json({ error: 'unknown PR' }, 404)
+  const { ids } = await c.req.json<{ ids?: string[] }>().catch(() => ({} as { ids?: string[] }))
+  const r = await fixCi(p, ids)
+  return c.json(r.body, r.status)
+})
 app.post('/stacks/publish', async (c) => {
   const { pr: id } = await c.req.json<{ pr?: string }>().catch(() => ({} as { pr?: string }))
   const p = id ? pr(id) : undefined

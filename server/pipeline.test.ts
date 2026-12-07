@@ -64,3 +64,29 @@ test('a PR waiting on you below holds nothing: the land starts at the lowest one
   assert.deepEqual(nums(p.land?.ids), [3, 4]) // #1 and #2 keep their heads
   assert.deepEqual(nums(p.land?.post), [3])
 })
+
+test('a PR that waits on you in the middle is restacked, not a wall: the land goes on to the ready ones above', () => {
+  const p = planStack([m(1, { step: 'ready' }), m(2, { step: 'yours' }), m(3, { step: 'ready' }), m(4)])
+  assert.deepEqual(nums(p.land?.ids), [1, 2, 3, 4])
+  assert.deepEqual(nums(p.land?.post), [1, 3]) // nothing is posted for the one that waits on you
+  assert.equal(p.land?.fixes, 2)
+  assert.equal(p.stop, undefined)
+})
+
+test('the 22-PR stack: red CI low (yours) with ready PRs above lands them all in one Publish', () => {
+  const ms = [m(5844, { step: 'yours' }), m(5845, { step: 'yours' }), m(5846), m(5847), m(5848, { fixes: true }), m(5849), m(5850, { step: 'yours' }), m(5851, { step: 'yours' }),
+    m(5852, { step: 'yours' }), m(5853), m(5856, { fixes: true }), m(5857, { step: 'ready' }), m(5858, { fixes: true }), m(5859, { fixes: true }), m(5860, { fixes: true }), m(5861, { step: 'ready' })]
+  const p = planStack(ms)
+  assert.deepEqual(nums(p.land?.ids), [5848, 5849, 5850, 5851, 5852, 5853, 5856, 5857, 5858, 5859, 5860, 5861]) // from the lowest with fixes; those below keep their heads
+  assert.equal(p.land?.fixes, 7)
+})
+
+test('one working, or about to (Drive starts it), still stops the land where it is; a lock too', () => {
+  assert.deepEqual(nums(planStack([m(1, { fixes: true }), m(2, { step: 'yours' }), m(3, { step: 'revise' }), m(4, { fixes: true })]).land?.ids), [1, 2])
+  assert.deepEqual(nums(planStack([m(1, { fixes: true }), m(2, { step: 'yours' }), m(3, { step: 'busy', lock: 'agent' }), m(4, { fixes: true })]).land?.ids), [1, 2])
+  assert.deepEqual(planStack([m(1, { fixes: true }), m(2, { step: 'yours' }), m(3, { step: 'fix' })]).stop, { id: 'r#3', lane: 'todo' })
+})
+
+test('only PRs that wait on you, nothing to carry: no land at all', () => {
+  assert.equal(planStack([m(1, { step: 'yours' }), m(2, { step: 'yours' }), m(3)]).land, undefined)
+})

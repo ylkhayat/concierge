@@ -243,7 +243,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
   const retry = () => job?.kind === 'publish' ? publish() : job?.kind === 'post' || job?.kind === 'approve' ? setSubmit({ event: job.kind === 'approve' ? 'APPROVE' : 'COMMENT' }) : act('run', pr.mine ? 'Revise queued' : 'Review queued')
   const go = (a: FlowAction, fn: () => unknown) => () => { if (!((a === 'publish' || a === 'rerequest') && armed !== a)) setPending(a); void fn() }
   // each action the flow can name: its main button, and its quiet "Also:" link
-  const fixCi = () => api(`/prs/${enc(pr.id)}/actions`, { action: 'fix-ci', scope: 'this' }).then(() => toast('Fix CI: an agent reads the failing checks'), (e: Error) => toast(e.message, 'error'))
+  const fixCi = () => api(`/prs/${enc(pr.id)}/fix-ci`, { ids: [pr.id] }).then(() => toast(pr.stack && pr.stack.length > 1 ? "Fix CI: the stack's agent takes it" : 'Fix CI: an agent reads the failing checks'), (e: Error) => toast(e.message, 'error'))
   const BIG: Partial<Record<FlowAction, ReactNode>> = {
     'fix-ci': <button className={`group/btn inline-flex items-center gap-1.5 btn-primary btn-lg ${big}`} onClick={go('fix-ci', fixCi)}><Wand className="size-4" />Fix CI</button>,
     cancel: <button className={`${secondary} ${big} hover:text-fail-text`} onClick={() => act('cancel', SAY.stopped)}><Square className="size-3.5 fill-current" />{SAY.stop}</button>,

@@ -28,6 +28,7 @@ export type Config = {
   autoStart: boolean
   explainBudgetUsd: number // per explain run, passed as --max-budget-usd
   repoAccounts?: Record<string, string> // "owner/repo" → the one account its work runs on (none: the order in Accounts)
+  ciGate?: Record<string, string> // "owner/repo" → the check that decides its CI ("CI passed"): other checks, an autofix that fails by design, never turn a PR red (ci.ts)
   mergeOnGreen?: string[] // repositories whose Ship as one PR runs merge their PR themselves once its checks pass (your own projects)
   // Design's visuals (visuals.ts): per workspace (organization) and per repository, a repository's own first; none: off
   visuals?: { orgs?: Record<string, import('./visuals.ts').VisualsMode>; repos?: Record<string, import('./visuals.ts').VisualsMode> }

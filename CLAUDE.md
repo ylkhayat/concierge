@@ -21,8 +21,16 @@ toward it.
 - **A drafted reply is a record too** (`state.replies`, `server/replies.ts`): agents list them in a `deck-replies` block;
   Concierge posts them itself after Publish lands, paced, with the GitHub marker on top. No agent is woken to post.
   A PR with pending fixes or drafts waits for Publish, whatever ran on it since.
-- **Red CI is its own color.** Every full sync reads your PRs' head-commit checks; a red one reads CI failing (red) and
-  offers Fix CI, before the threads. A fix waiting for its push still goes first: Publish re-runs CI.
+- **Red CI is read check by check, and fixed into the ledger.** A head is red only when a check's latest run failed
+  (cancelled runs replaced by newer ones never count; a repo's gate check, config ciGate, decides when it has one).
+  Fix CI puts the fix in the ledger as a marked commit, never a push, so the PR is purple across every sync until
+  Publish; a stack's reds go to its one pass in one message. The red it took is remembered by signature: the same red
+  isn't offered again while its fix runs and shortly after; a re-run that fails again, a new head's red, or a fix that
+  left nothing is red again. Order in the list: ledger (purple) > the agent needs you > red > the rest (flow.ts viewFlow).
+- **The land passes PRs that wait on you.** A question or a red PR doesn't change while it waits: the land restacks it
+  and goes on to the ready PRs above. Only one working (or about to) stops it.
+- **Publish wakes no agent.** It lands the ledger and Concierge posts the drafts itself; while they post, those PRs read
+  as landing, never as still ready.
 - **A side mission is watched, not waited on.** What an agent leaves running (an eval, a build) shows on Running with
   the worktree it holds; when a PR's run ended before its commands did, the agent is told once they end, to read the
   results and carry on. No agent sleeps or polls to wait.
