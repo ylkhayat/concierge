@@ -18,6 +18,9 @@ toward it.
 - **A fix is a record Concierge owns** (`state.fixes`, `server/fixes.ts`): patch text, replicated with the state. The
   `refs/concierge/fix/<head>` ref an agent writes is only a drop box, emptied into the ledger when its run ends. Whether a
   fix is already in is decided by content, never by author, date or subject.
+- **A drafted reply is a record too** (`state.replies`, `server/replies.ts`): agents list them in a `deck-replies` block;
+  Concierge posts them itself after Publish lands, paced, with the GitHub marker on top. No agent is woken to post.
+  A PR with pending fixes or drafts waits for Publish, whatever ran on it since.
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
 - **Smart publish lands fast, and only a conflict waits on an agent** (server/land.ts, actions.ts landStack): fixes and

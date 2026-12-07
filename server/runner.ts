@@ -37,6 +37,7 @@ import { busyUnder, newRun, watch as watchBackground } from './background.ts'
 import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, type Harvest } from './fixes.ts'
+import { recordReplies, repliesIn } from './replies.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
@@ -1726,6 +1727,8 @@ function startExec(run: ExecRun, on?: string) {
       note(`pr:${p.id}`, { at: p.byStack.at, kind: 'event', text: `The stack's agent ${what}` })
       bus.emit('change')
     }
+    // the replies it drafted: Concierge posts them after Publish (replies.ts)
+    if (run.role === 'stack') { const d = repliesIn(text); if (d.length && recordReplies(state.replies ??= {}, run.repo, d, run.id)) { save(); bus.emit('change') } }
     // a linked PR is the run's only when GitHub says so (runOwns): a run cites other PRs while it investigates
     for (const p of prLinksIn(text)) if (!run.prs.some((x) => x.url === p.url) && !checking.has(p.url)) {
       checking.add(p.url)
