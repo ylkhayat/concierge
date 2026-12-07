@@ -71,7 +71,7 @@ import { applyConnectors, connections, accountConnections } from './connections.
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { poolAll, poolHere } from './pool.ts'
-import { flowInOf, flowOf, type Flow } from './flow.ts'
+import { ciRed, flowInOf, flowOf, type Flow } from './flow.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
 import { accountOf, accounts, kindOf, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
@@ -228,7 +228,7 @@ function baseViews(): PrView[] {
       const pending = p.mine && (pendingFor(state.fixes, p.id).length > 0 || draftsFor(state.replies, p.id).length > 0) && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
       const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
       // the stack's word with nothing left for you on an approved PR: approved, ready to merge (GitHub's verdict wins, as off a stack)
-      const red = p.mine && p.ci?.state === 'failure' && p.ci.sha === p.headSha && said?.flow.state === 'waiting'
+      const red = p.mine && ciRed(p) && said?.flow.state === 'waiting'
       const byStack = red ? undefined : said && said.flow.state === 'waiting' && p.reviewDecision === 'APPROVED' ? { status: 'approved' as const, flow: { state: 'ready-to-merge' as const, step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge' as const, also: [] } } : said
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered

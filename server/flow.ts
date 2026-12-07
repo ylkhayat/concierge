@@ -55,6 +55,10 @@ export type FlowIn = {
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 const verdictWord = (v?: string) => (v === 'APPROVED' ? 'approved' : v === 'CHANGES_REQUESTED' ? 'requested changes on' : v === 'COMMENTED' ? 'commented on' : 'reviewed')
 
+/** Red CI that is still yours: the head's checks fail, and no Fix CI has run on this head yet (the same red, already
+ * fixed and waiting for its push, isn't offered again; a new head's red is). */
+export const ciRed = (p: Pick<Pr, 'ci' | 'headSha' | 'ciFixedFor'>) => p.ci?.state === 'failure' && p.ci.sha === p.headSha && p.ciFixedFor !== p.headSha
+
 export function flowOf(f: FlowIn): Flow {
   const j = f.job
   const running = j && (j.state === 'queued' || j.state === 'running')
@@ -85,7 +89,7 @@ export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 
     myVerdict: mineR?.state, pushedSince: !!mineR && mineR.commitId !== p.headSha, askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
     toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && (!!p.job.publishLeft || !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked)),
-    ciFailed: p.ci?.state === 'failure' && p.ci.sha === p.headSha,
+    ciFailed: ciRed(p),
     settled: !!p.waitingIds?.length && p.waitingIds.every((id) => p.settledIds?.includes(id)),
     crit: crit && { live: crit.live, finishes: crit.finishes, known: !!crit.port && !!crit.sessionKey, findings: crit.aiComments, open: crit.unresolved, blocking: crit.blocking },
     op,

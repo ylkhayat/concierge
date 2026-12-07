@@ -127,6 +127,7 @@ const DEFS: Def[] = [
     hint: 'An agent reads the failing checks on the head commit, fixes the cause and commits it. It pushes only once you say so (its next steps offer it).',
     applies: (p) => !!p.mine && !!config.repos[p.repo] && !busy(p),
     go: (targets, _, mirror) => Promise.all(targets.map((p) => track(p, 'fix-ci', 'Fix CI', async () => {
+      p.ciFixedFor = p.headSha // this head's red is taken: the next sync's same red doesn't offer it again (flow.ts ciRed)
       enqueue(p, 'reply', `CI fails on ${p.url} (head ${p.headSha.slice(0, 9)}, branch ${p.head}). Read the failing checks (gh pr checks ${p.number} -R ${p.repo}; `
         + `gh run view <id> --log-failed -R ${p.repo}), find the cause, and fix it with the smallest change in this PR's branch; run the failing step `
         + 'locally if you can, then commit. A flaky failure unrelated to the change: say so and re-run it with gh run rerun --failed instead of changing code. '

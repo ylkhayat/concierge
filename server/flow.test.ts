@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { flowOf, type FlowIn } from './flow.ts'
+import { ciRed, flowOf, type FlowIn } from './flow.ts'
 
 const base: FlowIn = { mine: true, closed: false, hasCheckout: true, headSha: 'h1', awaiting: 0, unresolved: 0, reviewers: 1, reviewed: false }
 const job = (kind: string, extra: object = {}) => ({ kind, state: 'done', headSha: 'h1', reviewDone: true, roundAt: '2026-10-19T10:00:00Z', asks: false, ...extra }) as FlowIn['job']
@@ -66,4 +66,12 @@ test('a failed tool run keeps the PR\'s own step and next move one click away', 
   const f = flowOf({ ...base, reviewDecision: 'APPROVED', op: { label: 'Smart rebase', state: 'failed', result: 'x' } })
   assert.equal(f.step, 4)
   assert.deepEqual(f.also, ['dismiss-op', 'merge'])
+})
+
+test('red CI is offered once per head: the same red after a Fix CI is not, a new head\'s red is', () => {
+  const red = { ci: { sha: 'h1', state: 'failure' as const }, headSha: 'h1' }
+  assert.equal(ciRed(red), true)
+  assert.equal(ciRed({ ...red, ciFixedFor: 'h1' }), false)
+  assert.equal(ciRed({ ci: { sha: 'h2', state: 'failure' as const }, headSha: 'h2', ciFixedFor: 'h1' }), true)
+  assert.equal(ciRed({ ...red, headSha: 'h2' }), false) // the checks are an older head's
 })
