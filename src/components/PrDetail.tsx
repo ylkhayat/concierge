@@ -243,7 +243,9 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
   const retry = () => job?.kind === 'publish' ? publish() : job?.kind === 'post' || job?.kind === 'approve' ? setSubmit({ event: job.kind === 'approve' ? 'APPROVE' : 'COMMENT' }) : act('run', pr.mine ? 'Revise queued' : 'Review queued')
   const go = (a: FlowAction, fn: () => unknown) => () => { if (!((a === 'publish' || a === 'rerequest') && armed !== a)) setPending(a); void fn() }
   // each action the flow can name: its main button, and its quiet "Also:" link
+  const fixCi = () => api(`/prs/${enc(pr.id)}/actions`, { action: 'fix-ci', scope: 'this' }).then(() => toast('Fix CI: an agent reads the failing checks'), (e: Error) => toast(e.message, 'error'))
   const BIG: Partial<Record<FlowAction, ReactNode>> = {
+    'fix-ci': <button className={`group/btn inline-flex items-center gap-1.5 btn-primary btn-lg ${big}`} onClick={go('fix-ci', fixCi)}><Wand className="size-4" />Fix CI</button>,
     cancel: <button className={`${secondary} ${big} hover:text-fail-text`} onClick={() => act('cancel', SAY.stopped)}><Square className="size-3.5 fill-current" />{SAY.stop}</button>,
     retry: <button className={`${primary} ${big}`} onClick={go('retry', retry)}><RotateCcw className="size-4" />Try again</button>,
     crit: <a href={url} target="_blank" rel="noreferrer" className={`${primary} ${big}`}><MessagesSquare className="size-4" />{pr.mine ? 'Fix in crit' : 'Review in crit'}</a>,
@@ -266,7 +268,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
     'retry-op': pr.op && <button className={`${primary} ${big}`} onClick={go('retry-op', retryOp)}><RotateCcw className="size-4" />Try {pr.op.label.replace(/ \(.*\)$/, '').toLowerCase()} again</button>,
   }
   // while one is starting, the main button says so (in both the panel and the thread's Next card)
-  const STARTING: Partial<Record<FlowAction, string>> = { fix: 'Starting the fix round', run: pr.mine ? 'Starting the revise' : 'Starting the review', finalize: 'Starting', retry: 'Starting again', 'retry-op': 'Starting again', publish: 'Pushing and replying', rerequest: 'Asking them', 'restart-crit': 'Restarting crit' }
+  const STARTING: Partial<Record<FlowAction, string>> = { 'fix-ci': 'Starting the CI fix', fix: 'Starting the fix round', run: pr.mine ? 'Starting the revise' : 'Starting the review', finalize: 'Starting', retry: 'Starting again', 'retry-op': 'Starting again', publish: 'Pushing and replying', rerequest: 'Asking them', 'restart-crit': 'Restarting crit' }
   if (pending && next && BIG[next] !== undefined) BIG[next] = <button disabled aria-busy className={`${primary} ${big} cursor-wait opacity-90`}><LoaderCircle className="size-4 animate-spin" />{STARTING[pending] ?? 'Starting'}…</button>
   const LINK: Partial<Record<FlowAction, ReactNode>> = {
     crit: url && <a key="crit" href={url} target="_blank" rel="noreferrer" className={linkCls}>Open crit</a>,

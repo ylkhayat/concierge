@@ -34,7 +34,7 @@ const PANES: Pane[] = ['overview', 'explain', 'description', 'turns', 'ticket', 
 const ROLE_PANES: Record<Role, Pane[]> = { developer: ['overview', 'explain', 'description'], product: ['overview', 'domain', 'explain', 'description'], design: ['overview', 'domain', 'explain', 'description'] }
 let lastWhole = false
 // how far along shipping is, by what comes next (of 4): a run, going through it, publishing, merging
-const STEP: Partial<Record<FlowAction, number>> = { run: 1, retry: 1, finalize: 1, answer: 1, read: 1, crit: 2, 'restart-crit': 2, fix: 2, 'retry-op': 2, 'dismiss-op': 2, publish: 3, post: 3, rerequest: 3, merge: 4 }
+const STEP: Partial<Record<FlowAction, number>> = { run: 1, retry: 1, finalize: 1, answer: 1, read: 1, crit: 2, 'restart-crit': 2, fix: 2, 'fix-ci': 2, 'retry-op': 2, 'dismiss-op': 2, publish: 3, post: 3, rerequest: 3, merge: 4 }
 
 // where the PR is in its flow, by the step number above: the Shipping card says this (progress), and the Next panel
 // says what to do (TITLE). The card said the Next panel's headline again, and its reason, a few centimetres above it
@@ -47,6 +47,7 @@ const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
   crit: (m) => (m ? 'Go through the fixes in crit' : 'Go through the review in crit'),
   'restart-crit': () => 'Restart crit',
   fix: () => 'Fix the threads',
+  'fix-ci': () => 'Fix CI',
   publish: () => 'Push the fixes and reply',
   post: () => 'Decide on the review',
   merge: () => 'Merge it',

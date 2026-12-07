@@ -15,6 +15,8 @@ test('your PR: one state per situation, first rule wins', () => {
     ['the last run failed', { job: job('publish', { state: 'failed' }) }, 'failed:retry'],
     ['the agent asks', { awaiting: 2, job: job('revise', { asks: true }) }, 'asks:answer'],
     ['a CI fix committed, not pushed', { toPublish: true, job: job('reply') }, 'fixed:publish'],
+    ['CI red on the head', { ciFailed: true, awaiting: 1, job: job('revise') }, 'ci-failed:fix-ci'],
+    ['CI red, a fix waits for its push', { ciFailed: true, toPublish: true, job: job('reply') }, 'fixed:publish'],
     ['approved, nothing open', { reviewDecision: 'APPROVED' }, 'ready-to-merge:merge'],
     ['all answered, reviewer to resolve', { unresolved: 2 }, 'answered:rerequest'],
     ['changes asked in the review itself, no thread', { reviewDecision: 'CHANGES_REQUESTED' }, 'feedback:run'],

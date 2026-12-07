@@ -266,6 +266,7 @@ type MineNode = {
   additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: { login: string; avatarUrl: string }; repository: { nameWithOwner: string }
   reviewThreads: { nodes: { isResolved: boolean; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
+  commits?: { nodes: { commit: { oid: string; statusCheckRollup: { state: string } | null } }[] }
   latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
   reviews: { nodes: { databaseId: number; state: string; submittedAt?: string; body?: string; author: { __typename?: string; login: string } | null }[] }
   comments: { nodes: { id?: string; databaseId?: number; author: { __typename: string; login: string } | null; body: string; createdAt?: string }[] }
@@ -312,6 +313,7 @@ const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt 
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
   reviews(last:30){nodes{databaseId state submittedAt body author{__typename login}}}
   latestOpinionatedReviews(first:20){nodes{state author{login}}}
+  commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}
   comments(last:20){nodes{id databaseId author{__typename login} body createdAt}}`
 let mineFullAt = 0
 // your PRs to read in full on the next sync whatever their updatedAt: replying in a review thread doesn't move it,
@@ -391,7 +393,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
       createdAt: n.createdAt, updatedAt: n.updatedAt, firstSeenAt: prev?.firstSeenAt ?? new Date().toISOString(),
       requested: false, closed: false, dismissed: prev?.dismissed ?? false,
       mine: true, unresolved, awaiting, feedbackAt, reviewDecision: n.reviewDecision,
-      waitingIds: waitingOn.map((c) => c?.id).filter((x): x is string => !!x), waitingRefs,
+      waitingIds: waitingOn.map((c) => c?.id).filter((x): x is string => !!x), waitingRefs, ci: ciOf(n.commits?.nodes[0]?.commit),
     })
     const commenters = [...new Set([...open_.map((t) => t.comments.nodes[0]?.author?.login), ...said.map((c) => c.author?.login)].filter((l): l is string => !!l && l !== n.author.login))]
     if (prev && prev.headSha !== n.headRefOid) dropStaleNext(state.prs[id])
@@ -421,6 +423,11 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     const opinions = [...(n.latestOpinionatedReviews?.nodes ?? []).map((r) => ({ who: r.author?.login, state: r.state })), ...reviews]
     const approved = approvedNow(opinions)
     state.prs[id].verdicts = verdictsOf(opinions, pending as Set<string>, n.author.login)
+    // someone newly asked for changes, with or without a comment to answer: new feedback (the stack's word before it
+    // no longer holds, and a pass works through what they asked)
+    const asked = (v?: { who: string; state: string }[]) => new Set((v ?? []).filter((x) => x.state === 'CHANGES_REQUESTED').map((x) => x.who))
+    const before = asked(prev?.verdicts)
+    if (prev && [...asked(state.prs[id].verdicts)].some((w) => !before.has(w))) { state.prs[id].feedbackAt = new Date().toISOString(); if (!moreFeedback.includes(id)) moreFeedback.push(id) }
     state.prs[id].reviewers = [...new Set(askers.filter((l): l is string => !!l && l !== n.author.login && !pending.has(l) && !approved.has(l) && !/\[bot\]$|bot$/i.test(l)))]
   }
   // gone from the open search: merged or closed
@@ -428,6 +435,11 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
   return moreFeedback
 }
 
+/** The head commit's checks, as the sync reads them every full read of your PRs: red, green or still running. */
+const ciOf = (c?: { oid: string; statusCheckRollup: { state: string } | null }): import('./store.ts').Pr['ci'] => {
+  const r = c?.statusCheckRollup?.state
+  return !c || !r ? undefined : { sha: c.oid, state: r === 'SUCCESS' ? 'success' : r === 'FAILURE' || r === 'ERROR' ? 'failure' : 'pending' }
+}
 type Verdict = NonNullable<import('./store.ts').Pr['verdicts']>[number]
 /** Each reviewer's latest word (a verdict outranks a later plain comment), a pending request over an older verdict; no bots. */
 export function verdictsOf(reviews: { who?: string; state: string }[], pending: Set<string>, author: string): Verdict[] {
