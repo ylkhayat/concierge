@@ -303,7 +303,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             return (
               <tr key={p.id} onClick={() => onSelect(p.id)} title={`${p.title}\n${ask ? `Asks: ${ask}` : p.flow.why}`} className="cursor-pointer transition-colors hover:bg-hover">
                 <td className="w-8 py-1.5 pl-4 align-top tabular-nums text-fg-4">{i + 1}</td>
-                <td className="max-w-0 px-2 py-1.5" style={{ paddingLeft: 8 + s.depth * 14 }} title={s.depth ? `Built on #${p.below ?? '?'}` : 'On the base branch'}>
+                <td className="max-w-0 px-2 py-1.5" style={{ paddingLeft: 8 + Math.min(s.depth, 3) * 14 }} title={s.depth ? `Built on #${p.below ?? '?'}` : 'On the base branch'}>
                   <button onClick={(e) => { e.stopPropagation(); onSelect(p.id) }} className="block w-full truncate text-left"><span className="font-mono text-meta text-fg-3">#{p.number}</span> <span className="font-medium text-fg-1">{plain(p.title)}</span></button>
                   <span className={`block truncate text-meta ${ask ? 'text-wait-text' : 'text-fg-3'}`}>{ask ? `Asks: ${ask}` : p.flow.why}</span>
                 </td>
@@ -319,6 +319,12 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
                       <button onClick={() => onSelect(p.id)} title="Open it: change the verdict, drop findings or add a note before it posts" className="btn-ghost btn-sm">Edit</button>
                     </span>
                     : !p.mine && fresh.includes(p) ? <button onClick={() => void api(`/prs/${enc(p.id)}/run`, {}).then(() => toast(`Reviewing #${p.number}`), (e: Error) => toast(e.message, 'error'))} className="btn-ghost btn-sm">Review</button>
+                    // yours and waiting on you: what moves it on, right on the row
+                    : p.mine && p.lane === 'yours' ? <span className="inline-flex items-center gap-1">
+                      {(p.flow.next === 'read' || p.flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(p.id)}/read`, {}).then(() => toast(`#${p.number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm">Nothing to answer</button>}
+                      {p.flow.next === 'answer' ? <button onClick={() => onSelect(p.id)} title={ask ?? p.flow.why} className="btn-outline btn-sm">Answer</button>
+                        : !driving && <button onClick={() => void drive(`Work #${p.number} (${p.head}) to ready: ${ask ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads its threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm">Fix it</button>}
+                    </span>
                     : null}
                 </td>
                 <td className={`${cell} w-px pr-4 align-top text-meta`}><span className="text-ok-text">+{p.additions}</span> <span className="text-fail-text">−{p.deletions}</span></td>
