@@ -28,7 +28,8 @@ export type DriveStep = 'revise' | 'fix' | 'push' | 'ready' | 'yours' | 'busy' |
 // which a stack always allows: the drive says yes instead of waiting on you
 /** Whether the stack's agent's word on a PR is still its state: nothing the PR did on its own came after it (a run of its
  *  own that is going or ended since, a push or a land that moved its head). Either way the latest wins, the stack's or the PR's. */
-export const stackWordHolds = (p: Pick<Pr, 'byStack' | 'job' | 'headSha'>) => !!p.byStack && p.job?.state !== 'running' && p.job?.state !== 'queued'
+export const stackWordHolds = (p: Pick<Pr, 'byStack' | 'job' | 'headSha' | 'feedbackAt'>) => !!p.byStack && p.job?.state !== 'running' && p.job?.state !== 'queued'
+  && p.byStack.at > (p.feedbackAt ?? '') // a review or comment since the stack's word: it no longer says where the PR is
   && p.byStack.at > (p.job?.endedAt ?? '') && (!p.byStack.head || p.byStack.head === p.headSha)
 
 export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; runs: number; cap: number; stale?: boolean; sideOnly?: boolean }): DriveStep {

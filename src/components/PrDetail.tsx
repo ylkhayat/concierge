@@ -400,7 +400,8 @@ export function People({ pr }: { pr: PrView }) {
           )
         })}
       </span>
-      <span className="text-small tabular-nums text-fg-3">{done}/{v.length} approved</span>
+      {/* the word that decides it: changes asked for beat any approval count */}
+      <span className={`text-small tabular-nums ${v.some((x) => x.state === 'CHANGES_REQUESTED') ? 'text-fail-text' : 'text-fg-3'}`}>{v.some((x) => x.state === 'CHANGES_REQUESTED') ? `${v.filter((x) => x.state === 'CHANGES_REQUESTED').map((x) => x.who).join(', ')} asked for changes` : `${done}/${v.length} approved`}</span>
     </span>
   )
 }
