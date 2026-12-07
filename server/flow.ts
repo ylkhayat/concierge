@@ -82,7 +82,7 @@ export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 
     reviewed: !!mineR && (mineR.commitId === p.headSha || !p.requested),
     myVerdict: mineR?.state, pushedSince: !!mineR && mineR.commitId !== p.headSha, askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
-    toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked),
+    toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && (!!p.job.publishLeft || !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked)),
     settled: !!p.waitingIds?.length && p.waitingIds.every((id) => p.settledIds?.includes(id)),
     crit: crit && { live: crit.live, finishes: crit.finishes, known: !!crit.port && !!crit.sessionKey, findings: crit.aiComments, open: crit.unresolved, blocking: crit.blocking },
     op,

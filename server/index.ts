@@ -236,7 +236,7 @@ function baseViews(): PrView[] {
       // and on a PR of a stack, only decisions are asks: work left is the pass's (Drive), never orange
       const asksOf = (n: NextSteps) => (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n))
       if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: asksOf(pr.job.next) }
-      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next) } } : q0
+      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next), publishLeft: q0.job.next.steps?.some((x) => x.kind === 'publish' && x.checked) } } : q0
       // a PR of a stack whose agent left work to do (not a decision): the pass's to take (Drive), never ready on a guess
       const left = !byStack && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do') : []
       const work = left.length && !(q.job?.next?.steps ?? []).length ? { status: 'in-review' as Status, flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.map((x) => x.text).join('; ').slice(0, 300)}`, next: 'fix', also: [] } as Flow } : undefined
