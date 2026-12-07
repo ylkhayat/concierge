@@ -326,8 +326,8 @@ export const Meta = ({ label, children }: { label: string; children: ReactNode }
 )
 
 /**
- * A review that is ready: what to do with its findings is the decision. One verdict is suggested (by default a blocking
- * finding goes up as comments, else approve; Settings → General changes that) as the button to press, the others
+ * A review that is ready: what to do with its findings is the decision. One verdict is suggested by the findings (a blocking
+ * finding goes up as comments, else approve) as the button to press, the others
  * offered beside it. Each says what it publishes; the dialog that follows confirms it before anything reaches GitHub.
  */
 function Findings({ pr, critUrl, onSubmit, onRestartCrit }: {
@@ -340,14 +340,20 @@ function Findings({ pr, critUrl, onSubmit, onRestartCrit }: {
     { id: 'approve', icon: CheckCheck, title: k ? 'Approve, with the findings' : 'Approve', sub: k ? 'Approves and posts the findings as comments for the author.' : 'Nothing to flag: approve, with a note if you like.', go: () => onSubmit('APPROVE'), tone: 'text-ok-text' },
     ...(k ? [{ id: 'approve-quiet' as const, icon: Check, title: 'Approve without them', sub: 'Approves with only your note. The findings stay in crit, unposted.', go: () => onSubmit('APPROVE', true), tone: 'text-fg-3' }] : []),
   ]
+  // the findings decide: a blocking one goes up as comments (the author changes it first), anything less is an approve
+  const suggested = b ? 'comment' : 'approve'
+  const [first, ...rest] = [...picks.filter((x) => x.id === suggested), ...picks.filter((x) => x.id !== suggested)]
   const reason = !k ? 'The review found nothing to flag.' : b ? `${b} of the ${k} ${b === 1 ? 'is' : 'are'} blocking: the author should change ${b === 1 ? 'it' : 'them'} before merge.` : `None of the ${k} is blocking.`
   const row = 'group flex w-full items-center gap-3 rounded-ctl px-3 py-1.5 text-left transition-colors duration-150 hov'
   return (
     <div className="space-y-2">
       {/* what the review found; which of these to take is yours, or the review skill's next steps say */}
       <p className="px-1 text-meta text-fg-3">{reason}</p>
+      <button onClick={first.go} title={first.sub} className="btn-primary flex w-full items-center justify-center gap-2">
+        <first.icon className="size-4 shrink-0" />{first.title}
+      </button>
       <div>
-        {picks.map((x) => (
+        {rest.map((x) => (
           <button key={x.id} onClick={x.go} title={x.sub} className={row}>
             <x.icon className={`size-4 shrink-0 ${x.tone}`} />
             <span className="min-w-0 flex-1 truncate text-body font-medium text-fg-1">{x.title}</span>
