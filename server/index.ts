@@ -222,7 +222,10 @@ function baseViews(): PrView[] {
       // what the stack's agent did on it (its "PR #N: …" lines): the PR's own state while newer than the PR's own last
       // run, live as the stack works. Not what that last run left ("30 comments wait on you"), so no per-PR step or
       // "next" to start again from the PR itself (CLAUDE.md "One state per PR")
-      const byStack = p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, pendingFor(state.fixes, p.id).length > 0) : undefined
+      // a fix in the ledger waits for Publish, whatever ran on the PR since: a later run of its own (asked to post the
+      // replies) found the push not landed and asked again, and Go ahead only woke it to ask once more, a loop
+      const pending = p.mine && pendingFor(state.fixes, p.id).length > 0 && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
+      const byStack = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
@@ -2492,6 +2495,9 @@ app.post('/review/run', async (c) => {
 app.post('/prs/:id/publish', async (c) => {
   const p = pr(c.req.param('id'))
   if (!p?.mine) return c.json({ error: 'publish is for your own PRs' }, 400)
+  // fixes in the ledger: Concierge lands them (the stack's Publish, one push) and then has the replies posted. An agent
+  // run here can't push (the gate refuses it), found the fixes not landed and asked again: Publish looped
+  if (pendingFor(state.fixes, p.id).length) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
   if (!p.job?.reviewDone) return c.json({ error: 'run revise before publishing' }, 400)
   if (p.job.state === 'running' || p.job.state === 'queued') return c.json({ error: 'an agent run is already in progress', code: 'busy' }, 409)
   // stacked on a PR that moved: you may ask for this branch to be rebased onto it first (the one rewrite you approve here)
