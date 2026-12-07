@@ -2643,10 +2643,11 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
     if (op.state !== 'done') return
     // a fix that couldn't go on (the PR changed under it) was left out, so the push never waited: its PR's agent redoes
     // it on the PR as it is now, and the next Publish lands that
-    for (const m of upTo) {
-      const out = Object.values(state.fixes ?? {}).filter((f) => f.pr === m.id && f.state === 'failed' && (f.endedAt ?? '') >= began)
-      if (out.length) sendReply(m, `Publish left out your fix (${out.flatMap((f) => f.subjects).join('; ').slice(0, 300)}): ${out[0].why}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${m.head})\`, make the same change there, commit, then \`git update-ref ${fixRef(m.head)} HEAD\` and \`concierge-wt done "$wt"\`. Don't push.`)
-    }
+    // all to the stack's pass, in one message (one engine): each PR's own agent was woken before, a run per PR
+    const left = upTo.flatMap((m) => Object.values(state.fixes ?? {}).filter((f) => f.pr === m.id && f.state === 'failed' && (f.endedAt ?? '') >= began)
+      .map((f) => `- #${m.number} (${m.head}): ${f.subjects.join('; ').slice(0, 200)}: ${f.why ?? "it doesn't apply"}`))
+    if (left.length && treeChain(upTo[0]).length > 1) void driveStack(upTo[0], `Publish left out these fixes: redo each on its PR as it is now (\`wt=$(concierge-wt origin/<branch>)\`, the same change, commit, \`git update-ref refs/concierge/fix/<branch> HEAD\`, \`concierge-wt done "$wt"\`), or skip one whose change is already there. Don't push.\n${left.join('\n')}`, `Concierge: ${left.length} fix${left.length === 1 ? '' : 'es'} Publish left out`)
+    else if (left.length) sendReply(upTo[0], `Publish left out your fix: ${left[0].slice(2)}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${upTo[0].head})\`, make the same change there, commit, then \`git update-ref ${fixRef(upTo[0].head)} HEAD\` and \`concierge-wt done "$wt"\`. Don't push.`)
     // once per head: a Publish again over the same commit posts nothing again (its replies went the first time)
     // drafted replies Concierge holds: posted by it, paced, one PR after another (no agent woken to post them)
     const held = upTo.filter((m) => draftsFor(state.replies, m.id).length)
