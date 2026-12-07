@@ -266,6 +266,7 @@ type MineNode = {
   additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: { login: string; avatarUrl: string }; repository: { nameWithOwner: string }
   reviewThreads: { nodes: { isResolved: boolean; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
+  latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
   reviews: { nodes: { databaseId: number; state: string; submittedAt?: string; body?: string; author: { __typename?: string; login: string } | null }[] }
   comments: { nodes: { id?: string; databaseId?: number; author: { __typename: string; login: string } | null; body: string; createdAt?: string }[] }
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
@@ -310,6 +311,7 @@ const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt 
   reviewThreads(first:100){nodes{isResolved first: comments(first:1){nodes{databaseId author{login}}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
   reviews(last:30){nodes{databaseId state submittedAt body author{__typename login}}}
+  latestOpinionatedReviews(first:20){nodes{state author{login}}}
   comments(last:20){nodes{id databaseId author{__typename login} body createdAt}}`
 let mineFullAt = 0
 // your PRs to read in full on the next sync whatever their updatedAt: replying in a review thread doesn't move it,
@@ -414,8 +416,11 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     // already asked again (a review request is pending), or approved since (their latest verdict, comments aside):
     // nothing more to ask of them
     const pending = new Set(n.reviewRequests.nodes.map((r) => r.requestedReviewer?.login).filter(Boolean))
-    const approved = approvedNow(reviews)
-    state.prs[id].verdicts = verdictsOf(reviews, pending as Set<string>, n.author.login)
+    // each reviewer's verdict as GitHub keeps it, first: the last 30 reviews miss an approval that thread replies (each
+    // a COMMENTED review) pushed out; a newer one among them still wins
+    const opinions = [...(n.latestOpinionatedReviews?.nodes ?? []).map((r) => ({ who: r.author?.login, state: r.state })), ...reviews]
+    const approved = approvedNow(opinions)
+    state.prs[id].verdicts = verdictsOf(opinions, pending as Set<string>, n.author.login)
     state.prs[id].reviewers = [...new Set(askers.filter((l): l is string => !!l && l !== n.author.login && !pending.has(l) && !approved.has(l) && !/\[bot\]$|bot$/i.test(l)))]
   }
   // gone from the open search: merged or closed
