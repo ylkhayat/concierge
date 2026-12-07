@@ -36,7 +36,7 @@ import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
 import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { call, remoteAgent } from './worker.ts'
-import { drain, harvest, record, type Harvest } from './fixes.ts'
+import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
 import { recordReplies, repliesIn } from './replies.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
@@ -711,6 +711,11 @@ export async function collectFixes(repo: string, since: string, key: string, on?
 /** Once at start: pending fixes taken before harvest knew where the agent started (fixes.ts) are taken again from their
  *  last commit, so a fix holds only the agent's commits, not the PR's own old copies. Never throws. */
 export async function reharvestPending() {
+  // patches the old trim cut short (fixes.ts patchOf): rebuilt from their commits, and a failed one is pending again
+  for (const f of Object.values(state.fixes ?? {}).filter((x) => x.state === 'pending' || x.state === 'failed')) {
+    const dir = config.repos[f.pr.split('#')[0]]
+    if (dir && await repair(dir, f).catch(() => false)) note(`pr:${f.pr}`, { at: new Date().toISOString(), kind: 'event', text: `Fix repaired (${f.subjects.join('; ').slice(0, 200)}): its patch had been saved cut short, so Publish couldn't apply it. It waits for Publish again` })
+  }
   // a pending copy of a fix that already ended (taken again by an earlier restart, fixes.ts record): the copy goes
   const all = Object.values(state.fixes ?? {})
   for (const f of all.filter((x) => x.state === 'pending')) {
