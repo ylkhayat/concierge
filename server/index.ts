@@ -226,7 +226,9 @@ function baseViews(): PrView[] {
       // a fix in the ledger waits for Publish, whatever ran on the PR since: a later run of its own (asked to post the
       // replies) found the push not landed and asked again, and Go ahead only woke it to ask once more, a loop
       const pending = p.mine && (pendingFor(state.fixes, p.id).length > 0 || draftsFor(state.replies, p.id).length > 0) && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
-      const byStack = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
+      const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
+      // the stack's word with nothing left for you on an approved PR: approved, ready to merge (GitHub's verdict wins, as off a stack)
+      const byStack = said && said.flow.state === 'waiting' && p.reviewDecision === 'APPROVED' ? { status: 'approved' as const, flow: { state: 'ready-to-merge' as const, step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge' as const, also: [] } } : said
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
