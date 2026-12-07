@@ -659,7 +659,10 @@ export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; e
     const at = a.indexOf('-p'), prompt = at >= 0 ? a[at + 1] : undefined
     const big = !opts.stdin && prompt !== undefined && !prompt.startsWith('--') && Buffer.byteLength(prompt) > 100_000
     if (big) a = [...a.slice(0, at + 1), ...a.slice(at + 2)]
-    const child = spawn('claude', a, { cwd: opts.cwd, env: e, signal: opts.signal, stdio: [big ? 'pipe' : stdio[0], 'pipe', 'pipe'] }) as AgentProcess
+    // its own process group, ended with it: its MCP servers (npm exec mongodb-mcp-server…) outlive `claude` otherwise,
+    // reparent to the server (pid 1 in the container) and pile up: 63 of them, 8 GB, had the machine choking
+    const child = spawn('claude', a, { cwd: opts.cwd, env: e, signal: opts.signal, detached: true, stdio: [big ? 'pipe' : stdio[0], 'pipe', 'pipe'] }) as AgentProcess
+    child.on('exit', () => { try { if (child.pid) process.kill(-child.pid, 'SIGTERM') } catch { /* the group is gone already */ } })
     if (big) { child.stdin!.on('error', () => {}); child.stdin!.end(prompt) }
     if (opts.purpose) { let buf = ''; child.stdout.on('data', (c: Buffer) => { buf += c; const lines = buf.split('\n'); buf = lines.pop()!; for (const l of lines) measure(opts.purpose!, l) }); child.stdout.on('end', () => measure(opts.purpose!, buf)) }
     return child
