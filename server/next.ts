@@ -57,6 +57,9 @@ hides it from the message and shows it as a checklist the user ticks, so keep th
 /** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
  *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */
 export const noPublish = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.filter((s) => s.kind !== 'publish'), actions: n.actions.filter((a) => a.kind !== 'publish') })
+/** Only the decisions: on a PR of a stack, work to do is the stack's pass's (it reads the open steps from the PR), and
+ *  orange is kept for what only you can decide. */
+export const decisionsOnly = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.filter((s) => s.kind === 'decide'), actions: [] })
 
 const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```\s*$/
 const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
