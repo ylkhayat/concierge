@@ -258,7 +258,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <div key={why} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
                 <span className={`size-1.5 shrink-0 rounded-full ${ci ? 'bg-fail' : 'bg-wait'}`} />
                 <span className="min-w-48 flex-1 truncate text-fg-1" title={why}>{ci ? `CI fails on ${ps.length === 1 ? 'one PR' : `${ps.length} PRs`}` : ps.length > 1 ? `${ps.length} PRs: ${why}` : `#${ps[0].number}: ${why}`}</span>
-                {ci ? <button onClick={() => void Promise.allSettled(ps.map((p) => api(`/prs/${enc(p.id)}/actions`, { action: 'fix-ci', scope: 'this' }))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; toast(bad ? `Fix CI: ${ps.length - bad} started, ${bad} failed` : `Fix CI: an agent on ${ps.length === 1 ? `#${ps[0].number}` : `each of the ${ps.length}`}`, bad ? 'error' : 'ok') })} title="An agent per PR reads its failing checks, fixes the cause and commits; nothing is pushed until Publish" className="btn-outline btn-sm shrink-0">Fix CI{ps.length > 1 ? ` on all ${ps.length}` : ''}</button>
+                {ci ? <button onClick={() => void api(`/prs/${enc(ps[0].id)}/fix-ci`, { ids: ps.map((p) => p.id) }).then(() => toast(`Fix CI: the stack's agent takes ${ps.length === 1 ? `#${ps[0].number}` : `all ${ps.length}`} in one pass`), (e: Error) => toast(e.message, 'error'))} title="The stack's agent reads the failing checks, fixes each cause once where it starts, as fixes for Publish; a flaky one it re-runs. Nothing is pushed until Publish" className="btn-outline btn-sm shrink-0">Fix CI{ps.length > 1 ? ` on all ${ps.length}` : ''}</button>
                   : <>
                     {ps.length === 1 && (ps[0].flow.next === 'read' || ps[0].flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(ps[0].id)}/read`, {}).then(() => toast(`#${ps[0].number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm shrink-0">Nothing to answer</button>}
                     {!driving && <button onClick={() => void drive(`Work ${ps.length === 1 ? `#${ps[0].number} (${ps[0].head})` : `these, bottom first: ${ps.map((p) => `#${p.number} (${p.head})`).join(', ')}`} to ready: ${why} Read the open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads their threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">{ps.length > 1 ? `Fix all ${ps.length}` : 'Fix it'}</button>}
@@ -505,7 +505,8 @@ function Landing({ prs }: { prs: PrView[] }) {
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <LoaderCircle className="size-3.5 shrink-0 animate-spin text-run-text" />
-        <span className="font-medium text-fg-1">Landing {prs.length} PR{prs.length === 1 ? '' : 's'}</span>
+        {/* the land itself, then Concierge posting their drafted replies, a few seconds apart (no agent) */}
+        <span className="font-medium text-fg-1">{op ? 'Landing' : 'Posting the replies on'} {prs.length} PR{prs.length === 1 ? '' : 's'}</span>
         <span className="font-mono text-meta text-fg-3">#{prs[0].number}{prs.length > 1 && ` → #${prs.at(-1)!.number}`}</span>
         <span className="ml-auto font-mono text-meta tabular-nums text-fg-3" title="Running for">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>
       </div>

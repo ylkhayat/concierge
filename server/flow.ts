@@ -55,9 +55,44 @@ export type FlowIn = {
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 const verdictWord = (v?: string) => (v === 'APPROVED' ? 'approved' : v === 'CHANGES_REQUESTED' ? 'requested changes on' : v === 'COMMENTED' ? 'commented on' : 'reviewed')
 
-/** Red CI that is still yours: the head's checks fail, and no Fix CI has run on this head yet (the same red, already
- * fixed and waiting for its push, isn't offered again; a new head's red is). */
-export const ciRed = (p: Pick<Pr, 'ci' | 'headSha' | 'ciFixedFor'>) => p.ci?.state === 'failure' && p.ci.sha === p.headSha && p.ciFixedFor !== p.headSha
+/**
+ * Red CI that is still yours. The head's checks fail (ci.ts reads them check by check), and either no Fix CI took this
+ * red (its signature), or the one that did is over and left nothing: no run on it now, and 10 minutes since it ended
+ * (time for its patch to reach the ledger). A patch that did reach it makes the PR ready to publish whatever CI says
+ * (index.ts, pending first), so this only decides what is left: red, or being fixed. A re-run that fails again, or a
+ * new head's red, is another red: offered again.
+ */
+export const CI_GRACE = 10 * 60_000
+export function ciRed(p: Pick<Pr, 'ci' | 'headSha' | 'ciFixedFor' | 'ciFixAt' | 'job' | 'byStack'>, now = Date.now()): boolean {
+  if (p.ci?.state !== 'failure' || p.ci.sha !== p.headSha) return false
+  if (!p.ci.sig || p.ciFixedFor !== p.ci.sig) return true
+  const busy = p.job?.state === 'running' || p.job?.state === 'queued' || p.byStack?.state === 'working'
+  if (busy) return false
+  const ended = [p.job?.endedAt, p.byStack?.at, p.ciFixAt].filter((x): x is string => !!x).sort().at(-1)
+  return !ended || now - Date.parse(ended) > CI_GRACE
+}
+
+/** Red CI as the PR's state: Fix CI is the move (its fix goes to the ledger, Publish sends it). */
+export const ciFlow = (awaiting = 0): Flow => ({ state: 'ci-failed', step: 3, broken: true, why: `CI fails on the head commit.${awaiting ? ` ${n(awaiting, 'comment')} also ${awaiting === 1 ? 'waits' : 'wait'} on you.` : ''} Fix CI fixes the cause as a fix for Publish (a flaky failure it re-runs); nothing is pushed until you publish.`, next: 'fix-ci', also: awaiting ? ['fix'] : [] })
+
+type Said = { status: Status; flow: Flow }
+/**
+ * Your PR's state in the list, from what decides it, in this order (each rule has a test, flow.test.ts):
+ *   1. a fix or reply in the ledger waits for Publish: purple, whatever CI or the threads say (Publish sends it, and
+ *      re-runs CI on the new head)
+ *   2. the stack's agent needs you on it, or still works on it: that
+ *   3. red CI on a PR whose own state came from the stack's word or its leftovers: red, Fix CI
+ *   4. the stack found nothing left and GitHub approved it: approved
+ *   5. the stack's word; 6. work its agent left for the pass; 7. the PR's own flow (which orders red itself)
+ */
+export function viewFlow(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said }): Said {
+  const { said, red, work } = o
+  if (said && said.flow.state === 'fixed') return said
+  if (said && said.flow.state !== 'waiting') return said
+  if (red && (said || work)) return { status: 'ci-failed', flow: ciFlow(o.awaiting) }
+  if (said && o.approved) return { status: 'approved', flow: { state: 'ready-to-merge', step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge', also: [] } }
+  return said ?? work ?? o.own()
+}
 
 export function flowOf(f: FlowIn): Flow {
   const j = f.job
@@ -129,7 +164,7 @@ function mine(f: FlowIn): Flow {
   // a fix (CI, a rebase) committed and waiting for its push: Publish, whether or not a comment waits
   if (f.toPublish) return { state: 'fixed', step: 3, why: 'The last run committed a fix that is not on GitHub yet. Push & reply publishes it.', next: 'publish', also: [] }
   // red CI comes before the threads: a reviewer reads a red PR last, and a fix of the threads would be pushed red
-  if (f.ciFailed) return { state: 'ci-failed', step: 3, broken: true, why: `CI fails on the head commit.${f.awaiting ? ` ${n(f.awaiting, 'comment')} also ${f.awaiting === 1 ? 'waits' : 'wait'} on you.` : ''} An agent reads the failing checks, fixes the cause and commits; nothing is pushed until you click Push & reply.`, next: 'fix-ci', also: f.awaiting ? ['fix'] : [] }
+  if (f.ciFailed) return ciFlow(f.awaiting)
   if (f.awaiting === 0) {
     if (f.reviewDecision === 'APPROVED') return { state: 'ready-to-merge', step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge', also: [] }
     // changes asked for in the review itself, with no thread to answer: nothing of it is answered yet, so it's yours

@@ -1,0 +1,67 @@
+// What a head commit's checks say, read from each check itself, not from GitHub's rollup: the rollup counts a check
+// that was cancelled (its run replaced by a newer one for the same head) as a failure, and keeps a re-run's old
+// failure next to its new pass. Pure, so every case has a test (ci.test.ts).
+
+export type Check =
+  | { __typename: 'CheckRun'; name: string; status?: string | null; conclusion?: string | null; startedAt?: string | null }
+  | { __typename: 'StatusContext'; context: string; state: string; createdAt?: string | null }
+export type Ci = {
+  sha: string
+  state: 'success' | 'failure' | 'pending'
+  failing?: string[] // the checks whose latest run failed, by name
+  sig?: string // which failure this is: the failing checks and when each ran. A re-run that fails again is another one
+}
+
+const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED', 'ERROR'])
+const IGNORED = new Set(['CANCELLED', 'SKIPPED', 'NEUTRAL', 'STALE']) // replaced, not run, or no verdict: never red
+
+/**
+ * `gate`: the check a repository decides with ("CI passed"), when it has one (config ciGate). Present, its own latest
+ * verdict is the answer: a check it doesn't wait on (an autofix that fails by design) never turns the PR red. Absent
+ * (an older run, a repo without one), every check counts.
+ */
+export function ciOf(sha: string, checks: Check[], gate?: string): Ci | undefined {
+  if (gate) {
+    const mine = checks.filter((c) => (c.__typename === 'CheckRun' ? c.name : c.context) === gate)
+    if (mine.length) {
+      const r = ciOf(sha, mine)
+      // red at the gate: which checks under it failed is what a fix needs to read (the gate's own name says nothing)
+      if (r?.state === 'failure') { const all = ciOf(sha, checks); return { ...r, failing: (all?.failing ?? []).filter((n) => n !== gate).length ? all!.failing!.filter((n) => n !== gate) : r.failing } }
+      return r
+    }
+  }
+  // the latest run of each check by name: a re-run replaces the run it repeats
+  const latest = new Map<string, { at: string; verdict: 'ok' | 'fail' | 'running' | 'none' }>()
+  for (const c of checks) {
+    const name = c.__typename === 'CheckRun' ? c.name : c.context
+    const at = (c.__typename === 'CheckRun' ? c.startedAt : c.createdAt) ?? ''
+    const verdict = c.__typename === 'CheckRun'
+      ? c.status && c.status !== 'COMPLETED' ? 'running' : !c.conclusion ? 'running' : IGNORED.has(c.conclusion) ? 'none' : FAILED.has(c.conclusion) ? 'fail' : 'ok'
+      : c.state === 'PENDING' || c.state === 'EXPECTED' ? 'running' : FAILED.has(c.state) ? 'fail' : 'ok'
+    const had = latest.get(name)
+    // a cancelled run never replaces a real verdict at the same time or later: it says nothing about the code
+    if (!had || at > had.at || (at === had.at && had.verdict === 'none')) { if (verdict !== 'none' || !had) latest.set(name, { at, verdict }) }
+  }
+  const all = [...latest.entries()].filter(([, v]) => v.verdict !== 'none')
+  if (!all.length) return checks.length ? { sha, state: 'pending' } : undefined
+  const failing = all.filter(([, v]) => v.verdict === 'fail').sort(([a], [b]) => a.localeCompare(b))
+  if (failing.length) return { sha, state: 'failure', failing: failing.map(([n]) => n), sig: `${sha}|${failing.map(([n, v]) => `${n}@${v.at}`).join(',')}` }
+  return { sha, state: all.some(([, v]) => v.verdict === 'running') ? 'pending' : 'success' }
+}
+
+/**
+ * What an agent is asked to fix red CI: the failing checks by name, and that its fix goes into the ledger (a marked
+ * commit, never a push), so the PR turns ready-to-publish and stays that way across syncs until Publish lands it.
+ * A stack's reds go to its one pass in one message (a failure inherited from a PR below is fixed there, once).
+ */
+export function ciAsk(repo: string, reds: { number: number; head: string; failing?: string[] }[], stacked: boolean): string {
+  const list = reds.map((r) => `- #${r.number} (${r.head}): ${r.failing?.length ? r.failing.join(', ') : 'see its checks'}`).join('\n')
+  return `CI fails on ${reds.length === 1 ? `#${reds[0].number}` : `${reds.length} PRs`} (the failing checks, by name):\n${list}\n\n`
+    + `For each: read the failing checks (gh pr checks <n> -R ${repo}; gh run view <run id> --log-failed -R ${repo}) and find the cause. `
+    + (stacked ? 'A failure a PR inherits from a PR below it is fixed once, on the PR where it starts, and named for each PR it reaches. ' : '')
+    + 'A real failure: fix it with the smallest change on the PR it belongs to as it is now (`wt=$(concierge-wt origin/<branch>)`, change, commit, '
+    + '`git update-ref refs/concierge/fix/<branch> HEAD`, `concierge-wt done "$wt"`), so Publish lands it. '
+    + 'A flaky failure (unrelated to the change, passes on a re-run): re-run only the failed jobs (gh run rerun <run id> --failed -R ' + repo + ') and change no code. '
+    + "Don't push and don't post. "
+    + (stacked ? 'End with one line per PR: `PR #N: marked` (a fix waits for Publish), `PR #N: nothing to change: flaky, re-ran`, or `PR #N: needs you: <why>`.' : 'End with what failed, why, and what you marked or re-ran.')
+}

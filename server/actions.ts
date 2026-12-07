@@ -1,5 +1,6 @@
 // Everyday tools around a PR, grouped by what they act on, each runnable on one PR, its whole stack,
 // or every PR it fits at once. Every one reports into the PR's activity feed, step by step.
+import { ciAsk } from './ci.ts'
 import { reach } from './launch.ts'
 import { checkedOut, missingError, missingFor } from './setup.ts'
 import { execFile, spawn } from 'node:child_process'
@@ -124,14 +125,11 @@ const DEFS: Def[] = [
   },
   {
     id: 'fix-ci', group: 'Pull request', label: 'Fix CI', scopes: ['this', 'stack', 'all'],
-    hint: 'An agent reads the failing checks on the head commit, fixes the cause and commits it. It pushes only once you say so (its next steps offer it).',
-    applies: (p) => !!p.mine && !!config.repos[p.repo] && !busy(p),
+    hint: 'An agent reads the failing checks on the head commit and fixes the cause as a fix for Publish (a flaky one it re-runs). Nothing is pushed until you publish.',
+    applies: (p) => !!p.mine && !!config.repos[p.repo] && !busy(p) && !(p.stack && p.stack.length > 1), // a stack's reds go to its one pass (index.ts fixCi)
     go: (targets, _, mirror) => Promise.all(targets.map((p) => track(p, 'fix-ci', 'Fix CI', async () => {
-      p.ciFixedFor = p.headSha // this head's red is taken: the next sync's same red doesn't offer it again (flow.ts ciRed)
-      enqueue(p, 'reply', `CI fails on ${p.url} (head ${p.headSha.slice(0, 9)}, branch ${p.head}). Read the failing checks (gh pr checks ${p.number} -R ${p.repo}; `
-        + `gh run view <id> --log-failed -R ${p.repo}), find the cause, and fix it with the smallest change in this PR's branch; run the failing step `
-        + 'locally if you can, then commit. A flaky failure unrelated to the change: say so and re-run it with gh run rerun --failed instead of changing code. '
-        + 'Do not push or post: end with what failed, why, and what you changed, and offer the push as a next step.', 'Fix CI')
+      if (p.ci?.sig) { p.ciFixedFor = p.ci.sig; p.ciFixAt = new Date().toISOString() } // this red is taken: the next sync's same red doesn't offer it again (flow.ts ciRed)
+      enqueue(p, 'reply', ciAsk(p.repo, [{ number: p.number, head: p.head, failing: p.ci?.failing }], false), 'Fix CI')
       return 'an agent is on it'
     }, mirror, false))),
   },
