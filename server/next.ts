@@ -63,7 +63,8 @@ const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n)
 const KINDS = new Set(['go', 'publish', 'stop', 'other'])
 
 /** A final message without its deck-next block: what the feed and the summary show. */
-export const proseOf = (message: string) => message.replace(BLOCK, '').trimEnd()
+// and without its deck-replies block: data for Concierge (replies.ts), shown raw in the chat before
+export const proseOf = (message: string) => message.replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '').replace(BLOCK, '').trimEnd()
 
 /**
  * Split a final message into its prose and the decisions block it ends with. steps is undefined when there is no

@@ -79,7 +79,7 @@ import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
-import { drain as drainFixes, pendingFor } from './fixes.ts'
+import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
@@ -2581,6 +2581,16 @@ function driveTick() {
       }
       continue
     }
+    // a stack: one engine, its pass. PR runs beside it wrote a state of their own that the pass's then overwrote, and
+    // asked to push or post, which they can't (CLAUDE.md "One pass"). Single PRs keep their own runs below
+    if (treeChain(head).length > 1) {
+      if (plan.start.length && !ticketBusy(driveKey(head))) {
+        for (const { id } of plan.start) dv[id].runs++ // the cap (side.ts driveStepOf) ends it if the pass changes nothing
+        void driveStack(head, undefined, `Drive: one pass for ${plan.start.length} PR${plan.start.length === 1 ? '' : 's'} with work left`)
+        moved = true
+      }
+      continue
+    }
     for (const { id, step } of plan.start) {
       const p = state.prs[id], d = dv[id]
       if (step === 'revise') enqueue(p, 'revise')
@@ -3123,6 +3133,13 @@ async function driveStack(p: Pr, text?: string, said?: string): Promise<{ status
   }
   if (text?.trim()) rememberSaid(`pr:${p.id}`, text)
   const chain = treeChain(p), dir = directionOf(p)?.text, check = await cachedStackCheck(chain)
+  // the same click brings what the old process left onto this one: cut patches rebuilt (a failed one waits for Publish
+  // again), "nothing new" no longer parks a PR (the pass covers each waiting comment instead), and the prompt asks for
+  // the replies earlier runs drafted but never posted, into deck-replies
+  const ids = new Set(chain.map((s) => `${s.repo}#${s.number}`))
+  for (const f of Object.values(state.fixes ?? {}).filter((x) => ids.has(x.pr) && (x.state === 'pending' || x.state === 'failed'))) await repair(config.repos[p.repo], f).catch(() => false)
+  for (const id of ids) if (state.prs[id]?.settledIds) delete state.prs[id].settledIds
+  save()
   const lines = chain.map((s, i) => { const t = state.prs[`${s.repo}#${s.number}`]; return `${i + 1}. #${s.number} "${s.title}" branch ${t?.head ?? '?'} into ${s.base}${t?.mine ? '' : " (not the person's: never change it)"}` })
   const parts = chain.map((s, i) => partOf(s, i, state.prs[`${s.repo}#${s.number}`]).text)
   const words = String(text ?? '').trim().slice(0, 12_000)
