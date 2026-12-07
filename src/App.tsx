@@ -39,6 +39,7 @@ import { deckKey, designOn, designViewOf, readPlace, workspaceFor, type DesignFr
 const CodebaseView = lazy(() => import('./components/Codebase.tsx'))
 // each view's code comes when the view is first opened, not with the first page: Review opens without Design's, Plans',
 // Skills', Standup's, Settings' and the setup's
+const Running = lazy(() => import('./components/Running.tsx').then((m) => ({ default: m.Running })))
 const Standup = lazy(() => import('./components/Standup.tsx').then((m) => ({ default: m.Standup })))
 const SkillsWorkspace = lazy(() => import('./components/SkillsWorkspace.tsx').then((m) => ({ default: m.SkillsWorkspace })))
 const PlansWorkspace = lazy(() => import('./components/PlansWorkspace.tsx').then((m) => ({ default: m.PlansWorkspace })))
@@ -62,7 +63,7 @@ const ListSkeleton = () => <div className="space-y-2 p-3 pt-14">{[0, 1, 2, 3, 4]
 
 const modeOf = (): Mode => {
   const p = location.pathname
-  return p.startsWith('/ship') || p.startsWith('/exec') ? 'exec' : p.startsWith('/standup') ? 'standup' : p.startsWith('/skills') ? 'skills' : p.startsWith('/plans') ? 'plans' : p.startsWith('/design') ? 'design'
+  return p.startsWith('/ship') || p.startsWith('/exec') ? 'exec' : p.startsWith('/standup') ? 'standup' : p.startsWith('/running') ? 'running' : p.startsWith('/skills') ? 'skills' : p.startsWith('/plans') ? 'plans' : p.startsWith('/design') ? 'design'
     : 'review'
 }
 // each view keeps its place (the open item, the filter), per browser: back on it, from the rail, another role or a
@@ -96,7 +97,7 @@ if (location.pathname.startsWith('/exec')) history.replaceState(history.state, '
 if (/^\/(read|focus)\b/.test(location.pathname)) history.replaceState(history.state, '', `/review${location.search}${location.hash}`)
 if (location.pathname.startsWith('/desk')) history.replaceState(history.state, '', `/review${location.search}${location.hash}`)
 const designPath = (v: DesignView) => (v === 'map' ? '/design' : `/design/${v}`)
-const PATH: Record<Mode, string> = { review: '/review', exec: '/ship', read: '/read', focus: '/focus', standup: '/standup', skills: '/skills', plans: '/plans', design: '/design' }
+const PATH: Record<Mode, string> = { review: '/review', exec: '/ship', read: '/read', focus: '/focus', standup: '/standup', running: '/running', skills: '/skills', plans: '/plans', design: '/design' }
 
 export function App() {
   // each window keeps its own mode: /exec is Exec, everything else Review
@@ -576,7 +577,7 @@ export function App() {
         <Caught key={mode} what={viewLabel(mode, designView)}>
         <Suspense fallback={<Waiting />}>
         {focus && away.has(focus) && ['review', 'exec', 'focus', 'read'].includes(mode) ? <AwayRepo repo={focus} onAllApps={() => setFocus(undefined)} />
-          : mode === 'exec' ? execFrame : mode === 'standup' ? <Settled fill><Standup onOpenTicket={goTicket} toast={toast} tickets={tickets} /></Settled> : mode === 'skills' ? <SkillsWorkspace toast={toast} /> : mode === 'plans' ? <PlansWorkspace toast={toast} /> : mode === 'design' ? <DesignWorkspace view={designView} selected={selected} onSelect={select} feedOf={(id) => feedOf(deckKey('design', id, () => false, designView) ?? '')} focus={focus} ticketRepo={(id) => tickets.find((t) => t.id === id)?.repo} toast={toast} /> : reviewFrame}
+          : mode === 'exec' ? execFrame : mode === 'standup' ? <Settled fill><Standup onOpenTicket={goTicket} toast={toast} tickets={tickets} /></Settled> : mode === 'running' ? <Settled fill><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled> : mode === 'skills' ? <SkillsWorkspace toast={toast} /> : mode === 'plans' ? <PlansWorkspace toast={toast} /> : mode === 'design' ? <DesignWorkspace view={designView} selected={selected} onSelect={select} feedOf={(id) => feedOf(deckKey('design', id, () => false, designView) ?? '')} focus={focus} ticketRepo={(id) => tickets.find((t) => t.id === id)?.repo} toast={toast} /> : reviewFrame}
         </Suspense>
         </Caught>
         </div>

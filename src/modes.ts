@@ -1,7 +1,7 @@
 // Switching views and workspaces: which feed a view reads, the place each view keeps, and the workspace Design opens
 // in. Pure, so it is tested on its own (modes.test.ts); App.tsx keeps the state and the storage.
 
-export type Mode = 'review' | 'exec' | 'read' | 'focus' | 'standup' | 'skills' | 'plans' | 'design'
+export type Mode = 'review' | 'exec' | 'read' | 'focus' | 'standup' | 'running' | 'skills' | 'plans' | 'design'
 /** Design's own views, each a place on the rail: the map of the screens, the components, the design tokens. */
 export type DesignView = 'map' | 'components' | 'tokens'
 /** Which of Design's views an address is (/design, /design/components, /design/tokens). */

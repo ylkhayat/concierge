@@ -118,23 +118,8 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           : 'Nothing can land yet'}
         {plan.stop && STOP[plan.stop.lane] && !plan.landing.length && <span className="text-fg-3"> · stops at #{num(plan.stop.id)} ({STOP[plan.stop.lane]})</span>}
       </p>
-      {/* the worktrees agents take (concierge-wt): one square each, lit while a run holds it */}
-      {pool.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-fg-4">
-        {[...machinesIn].map((m) => { const mine = pool.filter((x) => x.machine === m); return (
-          <span key={m} className="inline-flex items-center gap-1">
-            <span className="mr-0.5">{short(m)}</span>
-            {mine.map((x) => { const p = prOf(x); return (
-              <Tip key={x.slot} card={<>
-                <span className="block font-medium text-fg-1">Worktree {x.slot} · {short(x.machine)}</span>
-                <span className="block text-fg-3">{x.busy ? `${(x.for?.length ?? 0) > 1 ? `a Publish of ${x.for!.length} PRs` : p ? `#${p.number}` : x.ref?.replace(/^origin\//, '') ?? 'in use'} · ${x.since ? ago(x.since, now) : ''}` : `free${x.since ? ` · idle ${ago(x.since, now)}` : ''}`}</span>
-              </>}>
-                <span className={`block size-2.5 rounded-xs transition-colors ${x.busy ? 'bg-run' : p ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
-              </Tip>
-            ) })}
-            <span className="ml-0.5 tabular-nums">{mine.filter((x) => x.busy).length}/{mine.length}</span>
-          </span>
-        ) })}
-      </div>}
+      {/* the worktrees themselves, every machine's and every PR's, are Running's (components/Running.tsx): here, how many */}
+      {pool.length > 0 && <a href={`/running${location.search}`} className="mt-2 block text-micro text-fg-4 hover:text-fg-2">{pool.filter((x) => x.busy).length}/{pool.length} worktrees in use · Running →</a>}
       {/* the stack's agent itself: the root every PR's agent branches from, with what it runs right now */}
       {root && <div className="mt-1.5 flex min-h-5 items-center gap-2 text-meta" title={`The stack's agent: ${members.filter((p) => p.stackHelper?.state === 'working').length} helpers out, running ${ago(root.since, now)}`}>
         <span className={`${NUMW} font-mono text-micro text-run-text`}>stack</span>
