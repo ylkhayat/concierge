@@ -28,6 +28,30 @@ type Git = (args: string[], cwd?: string) => Promise<string>
 
 const run = promisify(execFile)
 const gitIn = (cwd: string): Git => (args, at = cwd) => run('git', args, { cwd: at, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }).then((r) => r.stdout.trim())
+// a patch as git wrote it, never trimmed: trimming cut a last context line that is blank (one space), so the hunk came
+// up short and every Publish failed it as "corrupt patch", sent it back to the agent, and the redo was cut the same way
+const patchOf = (dir: string, commits: string[]) => Promise.all(commits.map((c) => run('git', ['format-patch', '-1', '--stdout', '--no-signature', c], { cwd: dir, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }).then((r) => r.stdout))).then((ps) => ps.join(''))
+
+/** A patch with a hunk shorter than its header says: cut by the old trim. */
+export function shortHunks(patch: string): boolean {
+  const L = patch.split('\n')
+  for (let i = 0; i < L.length; i++) {
+    const m = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(L[i])
+    if (!m) continue
+    let a = Number(m[1] ?? 1), b = Number(m[2] ?? 1), j = i + 1
+    for (; (a > 0 || b > 0) && j < L.length; j++) { const c = L[j][0]; if (c === ' ') { a--; b-- } else if (c === '-') a--; else if (c === '+') b--; else if (c !== '\\') break }
+    if (a > 0 || b > 0) return true
+  }
+  return false
+}
+
+/** Rebuild a fix's patch from its commits where this clone has them; a failed one goes back to pending. True if repaired. */
+export async function repair(dir: string, f: Fix): Promise<boolean> {
+  if (!shortHunks(f.patch) || !(await Promise.all(f.commits.map((c) => gitIn(dir)(['cat-file', '-e', `${c}^{commit}`]).then(() => true, () => false)))).every(Boolean)) return false
+  f.patch = await patchOf(dir, f.commits)
+  if (f.state === 'failed') Object.assign(f, { state: 'pending', why: undefined, endedAt: undefined })
+  return !shortHunks(f.patch)
+}
 // a commit whose change is already in `onto`: merging it there changes nothing (the old three-argument merge-tree prints
 // what the merge would change, nothing when nothing)
 const applied = (git: Git, c: string, onto: string) => git(['merge-tree', `${c}^`, onto, c]).then((o) => !o.trim(), () => false)
@@ -50,7 +74,7 @@ export async function harvest(dir: string, head: string, sha: string): Promise<H
   const commits: string[] = []
   for (const c of (await git(['rev-list', '--reverse', '--no-merges', sha, `^${from}`])).split('\n').filter(Boolean)) if (!(await applied(git, c, tip))) commits.push(c)
   if (!commits.length) return { spent: true }
-  const patch = (await Promise.all(commits.map((c) => git(['format-patch', '-1', '--stdout', '--no-signature', c])))).join('\n')
+  const patch = await patchOf(dir, commits)
   const subjects = await Promise.all(commits.map((c) => git(['log', '-1', '--format=%s', c])))
   return { base: tip, commits, subjects, patch }
 }

@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { applyFixes, drain, harvest, pendingFor, record, type Fix } from './fixes.ts'
+import { applyFixes, drain, harvest, pendingFor, record, repair, shortHunks, type Fix } from './fixes.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim()
 const commit = (cwd: string, f: string, s: string, msg = f) => { writeFileSync(join(cwd, f), s); git(cwd, 'add', f); git(cwd, 'commit', '-qm', msg) }
@@ -85,4 +85,18 @@ test("a fix marked on the PR's head from before a restack is only the agent's co
   const h = await harvest(work, 'b', mark)
   assert.ok('subjects' in h, JSON.stringify(h))
   assert.deepEqual(h.subjects, ['fix: the review']) // not "feat: the PR itself"
+})
+
+test('a fix whose last context line is blank keeps it, lands, and a cut one is repaired from its commits', async () => {
+  const { work } = setup()
+  commit(work, 'f.txt', 'a\nb\nc\n \nd\n \n'); git(work, 'push', '-q', 'origin', 'a'); git(work, 'fetch', '-q', 'origin')
+  commit(work, 'f.txt', 'a\nb\nc\n \nX\n \n', 'fix'); const sha = git(work, 'rev-parse', 'HEAD')
+  const h = await harvest(work, 'a', sha)
+  assert.ok('patch' in h && !shortHunks(h.patch) && h.patch.endsWith('\n'))
+  const { applyInMemory } = await import('./land.ts')
+  assert.equal((await applyInMemory(work, git(work, 'rev-parse', 'origin/a'), { patch: (h as { patch: string }).patch })).state, 'landed')
+  const cut = { ...(h as object), patch: (h as { patch: string }).patch.trim(), state: 'failed' } as Fix
+  assert.ok(shortHunks(cut.patch))
+  assert.equal(await repair(work, cut), true)
+  assert.equal(cut.state, 'pending')
 })
