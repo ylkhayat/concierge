@@ -118,11 +118,12 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // a Publish that failed: said on the card (it fails in the background, after the click), until the next one starts
   const pubFailed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'failed' && Date.now() - Date.parse(o.endedAt ?? o.at) < 60 * 60_000)
   const step = { why: landingNow.length ? `Landing ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'}` : drivenOn
-    ? (goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
+    ? (goal && !(tally.busy + tally.todo) ? `Nothing running: ${[tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready to publish`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished)` : ''}.` : goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
     : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
   // one primary button at a time: Publish when something is ready, else Drive. Stop is a quiet link; the two switches sit
   // on their own line (stepOpts), never beside the button
-  const spinning = drivenOn && goal - tally.ready > 0
+  // spinning only while an agent works or is about to: PRs waiting on you aren't progress, and a spinner there reads as "not yet"
+  const spinning = drivenOn && tally.busy + tally.todo > 0
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex flex-wrap items-center gap-2">
       {readyN > 0 && !landingNow.length
@@ -130,8 +131,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Smart publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
           </button>
         : !drivenOn && <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className="inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm">{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
-      {drivenOn && <button onClick={() => void autopilot(false)} disabled={flipping} title={spinning ? 'Stop starting new runs; what runs now finishes' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
-          {spinning || flipping ? <LoaderCircle className="size-3 animate-spin text-run-text" /> : <Tick className="size-3 text-ok-text" />}{spinning ? 'Driving' : 'Watching'} · Stop</button>}
+      {drivenOn && <button onClick={() => void autopilot(false)} disabled={flipping} title={spinning ? 'Stop starting new runs; what runs now finishes' : tally.yours ? 'No agent is working: the rest waits on you (the rows below). Still watching: a new reviewer comment starts that PR again' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
+          {spinning || flipping ? <LoaderCircle className="size-3 animate-spin text-run-text" /> : <Tick className="size-3 text-ok-text" />}{spinning ? 'Driving' : tally.yours ? 'Paused on you' : 'Watching'} · Stop</button>}
     </span>
   )
   const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (
