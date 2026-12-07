@@ -63,6 +63,7 @@ export type Job = {
   pausedAt?: string // stopped near the end of the plan's window: it continues its session once the window resets
   after?: string // a planned review: it starts once this PR's (the one below it in its stack) has finished
   alerted?: boolean // stopped by restart after restart, and you were told
+  publishLeft?: boolean // view only: its next steps asked for a push or post (index.ts hides those steps; the flow still offers Publish)
   unfollowed?: boolean // marked done while the server was stopping: what follows a finish is still owed (runner.ts followUnfollowed)
   state: JobState
   headSha: string
