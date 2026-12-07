@@ -10,7 +10,7 @@ import { useApi } from '../query.ts'
 import { plain } from '../components/StackNav.tsx'
 
 /** A hover card on its anchor (a popover, so the pane's scroll never clips it): what a dot is, in a few lines. */
-function Tip({ card, children, className = '' }: { card: ReactNode; children: ReactNode; className?: string }) {
+export function Tip({ card, children, className = '' }: { card: ReactNode; children: ReactNode; className?: string }) {
   const id = 'tip' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const ref = useRef<HTMLSpanElement>(null)
   const show = () => { try { ref.current?.showPopover() } catch { /* shown */ } }
