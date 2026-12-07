@@ -40,7 +40,7 @@ import { execCommand, POST_REFUSED, gate, prepOf, prepPrompt, repoFor, settledIn
 import { sentryEnv, sentryRef, textEnv, type Env } from './envOf.ts'
 import { cachedStackTour, makeStackTour, writingStackTour } from './stackTour.ts'
 import { trackTurns } from './turns.ts'
-import { haiku, hashOf, nextSteps, noPublish, stepHash, toSteps, withoutCiWatch, type NextSteps } from './next.ts'
+import { decisionsOnly, haiku, hashOf, nextSteps, noPublish, stepHash, toSteps, withoutCiWatch, type NextSteps } from './next.ts'
 import { activeHandover, carryNote, carryOf, handoverDue, mainOf, ROUTE_SCHEMA, routeInstruction, routePrompt, stackedPrompt, type PrRef, type RouteTo, type Routed, type TicketHandover } from './handover.ts'
 import { pendingOf, routeSteps, stackChoices } from './reply.ts'
 import { alert, alerts, condition, seeAlerts, whenAlerts } from './alerts.ts'
@@ -231,9 +231,14 @@ function baseViews(): PrView[] {
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
       // yours: pushing and posting are Smart publish's alone, so an agent's publish steps are never asks
-      if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: noPublish(pr.job.next) }
-      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: noPublish(q0.job.next) } } : q0
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(byStack ? byStack : { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
+      // and on a PR of a stack, only decisions are asks: work left is the pass's (Drive), never orange
+      const asksOf = (n: NextSteps) => (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n))
+      if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: asksOf(pr.job.next) }
+      const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next) } } : q0
+      // a PR of a stack whose agent left work to do (not a decision): the pass's to take (Drive), never ready on a guess
+      const left = !byStack && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do') : []
+      const work = left.length && !(q.job?.next?.steps ?? []).length ? { status: 'in-review' as Status, flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.map((x) => x.text).join('; ').slice(0, 300)}`, next: 'fix', also: [] } as Flow } : undefined
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...(byStack ?? work ?? { status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -2939,7 +2944,7 @@ const prNext = (pay: boolean) => async (c: Context) => {
     const stacked = !!p?.stack && p.stack.length > 1
     // yours: pushing and posting are Smart publish's, here as in the PR's own view (asksOf): the stack's card and Answer
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
-    const m = n && p?.mine ? noPublish(n) : n
+    const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
     return c.json({ steps: m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
