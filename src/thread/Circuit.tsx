@@ -31,6 +31,7 @@ const Facts = ({ rows }: { rows: [string, ReactNode | false | undefined][] }) =>
 )
 const short = (m: string) => m.split(/[\s-]/)[0]
 
+const CI = { label: 'CI failing', dot: 'bg-fail', text: 'text-fail-text' } // yours, because its checks fail: red, not the orange of a question
 const LANE: Record<Lane, { label: string; dot: string; text: string; num?: string }> = {
   busy: { label: 'working', dot: 'bg-run animate-pulse', text: 'text-run-text' },
   landing: { label: 'landing', dot: 'bg-run animate-pulse ring-2 ring-run/30', text: 'text-run-text' },
@@ -138,7 +139,7 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
               <span className={wire(lit)} />{node}<span className={last ? 'flex-1' : wire(!!next && land.has(next.id))} />
             </span>
           )
-          const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || LANE[p.lane ?? 'done']
+          const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || (p.flow.state === 'ci-failed' && p.lane === 'yours' ? CI : LANE[p.lane ?? 'done'])
           const wts = pool.filter((x) => holds(x, p)).sort((a, b) => Number(b.busy) - Number(a.busy))
           const checking = checkingOf(h), mine = ownOf(p)
           const card = <>
