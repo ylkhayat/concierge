@@ -299,6 +299,10 @@ function afterSync(fresh: string[], openBefore: Set<string>) {
       if (!pr.mine) alert(prTarget(pr), `Review requested by ${pr.author.login}`, 'you')
       if (state.autoStart && autoReviews(pr)) enqueue(pr)
     }
+    // a PR an agent already reviewed, pushed to since and not yet decided on: the review read a head that's gone, so it
+    // runs again on the new one (in the same session), whether or not Auto-review is on. You already had it reviewed;
+    // a verdict you gave stops this (statusOf is 'reviewed' then, until they ask again)
+    for (const p of Object.values(state.prs)) if (p.job?.reviewDone && p.job.headSha && p.job.headSha !== p.headSha && autoReviews(p)) enqueue(p, 'review')
     // a new head on an explained PR (your push, a resolved conflict, a rebase, someone else's commit): explain it,
     // building on the previous iteration, only for a PR you switched following on for (otherwise explain runs when you ask)
     for (const p of Object.values(state.prs)) {
