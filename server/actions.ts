@@ -18,7 +18,7 @@ import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
 import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
-import { restack } from './github.ts'
+import { dropStaleNext, restack } from './github.ts'
 import { shq } from './shell.ts'
 
 const run = promisify(execFile)
@@ -368,6 +368,13 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
 /** Publish: the ledger's pending fixes of these PRs (bottom..tip) go on, each on its PR as GitHub has it; every PR above
  *  one that changed is restacked onto it; one atomic push. Nothing else moves: no base update, no other PR rewritten.
  *  The fixes it took are landed or spent, by content (fixes.ts). */
+/** After a push of ours: each moved PR's head is the pushed commit at once, not at the next sync. The old head's red checks
+ *  are no longer this PR's verdict (it showed red again between Publish and the sync, its fixes landed, nothing purple left);
+ *  the next sync reads the new head's checks. */
+export function movedTo(repo: string /* the clone's path, or owner/name */, moved: { p: { number: number }; to: string }[], prs: Record<string, Pick<Pr, 'repo' | 'number' | 'headSha' | 'job'>> = state.prs) {
+  for (const m of moved) for (const x of Object.values(prs)) if ((x.repo === repo || config.repos[x.repo] === repo) && x.number === m.p.number && x.headSha !== m.to) { dropStaleNext(x as Pr); x.headSha = m.to }
+  if (moved.length && prs === state.prs) save()
+}
 export function landStack(chain: Pr[], mirror: string[] = []) {
   const top = chain.at(-1)!
   const label = `Smart publish (${chain.length === 1 ? `#${top.number}` : `stack of ${chain.length}`})`
@@ -387,6 +394,7 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
     if (await canReplay()) {
       const got = await landInMemory(repo, shape, fixes, say)
       outcomes.push(...got.outcomes)
+      movedTo(repo, got.moved)
       r = [got.moved.length ? `${got.moved.map((m) => `#${m.p.number}`).join(', ')} pushed` : 'nothing moved', got.stuck?.why].filter(Boolean).join('; ')
       // your local branches and gh stack's record follow after: the push is what you wait for
       const git = (args: string[], cwd = repo) => step(() => {}, 'git', args, cwd)
@@ -617,6 +625,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
         ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`)])
+      movedTo(repo, moved)
     }
     all('landed')
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
@@ -675,6 +684,7 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
         ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`)])
+      movedTo(repo, moved)
     }
     // your local branches follow before it returns (a ref move each); gh stack's record (network) after
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
