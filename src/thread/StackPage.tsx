@@ -96,6 +96,15 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
   // the PRs only you can move on, each with where to answer it
   const yours = mineHere.filter((p) => (!drivenOn || p.driven) && p.lane === 'yours')
+  // what runs in the stack now, said above every side tab: is it safe to click, or is another PR still being worked
+  const work = [...(driving ? ['the stack agent'] : []), ...members.flatMap((p) => [
+    ...(p.job && (p.job.state === 'running' || p.job.state === 'queued') ? [`#${p.number} ${p.job.kind}${p.job.state === 'queued' ? ' (queued)' : ''}`] : []),
+    ...(p.op?.state === 'running' ? [`#${p.number} ${p.op.label.toLowerCase()}`] : []),
+  ])]
+  const wipBar = <div className={`flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-1.5 text-meta ${work.length ? 'text-run-text' : 'text-fg-3'}`} title={work.join('\n') || undefined}>
+    {work.length ? <LoaderCircle className="size-3 shrink-0 animate-spin" /> : <Tick className="size-3 shrink-0 text-ok-text" />}
+    <span className="min-w-0 truncate">{work.length ? `Working: ${work.join(', ')}. What it touches may still change` : 'Nothing running: safe to act'}</span>
+  </div>
   const settled = yours.filter((p) => p.flow.next === 'read' || p.flow.also.includes('read'))
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
   // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
@@ -279,10 +288,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         </Composer>
       )}
       tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'flow' as const, label: 'Circuit', rail: true }, { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
-      pane={tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'flow' ? <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} /> : tab === 'tickets'
+      pane={<div className="flex h-full min-h-0 flex-col">{wipBar}<div className="min-h-0 flex-1 overflow-auto">{tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'flow' ? <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} /> : tab === 'tickets'
         ? (tickets.length ? <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul> : <p className="p-4 text-small text-fg-3">No ticket of yours is linked to these pull requests.</p>)
         : all.length > 1 && anchor ? <Check path={checkPath!} sig={checkSig} members={members} onSelect={onSelect} toast={toast} />
-        : <p className="p-4 text-small text-fg-3">A stack of one has nothing to compare with.</p>}>
+        : <p className="p-4 text-small text-fg-3">A stack of one has nothing to compare with.</p>}</div></div>}>
       {/* where the conversation is on a PR's page: the stack's PRs, bottom first, one compact row each */}
       {all.length === 0 && <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul>}
       <table className="w-full text-small">
