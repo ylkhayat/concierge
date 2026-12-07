@@ -92,7 +92,12 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
   useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t) }, [live])
   // the agents' worktrees (server/pool.ts), on every machine: which one each PR is worked in
   const repo = members[0]?.repo
-  const pool = (useApi<Slot[]>('/pool', { refetchInterval: 15_000 }).data ?? []).filter((x) => x.repo === repo)
+  const all = (useApi<Slot[]>('/pool', { refetchInterval: 15_000 }).data ?? []).filter((x) => x.repo === repo)
+  // the pool's slots get the squares; the worktrees agents made themselves (a review's) show only on their PR
+  const pool = all.filter((x) => !x.adhoc), own = all.filter((x) => x.adhoc)
+  const wtBase = (x: Slot) => x.path.split('/').pop() ?? x.path
+  // an agent's own worktree is its PR's when it's at the PR's head, or named for it (review-pr-5960, wt-5864)
+  const ownOf = (p: PrView) => own.filter((x) => x.head === p.headSha || new RegExp(`(^|\\D)${p.number}(\\D|$)`).test(wtBase(x))).sort((a, b) => Number(b.busy) - Number(a.busy))
   const prOf = (x: Slot) => members.find((p) => x.ref === `origin/${p.head}` || x.ref === p.head || (!!x.ref && x.ref === p.headSha) || x.sha === p.headSha)
   // a worktree taken for several PRs (a Publish holds the whole stack's): it shows on each of them
   const holds = (x: Slot, p: PrView) => x.for?.includes(p.head) || prOf(x)?.id === p.id
@@ -150,12 +155,12 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
           )
           const p = r.p, h = p.stackHelper, l = (h && h.state !== 'done' && p.lane !== 'landing' && HELPER[h.state]) || LANE[p.lane ?? 'done']
           const wts = pool.filter((x) => holds(x, p)).sort((a, b) => Number(b.busy) - Number(a.busy))
-          const checking = checkingOf(h)
+          const checking = checkingOf(h), mine = ownOf(p)
           const card = <>
             <span className="flex items-baseline gap-1.5"><span className="font-mono text-fg-3">#{p.number}</span><span className="min-w-0 flex-1 truncate font-medium text-fg-1">{plain(p.title)}</span></span>
             <span className={`block ${l.text}`}>{checking ? 'being checked' : p.lane === 'landing' ? `landing: ${PHASE[p.op?.phase ?? '']?.label ?? 'queued'}` : l.label}</span>
             <Facts rows={[
-              ['Worktree', wts[0] && `${wts[0].slot} on ${short(wts[0].machine)}${wts[0].busy ? '' : ', free now'}`],
+              ['Worktree', wts[0] ? `${wts[0].slot} on ${short(wts[0].machine)}${wts[0].busy ? '' : ', free now'}` : mine[0] && `${wtBase(mine[0])} on ${short(mine[0].machine)}${mine[0].busy ? '' : ', idle'}`],
               ['Agent', h && h.state !== 'done' && `${h.state === 'waiting' ? 'waiting for a slot' : `running ${ago(h.at, now)}`}`],
               ['Publish', p.lane === 'landing' ? undefined : sides.has(p.id) ? 'has fixes to land' : p.id === tip ? 'tip of the next one' : undefined],
               ['Threads', p.unresolved ? `${p.unresolved} open${p.awaiting ? `, ${p.awaiting} on you` : ''}` : undefined],
@@ -175,6 +180,8 @@ export function Circuit({ members, base, onSelect }: { members: PrView[]; base: 
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   {checking && <span className="shrink-0 text-micro text-shimmer">checking</span>}
                   <Branches h={h} now={now} />
+                  {/* where it runs: the pool's worktree is the dot's number; an agent's own worktree is named here */}
+                  {!wt && mine[0]?.busy && <span className="ml-auto shrink-0 truncate font-mono text-micro text-run-text" title={`${mine[0].path} on ${short(mine[0].machine)}`}>{wtBase(mine[0])}{machinesIn.size > 1 || own.some((x) => x.machine !== mine[0].machine) ? `·${short(mine[0].machine)}` : ''}</span>}
                 </span>
               </button>
             </li>
