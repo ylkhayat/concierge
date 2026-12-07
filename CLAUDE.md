@@ -21,6 +21,11 @@ toward it.
 - **A drafted reply is a record too** (`state.replies`, `server/replies.ts`): agents list them in a `deck-replies` block;
   Concierge posts them itself after Publish lands, paced, with the GitHub marker on top. No agent is woken to post.
   A PR with pending fixes or drafts waits for Publish, whatever ran on it since.
+- **One pass, then one Publish.** A stack has one engine, its pass (Drive starts it, never per-PR runs). A PR's color
+  comes from records only: orange only for a decision with options, purple for pending fixes or drafts, green when
+  nothing is left. A pass isn't finished while a waiting comment has neither a draft reply nor a skip: it is asked again
+  for those, never you. Pushing and posting are Smart publish's alone, never an agent's step. The same click migrates
+  what older rounds left (cut patches rebuilt, unposted drafts re-listed).
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
 - **Smart publish lands fast, and only a conflict waits on an agent** (server/land.ts, actions.ts landStack): fixes and
