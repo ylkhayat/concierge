@@ -24,3 +24,18 @@ test('replies: parsed from the last block, recorded once, posted to the right pl
   assert.ok(calls.some((c) => c.body.endsWith('fixed in def')))
   assert.deepEqual(await postReplies(ledger, { repo: 'o/r', number: 7, id: 'o/r#7' }, send, 0, 0), { posted: 0, failed: 0 }) // posted once
 })
+
+test('every waiting comment covered: a reply on its thread, a PR-level reply, or a skip; the rest is uncovered', async () => {
+  const { skippedOf, uncovered } = await import('./replies.ts')
+  const refs = [{ id: 'A', db: 12, thread: 10 }, { id: 'B', db: 22, thread: 20 }, { id: 'C', db: 30 }, { id: 'D', db: 40, thread: 40 }]
+  const list = repliesIn('```deck-replies\n[{"pr":1,"comment":20,"skip":true,"body":"a thanks"},{"pr":1,"comment":10,"body":"fixed"}]\n```')
+  assert.deepEqual(list.map((d) => !!d.skip), [true, false])
+  const skipped = skippedOf(refs, list)
+  assert.deepEqual(skipped, ['B'])
+  const ledger: Record<string, Reply> = {}
+  recordReplies(ledger, 'o/r', list) // the skip isn't a reply to post
+  assert.equal(Object.keys(ledger).length, 1)
+  assert.deepEqual(uncovered(refs, Object.values(ledger), (id) => skipped.includes(id)).map((r) => r.id), ['C', 'D'])
+  recordReplies(ledger, 'o/r', [{ pr: 1, body: 'on the PR' }])
+  assert.deepEqual(uncovered(refs, Object.values(ledger), (id) => skipped.includes(id)).map((r) => r.id), ['D'])
+})

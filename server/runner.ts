@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { explain, loadOverlay, mapBase } from './explain.ts'
 import { issueNote, issueOf, shipIssuesPrompt } from './issues.ts'
 import { execCommand, furthest, goalSettings, handGoalSettings, handoversIn, MULTI_NOTE, outcomesIn, phaseOf, prLinksIn, prStatesIn, stackLinesIn, type Phase } from './exec.ts'
-import { defaultBranch, runOwns } from './github.ts'
+import { defaultBranch, refreshOne, runOwns } from './github.ts'
 import { fill } from './config.ts'
 import { baselineId, boardPrompt, capturePrompt, chatPrompt, hasSet, setsOf, setupPrompt, shotsDir, slugOf, VISUALS_DIR, type ChatView } from './visuals.ts'
 import { tokensFor } from './tokens.ts'
@@ -37,7 +37,8 @@ import { busyUnder, newRun, watch as watchBackground } from './background.ts'
 import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
-import { recordReplies, repliesIn } from './replies.ts'
+import { recordReplies, repliesIn, skippedOf } from './replies.ts'
+import { markNotWaiting } from './judge.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
@@ -1733,7 +1734,15 @@ function startExec(run: ExecRun, on?: string) {
       bus.emit('change')
     }
     // the replies it drafted: Concierge posts them after Publish (replies.ts)
-    if (run.role === 'stack') { const d = repliesIn(text); if (d.length && recordReplies(state.replies ??= {}, run.repo, d, run.id)) { save(); bus.emit('change') } }
+    if (run.role === 'stack') {
+      const d = repliesIn(text)
+      if (d.length && recordReplies(state.replies ??= {}, run.repo, d, run.id)) { save(); bus.emit('change') }
+      // a comment it said needs no reply stops waiting on you, as Nothing to answer would (by id: a new one counts again)
+      for (const n of new Set(d.filter((x) => x.skip).map((x) => x.pr))) {
+        const p = state.prs[`${run.repo}#${n}`], ids = skippedOf(p?.waitingRefs ?? [], d.filter((x) => x.pr === n))
+        if (ids.length) { markNotWaiting(ids); note(`pr:${p!.id}`, { at: new Date().toISOString(), kind: 'event', text: `The stack's agent said ${ids.length === 1 ? 'a comment needs' : `${ids.length} comments need`} no reply` }); void refreshOne(p!.id).catch(() => {}); bus.emit('change') }
+      }
+    }
     // a linked PR is the run's only when GitHub says so (runOwns): a run cites other PRs while it investigates
     for (const p of prLinksIn(text)) if (!run.prs.some((x) => x.url === p.url) && !checking.has(p.url)) {
       checking.add(p.url)

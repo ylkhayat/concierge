@@ -206,6 +206,7 @@ export type Pr = {
   seenReviews?: string[] // review ids already reported, so each new review shows once in Activity
   heardAt?: string // the newest comment by someone else already reported in Activity (newer ones show, once each)
   waitingIds?: string[] // the comments waiting on you now, by id (judge.ts)
+  waitingRefs?: { id: string; db?: number; thread?: number }[] // the waiting comments by GitHub's numbers: db its own, thread its thread's first (none: on the PR)
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
   reviewers?: string[] // who opened the open threads (or asked for changes): who to ask for a re-review
   verdicts?: { who: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'REQUESTED' }[] // yours: each reviewer's latest word, or a request still open

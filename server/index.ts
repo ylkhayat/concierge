@@ -1,7 +1,7 @@
 // first: the keys every machine shares go into the environment before any module reads it
 import { reach } from './launch.ts'
 import { linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
-import { markNotWaiting } from './judge.ts'
+import { markNotWaiting, settled as needsNoReply } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, rereadMethods, skillFor, skillPath } from './method.ts'
 import './sharedEnv.ts'
@@ -80,7 +80,7 @@ import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
 import { drain as drainFixes, pendingFor } from './fixes.ts'
-import { REPLIES_NOTE, draftsFor, postReplies } from './replies.ts'
+import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -3051,6 +3051,23 @@ const answeredAt = (p: Pr) => {
   return r?.queuedAt && r.queuedAt > p.job.endedAt ? r.queuedAt : undefined
 }
 const answered = (p: Pr) => !!answeredAt(p)
+// A stack pass isn't finished while a comment waiting on you has neither a drafted reply nor a skip: the pass is asked
+// again for exactly those (twice at most), never you. Before, it said "nothing to change", the comments kept waiting,
+// and the PR sat orange ("Nothing new since the last run") until you cleared it by hand
+const coverAsked = new Map<string, number>()
+bus.on('exec-finished', (run: ExecRun) => {
+  if (run.role !== 'stack' || run.state !== 'done' || fleet.elsewhere()) return
+  const key = run.ids[0], anchor = Object.values(state.prs).find((p) => p.mine && !p.closed && driveKey(p) === key)
+  if (!anchor) return
+  const replies = Object.values(state.replies ?? {})
+  const open = treeChain(anchor).map((s) => state.prs[`${s.repo}#${s.number}`]).filter((p): p is Pr => !!p?.mine && !p.closed && !(p.byStack?.run === run.id && p.byStack.state === 'yours'))
+    .flatMap((p) => uncovered(p.waitingRefs ?? [], replies.filter((r) => r.pr === p.id), needsNoReply).map((r) => `- #${p.number}: comment ${r.thread ?? r.db ?? r.id}${r.thread ? ' (its thread)' : ' (on the PR)'}`))
+  if (!open.length) { coverAsked.delete(key); return }
+  const n = coverAsked.get(key) ?? 0
+  if (n >= 2) return note(`pr:${anchor.id}`, { at: new Date().toISOString(), kind: 'error', text: `The stack's agent left ${open.length} waiting comment(s) without a reply or a skip, twice: ${open.join(' ').slice(0, 300)}` })
+  coverAsked.set(key, n + 1)
+  void driveStack(anchor, `Not finished: these comments wait on the author with neither a drafted reply nor a skip. Read each, fix first where it asks for a change, then give each an entry in deck-replies (a reply, or a skip with why):\n${open.join('\n')}`, 'Concierge: comments still without a reply')
+})
 const driveKey = (p: Pr) => { const c = treeChain(p); return `STACK-${p.repo.split('/')[1]}-${c[0]?.number ?? p.number}` }
 // each stack's latest drive, from one pass over the runs, kept half a second: every PR of the list asks (profiled: a
 // scan of every run per PR was the PR list's heaviest part)

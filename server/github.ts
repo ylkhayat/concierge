@@ -265,9 +265,9 @@ type MineNode = {
   createdAt: string; updatedAt: string; baseRefName: string; headRefName: string; headRefOid: string
   additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: { login: string; avatarUrl: string }; repository: { nameWithOwner: string }
-  reviewThreads: { nodes: { isResolved: boolean; first: { nodes: { author: { login: string } | null }[] }; comments: { nodes: { id?: string; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
+  reviewThreads: { nodes: { isResolved: boolean; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
   reviews: { nodes: { databaseId: number; state: string; submittedAt?: string; body?: string; author: { __typename?: string; login: string } | null }[] }
-  comments: { nodes: { id?: string; author: { __typename: string; login: string } | null; body: string; createdAt?: string }[] }
+  comments: { nodes: { id?: string; databaseId?: number; author: { __typename: string; login: string } | null; body: string; createdAt?: string }[] }
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
 }
 
@@ -307,10 +307,10 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
 
 const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt baseRefName headRefName headRefOid
   additions deletions changedFiles reviewDecision author{login avatarUrl} repository{nameWithOwner}
-  reviewThreads(first:100){nodes{isResolved first: comments(first:1){nodes{author{login}}} comments(last:1){nodes{id author{login} body createdAt}}}}
+  reviewThreads(first:100){nodes{isResolved first: comments(first:1){nodes{databaseId author{login}}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
   reviews(last:30){nodes{databaseId state submittedAt body author{__typename login}}}
-  comments(last:20){nodes{id author{__typename login} body createdAt}}`
+  comments(last:20){nodes{id databaseId author{__typename login} body createdAt}}`
 let mineFullAt = 0
 // your PRs to read in full on the next sync whatever their updatedAt: replying in a review thread doesn't move it,
 // so after the agent pushes or replies the thread counts would otherwise stay stale until the 10-minute full read
@@ -374,6 +374,8 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     // that read past it (and answered other threads) doesn't settle it. Only PR-level comments and review bodies, which
     // have no place to answer in, count as read once a run went past them
     const waitingOn = [...open_.map((t) => t.comments.nodes[0]).filter((c) => waitsOnYou(c, n.author.login)), ...said]
+    // the same, with GitHub's numbers an agent names them by (a reply goes to a thread's first comment): replies.ts covered
+    const waitingRefs = [...open_.filter((t) => waitsOnYou(t.comments.nodes[0], n.author.login)).map((t) => ({ id: t.comments.nodes[0].id!, db: t.comments.nodes[0].databaseId, thread: t.first.nodes[0]?.databaseId })), ...said.map((c) => ({ id: c.id!, db: c.databaseId }))].filter((r) => r.id)
     const awaiting = waitingOn.length + reviewed.filter((r) => fresh(r.submittedAt ?? undefined)).length
     const was = prev?.awaiting ?? prev?.unresolved ?? 0
     if (prev && awaiting > was) moreFeedback.push(id)
@@ -387,7 +389,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
       createdAt: n.createdAt, updatedAt: n.updatedAt, firstSeenAt: prev?.firstSeenAt ?? new Date().toISOString(),
       requested: false, closed: false, dismissed: prev?.dismissed ?? false,
       mine: true, unresolved, awaiting, feedbackAt, reviewDecision: n.reviewDecision,
-      waitingIds: waitingOn.map((c) => c?.id).filter((x): x is string => !!x),
+      waitingIds: waitingOn.map((c) => c?.id).filter((x): x is string => !!x), waitingRefs,
     })
     const commenters = [...new Set([...open_.map((t) => t.comments.nodes[0]?.author?.login), ...said.map((c) => c.author?.login)].filter((l): l is string => !!l && l !== n.author.login))]
     if (prev && prev.headSha !== n.headRefOid) dropStaleNext(state.prs[id])
