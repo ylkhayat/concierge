@@ -96,6 +96,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
   // the PRs only you can move on, each with where to answer it
   const yours = mineHere.filter((p) => (!drivenOn || p.driven) && p.lane === 'yours')
+  const settled = yours.filter((p) => p.flow.next === 'read' || p.flow.also.includes('read'))
   const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
   // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
   const landingNow = members.filter((p) => p.lane === 'landing')
@@ -220,7 +221,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           <div className="card max-h-[40vh] space-y-2 overflow-y-auto px-3.5 py-2.5 text-small">
             {landingNow.length > 0 && <Landing prs={landingNow} />}
             {mineHere.length > 0 && !landingNow.length && <div className="flex flex-wrap items-center gap-2">
-              <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || (drivenOn && goal - tally.ready > 0) ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
+              <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
@@ -234,6 +235,13 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fg-1">Published</span> at {new Date(landed.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: {landed.result}</span>
             </div>}
             {/* each PR that waits on you, with what moves it on right here: the stack's agent works it, or nothing to answer */}
+            {/* the same ask on many PRs: answered once for all of them (each row below still answers its own) */}
+            {settled.length > 1 && <div className="flex w-full flex-wrap items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
+              <span className="min-w-48 flex-1 text-fg-1">{settled.length} saw their comments and found nothing to do</span>
+              <button onClick={() => arm('read-all', () => void Promise.allSettled(settled.map((p) => api(`/prs/${enc(p.id)}/read`, {}))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; toast(bad ? `${settled.length - bad} cleared; ${bad} failed` : `${settled.length} PRs: nothing waits on you there now`, bad ? 'error' : 'ok') }))} title="None of their comments needs an answer: they stop waiting on you, without a run" className={`relative shrink-0 btn-ghost btn-sm ${armed === 'read-all' ? 'isolate overflow-hidden' : ''}`}>{armed === 'read-all' ? <ArmLabel>{`Confirm: all ${settled.length}`}</ArmLabel> : `Nothing to answer on all ${settled.length}`}{armed === 'read-all' && <ArmBar />}</button>
+              {!driving && <button onClick={() => void drive(`Work these to ready, bottom first: ${settled.map((p) => `#${p.number} (${p.head})`).join(', ')}. Each was looked at and nothing was done; read each one's open comments and threads again, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent goes through all of them again: fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">Fix all {settled.length}</button>}
+            </div>}
             {yours.map((p) => <div key={p.id} className="flex w-full flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
               <button onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="min-w-48 flex-1 truncate text-left text-fg-2 hover:text-fg-1">#{p.number} waits on you: {askOf(p) ?? p.flow.why}</button>
