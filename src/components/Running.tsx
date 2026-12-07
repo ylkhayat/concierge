@@ -77,7 +77,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                     <span className="block text-fg-3">{x.busy ? `${(x.for?.length ?? 0) > 1 ? `a Publish of ${x.for!.length} PRs` : x.label ?? x.ref?.replace(/^origin\//, '') ?? 'in use'}${x.since ? ` · ${ago(x.since)}` : ''}` : `free${x.label ? `, last on ${x.label}` : ''}${x.since ? ` · idle ${ago(x.since)}` : ''}`}</span>
                     <span className="block break-all font-mono text-micro text-fg-4">{x.path}</span>
                   </>}>
-                    <button onClick={() => x.pr && onOpenPr(x.pr)} aria-label={`${x.path}: ${x.busy ? 'in use' : 'free'}`} className={`block size-3.5 rounded-xs p-0 transition-colors ${x.busy ? 'bg-run' : x.pr ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
+                    <button onClick={() => x.pr && onOpenPr(x.pr)} aria-label={`${x.path}: ${x.busy ? 'in use' : 'free'}`} className={`btn-ghost block size-3.5 rounded-xs p-0 transition-colors ${x.busy ? 'bg-run' : x.pr ? 'bg-fill ring-1 ring-accent/40' : 'bg-fill ring-1 ring-line'}`} />
                   </Tip>
                 ))}
               </span>
