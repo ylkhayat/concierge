@@ -25,6 +25,9 @@ services:
       # paths in config.json work; with two machines both set the same DECK_HOME/DECK_CODE, so state, sessions
       # and worktree paths are identical on each and sync as they are
       HOME: ${DECK_HOME:-${HOME}}
+      # crit's folder as the container sees it (the volume below). .env's CRIT_DIR is the host side of that mount, and
+      # env_file passed it in as is: the server read findings from a path that only exists on the host, and found none
+      CRIT_DIR: ${DECK_HOME:-${HOME}}/.crit
       # each agent tool keeps its own folder (sign-in, connectors, sessions, Claude's plugins) in Concierge's state, per
       # machine: it reads your ~/.claude and ~/.codex (skills, commands, settings) and never writes its own files into
       # them (agentHome.ts)

@@ -104,12 +104,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // finding is your call, on its PR
   const decide = mineHere.length ? [] : members.filter((p) => p.flow.next === 'post')
   const answers = mineHere.length ? [] : members.filter((p) => p.flow.next === 'answer')
-  const clean = decide.filter((p) => !(p.crit?.blocking ?? 0)), blocked = decide.filter((p) => (p.crit?.blocking ?? 0) > 0)
+  const verdictOf = (p: PrView) => ((p.crit?.blocking ?? 0) > 0 ? 'COMMENT' : 'APPROVE') as 'COMMENT' | 'APPROVE'
+  const toApprove = decide.filter((p) => verdictOf(p) === 'APPROVE'), toComment = decide.filter((p) => verdictOf(p) === 'COMMENT')
   const reviewFresh = () => void api('/review/run', { stacks: [fresh.map((p) => p.id)] }).then(() => toast(`Reviewing ${fresh.length} PR${fresh.length === 1 ? '' : 's'}, bottom first`), (e: Error) => toast(e.message, 'error'))
-  const approveClean = () => arm('approve', () => void Promise.allSettled(clean.map((p) => api(`/prs/${enc(p.id)}/submit`, { event: 'APPROVE' }))).then((rs) => {
+  const accept = (ps: PrView[]) => Promise.allSettled(ps.map((p) => api(`/prs/${enc(p.id)}/submit`, { event: verdictOf(p) }))).then((rs) => {
     const bad = rs.filter((r) => r.status === 'rejected').length
-    toast(bad ? `Approving ${clean.length - bad}; ${bad} couldn't start` : `Approving ${clean.length} on GitHub`, bad ? 'error' : 'ok')
-  }))
+    toast(bad ? `${ps.length - bad} going to GitHub; ${bad} couldn't start` : ps.length === 1 ? `#${ps[0].number}: ${verdictOf(ps[0]) === 'APPROVE' ? 'approving' : 'posting the findings'}` : `${ps.length} going to GitHub`, bad ? 'error' : 'ok')
+  })
+  const acceptAll = () => arm('accept', () => void accept(decide))
   // a land that just went through: said for a while, or Publish only vanishes and the page looks like nothing happened
   // ponytail: the 15 minutes are checked on render, so the line leaves at the next update after that
   const landed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'done' && o.result?.startsWith('landed') && o.endedAt && Date.now() - Date.parse(o.endedAt) < 15 * 60_000)
@@ -187,17 +189,13 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         // (it lists those too). Before, the "waits on you" panel hid Publish whenever one PR asked anything
         : !mineHere.length && (fresh.length > 0 || decide.length > 0 || answers.length > 0) ? (
           <div className="card space-y-2 px-3.5 py-2.5 text-small">
-            {clean.length > 0 && <div className="flex flex-wrap items-center gap-2">
+            {decide.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-ok" />
-              <span className="min-w-48 flex-1 text-fg-1">{clean.length} reviewed with nothing blocking: {clean.map((p) => `#${p.number}`).join(', ')}</span>
-              <button onClick={approveClean} title="Approves each on GitHub; non-blocking findings go up as comments for the author" className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'approve' ? 'isolate overflow-hidden' : ''}`}>
-                {armed === 'approve' ? <ArmLabel>{`Confirm: approve ${clean.length}`}</ArmLabel> : <><Tick className="size-3.5" />Approve {clean.length}</>}{armed === 'approve' && <ArmBar on="color" />}
+              <span className="min-w-48 flex-1 text-fg-1">{decide.length} reviewed: {[toApprove.length && `${toApprove.length} to approve`, toComment.length && `${toComment.length} with blocking findings to post`].filter(Boolean).join(', ')}. Each row below says which; Edit opens its PR.</span>
+              <button onClick={acceptAll} title="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks" className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'accept' ? 'isolate overflow-hidden' : ''}`}>
+                {armed === 'accept' ? <ArmLabel>{`Confirm: accept ${decide.length}`}</ArmLabel> : <><Tick className="size-3.5" />Accept all {decide.length}</>}{armed === 'accept' && <ArmBar on="color" />}
               </button>
             </div>}
-            {blocked.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
-              <span className="size-1.5 shrink-0 rounded-full bg-fail" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: {p.crit!.blocking} blocking finding{p.crit!.blocking === 1 ? '' : 's'}, post them as comments</span>
-              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
-            </button>)}
             {answers.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: the agent asks you: {askOf(p) ?? p.flow.why}</span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Answer<ArrowRight className="size-3.5" /></span>
@@ -205,7 +203,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {fresh.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
               <span className="min-w-48 flex-1 text-fg-1">{fresh.length} not reviewed yet: #{fresh[0].number}{fresh.length > 1 ? `–#${fresh.at(-1)!.number}` : ''}</span>
-              <button onClick={reviewFresh} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${clean.length ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}</button>
+              <button onClick={reviewFresh} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${decide.length ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}</button>
             </div>}
           </div>
         )
@@ -296,6 +294,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
                   {findings ? <span className={blocking ? 'text-fail-text' : 'text-fg-2'}>{findings} found{blocking ? `, ${blocking} blocking` : ''}</span> : null}
                   {findings && p.unresolved ? <span className="text-fg-4"> · </span> : null}
                   {p.unresolved ? <span className={p.awaiting ? 'text-wait-text' : 'text-fg-2'}>{p.awaiting ? `${p.awaiting} waiting on you` : `${p.unresolved} open threads`}</span> : null}
+                </td>
+                <td className="w-px whitespace-nowrap px-2 py-1 align-top text-meta" onClick={(e) => e.stopPropagation()}>
+                  {!p.mine && p.flow.next === 'post' ? <span className="inline-flex items-center gap-1">
+                      <button onClick={() => void accept([p])} title={verdictOf(p) === 'APPROVE' ? 'Approve on GitHub; non-blocking findings go up as comments' : 'Post the findings as comments: one blocks'} className="btn-outline btn-sm">{verdictOf(p) === 'APPROVE' ? 'Approve' : 'Comment'}</button>
+                      <button onClick={() => onSelect(p.id)} title="Open it: change the verdict, drop findings or add a note before it posts" className="btn-ghost btn-sm">Edit</button>
+                    </span>
+                    : !p.mine && fresh.includes(p) ? <button onClick={() => void api(`/prs/${enc(p.id)}/run`, {}).then(() => toast(`Reviewing #${p.number}`), (e: Error) => toast(e.message, 'error'))} className="btn-ghost btn-sm">Review</button>
+                    : null}
                 </td>
                 <td className={`${cell} w-px pr-4 align-top text-meta`}><span className="text-ok-text">+{p.additions}</span> <span className="text-fail-text">−{p.deletions}</span></td>
               </tr>
