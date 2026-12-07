@@ -203,3 +203,31 @@ test('a tool run in a pool worktree checks out there, pushes, and leaves the wor
   const lease = readFileSync(join(dir, '..', '.leases', dir.split('/').pop()!), 'utf8')
   assert.match(lease, / a,b\n$/) // taken for both PRs: the Circuit shows it on each
 })
+
+// the live case: after Publish, #5856's fixes landed and the push moved its head, but state kept the old head until the next sync,
+// so the old head's red CI showed again (no fix pending, nothing purple left)
+test('a push of ours moves the PR head at once: the old head red is gone, a new head red still shows', async () => {
+  const { movedTo } = await import('./actions.ts')
+  const { ciRed } = await import('./flow.ts')
+  const red = (sha: string) => ({ sha, state: 'failure' as const, sig: `${sha}|CI passed@17:08:50Z` })
+  const prs = {
+    a: { repo: 'o/r', number: 5856, headSha: 'h1', ci: red('h1') },
+    b: { repo: 'o/r', number: 5860, headSha: 'k1', ci: red('k1') },   // not moved: keeps its red
+    c: { repo: 'o/other', number: 5856, headSha: 'z1', ci: red('z1') }, // same number, other repo: untouched
+  } as any
+  assert.equal(ciRed(prs.a), true)
+  movedTo('o/r', [{ p: { number: 5856 }, to: 'h2' }], prs)
+  assert.equal(prs.a.headSha, 'h2')
+  assert.equal(ciRed(prs.a), false, 'the old head red is not the new head verdict')
+  assert.equal(ciRed(prs.b), true)
+  assert.equal(prs.c.headSha, 'z1')
+  // the sync reads the new head: green stays green, a new failure is red again
+  prs.a.ci = { sha: 'h2', state: 'success' }; assert.equal(ciRed(prs.a), false)
+  prs.a.ci = red('h2'); assert.equal(ciRed(prs.a), true)
+  // a finished run's steps are dropped as the sync would on a moved head; a move to the same head changes nothing
+  prs.b.job = { state: 'done', endedAt: new Date(Date.now() - 600_000).toISOString(), next: { steps: ['Publish'], decisions: [], actions: [] } }
+  movedTo('o/r', [{ p: { number: 5860 }, to: 'k1' }], prs)
+  assert.deepEqual(prs.b.job.next.steps, ['Publish'])
+  movedTo('o/r', [{ p: { number: 5860 }, to: 'k2' }], prs)
+  assert.deepEqual(prs.b.job.next.steps, [])
+})
