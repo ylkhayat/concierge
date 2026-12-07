@@ -2927,7 +2927,10 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // in a stack, pushing, rebasing and restacking are Publish's (it pushes the stack together): an agent's "push X" or
     // "rebase X" isn't put to you. Its marked fixes show in the pipeline as waiting for Publish
     const stacked = !!p?.stack && p.stack.length > 1
-    return c.json({ steps: n && (gone.size || stacked) ? { ...n, steps: (n.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : n })
+    // yours: pushing and posting are Smart publish's, here as in the PR's own view (asksOf): the stack's card and Answer
+    // the stack read this, and offered "Post the drafted reply" that the view had dropped
+    const m = n && p?.mine ? noPublish(n) : n
+    return c.json({ steps: m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
