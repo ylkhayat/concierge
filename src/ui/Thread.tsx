@@ -142,7 +142,7 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
         </section>
         {/* under the panel: the next step, beside the box. Narrow, under the box: at most a third of what is left, so the
             conversation, the box and it (a working bar opened to its details) all keep a place */}
-        {under && <div className={`flex min-h-0 shrink-0 flex-col justify-end border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? `order-2 ${open ? 'hidden' : ''}` : 'max-h-[min(36%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}>{under}</div>}
+        {under && <div className={`flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? `order-2 ${open ? 'hidden' : ''}` : 'max-h-[min(36%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}><div className="mt-auto">{under}</div></div>}
       </div>
     </div>
   )
