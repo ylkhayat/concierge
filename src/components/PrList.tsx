@@ -32,6 +32,7 @@ const GROUPS: Record<Tab, Group[]> = {
     { title: 'Closed', statuses: ['closed'] },
   ],
   mine: [
+    { title: 'CI failing', statuses: ['ci-failed'] },
     { title: 'Approved · ready to merge', statuses: ['approved'] },
     { title: 'Feedback waiting', statuses: ['new', 'failed', 'interrupted', 'no-checkout'] },
     { title: 'Running', statuses: ['preparing', 'posting', 'queued'] },

@@ -37,7 +37,7 @@ export function driveStepOf(o: { busy: boolean; next?: string; asks: boolean; ru
   if (o.next === 'publish') return 'ready'
   if (o.sideOnly && o.runs < o.cap) return 'push'
   if (o.next === 'read' && o.stale && !o.asks && o.runs < o.cap) return 'revise'
-  if (o.asks || ['read', 'answer', 'crit', 'restart-crit'].includes(o.next ?? '')) return 'yours'
+  if (o.asks || ['read', 'answer', 'crit', 'restart-crit', 'fix-ci'].includes(o.next ?? '')) return 'yours'
   // the cap stops automatic runs only: a PR with nothing left to run is finished, however many it took
   const run = o.next === 'run' || o.next === 'retry' || o.next === 'finalize' ? 'revise' : o.next === 'fix' ? 'fix' : undefined
   if (run) return o.runs >= o.cap ? 'yours' : run

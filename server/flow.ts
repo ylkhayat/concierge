@@ -8,7 +8,7 @@ import { isFollowUp, type Job, type Pr } from './store.ts'
 export type FlowState =
   | 'closed' | 'no-checkout' | 'working' | 'failed' | 'asks'
   // your PR
-  | 'ready-to-merge' | 'answered' | 'waiting' | 'feedback' | 'in-crit' | 'needs-fix' | 'fixed'
+  | 'ready-to-merge' | 'answered' | 'waiting' | 'feedback' | 'in-crit' | 'needs-fix' | 'fixed' | 'ci-failed'
   // someone else's
   | 'to-review' | 'ready-to-post' | 'reviewed'
   // a tool run on it
@@ -16,6 +16,7 @@ export type FlowState =
 
 export type FlowAction =
   | 'run' | 'finalize' | 'crit' | 'restart-crit' | 'fix' | 'publish' | 'post' | 'merge' | 'rerequest' | 'answer' | 'cancel' | 'retry'
+  | 'fix-ci' // an agent reads the failing checks, fixes the cause and commits (Push & reply sends it)
   | 'read' // what waits on you needs no answer (a status note): counted as read, without a run
   | 'retry-op' | 'dismiss-op' // a tool run (Smart rebase, re-run checks…): run it again, or put the failure away
 
@@ -44,6 +45,7 @@ export type FlowIn = {
   pushedSince?: boolean // theirs: the author pushed after your last review
   askedAgain?: boolean // theirs: they asked for your review again after it
   job?: Pick<Job, 'kind' | 'state' | 'headSha' | 'reviewDone' | 'roundAt'> & { asks: boolean }
+  ciFailed?: boolean // your PR: the head commit's checks fail
   toPublish?: boolean // your PR: the last run left work only a push or post finishes (its publish steps, hidden as asks), nothing pushed since
   settled?: boolean // every comment waiting on you was seen by a run that found nothing to do (no new one since)
   crit?: { live: boolean; finishes: number; known: boolean; findings?: number; open?: number; blocking?: number } // known: there is a crit session to open or restart; findings: the AI review's comments, open: unresolved
@@ -83,6 +85,7 @@ export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 
     myVerdict: mineR?.state, pushedSince: !!mineR && mineR.commitId !== p.headSha, askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
     toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && (!!p.job.publishLeft || !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked)),
+    ciFailed: p.ci?.state === 'failure' && p.ci.sha === p.headSha,
     settled: !!p.waitingIds?.length && p.waitingIds.every((id) => p.settledIds?.includes(id)),
     crit: crit && { live: crit.live, finishes: crit.finishes, known: !!crit.port && !!crit.sessionKey, findings: crit.aiComments, open: crit.unresolved, blocking: crit.blocking },
     op,
@@ -108,6 +111,7 @@ export function statusOfFlow(flow: Flow, p: Pick<Pr, 'mine' | 'reviewDecision' |
     case 'waiting': return 'clear'
     case 'feedback': return 'new'
     case 'in-crit': case 'fixed': return 'in-review'
+    case 'ci-failed': return 'ci-failed'
     case 'reviewed': return 'reviewed'
     case 'to-review': return 'new'
     default: return touched ? 'in-review' : 'ready' // asks, needs-fix, ready-to-post
@@ -120,6 +124,8 @@ function mine(f: FlowIn): Flow {
   const finished = (f.crit?.finishes ?? 0) > 0
   // a fix (CI, a rebase) committed and waiting for its push: Publish, whether or not a comment waits
   if (f.toPublish) return { state: 'fixed', step: 3, why: 'The last run committed a fix that is not on GitHub yet. Push & reply publishes it.', next: 'publish', also: [] }
+  // red CI comes before the threads: a reviewer reads a red PR last, and a fix of the threads would be pushed red
+  if (f.ciFailed) return { state: 'ci-failed', step: 3, broken: true, why: `CI fails on the head commit.${f.awaiting ? ` ${n(f.awaiting, 'comment')} also ${f.awaiting === 1 ? 'waits' : 'wait'} on you.` : ''} An agent reads the failing checks, fixes the cause and commits; nothing is pushed until you click Push & reply.`, next: 'fix-ci', also: f.awaiting ? ['fix'] : [] }
   if (f.awaiting === 0) {
     if (f.reviewDecision === 'APPROVED') return { state: 'ready-to-merge', step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge', also: [] }
     // changes asked for in the review itself, with no thread to answer: nothing of it is answered yet, so it's yours
