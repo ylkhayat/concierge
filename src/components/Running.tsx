@@ -9,7 +9,7 @@ import { ago } from '../time.ts'
 import { List, useBackground } from './Background.tsx'
 import { Tip } from '../thread/Circuit.tsx'
 
-type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number }
+type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: { check: string; then: string; until: string }[] }
 type Held = Slot & { pr?: string; label?: string }
 type Row = Run & { group: 'Working' | 'Side missions' | 'Holding a worktree' }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
@@ -46,7 +46,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
     <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-4 pt-6 md:px-8">
       <header className="shrink-0">
         <h1 className="text-title font-semibold text-fg-1">Running</h1>
-        <p className="text-meta text-fg-3">{rows.filter((r) => r.group === 'Working').length} at work · {runs.reduce((n, r) => n + r.tasks, 0)} side missions running · {slots.filter((x) => x.busy).length}/{slots.length} worktrees in use</p>
+        <p className="text-meta text-fg-3">{rows.filter((r) => r.group === 'Working').length} at work · {runs.reduce((n, r) => n + r.tasks, 0)} side missions running · {runs.reduce((n, r) => n + (r.watches?.length ?? 0), 0)} watching · {slots.filter((x) => x.busy).length}/{slots.length} worktrees in use</p>
       </header>
       <div className="card min-h-0 flex-1 overflow-auto">
         <table className="border-separate border-spacing-0 text-meta" onMouseLeave={() => setHov({})}>
@@ -83,7 +83,10 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                   <td className={`px-3 whitespace-nowrap text-micro text-fg-3 ${hov.r === r.key ? 'bg-accent/10' : ''}`}>
                     {r.tasks + r.ended > 0
                       ? <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} aria-expanded={picked === r.key} className={`btn-ghost btn-sm whitespace-nowrap ${r.tasks ? 'text-ok-text' : 'text-wait-text'}`}>{r.tasks ? `${r.tasks} running` : `${r.ended} ended`}</button>
-                      : <span>{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
+                      : r.watches?.length && r.state === 'done'
+                        // a watch it left: Concierge checks it and wakes the agent when it holds (watch.ts)
+                        ? <span title={r.watches.map((w) => `${w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="inline-block max-w-64 truncate align-middle text-run-text">watching: {r.watches[0].then}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
+                        : <span>{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
                   </td>
                   {slots.map((x, i) => { const on = r.kind === 'pr' && x.pr === r.id; return (
                     // a GitHub-style square in every cell: empty, held (free, last on this PR) or in use

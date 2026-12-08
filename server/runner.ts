@@ -38,6 +38,7 @@ import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowher
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
 import { recordReplies, repliesIn, skippedOf } from './replies.ts'
+import { WATCH_NOTE, watchesIn } from './watch.ts'
 import { markNotWaiting } from './judge.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
@@ -1372,7 +1373,7 @@ function start(pr: Pr, on?: string) {
       '--allowedTools', ...config.agent.allowedTools, ...(pr.mine ? RUN_TESTS : []),
       // its goal: reach you (crit up with its findings or replies, and next steps for you), not stop on the way
       ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind)] : []),
-      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
+      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
     onMessage: (_m, line) => {
@@ -1403,6 +1404,9 @@ function start(pr: Pr, on?: string) {
         const hs = handoversIn(String(r.result), [])
         if (hs.length) bus.emit('pr-handovers', pr, hs)
         if (/DECISION:/i.test(String(r.result))) bus.emit('pr-decisions', pr, String(r.result))
+        // what it left to watch (watch.ts): only a run on your own PR may set one, its check is a command Concierge runs
+        const ws = pr.mine ? watchesIn(String(r.result)) : []
+        if (ws.length) bus.emit('watches', pr.id, pr.repo, ws)
       }
     },
     onEnd: (e) => {
@@ -1751,6 +1755,7 @@ function startExec(run: ExecRun, on?: string) {
     for (const l of stackLinesIn(text)) if (!run.stack.includes(l)) run.stack.push(l)
     // a stack's run drives every PR of it: it never hands its work to a ticket's run (it did, and left 26 PRs undone)
     if (run.role !== 'stack') for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+    { const ws = watchesIn(text); if (ws.length) bus.emit('watches', key, run.repo, ws) } // what it left to watch (watch.ts)
     // its DECISION lines go into its tickets' plan's PRD (index.ts)
     if (/DECISION:/i.test(text)) bus.emit('decisions', run.ids, text, `${run.ids.join(', ')} run`)
   }
@@ -1768,7 +1773,7 @@ function startExec(run: ExecRun, on?: string) {
       ...(existsSync(execWorktrees(run.repo)) ? ['--add-dir', execWorktrees(run.repo)] : []),
       // its goal: keep going until every ticket has its outcome, or it needs you (claude only: the others have no hooks)
       ...(accountOf(run.provider ?? 'claude').kind === 'claude' ? ['--settings', goalSettings(run.ids, run.role)] : []),
-      '--append-system-prompt', linkNote({ ticketIds: run.ids }) + handoverNote(run.ids) + (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(run.provider, key) + planNote(run.plan), ...devlogArgs(),
+      '--append-system-prompt', linkNote({ ticketIds: run.ids }) + WATCH_NOTE + handoverNote(run.ids) + (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(run.provider, key) + planNote(run.plan), ...devlogArgs(),
     ],
     onMessage: (m) => {
       if (m.type === 'assistant') for (const c of m.message?.content ?? []) {

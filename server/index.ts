@@ -82,6 +82,7 @@ import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
 import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
+import { addWatches, runCheck, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -537,6 +538,31 @@ async function handOver(from: ExecRun | { src: string; key: string }, h: Handove
 
 // a PR's agent handing a task to a ticket's own agent (its HANDOVER lines, runner.ts): that ticket's run starts, and
 // the PR's feed says so, as a Ship run's hand-overs do
+bus.on('watches', (key: string, repo: string, asked: Asked[]) => {
+  const ws = addWatches(state.watches ??= {}, key, repo, asked)
+  const where = key.startsWith('exec:') ? key : `pr:${key}`
+  for (const w of ws) note(where, { at: w.at, kind: 'event', text: `Watching \`${w.check}\` every ${w.every}s until ${w.until.slice(11, 16)} UTC, then: ${w.then}` })
+  save(); bus.emit('change')
+})
+/** A watch held (or ran out of time): its agent is woken with what it said it would do (a PR's run, or a ticket's or stack's). */
+function wakeWatch(w: Watch, met: boolean): boolean {
+  const text = wakeText(w, met)
+  if (w.key.startsWith('exec:')) {
+    const r = state.execs[w.key.slice(5)]
+    if (r?.state === 'queued') holdWords(r, w.key, text); else if (r) tell(w.key, text, continueExec(r))
+  } else if (state.prs[w.key]) {
+    note(`pr:${w.key}`, { at: new Date().toISOString(), kind: 'event', text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}` })
+    sendReply(state.prs[w.key], text)
+  }
+  return true
+}
+// ponytail: one check at a time, on the machine that runs the work; a slow check delays the others by up to its 60s limit
+let checkingWatches = false
+every('watches', async () => {
+  if (fleet.elsewhere() || checkingWatches || !Object.keys(state.watches ?? {}).length) return
+  checkingWatches = true
+  try { if (await tickWatches(state.watches!, (w) => runCheck(w.check, config.repos[w.repo]), wakeWatch)) { save(); bus.emit('change') } } finally { checkingWatches = false }
+}, 30_000)
 bus.on('pr-handovers', (p: Pr, hs: Handover[]) => { for (const h of hs) void handOver({ src: `#${p.number}`, key: p.id }, h) })
 
 // --- a ticket hands over to its PRs (handover.ts): from then on their agents own its next steps ---------------
@@ -1799,17 +1825,18 @@ app.get('/pool', async (c) => c.json(await poolAll()))
 app.get('/running', async (c) => {
   // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
   const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt))
-  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number }[] = []
+  const watchesOf = (k: string) => Object.values(state.watches ?? {}).filter((w) => w.key === k).map((w) => ({ check: w.check, then: w.then, until: w.until }))
+  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf> }[] = []
   const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string) => {
-    const l = live(key); runs.push({ key, kind, id, label, state: st, since, machine, tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length })
+    const l = live(key); runs.push({ key, kind, id, label, state: st, since, machine, tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key) })
   }
   for (const p of Object.values(state.prs)) {
     const j = p.job, on = j && (j.state === 'running' || j.state === 'queued')
-    if (on || live(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine)
+    if (on || live(p.id).length || watchesOf(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine)
   }
   for (const r of Object.values(state.execs)) {
     const on = r.state === 'running' || r.state === 'queued', k = `exec:${r.id}`
-    if (on || live(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine)
+    if (on || live(k).length || watchesOf(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine)
   }
   // each worktree with the PR it is held for (by branch), when one is known
   const open = Object.values(state.prs).filter((p) => !p.closed)

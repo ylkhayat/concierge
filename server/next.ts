@@ -2,6 +2,7 @@
 // of "go to the terminal". The agent says it itself: its final message ends with a deck-next block (DECIDE_NOTE asks
 // for it), read by fromAgent(). Only when that block is missing does a tiny tool-less call read them from the prose.
 import { reach } from './launch.ts'
+import { withoutWatch } from './watch.ts'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
@@ -67,7 +68,7 @@ const KINDS = new Set(['go', 'publish', 'stop', 'other'])
 
 /** A final message without its deck-next block: what the feed and the summary show. */
 // and without its deck-replies block: data for Concierge (replies.ts), shown raw in the chat before
-export const proseOf = (message: string) => message.replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '').replace(BLOCK, '').trimEnd()
+export const proseOf = (message: string) => withoutWatch(message).replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '').replace(BLOCK, '').trimEnd()
 
 /**
  * Split a final message into its prose and the decisions block it ends with. steps is undefined when there is no
