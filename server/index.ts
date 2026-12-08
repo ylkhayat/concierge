@@ -2578,7 +2578,9 @@ export const driveStep = (p: Pr, v: PrView) => driveStepOf({ busy: busyPr(p), ne
 const lockOf = (p: Pr): string | undefined => p.job?.state === 'running' || p.job?.state === 'queued' ? 'agent' : ops.get(p.id)?.state === 'running' ? ops.get(p.id)!.action : undefined
 /** A stack's members as the pipeline reads them, from the sync's stack, and its plan (pipeline.ts). */
 function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) => [v.id, v]))) {
-  const chain = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
+  const tree = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed)
+  // the PRs below merged, so its stack is gone ([]): it is a chain of one, or Publish found nothing to land (#5869, 4 fixes waiting)
+  const chain = tree.length || p.closed ? tree : [p]
   const members: Member[] = chain.map((x) => {
     const v = byId.get(x.id), op = ops.get(x.id)
     return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x) ?? (posting.has(x.id) ? 'publish' : undefined), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0 || draftsFor(state.replies, x.id).length > 0, behind: !!x.behindBase,
