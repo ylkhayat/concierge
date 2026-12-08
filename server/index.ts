@@ -1,6 +1,6 @@
 // first: the keys every machine shares go into the environment before any module reads it
 import { reach } from './launch.ts'
-import { HOOKS_DIR, linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
+import { HOOKS_DIR, runTag, linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
 import { markNotWaiting, settled as needsNoReply } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, rereadMethods, skillFor, skillPath } from './method.ts'
@@ -1876,7 +1876,15 @@ app.get('/running', async (c) => {
   }
   // each worktree with the PR it is held for (by branch), when one is known
   const open = Object.values(state.prs).filter((p) => !p.closed)
-  const slots = (await poolAll()).map((x) => { const p = open.find((q) => q.repo === x.repo && (x.for?.includes(q.head) || x.ref === `origin/${q.head}` || x.ref === q.head || (!!x.sha && x.sha === q.headSha))); return { ...x, ...(p && { pr: p.id, label: `#${p.number} ${p.title}` }) } })
+  // and by who holds it: a run's lease names it (gate.ts runTag), a job's is side-<watch>; that wins over the branch
+  const byTag = new Map(runs.map((r) => [runTag(r.key), r.key]))
+  const holder = (who?: string) => !who ? undefined : who.startsWith('side-') ? state.watches?.[who.slice(5)]?.key : byTag.get(who.replace(/\.[^.]*$/, ''))
+  const slots = (await poolAll()).map((x) => {
+    const run = holder(x.who)
+    if (run) return { ...x, run, ...(state.prs[run] && { pr: run, label: `#${state.prs[run].number} ${state.prs[run].title}` }) }
+    const p = open.find((q) => q.repo === x.repo && (x.for?.includes(q.head) || x.ref === `origin/${q.head}` || x.ref === q.head || (!!x.sha && x.sha === q.headSha)))
+    return { ...x, ...(p && { pr: p.id, label: `#${p.number} ${p.title}` }) }
+  })
   return c.json({ runs: runs.sort((a, b) => Number(b.state !== 'done') - Number(a.state !== 'done') || (b.since ?? '').localeCompare(a.since ?? '')), slots })
 })
 // a side mission ended: a run that finished while a command it left running (nohup, setsid, &) still ran was waiting

@@ -14,11 +14,13 @@ const run = promisify(execFile)
 const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).then((r) => r.stdout)
 
 // mb: undefined while it is being sized; main: the clone it belongs to (Concierge's own, or the one used before it)
-export type Worktree = { repo: string; main?: string; path: string; branch?: string; mb?: number; remove: boolean; why: string }
+export type Worktree = { repo: string; main?: string; path: string; branch?: string; mb?: number; remove: boolean; why: string; keep?: boolean }
 
 // where Concierge makes its worktrees, and where it made them before its own clones
 const OWN = [...new Set([WT_DIR, join(STATE_DIR, 'worktrees')])]
 const RECENT = 15 * 60_000
+// idle this long, work and all: an agent's leftover (a Fix CI's own `git worktree add`), its work kept in a ref, the folder gone
+const STALE = 24 * 3600_000
 
 /** Folders crit is serving right now. */
 async function liveCritDirs(): Promise<Set<string>> {
@@ -46,15 +48,18 @@ export async function landed(path: string): Promise<boolean> {
 }
 
 /** The rule list, in order; the first that applies decides. Pure, so it is tested on its own. */
-export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean; pool?: boolean } }): { remove: boolean; why: string } {
+export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean; pool?: boolean } }): { remove: boolean; why: string; keep?: boolean } {
   if (w.gone) return { remove: true, why: 'its folder is already gone' }
   if (w.own?.pool) return { remove: false, why: 'a reusable worktree (concierge-wt): checked out again for the next run' }
+  if (w.own?.base) return { remove: false, why: 'the codebase map' }
+  // work nobody touched for a day: kept under refs/concierge/kept/ (uncommitted changes committed first), the folder goes.
+  // Agents' own worktrees piled up by the dozen this way, each with a commit or a change left in it
+  if ((w.dirty || w.unpushed) && w.touchedAgo > STALE && !w.crit && !w.openReviewOf) return { remove: true, keep: true, why: `idle for a day: its ${w.dirty ? 'changes' : 'commits'} are kept under refs/concierge/kept/` }
   if (w.dirty) return { remove: false, why: `${w.dirty} uncommitted change${w.dirty === 1 ? '' : 's'}` }
   if (w.unpushed) return { remove: false, why: `${w.unpushed} commit${w.unpushed === 1 ? '' : 's'} not on GitHub` }
   if (w.touchedAgo < RECENT) return { remove: false, why: 'in use in the last 15 minutes' }
   if (w.crit) return { remove: false, why: 'crit is running in it' }
   if (w.openReviewOf) return { remove: false, why: `the crit review of open PR #${w.openReviewOf}` }
-  if (w.own?.base) return { remove: false, why: 'the codebase map' }
   if (w.own?.prOpen) return { remove: false, why: 'Explain for an open PR' }
   return { remove: true, why: 'clean, pushed and idle' }
 }
@@ -160,8 +165,11 @@ export async function cleanWorktrees(only?: (w: Worktree) => boolean): Promise<{
     const main = w.main ?? config.repos[w.repo]
     try {
       // no branch holds its commits: kept under refs/concierge/kept/ first, so removing the folder never orphans them
-      if (await there(w.path) && !w.branch) { const head = (await git(w.path, 'rev-parse', 'HEAD')).trim(); await git(main, 'update-ref', `refs/concierge/kept/${w.path.split('/').slice(-2).join('-')}`, head) }
-      if (await there(w.path)) await git(main, 'worktree', 'remove', w.path)
+      const name = `refs/concierge/kept/${w.path.split('/').slice(-2).join('-')}`
+      // its uncommitted changes as a commit first, so the ref below holds them too
+      if (w.keep && await there(w.path)) await git(w.path, 'add', '-A').then(() => git(w.path, '-c', 'user.name=Concierge', '-c', 'user.email=concierge@localhost', 'commit', '-qm', `kept by Concierge: left uncommitted in ${w.path}`, '--no-verify')).catch(() => {})
+      if (await there(w.path) && (!w.branch || w.keep)) { const head = (await git(w.path, 'rev-parse', 'HEAD')).trim(); await git(main, 'update-ref', name, head) }
+      if (await there(w.path)) await git(main, 'worktree', 'remove', ...(w.keep ? ['--force'] : []), w.path)
       removed++; mb += w.mb ?? 0; sizes.delete(w.path)
     } catch (e) { failed.push(`${w.path}: ${(e as Error).message.split('\n')[0]}`) }
   }

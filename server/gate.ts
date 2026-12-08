@@ -281,9 +281,13 @@ export async function linkStoreTypes(bases: string[]) {
 /** The env of an agent on a stacked PR: the gate lets its pushes reach side branches only. */
 export const sideOnlyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({ ...base, CONCIERGE_SIDE_ONLY: '1' })
 
+/** A run's key as it goes in a worktree lease (CONCIERGE_RUN): the run it is, read back by Running. */
+export const runTag = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '_')
 export function gateEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const n = Number(base.GIT_CONFIG_COUNT ?? 0) || 0
   // concierge-wt on its PATH, and the run's id it leases a worktree under (POOL_SCRIPT)
   return { ...base, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR,
-    PATH: `${join(HOOKS_DIR, 'bin')}:${base.PATH ?? process.env.PATH ?? ''}`, CONCIERGE_RUN: randomUUID() }
+    PATH: `${join(HOOKS_DIR, 'bin')}:${base.PATH ?? process.env.PATH ?? ''}`,
+    // the run it is for, in front (Running maps a worktree to it), then unique to this launch (its lease ends with it)
+    CONCIERGE_RUN: base.CONCIERGE_RUN_FOR ? `${runTag(base.CONCIERGE_RUN_FOR)}.${randomUUID().slice(0, 8)}` : randomUUID() }
 }

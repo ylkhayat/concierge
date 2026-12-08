@@ -10,7 +10,7 @@ import { BOOT } from './gate.ts'
 import { ask } from './machines.ts'
 import { config } from './store.ts'
 
-export type Slot = { machine: string; repo: string; slot: number; path: string; busy: boolean; ref?: string; sha?: string; head?: string; since?: string; for?: string[]; adhoc?: boolean } // adhoc: a worktree the agent made itself (a review skill's), outside the pool; for: the branches it's taken for (a Publish: the stack's)
+export type Slot = { machine: string; repo: string; slot: number; path: string; busy: boolean; who?: string; ref?: string; sha?: string; head?: string; since?: string; for?: string[]; adhoc?: boolean } // adhoc: a worktree the agent made itself (a review skill's), outside the pool; for: the branches it's taken for (a Publish: the stack's)
 const run = promisify(execFile)
 
 // the runs with a process on this machine: every CONCIERGE_RUN in /proc (Linux, where agents run). Elsewhere none is
@@ -34,7 +34,7 @@ export async function poolHere(): Promise<Slot[]> {
       const [who, ref, sha, forList] = line.trim().split(' ')
       const busy = !!who && who !== 'free' && (!live || live.has(who) || who === `srv-${BOOT}` || (who.startsWith('pid-') && (() => { try { process.kill(Number(who.slice(4)), 0); return true } catch { return false } })()))
       const head = await run('git', ['-C', path, 'rev-parse', 'HEAD'], { timeout: 5000 }).then((r) => r.stdout.trim(), () => undefined)
-      out.push({ machine: fleet.machine ?? 'this machine', repo, slot: Number(n), path, busy, ...(ref && { ref }), ...(sha && { sha }), ...(forList && { for: forList.split(',') }), ...(head && { head }), ...(st && { since: st.mtime.toISOString() }) })
+      out.push({ machine: fleet.machine ?? 'this machine', repo, slot: Number(n), path, busy, ...(busy && who && { who }), ...(ref && { ref }), ...(sha && { sha }), ...(forList && { for: forList.split(',') }), ...(head && { head }), ...(st && { since: st.mtime.toISOString() }) })
     }
   }
   // and the worktrees agents made themselves (a review skill's own, a /tmp one): where a review runs. In use while a
