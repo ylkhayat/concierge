@@ -9,7 +9,7 @@ import { ago } from '../time.ts'
 import { List, useBackground } from './Background.tsx'
 import { Tip } from '../thread/Circuit.tsx'
 
-type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: { check: string; then: string; until: string }[] }
+type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: { check: string; then: string; until: string; run?: string }[] }
 type Held = Slot & { pr?: string; label?: string }
 type Row = Run & { group: 'Working' | 'Side missions' | 'Holding a worktree' }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
@@ -85,7 +85,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                       ? <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} aria-expanded={picked === r.key} className={`btn-ghost btn-sm whitespace-nowrap ${r.tasks ? 'text-ok-text' : 'text-wait-text'}`}>{r.tasks ? `${r.tasks} running` : `${r.ended} ended`}</button>
                       : r.watches?.length && r.state === 'done'
                         // a watch it left: Concierge checks it and wakes the agent when it holds (watch.ts)
-                        ? <span title={r.watches.map((w) => `${w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="inline-block max-w-64 truncate align-middle text-run-text">watching: {r.watches[0].then}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
+                        ? <span title={r.watches.map((w) => `${w.run ? `runs: ${w.run}` : w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="inline-block max-w-64 truncate align-middle text-run-text">{r.watches[0].run ? `running: ${r.watches[0].run}` : `watching: ${r.watches[0].then}`}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
                         : <span>{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
                   </td>
                   {slots.map((x, i) => { const on = r.kind === 'pr' && x.pr === r.id; return (

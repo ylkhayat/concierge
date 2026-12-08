@@ -37,6 +37,11 @@ toward it.
 - **What must finish first is a watch, never an ask.** An agent waiting on something (a CI run in progress, a deploy)
   ends its run with a deck-watch block: a check command and what it will do then. Concierge runs the check on a timer
   and wakes that agent when it holds or runs out of time (watch.ts); Running shows it. Only your own runs set one.
+- **Side work is one kind: background work tied to its run.** A long command an agent needs (an eval, a full suite,
+  anything needing this machine's network) is a job in that block (`run` + `then`): Concierge runs it in a pooled
+  worktree leased to the job's process, lists it with the run's background work (stoppable, output live), says when it
+  goes quiet, and wakes the agent with its exit code and output tail. Never asked of you, never waited on in a turn.
+  What an agent detaches itself is watched the same way, and its end wakes the run, a PR's, a ticket's or a stack's.
 - **One pass, then one Publish.** A stack has one engine, its pass (Drive starts it, never per-PR runs). A PR's color
   comes from records only: orange only for a decision with options, purple for pending fixes or drafts, green when
   nothing is left. A pass isn't finished while a waiting comment has neither a draft reply nor a skip: it is asked again
