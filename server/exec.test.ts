@@ -206,7 +206,7 @@ test("a stack's two handovers go as one run per repo, in the order handed (the s
   ].join('\n')
   const hs = handoversIn(text, ['STACK-o-51'])
   assert.deepEqual(hs.map((h) => h.id), ['AC-80', 'AC-81', 'ZZ-9'])
-  assert.match(hs[0].brief, /bottom branch\.\n- A blocked regular call/)
+  assert.match(hs[0].brief, /bottom branch\.\n- A blocked job/)
   const g = handoverGroups(hs, (id) => (id.startsWith('ZZ') ? 'o/other' : 'o/mono'))
   assert.deepEqual(g.map(([r, xs]) => [r, xs.map((h) => h.id)]), [['o/mono', ['AC-80', 'AC-81']], ['o/other', ['ZZ-9']]])
 })
