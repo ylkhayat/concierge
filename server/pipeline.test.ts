@@ -90,3 +90,15 @@ test('one working, or about to (Drive starts it), still stops the land where it 
 test('only PRs that wait on you, nothing to carry: no land at all', () => {
   assert.equal(planStack([m(1, { step: 'yours' }), m(2, { step: 'yours' }), m(3)]).land, undefined)
 })
+
+// the live case: #5869 was the last open PR of a merged stack (its stack read []), 4 fixes waiting, Publish said nothing was ready
+test('a stack of one (the rest merged) lands its fixes', () => {
+  assert.deepEqual(planStack([]).land, undefined) // no members: nothing to land (why index.ts planOf never passes [] for an open PR)
+  for (const step of ['ready', 'done', 'yours'] as const) {
+    const p = planStack([m(5869, { step, fixes: true, driven: false })])
+    assert.deepEqual(nums(p.land?.ids), [5869], step)
+    assert.equal(p.land?.fixes, 1)
+  }
+  assert.deepEqual(nums(planStack([m(5869, { step: 'ready', driven: false })]).land?.post), [5869]) // drafts only: posted
+  assert.equal(planStack([m(5869, { step: 'busy', lock: 'agent', fixes: true })]).land, undefined) // its agent works: wait
+})
