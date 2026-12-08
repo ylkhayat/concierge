@@ -11,7 +11,7 @@ import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { LANE } from './NextSteps.tsx'
 import { BgNow, turnOver } from './Background.tsx'
-import { chaptersOf, HANDOVER, once, quietWaits, type Chapter } from '../chapters.ts'
+import { chaptersOf, HANDOVER, handoverSplit, once, quietWaits, type Chapter } from '../chapters.ts'
 import { clock, stamp, when } from '../time.ts'
 
 const TOOL_ICON: Record<string, LucideIcon> = {
@@ -103,7 +103,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
           )
           // three voices, three places: the agent on the left, you on the right, the outside world across the middle
           const ho = a.kind === 'you' ? HANDOVER.exec(a.text) : null
-          if (ho) return <HandoverCard key={k} a={a} from={ho[1]} to={a.partKey ?? here} places={places} />
+          if (ho) { const to = a.partKey ?? here; return <HandoverCard key={k} at={a.at} body={a.text.split('\n').slice(1).join('\n').trim()} src={placeOf(ho[1], to, places)} dst={to ? { key: to, label: places?.find((m) => m.key === to)?.label ?? (to.startsWith('pr:') ? `#${to.split('#').pop()}` : to.replace(/^ticket:/, '')) } : { label: 'here' }} /> }
           // what you said: a row like the rest, its badge in the accent
           if (a.kind === 'you') return <YouSaid key={k} a={a} />
           // the plan made before the run: the skills it will load (each one readable on hover) and the steps
@@ -168,6 +168,14 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
                 )}
               </li>
             )
+          }
+          // its HANDOVER lines as hand-over cards, from here to that ticket, the prose around them as it was
+          const parts = (a.kind === 'text' || a.kind === 'result') && a.text.includes('HANDOVER ') ? handoverSplit(a.text) : undefined
+          if (parts?.some((x) => 'id' in x)) {
+            const self = { key: here, label: places?.find((m) => m.key === here)?.label ?? 'here' }
+            return parts.map((x, j) => 'id' in x
+              ? <HandoverCard key={`${k}-${j}`} at={a.at} body={x.brief} src={self} dst={{ key: `ticket:${x.id}`, label: x.id }} />
+              : <li key={`${k}-${j}`} className="pt-1"><Md text={x.prose} className="break-words !text-body !leading-relaxed text-fg-1 [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0 [&_pre]:!text-small" /></li>)
           }
           if (a.kind === 'text' || a.kind === 'result') return (
             <li key={k} className="group/msg pt-1">
@@ -509,15 +517,13 @@ function Place({ side, at }: { side: string; at: { key?: string; label: string }
 }
 /** A hand-over in the timeline: where the work came from and where it went, two boxes and an arrow (each opens its
  *  page); its brief under them, folded. */
-function HandoverCard({ a, from, to, places }: { a: Activity; from: string; to?: string; places?: { key: string; label: string }[] }) {
+function HandoverCard({ at, body, src, dst }: { at: string; body: string; src: { key?: string; label: string }; dst: { key?: string; label: string } }) {
   const [open, setOpen] = useState(false)
-  const body = a.text.split('\n').slice(1).join('\n').trim()
-  const src = placeOf(from, to, places), dst = to ? { key: to, label: places?.find((m) => m.key === to)?.label ?? (to.startsWith('pr:') ? `#${to.split('#').pop()}` : to.replace(/^ticket:/, '')) } : { label: 'here' }
   return (
     <li className="relative z-10 my-2 ml-8 rounded-card bg-fill/60 p-3">
       <div className="flex items-center gap-2">
         <span className="flex items-center gap-1.5 text-meta font-medium text-fg-2"><ArrowRightLeft className="size-3.5 text-accent-text" />Handed over</span>
-        <time className="ml-auto shrink-0 font-mono text-micro text-fg-4">{clock(a.at)}</time>
+        <time className="ml-auto shrink-0 font-mono text-micro text-fg-4">{clock(at)}</time>
       </div>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <Place side="From" at={src} />

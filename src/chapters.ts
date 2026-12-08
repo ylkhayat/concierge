@@ -28,6 +28,23 @@ export function once(feed: Activity[]): Activity[] {
 }
 /** A handover the server sent an agent on another's behalf: not your words, though it travels the same way. */
 export const HANDOVER = /^Hand(?:ed )?over from (?:the agent on )?(.+?)(?::|\s\(|$)/
+/** An agent's message cut at its HANDOVER lines (server exec.ts handoversIn: the brief runs until a blank line), so
+ *  each hand-over shows as its card and the prose around it as prose. */
+export function handoverSplit(text: string): ({ prose: string } | { id: string; brief: string })[] {
+  const out: ({ prose: string } | { id: string; brief: string })[] = [], lines = text.split('\n')
+  let prose: string[] = []
+  const flush = () => { const t = prose.join('\n').trim(); if (t) out.push({ prose: t }); prose = [] }
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^[\s>*`-]*HANDOVER ([A-Z][A-Z0-9]*-\d+):\s*(.*)$/.exec(lines[i])
+    if (!m) { prose.push(lines[i]); continue }
+    flush()
+    const brief = [m[2].replace(/^[`*\s]+|[`*\s]+$/g, '')]
+    while (i + 1 < lines.length && lines[i + 1].trim() && !/^\W*HANDOVER /.test(lines[i + 1])) brief.push(lines[++i])
+    out.push({ id: m[1], brief: brief.join('\n').trim() })
+  }
+  flush()
+  return out
+}
 
 /** A turn that only says it is still waiting on its helpers ("Waiting on 3 agents.", "Still waiting."): Claude answers
  *  every helper's report with one, and a stack run's feed filled with them. */
