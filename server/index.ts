@@ -2579,8 +2579,11 @@ app.post('/prs/:id/publish', async (c) => {
   // fixes in the ledger: Concierge lands them (the stack's Publish, one push) and then has the replies posted. An agent
   // run here can't push (the gate refuses it), found the fixes not landed and asked again: Publish looped
   // and every PR of a stack: it's pushed together, by Smart publish, never by an agent run on one PR
+  // a mark not collected yet (its run's collect missed it, or ran on a machine that was away): taken now, where it ran
+  if (!pendingFor(state.fixes, p.id).length && p.job?.endedAt) { const m = p.job.machine && p.job.machine !== fleet.machine ? machines.get(p.job.machine) : undefined; await collectFixes(p.repo, '', 'publish', m && { name: m.name, base: m.base }) }
   if ((p.stack && p.stack.length > 1) || pendingFor(state.fixes, p.id).length || draftsFor(state.replies, p.id).length) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
-  if (!p.job?.reviewDone) return c.json({ error: 'run revise before publishing' }, 400)
+  // any finished run of yours may be published: a follow-up (a Fix CI, a reply) that committed never sets reviewDone
+  if (!p.job?.reviewDone && p.job?.state !== 'done') return c.json({ error: 'run revise before publishing' }, 400)
   if (p.job.state === 'running' || p.job.state === 'queued') return c.json({ error: 'an agent run is already in progress', code: 'busy' }, 409)
   // stacked on a PR that moved: you may ask for this branch to be rebased onto it first (the one rewrite you approve here)
   const { rebaseFirst } = await c.req.json<{ rebaseFirst?: boolean }>().catch(() => ({ rebaseFirst: false }))
