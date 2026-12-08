@@ -6,7 +6,7 @@
 //   which check   nx.json: `nx affected -t typecheck` against the default branch; a package.json "typecheck" script: that;
 //                 otherwise none (a repository with nothing to typecheck pushes as before)
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
@@ -245,8 +245,24 @@ pwd
 /** The pool breathes: it grows when every worktree is busy (POOL_SCRIPT), and here, every sweep, the free ones past
  *  POOL_KEEP that sat idle ten minutes go. Never throws. */
 export const POOL_KEEP = Number(process.env.DECK_WORKTREES_KEEP) || 5
+/** POOL_KEEP for the whole machine, not per repository: the one used last gets its worktrees first, the rest share
+ *  what's left (a repository idle since yesterday kept its 2 beside bliro's 4: 6 on a machine meant to keep 5). Pure. */
+export function allot(repos: { clone: string; n: number; last: number }[], keep = POOL_KEEP): Map<string, number> {
+  const out = new Map<string, number>()
+  let left = keep
+  for (const r of [...repos].sort((a, b) => b.last - a.last)) { const k = Math.min(r.n, left); out.set(r.clone, k); left -= k }
+  return out
+}
 export async function shrinkPool(repos: string[], idleMin = 10) {
-  for (const dir of repos) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['shrink', String(POOL_KEEP), String(idleMin)], { cwd: dir, timeout: 600_000 }).catch(() => {})
+  const pool = join(WT_DIR, 'pool')
+  // each repository's pool: how many it has, and when one was last taken or given back (its newest lease)
+  const seen = await Promise.all(repos.map(async (clone) => {
+    const dir = join(pool, clone.split('/').filter(Boolean).pop() ?? ''), slots = (await readdir(dir).catch(() => [] as string[])).filter((x) => /^\d+$/.test(x))
+    const last = Math.max(0, ...await Promise.all(slots.map((n) => stat(join(dir, '.leases', n)).then((x) => x.mtimeMs, () => 0))))
+    return { clone, n: slots.length, last }
+  }))
+  const keep = allot(seen)
+  for (const { clone, n } of seen) if (n > (keep.get(clone) ?? 0)) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['shrink', String(keep.get(clone) ?? 0), String(idleMin)], { cwd: clone, timeout: 600_000 }).catch(() => {})
 }
 /** Every agent run is told: worktrees come from the pool. Ones made by hand (git worktree add) piled up by the dozen. */
 export const WT_NOTE = '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
