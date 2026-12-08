@@ -106,7 +106,8 @@ const Stat = ({ icon: I, n, of, label }: { icon: typeof Zap; n: number; of?: num
 )
 
 export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: string) => void; onOpenTicket: (id: string) => void; toast: Toast }) {
-  const d = useApi<{ runs: Run[]; slots: Held[] }>('/running', { refetchInterval: 10_000 }).data
+  const q = useApi<{ runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: { name: string; up: boolean; here: boolean }[] } }>('/running', { refetchInterval: 10_000 }), d = q.data
+  const jobsOn = (h: { name: string; here: boolean }) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => { toast(`Jobs run on ${h.name} from now on`); void q.refetch() }, (e: Error) => toast(e.message, 'error'))
   const [picked, setPicked] = useState<string>()
   const [hov, setHov] = useState<{ r?: string; c?: number }>({}) // the cell under the pointer: its column lights up
   // the page's first draw rises in, row by row; a refresh after that draws nothing new
@@ -136,6 +137,20 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
           <Stat icon={Layers} n={runs.reduce((n, r) => n + r.tasks, 0)} label="side missions running" />
           <Stat icon={Eye} n={runs.reduce((n, r) => n + (r.watches?.length ?? 0), 0)} label="watching" />
           <Stat icon={FolderGit2} n={slots.filter((x) => x.busy).length} of={slots.length} label="worktrees in use" />
+          {/* where jobs (evals, long suites agents hand over) run: the machine on your VPN */}
+          {d?.jobs && d.jobs.hosts.length > 1 && (
+            <span className="flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-2 shadow-e1">
+              <span className="text-micro text-fg-3">Jobs run on<span className="block text-fg-4">the one on your VPN</span></span>
+              <span className="flex flex-wrap gap-1">
+                {d.jobs.hosts.map((h) => { const on = d.jobs!.on === h.name; return (
+                  <button key={h.name} onClick={() => !on && jobsOn(h)} disabled={!h.up && !on} aria-pressed={on} title={h.up ? (on ? `Jobs run on ${h.name}` : `Run jobs on ${h.name}`) : `${h.name} doesn't answer`}
+                          className={`btn-ghost btn-sm inline-flex items-center gap-1.5 transition-colors duration-200 ${on ? 'bg-run/15 font-semibold text-run-text' : ''}`}>
+                    <span className={`size-1.5 rounded-full ${h.up ? 'bg-ok' : 'bg-fg-4'}`} />{h.name}
+                  </button>
+                ) })}
+              </span>
+            </span>
+          )}
         </div>
       </header>
 

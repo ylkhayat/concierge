@@ -561,6 +561,14 @@ function wakeKey(key: string, text: string): boolean {
 /** A watch held (or ran out of time): its agent is woken with what it said it would do. A job: with how it ended. */
 async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
   const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
+  if (w.job && w.on) {
+    // it ran on another machine: that one stops it (out of time), gives the worktree back and reads how it ended
+    const m = machines.get(w.on)
+    const text = m ? await call<string>(m.base, machineToken(), 'POST', '/x/job-end', { w, met }, 60_000).catch(() => undefined) : undefined
+    if (!text) return false // it can't be reached now: tried again on the next pass
+    note(where, { at, kind: 'event', text: `The job on ${w.on} ended: ${w.job.cmd.slice(0, 200)}` })
+    return wakeKey(w.key, text)
+  }
   if (w.job) {
     if (!met && w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
     if (w.job.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
@@ -577,17 +585,30 @@ async function startJobs(): Promise<boolean> {
   let started = false
   for (const w of Object.values(state.watches ?? {})) {
     if (!w.job || w.job.pid || w.job.error) continue
-    const p = state.prs[w.key], clone = config.repos[w.repo]
+    const p = state.prs[w.key], ref = w.job.at ?? (p ? `origin/${p.head}` : 'origin/HEAD')
     started = true
-    if (!clone) { w.job.error = `no clone of ${w.repo} on this machine`; continue }
-    await startJob(w, clone, w.job.at ?? (p ? `origin/${p.head}` : 'origin/HEAD'), join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
+    // on the machine you chose for jobs (the one on your VPN), when that isn't this one
+    const on = jobHost()
+    if (on) {
+      const r = await call<{ job: Watch['job']; check: string }>(on.base, machineToken(), 'POST', '/x/job-start', { w, ref }, 1_900_000).catch((e: Error) => ({ job: { ...w.job!, error: `${on.name} didn't take it: ${e.message}` }, check: 'true' }))
+      Object.assign(w, { job: r.job, check: r.check, on: on.name })
+    } else if (!config.repos[w.repo]) { w.job.error = `no clone of ${w.repo} on this machine`; continue }
+    else await startJob(w, config.repos[w.repo], ref, join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
     const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
-    // shown with the run's background work (stoppable there, its output read live); told is set: the job's end wakes it, once
-    if (w.job.pid) ((state.background ??= {})[w.key] ??= []).push({ id: `side-${w.id}`, kind: 'detached', cmd: w.job.cmd.slice(0, 400), at, output: w.job.log, told: at })
-    note(where, { at, kind: w.job.error ? 'error' : 'event', text: w.job.error ? `The job couldn't start: ${w.job.error}` : `Running on the side, in a worktree of its own: \`${w.job.cmd.slice(0, 300)}\`. Its agent is woken when it ends (at the latest ${w.until.slice(11, 16)} UTC), then: ${w.then}` })
+    // shown with the run's background work (stoppable there, its output read live); told is set: the job's end wakes it, once.
+    // ponytail: one on another machine only in Running's watches (its processes and log are there, not here)
+    if (w.job.pid && !w.on) ((state.background ??= {})[w.key] ??= []).push({ id: `side-${w.id}`, kind: 'detached', cmd: w.job.cmd.slice(0, 400), at, output: w.job.log, told: at })
+    note(where, { at, kind: w.job.error ? 'error' : 'event', text: w.job.error ? `The job couldn't start: ${w.job.error}` : `Running on the side${w.on ? ` on ${w.on}` : ''}, in a worktree of its own: \`${w.job.cmd.slice(0, 300)}\`. Its agent is woken when it ends (at the latest ${w.until.slice(11, 16)} UTC), then: ${w.then}` })
   }
   return started
 }
+/** The machine jobs go to: the one chosen, when it's another one and it answers; else none (they run here). */
+function jobHost() {
+  const n = state.settings.jobMachine, m = n && n !== fleet.machine ? machines.get(n) : undefined
+  return m?.status ? m : undefined
+}
+/** A job's check on the machine it runs on; one that can't be reached counts as not yet. */
+const remoteCheck = (w: Watch) => { const m = machines.get(w.on!); return m ? call<{ ok: boolean; out: string }>(m.base, machineToken(), 'POST', '/x/job-check', { check: w.check }, 90_000).catch(() => ({ ok: false, out: `${w.on} can't be reached` })) : Promise.resolve({ ok: false, out: `${w.on} isn't known` }) }
 // ponytail: one check at a time, on the machine that runs the work; a slow check delays the others by up to its 60s limit
 let checkingWatches = false
 async function checkWatches() {
@@ -595,7 +616,7 @@ async function checkWatches() {
   checkingWatches = true
   try {
     const started = await startJobs()
-    if (await tickWatches(state.watches!, (w) => w.job && !w.job.pid && !w.job.error ? Promise.resolve({ ok: false, out: '' }) : runCheck(w.check, config.repos[w.repo]), wakeWatch) || started) { save(); bus.emit('change') }
+    if (await tickWatches(state.watches!, (w) => w.job && !w.job.pid && !w.job.error ? Promise.resolve({ ok: false, out: '' }) : w.on ? remoteCheck(w) : runCheck(w.check, config.repos[w.repo]), wakeWatch) || started) { save(); bus.emit('change') }
   } finally { checkingWatches = false }
 }
 every('watches', checkWatches, 30_000)
@@ -1885,7 +1906,9 @@ app.get('/running', async (c) => {
     const p = open.find((q) => q.repo === x.repo && (x.for?.includes(q.head) || x.ref === `origin/${q.head}` || x.ref === q.head || (!!x.sha && x.sha === q.headSha)))
     return { ...x, ...(p && { pr: p.id, label: `#${p.number} ${p.title}` }) }
   })
-  return c.json({ runs: runs.sort((a, b) => Number(b.state !== 'done') - Number(a.state !== 'done') || (b.since ?? '').localeCompare(a.since ?? '')), slots })
+  // where jobs run (the machine on your VPN): every machine to pick from, and which answers now
+  const hosts = [{ name: fleet.machine ?? 'this machine', up: true, here: true }, ...[...machines.values()].map((m) => ({ name: m.name, up: !!m.status, here: false }))]
+  return c.json({ runs: runs.sort((a, b) => Number(b.state !== 'done') - Number(a.state !== 'done') || (b.since ?? '').localeCompare(a.since ?? '')), slots, jobs: { on: state.settings.jobMachine ?? fleet.machine ?? 'this machine', hosts } })
 })
 // a side mission ended: a run that finished while a command it left running (nohup, setsid, &) still ran was waiting
 // for its results, so it is told once the command ends, to read them and carry on: a PR's run, a ticket's or a stack's.
@@ -2488,6 +2511,11 @@ app.post('/settings', async (c) => {
   if (b.timezone !== undefined) {
     try { new Intl.DateTimeFormat('en', { timeZone: b.timezone }) } catch { return c.json({ error: 'Unknown time zone' }, 400) }
     state.settings.timezone = b.timezone
+  }
+  // the machine jobs run on (one on your VPN): a fleet machine's name, or empty for the one that runs Concierge
+  if (b.jobMachine !== undefined) {
+    if (b.jobMachine && b.jobMachine !== fleet.machine && !machines.has(b.jobMachine)) return c.json({ error: `No machine called ${b.jobMachine}` }, 400)
+    if (b.jobMachine) state.settings.jobMachine = b.jobMachine; else delete state.settings.jobMachine
   }
   if (b.maxJobs !== undefined) {
     if (!Number.isInteger(b.maxJobs) || b.maxJobs < 1 || b.maxJobs > 8) return c.json({ error: 'parallel reviews must be 1 to 8' }, 400)
@@ -3750,6 +3778,20 @@ serveMachine(() => state.settings.maxJobs, ownUsage, {
   ...replicaExtras,
   // a run here for the control plane ended: the fixes it marked, as patch text, for the ledger there (fixes.ts)
   pool: async () => poolHere(),
+  // a job the control plane sends here (this machine is the one on your VPN): started, checked and ended here (watch.ts)
+  'job-start': async (b: { w: Watch; ref: string }) => {
+    const w = { ...b.w, job: { ...b.w.job! } }, clone = config.repos[w.repo]
+    if (!clone) return { job: { ...w.job, error: `no clone of ${w.repo} on ${fleet.machine}` }, check: 'true' }
+    await startJob(w, clone, b.ref, join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
+    return { job: w.job, check: w.check }
+  },
+  'job-check': async (b: { check: string }) => runCheck(String(b.check), undefined),
+  'job-end': async (b: { w: Watch; met: boolean }) => {
+    const w = b.w, j = w.job!
+    if (!b.met && j.pid) { try { process.kill(-j.pid, 'SIGTERM') } catch { /* gone */ } }
+    if (j.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', j.dir], { cwd: j.dir }).catch(() => {})
+    return `${await jobText(w, b.met)}\n(It ran on ${fleet.machine}.)`
+  },
   'fixes-out': async (b: { repo?: string; since?: string }) => { const dir = config.repos[String(b.repo)]; return dir ? drainFixes(dir, b.since || undefined) : [] },
   // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
   api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {

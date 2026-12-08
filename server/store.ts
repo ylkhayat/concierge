@@ -243,6 +243,7 @@ export type Settings = {
   maxJobs: number; dailyBudgetUsd: number | null; timezone?: string // timezone: your browser's, for the standup's 07:00
   workMachine?: string // the machine you work on (several machines): it takes at most workSlots agents, so it stays quick
   workSlots?: number // 0: it takes none
+  jobMachine?: string // where jobs run (watch.ts): the machine on your VPN; none: the one that runs Concierge
 }
 type State = {
   prs: Record<string, Pr>
