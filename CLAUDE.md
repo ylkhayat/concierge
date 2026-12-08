@@ -34,6 +34,9 @@ toward it.
 - **A side mission is watched, not waited on.** What an agent leaves running (an eval, a build) shows on Running with
   the worktree it holds; when a PR's run ended before its commands did, the agent is told once they end, to read the
   results and carry on. No agent sleeps or polls to wait.
+- **What must finish first is a watch, never an ask.** An agent waiting on something (a CI run in progress, a deploy)
+  ends its run with a deck-watch block: a check command and what it will do then. Concierge runs the check on a timer
+  and wakes that agent when it holds or runs out of time (watch.ts); Running shows it. Only your own runs set one.
 - **One pass, then one Publish.** A stack has one engine, its pass (Drive starts it, never per-PR runs). A PR's color
   comes from records only: orange only for a decision with options, purple for pending fixes or drafts, green when
   nothing is left. A pass isn't finished while a waiting comment has neither a draft reply nor a skip: it is asked again
