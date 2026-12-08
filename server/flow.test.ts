@@ -115,3 +115,20 @@ test('your PR in the list: purple beats red, a question beats red, red beats the
   assert.equal(at({ red: true }), 'clear:own')
   assert.equal(at({ work: S('needs-fix') }), 'in-review:needs-fix')
 })
+
+// the live case: #5844 merged, the list still said 'Approved · ready to merge' and offered Merge (the stack's last word won)
+test('a merged PR shows merged, whatever was said of it before', () => {
+  const S = (state: string, status = 'in-review') => ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
+  const closed = () => S('closed', 'closed'), at = (o: Partial<Parameters<typeof viewFlow>[0]>) => { const r = viewFlow({ red: false, approved: false, own: closed, closed: true, ...o }); return r.flow.state }
+  assert.equal(at({ said: S('waiting'), approved: true }), 'closed')
+  assert.equal(at({ said: S('fixed') }), 'closed')
+  assert.equal(at({ said: S('asks', 'ready'), red: true }), 'closed')
+  assert.equal(at({ said: S('working') }), 'closed')
+  assert.equal(at({ work: S('needs-fix'), red: true }), 'closed')
+  // a follow-up running on a merged PR still shows (its own flow says working, not closed)
+  assert.equal(at({ own: () => S('working'), said: S('waiting'), approved: true }), 'ready-to-merge')
+  // the real flowOf: closed and idle is closed, closed with a run is working
+  const base = { mine: true, closed: true, hasCheckout: true, headSha: 'h', reviewDecision: 'APPROVED' } as unknown as FlowIn
+  assert.equal(flowOf(base).state, 'closed')
+  assert.equal(flowOf({ ...base, job: { state: 'running', kind: 'revise' } } as FlowIn).state, 'working')
+})
