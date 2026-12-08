@@ -189,3 +189,24 @@ test('a reply GitHub refused to post is not a failed check', async () => {
   assert.equal(prStatesIn('PR #5859: check failed: 12 replies blocked by GitHub HTTP 422 abuse')[0].state, 'checked')
   assert.equal(prStatesIn('PR #1: check failed: typecheck breaks in a.ts')[0].state, 'check-failed')
 })
+
+test("a stack's two handovers go as one run per repo, in the order handed (the second stacks on the first)", async () => {
+  const { handoversIn, handoverGroups } = await import('./exec.ts')
+  const text = [
+    'PR #51: nothing to change',
+    '',
+    'HANDOVER AC-80: Build the backend data model from the approved design.',
+    '- Start from a new AC-80 branch based on develop. This is the bottom branch.',
+    '  - A blocked job is retried.',
+    '',
+    'HANDOVER AC-81: Build the client side, stacked on the AC-80 build branch.',
+    '- Build in apps/client.',
+    '',
+    'HANDOVER ZZ-9: elsewhere',
+  ].join('\n')
+  const hs = handoversIn(text, ['STACK-o-51'])
+  assert.deepEqual(hs.map((h) => h.id), ['AC-80', 'AC-81', 'ZZ-9'])
+  assert.match(hs[0].brief, /bottom branch\.\n- A blocked regular call/)
+  const g = handoverGroups(hs, (id) => (id.startsWith('ZZ') ? 'o/other' : 'o/mono'))
+  assert.deepEqual(g.map(([r, xs]) => [r, xs.map((h) => h.id)]), [['o/mono', ['AC-80', 'AC-81']], ['o/other', ['ZZ-9']]])
+})

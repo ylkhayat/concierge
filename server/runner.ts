@@ -1753,8 +1753,9 @@ function startExec(run: ExecRun, on?: string) {
       void runOwns(run, p).then((own) => { if (own && !run.prs.some((x) => x.url === p.url)) { run.prs.push(p); save(); bus.emit('exec') } })
     }
     for (const l of stackLinesIn(text)) if (!run.stack.includes(l)) run.stack.push(l)
-    // a stack's run drives every PR of it: it never hands its work to a ticket's run (it did, and left 26 PRs undone)
-    if (run.role !== 'stack') for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+    // a stack's run drives every PR of it (the prompt keeps PR work its own); what it hands over is new work you asked
+    // for, started only once every PR is worked (index.ts: not while the stack ended early)
+    for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
     { const ws = watchesIn(text); if (ws.length) bus.emit('watches', key, run.repo, ws) } // what it left to watch (watch.ts)
     // its DECISION lines go into its tickets' plan's PRD (index.ts)
     if (/DECISION:/i.test(text)) bus.emit('decisions', run.ids, text, `${run.ids.join(', ')} run`)

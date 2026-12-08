@@ -36,7 +36,7 @@ import { coalescer, hookLive, listen, targetsOf, type Handler as HookHandler, ty
 import { pingHook } from './hookSetup.ts'
 import { assignIssue, commentOnIssue, issueKeys, issueOf, keyFor, myIssues } from './issues.ts'
 import { assignToMe, gql, bucketOf, forgetTickets, handedBack, DONE_DAYS, hasKey, myTickets, postComment, ticketsById, type Bucket, type Ticket } from './linear.ts'
-import { execCommand, POST_REFUSED, gate, prepOf, prepPrompt, repoFor, settledIn, submitPrompt, togetherPrompt, workNote, type Batch, stackOrder, ticketStacks, type Handover, type TicketStack } from './exec.ts'
+import { execCommand, handoverGroups, POST_REFUSED, gate, prepOf, prepPrompt, repoFor, settledIn, submitPrompt, togetherPrompt, workNote, type Batch, stackOrder, ticketStacks, type Handover, type TicketStack } from './exec.ts'
 import { sentryEnv, sentryRef, textEnv, type Env } from './envOf.ts'
 import { cachedStackTour, makeStackTour, writingStackTour } from './stackTour.ts'
 import { trackTurns } from './turns.ts'
@@ -457,7 +457,8 @@ bus.on('exec-finished', (run: ExecRun) => {
       alert(ticketTarget(id), asks(n ?? undefined) || out === 'refined' ? `${run.label ?? 'Ship'} finished, ${asked(n ?? undefined) || 'it needs your decision on Linear'}` : `${run.label ?? 'Ship'} finished${out ? ` (${out})` : ''}`, asks(n ?? undefined) || out === 'refined' ? 'you' : 'ok')
     })
   }
-  if (run.state === 'done') for (const h of run.handovers ?? []) void handOver(run, h)
+  // a stack's run that left PRs undone goes on (below) before anything it handed over starts
+  if (run.state === 'done' && run.handovers?.length && !stackEndedEarly(run)) void handOver(run, run.handovers)
   // the stack's agent ended its turn with PRs still open and no STACK line: go on once by itself (a second early end
   // shows the Continue card instead)
   if (stackEndedEarly(run) && run.said !== AUTO_GO_ON) {
@@ -523,16 +524,20 @@ function batchStep(run: ExecRun) {
  * A run handed work to another ticket: that ticket is assigned to you and gets its own run with the brief, so its
  * progress is tracked there; the handing run's activity says where it went.
  */
-async function handOver(from: ExecRun | { src: string; key: string }, h: Handover) {
+async function handOver(from: ExecRun | { src: string; key: string }, hs: Handover[]) {
   const src = 'src' in from ? from.src : from.ids.join(', '), key = 'src' in from ? from.key : `exec:${from.id}`, at = () => new Date().toISOString()
-  const repo = repoFor(h.id, config.exec.repoByPrefix)
-  if (!repo) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${h.id}: no repository is mapped for ${h.id.split('-')[0]} (Settings › Workflows).` }); return }
-  if (ticketBusy(h.id)) { note(key, { at: at(), kind: 'event', text: `${h.id} already has a run going; the handover waits for you there.` }); return }
-  const assigned = await (issueOf(h.id) ? assignIssue(h.id) : assignToMe(h.id)).then(() => '', (e: Error) => ` It could not be assigned to you (${e.message}); do that in ${issueOf(h.id) ? 'GitHub' : 'Linear'}.`)
-  const cmd = slot('exec') ? execCommand(slot('exec'), [h.id]) : ''
-  const next = enqueueExec([h.id], repo, false, { label: `Handed over from ${src}`, prompt: `${cmd}\n\nHanded over from ${src}, whose run decided this:\n${h.brief}`.trim() })
-  note(key, { at: at(), kind: 'event', text: next ? `Handed over to ${h.id}: its own run started, and its progress shows on ${h.id}.${assigned}` : `Could not start ${h.id}'s run.${assigned}` })
-  if (next) alert(ticketTarget(h.id), `Handed over from ${src}: its run started`, 'info')
+  // ponytail: one run per repo, its tickets in the order handed, so a later one can stack on an earlier one's branch
+  for (const [repo, group] of handoverGroups(hs, (id) => repoFor(id, config.exec.repoByPrefix))) {
+    const ids = group.map((h) => h.id), names = ids.join(', ')
+    if (!repo) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: no repository is mapped for ${ids[0].split('-')[0]} (Settings › Workflows).` }); continue }
+    if (ids.some(ticketBusy)) { note(key, { at: at(), kind: 'event', text: `${names} already ${ids.length === 1 ? 'has' : 'have'} a run going; the handover waits for you there.` }); continue }
+    const assigned = (await Promise.all(ids.map((id) => (issueOf(id) ? assignIssue(id) : assignToMe(id)).then(() => '', (e: Error) => ` ${id} could not be assigned to you (${e.message}); do that in ${issueOf(id) ? 'GitHub' : 'Linear'}.`)))).join('')
+    const cmd = slot('exec') ? execCommand(slot('exec'), ids) : ''
+    const brief = group.map((h) => ids.length > 1 ? `${h.id}:\n${h.brief}` : h.brief).join('\n\n')
+    const next = enqueueExec(ids, repo, false, { label: `Handed over from ${src}`, prompt: `${cmd}\n\nHanded over from ${src}, whose run decided this:\n${brief}`.trim() })
+    note(key, { at: at(), kind: 'event', text: next ? `Handed over to ${names}: ${ids.length === 1 ? 'its own run' : 'one run for them, in this order,'} started, and its progress shows on ${ids[0]}.${assigned}` : `Could not start ${names}'s run.${assigned}` })
+    if (next) for (const id of ids) alert(ticketTarget(id), `Handed over from ${src}: its run started`, 'info')
+  }
   void pollTickets()
 }
 
@@ -563,7 +568,7 @@ every('watches', async () => {
   checkingWatches = true
   try { if (await tickWatches(state.watches!, (w) => runCheck(w.check, config.repos[w.repo]), wakeWatch)) { save(); bus.emit('change') } } finally { checkingWatches = false }
 }, 30_000)
-bus.on('pr-handovers', (p: Pr, hs: Handover[]) => { for (const h of hs) void handOver({ src: `#${p.number}`, key: p.id }, h) })
+bus.on('pr-handovers', (p: Pr, hs: Handover[]) => { void handOver({ src: `#${p.number}`, key: p.id }, hs) })
 
 // --- a ticket hands over to its PRs (handover.ts): from then on their agents own its next steps ---------------
 const prKey = (p: PrRef) => `${p.repo}#${p.number}`
@@ -3257,7 +3262,7 @@ async function driveStack(p: Pr, text?: string, said?: string): Promise<{ status
     `What each PR's own agent last found and left open:\n${parts.join('\n\n')}`,
     // the Work's memory: what was said and decided on any of its parts (tickets included) holds for the whole stack
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
-    `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: take a worktree with \`wt=$(concierge-wt origin/<its branch>)\` (a reused one, packages already installed; never \`git worktree add\`), commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit), then \`concierge-wt done "$wt"\`. Never make a new branch for fixes. Never post replies, comments or reviews on GitHub in this run: draft every reply in your report and list them in the deck-replies block (below): Concierge posts them, paced (a burst of posts gets refused by GitHub as abuse, HTTP 422). A reply not posted is never a failed check. Never ask the person to publish: Publish is their button, always offered; when only Publish is left, end with \`STACK done\`. You drive every PR of this stack: an item that says to hand something to #N's agent, or to ask the #N agent, is yours (do it, or give it to your subagent for #N), never a HANDOVER line, and never "not worked in this run". Every PR with an item gets worked before you end. Git's way here is always a rebase, never a merge commit, and how branches move is Publish's (gh stack's restack): never ask the person how to push, merge or rebase. Fan out: one subagent per PR that has work, all at once, up to 20 (Claude Code refuses more); start the next as one ends. Don't do PRs one after another when they can go side by side. Never sleep, poll or start a background command to wait for helpers: each one's report comes to you by itself, so end your turn and you are woken when one does. While helpers work, don't answer each of their reports with a status line ("Waiting on 3 agents"): say something only when a PR is finished or something needs the person. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Check in parallel, never one after another: as a PR's helper marks its fixes, start a checker helper for that PR (fresh eyes, read-only: every item and open thread for the PR is answered by the marked commits, and the narrow typecheck passes); checkers run side by side with the fixers, and a failed check goes back to a fixer for that PR, then is checked again. Say how each PR stands the moment it changes, on a line of its own, exactly one of: \`PR #<n>: working\`, \`PR #<n>: marked <sha>\`, \`PR #<n>: checked <sha>\`, \`PR #<n>: check failed: <why>\`, \`PR #<n>: nothing to change\`, \`PR #<n>: needs you: <the question>? (a) <option>, or (b) <option>. My pick: <option>\`. Concierge writes each into that PR's own state, so the PR shows where it stands. Your final message repeats each PR's last line. ${REPLIES_NOTE}`,
+    `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: take a worktree with \`wt=$(concierge-wt origin/<its branch>)\` (a reused one, packages already installed; never \`git worktree add\`), commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit), then \`concierge-wt done "$wt"\`. Never make a new branch for fixes. Never post replies, comments or reviews on GitHub in this run: draft every reply in your report and list them in the deck-replies block (below): Concierge posts them, paced (a burst of posts gets refused by GitHub as abuse, HTTP 422). A reply not posted is never a failed check. Never ask the person to publish: Publish is their button, always offered; when only Publish is left, end with \`STACK done\`. You drive every PR of this stack: an item that says to hand something to #N's agent, or to ask the #N agent, is yours (do it, or give it to your subagent for #N), never a HANDOVER line, and never "not worked in this run". New work I ask for that isn't a fix of these PRs (a feature to build, new branches) is never \`nothing to change\` and never refused: hand it over, one line per ticket, \`HANDOVER <TICKET-ID>: <the brief>\` (the brief on the next lines until a blank one), in build order, and Concierge starts one run for them once this one ends, a later ticket stacked on an earlier one's branch. Every PR with an item gets worked before you end. Git's way here is always a rebase, never a merge commit, and how branches move is Publish's (gh stack's restack): never ask the person how to push, merge or rebase. Fan out: one subagent per PR that has work, all at once, up to 20 (Claude Code refuses more); start the next as one ends. Don't do PRs one after another when they can go side by side. Never sleep, poll or start a background command to wait for helpers: each one's report comes to you by itself, so end your turn and you are woken when one does. While helpers work, don't answer each of their reports with a status line ("Waiting on 3 agents"): say something only when a PR is finished or something needs the person. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Check in parallel, never one after another: as a PR's helper marks its fixes, start a checker helper for that PR (fresh eyes, read-only: every item and open thread for the PR is answered by the marked commits, and the narrow typecheck passes); checkers run side by side with the fixers, and a failed check goes back to a fixer for that PR, then is checked again. Say how each PR stands the moment it changes, on a line of its own, exactly one of: \`PR #<n>: working\`, \`PR #<n>: marked <sha>\`, \`PR #<n>: checked <sha>\`, \`PR #<n>: check failed: <why>\`, \`PR #<n>: nothing to change\`, \`PR #<n>: needs you: <the question>? (a) <option>, or (b) <option>. My pick: <option>\`. Concierge writes each into that PR's own state, so the PR shows where it stands. Your final message repeats each PR's last line. ${REPLIES_NOTE}`,
   ].filter(Boolean).join('\n\n')
   const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: said ?? (words || 'Resolve the stack'), role: 'stack' })
   return run ? res({ ok: true, run: { id: run.id, state: run.state } }) : res({ error: 'Could not start the stack run' }, 400)

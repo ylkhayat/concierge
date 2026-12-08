@@ -135,6 +135,13 @@ export function handoversIn(text: string, own: string[]): Handover[] {
   return out
 }
 
+/** Handovers grouped by repo, each group in the order handed (one run per group: a later ticket stacks on an earlier). */
+export function handoverGroups(hs: Handover[], repoOf: (id: string) => string | undefined): [string | undefined, Handover[]][] {
+  const by = new Map<string | undefined, Handover[]>()
+  for (const h of hs) by.set(repoOf(h.id), [...(by.get(repoOf(h.id)) ?? []), h])
+  return [...by]
+}
+
 /** GitHub PR links mentioned in a message. */
 export const prLinksIn = (text: string) =>
   [...new Set([...text.matchAll(/https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g)].map((m) => `${m[1]}#${m[2]}`))]
