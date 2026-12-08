@@ -243,11 +243,13 @@ pwd
 `
 
 /** The pool breathes: it grows when every worktree is busy (POOL_SCRIPT), and here, every sweep, the free ones past
- *  POOL_KEEP that sat idle half an hour go. Never throws. */
-export const POOL_KEEP = Number(process.env.DECK_WORKTREES_KEEP) || 4
-export async function shrinkPool(repos: string[]) {
-  for (const dir of repos) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['shrink', String(POOL_KEEP), '30'], { cwd: dir, timeout: 600_000 }).catch(() => {})
+ *  POOL_KEEP that sat idle ten minutes go. Never throws. */
+export const POOL_KEEP = Number(process.env.DECK_WORKTREES_KEEP) || 5
+export async function shrinkPool(repos: string[], idleMin = 10) {
+  for (const dir of repos) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['shrink', String(POOL_KEEP), String(idleMin)], { cwd: dir, timeout: 600_000 }).catch(() => {})
 }
+/** Every agent run is told: worktrees come from the pool. Ones made by hand (git worktree add) piled up by the dozen. */
+export const WT_NOTE = '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
 
 /** Write the hooks folder (at start, on every machine). */
 export async function writeGate() {

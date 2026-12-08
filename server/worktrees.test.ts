@@ -15,12 +15,18 @@ test('worktree cleanup never takes work, and takes what is idle', () => {
   assert.equal(v({ own: { base: true, prOpen: false } }), 'keep: the codebase map')
   assert.equal(v({ own: { base: false, prOpen: true } }), 'keep: Explain for an open PR')
   assert.equal(v({ own: { base: false, prOpen: false } }), 'remove: clean, pushed and idle')
-  // an agent's leftover nobody touched for a day goes, its work kept in a ref first; never one in use, crit's, or the map
+  // an agent's leftover nobody touched for two hours goes, its work kept in a ref first; never one in use, crit's, or the map
   const day = 25 * 3600_000
-  assert.equal(v({ dirty: 1, touchedAgo: day }), 'remove: idle for a day: its changes are kept under refs/concierge/kept/')
+  assert.equal(v({ dirty: 1, touchedAgo: day }), 'remove: idle for two hours: its changes are kept under refs/concierge/kept/')
   assert.equal(verdict({ ...w, unpushed: 162, touchedAgo: day }).keep, true)
   assert.equal(verdict({ ...w, unpushed: 2, touchedAgo: day, crit: true }).remove, false)
   assert.equal(v({ dirty: 1, touchedAgo: day, own: { base: true, prOpen: false } }), 'keep: the codebase map')
+  // Remove by force: work left in it (kept in a ref) or an open PR's Explain copy, never one in use, crit's or the map
+  assert.equal(verdict({ ...w, unpushed: 1 }).forceable, true)
+  assert.equal(verdict({ ...w, own: { base: false, prOpen: true } }).forceable, true)
+  assert.ok(!verdict({ ...w, dirty: 1, touchedAgo: 60_000 }).forceable)
+  assert.ok(!verdict({ ...w, dirty: 1, crit: true }).forceable)
+  assert.ok(!verdict({ ...w, own: { base: true, prOpen: false } }).forceable)
 })
 
 test("a PR's own worktrees: its Explain copy, its review folder, and its branch, nothing else", async () => {

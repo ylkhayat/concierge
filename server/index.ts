@@ -1915,7 +1915,12 @@ every('side missions', async () => {
   }
 }, 60_000)
 app.get('/worktrees', async (c) => c.json(await worktrees(c.req.query('fresh') === '1')))
-app.post('/worktrees/clean', async (c) => c.json(await cleanWorktrees()))
+app.post('/worktrees/clean', async (c) => {
+  const { force } = await c.req.json<{ force?: boolean }>().catch(() => ({ force: false }))
+  // by force, the pool too: its free worktrees past the 5 it keeps go now, not after their idle minutes
+  if (force) await shrinkPool(Object.values(config.repos), 0)
+  return c.json(await cleanWorktrees(undefined, !!force))
+})
 app.post('/worktrees/auto', async (c) => { const { on } = await c.req.json<{ on?: boolean }>(); state.autoClean = !!on; save(); return c.json({ on: state.autoClean, last: state.lastClean }) })
 app.get('/worktrees/auto', (c) => c.json({ on: state.autoClean, last: state.lastClean }))
 /** The automatic cleanup: after a PR closes (only its worktrees), and every hour on each machine (everything the rules allow). */
@@ -1937,7 +1942,7 @@ const sweep = () => {
 setTimeout(sweep, 2 * 60_000) // after boot, once restarted work has settled
 every('worktree sweep', sweep, 10 * 60_000)
 // the agents' worktree pool shrinks back to its warm few (gate.ts shrinkPool); leased ones are never touched
-every('worktree pool', () => void shrinkPool(Object.values(config.repos)), 10 * 60_000)
+every('worktree pool', () => void shrinkPool(Object.values(config.repos)), 5 * 60_000)
 setTimeout(() => void worktrees().catch(() => {}), 30_000) // size them in the background before anyone opens the list
 // stopped runs go again: one (its key), or every one in the list
 app.post('/load/again', async (c) => {

@@ -14,13 +14,13 @@ const run = promisify(execFile)
 const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).then((r) => r.stdout)
 
 // mb: undefined while it is being sized; main: the clone it belongs to (Concierge's own, or the one used before it)
-export type Worktree = { repo: string; main?: string; path: string; branch?: string; mb?: number; remove: boolean; why: string; keep?: boolean }
+export type Worktree = { repo: string; main?: string; path: string; branch?: string; mb?: number; remove: boolean; why: string; keep?: boolean; forceable?: boolean }
 
 // where Concierge makes its worktrees, and where it made them before its own clones
 const OWN = [...new Set([WT_DIR, join(STATE_DIR, 'worktrees')])]
 const RECENT = 15 * 60_000
 // idle this long, work and all: an agent's leftover (a Fix CI's own `git worktree add`), its work kept in a ref, the folder gone
-const STALE = 24 * 3600_000
+const STALE = 2 * 3600_000
 
 /** Folders crit is serving right now. */
 async function liveCritDirs(): Promise<Set<string>> {
@@ -48,19 +48,21 @@ export async function landed(path: string): Promise<boolean> {
 }
 
 /** The rule list, in order; the first that applies decides. Pure, so it is tested on its own. */
-export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean; pool?: boolean } }): { remove: boolean; why: string; keep?: boolean } {
+export function verdict(w: { path: string; gone: boolean; dirty: number; unpushed: number; touchedAgo: number; crit: boolean; openReviewOf?: number; own?: { base: boolean; prOpen: boolean; pool?: boolean } }): { remove: boolean; why: string; keep?: boolean; forceable?: boolean } {
   if (w.gone) return { remove: true, why: 'its folder is already gone' }
   if (w.own?.pool) return { remove: false, why: 'a reusable worktree (concierge-wt): checked out again for the next run' }
   if (w.own?.base) return { remove: false, why: 'the codebase map' }
   // work nobody touched for a day: kept under refs/concierge/kept/ (uncommitted changes committed first), the folder goes.
   // Agents' own worktrees piled up by the dozen this way, each with a commit or a change left in it
-  if ((w.dirty || w.unpushed) && w.touchedAgo > STALE && !w.crit && !w.openReviewOf) return { remove: true, keep: true, why: `idle for a day: its ${w.dirty ? 'changes' : 'commits'} are kept under refs/concierge/kept/` }
-  if (w.dirty) return { remove: false, why: `${w.dirty} uncommitted change${w.dirty === 1 ? '' : 's'}` }
-  if (w.unpushed) return { remove: false, why: `${w.unpushed} commit${w.unpushed === 1 ? '' : 's'} not on GitHub` }
+  if ((w.dirty || w.unpushed) && w.touchedAgo > STALE && !w.crit && !w.openReviewOf) return { remove: true, keep: true, why: `idle for two hours: its ${w.dirty ? 'changes' : 'commits'} are kept under refs/concierge/kept/` }
+  // Remove by force takes these too (their work kept in a ref first), only not while in use
+  const forceable = w.touchedAgo >= RECENT && !w.crit && !w.openReviewOf
+  if (w.dirty) return { remove: false, why: `${w.dirty} uncommitted change${w.dirty === 1 ? '' : 's'}`, forceable }
+  if (w.unpushed) return { remove: false, why: `${w.unpushed} commit${w.unpushed === 1 ? '' : 's'} not on GitHub`, forceable }
   if (w.touchedAgo < RECENT) return { remove: false, why: 'in use in the last 15 minutes' }
   if (w.crit) return { remove: false, why: 'crit is running in it' }
   if (w.openReviewOf) return { remove: false, why: `the crit review of open PR #${w.openReviewOf}` }
-  if (w.own?.prOpen) return { remove: false, why: 'Explain for an open PR' }
+  if (w.own?.prOpen) return { remove: false, why: 'Explain for an open PR', forceable: true }
   return { remove: true, why: 'clean, pushed and idle' }
 }
 
@@ -157,8 +159,9 @@ export function belongsTo(w: Pick<Worktree, 'path' | 'branch' | 'repo'>, pr: Pic
 }
 
 /** Remove every worktree the rules allow (only those `only` accepts, when given), then prune. Re-checks each first. */
-export async function cleanWorktrees(only?: (w: Worktree) => boolean): Promise<{ removed: number; mb: number; failed: string[] }> {
-  const list = (await worktrees(true)).filter((w) => w.remove && (!only || only(w)))
+export async function cleanWorktrees(only?: (w: Worktree) => boolean, force = false): Promise<{ removed: number; mb: number; failed: string[] }> {
+  // by force: also those with work in them (kept in a ref first) and an open PR's Explain copy, never one in use
+  const list = (await worktrees(true)).filter((w) => (w.remove || (force && w.forceable)) && (!only || only(w))).map((w) => w.remove ? w : { ...w, keep: true })
   let removed = 0, mb = 0
   const failed: string[] = []
   for (const w of list) {
