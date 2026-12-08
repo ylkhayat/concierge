@@ -128,8 +128,9 @@ const DEFS: Def[] = [
     hint: 'An agent reads the failing checks on the head commit and fixes the cause as a fix for Publish (a flaky one it re-runs). Nothing is pushed until you publish.',
     applies: (p) => !!p.mine && !!config.repos[p.repo] && !busy(p) && !(p.stack && p.stack.length > 1), // a stack's reds go to its one pass (index.ts fixCi)
     go: (targets, _, mirror) => Promise.all(targets.map((p) => track(p, 'fix-ci', 'Fix CI', async () => {
+      const again = !!p.ci?.sig && p.ciFixedFor === p.ci.sig
       if (p.ci?.sig) { p.ciFixedFor = p.ci.sig; p.ciFixAt = new Date().toISOString() } // this red is taken: the next sync's same red doesn't offer it again (flow.ts ciRed)
-      enqueue(p, 'reply', ciAsk(p.repo, [{ number: p.number, head: p.head, failing: p.ci?.failing }], false), 'Fix CI')
+      enqueue(p, 'reply', ciAsk(p.repo, [{ number: p.number, head: p.head, failing: p.ci?.failing, again }], false), 'Fix CI')
       return 'an agent is on it'
     }, mirror, false))),
   },

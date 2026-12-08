@@ -74,6 +74,28 @@ test('the CI ask: every red PR with its failing checks, a marked fix per branch,
   assert.deepEqual(words.map((w) => prStatesIn(w)[0]?.state), ['marked', 'clean', 'yours'])
 })
 
+// #6042: develop broke after the BIMS merge; Fix CI said "nothing to fix on this PR", handed it to #5869's agent (never done)
+// and said so again on every click. A person's own agent then found the causes on develop and fixed them on #5869
+test('the CI ask owns an inherited failure: base checked, fixed where it came from, never handed off; repeats are causes', () => {
+  for (const stacked of [false, true]) {
+    const a = ciAsk('o/r', [{ number: 6042, head: 'fix/x', failing: ['backend-2', 'lint'] }], stacked)
+    assert.match(a, /never an answer on its own/)
+    assert.match(a, /gh run list -b <base> -R o\/r/) // is the base red the same way
+    assert.match(a, /on the open PR of mine that brought it in/) // fixed at its source, marked for its Publish
+    assert.match(a, /else on this PR as the smallest change/)
+    assert.match(a, /Never hand a failure to another PR's agent/)
+    assert.match(a, /the same one again is a cause to find/) // runner shutdown three times is not flaky
+    assert.match(a, /leave a watch/) // a run in progress: watched, not re-asked
+    assert.match(a, /Don't push/)
+    assert.doesNotMatch(a, /asked about the same red before/) // a first ask isn't told it failed before
+  }
+  // the same red, asked again (#6042, four clicks): told its last answer didn't work, per PR and up front
+  const again = ciAsk('o/r', [{ number: 6042, head: 'fix/x', failing: ['lint'], again: true }, { number: 1, head: 'a' }], true)
+  assert.match(again, /^You were asked about the same red before/)
+  assert.match(again, /#6042 \(fix\/x\): lint \(asked before, still the same red\)/)
+  assert.match(again, /#1 \(a\): see its checks\n/)
+})
+
 test('a repository gate decides: a check it does not wait on (autofix) never turns it red (#5853)', () => {
   const x = [run('autofix', 'FAILURE', 't1'), run('lint', 'SUCCESS', 't1'), run('CI passed', 'SUCCESS', 't2')]
   assert.equal(ciOf('h', x)?.state, 'failure') // without the gate every check counts
