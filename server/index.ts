@@ -2744,7 +2744,7 @@ async function fixCi(p: Pr, ids?: string[]): Promise<{ status: 200 | 400 | 409; 
   for (const x of reds) { x.ciFixedFor = x.ci!.sig; x.ciFixAt = at }
   save()
   const r = stacked
-    ? await driveStack(chain[0], ciAsk(p.repo, reds.map((x) => ({ number: x.number, head: x.head, failing: x.ci?.failing })), true), `Concierge: CI fails on ${reds.length === 1 ? `#${reds[0].number}` : `${reds.length} PRs`}`)
+    ? await driveStack(chain[0], ciAsk(p.repo, reds.map((x, i) => ({ number: x.number, head: x.head, failing: x.ci?.failing, again: was[i][1] === x.ci?.sig })), true), `Concierge: CI fails on ${reds.length === 1 ? `#${reds[0].number}` : `${reds.length} PRs`}`)
     : await runAction(p, 'fix-ci', 'this').then((b) => ({ status: 200 as const, body: b as unknown as Record<string, unknown> }), (e: Error) => ({ status: 400 as const, body: { error: e.message } }))
   if (r.status !== 200) { for (const [x, f, a] of was) { x.ciFixedFor = f; x.ciFixAt = a }; save() } // it didn't start: the red is still yours
   bus.emit('change')
