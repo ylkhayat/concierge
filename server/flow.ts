@@ -85,8 +85,10 @@ type Said = { status: Status; flow: Flow }
  *   4. the stack found nothing left and GitHub approved it: approved
  *   5. the stack's word; 6. work its agent left for the pass; 7. the PR's own flow (which orders red itself)
  */
-export function viewFlow(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said }): Said {
+export function viewFlow(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said; closed?: boolean }): Said {
   const { said, red, work } = o
+  // merged or closed outranks every word said before it (a stack's 'checked', the approval, a red): only a run on it still shows
+  if (o.closed) { const own = o.own(); if (own.flow.state === 'closed') return own }
   if (said && said.flow.state === 'fixed') return said
   if (said && said.flow.state !== 'waiting') return said
   if (red && (said || work)) return { status: 'ci-failed', flow: ciFlow(o.awaiting) }
