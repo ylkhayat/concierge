@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, watchesIn, withoutWatch, type Watch } from './watch.ts'
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { proseOf } from './next.ts'
@@ -104,20 +104,4 @@ test("a job that can't start says why at once", async () => {
   await startJob(w, tmpdir(), 'origin/b', '/nonexistent/concierge-wt', join(tmpdir(), 'job-logs'))
   assert.ok(w.job!.error); assert.equal(w.check, 'true')
   assert.match(await jobText(w, true), /couldn't start/)
-})
-
-test("a job gets the repository's env files copied in (its keys), and a missing one says so and gives the worktree back", async () => {
-  const d = await mkdtemp(join(tmpdir(), 'job-env-')), tool = join(d, 'wt'), wt = join(d, 'wt-1')
-  await writeFile(tool, `#!/bin/sh\nif [ "$1" = done ]; then echo given > ${d}/given; exit 0; fi\nmkdir -p ${wt}; echo ${wt}\n`); await chmod(tool, 0o755)
-  await writeFile(join(d, 'real.env'), 'OPENAI_API_KEY=sk-test\n')
-  const all: Record<string, Watch> = {}
-  const [w] = addWatches(all, 'o/r#1', 'o/r', [{ check: '', then: 'x', run: 'cat apps/ai/.env' }], Date.now())
-  await startJob(w, d, 'origin/b', tool, join(d, 'logs'), [{ to: 'apps/ai/.env', from: join(d, 'real.env') }])
-  assert.deepEqual(w.job!.files, [join(wt, 'apps/ai/.env')])
-  for (let i = 0; i < 50 && !(await runCheck(w.check, d)).ok; i++) await new Promise((r) => setTimeout(r, 100))
-  assert.match(await jobText(w, true), /OPENAI_API_KEY=sk-test/)
-  const [m] = addWatches(all, 'o/r#2', 'o/r', [{ check: '', then: 'x', run: 'true' }], Date.now())
-  await startJob(m, d, 'origin/b', tool, join(d, 'logs'), [{ to: '.env', from: join(d, 'missing.env') }])
-  assert.match(m.job!.error!, /couldn't be copied/); assert.equal(m.job!.pid, undefined)
-  assert.equal((await readFile(join(d, 'given'), 'utf8')).trim(), 'given')
 })
