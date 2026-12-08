@@ -44,7 +44,8 @@ export async function poolHere(): Promise<Slot[]> {
     const list = await run('git', ['-C', clone, 'worktree', 'list', '--porcelain'], { timeout: 5000 }).then((r) => r.stdout, () => '')
     for (const block of list.split('\n\n').slice(1)) { // the first is the clone itself
       const path = /^worktree (.+)$/m.exec(block)?.[1], head = /^HEAD (\w+)$/m.exec(block)?.[1]
-      if (!path || path.startsWith(join(WT_DIR, 'pool'))) continue
+      // the pool's are above; Concierge's own copies (the codebase map, an open PR's Explain copy) are no agent's worktree
+      if (!path || path.startsWith(WT_DIR + '/')) continue
       out.push({ machine: fleet.machine ?? 'this machine', repo, slot: 0, path, busy: cwds.some((c) => c === path || c.startsWith(`${path}/`)), adhoc: true, ...(head && { head }) })
     }
   }

@@ -73,3 +73,10 @@ test("a worktree the server took is free once it restarts, even when the new ser
   assert.notEqual(take('old'), held) // the same server: still its own
   assert.equal(take('new'), held) // a restart cut it: free
 })
+
+test('the pool keeps 5 for the whole machine: the repository used last first, the rest share what is left', async () => {
+  const { allot } = await import('./gate.ts')
+  const k = allot([{ clone: '/c/desk', n: 2, last: 1 }, { clone: '/c/mono', n: 4, last: 9 }, { clone: '/c/other', n: 3, last: 5 }], 5)
+  assert.deepEqual([k.get('/c/mono'), k.get('/c/other'), k.get('/c/desk')], [4, 1, 0])
+  assert.equal(allot([{ clone: '/c/a', n: 2, last: 0 }], 5).get('/c/a'), 2) // under the limit: all kept
+})
