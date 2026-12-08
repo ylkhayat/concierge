@@ -5,8 +5,8 @@
 // command Concierge runs, and a review of someone else's PR mustn't get to choose that.
 import { exec, execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { copyFile, mkdir, readFile, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
 export type Watch = {
@@ -21,7 +21,7 @@ export type Watch = {
   lastAt?: string
   out?: string // the last check's output, a few lines
   // a job: a command Concierge runs for the agent, on the side, in a worktree of its own; the watch holds once it exits
-  job?: { cmd: string; at?: string; dir?: string; log?: string; exit?: string; pid?: number; error?: string }
+  job?: { cmd: string; at?: string; dir?: string; log?: string; exit?: string; pid?: number; error?: string; files?: string[] }
 }
 
 export const WATCH_NOTE = '\n\nWhen something must finish before you can act (a CI run, a deploy, a job in progress), never ask me to wait or retry later, never sleep or poll yourself, and never leave a step like "rerun after it completes" for me. Leave a watch instead and end your run: Concierge checks it and wakes you when it holds. In your final message, one fenced block tagged deck-watch holding a JSON array: `[{"check": "<a shell command that exits 0 once it holds, e.g. gh run view 123 -R owner/repo --json status -q .status | grep -qx completed>", "then": "<what you will do then, e.g. rerun the failed jobs: gh run rerun 123 --failed>", "every": <seconds between checks, 60 or more>, "for": <minutes before giving up, at most 720>}]`. The check runs in the repository\'s clone, with gh signed in. Say in your message what you are watching for.\n\nA long command to run on the side (an eval, a full test suite, a load run, anything that needs this machine\'s own network, VPN or credentials): never ask me to run it, never leave it as a step for me, and never wait on it in your turn. Put it in the same deck-watch block as `{"run": "<the command>", "then": "<what you will do with its result>", "at": "<the git ref to run it at, optional: this PR\'s branch by default>", "for": <minutes it may take, at most 720>}`: Concierge runs it in a worktree of its own with this machine\'s environment, shows it running on this PR or ticket, and wakes you with its exit code and the end of its output. Say in your message what it runs and why.'
@@ -92,17 +92,28 @@ const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
  * log and its exit code to a file. The watch then holds once the exit file is there, or once its process is gone
  * (a restart killed it). Never throws: a job that can't start says why in job.error, and the watch holds at once.
  */
-export async function startJob(w: Watch, clone: string, ref: string, tool: string, logs: string): Promise<void> {
+export async function startJob(w: Watch, clone: string, ref: string, tool: string, logs: string, envFiles: { to: string; from: string }[] = []): Promise<void> {
   const j = w.job!
   await mkdir(logs, { recursive: true })
   j.log = join(logs, `${w.id}.log`); j.exit = join(logs, `${w.id}.exit`)
   const env = { ...process.env, CONCIERGE_RUN: `side-${w.id}` }
   try {
     j.dir = (await promisify(execFile)(tool, [ref], { cwd: clone, env, timeout: 1_800_000, maxBuffer: 1 << 24 })).stdout.trim().split('\n').pop()!
+    // the repository's env files (Settings: keys the clone doesn't have), copied in; taken out again when it ends
+    for (const f of envFiles) {
+      const to = join(j.dir, f.to)
+      await mkdir(dirname(to), { recursive: true })
+      await copyFile(f.from, to).then(() => { (j.files ??= []).push(to) }, (e: Error) => { throw new Error(`its env file ${f.from} couldn't be copied: ${e.message}`) })
+    }
     const child = spawn('/bin/sh', ['-c', `( ${j.cmd} ) > ${q(j.log)} 2>&1 < /dev/null; echo $? > ${q(j.exit)}`], { cwd: j.dir, env, detached: true, stdio: 'ignore' })
     child.unref()
     j.pid = child.pid
-  } catch (e) { j.error = (e as Error).message.slice(0, 500) }
+  } catch (e) {
+    j.error = (e as Error).message.slice(0, 500)
+    // it took a worktree but never started: its env files out, the worktree back
+    for (const f of j.files ?? []) await rm(f, { force: true }).catch(() => {})
+    if (j.dir) await promisify(execFile)(tool, ['done', j.dir], { cwd: clone }).catch(() => {})
+  }
   w.check = j.pid ? `test -f ${q(j.exit)} || ! kill -0 ${j.pid} 2>/dev/null` : 'true'
 }
 /** What a job's agent is told when it ended: its exit code (or that it never started, or was cut off) and the end of its output. */
@@ -115,3 +126,6 @@ export async function jobText(w: Watch, met: boolean): Promise<string> {
     : code ? `ended with exit code ${code}` : 'stopped before it finished (its process is gone: stopped, or Concierge restarted)'
   return `The job you asked for (\`${j.cmd}\`, in ${j.dir}) ${how}. Its full output is in ${j.log}${out ? `; it ended with:\n\`\`\`\n${out}\n\`\`\`` : ', and it printed nothing'}\nDo what you said you would: ${w.then}`
 }
+
+/** What a run is told when its repository gives jobs env files: credentials missing from its checkout are there for a job. */
+export const jobEnvNote = (files?: { to: string }[]) => !files?.length ? '' : `\n\nA job (the deck-watch "run" above) gets ${files.map((f) => f.to).join(', ')} copied into its worktree before it runs, so keys and settings your own checkout lacks are there for it. Never conclude a job can't run for want of them, and never ask me to run it for that reason: ask for the job.`

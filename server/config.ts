@@ -19,6 +19,7 @@ export type Config = {
   machineNames?: Record<string, string> // what you call each machine (its id stays DECK_NAME): shown everywhere instead
   cloneOn?: Record<string, string[]>
   startIn?: Record<string, string> // "owner/repo" → the folder in it its runs start in (a repo that refuses Claude at its root)
+  jobEnv?: Record<string, { to: string; from: string }[]> // "owner/repo" → env files copied into a job's worktree before it runs (to: in the repo, from: a path on the machine), and taken out after
   // the machines a repository was unticked on: each takes its checkout off (only when nothing would be lost)
   removeFrom?: Record<string, string[]>
   port: number
