@@ -563,6 +563,8 @@ async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
   const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
   if (w.job) {
     if (!met && w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
+    // its env files out first: the worktree goes back to the pool, where the next run (and keep_left) would find them
+    for (const f of w.job.files ?? []) await rm(f, { force: true }).catch(() => {})
     if (w.job.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
     const t = state.background?.[w.key]?.find((x) => x.id === `side-${w.id}`)
     if (t && !t.endedAt && !t.stoppedAt) t.endedAt = at
@@ -580,7 +582,7 @@ async function startJobs(): Promise<boolean> {
     const p = state.prs[w.key], clone = config.repos[w.repo]
     started = true
     if (!clone) { w.job.error = `no clone of ${w.repo} on this machine`; continue }
-    await startJob(w, clone, w.job.at ?? (p ? `origin/${p.head}` : 'origin/HEAD'), join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
+    await startJob(w, clone, w.job.at ?? (p ? `origin/${p.head}` : 'origin/HEAD'), join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'), config.jobEnv?.[w.repo])
     const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
     // shown with the run's background work (stoppable there, its output read live); told is set: the job's end wakes it, once
     if (w.job.pid) ((state.background ??= {})[w.key] ??= []).push({ id: `side-${w.id}`, kind: 'detached', cmd: w.job.cmd.slice(0, 400), at, output: w.job.log, told: at })
@@ -2007,7 +2009,7 @@ const setupView = async (light = false, fresh = false) => {
   reviewIn: reviewIn(), critInstalled: critInstalled(), workDir: WORK_DIR, clones: cloneState(), away: Object.keys(config.repos).filter(notHere), machine: fleet.machine, machines: fleetMachines(), machineNames: config.machineNames ?? {}, cloneOn: config.cloneOn ?? {}, removeFrom: config.removeFrom ?? {},
   // where each repository is checked out now: this machine's, and each worker's as it reports (machines.ts)
   checkedOut: { ...(fleet.machine && { [fleet.machine]: Object.keys(config.repos).filter((r) => !(r in cloneState())) }), ...Object.fromEntries([...machines.values()].filter((m) => m.status?.repos).map((m) => [m.name, m.status!.repos!])) } as Record<string, string[]>,
-  config: { repos: config.repos, connections: { scope: config.connections?.scope ?? {}, talk: config.connections?.talk ?? [], use: config.connections?.use ?? {} }, repoAccounts: config.repoAccounts ?? {}, mergeOnGreen: config.mergeOnGreen ?? [], startIn: config.startIn ?? {}, visuals: config.visuals ?? {}, review: config.agent.review.command, revise: config.agent.revise.command, stack: config.agent.stack ?? '', workspaces: workspaces(), linearDesktop: !!config.linearDesktop, terminal: config.terminal, compliance: config.compliance ?? {}, orgs: config.orgs ?? {}, explainBudgetUsd: config.explainBudgetUsd, exec: config.exec },
+  config: { repos: config.repos, connections: { scope: config.connections?.scope ?? {}, talk: config.connections?.talk ?? [], use: config.connections?.use ?? {} }, repoAccounts: config.repoAccounts ?? {}, mergeOnGreen: config.mergeOnGreen ?? [], startIn: config.startIn ?? {}, jobEnv: config.jobEnv ?? {}, visuals: config.visuals ?? {}, review: config.agent.review.command, revise: config.agent.revise.command, stack: config.agent.stack ?? '', workspaces: workspaces(), linearDesktop: !!config.linearDesktop, terminal: config.terminal, compliance: config.compliance ?? {}, orgs: config.orgs ?? {}, explainBudgetUsd: config.explainBudgetUsd, exec: config.exec },
   linearKey: hasKey(), // whether it is set; the key itself never leaves the server
   // the fleet extension is loaded (fleet/compose.fleet.yml sets it): onboarding then signs Tailscale in after GitHub
   fleet: !!process.env.CONCIERGE_FLEET,
