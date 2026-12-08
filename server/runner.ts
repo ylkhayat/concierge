@@ -47,7 +47,7 @@ import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
 import { DECIDE_NOTE, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
 import { stackNote } from './side.ts'
-import { sideOnlyEnv } from './gate.ts'
+import { sideOnlyEnv, WT_NOTE } from './gate.ts'
 import { every } from './every.ts'
 
 /** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps. */
@@ -1373,7 +1373,7 @@ function start(pr: Pr, on?: string) {
       '--allowedTools', ...config.agent.allowedTools, ...(pr.mine ? RUN_TESTS : []),
       // its goal: reach you (crit up with its findings or replies, and next steps for you), not stop on the way
       ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind)] : []),
-      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
+      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
     onMessage: (_m, line) => {
@@ -1774,7 +1774,7 @@ function startExec(run: ExecRun, on?: string) {
       ...(existsSync(execWorktrees(run.repo)) ? ['--add-dir', execWorktrees(run.repo)] : []),
       // its goal: keep going until every ticket has its outcome, or it needs you (claude only: the others have no hooks)
       ...(accountOf(run.provider ?? 'claude').kind === 'claude' ? ['--settings', goalSettings(run.ids, run.role)] : []),
-      '--append-system-prompt', linkNote({ ticketIds: run.ids }) + WATCH_NOTE + handoverNote(run.ids) + (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(run.provider, key) + planNote(run.plan), ...devlogArgs(),
+      '--append-system-prompt', linkNote({ ticketIds: run.ids }) + WATCH_NOTE + WT_NOTE + handoverNote(run.ids) + (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(run.provider, key) + planNote(run.plan), ...devlogArgs(),
     ],
     onMessage: (m) => {
       if (m.type === 'assistant') for (const c of m.message?.content ?? []) {

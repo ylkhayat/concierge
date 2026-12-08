@@ -43,9 +43,9 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
   const readWts = (fresh = false) => { api('/worktrees/auto').then(setAuto, () => {}); return api(`/worktrees${fresh ? '?fresh=1' : ''}`).then(setWts, () => setWts([])) }
   const [auto, setAuto] = useState<{ on: boolean; last?: { at: string; removed: number; mb: number; why: string } }>()
   const toggleAuto = () => api('/worktrees/auto', { on: !auto?.on }).then(setAuto, (e: Error) => toast(e.message, 'error'))
-  const clean = () => arm('worktrees', () => {
+  const clean = (force = false) => arm(force ? 'worktrees-force' : 'worktrees', () => {
     setCleaning(true)
-    api('/worktrees/clean', {}).then((r: { removed: number; mb: number; failed: string[] }) => {
+    api('/worktrees/clean', force ? { force: true } : {}).then((r: { removed: number; mb: number; failed: string[] }) => {
       toast(r.removed ? `Removed ${r.removed} worktree${r.removed === 1 ? '' : 's'} · ${gb(r.mb)} freed${r.failed.length ? ` · ${r.failed.length} could not go` : ''}` : 'Nothing to remove', r.failed.length && !r.removed ? 'error' : 'ok')
       return readWts(true)
     }, (e: Error) => toast(e.message, 'error')).finally(() => setCleaning(false))
@@ -133,7 +133,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
                 ))}{load.crit.length > 3 && <li className="pl-3.5 text-fg-3">+{load.crit.length - 3} more</li>}</ul>
               ) : <p className="text-fg-3">None. Comments are kept; Restart crit brings a review back.</p>}
             </Card>
-            <WorktreesSection wts={wts} cleaning={cleaning} armed={armed === 'worktrees'} onClean={clean} auto={auto} onAuto={toggleAuto} />
+            <WorktreesSection wts={wts} cleaning={cleaning} armed={armed === 'worktrees'} armedForce={armed === 'worktrees-force'} onClean={() => clean()} onForce={() => clean(true)} auto={auto} onAuto={toggleAuto} />
             {btn('all', 'Stop everything', count + load.queued, true)}
           </div>
         )}
@@ -196,11 +196,11 @@ export function LoadRibbon() {
 }
 
 /** Worktrees: how much space, what can go, and what stays (with why); one button removes what can go. */
-function WorktreesSection({ wts, cleaning, armed, onClean, auto, onAuto }: {
-  wts?: Worktree[]; cleaning: boolean; armed: boolean; onClean: () => void
+function WorktreesSection({ wts, cleaning, armed, armedForce, onClean, onForce, auto, onAuto }: {
+  wts?: Worktree[]; cleaning: boolean; armed: boolean; armedForce: boolean; onClean: () => void; onForce: () => void
   auto?: { on: boolean; last?: { at: string; removed: number; mb: number; why: string } }; onAuto: () => void
 }) {
-  const go = wts?.filter((w) => w.remove) ?? [], stay = wts?.filter((w) => !w.remove) ?? []
+  const go = wts?.filter((w) => w.remove) ?? [], stay = wts?.filter((w) => !w.remove) ?? [], forced = stay.filter((w) => w.forceable)
   const sum = (l: Worktree[]) => l.reduce((n, w) => n + (w.mb ?? 0), 0)
   const sizing = !!wts?.some((w) => w.mb == null)
   return (
@@ -218,6 +218,13 @@ function WorktreesSection({ wts, cleaning, armed, onClean, auto, onAuto }: {
             {armed ? <ArmLabel>{`Confirm: remove ${go.length}`}</ArmLabel> : `Clean up${go.length && !go.some((w) => w.mb == null) ? ` · ${gb(sum(go))}` : ''}`}{armed && <ArmBar on="plain" />}
           </button>
         )}
+        {/* by force: the ones that stay only for the work left in them (kept under refs/concierge/kept/ first) */}
+        {wts && forced.length > 0 && (
+          <button onClick={onForce} disabled={cleaning} title="Also the worktrees with work left in them (kept under refs/concierge/kept/ first), and the pool past its 5. Never one in use."
+                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-ctl px-2 py-0.5 text-meta font-medium text-fail-text ring-1 ring-fail/30 transition-all hover:bg-fail/10 disabled:pointer-events-none disabled:opacity-35 ${armedForce ? 'isolate overflow-hidden font-semibold' : ''}`}>
+            {armedForce ? <ArmLabel>{`Confirm: force ${forced.length}`}</ArmLabel> : `Force · ${forced.length}`}{armedForce && <ArmBar on="plain" />}
+          </button>
+        )}
       </div>
       {wts && (
         <details className="group mt-1.5 pl-8 text-meta text-fg-3">
@@ -227,6 +234,7 @@ function WorktreesSection({ wts, cleaning, armed, onClean, auto, onAuto }: {
               <li key={w.path} className="flex gap-2" title={w.path}><span className="min-w-0 flex-1 truncate font-mono text-micro">{short(w.path)}</span><span className="shrink-0">{w.why}</span></li>
             ))}{stay.length > 3 && <li className="text-fg-3">+{stay.length - 3} more stay</li>}</ul>}
             <p className="text-meta text-fg-3">Never removes unpushed work, an open review, or anything used in the last 15 minutes.</p>
+            <p className="text-meta text-fg-3">Force: also the ones with work left in them (kept under refs/concierge/kept/ first), and the pool past its 5. Never one in use.</p>
             {auto && (
               <div className="flex items-start gap-2">
                 <button role="switch" aria-checked={auto.on} onClick={onAuto} aria-label="Clean up automatically"
