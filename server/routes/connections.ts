@@ -212,15 +212,6 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
     saveConfig({ startIn: f ? { ...rest, [repo]: f } : rest })
     return c.json({ ok: true })
   })
-  // the env files a job gets (watch.ts startJob): "apps/ai-core/.env=/home/me/code/repo/apps/ai-core/.env", several by ";"
-  app.post('/repos/job-env', async (c) => {
-    const { repo, value } = await c.req.json<{ repo: string; value?: string }>()
-    const pairs = (value ?? '').split(/[;\n]/).map((x) => x.trim()).filter(Boolean).map((x) => { const [to, ...from] = x.split('='); return { to: to.trim().replace(/^\/+/, ''), from: from.join('=').trim() } })
-    if (pairs.some((p) => !p.to || p.to.split('/').includes('..') || !p.from.startsWith('/'))) return c.json({ error: 'Each as <file in the repo>=<absolute path on the machine>, e.g. apps/ai-core/.env=/home/me/code/repo/apps/ai-core/.env' }, 400)
-    const { [repo]: _, ...rest } = userConfig().jobEnv ?? {}
-    saveConfig({ jobEnv: pairs.length ? { ...rest, [repo]: pairs } : rest })
-    return c.json({ ok: true })
-  })
   // what a connection is in for: agents, discussions, the planner (launch.ts uses); the old talk switch folds into it
   app.post('/connections/use', async (c) => {
     const { name, use, on } = await c.req.json<{ name: string; use: Use; on: boolean }>()

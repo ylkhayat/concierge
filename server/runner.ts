@@ -38,7 +38,7 @@ import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowher
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
 import { recordReplies, repliesIn, skippedOf } from './replies.ts'
-import { jobEnvNote, WATCH_NOTE, watchesIn } from './watch.ts'
+import { WATCH_NOTE, watchesIn } from './watch.ts'
 import { markNotWaiting } from './judge.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
@@ -1373,7 +1373,7 @@ function start(pr: Pr, on?: string) {
       '--allowedTools', ...config.agent.allowedTools, ...(pr.mine ? RUN_TESTS : []),
       // its goal: reach you (crit up with its findings or replies, and next steps for you), not stop on the way
       ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind)] : []),
-      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE + jobEnvNote(config.jobEnv?.[pr.repo]) : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
+      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
     onMessage: (_m, line) => {
@@ -1774,7 +1774,7 @@ function startExec(run: ExecRun, on?: string) {
       ...(existsSync(execWorktrees(run.repo)) ? ['--add-dir', execWorktrees(run.repo)] : []),
       // its goal: keep going until every ticket has its outcome, or it needs you (claude only: the others have no hooks)
       ...(accountOf(run.provider ?? 'claude').kind === 'claude' ? ['--settings', goalSettings(run.ids, run.role)] : []),
-      '--append-system-prompt', linkNote({ ticketIds: run.ids }) + WATCH_NOTE + jobEnvNote(config.jobEnv?.[run.repo]) + WT_NOTE + handoverNote(run.ids) + (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(run.provider, key) + planNote(run.plan), ...devlogArgs(),
+      '--append-system-prompt', linkNote({ ticketIds: run.ids }) + WATCH_NOTE + WT_NOTE + handoverNote(run.ids) + (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(run.provider, key) + planNote(run.plan), ...devlogArgs(),
     ],
     onMessage: (m) => {
       if (m.type === 'assistant') for (const c of m.message?.content ?? []) {
