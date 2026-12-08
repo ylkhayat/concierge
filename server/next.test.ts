@@ -54,3 +54,9 @@ test('a step that only watches CI is not one for you', async () => {
   assert.equal(watchesCi('Move DA-1292 to In Review once CI is green'), false)
   assert.equal(watchesCi('Force-push the rebased branch'), false)
 })
+
+test('a link after the block still ends the message: the block never shows raw (#6001)', () => {
+  const m = 'Blocked on the push.\n\n```deck-next\n{"steps":[{"text":"Force-push the rebased branch","kind":"publish"}]}\n```\n\nhttps://github.com/o/r/pull/6001'
+  assert.equal(proseOf(m), 'Blocked on the push.')
+  assert.equal(fromAgent(m).steps?.steps.length, 1)
+})

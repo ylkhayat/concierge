@@ -62,7 +62,8 @@ export const noPublish = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.fi
  *  orange is kept for what only you can decide. */
 export const decisionsOnly = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.filter((s) => s.kind === 'decide'), actions: [] })
 
-const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```\s*$/
+// (a bare link after it, the PR's, still counts as the end: the block showed raw in the chat)
+const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
 const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
 const KINDS = new Set(['go', 'publish', 'stop', 'other'])
 

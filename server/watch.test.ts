@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { addWatches, runCheck, tickWatches, wakeText, watchesIn, withoutWatch, type Watch } from './watch.ts'
+import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, watchesIn, withoutWatch, type Watch } from './watch.ts'
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { proseOf } from './next.ts'
 
 // the live case: #5869's agent couldn't rerun lint while run 48054975435 was in progress, and asked you to do it later
@@ -66,4 +69,39 @@ test('what the agent is told says what it meant to do, held or not', () => {
   const w = { check: 'c', then: 'rerun the failed jobs', out: 'completed', at: '2026-12-08T12:00:00Z', until: '2026-12-08T14:00:00Z' } as Watch
   assert.match(wakeText(w, true), /holds now.*completed.*rerun the failed jobs/)
   assert.match(wakeText(w, false), /never held.*120 minutes.*rerun the failed jobs/)
+})
+
+// the live case: #6001's agent asked you to run the paid before/after eval, "needs VPN and credentials this session lacks"
+test('a job in the block is read: run and then, its ref; a run needs no check', () => {
+  const m = '```deck-watch\n[{"run": "pnpm eval day-prep --before --after", "then": "post the counts on the thread", "at": "origin/x", "for": 90}, {"run": "x"}]\n```'
+  assert.deepEqual(watchesIn(m), [{ check: '', then: 'post the counts on the thread', every: undefined, for: 90, run: 'pnpm eval day-prep --before --after', at: 'origin/x' }])
+  const all: Record<string, Watch> = {}
+  const [w] = addWatches(all, 'o/r#1', 'o/r', watchesIn(m), 0)
+  assert.deepEqual(w.job, { cmd: 'pnpm eval day-prep --before --after', at: 'origin/x' })
+  assert.equal(w.every, 30)
+  ;(w.job as NonNullable<Watch["job"]>).pid = 42 // running: the same job asked again is kept, not started twice
+  assert.equal(addWatches(all, 'o/r#1', 'o/r', watchesIn(m), 0)[0], w)
+  assert.equal(Object.keys(all).length, 1)
+})
+
+test('a job runs in a worktree of its own, detached; the watch holds when it exits, and its agent hears the code and the output', async () => {
+  const d = await mkdtemp(join(tmpdir(), 'job-')), tool = join(d, 'wt')
+  await writeFile(tool, `#!/bin/sh\necho "taking $1 as $CONCIERGE_RUN" >&2\necho ${d}\n`); await chmod(tool, 0o755)
+  const all: Record<string, Watch> = {}
+  const [w] = addWatches(all, 'o/r#1', 'o/r', [{ check: '', then: 'report it', run: 'echo out here; pwd; exit 3' }], Date.now())
+  await startJob(w, d, 'origin/b', tool, join(d, 'logs'))
+  assert.ok(w.job!.pid && w.job!.dir === d)
+  let held = false
+  for (let i = 0; i < 50 && !held; i++) { held = (await runCheck(w.check, d)).ok; if (!held) await new Promise((r) => setTimeout(r, 100)) }
+  assert.ok(held)
+  const t = await jobText(w, true)
+  assert.match(t, /exit code 3/); assert.match(t, /out here/); assert.ok(t.includes(d)); assert.match(t, /report it/)
+})
+
+test("a job that can't start says why at once", async () => {
+  const all: Record<string, Watch> = {}
+  const [w] = addWatches(all, 'k', 'o/r', [{ check: '', then: 'x', run: 'true' }])
+  await startJob(w, tmpdir(), 'origin/b', '/nonexistent/concierge-wt', join(tmpdir(), 'job-logs'))
+  assert.ok(w.job!.error); assert.equal(w.check, 'true')
+  assert.match(await jobText(w, true), /couldn't start/)
 })

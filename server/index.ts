@@ -1,6 +1,6 @@
 // first: the keys every machine shares go into the environment before any module reads it
 import { reach } from './launch.ts'
-import { linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
+import { HOOKS_DIR, linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
 import { markNotWaiting, settled as needsNoReply } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, rereadMethods, skillFor, skillPath } from './method.ts'
@@ -82,7 +82,7 @@ import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
 import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
-import { addWatches, runCheck, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
+import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -546,28 +546,59 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
 bus.on('watches', (key: string, repo: string, asked: Asked[]) => {
   const ws = addWatches(state.watches ??= {}, key, repo, asked)
   const where = key.startsWith('exec:') ? key : `pr:${key}`
-  for (const w of ws) note(where, { at: w.at, kind: 'event', text: `Watching \`${w.check}\` every ${w.every}s until ${w.until.slice(11, 16)} UTC, then: ${w.then}` })
+  for (const w of ws) if (!w.job) note(where, { at: w.at, kind: 'event', text: `Watching \`${w.check}\` every ${w.every}s until ${w.until.slice(11, 16)} UTC, then: ${w.then}` })
   save(); bus.emit('change')
+  void checkWatches() // a job starts now, not on the next tick
 })
-/** A watch held (or ran out of time): its agent is woken with what it said it would do (a PR's run, or a ticket's or stack's). */
-function wakeWatch(w: Watch, met: boolean): boolean {
-  const text = wakeText(w, met)
-  if (w.key.startsWith('exec:')) {
-    const r = state.execs[w.key.slice(5)]
-    if (r?.state === 'queued') holdWords(r, w.key, text); else if (r) tell(w.key, text, continueExec(r))
-  } else if (state.prs[w.key]) {
-    note(`pr:${w.key}`, { at: new Date().toISOString(), kind: 'event', text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}` })
-    sendReply(state.prs[w.key], text)
-  }
+/** Whom a watch, a job or a side mission wakes: a PR's run, or a ticket's or stack's. False when it can't be told now. */
+function wakeKey(key: string, text: string): boolean {
+  if (key.startsWith('exec:')) {
+    const r = state.execs[key.slice(5)]
+    if (r?.state === 'queued') holdWords(r, key, text); else if (r) tell(key, text, continueExec(r))
+  } else if (state.prs[key]) sendReply(state.prs[key], text)
   return true
+}
+/** A watch held (or ran out of time): its agent is woken with what it said it would do. A job: with how it ended. */
+async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
+  const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
+  if (w.job) {
+    if (!met && w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
+    if (w.job.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
+    const t = state.background?.[w.key]?.find((x) => x.id === `side-${w.id}`)
+    if (t && !t.endedAt && !t.stoppedAt) t.endedAt = at
+    note(where, { at, kind: 'event', text: `The job on the side ended: ${w.job.cmd.slice(0, 200)}` })
+    return wakeKey(w.key, await jobText(w, met))
+  }
+  if (!w.key.startsWith('exec:')) note(where, { at, kind: 'event', text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}` })
+  return wakeKey(w.key, wakeText(w, met))
+}
+/** Start the jobs not started yet: a worktree each, at its ref (a PR's branch by default), shown as the run's background work. */
+async function startJobs(): Promise<boolean> {
+  let started = false
+  for (const w of Object.values(state.watches ?? {})) {
+    if (!w.job || w.job.pid || w.job.error) continue
+    const p = state.prs[w.key], clone = config.repos[w.repo]
+    started = true
+    if (!clone) { w.job.error = `no clone of ${w.repo} on this machine`; continue }
+    await startJob(w, clone, w.job.at ?? (p ? `origin/${p.head}` : 'origin/HEAD'), join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
+    const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
+    // shown with the run's background work (stoppable there, its output read live); told is set: the job's end wakes it, once
+    if (w.job.pid) ((state.background ??= {})[w.key] ??= []).push({ id: `side-${w.id}`, kind: 'detached', cmd: w.job.cmd.slice(0, 400), at, output: w.job.log, told: at })
+    note(where, { at, kind: w.job.error ? 'error' : 'event', text: w.job.error ? `The job couldn't start: ${w.job.error}` : `Running on the side, in a worktree of its own: \`${w.job.cmd.slice(0, 300)}\`. Its agent is woken when it ends (at the latest ${w.until.slice(11, 16)} UTC), then: ${w.then}` })
+  }
+  return started
 }
 // ponytail: one check at a time, on the machine that runs the work; a slow check delays the others by up to its 60s limit
 let checkingWatches = false
-every('watches', async () => {
+async function checkWatches() {
   if (fleet.elsewhere() || checkingWatches || !Object.keys(state.watches ?? {}).length) return
   checkingWatches = true
-  try { if (await tickWatches(state.watches!, (w) => runCheck(w.check, config.repos[w.repo]), wakeWatch)) { save(); bus.emit('change') } } finally { checkingWatches = false }
-}, 30_000)
+  try {
+    const started = await startJobs()
+    if (await tickWatches(state.watches!, (w) => w.job && !w.job.pid && !w.job.error ? Promise.resolve({ ok: false, out: '' }) : runCheck(w.check, config.repos[w.repo]), wakeWatch) || started) { save(); bus.emit('change') }
+  } finally { checkingWatches = false }
+}
+every('watches', checkWatches, 30_000)
 bus.on('pr-handovers', (p: Pr, hs: Handover[]) => { void handOver({ src: `#${p.number}`, key: p.id }, hs) })
 
 // --- a ticket hands over to its PRs (handover.ts): from then on their agents own its next steps ---------------
@@ -1830,7 +1861,7 @@ app.get('/pool', async (c) => c.json(await poolAll()))
 app.get('/running', async (c) => {
   // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
   const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt))
-  const watchesOf = (k: string) => Object.values(state.watches ?? {}).filter((w) => w.key === k).map((w) => ({ check: w.check, then: w.then, until: w.until }))
+  const watchesOf = (k: string) => Object.values(state.watches ?? {}).filter((w) => w.key === k).map((w) => ({ check: w.check, then: w.then, until: w.until, ...(w.job && { run: w.job.cmd }) }))
   const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf> }[] = []
   const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string) => {
     const l = live(key); runs.push({ key, kind, id, label, state: st, since, machine, tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key) })
@@ -1848,21 +1879,31 @@ app.get('/running', async (c) => {
   const slots = (await poolAll()).map((x) => { const p = open.find((q) => q.repo === x.repo && (x.for?.includes(q.head) || x.ref === `origin/${q.head}` || x.ref === q.head || (!!x.sha && x.sha === q.headSha))); return { ...x, ...(p && { pr: p.id, label: `#${p.number} ${p.title}` }) } })
   return c.json({ runs: runs.sort((a, b) => Number(b.state !== 'done') - Number(a.state !== 'done') || (b.since ?? '').localeCompare(a.since ?? '')), slots })
 })
-// a side mission ended: a PR's run that finished while a command it left running (nohup, setsid, &) still ran was
-// waiting for its results, so it is told once the command ends, to read them and carry on. ponytail: PRs' own runs on
-// this machine, read once a minute; a stack pass's detached commands are only shown (Running), not told
+// a side mission ended: a run that finished while a command it left running (nohup, setsid, &) still ran was waiting
+// for its results, so it is told once the command ends, to read them and carry on: a PR's run, a ticket's or a stack's.
+// And one that has printed nothing for a while is said on its run's feed, once, so a hung one is seen. ponytail: this
+// machine's runs, read once a minute
+const QUIET_MIN = 20
 every('side missions', async () => {
   if (fleet.elsewhere()) return
   for (const [key, list] of Object.entries(state.background ?? {})) {
-    const p = state.prs[key], j = p?.job
+    const p = state.prs[key], r = key.startsWith('exec:') ? state.execs[key.slice(5)] : undefined
+    const ended = p ? (!p.closed && p.job?.state === 'done' ? p.job.endedAt : undefined) : r?.state === 'done' ? r.endedAt : undefined
     const open = (t: BgTask) => t.kind === 'detached' && !t.endedAt && !t.stoppedAt
-    if (!p || p.closed || !j || j.state !== 'done' || !list.some((t) => t.kind === 'detached' && !t.told && !t.checkedAt && !t.stoppedAt)) continue
-    if (list.some(open)) await bgView(key).catch(() => undefined) // notes the ones gone
-    const done = list.filter((t) => t.kind === 'detached' && t.endedAt && !t.told && !t.checkedAt && j.endedAt && t.endedAt > j.endedAt)
-    if (!done.length || list.some(open)) continue // all of them first: one wake
+    if (!list.some(open) && !list.some((t) => t.kind === 'detached' && !t.told && !t.checkedAt && !t.stoppedAt)) continue
+    // its processes are on the machine it ran on: read here only when that's this one (a job of ours always is)
+    const on = p ? p.job?.machine : r?.machine, here = !on || on === fleet.machine
+    if (here && list.some(open)) await bgView(key).catch(() => undefined) // notes the ones gone
+    for (const t of list.filter((x) => open(x) && x.output && !x.quietAt && (here || x.id.startsWith('side-')))) {
+      const m = await stat(t.output!).then((x) => x.mtimeMs, () => 0)
+      if (m && Date.now() - m > QUIET_MIN * 60_000) { t.quietAt = new Date().toISOString(); note(p ? `pr:${key}` : key, { at: t.quietAt, kind: 'event', text: `Running in the background but quiet: nothing printed for ${QUIET_MIN} minutes (${t.cmd.slice(0, 160)}). Stop it from the background list if it hung.` }); save() }
+    }
+    if (!ended || !here) continue
+    const done = list.filter((t) => t.kind === 'detached' && t.endedAt && !t.told && !t.checkedAt && t.endedAt > ended)
+    if (!done.length || list.some((t) => open(t) && !t.told)) continue // all of them first: one wake
     for (const t of done) t.told = new Date().toISOString()
     save()
-    sendReply(p, `What you left running in the background ended:\n${done.map((t) => `- ${t.cmd.slice(0, 200)}${t.output ? ` (output: ${t.output})` : ''}`).join('\n')}\nRead its results and carry on with what you were waiting for.`)
+    wakeKey(key, `What you left running in the background ended:\n${done.map((t) => `- ${t.cmd.slice(0, 200)}${t.output ? ` (output: ${t.output})` : ''}`).join('\n')}\nRead its results and carry on with what you were waiting for.`)
   }
 }, 60_000)
 app.get('/worktrees', async (c) => c.json(await worktrees(c.req.query('fresh') === '1')))

@@ -21,6 +21,7 @@ export type BgTask = {
   parent?: string // started by a subagent (its Claude task id): drawn under it, not counted as the run's own
   task?: string // a subagent: Claude's id for it (a resume starts it again under a new tool call, the same id)
   summary?: string // a subagent: what Claude said when it ended
+  quietAt?: string // said on its run's feed: it printed nothing for a while
   told?: string // its end was told to the agent that started it (a PR's run waiting for its results)
   refused?: boolean // a subagent Claude wouldn't start (its limit of running ones): it waits for a slot
 }
