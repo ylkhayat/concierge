@@ -181,3 +181,5 @@ dialog.palette::backdrop { transition: opacity 150ms, display 150ms allow-discre
 /* a PR or ticket no machine can work on now (held.ts): dimmed, still opened to read; its actions are off */
 [data-held] { opacity: 0.5; }
 [data-held]:hover, [data-held][aria-current='true'] { opacity: 0.75; }
+/* Running: a worktree in use breathes, its halo swelling and settling */
+@keyframes heat { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--st-run) 18%, transparent); } }
