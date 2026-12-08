@@ -247,7 +247,7 @@ export function serve(cap: () => number, own: () => Promise<{ cpu: number; mb: n
   served = serveWorker({
     port, host, token: accepted,
     // someone else's work keeps its fence here too: the control plane only marks it (runner.ts runAgent)
-    start: (s) => spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, { cwd: s.cwd, stdin: s.stdin, ...(s.untrusted ? { env: untrustedEnv() } : s.sideOnly && { env: sideOnlyEnv() }) }),
+    start: (s) => spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, { cwd: s.cwd, stdin: s.stdin, env: { ...(s.untrusted ? untrustedEnv() : s.sideOnly ? sideOnlyEnv() : process.env), ...(s.runFor && { CONCIERGE_RUN_FOR: s.runFor }) } }),
     // no room while this machine is the control plane itself (it runs its own), or low on memory
     status: () => {
       const freeMb = Math.round(freemem() / 1048576)

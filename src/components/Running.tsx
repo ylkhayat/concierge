@@ -10,7 +10,7 @@ import { List, useBackground } from './Background.tsx'
 import { Tip } from '../thread/Circuit.tsx'
 
 type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: { check: string; then: string; until: string; run?: string }[] }
-type Held = Slot & { pr?: string; label?: string }
+type Held = Slot & { pr?: string; label?: string; run?: string }
 type Row = Run & { group: 'Working' | 'Side missions' | 'Holding a worktree' }
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 const DOT: Record<string, string> = { running: 'bg-run animate-pulse', queued: 'bg-surface-1 ring-2 ring-run', done: 'bg-fg-4' }
@@ -88,7 +88,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                         ? <span title={r.watches.map((w) => `${w.run ? `runs: ${w.run}` : w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="inline-block max-w-64 truncate align-middle text-run-text">{r.watches[0].run ? `running: ${r.watches[0].run}` : `watching: ${r.watches[0].then}`}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
                         : <span>{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
                   </td>
-                  {slots.map((x, i) => { const on = r.kind === 'pr' && x.pr === r.id; return (
+                  {slots.map((x, i) => { const on = x.run ? x.run === r.key : r.kind === 'pr' && x.pr === r.id; return (
                     // a GitHub-style square in every cell: empty, held (free, last on this PR) or in use
                     <td key={x.path} onMouseEnter={() => setHov({ r: r.key, c: i })} title={on ? undefined : `${x.machine} · worktree ${num[i]} · ${colName(x)}`} className={`p-[2px] ${first(i) ? 'border-l border-line pl-1.5' : ''} ${cross(r.key, i)}`}>
                       {on ? <Tip card={<><span className="block font-medium text-fg-1">Worktree {num[i]} · {x.machine}</span><span className="block text-fg-3">{x.busy ? `in use${x.since ? ` · ${ago(x.since)}` : ''}` : `free, last on this PR${x.since ? ` · idle ${ago(x.since)}` : ''}`}</span><span className="block break-all font-mono text-micro text-fg-4">{colName(x)}</span></>}>

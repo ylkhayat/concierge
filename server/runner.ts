@@ -1118,8 +1118,8 @@ export function runAgent(o: {
     return child
   }
   const start = (args: string[], stdin: boolean) => m
-    ? collected(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly }))
-    : collected(spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', ...(o.untrusted ? { env: untrustedEnv() } : o.sideOnly && { env: sideOnlyEnv() }) }))
+    ? collected(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly, runFor: o.key }))
+    : collected(spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', env: { ...(o.untrusted ? untrustedEnv() : o.sideOnly ? sideOnlyEnv() : process.env), CONCIERGE_RUN_FOR: o.key } }))
   // its part of the connection bank (bank.ts): every run, on whichever account. Not a review of someone else's PR,
   // which is kept away from your keys
   // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank
