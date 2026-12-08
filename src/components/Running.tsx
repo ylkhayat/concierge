@@ -1,32 +1,117 @@
-// Running: one grid. Rows are the PRs and tickets at work (grouped: working, side missions, holding a worktree), columns
-// are the worktrees on every machine (grouped by machine), and a cell is lit where a row holds a worktree. Headers stay
-// put while it scrolls both ways; rows keep their order and height on every refresh, so nothing jumps. A row's side
-// missions (what its agent left running: an eval, a build) open under the grid. The server's /running says it all.
-import { useState } from 'react'
+// Running: what works now, and where. Machines across the top, each a strip of its worktrees as a heatmap (a cell's
+// shade says how recently it was used); below, the runs in groups (working, side missions, holding a worktree), each
+// row its own heat strip lit where it holds a worktree. Pointing at a run's state, or at a cell it holds, opens its
+// terminal: the last lines of what it runs in the background, live while it's open. Rows keep their order and height
+// on every refresh, so nothing jumps; they rise in once, when the page opens. The server's /running says it all.
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Eye, FolderGit2, Layers, Server, TerminalSquare, Zap } from 'lucide-react'
 import type { Slot } from '../../server/pool.ts'
+import type { BgTask } from '../../server/background.ts'
 import { useApi } from '../query.ts'
 import { ago } from '../time.ts'
+import { api } from '../lib.ts'
 import { List, useBackground } from './Background.tsx'
-import { Tip } from '../thread/Circuit.tsx'
 
 type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: { check: string; then: string; until: string; run?: string }[] }
 type Held = Slot & { pr?: string; label?: string; run?: string }
-type Row = Run & { group: 'Working' | 'Side missions' | 'Holding a worktree' }
+type Row = Run & { group: Group }
+type Group = typeof GROUPS[number]
 type Toast = (m: string, tone?: 'ok' | 'error') => void
-const DOT: Record<string, string> = { running: 'bg-run animate-pulse', queued: 'bg-surface-1 ring-2 ring-run', done: 'bg-fg-4' }
+type Task = BgTask & { alive: boolean; cpu: number; mb: number; tail?: string }
 const GROUPS = ['Working', 'Side missions', 'Holding a worktree'] as const
+const GROUP_ICON = { Working: Zap, 'Side missions': Layers, 'Holding a worktree': FolderGit2 }
 const colName = (x: Held) => x.path.split('/').pop() ?? x.path
+const baseOf = (r: Run) => (r.kind === 'pr' ? `/prs/${encodeURIComponent(r.id)}` : `/exec/${r.key.slice(5)}`)
+const MIN = 60_000
+
+/** A worktree's heat: in use burns (and breathes, when it's this row's), a free one cools with the time since it was
+ *  last used, one never used is cold. */
+function heat(x: Held, held: boolean): string {
+  if (x.busy) return held ? 'bg-run animate-[heat_2.4s_var(--ease-inout)_infinite]' : 'bg-run/80'
+  const idle = x.since ? Date.now() - Date.parse(x.since) : Infinity
+  const shade = idle < 10 * MIN ? 'bg-run/50' : idle < 60 * MIN ? 'bg-run/30' : idle < 24 * 60 * MIN ? 'bg-run/15' : 'bg-fill-strong'
+  return held ? `${shade} ring-1 ring-run/50` : shade
+}
+
+/**
+ * A terminal on hover: the run's background work, the last lines each printed, read every few seconds while it's open.
+ * It opens after a short pause (so passing over doesn't flash it) and stays while the pointer is on it.
+ */
+function Terminal({ r, children }: { r: Run; children: ReactNode }) {
+  const id = 'term' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const pop = useRef<HTMLDivElement>(null), timer = useRef<number>(undefined)
+  const [open, setOpen] = useState(false)
+  const [tasks, setTasks] = useState<Task[]>()
+  useEffect(() => {
+    if (!open) return
+    let on = true
+    const get = () => api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
+    void get()
+    const t = setInterval(get, 3000)
+    return () => { on = false; clearInterval(t) }
+  }, [open, r.key])
+  const show = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.showPopover() } catch { /* shown */ } setOpen(true) }, 140) }
+  const hide = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.hidePopover() } catch { /* gone */ } setOpen(false) }, 180) }
+  const list = (tasks ?? []).filter((t) => !t.parent).sort((a, b) => Number(b.alive) - Number(a.alive) || b.at.localeCompare(a.at)).slice(0, 3)
+  return (
+    <span onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ anchorName: `--${id}` } as CSSProperties} className="inline-flex">
+      {children}
+      <div ref={pop} popover="manual" onMouseEnter={show} onMouseLeave={hide}
+           style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
+           className="m-0 mt-2 w-[min(560px,80vw)] overflow-hidden rounded-card border-0 bg-surface-2 p-0 text-left shadow-e3 animate-[rise-in_220ms_var(--ease-out)]">
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          <TerminalSquare className="size-3.5 text-run-text" />
+          <span className="min-w-0 flex-1 truncate text-meta font-medium text-fg-1">{r.label}</span>
+          {r.machine && <span className="shrink-0 text-micro text-fg-4">{r.machine}</span>}
+        </div>
+        {tasks === undefined ? <p className="px-3 py-4 text-meta text-fg-3">Reading…</p>
+          : !list.length ? <p className="px-3 py-4 text-meta text-fg-3">Nothing in the background: no terminal to show.</p>
+          : list.map((t) => <TaskTail key={t.id} t={t} />)}
+      </div>
+    </span>
+  )
+}
+function TaskTail({ t }: { t: Task }) {
+  const ref = useRef<HTMLPreElement>(null)
+  // eslint-disable-next-line no-control-regex
+  const lines = (t.tail ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(-14).join('\n')
+  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }) }, [lines])
+  return (
+    <div className="border-b border-line last:border-0">
+      <p className="flex items-center gap-2 px-3 pt-2 text-micro">
+        <span className={`size-1.5 shrink-0 rounded-full ${t.alive ? 'animate-pulse bg-ok' : 'bg-fg-4'}`} />
+        <code className="min-w-0 flex-1 truncate font-mono text-fg-2" title={t.cmd}>{t.cmd}</code>
+        <span className="shrink-0 tabular-nums text-fg-4">{t.alive ? `${t.cpu}% · ${t.mb} MB` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'}</span>
+      </p>
+      <pre ref={ref} className="mx-3 mb-2.5 mt-1.5 max-h-44 overflow-auto rounded-ctl bg-fill/70 px-2.5 py-2 font-mono text-micro leading-relaxed whitespace-pre-wrap break-all text-fg-2">{lines || (t.kind === 'agent' ? t.summary ?? 'A helper: its words are on its run.' : 'Nothing printed yet.')}</pre>
+    </div>
+  )
+}
 
 function Missions({ r, toast }: { r: Run; toast: Toast }) {
-  const base = r.kind === 'pr' ? `/prs/${encodeURIComponent(r.id)}` : `/exec/${r.key.slice(5)}`
+  const base = baseOf(r)
   const v = useBackground(base, r.tasks + r.ended, r.state === 'running')
   return v ? <List v={v} base={base} toast={toast} /> : <p className="text-meta text-fg-3">Reading…</p>
 }
 
+/** One number up top: a small tile with its icon, tinted while it isn't zero. */
+const Stat = ({ icon: I, n, of, label }: { icon: typeof Zap; n: number; of?: number; label: string }) => (
+  <span className="flex min-w-36 items-center gap-2.5 rounded-ctl bg-surface-1 px-3 py-2 shadow-e1">
+    <span className={`flex size-7 items-center justify-center rounded-ctl transition-colors duration-300 ${n ? 'bg-run/15 text-run-text' : 'bg-fill text-fg-3'}`}><I className="size-3.5" /></span>
+    <span className="min-w-0">
+      <span className="block text-reading font-semibold tabular-nums leading-tight text-fg-1">{n}{of !== undefined && <span className="text-meta font-normal text-fg-4">/{of}</span>}</span>
+      <span className="block text-micro text-fg-3">{label}</span>
+    </span>
+  </span>
+)
+
 export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: string) => void; onOpenTicket: (id: string) => void; toast: Toast }) {
   const d = useApi<{ runs: Run[]; slots: Held[] }>('/running', { refetchInterval: 10_000 }).data
   const [picked, setPicked] = useState<string>()
-  const [hov, setHov] = useState<{ r?: string; c?: number }>({}) // the cell under the pointer: its row and column light up
+  const [hov, setHov] = useState<{ r?: string; c?: number }>({}) // the cell under the pointer: its column lights up
+  // the page's first draw rises in, row by row; a refresh after that draws nothing new
+  const [entered, setEntered] = useState(false)
+  useEffect(() => { if (d && !entered) { const t = setTimeout(() => setEntered(true), 900); return () => clearTimeout(t) } }, [d, entered])
   const runs = d?.runs ?? []
   // columns: machine, then repository, then slot; the pool's first, an agent's own worktrees after
   const slots = [...(d?.slots ?? [])].sort((a, b) => a.machine.localeCompare(b.machine) || Number(!!a.adhoc) - Number(!!b.adhoc) || a.repo.localeCompare(b.repo) || a.slot - b.slot || a.path.localeCompare(b.path))
@@ -37,74 +122,98 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   rows.sort((a, b) => a.key.localeCompare(b.key))
   const open = (r: Run) => (r.kind === 'pr' ? onOpenPr(r.id) : onOpenTicket(r.id))
   const sel = rows.find((r) => r.key === picked)
-  const span = slots.length + 2
   // worktrees are numbered per machine (1, 2, …); the name is the tooltip's
   const num = slots.map((x, i) => slots.slice(0, i + 1).filter((y) => y.machine === x.machine).length)
-  const first = (i: number) => i === 0 || slots[i - 1].machine !== slots[i].machine
-  const cross = (r: string | undefined, c: number) => (hov.c === c || (r !== undefined && hov.r === r) ? 'bg-accent/10' : '')
+  const holds = (r: Row, x: Held) => (x.run ? x.run === r.key : r.kind === 'pr' && x.pr === r.id)
+  const rise = (i: number): CSSProperties | undefined => entered ? undefined : { animation: `rise-in 420ms var(--ease-out) ${Math.min(i, 16) * 28}ms both` }
+  let at = machines.length
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-4 pt-6 md:px-8">
-      <header className="shrink-0">
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 pb-4 pt-6 md:px-8">
+      <header className="shrink-0 space-y-3">
         <h1 className="text-title font-semibold text-fg-1">Running</h1>
-        <p className="text-meta text-fg-3">{rows.filter((r) => r.group === 'Working').length} at work · {runs.reduce((n, r) => n + r.tasks, 0)} side missions running · {runs.reduce((n, r) => n + (r.watches?.length ?? 0), 0)} watching · {slots.filter((x) => x.busy).length}/{slots.length} worktrees in use</p>
+        <div className="flex flex-wrap gap-2">
+          <Stat icon={Zap} n={rows.filter((r) => r.group === 'Working').length} label="at work" />
+          <Stat icon={Layers} n={runs.reduce((n, r) => n + r.tasks, 0)} label="side missions running" />
+          <Stat icon={Eye} n={runs.reduce((n, r) => n + (r.watches?.length ?? 0), 0)} label="watching" />
+          <Stat icon={FolderGit2} n={slots.filter((x) => x.busy).length} of={slots.length} label="worktrees in use" />
+        </div>
       </header>
-      <div className="card min-h-0 flex-1 overflow-auto">
-        <table className="border-separate border-spacing-0 text-meta" onMouseLeave={() => setHov({})}>
-          <thead>
-            {/* the machines over their worktrees; both header rows stay at the top, the first column at the left */}
-            <tr className="h-7">
-              <th rowSpan={2} className="sticky left-0 top-0 z-30 min-w-80 max-w-[28rem] border-b border-r border-line bg-surface-1 px-3.5 text-left align-bottom font-normal"><span className="label pb-2 text-fg-3">PR or ticket</span></th>
-              <th rowSpan={2} className="sticky top-0 z-20 border-b border-line bg-surface-1 px-3 text-left align-bottom font-normal"><span className="label pb-2 text-fg-3">State</span></th>
-              {machines.map((m) => { const n = slots.filter((x) => x.machine === m); return (
-                <th key={m} colSpan={n.length} className="sticky top-0 z-20 h-7 border-b border-l border-line bg-surface-1 px-2 text-left font-medium whitespace-nowrap text-fg-2">{m} <span className="font-normal text-fg-4">{n.filter((x) => x.busy).length}/{n.length}</span></th>
-              ) })}
-            </tr>
-            <tr>
-              {slots.map((x, i) => (
-                <th key={x.path} title={`${colName(x)} · ${x.repo}\n${x.path}`} onMouseEnter={() => setHov({ c: i })} className={`sticky top-7 z-20 h-6 min-w-[18px] border-b border-line bg-surface-1 p-0 text-center font-normal tabular-nums ${first(i) ? 'border-l pl-1.5' : ''}`}>
-                  <span className={`block rounded-xs font-mono text-micro ${hov.c === i ? 'bg-accent/10 text-fg-1' : x.busy ? 'text-run-text' : 'text-fg-4'}`}>{num[i]}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {GROUPS.map((g) => { const rs = rows.filter((r) => r.group === g); return rs.length === 0 ? null : [
-              <tr key={g} className="h-7">
-                <th colSpan={span} className="border-b border-line bg-surface-2 px-0 text-left font-normal"><span className="label sticky left-0 inline-block px-3.5 text-fg-3">{g} <span className="tabular-nums text-fg-4">{rs.length}</span></span></th>
-              </tr>,
-              ...rs.map((r) => (
-                <tr key={r.key} className={`h-6 ${picked === r.key ? 'bg-accent/8' : ''}`}>
-                  <td onMouseEnter={() => setHov({ r: r.key })} className={`sticky left-0 z-10 min-w-80 max-w-[28rem] border-r border-line bg-surface-1 px-3.5 ${hov.r === r.key ? 'shadow-[inset_3px_0_0] shadow-accent' : ''}`}>
-                    <span className="flex items-center gap-2">
-                      <span className={`size-2 shrink-0 rounded-full ${DOT[r.state] ?? DOT.done}`} />
-                      <button onClick={() => open(r)} title={r.label} className="btn-ghost min-w-0 flex-1 justify-start truncate p-0 text-left font-normal text-fg-1">{r.label}</button>
+
+      {/* each machine: its worktrees as one heat strip, the busy ones burning */}
+      {machines.length > 0 && (
+        <section className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
+          {machines.map((m, mi) => { const n = slots.map((x, c) => ({ x, c })).filter(({ x }) => x.machine === m), b = n.filter(({ x }) => x.busy).length; return (
+            <div key={m} style={rise(mi)} className="card p-3">
+              <p className="mb-2 flex items-center gap-2 text-meta">
+                <Server className="size-3.5 text-fg-3" /><span className="font-medium text-fg-1">{m}</span>
+                <span className="ml-auto tabular-nums text-fg-3">{b}<span className="text-fg-4">/{n.length}</span></span>
+              </p>
+              <div className="flex flex-wrap gap-[3px]">
+                {n.map(({ x, c }) => (
+                  <span key={x.path} onMouseEnter={() => setHov({ c })} onMouseLeave={() => setHov({})} title={`${m} · worktree ${num[c]} · ${colName(x)}${x.busy ? ' · in use' : x.since ? ` · idle ${ago(x.since)}` : ''}${x.label ? `\n${x.label}` : ''}`}
+                        className={`block size-3.5 rounded-xs transition-[transform,background-color] duration-200 ease-out ${heat(x, false)} ${hov.c === c ? 'scale-125 ring-1 ring-accent' : ''}`} />
+                ))}
+              </div>
+              <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-fill"><div className="h-full rounded-full bg-run transition-[width] duration-700 ease-out" style={{ width: `${n.length ? (b / n.length) * 100 : 0}%` }} /></div>
+            </div>
+          ) })}
+        </section>
+      )}
+
+      <div className="card min-h-0 flex-1 overflow-auto p-1.5" onMouseLeave={() => setHov({})}>
+        {rows.length === 0 && <p className="px-3.5 py-10 text-center text-meta text-fg-3">Nothing is running, and no worktree is held.</p>}
+        {GROUPS.map((g) => { const rs = rows.filter((r) => r.group === g); if (!rs.length) return null; const GI = GROUP_ICON[g]; return (
+          <section key={g} className="mb-1 last:mb-0">
+            <h2 className="sticky top-0 z-10 flex items-center gap-2 bg-surface-1/90 px-2.5 py-2 backdrop-blur-sm">
+              <GI className="size-3.5 text-fg-4" /><span className="label text-fg-3">{g}</span><span className="text-micro tabular-nums text-fg-4">{rs.length}</span>
+            </h2>
+            {rs.map((r) => { const n = at++; return (
+              <div key={r.key} style={rise(n)} onMouseEnter={() => setHov((h) => ({ ...h, r: r.key }))}
+                   className={`grid grid-cols-[minmax(14rem,24rem)_9.5rem_1fr] items-center gap-3 rounded-ctl px-2.5 py-1.5 transition-colors duration-150 ${picked === r.key ? 'bg-accent/10' : hov.r === r.key ? 'bg-hover' : ''}`}>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="relative flex size-2 shrink-0">
+                    {r.state === 'running' && <span className="absolute inset-0 animate-ping rounded-full bg-run/60" />}
+                    <span className={`relative size-2 rounded-full ${r.state === 'running' ? 'bg-run' : r.state === 'queued' ? 'bg-surface-1 ring-2 ring-run' : r.tasks ? 'bg-ok' : 'bg-fg-4'}`} />
+                  </span>
+                  <button onClick={() => open(r)} title={r.label} className="btn-ghost min-w-0 flex-1 justify-start truncate px-1 py-0.5 text-left font-normal text-fg-1">{r.label}</button>
+                </span>
+                <span className="min-w-0">
+                  {r.tasks + r.ended > 0 ? (
+                    <Terminal r={r}>
+                      <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} aria-expanded={picked === r.key}
+                              className={`btn-ghost btn-sm inline-flex items-center gap-1.5 whitespace-nowrap ${r.tasks ? 'text-ok-text' : 'text-wait-text'}`}>
+                        <TerminalSquare className="size-3.5" />{r.tasks ? `${r.tasks} running` : `${r.ended} ended`}
+                      </button>
+                    </Terminal>
+                  ) : r.watches?.length && r.state === 'done' ? (
+                    // a watch or a job it left: Concierge checks it and wakes the agent when it holds (watch.ts)
+                    <span title={r.watches.map((w) => `${w.run ? `runs: ${w.run}` : w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="flex items-center gap-1.5 truncate px-2 text-micro text-run-text">
+                      <Eye className="size-3.5 shrink-0" /><span className="truncate">{r.watches[0].run ? `running: ${r.watches[0].run}` : `watching: ${r.watches[0].then}`}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
                     </span>
-                  </td>
-                  <td className={`px-3 whitespace-nowrap text-micro text-fg-3 ${hov.r === r.key ? 'bg-accent/10' : ''}`}>
-                    {r.tasks + r.ended > 0
-                      ? <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} aria-expanded={picked === r.key} className={`btn-ghost btn-sm whitespace-nowrap ${r.tasks ? 'text-ok-text' : 'text-wait-text'}`}>{r.tasks ? `${r.tasks} running` : `${r.ended} ended`}</button>
-                      : r.watches?.length && r.state === 'done'
-                        // a watch it left: Concierge checks it and wakes the agent when it holds (watch.ts)
-                        ? <span title={r.watches.map((w) => `${w.run ? `runs: ${w.run}` : w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="inline-block max-w-64 truncate align-middle text-run-text">{r.watches[0].run ? `running: ${r.watches[0].run}` : `watching: ${r.watches[0].then}`}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
-                        : <span>{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
-                  </td>
-                  {slots.map((x, i) => { const on = x.run ? x.run === r.key : r.kind === 'pr' && x.pr === r.id; return (
-                    // a GitHub-style square in every cell: empty, held (free, last on this PR) or in use
-                    <td key={x.path} onMouseEnter={() => setHov({ r: r.key, c: i })} title={on ? undefined : `${x.machine} · worktree ${num[i]} · ${colName(x)}`} className={`p-[2px] ${first(i) ? 'border-l border-line pl-1.5' : ''} ${cross(r.key, i)}`}>
-                      {on ? <Tip card={<><span className="block font-medium text-fg-1">Worktree {num[i]} · {x.machine}</span><span className="block text-fg-3">{x.busy ? `in use${x.since ? ` · ${ago(x.since)}` : ''}` : `free, last on this PR${x.since ? ` · idle ${ago(x.since)}` : ''}`}</span><span className="block break-all font-mono text-micro text-fg-4">{colName(x)}</span></>}>
-                        <span className={`block size-3 rounded-xs ${x.busy ? 'bg-run' : 'bg-run/40'}`} />
-                      </Tip> : <span className="block size-3 rounded-xs bg-fill" />}
-                    </td>
+                  ) : r.state === 'running' ? (
+                    <Terminal r={r}><span className="inline-flex items-center gap-1.5 px-2 text-micro text-run-text"><TerminalSquare className="size-3.5" />working{r.since ? ` · ${ago(r.since)}` : ''}</span></Terminal>
+                  ) : <span className="px-2 text-micro text-fg-4">{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
+                </span>
+                {/* its heat strip: every worktree, lit where this run holds one; machines set apart by a small gap */}
+                <span className="flex min-w-0 flex-wrap items-center gap-[3px] overflow-hidden">
+                  {slots.map((x, c) => { const on = holds(r, x); const cell = (
+                    <span onMouseEnter={() => setHov({ r: r.key, c })} title={on ? undefined : `${x.machine} · worktree ${num[c]} · ${colName(x)}`}
+                          className={`block size-3 rounded-xs transition-[transform,background-color,opacity] duration-200 ease-out ${on ? heat(x, true) : 'bg-fill'} ${hov.c === c ? 'scale-125' : ''} ${hov.c !== undefined && hov.c !== c && !on ? 'opacity-50' : ''}`} />
+                  ); return (
+                    <span key={x.path} className={c > 0 && slots[c - 1].machine !== x.machine ? 'ml-2 inline-flex' : 'inline-flex'}>{on ? <Terminal r={r}>{cell}</Terminal> : cell}</span>
                   ) })}
-                </tr>
-              )),
-            ] })}
-            {rows.length === 0 && <tr><td colSpan={span} className="px-3.5 py-6 text-fg-3">Nothing is running, and no worktree is held.</td></tr>}
-          </tbody>
-        </table>
+                </span>
+              </div>
+            ) })}
+          </section>
+        ) })}
       </div>
-      <p className="flex shrink-0 items-center gap-1.5 text-micro text-fg-4">free<span className="size-2.5 rounded-xs bg-fill" /><span className="size-2.5 rounded-xs bg-run/40" /><span className="size-2.5 rounded-xs bg-run" />in use<span className="ml-2">a lighter square: free now, last on that PR</span></p>
-      {sel && <section className="card max-h-[40vh] shrink-0 overflow-auto p-3.5">
+
+      <p className="flex shrink-0 items-center gap-1.5 text-micro text-fg-4">
+        cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-run/15" /><span className="size-2.5 rounded-xs bg-run/30" /><span className="size-2.5 rounded-xs bg-run/50" /><span className="size-2.5 rounded-xs bg-run" />in use
+        <span className="ml-2">the shade: how recently a worktree was used · point at a run to see its terminal</span>
+      </p>
+      {sel && <section className="card max-h-[40vh] shrink-0 animate-[rise-in_260ms_var(--ease-out)] overflow-auto p-3.5">
         <p className="mb-2 flex items-center gap-2 text-meta font-medium text-fg-1"><span className="min-w-0 flex-1 truncate">{sel.label}</span><button onClick={() => setPicked(undefined)} className="btn-ghost btn-sm">Close</button></p>
         <Missions key={sel.key} r={sel} toast={toast} />
       </section>}
