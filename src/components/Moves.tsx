@@ -70,12 +70,12 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
   const jobs = useApi<{ jobs?: Jobs }>(vpn ? '/running' : undefined, { staleTime: 30_000 }).data?.jobs
   const jobsOn = (h: Jobs['hosts'][number]) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => refresh('/running'))
   return (
-    <div className="space-y-1" role="radiogroup" aria-label="The agent's directions">
+    <div className="space-y-0.5" role="radiogroup" aria-label="The agent's directions">
       {ds.map((d, k) => {
         const open = k === dir, lone = ds.length === 1 // one way only: no choosing, so no radio and no "pick"
         const bare = lone && d.title === 'Next' && !d.why // an older checklist: just its steps
         return (
-          <section key={k} className={`rounded-ctl transition-colors duration-200 ${bare || lone ? '' : open ? 'bg-surface-1 ring-1 ring-inset ring-accent/40' : 'ring-1 ring-inset ring-line hover:ring-line-strong'}`}>
+          <section key={k} className={`rounded-ctl transition-colors duration-200 ${bare || lone ? '' : open ? 'bg-fill' : 'hover:bg-hover'}`}>
             {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-center gap-2 rounded-ctl px-2 py-1 text-left disabled:cursor-default">
               {!lone && <span className={`grid size-3 shrink-0 place-items-center rounded-full ring-1 transition-colors ${open ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>{open && <span className="size-1.5 rounded-full bg-surface-1" />}</span>}
               <span className="min-w-0 flex-1">
