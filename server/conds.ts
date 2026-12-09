@@ -29,7 +29,8 @@ export function condEnding(c: Cond, f: PrFacts, now = Date.now()): Ending {
   if (f.mergeable === 'CONFLICTING') return { end: 'blocked', why: `${n} conflicts with its base, so GitHub runs no checks on it until it is rebased`, action: 'smart-rebase' }
   if (f.ci?.state === 'pending') return { why: `CI is running on ${n}` }
   const quiet = now - Date.parse(c.since ?? new Date(now).toISOString())
-  if (f.mergeable === 'MERGEABLE' && quiet > NO_CHECKS_MS) return { end: 'blocked', why: `no checks started on ${n} in ${Math.round(quiet / 60_000)} minutes since its push: no workflow runs for it (its base or its paths)` }
+  // GitHub still working out mergeable gets three times as long, never for ever (UNKNOWN on a stacked PR waited six hours)
+  if (quiet > NO_CHECKS_MS * (f.mergeable === 'MERGEABLE' ? 1 : 3)) return { end: 'blocked', why: `no checks started on ${n} in ${Math.round(quiet / 60_000)} minutes since its push: no workflow runs for it (its base or its paths)` }
   return { why: `no checks on ${n} yet` }
 }
 

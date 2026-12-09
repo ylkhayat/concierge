@@ -35,7 +35,7 @@ const SPENT: Record<string, (p: PrFact, n: string) => string | undefined> = {
 
 /** The rebase that gets past a conflict, offered in place of the step the conflict blocks. */
 const rebase = (m: Move, n: number, what: string, why: string): Move =>
-  ({ act: 'action', action: 'smart-rebase', need: m.need, pr: n, text: `Rebase #${n} onto its base: it conflicts, so ${what} can't happen`, why })
+  ({ act: 'action', action: 'smart-rebase', need: m.need, pr: n, text: `Rebase #${n} onto its base`, why: `${why}: ${what} can't happen until then` })
 
 /**
  * Whether one step can be done as things are: one table, every act. `earlier` are the steps before it in its direction,
@@ -198,7 +198,7 @@ export function offerOf(input: OfferInput): Offer {
   }
   // one recommendation: the agent's pick (or the rule that replaced it), else Concierge's own, else the first there is
   const all = [...rules, ...agents]
-  const rec = agents.find((d) => d.recommended) ?? picked ?? rules.find((d) => d.recommended) ?? rules[0] ?? agents[0]
+  const rec = rules.find((d) => d.recommended) ?? agents.find((d) => d.recommended) ?? picked ?? rules[0] ?? agents[0]
   const directions = all.map(({ recommended: _, ...d }): Offered => (d.steps === rec?.steps ? { ...d, recommended: true } : d))
   return {
     epoch: hash(`${input.sig}:${answer?.id ?? ''}`), now: input.now, directions, gone,
