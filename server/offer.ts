@@ -134,7 +134,7 @@ export function rulesOf(f: Facts, ctx: { pr?: string }): Offered[] {
     const n = `#${p.number}`
     if (p.stacked) { if (stackRed.has(p.repo)) continue; stackRed.add(p.repo) }
     const more = p.stacked ? red.filter((x) => x.stacked && x.repo === p.repo && x !== p).map((x) => `#${x.number}`) : []
-    out.push(one(`Fix CI on ${n}`, `${p.ciFailing?.length ? `${p.ciFailing.join(', ')} failed on ${n}` : `CI is red on ${n}`}${more.length ? `. ${n} is the lowest red PR of its stack: ${more.join(', ')} above it ${more.length === 1 ? 'is' : 'are'} read again once it is green` : ''}`,
+    out.push(one(`Fix CI on ${n}`, `${p.ciFailing?.length ? `Failing on ${n}: ${p.ciFailing.join(', ')}` : `CI is red on ${n}`}${more.length ? `. ${n} is the lowest red PR of its stack: ${more.join(', ')} above it ${more.length === 1 ? 'is' : 'are'} read again once it is green` : ''}`,
       { act: 'action', action: 'fix-ci', pr: p.number, text: `Fix the failing checks on ${n}` }))
   }
   for (const p of prs) if ((p.fixes || p.drafts) && p.mergeable !== 'CONFLICTING') {
