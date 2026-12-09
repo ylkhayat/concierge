@@ -215,7 +215,7 @@ export function useAskTitle(nextUrl: string | undefined, version: string): strin
  */
 export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl: string; replyUrl: string; version: string; busy?: boolean; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   // one read, kept: a new answer (version) refetches it in place, so the panel changes item by item, never blanks
-  const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(nextUrl, { staleTime: Infinity, placeholderData: (prev) => prev,
+  const q = useApi<{ steps: NextSteps | null; turn?: string; go?: Go; pending?: boolean }>(nextUrl, { staleTime: Infinity, placeholderData: (prev) => prev,
     refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 4000 : false) })
   useEffect(() => { void q.refetch() }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
   // not read yet (no block of its own): asking reads it from the message, once
@@ -273,8 +273,8 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
     setSending(true)
     setOpt({ id: 'mine', dir: d.title, at: new Date(Date.now() - 2000).toISOString(), results: [],
       steps: list.flatMap((m, i) => (m.act !== 'decide' && on(i) ? [{ i, act: m.act, text: m.text, state: m.act === 'agent' ? 'sent' as const : 'started' as const }] : [])) })
-    api(replyUrl.replace(/\/reply$/, '/go'), { dir: ds.indexOf(d), direction: d, ticked: checked, picks, text: '' })
-      .then(() => void q.refetch(), (e: Error) => { setOpt(undefined); toast(e.message, 'error') }).finally(() => setSending(false))
+    api(replyUrl.replace(/\/reply$/, '/go'), { turn: q.data?.turn, dir: ds.indexOf(d), direction: d, ticked: checked, picks, text: '' })
+      .then(() => void q.refetch(), (e: Error) => { setOpt(undefined); toast(e.message, 'error'); void q.refetch() }).finally(() => setSending(false)) // refused for an older turn: the card shows the moves as they are now
   }
   const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   const label = ended ? 'Go again' : 'Go'
