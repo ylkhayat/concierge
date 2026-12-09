@@ -103,9 +103,32 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
 fields, never on how the prose is worded (`server/next.ts` `expandResult`). A new fact an agent must report is a field
 of that block, not a new line to parse.
 
-**The card and Go read the same offer.** `prOffer` and `runOffer` (`server/index.ts`) are the one reading of what an
-agent offers. A go names the turn it was shown; one for an older turn is refused with the moves as they are now. A new
-go, a stop or a new answer ends what the one before it still had running (watches, jobs, side quests).
+**The environment feeds, the agent reasons, the actions follow.** What a page offers is never a stored answer: it is
+read each time from the facts (`server/facts.ts`: each PR's head, base, conflict, CI, review, held fixes; each ticket's
+state) and the agent's last block, by one pure function (`server/offer.ts` `offerOf`, shapes in `server/contract.ts`).
+Concierge's own directions come first, by rule and for free (a conflict offers the rebase, red CI the fix, held fixes
+Publish, an approved ADR the build, a failure with a remedy its remedy). Each step the agent offered is checked as
+things are: it stays, waits on a step before it, is replaced by what gets past its block, or is listed as no longer
+applying, with why. A new fact an offer depends on goes in `sigOf`; a new action says when it applies in `fitOf`.
+
+**A go names the card it was pressed on.** The card's `turn` is its epoch: it changes when a fact changes, when the
+agent answers again, and when the directions do. A go for another epoch is refused with the offer as it is now; nothing
+the page sends is run as it came. A new go, a stop or a new answer ends what the one before it still had running.
+
+**When the world changes, the plan does.** A change a rule covers needs no run. One that needs thought (new comments,
+a head someone else moved, a plan whose steps all stopped applying) is told to the agent if it is working, else runs
+it again after a quiet spell with what changed, within a day's spend per piece of work (`server/replan.ts`); past it,
+the card offers the re-plan as a button.
+
+**One piece of work, one driver.** A ticket and its pull requests are one Work with one agent that owns what is next
+(`driverFor` in `server/index.ts`, `driverOf` in `server/work.ts`): both pages show its offer and its one sentence of
+who has the move (`server/now.ts`), and send Go and words to it. No second session starts on a branch that has a live
+one; the live one is told.
+
+**Nothing is retried as something else.** A failure is read into a kind once (`server/errors.ts`: conflict,
+permission, hook, refused push, session gone, quota, network), and each kind has its remedy. Pushing is always
+Concierge's, from any run; what a restart cut is said and run again once; a result for an agent waits in the outbox
+until a session takes it.
 
 **Only Concierge posts.** Comments and replies on a pull request go out from the reply ledger (`server/replies.ts`),
 once: a posted reply is never drafted again, each post is saved as it lands, and what is already on the PR is not sent.
@@ -122,5 +145,7 @@ orphaned state is a rule there, with its test.
 ends one of three ways: it holds, it fails, or it can't happen as things are, with the reason and the action that gets
 past it (`server/conds.ts`). Nothing waits on a thing that will never come; a new condition comes with its endings.
 
-**Every click answers at once.** A write marks the button it came from busy (`src/lib.ts`): no button needs its own
-spinner, and none may go without.
+**Every click answers at once.** A write goes through `useAct` (`src/act.ts`) and shows on its own control (`Btn`,
+`src/design/Btn.tsx`): pending, done, or failed with the reason beside it. Toasts are for errors and for what happened
+elsewhere. What loads has its height (`Skeleton`); a slot of the page never appears, vanishes or changes place with
+its content. `src/design/design.test.ts` counts what still goes around this, and each count only goes down.
