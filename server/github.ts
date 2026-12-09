@@ -194,6 +194,7 @@ type SearchItem = { number: number; repository_url: string }
 type PullJson = {
   number: number; title: string; body: string | null; body_html?: string; html_url: string; draft: boolean
   state: string; merged_at: string | null; closed_at?: string | null; created_at: string; updated_at: string
+  mergeable?: boolean | null // null while GitHub works it out
   user: { login: string; avatar_url: string }
   base: { ref: string }; head: { ref: string; sha: string }
   additions: number; deletions: number; changed_files: number
@@ -206,6 +207,32 @@ type ReviewJson = { id: number; user: { login: string } | null; state: string; c
  */
 function upsertPr(id: string, fields: Partial<Pr> & Pick<Pr, 'id' | 'repo' | 'number'>) {
   return state.prs[id] ? Object.assign(state.prs[id], fields) : (state.prs[id] = fields as Pr)
+}
+
+/**
+ * Whether a PR is closed, whether it was merged, and when: GitHub's own word and GitHub's own times, never "now". A
+ * PR of yours that left the open search used to be stamped closed at the moment Concierge noticed, with no merged
+ * flag: a merged PR read as "closed without being merged", and its date was the restart that noticed it.
+ * `g` undefined: GitHub can't show it (deleted, out of reach). `watched` false: its repository left the watch list.
+ * Both are closed here as of GitHub's last change to it. Open on GitHub, watched and not shown closed: it stays open
+ * (the search lagged), and is asked again at the next sync.
+ */
+export function closedFrom(g: { state: string; mergedAt?: string | null; closedAt?: string | null } | undefined, p: { updatedAt?: string; closedAt?: string; closed?: boolean }, watched = true): Pick<Pr, 'closed' | 'merged' | 'closedAt'> {
+  if (g?.state === 'OPEN' && watched && !p.closed) return { closed: false, merged: undefined, closedAt: undefined }
+  if (!g || g.state === 'OPEN') return { closed: true, merged: false, closedAt: p.closedAt ?? p.updatedAt }
+  return { closed: true, merged: g.state === 'MERGED', closedAt: g.mergedAt ?? g.closedAt ?? p.closedAt ?? p.updatedAt }
+}
+
+/** Your PRs that left the open search (and the ones closed before merged was recorded): what GitHub says became of each,
+ *  50 a query. A read GitHub refuses changes nothing: they are asked again at the next sync. */
+async function settleGone(gone: Pr[]) {
+  for (let k = 0; k < gone.length; k += 50) {
+    const part = gone.slice(k, k + 50)
+    const q = part.map((p, i) => { const [owner, name] = p.repo.split('/'); return `p${i}: repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${Number(p.number)}){state mergedAt closedAt}}` }).join(' ')
+    const d = await graphql<Record<string, { pullRequest?: { state: string; mergedAt: string | null; closedAt: string | null } | null } | null>>(`query{ rateLimit{remaining resetAt} ${q} }`, {}).catch((e) => { console.warn('sync: closed PRs not read:', (e as Error).message); return undefined })
+    if (!d) return
+    part.forEach((p, i) => Object.assign(p, closedFrom(d[`p${i}`]?.pullRequest ?? undefined, p, p.repo in config.repos)))
+  }
 }
 
 async function refreshPr(repo: string, number: number, requested: boolean, login: string) {
@@ -228,6 +255,7 @@ async function refreshPr(repo: string, number: number, requested: boolean, login
     base: p.base.ref,
     head: p.head.ref,
     headSha: p.head.sha,
+    mergeable: p.mergeable == null ? 'UNKNOWN' : p.mergeable ? 'MERGEABLE' : 'CONFLICTING', // a PR to review conflicts too (facts.ts); its CI isn't in this read
     additions: p.additions,
     deletions: p.deletions,
     changedFiles: p.changed_files,
@@ -235,8 +263,7 @@ async function refreshPr(repo: string, number: number, requested: boolean, login
     updatedAt: p.updated_at,
     firstSeenAt: prev?.firstSeenAt ?? new Date().toISOString(),
     requested,
-    closed: p.state !== 'open',
-    ...(p.state !== 'open' && { closedAt: prev?.closedAt ?? p.closed_at ?? new Date().toISOString(), merged: !!p.merged_at }),
+    ...closedFrom({ state: p.state === 'open' ? 'OPEN' : p.merged_at ? 'MERGED' : 'CLOSED', mergedAt: p.merged_at, closedAt: p.closed_at }, { updatedAt: p.updated_at, closedAt: prev?.closedAt }),
     // a fresh request on a dismissed PR brings it back
     dismissed: (prev?.dismissed ?? false) && !(requested && !prev?.requested),
     myReview: mine && { state: mine.state, commitId: mine.commit_id, submittedAt: mine.submitted_at },
@@ -392,7 +419,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
       base: n.baseRefName, head: n.headRefName, headSha: n.headRefOid, mergeable: n.mergeable,
       additions: n.additions, deletions: n.deletions, changedFiles: n.changedFiles,
       createdAt: n.createdAt, updatedAt: n.updatedAt, firstSeenAt: prev?.firstSeenAt ?? new Date().toISOString(),
-      requested: false, closed: false, dismissed: prev?.dismissed ?? false,
+      requested: false, closed: false, closedAt: undefined, merged: undefined, dismissed: prev?.dismissed ?? false, // open again: no closing date left behind
       mine: true, unresolved, awaiting, feedbackAt, reviewDecision: n.reviewDecision,
       waitingIds: waitingOn.map((c) => c?.id).filter((x): x is string => !!x), waitingRefs, ci: n.commits?.nodes[0] ? ciOf(n.commits.nodes[0].commit.oid, n.commits.nodes[0].commit.statusCheckRollup?.contexts.nodes ?? [], config.ciGate?.[repo]) : undefined,
     })
@@ -432,7 +459,8 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     state.prs[id].reviewers = [...new Set(askers.filter((l): l is string => !!l && l !== n.author.login && !pending.has(l) && !approved.has(l) && !/\[bot\]$|bot$/i.test(l)))]
   }
   // gone from the open search: merged or closed
-  for (const p of Object.values(state.prs)) if (p.mine && !stillOpen.has(p.id) && !p.closed) { p.closed = true; p.closedAt ??= new Date().toISOString() }
+  // (and the ones closed before `merged` was recorded: read once, so an old "closed" that was a merge says so)
+  await settleGone(Object.values(state.prs).filter((p) => p.mine && !stillOpen.has(p.id) && (!p.closed || p.merged === undefined)))
   return moreFeedback
 }
 
@@ -651,11 +679,13 @@ export const repoByName = (repo: string): Promise<RepoHit | undefined> => gh<Api
 
 /** The repo's default branch (develop, main…), the one the codebase map follows. */
 // a repo's default branch practically never changes: asked once per repo per run of the server
-const trunks = new Map<string, Promise<string>>()
+const trunks = new Map<string, Promise<string>>(), trunkNames = new Map<string, string>()
 export function defaultBranch(repo: string): Promise<string> {
-  if (!trunks.has(repo)) trunks.set(repo, gh<{ default_branch: string }>(`/repos/${repo}`).then((r) => r.default_branch).catch((e) => { trunks.delete(repo); throw e }))
+  if (!trunks.has(repo)) trunks.set(repo, gh<{ default_branch: string }>(`/repos/${repo}`).then((r) => (trunkNames.set(repo, r.default_branch), r.default_branch)).catch((e) => { trunks.delete(repo); throw e }))
   return trunks.get(repo)!
 }
+/** The same, for a reader that can't wait (factsNow.ts): the name once known, undefined until then (and it is asked for). */
+export const trunkOf = (repo: string): string | undefined => trunkNames.get(repo) ?? (void defaultBranch(repo).catch(() => {}), undefined)
 
 // --- stacked PRs: each PR's base is the head branch of the PR below it ----------------------
 

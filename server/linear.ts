@@ -74,6 +74,8 @@ const WHOLE_EVERY = 5 * 60_000 // a whole read this often anyway: a new comment 
 let known: { at: number; teams: string; byId: Map<string, Ticket> } | undefined
 /** For tests: forget what was read. */
 export const forgetTickets = () => { known = undefined }
+/** A ticket on your list as last read, without asking Linear (factsNow.ts). */
+export const knownTicket = (id: string): Ticket | undefined => known?.byId.get(id)
 
 /** Issues assigned to you in Triage, Todo or a started state (In Progress, In Review), in the watched teams. */
 export async function myTickets(now = Date.now()): Promise<Ticket[]> {

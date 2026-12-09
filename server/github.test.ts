@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // its own state folder: what the store opens and writes must never reach the real one
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-github-'))
-const { dropStaleNext, bodyReviews } = await import('./github.ts')
+const { dropStaleNext, bodyReviews, closedFrom } = await import('./github.ts')
 import type { Pr } from './store.ts'
 
 test('a review that is only text waits on you until you answer or they review again', () => {
@@ -27,3 +27,16 @@ test("a run's next steps go once the PR moves on after it, not for the run's own
   assert.deepEqual([later.job.next.steps, later.job.next.actions, later.job.next.for], [[], [], 'h'])
 })
 
+
+test("a PR's end is GitHub's word and GitHub's time: merged is merged, and the date is never when it was noticed", () => {
+  const p = { updatedAt: '2026-11-03T09:00:00Z' }
+  assert.deepEqual(closedFrom({ state: 'MERGED', mergedAt: '2026-11-02T10:00:00Z', closedAt: '2026-11-02T10:00:01Z' }, p), { closed: true, merged: true, closedAt: '2026-11-02T10:00:00Z' })
+  assert.deepEqual(closedFrom({ state: 'CLOSED', mergedAt: null, closedAt: '2026-11-02T11:00:00Z' }, p), { closed: true, merged: false, closedAt: '2026-11-02T11:00:00Z' })
+  // a date stamped earlier by the server (a restart's "now") gives way to GitHub's
+  assert.equal(closedFrom({ state: 'MERGED', mergedAt: '2026-11-02T10:00:00Z' }, { ...p, closed: true, closedAt: '2026-11-09T00:00:00Z' }).closedAt, '2026-11-02T10:00:00Z')
+  // still open on GitHub and watched (the search lagged): it stays open, with no closing date left from before
+  assert.deepEqual(closedFrom({ state: 'OPEN' }, { ...p, closedAt: '2026-11-01T00:00:00Z' }), { closed: false, merged: undefined, closedAt: undefined })
+  // its repository left the watch list, or GitHub can't show it: closed here, as of GitHub's last change to it
+  assert.deepEqual(closedFrom({ state: 'OPEN' }, p, false), { closed: true, merged: false, closedAt: '2026-11-03T09:00:00Z' })
+  assert.deepEqual(closedFrom(undefined, p), { closed: true, merged: false, closedAt: '2026-11-03T09:00:00Z' })
+})
