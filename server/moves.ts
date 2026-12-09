@@ -87,15 +87,20 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
   const agentFirst = firstWait > 0 && kept.slice(0, firstWait).some(({ m }) => m.act === 'agent')
   const side = kept.filter(({ m }) => m.act !== 'agent' && m.act !== 'decide' && !(agentFirst && (m.act === 'job' || m.act === 'watch')))
   const waits = side.filter(({ m }) => m.act === 'job' || m.act === 'watch')
+  // the checklist's own wording (reply.ts composeChecklist): a "Go ahead with" line naming another of your PRs still goes to that PR's agent
+  const go = kept.filter(({ m }) => m.act === 'agent').map(({ m }) => `- ${m.text}`)
+  const decided = kept.filter(({ m }) => m.act === 'decide').map(({ m, i }) => { const o = m.options?.[picks[i] ?? Math.max(0, m.options.findIndex((x) => x.recommended))]; return o ? `- ${m.text}: ${o.reply ?? o.label}` : '' }).filter(Boolean)
+  const not = d.steps.filter((m, i) => m.act === 'agent' && !kept.some((k) => k.i === i)).map((m) => `- ${m.text}`)
   const lines = [
     `I chose: ${d.title}.`,
-    ...kept.filter(({ m }) => m.act === 'agent').map(({ m }) => `- ${m.text}`),
-    ...kept.filter(({ m }) => m.act === 'decide').map(({ m, i }) => { const o = m.options?.[picks[i] ?? Math.max(0, m.options.findIndex((x) => x.recommended))]; return o ? `- ${m.text}: ${o.reply ?? o.label}` : '' }).filter(Boolean),
-    ...(agentFirst ? [`Once that is done, ask Concierge for these as job or watch steps in your next moves, recommended: ${kept.filter(({ m }) => m.act === 'job' || m.act === 'watch').map(({ m }) => JSON.stringify(m)).join(', ')}`] : []),
-    ...(words.trim() ? [words.trim()] : []),
-  ]
+    go.length ? `Go ahead with:\n${go.join('\n')}` : '',
+    decided.length ? `My decisions:\n${decided.join('\n')}` : '',
+    not.length ? `Not now (don't do these):\n${not.join('\n')}` : '',
+    agentFirst ? `Once that is done, ask Concierge for these as job or watch steps in your next moves, recommended: ${kept.filter(({ m }) => m.act === 'job' || m.act === 'watch').map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
+    words.trim(),
+  ].filter(Boolean)
   const hasAgent = kept.some(({ m }) => m.act === 'agent' || m.act === 'decide') || !!words.trim() || agentFirst
-  return { side: side.map(({ m, i }) => ({ ...m, i })), waits: waits.length, message: hasAgent || waits.length ? lines.join('\n') : undefined }
+  return { side: side.map(({ m, i }) => ({ ...m, i })), waits: waits.length, message: hasAgent || waits.length ? lines.join('\n\n') : undefined }
 }
 
 /** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */

@@ -32,7 +32,10 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
       return { queryKey: [path], queryFn: () => api(path) as Promise<{ steps: Steps | null }>, staleTime: Infinity }
     }),
   })
-  const waiting: Member[] = members.map((pr, i) => ({ pr, url: `/prs/${enc(pr.id)}`, steps: reads[i].data?.steps?.steps ?? [] })).filter((m) => m.steps.length)
+  // a PR whose next moves fork (several directions) or run something (a job, a watch, a hand-over, an action) keeps its
+  // own card (Moves): this one answers only checklists, as text to each agent
+  const ownCard = (n?: Steps | null) => !!n?.directions && (n.directions.length > 1 || n.directions.some((d) => d.steps.some((m) => m.act !== 'agent' && m.act !== 'decide' && m.act !== 'publish')))
+  const waiting: Member[] = members.map((pr, i) => ({ pr, url: `/prs/${enc(pr.id)}`, steps: ownCard(reads[i].data?.steps) ? [] : reads[i].data?.steps?.steps ?? [] })).filter((m) => m.steps.length)
   // read together: the same action proposed twice, and steps that can't both happen (server/stackSteps.ts)
   const items = waiting.flatMap((m) => m.steps.map((s, i) => ({ id: `${m.pr.number}:${i}`, pr: m.pr.number, text: s.text, kind: s.kind, options: s.options?.map((o) => o.label) })))
   const review = useQuery({
