@@ -22,7 +22,7 @@ import { Hono, type Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { live, stale, shared } from './live.ts'
 import { storybookFile, VISUALS_MODES, type VisualsMode } from './visuals.ts'
-import { brief as workBrief, component, remember as rememberWork, workFor, type WorkStore } from './work.ts'
+import { asRun, brief as workBrief, component, driverOf, liveOther, remember as rememberWork, shippedByMerge, workFor, type WorkRun, type WorkStore } from './work.ts'
 import { compress } from 'hono/compress'
 import { createGzip, constants as zconst } from 'node:zlib'
 import { etag } from 'hono/etag'
@@ -1819,17 +1819,25 @@ function buildTicketViews(): TicketView[] {
     const latest = latestRun(t.id) // the index, not a search of every run per ticket (profiled)
     // handed over to its PRs: the run's own next steps are stale, so the view has none (the list, the bucket and the
     // linked cards stop saying it asks you); the PR's agent's are the ones the page shows
-    const h = activeHandover(state.handed?.[t.id], latest), run = h && latest?.next ? { ...latest, next: undefined } : latest
+    const h = activeHandover(state.handed?.[t.id], latest)
     // every PR the ticket has, bottom of the stack first, each with its own CI and threads
-    const all = stackOrder(prsOf(t, run).map((p) => ({ ...p, ...execBoard.health[`${p.repo}#${p.number}`] })))
+    const all = stackOrder(prsOf(t, latest).map((p) => ({ ...p, ...execBoard.health[`${p.repo}#${p.number}`] })))
     const prs = all.filter((p) => !p.merged && p.state !== 'CLOSED')
+    // status follows the Work (work.ts shippedByMerge): every PR of it merged, so it shipped, whatever its run still
+    // listed as next before the merge (it sat under Needs you with steps for a PR that was already in). A question
+    // waiting on Linear is still a question. Read from the facts, and only when none of its PRs is open (the board asks
+    // on every rebuild). Local only: nothing is told to Linear here
+    const fs = all.length && !prs.length && !t.agentWaiting ? factsFor(all.map((p) => `pr:${p.repo}#${p.number}`)).prs : undefined
+    const merged = !!fs && shippedByMerge(all.map((p) => ({ state: fs.find((f) => f.repo === p.repo && f.number === p.number)?.state ?? prStateOf(p), at: state.prs[`${p.repo}#${p.number}`]?.closedAt })), latest)
+    const run = (h || merged) && latest?.next ? { ...latest, next: undefined } : latest
     const pr = prs.find((p) => p.actionable) ?? prs.at(-1) ?? all.at(-1)
     // out of a run that still works on the others: its outcome is in, so it is yours (parked) or shipped, not "running"
     // ready in a stack that isn't submitted yet: the tickets it waits on (the stack submits once they're ready too)
     const b = run?.batch && !run.role ? state.batches[run.batch] : undefined, inStack = b?.stacks.find((s) => s.includes(t.id))
     const g = b && inStack && inStack.length > 1 && !b.submitted[inStack[0]] ? gate(inStack, runs, b.id) : undefined
     const waitsOn = g && 'waiting' in g && g.ready.includes(t.id) ? g.waiting.join(', ') : undefined
-    const settled = settledIn(run, t.id), bucket = handedBack(ticketBusy(t.id) ? undefined : run, bucketOf(t, pr && { actionable: prs.some((p) => p.actionable) }))
+    const settled = settledIn(run, t.id), bucket0 = handedBack(ticketBusy(t.id) ? undefined : run, bucketOf(t, pr && { actionable: prs.some((p) => p.actionable) }))
+    const bucket = merged && bucket0 !== 'closed' && bucket0 !== 'handed' ? 'shipped' as const : bucket0
     return {
       // the open ones (all of them when none is open); closed and merged ones apart, so they show but don't count
       ...t, ...(waitsOn && !ticketBusy(t.id) && { waitsOn }), ...(run?.state === 'queued' && { queued: queuedWhy(run, 'exec', undefined, run.repo) }), background: run ? openTasks(`exec:${run.id}`) : 0, prs: prs.length ? prs : all, closedPrs: prs.length ? all.filter((p) => !prs.includes(p)) : [], env: envOf(t), repo: repoFor(t.id, config.exec.repoByPrefix), run, busy: ticketBusy(t.id) && !settled,
@@ -2020,6 +2028,8 @@ function pickedTickets(ids: unknown): { error: string; code: 400 | 409 } | { id:
   const noCheckout = (ids as string[]).map((i) => repoFor(i, config.exec.repoByPrefix)!).filter((r) => !config.repos[r])
   if (noCheckout.length) return { error: `${noCheckout[0]} has no local checkout`, code: 400 }
   if (ids.some(ticketBusy)) return { error: 'A picked ticket is already running', code: 409 }
+  const held = (ids as string[]).find((i) => liveFor(`ticket:${i}`))
+  if (held) return { error: `${held}'s pull request has an agent at work: one agent per piece of work, so it starts once that one ends (or tell it there)`, code: 409 }
   const lacks = missingFor(slot('exec'))
   if (lacks.length) return { error: missingError(lacks), code: 400 }
   return (ids as string[]).map((id) => {
@@ -2072,6 +2082,7 @@ app.post('/exec/action', async (c) => {
   const repo = repoFor(t.id, config.exec.repoByPrefix)
   if (!repo) return c.json({ error: `No repository mapped for ${t.team}` }, 400)
   if (ticketBusy(t.id)) return c.json({ error: `${t.id} is running; its session is in use until the run ends`, code: 'busy' }, 409)
+  if (liveFor(`ticket:${t.id}`)) return c.json({ error: `${t.id}'s pull request has an agent at work: one agent per piece of work, so say it there or wait until it ends`, code: 'busy' }, 409)
   const text = typeof note === 'string' ? note.trim().slice(0, 4000) : ''
   // refuse before anything is posted when the run would need a skill this machine lacks
   const lacks = missingFor(action === 'reply' ? slot('exec') : config.exec.actions.find((x) => x.id === action)?.prompt)
@@ -3162,6 +3173,14 @@ const auditFacts = (): AuditFacts => ({
   holder: (key) => { if (key.startsWith('exec:')) { const r = state.execs[key.slice(5)]; return r && { state: r.state } } const p = state.prs[key]; return p && { state: p.job?.state ?? 'none', closed: !!p.closed } },
   running: (id) => ['running', 'queued'].includes(state.execs[id]?.state ?? '') || ops.get(id)?.state === 'running',
   sides: Object.values(state.execs).filter((r) => r.role === 'side').map((r) => ({ id: r.id, parent: r.parent, state: r.state })),
+  // per branch, not per whole Work: each of your open PRs with its tickets' runs and its stack's run. Tickets of one
+  // stack built at the same time, each by its own run on its own branch, are one Work with several runs by design.
+  // Only what is really running: a queued run has no session at work yet (a PR run queued behind its ticket's or its
+  // stack's is held, which is the rule working)
+  works: Object.values(state.prs).filter((p) => p.mine && !p.closed && p.job?.state === 'running').map((p) => {
+    const sr = stackRunOf(p)
+    return [...branchRuns(p.id), ...(sr ? [asRun(`exec:${sr.id}`, `pr:${p.id}`, sr, true)] : [])].filter((r) => r.state === 'running')
+  }),
 })
 // a go two minutes old at least: one just pressed is still starting its steps
 const auditFind = () => audit(auditFacts()).filter((f) => f.fix?.kind !== 'fail-step' || Date.now() - Date.parse(state.goes![f.fix.go].at) > 120_000)
@@ -3520,6 +3539,10 @@ const AFTER_NOTE = '\n\n(Sent from Concierge while you were finishing that run: 
 // so its cost then is the one carried over)
 const continueExec = (run: ExecRun) => (t: string): boolean => {
   const r = state.execs[run.id] ?? run
+  // another run of its Work is at work by now (its PR's agent, on the same branch): that one is told, and this
+  // session is not resumed beside it
+  const other = liveFor(`exec:${r.id}`)
+  if (other && tellLive(other, `${t}\n\n(Meant for ${r.ids.join(', ')}'s run, which has ended: you are at work on the same piece of work, so it comes to you.)`) !== 'idle') return true
   if (enqueueExec(r.ids, r.repo, false, { label: 'Your steer', prompt: t + AFTER_NOTE, resume: r.sessionId, said: t, costBefore: (r.costBefore ?? 0) + (r.costUsd ?? 0), allowedTools: r.allowedTools })) return true
   note(`exec:${r.id}`, { at: new Date().toISOString(), kind: 'error', text: `Your words didn't reach it (the ticket is busy again): ${t.slice(0, 200)}` })
   return false // (a wake is kept and tried again: wakeKey)
@@ -3538,7 +3561,7 @@ app.post('/stacks/steps-review', async (c) => {
  * only run what was shown (the go endpoints read the agent's raw answer before, past every rule applied here). `turn`
  * names the answer it was made from: a go for another turn is refused with the offer as it is now.
  */
-type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string }; gone?: Gone[]; now?: Now; replan?: Replan }
+type Offer = { steps: NextSteps | null; turn?: string; gone?: Gone[]; now?: Now; replan?: Replan }
 /**
  * The offer as the page and Go read it (offer.ts): the agent's directions checked step by step against the facts as
  * they are now, Concierge's own directions first (a conflict offers the rebase, held fixes offer Publish, an approved
@@ -3548,14 +3571,110 @@ type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; 
  */
 function factsOn({ p, run }: { p?: Pr; run?: ExecRun }): Facts {
   const own = p ? [`pr:${p.id}`, ...(p.stack ?? []).map((x) => `pr:${x.repo}#${x.number}`)] : [...run!.prs.map((x) => `pr:${x.repo}#${x.number}`), ...run!.ids.map((id) => `ticket:${id}`)]
-  const work = workOfMember(p ? `pr:${p.id}` : `ticket:${run!.ids[0]}`).members.map((m) => m.key)
+  const work = workOfMember(p ? `pr:${p.id}` : memberOf(`exec:${run!.id}`) ?? `ticket:${run!.ids[0]}`).members.map((m) => m.key)
   return factsFor([...new Set([...own, ...(work.length <= 12 ? work : [])])])
 }
-/** A PR's re-planning as the card says it: about to start, running, or held by the day's cap (with a button). */
-const replanOf = (p?: Pr): Replan | undefined => {
-  const st = p && state.replans?.[p.id]
+// --- one driver per Work (work.ts driverOf): a ticket's run and each of its PRs kept their own next steps, session and
+// conversation, and the two drifted (the ticket still offered its old steps after its PR's agent had moved on; a reply
+// on the ticket resumed its session on the PR's branch while the PR's agent worked there). Now one of them holds
+// "what's next" for the whole Work: every member's page shows its offer and its now, and sends Go and words to it.
+type Driver = { kind: 'pr'; p: Pr } | { kind: 'run'; run: ExecRun }
+const driverKey = (d: Driver) => (d.kind === 'pr' ? d.p.id : `exec:${d.run.id}`)
+const feedOf = (d: Driver) => (d.kind === 'pr' ? `pr:${d.p.id}` : `exec:${d.run.id}`)
+const holderOf = (d: Driver) => (d.kind === 'pr' ? d.p.job : d.run)
+const isLive = (d: Driver) => { const s = holderOf(d)?.state; return s === 'running' || s === 'queued' }
+const atOf = (d: Driver): { p?: Pr; run?: ExecRun } => (d.kind === 'pr' ? { p: d.p } : { run: d.run })
+/** What a /next, a go and a reply answer with, so a page can say "driven from #12" and knows whether that is itself. */
+const driverTag = (d: Driver, self?: string) => ({ kind: d.kind, key: driverKey(d), label: d.kind === 'pr' ? `#${d.p.number}` : d.run.role === 'stack' ? 'the stack' : d.run.ids.join(', '), self: driverKey(d) === self })
+const toDriver = (key: string): Driver | undefined => {
+  if (key.startsWith('exec:')) { const run = state.execs[key.slice(5)]; return run && { kind: 'run', run } }
+  if (key.startsWith('ticket:')) { const run = latestRun(key.slice(7)); return run && { kind: 'run', run } }
+  const p = state.prs[key]
+  return p && { kind: 'pr', p }
+}
+/** The Work member a holder is: a PR; a ticket's run, its first ticket; a stack's run, its bottom PR (its id names it). A side quest is nobody's member. */
+function memberOf(key: string): string | undefined {
+  if (key.startsWith('ticket:')) return key
+  if (!key.startsWith('exec:')) return state.prs[key] ? `pr:${key}` : undefined
+  const run = state.execs[key.slice(5)], sk = /^STACK-(.+)-(\d+)$/.exec(run?.ids[0] ?? '')
+  if (!run?.ids.length || run.role === 'side') return undefined
+  if (!sk) return `ticket:${run.ids[0]}`
+  const b = Object.values(state.prs).find((x) => !x.closed && x.number === Number(sk[2]) && x.repo.split('/')[1] === sk[1])
+  return b && `pr:${b.id}`
+}
+/** These members' runs as driverOf reads them, keyed as a holder is (a PR's id, exec:<run>): each ticket's newest run, each of your open PRs' job, and with `stacks` a stack's own run (marked: it speaks for every PR of it). */
+function runsOver(keys: string[], stacks: boolean): WorkRun[] {
+  const by = new Map<string, WorkRun>()
+  for (const k of keys) {
+    if (k.startsWith('ticket:')) { const r = latestRun(k.slice(7)); if (r && r.role !== 'side' && !by.has(`exec:${r.id}`)) by.set(`exec:${r.id}`, asRun(`exec:${r.id}`, k, r)) }
+    else {
+      const p = state.prs[k.slice(3)]
+      if (!p?.mine || p.closed) continue // a PR you review has a reviewer, not a driver of your work
+      if (p.job) by.set(p.id, asRun(p.id, k, p.job))
+      const sr = stacks && (p.stack?.length ?? 0) > 1 ? driveOf(driveKey(p)) : undefined
+      if (sr && !by.has(`exec:${sr.id}`)) by.set(`exec:${sr.id}`, asRun(`exec:${sr.id}`, k, sr, true))
+    }
+  }
+  return [...by.values()]
+}
+/**
+ * The runs of a member's Work that can own what's next. A Work of more than a dozen members has none (as factsOn): a
+ * repo without tickets makes every PR of it one Work, and there each PR drives itself.
+ */
+function workRuns(member: string): WorkRun[] {
+  const keys = workOfMember(member).members.map((m) => m.key)
+  return keys.length > 12 ? [] : runsOver(keys, true)
+}
+/**
+ * Who drives the Work this PR (its id), run (exec:<id>) or ticket (ticket:<id>) is part of. Itself when its Work has
+ * no run at all, when it is a PR that isn't yours or is merged or closed (workEdges leaves those out of a Work: words
+ * on one are new work that follows it), or a side quest. And itself while its own run is at work or waits to: words
+ * on the page of an agent that is working are for that agent (tickets of one stack built at the same time, each by
+ * its own run, are one Work with several runs going: none of them speaks for the others meanwhile).
+ */
+function driverFor(key: string): Driver | undefined {
+  const self = toDriver(key), member = memberOf(key)
+  if (!member || (self && isLive(self)) || (self?.kind === 'pr' && (!self.p.mine || self.p.closed))) return self
+  const d = driverOf(workRuns(member))
+  return (d && toDriver(d.key)) ?? self
+}
+/**
+ * The runs on this one's branch: a PR's job and its tickets' runs, a ticket's run and its PRs' jobs. Never two PRs or
+ * two tickets of a Work (each has its own branch, and a batch builds them at the same time by design), nor a stack's
+ * run (stackRunOf holds its PRs already).
+ */
+function branchRuns(key: string): WorkRun[] {
+  const run = key.startsWith('exec:') ? state.execs[key.slice(5)] : undefined
+  if (run && (run.role === 'side' || run.role === 'stack')) return []
+  const own = run ? run.ids.map((id) => `ticket:${id}`) : key.startsWith('ticket:') ? [key] : state.prs[key]?.mine && !state.prs[key].closed ? [`pr:${key}`] : []
+  const other = own[0]?.startsWith('pr:') ? 'ticket:' : 'pr:'
+  const runs = runsOver([...new Set([...own, ...own.flatMap(workEdges).filter((k) => k.startsWith(other)), ...(run?.prs ?? []).map((x) => `pr:${x.repo}#${x.number}`)])], false)
+  return run && !runs.some((r) => r.key === key) ? [...runs, asRun(key, own[0], run)] : runs
+}
+/** A run on this one's branch that is at work now and is not this one (work.ts liveOther): it is told, and this one is not started beside it. */
+function liveFor(key: string): Driver | undefined {
+  const self = toDriver(key), d = liveOther(branchRuns(key), self ? driverKey(self) : '')
+  return d && toDriver(d.key)
+}
+/** Words for a run that is at work: told between its steps, or held for it while it is queued. 'idle': no agent was there to tell. */
+function tellLive(d: Driver, text: string): 'now' | 'after' | 'queued' | 'idle' {
+  const j = holderOf(d), key = driverKey(d)
+  if (j?.state === 'queued') { holdWords(j, key, text); return 'queued' }
+  return d.kind === 'pr' ? tell(key, text, (t) => enqueue(d.p, 'reply', t + REPLY_NOTE, t)) : tell(key, text, continueExec(d.run))
+}
+const driverOffer = (d: Driver, pay: boolean) => (d.kind === 'pr' ? prOffer(d.p, pay) : runOffer(d.run, pay))
+/** Words typed on a member that another one drives: shown where they were typed, with where they went. */
+function sentOn(feed: string, msg: string, d: Driver) {
+  const at = new Date().toISOString()
+  note(feed, { at, kind: 'you', text: msg })
+  note(feed, { at, kind: 'event', text: `Sent to ${d.kind === 'pr' ? `#${d.p.number}'s agent` : d.run.role === 'stack' ? "the stack's agent" : `${d.run.ids.join(', ')}'s agent`}, which drives this piece of work.` })
+  bus.emit('change'); bus.emit('exec')
+}
+/** A driver's re-planning as the card says it: about to start, running, or held by the day's cap (with a button). */
+const replanOf = (at: { p?: Pr; run?: ExecRun }): Replan | undefined => {
+  const j = at.p ? at.p.job : at.run, st = (at.p || at.run) && state.replans?.[at.p ? at.p.id : `exec:${at.run!.id}`]
   if (!st?.why) return
-  if (st.runAt && (p!.job?.state === 'running' || p!.job?.state === 'queued')) return { state: 'running', why: st.why }
+  if (st.runAt && (j?.state === 'running' || j?.state === 'queued')) return { state: 'running', why: st.why }
   return st.dueAt ? { state: 'due', why: st.why, at: st.dueAt } : !st.runAt ? { state: 'capped', why: st.why } : undefined
 }
 function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
@@ -3573,9 +3692,9 @@ function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const op = p ? ops.get(p.id) : undefined
   const now = nowOf({
     run: holder ? { state: holder.state as 'running', phase: (holder as { phase?: string }).phase, since: holder.startedAt, error: holder.error } : { state: 'none' },
-    go, op: op && { label: op.label, state: op.state, error: op.error }, facts, pr: pk, asks, offered: view.directions.length, replan: replanOf(p),
+    go, op: op && { label: op.label, state: op.state, error: op.error }, facts, pr: pk, asks, offered: view.directions.length, replan: replanOf(at),
   })
-  const replan = replanOf(p)
+  const replan = replanOf(at)
   if (replan) o = { ...o, replan }
   // what Concierge last ran here failed in a way that has a remedy (errors.ts): the remedy is the first thing offered,
   // never the same run again (a .git that can't be written was retried five times as a conflict)
@@ -3617,14 +3736,23 @@ async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | typeof 
     return shown({ steps: out ?? null, turn: turnOf(p?.job, out) }, { p })
   }
 }
-const prNext = (pay: boolean) => async (c: Context) => {
-  const p = pr(c.req.param('id') ?? '')
+/**
+ * What a member's page shows: its Work's driver's offer, now and go, never a second set of its own (`driver` says
+ * whose, and `self` whether that is this page). `ask` stays the page's own URL: asking there asks the driver.
+ */
+async function nextOf(c: Context, self: string | undefined, ask: string, none: () => Promise<Offer | typeof ASK>, pay: boolean) {
+  const d = self ? driverFor(self) : undefined
   try {
-    const o = await prOffer(p, pay)
-    if (o === ASK) return c.json({ pending: true, ask: `/prs/${encodeURIComponent(p?.id ?? '')}/next` })
-    if (p) await settleGo(p.id, o.steps?.directions, p.job?.state === 'done' ? p.job.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: p && liveGo(p.id) })
+    const o = await (d ? driverOffer(d, pay) : none())
+    if (o === ASK) return c.json({ pending: true, ask })
+    const key = d && driverKey(d), j = d && holderOf(d)
+    if (key) await settleGo(key, o.steps?.directions, j?.state === 'done' ? j.endedAt : undefined)
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), ...(d && { driver: driverTag(d, self) }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
+}
+const prNext = (pay: boolean) => (c: Context) => {
+  const p = pr(c.req.param('id') ?? '')
+  return nextOf(c, p?.id, `/prs/${encodeURIComponent(p?.id ?? '')}/next`, () => prOffer(p, pay), pay)
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
 // is told to ask, and asking (POST) is what may cost a small model call
@@ -3659,55 +3787,65 @@ const offered = (o: Offer | typeof ASK, b: GoBody) => {
   return { d, now: o === ASK ? undefined : o }
 }
 const GONE = 'That direction is gone: things changed since the card was shown. These are the moves now'
-app.post('/prs/:id/go', async (c) => {
-  const p = pr(c.req.param('id')), b = await goBody(c)
-  const { d, now } = offered(await prOffer(p, false), b)
-  if (!p || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn, gone: now?.gone, now: now?.now }, 409)
+// (from any member's page: the go is its Work's driver's, the card it was shown being that one's offer)
+async function goOf(c: Context, self: string | undefined, none: () => Promise<Offer | typeof ASK>) {
+  const h = self ? driverFor(self) : undefined, b = await goBody(c)
+  const { d, now } = offered(await (h ? driverOffer(h, false) : none()), b)
+  if (!h || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn, gone: now?.gone, now: now?.now, ...(h && { driver: driverTag(h, self) }) }, 409)
   // answered at once: the go shows its steps starting, and runs on (a publish or a job's start takes seconds)
-  void goWith(p.id, p.repo, p, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
-  return c.json({ go: liveGo(p.id) })
-})
-app.post('/exec/:run/go', async (c) => {
-  const run = state.execs[c.req.param('run')], b = await goBody(c)
-  const { d, now } = offered(await runOffer(run, false), b)
-  if (!run || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn, gone: now?.gone, now: now?.now }, 409)
-  void goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`exec:${run.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
-  return c.json({ go: liveGo(`exec:${run.id}`) })
-})
+  const key = driverKey(h)
+  void goWith(key, h.kind === 'pr' ? h.p.repo : h.run.repo, h.kind === 'pr' ? h.p : undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(feedOf(h), { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
+  return c.json({ go: liveGo(key), driver: driverTag(h, self) })
+}
+app.post('/prs/:id/go', (c) => { const p = pr(c.req.param('id')); return goOf(c, p?.id, () => prOffer(p, false)) })
+app.post('/exec/:run/go', (c) => { const run = state.execs[c.req.param('run')] as ExecRun | undefined; return goOf(c, run && `exec:${run.id}`, () => runOffer(run, false)) })
 /**
  * The environment changed under an answer: Concierge's own rules already show what they cover (the card is read from
  * the facts); what needs thought runs the agent again with what changed, after a quiet spell, within the day's spend
  * for that PR (replan.ts). New comments on your own PR woke nobody before, and a plan whose steps had all stopped
  * applying stayed on the card until someone asked again.
- * ponytail: per PR, not per Work, and a ticket's run is not re-run (its card still follows the facts): one driver per
- * Work is what makes that one loop.
+ * One loop per Work, its driver's: a PR's job, or the ticket's (or the stack's) run that drives it, re-run the way a
+ * reply continues it. Before, every PR had its own loop and a ticket's run was never re-run.
+ * ponytail: found from your open PRs (a Work with none has no PR fact to change), and the day's spend is kept per
+ * driver: a Work whose driver changes starts a new count. Carry it on the Work if that ever lets a cap slip.
  */
 async function replanTick(force?: string) {
   const now = new Date(), all = (state.replans ??= {})
-  for (const p of Object.values(state.prs)) {
-    if (!p.mine || p.closed || p.dismissed) { delete all[p.id]; continue }
-    const st = all[p.id], facts = factsOn({ p }), live = p.job?.state === 'running' || p.job?.state === 'queued'
+  const drivers = new Map<string, Driver>()
+  for (const p of Object.values(state.prs)) if (p.mine && !p.closed && !p.dismissed) { const d = driverFor(p.id); if (d) drivers.set(driverKey(d), d) }
+  for (const k of Object.keys(all)) if (!drivers.has(k)) delete all[k]
+  for (const [key, d] of drivers) {
+    const j = holderOf(d), st = all[key], facts = factsOn(atOf(d)), live = isLive(d)
     // its re-plan run ended: what it cost counts against the day
-    if (st?.runAt && !live) { Object.assign(st, spend(st, p.job?.endedAt && p.job.endedAt > st.runAt ? p.job.costUsd ?? 0 : 0, now)); delete st.runAt; delete st.why }
+    if (st?.runAt && !live) { Object.assign(st, spend(st, j?.endedAt && j.endedAt > st.runAt ? j.costUsd ?? 0 : 0, now)); delete st.runAt; delete st.why }
     const before = st?.facts
-    if (!before) { all[p.id] = { ...(st ?? { day: '', spent: 0, runs: 0 }), facts }; continue }
-    const mineOp = ops.get(p.id), ours = !!mineOp?.endedAt && now.getTime() - Date.parse(mineOp.endedAt) < 10 * 60_000
+    if (!before) { all[key] = { ...(st ?? { day: '', spent: 0, runs: 0 }), facts }; continue }
     // a head Concierge moved itself (its publish, its rebase) is not news to its agent
-    const changes = changed(before, facts).filter((c) => !(c.kind === 'push' && (ours || live)))
-    const o = p.job?.next ? await prOffer(p, false).catch(() => undefined) : undefined
+    const ours = (k: string) => { const op = ops.get(k.replace(/^pr:/, '')); return !!op?.endedAt && now.getTime() - Date.parse(op.endedAt) < 10 * 60_000 }
+    const changes = changed(before, facts).filter((c) => !(c.kind === 'push' && (ours(key) || ours(c.key) || live)))
+    const o = j?.next ? await driverOffer(d, false).catch(() => undefined) : undefined
     const offer = o && o !== ASK ? o : undefined
-    const d = decide({
-      changes, facts, pr: `pr:${p.id}`, answered: !!p.job?.next, mine: true, running: live,
+    // the member its answer is about: the PR, or the one PR a ticket's run opened (as shown reads it)
+    const pk = d.kind === 'pr' ? `pr:${d.p.id}` : d.run.prs.length === 1 ? `pr:${d.run.prs[0].repo}#${d.run.prs[0].number}` : undefined
+    const dec = decide({
+      changes, facts, pr: pk, answered: !!j?.next, mine: true, running: live,
       directions: offer?.steps?.directions?.filter((x) => (x as { by?: string }).by !== 'concierge').length ?? 0, gone: offer?.gone?.length ?? 0,
       st, cap: state.settings.replanCapUsd ?? 3, cost: 0.5, now,
     })
-    const next = all[p.id] = { ...d.st, facts, ...(st?.runAt && { runAt: st.runAt }) }
-    if (d.action === 'tell' && changes.length) tell(p.id, `Things changed while you work (from Concierge, not the developer): ${d.why}. Take it into account in what you do and in your closing block.`, () => {}, false)
-    if ((due(next, now) || force === p.id) && !live && next.why) {
+    const next = all[key] = { ...dec.st, facts, ...(st?.runAt && { runAt: st.runAt }) }
+    if (dec.action === 'tell' && changes.length) tell(key, `Things changed while you work (from Concierge, not the developer): ${dec.why}. Take it into account in what you do and in your closing block.`, () => {}, false)
+    if ((due(next, now) || force === key) && !live && next.why) {
       const why = next.why
       delete next.dueAt; next.runAt = now.toISOString()
-      note(`pr:${p.id}`, { at: next.runAt, kind: 'event', text: `Re-planning: ${why}` })
-      enqueue(p, 'reply', replanPrompt(why.split('; ').map((text) => ({ key: `pr:${p.id}`, kind: 'feedback' as const, text })), (offer?.gone ?? []).map((g) => `${g.text}: ${g.why}`)) + MOVES_REMINDER)
+      note(feedOf(d), { at: next.runAt, kind: 'event', text: `Re-planning: ${why}` })
+      const prompt = replanPrompt(why.split('; ').map((text) => ({ key: pk ?? memberOf(key) ?? key, kind: 'feedback' as const, text })), (offer?.gone ?? []).map((g) => `${g.text}: ${g.why}`)) + MOVES_REMINDER
+      if (d.kind === 'pr') enqueue(d.p, 'reply', prompt)
+      else {
+        // its session goes on as a new run, which is the driver from here: the day's count moves to it
+        const run = resumeRun(d.run, d.run.ids.filter((id) => !ticketBusy(id)), prompt, { label: 'Re-plan' })
+        if (run) { all[`exec:${run.id}`] = next; delete all[key] }
+        else { delete next.runAt; next.dueAt = new Date(now.getTime() + 60_000).toISOString() } // its ticket is busy elsewhere: tried again in a minute
+      }
     }
   }
   save(); bus.emit('change')
@@ -3717,9 +3855,10 @@ setInterval(() => void replanTick().catch((e: Error) => console.error('replan', 
 app.post('/prs/:id/replan', async (c) => {
   const p = pr(c.req.param('id'))
   if (!p?.mine) return c.json({ error: 'Not a PR of yours' }, 404)
-  const st = state.replans?.[p.id]
+  const d = driverFor(p.id), key = d ? driverKey(d) : p.id // its Work's driver is the one that re-plans
+  const st = state.replans?.[key]
   if (!st?.why) return c.json({ error: 'Nothing changed since the agent last answered' }, 409)
-  await replanTick(p.id)
+  await replanTick(key)
   return c.json({ ok: true })
 })
 app.get('/prs/:id/next', prNext(false))
@@ -3791,9 +3930,21 @@ app.post('/prs/:id/reply', async (c) => {
   const msg = typeof text === 'string' ? text.trim().slice(0, 6000) : ''
   if (!p) return c.json({ error: 'Unknown PR' }, 404)
   if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
-  rememberSaid(`pr:${p.id}`, msg)
+  rememberSaid(`pr:${p.id}`, msg) // on the member you typed them on, whoever drives
   if (state.driven?.[p.id]) state.driven[p.id].runs = 0 // your words: a driven PR may go on again as far as before
   const linked = linkMentions(`pr:${p.id}`, msg, p.repo)
+  // one place for words: its Work's driver (itself, mostly). Another PR's agent, or the ticket's or the stack's run
+  const d = driverFor(p.id) ?? { kind: 'pr' as const, p }
+  if (driverKey(d) === p.id) return c.json({ ...replyPr(p, msg, linked), driver: driverTag(d, p.id) })
+  sentOn(`pr:${p.id}`, msg, d)
+  const from = `\n\n(Said on #${p.number} "${p.title}", branch ${p.head}: part of the same piece of work, which you drive.)`
+  if (d.kind === 'pr') return c.json({ ...replyPr(d.p, msg, linked + from), driver: driverTag(d, p.id) })
+  const r = replyRun(d.run, msg + linked + from, msg)
+  return c.json({ ...r.body, driver: driverTag(d, p.id) }, r.status)
+})
+/** Your words to a PR's agent, as its own box sends them: what names another of your PRs goes to that one's agent. */
+function replyPr(p: Pr, msg: string, linked: string) {
+  if (state.driven?.[p.id]) state.driven[p.id].runs = 0
   // steps that name another open PR of the same repo go to that PR's agent, as a handover with this one's last word
   // only my own PRs have an agent of mine to take work; a review PR's agent reviews, and someone else's branch isn't ours
   const peers = new Map(Object.values(state.prs).filter((x) => x.repo === p.repo && !x.closed && x.id !== p.id && x.mine).map((x) => [x.number, x]))
@@ -3820,8 +3971,8 @@ app.post('/prs/:id/reply', async (c) => {
   }
   if (there.size || foreign.there.size) save()
   const handedOver = [...there.keys()]
-  return c.json({ ok: true, handedOver, askAuthor: [...foreign.there.keys()], sent: here ? sendReply(p, here + linked + handedNote(p)) : undefined })
-})
+  return { ok: true, handedOver, askAuthor: [...foreign.there.keys()], sent: here ? sendReply(p, here + linked + handedNote(p)) : undefined }
+}
 /**
  * Your words for work still in the queue: kept on it (they survive a restart) and shown in its feed now, then told to
  * it between its first steps once it starts; one that is already done by then gets them as a reply, like any run.
@@ -3970,11 +4121,16 @@ const followUpNote = (p: Pr) => `\n\n(Sent from Concierge about ${p.mine ? 'my' 
   + 'If what I asked needs a decision from me first, ask me before you change anything. Push and open the PR only once the work is done and checked.)'
 // the stack's own run, while it works or waits to: the one driver of its PRs (CLAUDE.md "One driver per stack")
 const stackRunOf = (p: Pr) => { if (!p.mine || (p.stack?.length ?? 0) < 2) return; const r = driveOf(driveKey(p)); return r && (r.state === 'running' || r.state === 'queued') ? r : undefined }
-setStackHolds((p) => p && stackRunOf(p) ? `the stack's agent is working this stack: your words for #${p.number} went to it, and this run waits until it ends` : undefined)
+/** A run of this PR's Work (its ticket's) that is at work or waits to, when the PR's own job is not the one driving. */
+const workRunOf = (p: Pr) => { const d = p.mine ? liveFor(p.id) : undefined; return d?.kind === 'run' ? d.run : undefined }
+// (a queued PR run waits for the ticket's run only while that one is really running: two queued ones never hold each other)
+setStackHolds((p) => p && stackRunOf(p) ? `the stack's agent is working this stack: your words for #${p.number} went to it, and this run waits until it ends`
+  : p && p.job?.state === 'queued' && workRunOf(p)?.state === 'running' ? `its ticket's run is working on this branch: this run waits until it ends` : undefined)
 function sendReply(p: Pr, msg: string): string | undefined {
   // a stack its own agent drives now: words for one of its PRs go to that agent, not to a run of the PR's own (unless
   // one is already going: it is never stopped, it reads them between steps)
-  const sr = !p.closed && p.job?.state !== 'running' ? stackRunOf(p) : undefined
+  // the same for the ticket's run while it works (its branch is this PR's): no PR run is started beside it
+  const sr = !p.closed && p.job?.state !== 'running' ? stackRunOf(p) ?? workRunOf(p) : undefined
   if (sr) {
     rememberSaid(`pr:${p.id}`, msg)
     const about = `About #${p.number} (${p.head}), from the person: ${msg}`
@@ -4005,25 +4161,16 @@ function sendReply(p: Pr, msg: string): string | undefined {
   return 'started'
 }
 async function runOffer(run: ExecRun | undefined, pay: boolean): Promise<Offer | typeof ASK> {
-  // handed over to its PRs: these steps are stale, and the PR's agent's are the ones offered (never both)
-  const h = run && run.ids.map((id) => activeHandover(state.handed?.[id], run)).find((x) => x?.run === run.id)
+  // (a run whose PR's agent has taken over is no longer the Work's driver: the pages read that agent's offer through
+  // driverFor, so nothing here turns this run's steps into handovers any more)
   const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
   if (n === ASK) return ASK
-  const out0 = withDirections(n), top = h?.to.at(-1)
-  // handed over: what the run still offers for the PR (a watch on its CI, an action, a publish, more work) is that
-  // PR's agent's now, so each such step goes to it as a handover; a choice of yours stays as it is
-  const out1 = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
-  const out = factsChecked(out1, run?.prs[0]?.repo)
-  return shown({ steps: out ?? null, turn: turnOf(run, out), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) }, { run })
+  const out = factsChecked(withDirections(n), run?.prs[0]?.repo)
+  return shown({ steps: out ?? null, turn: turnOf(run, out) }, { run })
 }
-const runNext = (pay: boolean) => async (c: Context) => {
+const runNext = (pay: boolean) => (c: Context) => {
   const run = state.execs[c.req.param('run') ?? ''] as ExecRun | undefined
-  try {
-    const o = await runOffer(run, pay)
-    if (o === ASK) return c.json({ pending: true, ask: `/exec/${run?.id}/next` })
-    if (run) await settleGo(`exec:${run.id}`, o.steps?.directions, run.state === 'done' ? run.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, go: run && liveGo(`exec:${run.id}`), ...(o.handed && { handed: o.handed }) })
-  } catch (e) { return c.json({ error: (e as Error).message }, 502) }
+  return nextOf(c, run && `exec:${run.id}`, `/exec/${run?.id}/next`, () => runOffer(run, pay), pay)
 }
 app.get('/exec/:run/next', runNext(false))
 app.post('/exec/:run/next', runNext(true))
@@ -4033,13 +4180,21 @@ app.post('/exec/:run/reply', async (c) => {
   const msg = typeof text === 'string' ? text.trim().slice(0, 6000) : ''
   if (!run) return c.json({ error: 'Unknown run' }, 404)
   if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
-  // handed over to its PR: the ticket's own session is done talking (a page from before the handover could still ask);
-  // new words go through the ticket's box, which routes them to the PR's agent or a new stacked PR
-  if (run.state !== 'running' && run.state !== 'queued' && run.ids.some((id) => activeHandover(state.handed?.[id], run))) return c.json({ error: 'This ticket was handed over to its pull request: write in the ticket\'s box, which sends it to the PR\'s agent (or a new stacked PR)', code: 'handed_over' }, 409)
   for (const id of run.ids) if (execBoard.tickets.some((t) => t.id === id)) { rememberSaid(`ticket:${id}`, msg); linkMentions(`ticket:${id}`, msg, run.repo); break }
+  // one place for words: its Work's driver. A ticket whose PR's agent has taken over is not refused any more ("handed
+  // over", a 409): its words go to that agent, and an older run's to the ticket's newest
+  const self = `exec:${run.id}`, d = driverFor(self) ?? { kind: 'run' as const, run }
+  if (driverKey(d) !== self) sentOn(self, msg, d)
+  if (d.kind === 'pr') return c.json({ ...replyPr(d.p, msg, `\n\n(Said on ${run.ids.join(', ')}, the ticket this pull request is for: one piece of work, which you drive.)`), driver: driverTag(d, self) })
+  const r = replyRun(d.run, msg)
+  return c.json({ ...r.body, driver: driverTag(d, self) }, r.status)
+})
+/** Your words to a ticket's (or a stack's) run, as its own box sends them: told while it works, else its session goes on with them. */
+function replyRun(run: ExecRun, msg: string, said = msg): { status: 200 | 400; body: Record<string, unknown> } {
+  const res = (body: Record<string, unknown>, status: 200 | 400 = 200) => ({ body, status })
   // still at it: a running one reads your words between steps; a queued one, the moment it starts
-  if (run.state === 'queued') { holdWords(run, `exec:${run.id}`, msg); return c.json({ ok: true, sent: 'queued' }) }
-  if (run.state === 'running') { const sent = tell(`exec:${run.id}`, msg, continueExec(run)); if (sent !== 'idle') return c.json({ ok: true, sent }) }
+  if (run.state === 'queued') { holdWords(run, `exec:${run.id}`, msg); return res({ ok: true, sent: 'queued' }) }
+  if (run.state === 'running') { const sent = tell(`exec:${run.id}`, msg, continueExec(run)); if (sent !== 'idle') return res({ ok: true, sent }) }
   // a ticket of this run that another run works on now: your words reach that run between its steps, and this one
   // leaves it alone, instead of the whole reply being refused
   const busy = run.ids.filter(ticketBusy), free = run.ids.filter((id) => !busy.includes(id))
@@ -4047,12 +4202,14 @@ app.post('/exec/:run/reply', async (c) => {
     const other = Object.values(state.execs).find((r) => (r.state === 'running' || r.state === 'queued') && r.ids.includes(id))
     if (other) tell(`exec:${other.id}`, `My answer, given on an earlier run that also held ${id} (what concerns ${id} is yours):\n${msg}`, continueExec(other))
   }
-  if (!free.length) return c.json({ ok: true, passedTo: busy })
+  if (!free.length) return res({ ok: true, passedTo: busy })
   const elsewhere = busy.length ? `\n\n(${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} being worked on by another run right now, which got this answer too: leave ${busy.length === 1 ? 'it' : 'them'} alone here.)` : ''
-  const next = enqueueExec(free, run.repo, false, {
-    label: 'Your reply', prompt: msg + elsewhere + REPLY_NOTE, said: msg, resume: run.sessionId, costBefore: (run.costBefore ?? 0) + (run.costUsd ?? 0), batch: run.batch, role: run.role, // a reply to a prep or a stacked ticket still moves its batch on
-  })
-  return next ? c.json({ run: next, passedTo: busy }) : c.json({ error: 'Could not resume the session' }, 400)
+  const next = resumeRun(run, free, msg + elsewhere + REPLY_NOTE, { label: 'Your reply', said })
+  return next ? res({ run: next, passedTo: busy }) : res({ error: 'Could not resume the session' }, 400)
+}
+/** A run's session goes on with a message, as a new run of its tickets: a reply of yours, or a re-plan (replanTick). */
+const resumeRun = (run: ExecRun, ids: string[], prompt: string, o: { label: string; said?: string }) => enqueueExec(ids, run.repo, false, {
+  ...o, prompt, resume: run.sessionId, costBefore: (run.costBefore ?? 0) + (run.costUsd ?? 0), batch: run.batch, role: run.role, // a reply to a prep or a stacked ticket still moves its batch on
 })
 
 // where words on a handed ticket would go, before they are sent: shown with a one-click override (handover.ts)
@@ -4115,6 +4272,12 @@ app.post('/exec/tickets/:id/steer', async (c) => {
     if (sent !== 'idle') return c.json({ ok: true, sent })
     for (let i = 0; i < 40 && ticketBusy(t.id); i++) await new Promise((r) => setTimeout(r, 250))
     if (ticketBusy(t.id)) return c.json({ error: 'The agent is busy; try again in a moment', code: 'busy' }, 409)
+  }
+  // its PR's agent is at work (the same branch): it is told, and no run of the ticket is started beside it
+  const live = liveFor(`ticket:${t.id}`)
+  if (live) {
+    const sent = tellLive(live, `${msg}\n\n(Said on ${t.id} "${t.title}", the ticket this work is for: one piece of work, which you are at work on.)`)
+    if (sent !== 'idle') { rememberSaid(`ticket:${t.id}`, msg); if (t.run) sentOn(`exec:${t.run.id}`, msg, live); return c.json({ ok: true, sent, driver: driverTag(live) }) }
   }
   const pr = t.pr ?? t.run?.prs[0]
   // the ticket's session (sessionOf, inside enqueueExec) already knows the ticket; a fresh one is told where the work is
