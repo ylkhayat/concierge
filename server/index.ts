@@ -3635,7 +3635,10 @@ function workRuns(member: string): WorkRun[] {
 function driverFor(key: string): Driver | undefined {
   const self = toDriver(key), member = memberOf(key)
   if (!member || (self && isLive(self)) || (self?.kind === 'pr' && (!self.p.mine || self.p.closed))) return self
-  const d = driverOf(workRuns(member))
+  // its own branch decides: a PR with its tickets' runs, a ticket with its PRs' jobs. A sibling PR of the same Work is
+  // another branch with its own agent (words typed on #12 went to #13's), and a stack's run drives its PRs only while
+  // it is at work (one that ever ran took every PR's page for good)
+  const d = driverOf([...branchRuns(key), ...workRuns(member).filter((r) => r.stack && (r.state === 'running' || r.state === 'queued'))])
   return (d && toDriver(d.key)) ?? self
 }
 /**
