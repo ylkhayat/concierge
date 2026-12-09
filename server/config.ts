@@ -153,8 +153,8 @@ export const DEFAULTS: Config = {
       + 'Reviewer note: {note}\nGIF: {gif}\n'
       + 'Both answers are here, so do not ask for them. You are headless and nobody can answer questions. '
       + 'If something blocks submission, stop and explain it instead of asking. End with the review URL.',
-    publish: 'The author clicked "Push & reply" in Concierge. That is the explicit instruction to publish: push the fix commits '
-      + 'and post the drafted replies. Post replies one at a time, about 3 seconds apart, never in parallel: GitHub refuses a burst (HTTP 422 or 403 "secondary rate limit" / "submitted too quickly"). On that refusal wait 60 seconds (longer if it says retry-after) and post the rest; it is never a reason to stop. Never rewrite published history. If nothing is fixed or drafted yet, say so and publish nothing. '
+    publish: 'The author clicked "Push & reply" in Concierge. That is the explicit instruction to publish: push the fix commits. '
+      + 'The drafted replies are posted by Concierge, not by you: list them in your final message. Never rewrite published history. If nothing is fixed or drafted yet, say so and publish nothing. '
       + 'You are headless and nobody can answer questions. If something blocks publishing, stop and explain it instead of asking. End with the PR URL.',
     allowedTools: [
       'Read', 'Grep', 'Glob', 'Agent', 'Write', 'Edit', 'Skill', 'ToolSearch', 'TodoWrite',

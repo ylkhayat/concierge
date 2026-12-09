@@ -1397,6 +1397,8 @@ function start(pr: Pr, on?: string) {
       if (r.is_error || refusedForLimit(String(r.result ?? ''))) job.error = short(r.result ?? r.subtype, 400)
       if (String(r.result ?? '').trim() && !refusedForLimit(String(r.result))) { // a refusal is not the agent's answer: nothing to read next steps from
         ({ summary: job.summary, next: job.next } = finalWords(String(r.result)))
+        // the replies it drafted for your PR: held in the ledger, posted by Concierge (replies.ts), never by the run
+        if (pr.mine) { const d = repliesIn(String(r.result)).filter((x) => x.pr === pr.number); if (d.length) recordReplies(state.replies ??= {}, pr.repo, d, undefined, (id) => state.prs[id]?.feedbackAt) }
         // kept on the PR too: the job's slot is taken by the next run (a reply, a re-run), whatever that one ends as
         if (job.summary) pr.lastSaid = { summary: job.summary, at: new Date().toISOString(), kind: job.kind }
         // its own word that nothing is left (an empty deck-next block), kept apart: next is trimmed later for other reasons
