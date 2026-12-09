@@ -656,6 +656,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
   let published: 'done' | 'sent' | undefined
+  const toAgent: string[] = [] // publish steps Concierge had nothing for: the agent's to do
   const headBefore = p?.headSha
   let broke: string | undefined // a step failed: the ones after it don't run (a job after a push must test the pushed code)
   for (const m of plan.side) {
@@ -693,17 +694,21 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         const r = m.act === 'publish'
           ? await app.request(`/api/prs/${encodeURIComponent(p.id)}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
           : await app.request(`/api/prs/${encodeURIComponent(p.id)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: m.action, scope: 'this' }) })
-        const j = await r.json().catch(() => ({})) as { error?: string; landing?: number[] }
+        const j = await r.json().catch(() => ({})) as { error?: string; landing?: number[]; posting?: number[] }
         // pushed already and nothing else to post is fine; anything else refused is a failure
         if (!r.ok && !(st.note && /nothing is ready|nothing to publish/i.test(j.error ?? ''))) throw new Error(j.error ?? `HTTP ${r.status}`)
         // Concierge landed it (or force-pushed it) is done; handed to an agent run is only sent, not landed yet
-        st.state = m.act === 'action' || st.note || j.landing ? 'done' : 'sent'
-        if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
+        st.state = m.act === 'action' || st.note || j.landing?.length || j.posting?.length ? 'done' : 'sent'
+        // Publish landed and posted nothing (the replies are in the agent's message, not its drafts): the agent posts them
+        if (m.act === 'publish' && j.landing && !j.landing.length && !j.posting?.length && !st.note) { st.note = 'Publish had nothing queued: the agent posts it'; toAgent.push(m.text) }
+        else if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
         if (m.act === 'publish') published = st.state
       }
     } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300); broke = m.text }
   }
   const waiting = g.steps.some((x) => x.watch)
+  if (toAgent.length) plan.message = `${plan.message ? `${plan.message}\n\n` : ''}Go ahead with (post these yourself, Publish had nothing queued for them):\n${toAgent.map((t) => `- ${t}`).join('\n')}`
+  if (toAgent.length) g.message = plan.message
   if (broke && plan.message) plan.message += `\n\nConcierge couldn't run all of it:\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note}`).join('\n')}`
   if (broke) g.message = plan.message
   for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.split('Not now')[0].includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
