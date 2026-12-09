@@ -249,17 +249,23 @@ export function ThreadHeader({ crumb, title, status, meta, links, nav, actions, 
   crumb: ReactNode; title: string; status?: ReactNode; meta?: ReactNode; links?: ReactNode; nav?: ReactNode; actions?: ReactNode; back?: ReactNode
 }) {
   return (
-    // compact: the crumb and title, then everything else on one row that wraps only when it must
+    // two rows that hold still: the crumb and the title (one line; the whole title under the pointer), then where it
+    // stands, its chips and its links on one line. Neither wraps: a chip arriving used to push the whole thread down
     <header className="space-y-1.5 px-3 pb-2 pt-2 sm:px-5 lg:px-7">
       {back}
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-fg-3">{crumb}</div>
-          <h1 className="line-clamp-2 text-reading font-semibold leading-snug tracking-tight text-fg-1 [overflow-wrap:anywhere]" title={title}>{title}</h1>
+          <h1 className="truncate text-reading font-semibold leading-snug tracking-tight text-fg-1" title={title}>{title}</h1>
         </div>
         {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
       </div>
-      {(status || meta || links || nav) && <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">{status}{meta}{links}{nav}</div>}
+      {/* a phone keeps the wrap: three groups don't fit its width, and there the header scrolls with the page */}
+      {(status || meta || links || nav) && <div className="flex min-w-0 items-center gap-x-2.5 gap-y-1 max-sm:flex-wrap">
+        {status && <div className="flex shrink-0 items-center gap-x-2.5">{status}</div>}
+        {meta ? <div className="flex min-w-0 flex-1 items-center">{meta}</div> : <span className="flex-1" />}
+        {(links || nav) && <div className="flex shrink-0 items-center gap-x-2.5">{links}{nav}</div>}
+      </div>}
     </header>
   )
 }

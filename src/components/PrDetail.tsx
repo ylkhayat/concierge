@@ -8,6 +8,7 @@ import { ago, api, critUrl, duration, enc, setParam, type Activity, type PrView,
 import { useDraft } from '../draft.ts'
 import { useApi } from '../query.ts'
 import { useAct } from '../act.ts'
+import { OneLine } from '../design/OneLine.tsx'
 import { Btn } from '../design/Btn.tsx'
 import { Skeleton } from '../design/Skeleton.tsx'
 import type { Say } from '../toast.ts'
@@ -136,8 +137,9 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   // stacked on a PR that moved: rebase onto it first (the one rewrite you approve), then push
   const below = pr.stack && pr.stack[pr.stack.findIndex((s) => s.number === pr.number) - 1]
   const smartRebase = A.smartRebase.elsewhere(toast, 'Smart rebase started')
+  // one line, in a fixed order; what doesn't fit waits behind "+N" (OneLine): the row never wraps
   const chips = (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <OneLine>
       {/* what the agent left running on its own: first, so it is never missed */}
       {pr.behindBase && below && (
         <Btn variant="bare" act={A.smartRebase} icon={Layers} title={`#${below.number} below moved past this branch since it was last rebased. Nothing was pushed here; a smart rebase brings it up.`}
@@ -241,7 +243,7 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
           )}
         </dl>
       </Chip>
-    </div>
+    </OneLine>
   )
 
   const runFinalize = A.finalize.elsewhere(toast, 'Revise queued: it brings the last comments into crit')

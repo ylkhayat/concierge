@@ -187,7 +187,17 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, now, ta
           </div>
         )}
         {groups.map(({ group: g, units }) => {
-          if (!units.length) return null
+          // An empty section keeps its place as one quiet line (its name and a 0), nothing to open. They used to be left
+          // out, so "CI failing" or "Running" appeared and vanished as PRs moved and every section under them jumped.
+          // Not while you filter (the list is then yours to shape), nor when the whole list is empty (it says so above)
+          if (!units.length) return query || !list.length ? null : (
+            <section key={g.title} className="mb-1.5" aria-label={`${g.title}: none`}>
+              <h2 className="flex w-full items-center gap-2 px-2.5 pb-1.5 pt-3 label text-fg-4/60">
+                <span className="size-3.5" aria-hidden />{g.title}
+                <span className="rounded-full px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal">0</span>
+              </h2>
+            </section>
+          )
           return (
             <section key={g.title} className="mb-1.5">
               <h2 className="sticky top-0 z-10 backdrop-blur-xl">
@@ -230,10 +240,12 @@ function PickMark({ p, pick, children, small = false }: { p: PrView; pick: Pick;
 type RowProps = { p: PrView; active: boolean; onSelect: (id: string) => void; now: number; activeRef: RefObject<HTMLAnchorElement | null>; pick: Pick; act: Act }
 type Act = (p: PrView, what: 'pin' | 'hide' | 'aside' | 'aside-stack') => void
 
-/** A row's last column: its own facts, swapped on hover for the actions in the same place (nothing else moves or hides). */
+/** A row's last column: its status, always in sight, and under it the quick actions, which show on hover in room that
+ *  is theirs (kept while hidden), so nothing moves. Hovering used to swap the status out for them: pointing at a row to
+ *  read where it stands made that very thing disappear. */
 export const Trail = ({ children, actions }: { children: ReactNode; actions: ReactNode }) => (
-  <span className="grid shrink-0 items-center [&>*]:col-start-1 [&>*]:row-start-1">
-    <span className="flex items-center justify-end gap-2 group-hover:invisible group-focus-within:invisible">{children}</span>
+  <span className="flex shrink-0 flex-col items-end justify-center gap-0.5 self-stretch">
+    <span className="flex min-h-[1.125rem] items-center justify-end gap-2">{children}</span>
     {actions}
   </span>
 )
@@ -287,7 +299,7 @@ const Row = memo(function Row({ p, active, onSelect, now, activeRef, pick, act }
         <Facts p={p} now={now}><span className="flex min-w-0 font-mono"><span className={`truncate ${appColor(p.repo).text}`}>{p.repo.split('/')[1]}</span><span className="shrink-0">#{p.number}</span></span></Facts>
         <Asks p={p} />
       </span>
-      {/* the last column: when you opened it and its status, or (on hover) the quick actions in their place */}
+      {/* the last column: its status, and under it (on hover) the quick actions */}
       <Trail actions={<Quick p={p} act={act} />}><StatusBadge status={p.status} mine={p.mine} compact /></Trail>
     </a>
   )
@@ -451,5 +463,8 @@ function ReviewBar({ prs, picked, onPick, toast }: { prs: PrView[]; picked: stri
 /** What this PR's agent waits on you for, under its title: the list says it, so you needn't open the PR to know. */
 function Asks({ p }: { p: PrView }) {
   const line = p.job && p.job.state !== 'running' && p.job.state !== 'queued' && p.flow?.state !== 'working' ? askLine(p.job.next) : undefined
-  return line ? <span className="mt-0.5 block truncate text-meta text-wait-text" title={line}>Asks: {line}</span> : null
+  if (line) return <span className="mt-0.5 block truncate text-meta text-wait-text" title={line}>Asks: {line}</span>
+  // the line is kept, empty, on every row that can come to ask (yours, or one an agent ran on): the ask came and went
+  // with each run, and the row's height with it
+  return p.mine || p.job ? <span aria-hidden className="mt-0.5 block text-meta">&nbsp;</span> : null
 }
