@@ -12,10 +12,13 @@ import { Pick } from '../ui/Pick.tsx'
 import { Chip } from './Chip.tsx'
 import { HandedPanel } from './Handed.tsx'
 import { Working } from './Working.tsx'
-import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
+import { ArmLabel, useArm } from '../arm.tsx'
+import { useAct } from '../act.ts'
+import { OneLine } from '../design/OneLine.tsx'
+import { Btn } from '../design/Btn.tsx'
 import { PanelSection, type Sync } from './NextPanel.tsx'
 import { groupOf, PHASE_LABEL, PRIORITY } from './ExecList.tsx'
-import { Meta, mini, primary, secondary } from './PrDetail.tsx'
+import { Meta, mini, primary } from './PrDetail.tsx'
 import { Missing, missingTitle } from './Missing.tsx'
 import { ciLabel, ciTone, PrStack } from './PrStack.tsx'
 import { StackNav, type NavItem } from './StackNav.tsx'
@@ -83,8 +86,11 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   // (Investigate in prod…), so new access (a login) gets used
   const lastAction = (t.agentWaiting || run?.outcomes[t.id]?.outcome === 'refined')
     ? actions.find((a) => a.label === [...feed].reverse().find((x) => x.kind === 'you' && actions.some((b) => b.label === x.text))?.text) : undefined
-  const runIt = () => (lastAction ? api('/exec/action', { id: t.id, action: lastAction.id }) : api('/exec', { ids: [t.id] }))
-    .then(() => toast(`Running ${lastAction ? `${lastAction.label} on ` : ''}${t.id}`), (e: Error) => toast(e.message, 'error'))
+  // one run at a time, whichever of its buttons, the box's command or the connect card started it: a second click
+  // while the first was still with the server started a second run
+  const running = useAct(() => (lastAction ? api('/exec/action', { id: t.id, action: lastAction.id }) : api('/exec', { ids: [t.id] })))
+  const runIt = running.elsewhere(toast, `Running ${lastAction ? `${lastAction.label} on ` : ''}${t.id}`)
+  const pushing = useAct(() => api(`/exec/${run!.id}/reply`, { text: `Push ${localOnly(t)!.branch} and open its PR now (stacked with gh stack if it sits on another PR's branch). End with the shipped line.` }))
   const act = (path: string, ok: string) => run && api(`/exec/${run.id}/${path}`, {}).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error'))
   const siblings = run && run.ids.length > 1 ? run.ids : undefined
   // this ticket's PRs (open, then closed), as rows of the stack list, each with its agent for the hand-over card
@@ -109,8 +115,9 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   }
 
   // status at a glance; each chip opens its details, so the content keeps the full width
+  // one line, in a fixed order; what doesn't fit waits behind "+N" (OneLine): the row never wraps
   const chips = (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <OneLine>
       {run && (
         <Chip icon={run.error ? TriangleAlert : run.denials?.length ? ShieldAlert : Bot} tone={run.error ? 'rose' : run.denials?.length ? 'amber' : 'zinc'} pulse={t.busy}
               label={<>{run.label ?? 'Ship'}{t.busy ? ` running${run.phase ? ` · ${PHASE_LABEL[run.phase] ?? run.phase}` : ''}` : run.state === 'done' ? '' : ` · ${run.state}`}{run.endedAt ? ` · ${duration(run.startedAt, run.endedAt)}` : ''}{run.costUsd != null ? ` · $${run.costUsd.toFixed(2)}` : ''}</>}>
@@ -157,7 +164,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
           {t.labels.length > 0 && <Meta label="Labels"><span className="flex flex-wrap justify-end gap-1">{t.labels.map((l) => <span key={l} className="rounded-full bg-fill px-1.5 py-px text-micro">{l}</span>)}</span></Meta>}
         </dl>
       </Chip>
-    </div>
+    </OneLine>
   )
   const statusField = <StatusField label={g.title} icon={g.icon} spin={g.id === 'running'} tone={GROUP_TONE[g.id] ?? 'zinc'} steps={STEPS.map((x) => STEP_LABEL[x])} {...stageOf(t)} />
   const parentLinks = <span className="inline-flex items-center gap-1 font-mono text-fg-2 ">{t.priority ? <P.icon className={`size-3.5 ${P.tone}`} aria-label={P.label} /> : null}<a href={t.url} target="_blank" rel="noreferrer" title="Open in Linear" className="group/link inline-flex items-center gap-0.5 transition-colors hover:text-accent-text">{t.id}<ArrowUpRight className="size-3.5 opacity-50 transition-opacity group-hover/link:opacity-100" /></a></span>
@@ -189,7 +196,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
         : !(!t.busy && next === 'dock' && asking) && <PanelSection title={t.busy ? 'The agent is working' : 'Do next'} icon={t.busy ? LoaderCircle : ArrowRight} tone={t.busy ? 'text-run-text' : 'text-accent'}>
           <div className="space-y-2">
             {t.busy ? (
-              <Working why={run?.phase ? `${PHASE_LABEL[run.phase] ?? run.phase}.` : undefined} feed={feed} onStop={() => act('cancel', 'Run stopped')} bg={run ? { base: `/exec/${run.id}`, count: t.background } : undefined} toast={toast} />
+              <Working why={run?.phase ? `${PHASE_LABEL[run.phase] ?? run.phase}.` : undefined} feed={feed} onStop={() => api(`/exec/${run!.id}/cancel`, {})} bg={run ? { base: `/exec/${run.id}`, count: t.background } : undefined} toast={toast} />
             ) : next === 'dock' && asking ? (
               <p className="text-body leading-relaxed text-fg-2 ">The agent parked {t.id} with a question on Linear. <span className="font-semibold">Answer it below</span>, or pick a way past it.</p>
             ) : next === 'dock' && runAsks ? (
@@ -209,16 +216,15 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
               </>
             ) : next === 'run' ? (
               <>
-                <button onClick={runIt} disabled={!t.repo || !!missing.length} className={`${primary} w-full justify-center py-2.5`} title={missing.length ? missingTitle(missing) : t.repo ? `Run the exec command on ${t.id}` : 'No repository mapped for this team'}>
-                  {run ? <><RotateCcw className="size-4" />Run again</> : <><Play className="size-4 fill-current" />Run</>}
-                </button>
+                <Btn variant="primary" size="lg" act={running} icon={run ? RotateCcw : Play} iconClass={run ? '' : 'fill-current'} disabled={!t.repo || !!missing.length} className="w-full py-2.5" title={missing.length ? missingTitle(missing) : t.repo ? `Run the exec command on ${t.id}` : 'No repository mapped for this team'}>
+                  {run ? 'Run again' : 'Run'}
+                </Btn>
                 <Missing names={missing} />
               </>
             ) : localOnly(t) && run ? (
               <>
                 <p className="text-body leading-relaxed text-fg-2">Committed on <code className="text-small">{localOnly(t)!.branch}</code>{localOnly(t)!.sha && ` (${localOnly(t)!.sha!.slice(0, 9)})`}, <span className="font-semibold">not pushed</span>: nobody can review it yet.</p>
-                <button onClick={() => api(`/exec/${run.id}/reply`, { text: `Push ${localOnly(t)!.branch} and open its PR now (stacked with gh stack if it sits on another PR's branch). End with the shipped line.` }).then(() => toast('Opening the PR'), (e: Error) => toast(e.message, 'error'))}
-                        className={`${primary} w-full justify-center py-2.5`}><GitPullRequest className="size-4" />Push it and open the PR</button>
+                <Btn variant="primary" size="lg" act={pushing} icon={GitPullRequest} className="w-full py-2.5">Push it and open the PR</Btn>
               </>
             ) : (
               <p className="text-body text-fg-3">The run finished. Reply or steer below if anything should change.</p>
@@ -227,7 +233,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
               <p className="flex flex-wrap gap-x-2 pt-1 text-small text-fg-3"><span className="text-fg-3">Also:</span>
                 {/* several PRs: the header's list has them */}
                 {next !== 'pr' && prs.length === 1 && <a href={prs[0].url} target="_blank" rel="noreferrer" className="hover:text-accent-text">PR #{prs[0].number}</a>}
-                {next !== 'run' && t.repo && !missing.length && <button onClick={runIt} className="hover:text-accent-text">{run ? 'Run again' : 'Run'}</button>}
+                {next !== 'run' && t.repo && !missing.length && <Btn variant="bare" act={running} className="hover:text-accent-text">{run ? 'Run again' : 'Run'}</Btn>}
               </p>
             )}
           </div>
@@ -280,7 +286,14 @@ const ACTION_ICON = { play: Play, file: FileText, reply: Reply, wand: Wand, sear
 /** The agent stopped to ask you something: answer it, or decide for it. */
 function ActionCard({ t, actions, toast }: { t: TicketView; actions: Action[]; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   const [note, setNote] = useDraft(`answer:${t.id}`)
-  const [busy, setBusy] = useState<string>()
+  // one answer at a time; `which` is the button it came from, the one that shows it
+  const [which, setWhich] = useState<string>()
+  const doing = useAct((action: string, _label: string) => api('/exec/action', { id: t.id, action, note }), {
+    // a reply is posted on Linear, somewhere else: said. A run that starts shows here by itself
+    onDone: () => { if (which === 'reply') toast('Answer posted on Linear; running again'); setNote('') },
+  })
+  const busy = doing.pending ? which : undefined
+  const state = (id: string) => (which === id ? { busy: doing.pending, done: doing.done, error: doing.error } : { busy: false })
   const [open, setOpen] = useState(false)
   const { armed, arm } = useArm()
   const q = t.lastComment?.body.replace(/^_Generated by Claude Code_\s*/i, '').trim()
@@ -288,10 +301,9 @@ function ActionCard({ t, actions, toast }: { t: TicketView; actions: Action[]; t
   const go = (action: string, label: string, confirmText?: string) => {
     if (confirmText && armed !== action) return arm(action, () => {})
     if (armed) arm(armed, () => {})
-    setBusy(action)
-    api('/exec/action', { id: t.id, action, note }).then(
-      () => { toast(action === 'reply' ? 'Answer posted on Linear; running again' : `${label}: started`); setNote('') },
-      (e: Error) => toast(e.message, 'error')).finally(() => setBusy(undefined))
+    if (doing.pending) return
+    setWhich(action)
+    void doing.run(action, label)
   }
   return (
     <div className="relative">
@@ -320,15 +332,13 @@ function ActionCard({ t, actions, toast }: { t: TicketView; actions: Action[]; t
                   placeholder={opts.length ? 'Or write your own answer… (Enter posts it)' : 'Your answer or guidance… (Enter posts it)'}
                   className="max-h-48 min-h-11 w-full resize-none [field-sizing:content] rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line transition-all placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-wait/50 " />
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => go('reply', 'Reply')} disabled={!note.trim() || !!busy} title="Post this on the Linear ticket as you, then run again"
-                  className={secondary}><Reply className="size-4" />{busy === 'reply' ? 'Posting…' : 'Reply on Linear & run'}</button>
+          <Btn variant="quiet" size="lg" icon={Reply} {...state('reply')} onClick={() => go('reply', 'Reply')} disabled={!note.trim() || (!!busy && busy !== 'reply')} title="Post this on the Linear ticket as you, then run again">Reply on Linear &amp; run</Btn>
           {actions.filter((a) => !a.env || t.env.env === 'unknown' || a.env === t.env.env).map((a) => {
             const Icon = ACTION_ICON[a.icon ?? 'wand']
             return (
-              <button key={a.id} onClick={() => go(a.id, a.label, a.confirm)} disabled={!!busy || !!a.missing.length} title={a.missing.length ? missingTitle(a.missing) : a.hint}
-                      className={`${a.id === 'proceed' ? primary : secondary} ${armed === a.id ? armedCls : ''}`}>
-                <Icon className="size-4" />{busy === a.id ? 'Starting…' : armed === a.id ? <ArmLabel>{`Confirm ${a.label.toLowerCase()}`}</ArmLabel> : a.label}{armed === a.id && <ArmBar on={a.id === 'proceed' ? 'color' : 'plain'} />}
-              </button>
+              <Btn key={a.id} variant={a.id === 'proceed' ? 'primary' : 'quiet'} size="lg" icon={Icon} {...state(a.id)} armed={armed === a.id} onClick={() => go(a.id, a.label, a.confirm)} disabled={(!!busy && busy !== a.id) || !!a.missing.length} title={a.missing.length ? missingTitle(a.missing) : a.hint}>
+                {armed === a.id ? <ArmLabel>{`Confirm ${a.label.toLowerCase()}`}</ArmLabel> : a.label}
+              </Btn>
             )
           })}
         </div>

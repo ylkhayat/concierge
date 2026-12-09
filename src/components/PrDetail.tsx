@@ -2,13 +2,18 @@ import {
   ArrowUpRight, Bot, Check, CircleAlert, Copy, Layers, DollarSign, EyeOff, FileDiff, GitPullRequest,
   Hourglass, LoaderCircle, MessageSquare, MessagesSquare, Play, Radio, RotateCcw, ShieldAlert, Square, SquareTerminal, Timer,
   TriangleAlert, Send, CheckCheck, X, Upload, Wand, Sparkles, type LucideIcon, Scale } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { PinButton } from './PinButton.tsx'
 import { ago, api, critUrl, duration, enc, setParam, type Activity, type PrView, resumed } from '../lib.ts'
 import { useDraft } from '../draft.ts'
 import { useApi } from '../query.ts'
+import { useAct } from '../act.ts'
+import { OneLine } from '../design/OneLine.tsx'
+import { Btn } from '../design/Btn.tsx'
+import { Skeleton } from '../design/Skeleton.tsx'
+import type { Say } from '../toast.ts'
 import { Chip } from './Chip.tsx'
-import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
+import { ArmLabel, useArm } from '../arm.tsx'
 import { Working } from './Working.tsx'
 import { type Sync } from './NextPanel.tsx'
 
@@ -53,7 +58,8 @@ export function Description({ pr }: { pr: PrView }) {
   // cached per PR and update: read again only when the PR changed
   const { data: b } = useApi<{ body: string; bodyHtml: string }>(pr.hasBody ? `/prs/${enc(pr.id)}/body?at=${pr.updatedAt}` : undefined, { staleTime: Infinity })
   if (!pr.hasBody) return <p className="px-5 py-10 text-center text-reading text-fg-3">No description.</p>
-  if (!b) return <div className="flex justify-center py-10"><Timer className="size-5 animate-spin text-fg-3" /></div>
+  // its lines' own height while it is read: a bare spinner had none, and the text then pushed everything down
+  if (!b) return <Skeleton lines={8} size="body" className="px-5 py-4" />
   // body_html is rendered and sanitized by GitHub, same as on github.com
   return b.bodyHtml
     ? <div className="prose px-5 py-4" dangerouslySetInnerHTML={{ __html: b.bodyHtml }} />
@@ -66,33 +72,52 @@ export type PrThreadProps = {
   sync?: Sync
   compact?: boolean // on the desk: its row above already shows the stack
   onOpenLinked: (l: Linked) => void // the linked ticket, in Exec
-  pr: PrView; feed: Activity[]; now: number; onBack: () => void; toast: (msg: string, tone?: 'ok' | 'error') => void
+  pr: PrView; feed: Activity[]; now: number; onBack: () => void; toast: Say
   prs: PrView[]; onSelect: (id: string) => void
 }
 
 /** Everything the PR page knows and can do, for either design to lay out: the flow's next step and its actions,
  *  the status chips, the agent's questions, the tabs' content and the dialogs. */
-export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSelect, sync, onOpenLinked, compact, openPane }: PrThreadProps) {
+export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync, onOpenLinked, compact, openPane }: PrThreadProps) {
   const [copied, setCopied] = useState(false)
-  // the Next button you just clicked: a spinner at once, until the PR's state moves (or it failed, or 20s passed)
-  const [pending, setPending] = useState<FlowAction>()
-  const toast = (msg: string, tone?: 'ok' | 'error') => { if (tone === 'error') setPending(undefined); toastIn(msg, tone) }
-  const moved = `${pr.flow.state}|${pr.job?.state}|${pr.job?.queuedAt}|${pr.op?.state}|${pr.op?.at}`
-  useEffect(() => setPending(undefined), [moved])
-  useEffect(() => { if (!pending) return; const t = setTimeout(() => setPending(undefined), 20_000); return () => clearTimeout(t) }, [pending])
-    const act = (path: string, ok: string) => api(`/prs/${enc(pr.id)}/${path}`, {}).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error'))
+  const at = (path: string, body: unknown = {}) => api(`/prs/${enc(pr.id)}/${path}`, body)
+  // Every action of the flow is its own write (act.ts): the button you pressed is the one that spins, ticks, or says
+  // why it failed. Before, one `pending` flag for the whole page put the spinner on the main button whichever link was
+  // clicked, and cleared on an unrelated change of the PR or after 20 seconds, whichever came first.
+  // A success is on the button (its tick), so its toast is quiet; run from the box's commands, where no button shows
+  // it, the same act says its result in a toast (elsewhere).
+  const told = (ok: string) => ({ onDone: (r: unknown) => resumed(ok, (x, tone) => toast(x, tone, { quiet: x === ok }))(r as { opened?: boolean; command?: string }) })
+  const crit = pr.crit
+  const stacked = (pr.stack?.length ?? 0) > 1, pubLabel = stacked ? 'Smart publish the stack' : 'Push & reply'
+  const A = {
+    run: useAct(() => at('run'), told(pr.mine ? 'Revise queued' : 'Review queued')),
+    finalize: useAct(() => at('run'), told('Revise queued: it brings the last comments into crit')),
+    cancel: useAct(() => at('cancel'), told(SAY.stopped)),
+    // the fix round, in the same session: what the threads were classed as decides what gets done
+    fix: useAct(() => at('reply', { text: 'Apply the fixes for the threads you classed as fix, commit them locally, and draft a reply on every open thread (crit if it is running, otherwise in your final message). Do not push and do not post anything to GitHub: that waits for Push & reply.' }), told('Fix round started')),
+    fixCi: useAct(() => at('fix-ci', { ids: [pr.id] }), told(stacked ? "Fix CI: the stack's agent takes it" : 'Fix CI: an agent reads the failing checks')),
+    // a stack's PR is pushed with the stack: Smart publish lands every ready PR and posts the replies, never one agent run
+    publish: useAct(() => at('publish'), told(stacked ? 'Smart publish: landing the ready PRs, then posting the replies' : 'Publishing: the agent is pushing and replying')),
+    publishRebased: useAct(() => at('publish', { rebaseFirst: true }), told('Rebasing onto the PR below, then pushing and replying')),
+    // a failed tool run: the same run again (same scope), or put it away. What it found (nothing to do) is news: said
+    retryOp: useAct((): Promise<{ count?: number; done?: string }> => at('actions', { action: pr.op?.action, scope: pr.op?.scope ?? 'this' }), { onDone: (r) => { if (r.done || r.count === 0) toast(r.done ?? 'Already aligned: nothing to do') } }),
+    read: useAct(() => at('read'), told('Nothing waits on you there now')),
+    dismissOp: useAct(() => at('op/dismiss')), // its failure used to be swallowed: the op stayed and nothing said why
+    rerequest: useAct(() => at('rerequest'), told(`Asked ${pr.reviewers?.join(', ')} to review again`)),
+    restartCrit: useAct(() => at('crit-restart'), { onDone: () => toast(`crit is back on :${crit?.port}`) }),
+    // the stack above this one is outdated after a push below: a smart rebase brings it up (the whole stack when it is all yours)
+    smartRebase: useAct(() => at('actions', { action: 'smart-rebase', scope: pr.stack?.every((x) => x.author === pr.author.login) ? 'stack' : 'this' }), told('Smart rebase started')),
+  }
+  // by path, for the page's commands: the flow's own writes go through their act (no second run while one is under way)
+  const act = (path: string, ok: string) => path === 'run' ? A.run.elsewhere(toast, ok)() : path === 'cancel' ? A.cancel.elsewhere(toast, ok)() : path === 'publish' ? A.publish.elsewhere(toast, ok)()
+    : at(path).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error'))
 
   const url = critUrl(pr)
   const job = pr.job
-  const crit = pr.crit
   const busy = pr.status === 'preparing' || pr.status === 'queued' || pr.status === 'posting'
   // a finished run whose crit session is no longer running: still mid-review, so offer the restart
   const critDown = !!job?.reviewDone && !busy && !!crit?.port && !!crit.sessionKey && !crit.live && pr.status !== 'reviewed' && pr.status !== 'clear'
-  const [restarting, setRestarting] = useState(false)
-  const restartCrit = () => {
-    setRestarting(true)
-    api(`/prs/${enc(pr.id)}/crit-restart`, {}).then(() => toast(`crit is back on :${crit!.port}`), (e: Error) => toast(e.message, 'error')).finally(() => setRestarting(false))
-  }
+  const restartCrit = A.restartCrit.elsewhere(toast)
   const [submit, setSubmit] = useState<{ event: 'COMMENT' | 'APPROVE'; drop?: boolean }>()
   // where this PR stands and what comes next: decided once, on the server (server/flow.ts), from the facts
   const flow = pr.flow
@@ -101,10 +126,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
   // its question is the next step: it leads the panel instead of a Do next that only points at it
   const askFirst = asks && !busy && next === 'answer'
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
-  // the fix round, in the same session: what the threads were classed as decides what gets done
-  const fixThreads = () => api(`/prs/${enc(pr.id)}/reply`, {
-    text: 'Apply the fixes for the threads you classed as fix, commit them locally, and draft a reply on every open thread (crit if it is running, otherwise in your final message). Do not push and do not post anything to GitHub: that waits for Push & reply.',
-  }).then(() => toast('Fix round started'), (e: Error) => toast(e.message, 'error'))
+  const fixThreads = A.fix.elsewhere(toast, 'Fix round started')
   const resumeCmd = job && pr.repoPath ? `cd ${pr.repoPath} && claude --resume ${job.sessionId}` : undefined
 
   // a chip's "open Explain": the page owns its tabs and says how to open one
@@ -114,17 +136,16 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
   // status at a glance; each chip opens its details, so the content keeps the full width
   // stacked on a PR that moved: rebase onto it first (the one rewrite you approve), then push
   const below = pr.stack && pr.stack[pr.stack.findIndex((s) => s.number === pr.number) - 1]
-  // the stack above this one is outdated after a push below: a smart rebase brings it up (the whole stack when it is all yours)
-  const smartRebase = () => api(`/prs/${enc(pr.id)}/actions`, { action: 'smart-rebase', scope: pr.stack?.every((s) => s.author === pr.author.login) ? 'stack' : 'this' })
-    .then(() => toast('Smart rebase started'), (e: Error) => toast(e.message, 'error'))
+  const smartRebase = A.smartRebase.elsewhere(toast, 'Smart rebase started')
+  // one line, in a fixed order; what doesn't fit waits behind "+N" (OneLine): the row never wraps
   const chips = (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <OneLine>
       {/* what the agent left running on its own: first, so it is never missed */}
       {pr.behindBase && below && (
-        <button onClick={smartRebase} title={`#${below.number} below moved past this branch since it was last rebased. Nothing was pushed here; a smart rebase brings it up.`}
-                className="inline-flex items-center gap-1.5 rounded-ctl bg-wait/10 px-2.5 py-1 text-small font-medium text-wait-text ring-1 ring-wait/25 transition-colors hover:bg-wait/15">
-          <Layers className="size-3.5" />Outdated: behind #{below.number} · Smart rebase
-        </button>
+        <Btn variant="bare" act={A.smartRebase} icon={Layers} title={`#${below.number} below moved past this branch since it was last rebased. Nothing was pushed here; a smart rebase brings it up.`}
+             className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-ctl bg-wait/10 px-2.5 py-1 text-small font-medium text-wait-text ring-1 ring-wait/25 transition-colors hover:bg-wait/15">
+          Outdated: behind #{below.number} · Smart rebase
+        </Btn>
       )}
       {/* crit, once it is part of this PR's flow: "not started" on an untouched PR says nothing */}
       {!pr.critOff && (crit?.port || crit?.live || job) && (
@@ -144,9 +165,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
         {/* crit went down while the review still needs it: the header shows one glyph, and the way back is here */}
         {critDown && <>
           <p className="mt-3 text-small text-fg-3">crit stopped while the review still needs it. Your comments are kept.</p>
-          <button onClick={restartCrit} disabled={restarting} className="mt-2.5 inline-flex items-center gap-1 rounded-ctl px-2.5 py-1 text-small font-medium text-wait-text ring-1 ring-wait/30 transition-colors hover:bg-wait/10 disabled:opacity-50">
-            {restarting ? <Timer className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}{restarting ? 'Starting…' : 'Restart crit'}
-          </button>
+          <Btn variant="bare" act={A.restartCrit} icon={RotateCcw} className="mt-2.5 inline-flex items-center gap-1 rounded-ctl px-2.5 py-1 text-small font-medium text-wait-text ring-1 ring-wait/30 transition-colors hover:bg-wait/10">Restart crit</Btn>
         </>}
       </Chip>
       )}
@@ -224,62 +243,54 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
           )}
         </dl>
       </Chip>
-    </div>
+    </OneLine>
   )
 
-  const runFinalize = () => act('run', 'Revise queued: it brings the last comments into crit')
+  const runFinalize = A.finalize.elsewhere(toast, 'Revise queued: it brings the last comments into crit')
   const { armed, arm } = useArm()
-  // a stack's PR is pushed with the stack: Smart publish lands every ready PR and posts the replies, never one agent run
-  const stacked = (pr.stack?.length ?? 0) > 1, pubLabel = stacked ? 'Smart publish the stack' : 'Push & reply'
-  const publish = () => arm('publish', () => act('publish', stacked ? 'Smart publish: landing the ready PRs, then posting the replies' : 'Publishing: the agent is pushing and replying'))
-  const publishRebased = () => arm('publish-rebased', () => api(`/prs/${enc(pr.id)}/publish`, { rebaseFirst: true }).then(resumed('Rebasing onto the PR below, then pushing and replying', toast), (e: Error) => toast(e.message, 'error')))
-  const big = 'w-full justify-center py-2.5'
+  const publish = () => arm('publish', () => void A.publish.run())
+  const big = 'w-full py-2.5'
   const linkCls = 'hover:text-accent-text'
-  // a failed tool run: the same run again (same scope), or put it away
-  const retryOp = () => pr.op && api(`/prs/${enc(pr.id)}/actions`, { action: pr.op.action, scope: pr.op.scope ?? 'this' }).then((r: { count?: number; done?: string }) => toast(r.done ?? (r.count === 0 ? 'Already aligned: nothing to do' : `${pr.op!.label}: started again`)), (e: Error) => toast(e.message, 'error'))
-  const markRead = () => api(`/prs/${enc(pr.id)}/read`, {}).then(() => toast('Nothing waits on you there now'), (e: Error) => toast(e.message, 'error'))
-  const dismissOp = () => api(`/prs/${enc(pr.id)}/op/dismiss`, {}).catch(() => {})
-  const rerequest = () => arm('rerequest', () => api(`/prs/${enc(pr.id)}/rerequest`, {}).then(() => toast(`Asked ${pr.reviewers!.join(', ')} to review again`), (e: Error) => toast(e.message, 'error')))
-  const retry = () => job?.kind === 'publish' ? publish() : job?.kind === 'post' || job?.kind === 'approve' ? setSubmit({ event: job.kind === 'approve' ? 'APPROVE' : 'COMMENT' }) : act('run', pr.mine ? 'Revise queued' : 'Review queued')
-  const go = (a: FlowAction, fn: () => unknown) => () => { if (!((a === 'publish' || a === 'rerequest') && armed !== a)) setPending(a); void fn() }
-  // each action the flow can name: its main button, and its quiet "Also:" link
-  const fixCi = () => api(`/prs/${enc(pr.id)}/fix-ci`, { ids: [pr.id] }).then(() => toast(pr.stack && pr.stack.length > 1 ? "Fix CI: the stack's agent takes it" : 'Fix CI: an agent reads the failing checks'), (e: Error) => toast(e.message, 'error'))
+  const markRead = A.read.elsewhere(toast, 'Nothing waits on you there now')
+  const needs = { disabled: !!pr.missing.length, title: pr.missing.length ? missingTitle(pr.missing) : undefined }
+  const confirmPub = <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel>
+  // each action the flow can name: its main button, and its quiet "Also:" link; both show the same act
   const BIG: Partial<Record<FlowAction, ReactNode>> = {
-    'fix-ci': <button className={`group/btn inline-flex items-center gap-1.5 btn-primary btn-lg ${big}`} onClick={go('fix-ci', fixCi)}><Wand className="size-4" />Fix CI</button>,
-    cancel: <button className={`${secondary} ${big} hover:text-fail-text`} onClick={() => act('cancel', SAY.stopped)}><Square className="size-3.5 fill-current" />{SAY.stop}</button>,
-    retry: <button className={`${primary} ${big}`} onClick={go('retry', retry)}><RotateCcw className="size-4" />Try again</button>,
-    crit: <a href={url} target="_blank" rel="noreferrer" className={`${primary} ${big}`}><MessagesSquare className="size-4" />{pr.mine ? 'Fix in crit' : 'Review in crit'}</a>,
-    fix: <button className={`${primary} ${big}`} onClick={go('fix', fixThreads)}><Wand className="size-4" />{waiting ? `Fix the ${waiting === 1 ? 'thread' : `${waiting} threads`}` : 'Do the work left'}</button>,
+    'fix-ci': <Btn variant="primary" size="lg" className={big} icon={Wand} act={A.fixCi}>Fix CI</Btn>,
+    cancel: <Btn variant="quiet" size="lg" className={`${big} hover:text-fail-text`} icon={Square} iconClass="fill-current" act={A.cancel}>{A.cancel.pending ? 'Stopping…' : SAY.stop}</Btn>,
+    // a failed run again: a publish asks twice as Publish does, a review to post opens its dialog, anything else runs
+    retry: job?.kind === 'publish' ? <Btn variant="primary" size="lg" className={big} icon={RotateCcw} act={A.publish} armed={armed === 'retry'} onClick={() => arm('retry', () => void A.publish.run())}>{armed === 'retry' ? confirmPub : 'Try again'}</Btn>
+      : job?.kind === 'post' || job?.kind === 'approve' ? <Btn variant="primary" size="lg" className={big} icon={RotateCcw} onClick={() => setSubmit({ event: job.kind === 'approve' ? 'APPROVE' : 'COMMENT' })}>Try again</Btn>
+      : <Btn variant="primary" size="lg" className={big} icon={RotateCcw} act={A.run}>Try again</Btn>,
+    crit: <a href={url} target="_blank" rel="noreferrer" className={`${primary} ${big} justify-center`}><MessagesSquare className="size-4" />{pr.mine ? 'Fix in crit' : 'Review in crit'}</a>,
+    fix: <Btn variant="primary" size="lg" className={big} icon={Wand} act={A.fix}>{waiting ? `Fix the ${waiting === 1 ? 'thread' : `${waiting} threads`}` : 'Do the work left'}</Btn>,
     publish: <>
-      <button className={`${green} ${big} ${armed === 'publish' ? armedCls : ''}`} onClick={go('publish', publish)}><Upload className="size-4" />{armed === 'publish' ? <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel> : pubLabel}{armed === 'publish' && <ArmBar />}</button>
+      <Btn variant="primary" size="lg" className={`${big} !bg-ok !text-white shadow-e1`} icon={Upload} act={A.publish} armed={armed === 'publish'} onClick={publish}>{armed === 'publish' ? confirmPub : pubLabel}</Btn>
       {pr.behindBase && below && (
-        <button className={`${secondary} ${big} ${armed === 'publish-rebased' ? armedCls : ''}`} onClick={publishRebased}
-                title={`#${below.number} below moved past this branch. Rebase onto it first (a force-push with lease of this branch only), then push and reply.`}>
-          <Layers className="size-4" />{armed === 'publish-rebased' ? <ArmLabel>Confirm rebase &amp; push</ArmLabel> : `Rebase on #${below.number}, then push`}{armed === 'publish-rebased' && <ArmBar />}
-        </button>
+        <Btn variant="quiet" size="lg" className={big} icon={Layers} act={A.publishRebased} armed={armed === 'publish-rebased'} onClick={() => arm('publish-rebased', () => void A.publishRebased.run())}
+             title={`#${below.number} below moved past this branch. Rebase onto it first (a force-push with lease of this branch only), then push and reply.`}>
+          {armed === 'publish-rebased' ? <ArmLabel>Confirm rebase &amp; push</ArmLabel> : `Rebase on #${below.number}, then push`}
+        </Btn>
       )}
     </>,
     post: <Findings pr={pr} critUrl={url} onSubmit={(event, drop) => setSubmit({ event, drop })} onRestartCrit={critDown ? restartCrit : undefined} />,
-    finalize: <button className={`${primary} ${big}`} onClick={go('finalize', runFinalize)} disabled={!!pr.missing.length} title={pr.missing.length ? missingTitle(pr.missing) : undefined}><Wand className="size-4" />Finish the last {waiting === 1 ? 'comment' : `${waiting} comments`}</button>,
-    run: <button className={`${primary} ${big}`} onClick={go('run', () => act('run', pr.mine ? 'Revise queued' : 'Review queued'))} disabled={!!pr.missing.length} title={pr.missing.length ? missingTitle(pr.missing) : undefined}>{pr.mine ? <><Wand className="size-4" />{job ? 'Revise the new feedback' : 'Run revise'}</> : <><Play className="size-4 fill-current" />{job ? 'Review the new push' : 'Run review'}</>}</button>,
-    merge: <a href={pr.url} target="_blank" rel="noreferrer" className={`${green} ${big}`}><GitPullRequest className="size-4" />Merge on GitHub</a>,
-    rerequest: pr.reviewers?.length ? <button className={`${primary} ${big} ${armed === 'rerequest' ? armedCls : ''}`} onClick={go('rerequest', rerequest)}><Send className="size-4" />{armed === 'rerequest' ? <ArmLabel>{`Confirm: ask ${pr.reviewers.join(', ')}`}</ArmLabel> : `Ask ${pr.reviewers.join(', ')} to re-review`}{armed === 'rerequest' && <ArmBar />}</button> : null,
-    'restart-crit': <button className={`${secondary} ${big}`} onClick={go('restart-crit', restartCrit)}><RotateCcw className="size-4" />Restart crit</button>,
-    'retry-op': pr.op && <button className={`${primary} ${big}`} onClick={go('retry-op', retryOp)}><RotateCcw className="size-4" />Try {pr.op.label.replace(/ \(.*\)$/, '').toLowerCase()} again</button>,
+    finalize: <Btn variant="primary" size="lg" className={big} icon={Wand} act={A.finalize} {...needs}>Finish the last {waiting === 1 ? 'comment' : `${waiting} comments`}</Btn>,
+    run: <Btn variant="primary" size="lg" className={big} icon={pr.mine ? Wand : Play} iconClass={pr.mine ? '' : 'fill-current'} act={A.run} {...needs}>{pr.mine ? (job ? 'Revise the new feedback' : 'Run revise') : job ? 'Review the new push' : 'Run review'}</Btn>,
+    merge: <a href={pr.url} target="_blank" rel="noreferrer" className={`${green} ${big} justify-center`}><GitPullRequest className="size-4" />Merge on GitHub</a>,
+    rerequest: pr.reviewers?.length ? <Btn variant="primary" size="lg" className={big} icon={Send} act={A.rerequest} armed={armed === 'rerequest'} onClick={() => arm('rerequest', () => void A.rerequest.run())}>{armed === 'rerequest' ? <ArmLabel>{`Confirm: ask ${pr.reviewers.join(', ')}`}</ArmLabel> : `Ask ${pr.reviewers.join(', ')} to re-review`}</Btn> : null,
+    'restart-crit': <Btn variant="quiet" size="lg" className={big} icon={RotateCcw} act={A.restartCrit}>Restart crit</Btn>,
+    'retry-op': pr.op && <Btn variant="primary" size="lg" className={big} icon={RotateCcw} act={A.retryOp}>Try {pr.op.label.replace(/ \(.*\)$/, '').toLowerCase()} again</Btn>,
   }
-  // while one is starting, the main button says so (in both the panel and the thread's Next card)
-  const STARTING: Partial<Record<FlowAction, string>> = { 'fix-ci': 'Starting the CI fix', fix: 'Starting the fix round', run: pr.mine ? 'Starting the revise' : 'Starting the review', finalize: 'Starting', retry: 'Starting again', 'retry-op': 'Starting again', publish: 'Pushing and replying', rerequest: 'Asking them', 'restart-crit': 'Restarting crit' }
-  if (pending && next && BIG[next] !== undefined) BIG[next] = <button disabled aria-busy className={`${primary} ${big} cursor-wait opacity-90`}><LoaderCircle className="size-4 animate-spin" />{STARTING[pending] ?? 'Starting'}…</button>
   const LINK: Partial<Record<FlowAction, ReactNode>> = {
     crit: url && <a key="crit" href={url} target="_blank" rel="noreferrer" className={linkCls}>Open crit</a>,
-    fix: <button key="fix" className={linkCls} onClick={go('fix', fixThreads)}>Fix the threads</button>,
-    publish: <button key="publish" className={armed === 'publish' ? 'font-semibold text-accent-text' : linkCls} onClick={publish}>{armed === 'publish' ? <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel> : pubLabel}</button>,
+    fix: <Btn key="fix" variant="bare" className={linkCls} act={A.fix}>Fix the threads</Btn>,
+    publish: <Btn key="publish" variant="bare" className={armed === 'publish' ? 'font-semibold text-accent-text' : linkCls} act={A.publish} onClick={publish}>{armed === 'publish' ? confirmPub : pubLabel}</Btn>,
     post: <button key="post" className={linkCls} onClick={() => setSubmit({ event: 'COMMENT' })}>Post review</button>,
-    'restart-crit': <button key="rc" className={linkCls} onClick={restartCrit}>Restart crit to go through them yourself</button>,
-    'dismiss-op': <button key="dismiss" className={linkCls} onClick={dismissOp}>Dismiss</button>,
-    read: <button key="read" className={linkCls} onClick={markRead} title="None of it needs an answer (a status note): it stops waiting on you, without a run">Nothing to answer</button>,
-    run: <button key="run" className={linkCls} onClick={go('run', () => act('run', pr.mine ? 'Revise queued' : 'Review queued'))}>{pr.mine ? 'Revise' : 'Review'}</button>,
-    finalize: <button key="finalize" className={linkCls} onClick={go('finalize', runFinalize)}>Finish the last comments</button>,
+    'restart-crit': <Btn key="rc" variant="bare" className={linkCls} act={A.restartCrit}>Restart crit to go through them yourself</Btn>,
+    'dismiss-op': <Btn key="dismiss" variant="bare" className={linkCls} act={A.dismissOp}>Dismiss</Btn>,
+    read: <Btn key="read" variant="bare" className={linkCls} act={A.read} title="None of it needs an answer (a status note): it stops waiting on you, without a run">Nothing to answer</Btn>,
+    run: <Btn key="run" variant="bare" className={linkCls} act={A.run}>{pr.mine ? 'Revise' : 'Review'}</Btn>,
+    finalize: <Btn key="finalize" variant="bare" className={linkCls} act={A.finalize}>Finish the last comments</Btn>,
     merge: <a key="merge" href={pr.url} target="_blank" rel="noreferrer" className={linkCls}>Merge on GitHub</a>,
   }
   const also = flow.also.map((a) => LINK[a]).filter(Boolean)
@@ -287,7 +298,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
   const doNext = (
     <div className="space-y-2">
       {(next === 'run' || next === 'finalize') && <Missing names={pr.missing} />}
-      {next === 'cancel' && <Working why={pr.waiting ? `Waiting for ${pr.waiting.label}: ${pr.waiting.why}${pr.waiting.until ? ` until ${new Date(pr.waiting.until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}. Another account takes it if one is set to stand in (${inSettings('accounts')}).` : flow.why} feed={feed} onStop={() => act('cancel', 'Stopped')} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />}
+      {next === 'cancel' && <Working why={pr.waiting ? `Waiting for ${pr.waiting.label}: ${pr.waiting.why}${pr.waiting.until ? ` until ${new Date(pr.waiting.until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}. Another account takes it if one is set to stand in (${inSettings('accounts')}).` : flow.why} feed={feed} onStop={() => at('cancel')} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />}
       {next && next !== 'answer' && next !== 'cancel' && BIG[next]}
       {next !== 'cancel' && next !== 'post' && <p className={next === 'answer' || !next ? 'text-body leading-relaxed text-fg-2 ' : 'text-small text-fg-3'}>{flow.why}</p>}
       {alsoLine}
@@ -490,7 +501,7 @@ export function Turns({ pr }: { pr: PrView }) {
   // cached per push: they only change when it does
   const q = useApi<{ turns: T[] }>(`/prs/${enc(pr.id)}/turns?at=${pr.headSha}`, { staleTime: Infinity })
   const turns = q.data?.turns ?? (q.isError ? [] : undefined)
-  if (!turns) return null
+  if (!turns) return <Skeleton lines={5} size="body" className="px-5 py-4" />
   if (!turns.length) return <p className="px-5 py-6 text-small text-fg-3">No turns yet. Each push after a review lists here what changed direction, what was held and what was dropped.</p>
   return (
     <ol className="space-y-4 px-5 py-4">

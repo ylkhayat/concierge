@@ -4,6 +4,7 @@ import {
   ChevronRight, type LucideIcon,
   ArrowRight, GitPullRequest, Ticket,
 } from 'lucide-react'
+import { useOnce } from '../once.ts'
 import { hrefOf, linkTo } from '../links.ts'
 import { memo, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { api, here, hereIn, type Activity, useNow, wholeFeed } from '../lib.ts'
@@ -92,14 +93,14 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
   const entry = (a: Activity, k: string) => {
           // a turn of Intent or Understanding: a plain message with its lane's rail and name (yours to the right, as yours are)
           if (a.lane) return (
-            <li key={k} className={`lane lane-${a.lane} ${a.kind === 'you' ? 'ml-auto max-w-[85%]' : 'max-w-full'}`}>
+            <LaneTurn key={k} id={`${a.lane}:${a.kind}:${a.at}`} className={`lane lane-${a.lane} ${a.kind === 'you' ? 'ml-auto max-w-[85%]' : 'max-w-full'}`}>
               <p className="mb-0.5 flex items-center gap-1.5 text-micro">
                 <span className={`font-semibold ${LANE[a.lane].text}`}>{LANE[a.lane].label}</span>
                 <span className="text-fg-4">{a.kind === 'you' ? 'you asked' : 'answered'}</span><span className="flex-1" /><Time at={a.at} />
               </p>
               {a.kind === 'you' ? <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-fg-1">{a.text}</p>
                 : <Md text={a.text} className="break-words !text-body !leading-relaxed text-fg-2 [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0 [&_pre]:!text-small" />}
-            </li>
+            </LaneTurn>
           )
           // three voices, three places: the agent on the left, you on the right, the outside world across the middle
           const ho = a.kind === 'you' ? HANDOVER.exec(a.text) : null
@@ -555,4 +556,10 @@ function HandoverCard({ at, body, src, dst }: { at: string; body: string; src: {
       )}
     </li>
   )
+}
+
+/** A turn of Intent or Understanding: it fades in the first time it is shown, never on a later mount (once.ts). */
+function LaneTurn({ id, className, children }: { id: string; className: string; children: React.ReactNode }) {
+  const first = useOnce(`lane:${id}`)
+  return <li className={`${className} ${first ? 'lane-new' : ''}`}>{children}</li>
 }

@@ -45,14 +45,26 @@ export const reads = {
 // (most only showed a toast, seconds later). recipes.css draws it.
 // ponytail: the first write a click starts in the same tick; one started after an await isn't marked
 let clicked: HTMLElement | undefined
-if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
-  clicked = (e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | undefined
-  setTimeout(() => { clicked = undefined }, 0)
-}, true)
+const from = (el: HTMLElement | null | undefined) => { clicked = el ?? undefined; setTimeout(() => { clicked = undefined }, 0) }
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => from((e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | null), true)
+  // the keyboard starts writes too, and not always through a click: Enter or Space on a button whose handler listens
+  // for the key, and Enter in a field of a form (its submit button is the one to mark, the one a click would have hit)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    const el = (e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | null
+    if (el) from(el)
+  }, true)
+  document.addEventListener('submit', (e) => {
+    const f = e.target as HTMLFormElement | null
+    from(((e as SubmitEvent).submitter as HTMLElement | null) ?? f?.querySelector?.<HTMLElement>('button[type="submit"], button:not([type])'))
+  }, true)
+}
 const busy = (sent: Promise<unknown>) => {
   const el = clicked
   clicked = undefined
-  if (!el || el.dataset.busy) return
+  // a Btn (data-act) shows its own state from its act, for as long as the whole act takes: not marked a second time here
+  if (!el || el.dataset.busy || el.dataset.act) return
   el.dataset.busy = getComputedStyle(el).position === 'static' ? 'rel' : '1'
   el.setAttribute('aria-busy', 'true')
   const since = Date.now(), done = () => setTimeout(() => { delete el.dataset.busy; el.removeAttribute('aria-busy') }, Math.max(0, 250 - (Date.now() - since))) // long enough to be seen
