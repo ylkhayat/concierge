@@ -38,7 +38,7 @@ import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowher
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
 import { recordReplies, repliesIn, skippedOf } from './replies.ts'
-import { WATCH_NOTE, watchesIn } from './watch.ts'
+import { WATCH_NOTE, watchesIn, withoutWatch } from './watch.ts'
 import { markNotWaiting } from './judge.ts'
 import { whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
@@ -46,6 +46,7 @@ import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf }
 import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
 import { DECIDE_NOTE, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
+import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
 import { sideOnlyEnv, WT_NOTE } from './gate.ts'
 import { every } from './every.ts'
@@ -73,6 +74,7 @@ export type Activity = {
   names?: string[] // e.g. connectors that didn't start
   skill?: string // a skill it loaded: readable on hover
   costUsd?: number; ms?: number // a result: what the turn cost, and how long it took
+  moves?: import('./moves.ts').Direction[] // a result: the next moves it offered (its own deck-next block), shown under it
   earlier?: number // the first line of a feed's newest part only (tailOf): how many lines before it weren't sent
   feedId?: string // on that line, in the page: which feed it is of (the page's own note, never stored)
   turn?: string // a planner's reply: the draft changes it made (plans), shown under it
@@ -169,7 +171,8 @@ export function parseLine(line: string): Activity[] {
   if (m.type === 'result') {
     const text = proseOf(String(m.result ?? '')).trim()
     if (!text && !m.is_error) return [] // an empty 0-turn result (stale task notification): nothing to show
-    return [{ at, kind: m.is_error ? 'error' : 'result', text: text || m.subtype,
+    const n = m.is_error ? undefined : fromAgent(withoutWatch(String(m.result ?? ''))).steps, moves = n && (n.directions?.length ? n.directions : fromChecklist(n.steps))
+    return [{ at, kind: m.is_error ? 'error' : 'result', text: text || m.subtype, ...(moves?.length && { moves }),
       ...(typeof m.total_cost_usd === 'number' && { costUsd: m.total_cost_usd }), ...(typeof m.duration_ms === 'number' && { ms: m.duration_ms }) }]
   }
   return []

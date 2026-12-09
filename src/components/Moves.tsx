@@ -1,10 +1,11 @@
-import { ArrowRightLeft, Check, CircleDashed, Eye, LoaderCircle, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Check, CircleDashed, Eye, LoaderCircle, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
 import type { NextSteps } from '../../server/next.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
  * The agent's next moves (moves.ts): its directions as cards you choose between, the chosen one open with its steps.
@@ -163,4 +164,117 @@ export function useAskTitle(nextUrl: string | undefined, version: string): strin
   const ds = useApi<{ steps: NextSteps | null }>(nextUrl ? `${nextUrl}?v=${encodeURIComponent(version)}` : undefined, { staleTime: Infinity }).data?.steps?.directions
   if (!ds?.length || (ds.length === 1 && ds[0].title === 'Next')) return 'The agent asks you'
   return ds.length > 1 ? `${ds.length} ways forward · ${ds[0].title}` : ds[0].title
+}
+
+/**
+ * The live moves of a response: under the agent's latest message in the conversation, its directions to choose from
+ * and one Go. Concierge runs its steps and tells the agent the rest (POST <reply>/../go); a go under way is followed
+ * here, live. The box in the dock is only for your own words.
+ */
+export function MovesCard({ nextUrl, replyUrl, version, toast }: { nextUrl: string; replyUrl: string; version: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+  const path = `${nextUrl}?v=${encodeURIComponent(version)}`
+  const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(path, { staleTime: Infinity,
+    refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 5000 : false) })
+  // not read yet (no block of its own): asking reads it from the message, once
+  useEffect(() => { if (q.data?.pending) void api(nextUrl, {}).then(() => refresh(nextUrl)) }, [q.data?.pending, nextUrl])
+  const ds = q.data?.steps?.directions ?? []
+  const [dir, setDir] = useState(0)
+  const [checked, setChecked] = useState<Record<number, boolean>>({})
+  const [picks, setPicks] = useState<Record<number, number>>({})
+  const [sending, setSending] = useState(false)
+  const { armed, arm } = useArm()
+  const d = ds[dir] ?? ds[0]
+  useEffect(() => { setDir(0) }, [q.data?.steps])
+  useEffect(() => {
+    setPicks(Object.fromEntries((d?.steps ?? []).map((x, i) => [i, x.act === 'decide' ? (x.options ?? []).findIndex((o) => o.recommended) : -1]).filter(([, j]) => j >= 0)))
+    setChecked({})
+  }, [q.data?.steps, dir]) // eslint-disable-line react-hooks/exhaustive-deps
+  const go = q.data?.go && q.data.go.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held') ? q.data.go : undefined
+  const list = d?.steps ?? []
+  const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
+  const going = list.filter((x, i) => x.act !== 'decide' && on(i))
+  const publishing = going.filter((x) => x.act === 'publish')
+  const decided = list.filter((x, i) => x.act === 'decide' && picks[i] !== undefined).length
+  const unanswered = list.filter((x, i) => x.act === 'decide' && x.blocking && picks[i] === undefined)
+  const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
+  if (!d && !go) return null
+  const send = () => {
+    if (!d || sending) return
+    if (publishing.length && armed !== 'go') return arm('go', () => {})
+    if (armed) arm(armed, () => {})
+    setSending(true)
+    api(replyUrl.replace(/\/reply$/, '/go'), { dir: ds.indexOf(d), direction: d, ticked: checked, picks, text: '' })
+      .then(() => { toast(`Going: ${d.title === 'Next' ? 'the agent has it' : d.title}`); refresh(nextUrl) }, (e: Error) => toast(e.message, 'error')).finally(() => setSending(false))
+  }
+  const label = d && (ds.length === 1 && d.title === 'Next' ? 'Go ahead' : `Go · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
+  return (
+    <div className="mt-3 space-y-2 animate-[rise-in_250ms_var(--ease-snappy)]">
+      {go && <GoTrack go={go} />}
+      {d && !go && <>
+        <Moves ds={ds} dir={ds.indexOf(d)} onDir={setDir} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          {q.data?.steps?.source === 'read' && <span className="text-micro text-fg-4" title="The agent didn't hand back moves of its own; these were read from its message">read from its message</span>}
+          {!!q.data?.steps?.dropped?.length && <span className="text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span>}
+          {unanswered.length > 0 && <span className="text-meta text-wait-text">Answer {unanswered.map((x) => x.text).join(', ')}</span>}
+          <span className="flex-1" />
+          {(going.length > 0 || decided > 0) && (
+            <button disabled={sending || unanswered.length > 0} onClick={send} title={publishing.length ? `Pushes or posts: ${publishing.map((x) => x.text).join('; ')}` : undefined}
+                    className={`relative isolate inline-flex items-center gap-1.5 overflow-hidden ${publishing.length ? 'btn-primary !bg-ok' : 'btn-primary'} ${armed === 'go' ? armedCls : ''}`}>
+              {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Play className="size-3.5" />}
+              {armed === 'go' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : label}
+              {armed === 'go' && <ArmBar on="color" />}
+            </button>
+          )}
+        </div>
+      </>}
+    </div>
+  )
+}
+
+/** The moves an older response offered: folded to one line, opened read-only; the one you went with marked. */
+export function PastMoves({ ds, chose }: { ds: Direction[]; chose?: string }) {
+  const [open, setOpen] = useState(false)
+  if (!ds.length || (ds.length === 1 && ds[0].title === 'Next' && ds[0].steps.length === 0)) return null
+  return (
+    <div className="mt-2">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="btn-ghost btn-sm inline-flex flex-wrap items-center gap-1.5 !px-1.5 text-micro text-fg-3">
+        <Split className="size-3" />{ds.length > 1 ? `Offered ${ds.length} ways` : ds[0].title === 'Next' ? `Offered ${ds[0].steps.length} step${ds[0].steps.length === 1 ? '' : 's'}` : `Offered: ${ds[0].title}`}
+        {chose && <span className="rounded-full bg-ok/10 px-1.5 text-ok-text">you went with {chose === 'Next' ? 'it' : chose}</span>}
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-1 animate-[detail-in_200ms_var(--ease-snappy)]">
+          {ds.map((d, k) => (
+            <li key={k} className="rounded-ctl px-2 py-1.5 ring-1 ring-line">
+              {(ds.length > 1 || d.title !== 'Next') && <p className="text-small font-medium text-fg-2">{d.title}</p>}
+              <ul className="mt-0.5 space-y-0.5">
+                {d.steps.map((m, i) => { const A = ACT[m.act]; return (
+                  <li key={i} className="flex items-center gap-1.5 text-meta text-fg-3">
+                    <span className={`inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`}><A.icon className="size-2.5" /></span>
+                    <span className="min-w-0 flex-1 truncate">{m.text}</span><span className="label">{m.need}</span>
+                  </li>
+                ) })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+type Feed = { at: string; kind: string; text: string; lane?: string; moves?: Direction[] }[]
+/**
+ * What goes under each of the agent's messages (ActivityFeed's `after`): under its latest answer the live moves to go
+ * with, under an older one what it offered, folded, and which way you went (your next words start "I chose: …").
+ */
+export function movesUnder(feed: Feed, live: { nextUrl?: string; replyUrl: string; version: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+  const main = feed.filter((a) => !a.lane)
+  const last = main.findLast((a) => a.kind === 'result')
+  return (a: Feed[number]) => {
+    if (a.kind !== 'result' || a.lane) return null
+    if (a === last && live.nextUrl) return <MovesCard nextUrl={live.nextUrl} replyUrl={live.replyUrl} version={live.version} toast={live.toast} />
+    if (!a.moves?.length) return null
+    const said = main.slice(main.indexOf(a) + 1).find((x) => x.kind === 'you')?.text
+    return <PastMoves ds={a.moves} chose={/^I chose: (.+?)\.(\n|$)/.exec(said ?? '')?.[1]} />
+  }
 }

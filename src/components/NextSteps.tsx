@@ -2,8 +2,7 @@ import { GitPullRequest, Layers, LoaderCircle, Play, Send, Sparkles, Upload } fr
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { NextSteps as Steps } from '../../server/next.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
-import type { Go } from '../../server/moves.ts'
-import { GoTrack, Moves, summary } from './Moves.tsx'
+import { summary } from './Moves.tsx'
 import { laneOf, type Lane } from '../../server/lanes.ts'
 import { api, sendKey } from '../lib.ts'
 import { useDraft } from '../draft.ts'
@@ -78,10 +77,8 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
 
   // what the agent asks, cached per run (its version): reading it takes a model call the first time, so coming back to
   // the PR or ticket shows it at once
-  // a go under way is followed live (every 5 s) until the agent has it
-  const q = useApi<{ steps: Steps | null; go?: Go }>(nextUrl ? `${nextUrl}?v=${encodeURIComponent(version)}` : undefined, { staleTime: Infinity,
-    refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 5000 : false) })
-  const goNow = q.data?.go && q.data.go.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held') ? q.data.go : undefined
+  // what it offered (the same read as its card under the message): the routing's context for your words
+  const q = useApi<{ steps: Steps | null }>(nextUrl ? `${nextUrl}?v=${encodeURIComponent(version)}` : undefined, { staleTime: Infinity })
   // a handover took steps away: the remembered list is forgotten everywhere (not a counter that a redraw resets), so they
   // never come back
   const forget = () => { if (nextUrl) refresh(nextUrl) }
@@ -98,7 +95,8 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
   // the box grows with what you write (up to 240px, then it scrolls), and shrinks back once it is sent
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px` }, [text, steps])
 
-  const list = d?.steps ?? []
+  // the moves live under the message now (MovesCard): here only your words, with what it offered as the routing's context
+  const list: NonNullable<typeof d>['steps'] = []
   const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
   const going = list.filter((x, i) => x.act !== 'decide' && on(i))
   const publishing = going.filter((x) => x.act === 'publish')
@@ -194,10 +192,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
       {steps !== undefined && (
         // the sheet opens over the content, so the tabs keep their full height while closed; inline it simply sits there
         <div className={'space-y-3'}>
-          {goNow && <GoTrack go={goNow} />}
-          {ds.length > 0 && <Moves ds={ds} dir={ds.indexOf(d!)} onDir={setDir} on={on} picks={picks} onPick={pickOf}
-                                   onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />}
-          {!!steps?.dropped?.length && <p className="text-micro text-fg-4" title={steps.dropped.join('\n')}>{steps.dropped.length} step{steps.dropped.length > 1 ? 's' : ''} left out: {steps.dropped[0]}</p>}
+          {/* the agent's moves are under its message in the conversation (MovesCard); the box is for your own words */}
 
           {/* the box: docked under the checklist; in steps, under every step, so you can steer whichever decision is on screen.
               Solid: the steps scroll under it, never show through it. Its edge's shadow only over steps: with nothing
@@ -216,7 +211,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {steps?.source === 'read' && <span className="text-micro text-fg-3" title="The agent didn't hand back a checklist; this one was read from its message">read from its message</span>}
+
             {unanswered.length > 0 && <span className="text-meta text-wait-text">Answer {unanswered.map((x) => x.text).join(', ')}</span>}
             <span className="flex-1" />
             <kbd className="hidden font-sans text-micro text-fg-3 sm:inline" title="Enter sends · Shift+Enter for a new line">↵</kbd>
