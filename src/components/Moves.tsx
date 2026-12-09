@@ -1,8 +1,10 @@
 import { ArrowRightLeft, Check, CircleDashed, Eye, LoaderCircle, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
+import type { NextSteps } from '../../server/next.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
+import { useState } from 'react'
 
 /**
  * The agent's next moves (moves.ts): its directions as cards you choose between, the chosen one open with its steps.
@@ -117,8 +119,17 @@ const STATE: Record<Go['steps'][number]['state'], { icon: LucideIcon; tone: stri
   failed: { icon: X, tone: 'text-fail-text', label: 'failed' },
 }
 
+/** A job's output so far, read every 3 s while it runs (here or on the machine it runs on). */
+function JobTail({ log, on, live }: { log: string; on?: string; live: boolean }) {
+  const tail = useApi<{ tail: string }>(`/jobs/tail?log=${encodeURIComponent(log)}${on ? `&on=${encodeURIComponent(on)}` : ''}`, { refetchInterval: live ? 3000 : false }).data?.tail
+  // eslint-disable-next-line no-control-regex
+  const lines = (tail ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(-16).join('\n')
+  return <pre className="mt-1 max-h-44 overflow-auto rounded-ctl bg-fill/70 px-2.5 py-2 font-mono text-micro leading-relaxed whitespace-pre-wrap break-all text-fg-2 animate-[detail-in_200ms_var(--ease-snappy)]">{tail === undefined ? 'Reading…' : lines || 'Nothing printed yet.'}</pre>
+}
+
 /** A go under way: each step's state, live, and when the agent is woken. */
 export function GoTrack({ go }: { go: Go }) {
+  const [open, setOpen] = useState<number>() // the job whose output shows
   const waits = go.steps.filter((x) => x.watch), ended = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   return (
     <section className="rounded-card bg-surface-1 px-3 py-2 shadow-e1 ring-1 ring-run/30 animate-[rise-in_250ms_var(--ease-snappy)]">
@@ -130,14 +141,25 @@ export function GoTrack({ go }: { go: Go }) {
         {go.steps.map((x, k) => {
           const A = ACT[x.act], S = STATE[x.state]
           return (
-            <li key={k} className="flex items-center gap-2 text-small">
-              <span className={`inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`}><A.icon className="size-2.5" /></span>
-              <span className="min-w-0 flex-1 truncate text-fg-2">{x.text}{x.note && <span className="ml-1.5 text-micro text-fg-3">{x.note}</span>}</span>
-              <span className={`inline-flex items-center gap-1 text-micro ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
+            <li key={k} className="text-small">
+              <span className="flex items-center gap-2">
+                <span className={`inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`}><A.icon className="size-2.5" /></span>
+                <span className="min-w-0 flex-1 truncate text-fg-2">{x.text}{x.note && <span className="ml-1.5 text-micro text-fg-3">{x.note}</span>}</span>
+                {x.log && <button onClick={() => setOpen(open === k ? undefined : k)} aria-expanded={open === k} className="btn-ghost btn-sm !px-1.5 !py-0 text-micro"><Terminal className="mr-1 inline size-3" />{open === k ? 'hide' : 'output'}</button>}
+                <span className={`inline-flex items-center gap-1 text-micro ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
+              </span>
+              {open === k && x.log && <JobTail log={x.log} on={x.on} live={x.state === 'running'} />}
             </li>
           )
         })}
       </ol>
     </section>
   )
+}
+
+/** The "asks you" card's title from the agent's moves (the same read as its card, shared): its pick, and how many ways there are. */
+export function useAskTitle(nextUrl: string | undefined, version: string): string {
+  const ds = useApi<{ steps: NextSteps | null }>(nextUrl ? `${nextUrl}?v=${encodeURIComponent(version)}` : undefined, { staleTime: Infinity }).data?.steps?.directions
+  if (!ds?.length || (ds.length === 1 && ds[0].title === 'Next')) return 'The agent asks you'
+  return ds.length > 1 ? `${ds.length} ways forward · ${ds[0].title}` : ds[0].title
 }

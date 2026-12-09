@@ -12,6 +12,7 @@ import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { api, type PrView } from '../lib.ts'
 import { refresh } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
+import { ACT } from '../components/Moves.tsx'
 
 type Member = { pr: PrView; url: string; steps: Step[] }
 // what "and push when done" adds to each agent's answer: this round's go-ahead to publish what it was asked to fix
@@ -287,9 +288,9 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
                 <Flags id={idOf(m, i)} copyOf={copyOf} clashes={clashes} label={label} />
                 <button role="checkbox" aria-checked={on(m, i)} onClick={() => setChecked((x) => ({ ...x, [key(m, i)]: !on(m, i) }))} className="flex w-full items-start gap-2 rounded-ctl px-1 py-0.5 text-left hover:bg-hover">
                   <span className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded ${on(m, i) ? 'bg-accent text-on-accent' : 'ring-1 ring-line-strong'}`}>{on(m, i) && <Check className="size-3" strokeWidth={3} />}</span>
+                  <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${ACT[s.kind === 'publish' ? 'publish' : 'agent'].tone}`} title={ACT[s.kind === 'publish' ? 'publish' : 'agent'].label}>{s.kind === 'publish' ? <Upload className="size-2.5" /> : <Sparkles className="size-2.5" />}</span>
                   <span className="min-w-0">
                     <span className={`text-small ${on(m, i) ? 'text-fg-1' : 'text-fg-3'}`}>{s.text}</span>
-                    {s.kind === 'publish' && <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-ok/10 px-1.5 label text-ok-text"><Upload className="size-2.5" />public</span>}
                     {s.why && <span className="block text-meta text-fg-3">{s.why}</span>}
                   </span>
                 </button>

@@ -565,7 +565,7 @@ function deliver(w: Watch, text: string, ok: boolean): boolean {
   if (!g || g.id !== w.group) return wakeKey(w.key, text)
   g.results.push(text)
   const st = g.steps.find((x) => x.watch === w.id)
-  if (st) st.state = ok ? 'done' : 'failed'
+  if (st) Object.assign(st, { state: ok ? 'done' : 'failed', ...(w.job?.log && { log: w.job.log }), ...(w.on && { on: w.on }) })
   if (!Object.values(state.watches ?? {}).some((o) => o.id !== w.id && o.group === w.group)) {
     g.woke = new Date().toISOString()
     for (const x of g.steps) if (x.state === 'held') x.state = 'sent'
@@ -686,7 +686,13 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
 function liveGo(key: string): Go | undefined {
   const g = state.goes?.[key]
   if (!g) return
-  return { ...g, steps: g.steps.map((x) => { const w = x.watch ? state.watches?.[x.watch] : undefined; return w && (x.state === 'started' || x.state === 'running') ? { ...x, state: (w.job ? (w.job.pid ? 'running' : w.job.error ? 'failed' : 'started') : 'running') as GoState, ...(w.job?.error && { note: w.job.error }), ...(w.on && { note: `on ${w.on}` }) } : x }) }
+  return { ...g, steps: g.steps.map((x) => { const w = x.watch ? state.watches?.[x.watch] : undefined; return w && (x.state === 'started' || x.state === 'running') ? { ...x, ...(w.job?.log && { log: w.job.log }), ...(w.on && { on: w.on }), state: (w.job ? (w.job.pid ? 'running' : w.job.error ? 'failed' : 'started') : 'running') as GoState, ...(w.job?.error && { note: w.job.error }), ...(w.on && { note: `on ${w.on}` }) } : x }) }
+}
+/** The end of a job's log: only a log Concierge wrote for a job (its jobs folder, its own name), never another file. */
+async function jobTail(log: string): Promise<string> {
+  const dir = join(STATE_DIR, 'jobs')
+  if (!log.startsWith(dir + '/') || !/^w?[\w-]+\.log$/.test(log.slice(dir.length + 1))) return ''
+  return (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(-60).join('\n').slice(-6000)
 }
 /** A job's check on the machine it runs on; one that can't be reached counts as not yet. */
 const remoteCheck = (w: Watch) => { const m = machines.get(w.on!); return m ? call<{ ok: boolean; out: string }>(m.base, machineToken(), 'POST', '/x/job-check', { check: w.check }, 90_000).catch(() => ({ ok: false, out: `${w.on} can't be reached` })) : Promise.resolve({ ok: false, out: `${w.on} isn't known` }) }
@@ -3225,6 +3231,13 @@ type GoBody = { dir?: number; direction?: unknown; ticked?: Record<number, boole
 const goBody = async (c: Context) => c.req.json<GoBody>().catch(() => ({} as GoBody))
 // the agent's own directions by number; one made from an older checklist comes from the page (agent work and Publish only)
 const directionFor = (next: NextSteps | undefined, b: GoBody) => next?.directions?.length ? next.directions[Number(b.dir) || 0] : safeDirection(b.direction)
+// a job's output so far, wherever it runs (the go card's terminal): its log here, or the machine it runs on asked
+app.get('/jobs/tail', async (c) => {
+  const log = c.req.query('log') ?? '', on = c.req.query('on')
+  const m = on && on !== fleet.machine ? machines.get(on) : undefined
+  const tail = m ? await call<string>(m.base, machineToken(), 'POST', '/x/job-tail', { log }, 15_000).catch(() => `${on} can't be reached`) : await jobTail(log)
+  return c.json({ tail })
+})
 app.post('/prs/:id/go', async (c) => {
   const p = pr(c.req.param('id')), b = await goBody(c)
   const d = directionFor(p?.job?.next, b)
@@ -3884,6 +3897,7 @@ serveMachine(() => state.settings.maxJobs, ownUsage, {
     return { job: w.job, check: w.check }
   },
   'job-check': async (b: { check: string }) => runCheck(String(b.check), undefined),
+  'job-tail': async (b: { log: string }) => jobTail(String(b.log)),
   'job-end': async (b: { w: Watch; met: boolean }) => {
     const w = b.w, j = w.job!
     if (!b.met && j.pid) { try { process.kill(-j.pid, 'SIGTERM') } catch { /* gone */ } }

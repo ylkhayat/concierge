@@ -12,6 +12,7 @@ import { NextSteps } from '../components/NextSteps.tsx'
 import { SectionHeadings } from '../components/NextPanel.tsx'
 import { PHASE_LABEL } from '../components/ExecList.tsx'
 import { api, param, setParam, useFeedLoading, type TicketView, useWholeTicket } from '../lib.ts'
+import { useAskTitle } from '../components/Moves.tsx'
 import { appendDraft } from '../draft.ts'
 import { Composer, NextCard, Off, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
@@ -79,6 +80,7 @@ export function TicketThread(given: TicketThreadProps) {
   // the discussions' suggestions: picked over the box, sent with your words in one go
   const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, toast })
   const handedBack = !!run && !t.busy && (run.state === 'done' || run.state === 'failed')
+  const askTitle = useAskTitle(handedBack && runAsks ? `/exec/${run.id}/next` : undefined, run?.endedAt ?? '')
   // handed over to its PR: no checklist of the ticket's own (stale) steps; new words are routed to the PR's agent or
   // a new PR stacked on it, and the panel shows what the PR's agent asks
   const handed = !t.busy ? t.handed : undefined
@@ -100,7 +102,7 @@ export function TicketThread(given: TicketThreadProps) {
                   actions={<SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>} />
       ) : runAsks && next === 'dock' ? (
         // it handed back with questions: answering them is the next step, and the plan is under Understanding
-        <NextCard icon={MessageCircleQuestion} tone="wait" title="The agent asks you" actions={steer} />
+        <NextCard icon={MessageCircleQuestion} tone="wait" title={askTitle} actions={steer} />
       ) : t.busy ? (
         <WorkingBar title={t.queued ? 'Queued' : 'The agent is working'} sub={t.queued ? queuedText(t.queued) : [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined}
                     stop={() => act('cancel', 'Run stopped')}><SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider></WorkingBar>
@@ -114,7 +116,7 @@ export function TicketThread(given: TicketThreadProps) {
       tab={pane} onTab={setPane}
       onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       vitals={(<>
-          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
+          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? askTitle : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
                                            why={t.queued ? queuedText(t.queued) : t.busy ? [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined : !next ? 'Nothing waits on you here.' : undefined} />}
                   topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
