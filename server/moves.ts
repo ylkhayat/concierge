@@ -4,7 +4,7 @@
 // needs the agent goes back to it, as one message. A step that fits no action is the agent's work: nothing is lost.
 import type { Step } from './reply.ts'
 
-export type Act = 'agent' | 'job' | 'watch' | 'handover' | 'publish' | 'action' | 'decide'
+export type Act = 'agent' | 'job' | 'watch' | 'side' | 'handover' | 'publish' | 'action' | 'decide'
 export type Need = 'must' | 'should' | 'could'
 export type Move = {
   act: Act; need: Need; text: string; why?: string
@@ -12,13 +12,13 @@ export type Move = {
   run?: string; at?: string; on?: string; for?: number // job: the command, its git ref, where (vpn or a machine), minutes
   needs?: string[] // job: the conditions it runs under ("VPN", "OpenAI key in apps/ai-core/.env"), what the agent found missing in its session
   check?: string; cond?: 'ci-green' | 'merged'; pr?: number; every?: number // watch: a shell check, or a condition Concierge knows
-  to?: string; brief?: string // handover: a ticket id, "new", or #N (another of your PRs)
+  to?: string; brief?: string // handover: a ticket id, "new", or #N (another of your PRs); side: the side quest's brief (at: its base)
   action?: string // action: a registry action's id (actions.ts)
   options?: { label: string; reply?: string; recommended?: boolean }[]; blocking?: boolean // decide
 }
 export type Direction = { title: string; why?: string; recommended?: boolean; steps: Move[] }
 
-const ACTS = new Set<Act>(['agent', 'job', 'watch', 'handover', 'publish', 'action', 'decide'])
+const ACTS = new Set<Act>(['agent', 'job', 'watch', 'side', 'handover', 'publish', 'action', 'decide'])
 const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
 const num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : undefined)
 
@@ -36,6 +36,7 @@ export function moveOf(x: any, dropped: string[]): Move | undefined {
       const cond = x.cond === 'ci-green' || x.cond === 'merged' ? x.cond : undefined
       return s(x.check) || cond ? { ...base, ...(s(x.check) && { check: s(x.check, 1000) }), ...(cond && { cond }), ...(num(x.pr) && { pr: num(x.pr) }), ...(num(x.every) && { every: num(x.every) }), ...(num(x.for) && { for: Math.min(720, num(x.for)!) }) } : miss('a check or a condition (cond)')
     }
+    case 'side': return { ...base, brief: s(x.brief, 4000) || text, ...(s(x.at) && { at: s(x.at, 200) }) }
     case 'handover': return s(x.to) ? { ...base, to: s(x.to, 40), brief: s(x.brief, 4000) || text } : miss('where it goes (to)')
     case 'action': return s(x.action) ? { ...base, action: s(x.action, 40) } : miss('an action id')
     case 'decide': {
@@ -86,10 +87,11 @@ export function condCheck(m: Move, repo: string, pr?: number): string | undefine
  */
 export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words = '') {
   const kept = d.steps.map((m, i) => ({ m, i })).filter(({ m, i }) => m.need === 'must' || (ticked[i] ?? m.need === 'should'))
-  const firstWait = kept.findIndex(({ m }) => m.act === 'job' || m.act === 'watch')
+  const waitsOn = (m: Move) => m.act === 'job' || m.act === 'watch' || m.act === 'side'
+  const firstWait = kept.findIndex(({ m }) => waitsOn(m))
   const agentFirst = firstWait > 0 && kept.slice(0, firstWait).some(({ m }) => m.act === 'agent')
-  const side = kept.filter(({ m }) => m.act !== 'agent' && m.act !== 'decide' && !(agentFirst && (m.act === 'job' || m.act === 'watch')))
-  const waits = side.filter(({ m }) => m.act === 'job' || m.act === 'watch')
+  const side = kept.filter(({ m }) => m.act !== 'agent' && m.act !== 'decide' && !(agentFirst && waitsOn(m)))
+  const waits = side.filter(({ m }) => waitsOn(m))
   // the checklist's own wording (reply.ts composeChecklist): a "Go ahead with" line naming another of your PRs still goes to that PR's agent
   const go = kept.filter(({ m }) => m.act === 'agent').map(({ m }) => `- ${m.text}`)
   const decided = kept.filter(({ m }) => m.act === 'decide').map(({ m, i }) => { const o = m.options?.[picks[i] ?? Math.max(0, m.options.findIndex((x) => x.recommended))]; return o ? `- ${m.text}: ${o.reply ?? o.label}` : '' }).filter(Boolean)
@@ -99,7 +101,7 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
     go.length ? `Go ahead with:\n${go.join('\n')}` : '',
     decided.length ? `My decisions:\n${decided.join('\n')}` : '',
     not.length ? `Not now (don't do these):\n${not.join('\n')}` : '',
-    agentFirst ? `Once that is done, ask Concierge for these as job or watch steps in your next moves, recommended: ${kept.filter(({ m }) => m.act === 'job' || m.act === 'watch').map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
+    agentFirst ? `Once that is done, ask Concierge for these as job, watch or side steps in your next moves, recommended: ${kept.filter(({ m }) => waitsOn(m)).map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
     words.trim(),
   ].filter(Boolean)
   const hasAgent = kept.some(({ m }) => m.act === 'agent' || m.act === 'decide') || !!words.trim() || agentFirst
@@ -108,9 +110,9 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
 
 /** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */
 export type GoState = 'sent' | 'started' | 'running' | 'done' | 'failed' | 'held' | 'cancelled'
-export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; note?: string; log?: string; on?: string }[]; message?: string; results: string[]; woke?: string }
+export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; run?: string; note?: string; log?: string; on?: string }[]; message?: string; results: string[]; woke?: string }
 
-/** The agent's wake once every job and watch of a go ended: each one's result, then what it was asked to do. */
+/** The agent's wake once every job, watch and side quest of a go ended: each one's result, then what it was asked to do. */
 export const goWake = (g: Go) => `Everything you asked Concierge to run for "${g.dir}" has ended:\n\n${g.results.join('\n\n')}\n\n${g.message ?? 'Carry on with these results.'}`
 
 /** Any hand-back in today's convention: its directions, or an older checklist as one (what every reader is given). */
@@ -124,4 +126,4 @@ export const safeDirection = (d: unknown): Direction | undefined => {
 
 /** Said at the end of every message Concierge sends an agent: a long conversation copies its own older answers, so the
  *  format is repeated where it is read last. */
-export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). A job or watch Concierge still runs for you stays only while your directions list it (same text): leave it out and Concierge cancels it. Something blocked you (a denied command, a failing step, a missing key)? Never stop at "run this yourself": offer the directions that get past it from the same set (a publish step with "force":true for a rebased branch, a job on the VPN machine, a handover, a decide). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'
+export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). A job or watch Concierge still runs for you stays only while your directions list it (same text): leave it out and Concierge cancels it. Something blocked you (a denied command, a failing step, a missing key)? Never stop at "run this yourself": offer the directions that get past it from the same set (a publish step with "force":true for a rebased branch, a job on the VPN machine, a side quest for a blocker outside your task, a handover, a decide). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'

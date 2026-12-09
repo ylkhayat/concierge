@@ -76,3 +76,10 @@ test('a publish of a rebased branch is a force-push', () => {
   const [d] = directionsOf([{ title: 'T', steps: [{ act: 'publish', text: 'Force-push the rebased branch (--force-with-lease)' }, { act: 'publish', text: 'Post the replies' }, { act: 'publish', text: 'Land it', force: true }] }])
   assert.deepEqual(d.steps.map((m) => !!m.force), [true, false, true])
 })
+
+test('a side quest is a step Concierge starts, and the agent after it waits for it', () => {
+  const [d] = directionsOf([{ title: 'Unblock', steps: [{ act: 'side', need: 'must', text: 'Fix the typing clash', at: 'origin/develop' }, { act: 'agent', need: 'must', text: 'Push' }] }])
+  assert.equal(d.steps[0].brief, 'Fix the typing clash'); assert.equal(d.steps[0].at, 'origin/develop')
+  const p = planGo(d, {}, {})
+  assert.deepEqual(p.side.map((m) => m.act), ['side']); assert.equal(p.waits, 1)
+})
