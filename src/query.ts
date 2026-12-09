@@ -5,6 +5,7 @@
 import { QueryClient, useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api } from './lib.ts'
+import { views, type View } from './act.ts'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,6 +28,20 @@ export const refresh = (prefix: string) => queryClient.invalidateQueries({ predi
 
 /** Put a known answer in the cache (a POST that returns the new state), so nothing waits for a refetch. */
 export const remember = <T,>(path: string, data: T) => queryClient.setQueryData([path], data)
+
+/**
+ * A write's answer carried the new state of some reads (`view`, act.ts): each is put in the cache at once, under its
+ * path and under the same path with a query (a versioned read), so the page shows it in that same answer. A read
+ * nobody made yet is remembered too, so opening it later asks nothing.
+ */
+export function applyViews(views: View[] | undefined) {
+  for (const v of views ?? []) {
+    if (!v || typeof v.path !== 'string') continue
+    queryClient.setQueryData([v.path], v.data)
+    queryClient.setQueriesData({ predicate: (q) => typeof q.queryKey[0] === 'string' && (q.queryKey[0] as string).startsWith(`${v.path}?`) }, v.data)
+  }
+}
+views.apply = applyViews // useAct's answers land here (act.ts)
 
 /**
  * Something under these API paths changed (the server said so over /api/events, or one of the stream's own events
