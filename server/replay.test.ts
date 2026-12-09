@@ -66,7 +66,7 @@ test('1. a PR conflicts with its base and the agent offered "push, then watch CI
   assert.equal(go.later.length, 0); assert.equal(go.waits, 0); assert.equal(go.message, undefined)
 })
 
-test('1b. that conflict offers the rebase once: the agent\'s two blocked steps are not two more rebases beside the rule\'s', { todo: 'the publish and the watch each become a rebase with a different text ("the publish" / "the wait for CI"), so offer.ts:181 never sees them as one and offer.ts:190 (kept.length === 1) does not fold the direction into the rule: offer.ts:37-38, 63, 81' }, () => {
+test('1b. that conflict offers the rebase once: the agent\'s two blocked steps are not two more rebases beside the rule\'s', () => {
   const o = offer(conflict, [pushThenWatch])
   assert.equal(steps(o).filter((s) => s.action === 'smart-rebase').length, 1, said(o).join(' | '))
   assert.deepEqual(said(o), ['concierge:smart-rebase'])
@@ -95,7 +95,7 @@ test('2. a stacked PR on a non-default base with no checks: the agent\'s CI watc
   assert.match(end.why, /no checks started on #12/)
 })
 
-test('2b. that watch ends blocked whatever GitHub says of mergeable: UNKNOWN on a stacked PR is not a reason to wait for ever', { todo: 'condEnding only gives up on "no checks" when mergeable is MERGEABLE (conds.ts:32), and PrFacts (conds.ts:9) has no base, so a stacked PR GitHub answers UNKNOWN for waits without end: "no checks on #12 yet" (conds.ts:33)' }, () => {
+test('2b. that watch ends blocked whatever GitHub says of mergeable: UNKNOWN on a stacked PR is not a reason to wait for ever', () => {
   const cond: Cond = { kind: 'ci-green', pr: 12 }, live: PrFacts = { state: 'OPEN', mergeable: 'UNKNOWN', head: 'aaaaaaa1' }, t = T0.getTime()
   condEnding(cond, live, t)
   assert.equal(condEnding(cond, live, t + 6 * 3_600_000).end, 'blocked')
@@ -155,7 +155,7 @@ test('4. the agent\'s plan is dead (the PR was merged): no direction is offered,
   assert.equal(nowOf({ run: { state: 'done' }, facts: merged, pr: KEY, offered: 2, asks: 'keep the flag?' }).line, 'Merged')
 })
 
-test('4b. a plan the merge killed is not re-planned: there is nothing left to plan on a merged PR', { todo: 'replan.ts:61-62: `dead` (no direction left, steps gone) schedules a run "whatever kind of change killed it", a merge included; and now.ts:37 puts a due re-plan before Merged, so the line would read "Re-planning". index.ts replanTick skips a closed PR of its own, which hides this for a one-PR Work only' }, () => {
+test('4b. a plan the merge killed is not re-planned: there is nothing left to plan on a merged PR', () => {
   const before = facts(pr({ ci: 'green', review: 'approved' })), changes = changed(before, merged)
   assert.deepEqual(changes.map((c) => c.kind), ['merged'])
   const o = offer(merged, deadPlan)
@@ -242,7 +242,7 @@ test('9. an approved ADR with nothing built offers "build it"; not once a build 
   assert.deepEqual(ordered([{ key: prKey('o/r', 13), adr: false, base: 'docs/adr-0001', head: 'feat/ab-1' }, { key: adrKey, adr: true, base: 'main', head: 'docs/adr-0001' }, { key: ticketKey('AB-1'), adr: false }]), [ticketKey('AB-1'), adrKey, prKey('o/r', 13)])
 })
 
-test('9b. the approval outranks what the agent said before it: an older "wait for the review" is not the recommendation once the ADR is approved', { todo: 'offer.ts:201 takes the agent\'s recommended direction before Concierge\'s own (`agents.find(recommended) ?? picked ?? rules.find(recommended)`), and directionsOf always marks one of the agent\'s as recommended (moves.ts:59-60), so with any answer on record "build it" is listed but never the pick' }, () => {
+test('9b. the approval outranks what the agent said before it: an older "wait for the review" is not the recommendation once the ADR is approved', () => {
   const stale = dir('Wait for the review', { act: 'agent', text: 'Answer the review once it arrives' })
   const o = offer(facts(adr()), [stale], { pr: adrKey })
   assert.deepEqual(o.directions.filter((d) => d.recommended).map((d) => d.title), ['The ADR is approved: build it'])

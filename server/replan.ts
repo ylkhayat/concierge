@@ -58,7 +58,9 @@ export function decide(input: {
   if (!input.mine) return none('not your work')
   if (!changes.length) return none('nothing changed')
   // every step it offered is gone and none is left: the plan it gave is dead, whatever kind of change killed it
-  const dead = input.directions === 0 && input.gone > 0
+  // (not when its own PR is merged or closed: there is nothing left to plan)
+  const over = facts.prs.find((p) => p.key === input.pr)?.state
+  const dead = input.directions === 0 && input.gone > 0 && (over ?? 'open') === 'open'
   if (!dead && !changes.some((c) => thought(c, facts))) return none('a rule covers it')
 
   const own = changes.filter((c) => c.key === input.pr), why = merge(st.why, [...own, ...changes.filter((c) => c.key !== input.pr)].map((c) => c.text))
