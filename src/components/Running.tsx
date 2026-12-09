@@ -141,7 +141,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const jobsOn = (h: { name: string; here: boolean }) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => { toast(`Jobs run on ${h.name} from now on`); void q.refetch() }, (e: Error) => toast(e.message, 'error'))
   const [picked, setPicked] = useState<string>()
   const [find, setFind] = useState('')
-  const [show, setShow] = useState<'active' | 'all'>('active')
+  const [chosen, setShow] = useState<'active' | 'all'>()
   const [hov, setHov] = useState<{ r?: string; c?: number }>({}) // the cell under the pointer: its column lights up
   // the page's first draw rises in, row by row; a refresh after that draws nothing new
   const [entered, setEntered] = useState(false)
@@ -157,6 +157,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const open = (r: Run) => (r.kind === 'pr' ? onOpenPr(r.id) : onOpenTicket(r.id))
   // active: an agent at work, a job or watch under way, or background work still running
   const active = (r: Row) => r.state === 'running' || r.state === 'queued' || r.tasks > 0 || !!r.watches?.length
+  const show = chosen ?? (rows.some(active) ? 'active' : 'all') // nothing at work: open on everything
   const words = find.trim().toLowerCase().replace(/^#/, '')
   const shown = rows.filter((r) => (show === 'all' || active(r)) && (!words || `${refOf(r).ref} ${r.id} ${r.label}`.toLowerCase().includes(words)))
     .sort((a, b) => Number(active(b)) - Number(active(a)) || (b.since ?? '').localeCompare(a.since ?? '') || a.key.localeCompare(b.key))
