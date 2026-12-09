@@ -64,6 +64,7 @@ import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './ex
 import { STORY_RULE } from './levels.ts'
 import { git } from './atlas.ts'
 import { onceIn } from './effects.ts'
+import { audit, type Facts as AuditFacts } from './audit.ts'
 import { busyNow, load, ownUsage, stop, stoppedRuns } from './load.ts'
 import { azureNote } from './azure.ts'
 import { claudeAuth, claudeLoginState, finishClaudeLogin, keepAccountLogins, keepClaudeAuth, lapsedLogins, onFallbackToken, startClaudeLogin, stopUsingLogin } from './claudeLogin.ts'
@@ -3078,6 +3079,32 @@ function driveTick() {
 let tickSoon: NodeJS.Timeout | undefined
 bus.on('change', () => { tickSoon ??= setTimeout(() => { tickSoon = undefined; driveTick() }, 1000) })
 setInterval(driveTick, 60_000)
+
+// --- Concierge checks itself (audit.ts): what must never be true is found, said once on the PR or run it is about, and
+// put right where one answer is safe (a step with nothing behind it fails, so it can be retried; an orphan watch, job
+// or side quest ends). GET /api/audit lists what it finds now, changing nothing
+const auditFacts = (): AuditFacts => ({
+  goes: state.goes ?? {}, watches: state.watches ?? {}, replies: state.replies ?? {},
+  holder: (key) => { if (key.startsWith('exec:')) { const r = state.execs[key.slice(5)]; return r && { state: r.state } } const p = state.prs[key]; return p && { state: p.job?.state ?? 'none', closed: !!p.closed } },
+  running: (id) => ['running', 'queued'].includes(state.execs[id]?.state ?? '') || ops.get(id)?.state === 'running',
+  sides: Object.values(state.execs).filter((r) => r.role === 'side').map((r) => ({ id: r.id, parent: r.parent, state: r.state })),
+})
+// a go two minutes old at least: one just pressed is still starting its steps
+const auditFind = () => audit(auditFacts()).filter((f) => f.fix?.kind !== 'fail-step' || Date.now() - Date.parse(state.goes![f.fix.go].at) > 120_000)
+async function auditTick() {
+  let changed = false
+  for (const f of auditFind()) {
+    const where = f.key.startsWith('exec:') ? f.key : `pr:${f.key}`
+    if (f.fix?.kind === 'fail-step') { const st = state.goes![f.fix.go].steps.find((x) => x.i === (f.fix as { step: number }).step); if (st) { st.state = 'failed'; st.note = 'what ran it is gone (a restart, or it was stopped): run it again'; changed = true } }
+    else if (f.fix?.kind === 'end-watch') { const w = state.watches?.[f.fix.watch]; if (w) { await endWatch(w); changed = true } }
+    else if (f.fix?.kind === 'cancel-run') { cancelExec(f.fix.run); changed = true }
+    note(where, { at: new Date().toISOString(), kind: f.fix ? 'event' : 'error', text: `Concierge's own check: ${f.what}${f.fix ? '. Put right' : ''}` })
+  }
+  if (changed) { save(); bus.emit('change') }
+}
+setTimeout(() => void auditTick().catch((e) => console.error('audit:', e.message)), 90_000)
+setInterval(() => void auditTick().catch((e) => console.error('audit:', e.message)), 5 * 60_000)
+app.get('/audit', (c) => c.json({ findings: auditFind() }))
 setAlignGate(async (chain) => planOf(chain[0]).plan.alignable)
 app.post('/stacks/drive-prs', async (c) => {
   const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
