@@ -244,7 +244,9 @@ export function goalSettings(ids: string[], role?: string): string {
  * The goal of a review or a revise Concierge starts: not to finish, but to reach you. It may stop once you have
  * something to act on: the crit link printed, its findings or drafted replies there, and next steps or decisions for you.
  */
-export function handGoalSettings(kind: 'review' | 'revise'): string {
+export function handGoalSettings(kind: 'review' | 'revise', crit = true): string {
+  // no crit (read in Concierge): asking for its link made a review say three times over that it can't give one
+  if (!crit) return stopHook(`a closing deck-next block: its "state", and the steps or decisions for the person (the ${kind === 'review' ? 'findings' : 'drafted replies'} are read in Concierge, there is no crit link to print)`, false)
   return stopHook(`the line \`crit is at http://localhost:<port>\` printed in this run (or its message says the ${kind === 'review' ? 'findings' : 'drafted replies'} are ready in crit), and a closing deck-next block giving the person steps or decisions to act on`, false) // crit stays up in the background, waiting for the person: that is the point
 }
 
