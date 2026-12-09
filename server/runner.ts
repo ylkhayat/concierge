@@ -1750,7 +1750,9 @@ function startExec(run: ExecRun, on?: string) {
   let last = 0
   const checking = new Set<string>()
   const changed = () => { if (Date.now() - last > 400) { last = Date.now(); bus.emit('exec') } }
-  const read = (text: string, final = false) => {
+  // said: the agent's own words. What a tool printed (a file it read, a log) is looked at for its PRs only: a HANDOVER
+  // line, a deck-watch block or a DECISION in a file is not the agent handing over, watching or deciding
+  const read = (text: string, final = false, said = true) => {
     Object.assign(run.outcomes, outcomesIn(text))
     // a stack run's word on each of its PRs goes into that PR's own state, and its history says so (CLAUDE.md "One
     // state per PR")
@@ -1781,10 +1783,10 @@ function startExec(run: ExecRun, on?: string) {
     for (const l of stackLinesIn(text)) if (!run.stack.includes(l)) run.stack.push(l)
     // a stack's run drives every PR of it (the prompt keeps PR work its own); what it hands over is new work you asked
     // for, started only once every PR is worked (index.ts: not while the stack ended early)
-    for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
-    { const ws = watchesIn(text); if (ws.length) bus.emit('watches', key, run.repo, ws) } // what it left to watch (watch.ts)
+    if (said) for (const h of handoversIn(text, run.ids)) run.handovers = [...(run.handovers ?? []).filter((x) => x.id !== h.id), h]
+    if (said) { const ws = watchesIn(text); if (ws.length) bus.emit('watches', key, run.repo, ws) } // what it left to watch (watch.ts)
     // its DECISION lines go into its tickets' plan's PRD (index.ts)
-    if (/DECISION:/i.test(text)) bus.emit('decisions', run.ids, text, `${run.ids.join(', ')} run`)
+    if (said && /DECISION:/i.test(text)) bus.emit('decisions', run.ids, text, `${run.ids.join(', ')} run`)
   }
   run.machine = on ?? fleet.machine
   if (on) note(key, { at: new Date().toISOString(), kind: 'event', text: `Runs on ${on}.` })
@@ -1814,7 +1816,7 @@ function startExec(run: ExecRun, on?: string) {
           }
         }
       }
-      if (m.type === 'user') for (const c of m.message?.content ?? []) if (c.type === 'tool_result') read(typeof c.content === 'string' ? c.content : JSON.stringify(c.content))
+      if (m.type === 'user') for (const c of m.message?.content ?? []) if (c.type === 'tool_result') read(typeof c.content === 'string' ? c.content : JSON.stringify(c.content), false, false)
       changed()
     },
     onResult: (m) => {
