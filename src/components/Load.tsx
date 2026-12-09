@@ -73,7 +73,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
     <>
       <button popoverTarget="load" style={{ anchorName: '--load' } as CSSProperties} onClick={read}
               title={load ? `${agents} agent${agents === 1 ? '' : 's'} · ${load.crit.length} crit · ${load.total.cpu}% CPU · ${fmt(load.total.mb)}` : 'What is running'} aria-label="What is running"
-              className={`group relative rounded-ctl p-2 transition-all hover:bg-hover active:scale-95 ${hot ? 'text-fail-text' : count ? 'text-fg-2 ' : 'text-fg-3'}`}>
+              className={`group relative rounded-ctl p-2 transition-all hover:bg-hover ${hot ? 'text-fail-text' : count ? 'text-fg-2 ' : 'text-fg-3'}`}>
         <Gauge className="size-4" />
         {!count && stopped.length > 0 && <span title={`${stopped.length} stopped`} className="absolute -right-0.5 -top-0.5 rounded-full bg-wait px-1 text-micro font-semibold tabular-nums leading-[14px] text-white">{stopped.length}</span>}
         {count > 0 && <span className={`absolute -right-0.5 -top-0.5 rounded-full px-1 text-micro font-semibold tabular-nums leading-[14px] text-white ${hot ? 'bg-fail' : 'bg-fg-3'}`}>{count}</span>}

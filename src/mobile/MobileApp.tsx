@@ -95,7 +95,7 @@ export function MobileApp() {
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:bg-zinc-950/85">
         {([['tickets', TicketIcon, 'Tickets', ticketsWaiting], ['prs', GitPullRequest, 'Pull requests', prsWaiting], ['read', BookOpen, 'Read', toRead], ['standup', Megaphone, 'Standup', 0], ['agents', Bot, 'Agents', working]] as const).map(([k, Icon, label, n]) => (
           <button key={k} onClick={() => setTab(k)} aria-current={tab === k} className="group relative flex h-[60px] items-center justify-center">
-            <span className={`flex h-[52px] w-[64px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group-active:scale-95 ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
+            <span className={`flex h-[52px] w-[64px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group- ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
             <span className="relative flex h-7 items-center justify-center">
               <Icon className="size-[22px]" />
               {n > 0 && <span className={`absolute -right-3.5 -top-1 min-w-[18px] rounded-full px-1 text-center text-micro font-bold leading-[18px] text-white ring-2 ring-white dark:ring-zinc-950 ${k === 'agents' ? 'bg-run' : 'bg-wait'}`}>{n}</span>}
@@ -128,7 +128,7 @@ function Head({ title, sub, onMenu, machine, children }: { title: string; sub: s
           <h1 className={`origin-left truncate font-bold leading-tight tracking-tight transition-[font-size] duration-200 ease-[var(--ease-out)] ${slim ? 'text-title' : 'text-display'}`}>{title}</h1>
           {!slim && <p className="truncate text-body text-fg-3">{sub}{machine && <span className="text-fg-3"> · on {machine[0].toUpperCase() + machine.slice(1)}</span>}</p>}
         </div>
-        <button onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all active:scale-90 ${slim ? 'size-8' : 'size-10 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></button>
+        <button onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all ${slim ? 'size-8' : 'size-10 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></button>
       </div>
       {children}
     </header>
@@ -147,7 +147,7 @@ function Chips({ groups }: { groups: ChipGroup[] }) {
         gi > 0 && <span key={`d${gi}`} aria-hidden className="mx-1 h-5 w-px shrink-0 bg-fill-strong" />,
         ...g.options.map((o) => (
           <button key={`${gi}:${o.id}`} onClick={() => g.onChange(o.id)} aria-pressed={g.value === o.id}
-                  className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-body font-medium transition-[background-color,color,scale] duration-150 active:scale-95 ${g.value === o.id ? 'sel text-fg-1' : 'bg-surface-1 text-fg-2 ring-1 ring-line '}`}>
+                  className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-body font-medium transition-[background-color,color,scale] duration-150 ${g.value === o.id ? 'sel text-fg-1' : 'bg-surface-1 text-fg-2 ring-1 ring-line '}`}>
             {o.label}{o.n !== undefined && <span className="tabular-nums opacity-55">{o.n}</span>}
           </button>
         )),
@@ -416,12 +416,12 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
           pr.explain?.state === 'running' || pr.explain?.state === 'queued'
             ? <p className="flex items-center gap-3 rounded-card bg-accent/7 p-4 text-reading text-fg-2 ring-1 ring-accent/25 "><LoaderCircle className="size-5 shrink-0 animate-spin text-accent" />{pr.explain.state === 'queued' ? 'Its explanation waits its turn…' : 'Its explanation is being written…'}</p>
             : line === null || !pr.explain ? <button onClick={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining this PR'), (e: Error) => toast(e.message, 'error'))}
-                      className="flex w-full items-center gap-3 rounded-card bg-accent/7 p-4 text-left text-reading font-semibold text-accent-text ring-1 ring-accent/25 active:scale-[0.99]">
+                      className="flex w-full items-center gap-3 rounded-card bg-accent/7 p-4 text-left text-reading font-semibold text-accent-text ring-1 ring-accent/25">
                 <Sparkles className="size-5 shrink-0" />{pr.explain?.state === 'failed' ? 'Its explanation failed: try again' : 'Explain this PR'}</button>
             : null
         )}
         {line && (
-          <button onClick={onTour} className="flex w-full items-start gap-3 rounded-card bg-accent/7 p-4 text-left ring-1 ring-accent/25 active:scale-[0.99]">
+          <button onClick={onTour} className="flex w-full items-start gap-3 rounded-card bg-accent/7 p-4 text-left ring-1 ring-accent/25">
             <BookOpen className="mt-0.5 size-5 shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
               <span className="block text-reading font-semibold leading-snug">{line.headline}</span>

@@ -116,9 +116,7 @@ html, body { overscroll-behavior: none; overflow-x: clip; -webkit-text-size-adju
 ::view-transition-old(root) { animation: 120ms var(--ease-in) both fade-out; }
 ::view-transition-new(root) { animation: 180ms var(--ease-out) both fade-in; }
 ::view-transition-group(rail), ::view-transition-old(rail), ::view-transition-new(rail) { animation: none; }
-/* a press is felt: every enabled button gives a little */
-button:not(:disabled):active { scale: 0.98; }
-@media (prefers-reduced-motion: reduce) { button:not(:disabled):active { scale: none; } }
+/* nothing shrinks when pressed (by your choice): a press shows by its colour, never by a size change */
 /* the palette rises in from just above, its backdrop fading; it leaves quicker than it came */
 dialog.palette { transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out), scale 200ms var(--ease-out), display 200ms allow-discrete, overlay 200ms allow-discrete; }
 dialog.palette:not([open]) { opacity: 0; translate: 0 -8px; scale: 0.98; transition-duration: 120ms; }

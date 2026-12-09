@@ -222,7 +222,7 @@ const SCALES = [{ id: 'auto', label: 'Auto' }, { id: '1', label: '100%' }, { id:
 
 function Workflows({ part, health, setup, save, saveConfig }: { part: 'views' | 'runs'; health?: Health; setup?: SetupView; save: Save; saveConfig: SaveConfig }) {
   const maxJobs = health?.settings?.maxJobs ?? 2
-  const step = 'flex size-7 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm active:scale-90 disabled:pointer-events-none disabled:opacity-30'
+  const step = 'flex size-7 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
   return (
     <>
       {part === 'views' && setup && (
