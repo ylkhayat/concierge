@@ -72,18 +72,13 @@ export const toChecklist = (ds: Direction[]): Step[] => (ds[0]?.steps ?? []).map
   ? { text: m.text, kind: 'decide', options: m.options, ...(m.why && { why: m.why }), ...(m.blocking && { blocking: true }) }
   : { text: m.text, kind: m.act === 'publish' ? 'publish' : 'do', checked: m.need !== 'could', ...(m.why && { why: m.why }) })
 
-/** The command a watch's condition stands for, on a PR (gh, signed in, in the clone). */
 /** The action registry's ids (actions.ts DEFS, kept equal by a test): an action step names one of these. */
 export const ACTIONS = ['link-stack', 'straighten-stack', 'smart-rebase', 'finalize', 'rerun-ci', 'fix-ci', 'ready', 'review-stack', 'crit-restart', 'crit-stop', 'rerun', 'explain', 'cancel']
 
-export function condCheck(m: Move, repo: string, pr?: number): string | undefined {
+/** A watch's condition on a PR, as data Concierge reads with all its endings (conds.ts); a shell check stays the agent's. */
+export function condOf(m: Move, pr?: number): import('./conds.ts').Cond | undefined {
   const n = m.pr ?? pr
-  if (m.check) return m.check
-  if (!n) return
-  if (m.cond === 'merged') return `gh pr view ${n} -R ${repo} --json state -q .state | grep -qx MERGED`
-  // CI finished, green or red (gh exits 8 while checks are pending): a red end wakes the agent too, with what failed.
-  // It waited for green only, so a red CI held the agent for the watch's whole six hours
-  return `o=$(gh pr checks ${n} -R ${repo} 2>&1); s=$?; [ $s -eq 8 ] && exit 1; echo "$o" | grep -q "no checks reported" && exit 1; [ $s -eq 0 ] && { echo "CI is green on #${n}"; exit 0; }; echo "CI finished red on #${n}:"; gh pr checks ${n} -R ${repo} 2>/dev/null | grep -v -w pass | head -12; exit 0`
+  return !m.check && n && m.cond ? { kind: m.cond, pr: n } : undefined
 }
 
 /**

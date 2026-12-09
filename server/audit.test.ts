@@ -32,3 +32,12 @@ test('drafts held for a closed PR and a side quest of a stopped run are found', 
     replies: { a: { id: 'a', pr: 'o/r#2', body: 'b', at: '1', state: 'draft' } as any }, sides: [{ id: 's', parent: 'exec:p', state: 'running' }] }))
   assert.deepEqual(f.map((x) => x.rule).sort(), ['draft-on-closed', 'orphan-side'])
 })
+
+test('a CI watch that has seen no checks for a long time is named', async () => {
+  const { audit } = await import('./audit.ts')
+  const now = Date.parse('2026-12-09T12:00:00Z')
+  const w: any = { id: 'w1', key: 'o/r#1', repo: 'o/r', check: 'until CI is green on #1', then: 'x', every: 60, until: '2026-12-10T00:00:00Z', at: '2026-12-09T11:00:00Z', out: 'no checks on #1 yet', cond: { kind: 'ci-green', pr: 1, since: '2026-12-09T11:30:00Z' } }
+  const f = { goes: {}, watches: { w1: w }, replies: {}, holder: () => ({ state: 'done' }), running: () => false, sides: [] }
+  assert.deepEqual(audit(f, now).map((x) => x.rule), ['silent-ci'])
+  assert.deepEqual(audit(f, Date.parse('2026-12-09T11:40:00Z')).map((x) => x.rule), [])
+})

@@ -5,7 +5,7 @@ import type { Go } from './moves.ts'
 import type { Reply } from './replies.ts'
 import type { Watch } from './watch.ts'
 
-export type Finding = { rule: 'stuck-step' | 'orphan-watch' | 'double-reply' | 'draft-on-closed' | 'orphan-side'; key: string; what: string; fix?: { kind: 'fail-step'; go: string; step: number } | { kind: 'end-watch'; watch: string } | { kind: 'cancel-run'; run: string } }
+export type Finding = { rule: 'stuck-step' | 'orphan-watch' | 'double-reply' | 'draft-on-closed' | 'orphan-side' | 'silent-ci'; key: string; what: string; fix?: { kind: 'fail-step'; go: string; step: number } | { kind: 'end-watch'; watch: string } | { kind: 'cancel-run'; run: string } }
 
 type Holder = { state: string; closed?: boolean }
 export type Facts = {
@@ -35,6 +35,9 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
     const h = f.holder(w.key)
     if (!h || h.closed || (w.group && ['cancelled', 'interrupted'].includes(h.state))) out.push({ rule: 'orphan-watch', key: w.key, what: `A ${w.job ? 'job' : 'watch'} (${(w.job?.cmd ?? w.check).slice(0, 80)}) still runs for ${!h ? 'something that is gone' : h.closed ? 'a closed PR' : 'a run you stopped'}`, fix: { kind: 'end-watch', watch: w.id } })
   }
+  // a CI watch still without a single check 15 minutes on: a reason CI won't run that conds.ts doesn't name yet
+  for (const w of Object.values(f.watches)) if (w.cond?.kind === 'ci-green' && /^no checks on|couldn't be read/.test(w.out ?? '') && now - Date.parse(w.cond.since ?? w.at) > 15 * 60_000)
+    out.push({ rule: 'silent-ci', key: w.key, what: `A watch for CI on #${w.cond.pr} has seen no checks for ${Math.round((now - Date.parse(w.cond.since ?? w.at)) / 60_000)} minutes (${w.out}): something keeps CI from starting that Concierge doesn't recognise` })
   // a side quest whose parent is gone or stopped
   for (const s of f.sides) if (LIVE.has(s.state) && s.parent) {
     const h = f.holder(s.parent)

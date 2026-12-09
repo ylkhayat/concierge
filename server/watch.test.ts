@@ -112,3 +112,11 @@ test('the note says a job is Concierge running the command, not a CI workflow, a
   assert.match(WATCH_NOTE, /not a CI workflow/); assert.match(WATCH_NOTE, /"run": "<the exact shell command/); assert.match(WATCH_NOTE, /run it as a job/); assert.match(WATCH_NOTE, /job step in your next moves/)
   assert.match(WATCH_NOTE, /Never offer me "you run it and paste the result"/)
 })
+
+test('a watch that can\'t hold ends at once, its agent woken, not left to run out its hours', async () => {
+  const all: Record<string, Watch> = {}
+  const [w] = addWatches(all, 'k', 'o/r', [{ check: 'until CI is green on #1', then: 'go on' }])
+  const woke: string[] = []
+  await tickWatches(all, async () => ({ ok: false, out: 'conflict', blocked: true }), (x, met, blocked) => { woke.push(`${x.id}:${met}:${blocked}`); return true })
+  assert.deepEqual(woke, [`${w.id}:false:true`]); assert.equal(all[w.id], undefined)
+})
