@@ -770,7 +770,8 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         // Publish posted nothing while the step is about replies (they are in the agent's message, not drafted for Publish), or it
         // landed nothing at all: never "done" (Go again did the same nothing, forever): the agent posts them
         const replies = /\brepl|\bpost|\bcomment|\bthread/i.test(m.text)
-        if (m.act === 'publish' && j.landing && !j.posting?.length && !st.note && (replies || !j.landing.length)) // (no landing: an agent's publish run took it, which posts them) { st.state = 'sent'; st.note = 'Publish had nothing queued for it: the agent posts it'; toAgent.push(m.text) }
+        // (no landing at all: an agent's publish run took it, and that run posts them)
+        if (m.act === 'publish' && j.landing && !j.posting?.length && !st.note && (replies || !j.landing.length)) { st.state = 'sent'; st.note = 'Publish had nothing queued for it: the agent posts it'; toAgent.push(m.text) }
         else if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
         if (m.act === 'publish') published = st.state
       }
