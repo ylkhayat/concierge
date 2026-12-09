@@ -193,7 +193,8 @@ export function MovesCard({ nextUrl, replyUrl, version, since, toast }: { nextUr
   }, [q.data?.steps, dir]) // eslint-disable-line react-hooks/exhaustive-deps
   // the go made from this answer stays shown, ended or not; one under way shows wherever it came from
   const live = !!q.data?.go?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
-  const go = q.data?.go && (live || (!!since && q.data.go.at > since)) ? q.data.go : undefined
+  // made from this answer: one of its directions, and not before it (a minute's slack: a go and its answer share a second)
+  const go = q.data?.go && (live || (!!since && ds.some((x) => x.title === q.data!.go!.dir) && Date.parse(q.data.go.at) > Date.parse(since) - 60_000)) ? q.data.go : undefined
   const ended = !!go && !live
   const list = d?.steps ?? []
   const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
