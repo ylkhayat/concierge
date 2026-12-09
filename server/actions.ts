@@ -67,14 +67,20 @@ export const ops = new Ops(Object.entries(state.ops ?? {}).map(([id, op]) => [id
   ? (op.result = 'interrupted when Concierge restarted; nothing more was done', op.interrupted = true, cut.push(id),
     transition('op', id, op.at, op, 'failed', 'restart', { endedAt: new Date().toISOString() }, { kind: op.action })) : op]))
 
-/** What a restart may run again by itself, and how its note names it: each pushes once, at its end, so one cut mid-way left nothing out. */
-export const RESUMABLE: Record<string, string> = { 'smart-rebase': 'rebasing', publish: 'publishing', 'align-stack': 'aligning the stack' }
+/** What a restart may run again by itself, and what its PRs are told. A rebase and an align push once, at their end, so
+ *  one cut mid-way pushed nothing; a Publish may have landed its fast part already, and running it again lands only the rest. */
+export const RESUMABLE: Record<string, string> = {
+  'smart-rebase': 'Concierge restarted while it was rebasing: nothing was pushed. It runs again now.',
+  'align-stack': 'Concierge restarted while it was aligning the stack: nothing was pushed. It runs again now.',
+  publish: 'Concierge restarted while it was publishing. It runs again now, and lands only what is still left.',
+}
 /**
  * The ops this start cut, as what to run again: one per run that was going (a stack's rebase or land is one run shown
  * on each of its PRs: it is run again once, from the PR that carries its scope, else its topmost), each with the note
  * for its PRs. `took(key)`: true the first time (the effects ledger), so it happens once per interruption.
  * ponytail: once per PR and action in ten minutes, so a server that keeps dying mid-rebase doesn't rebase on every
- * start; past that the op stays interrupted, with its retry.
+ * start; past that the op stays interrupted, with its retry. Two stacks of the same size in one repository cut by the
+ * same restart share a label and count as one run: the second keeps its retry button.
  */
 export function interruptedRuns(cutOps: [string, Pick<Op, 'action' | 'label' | 'scope' | 'interrupted' | 'state'>][], took: (key: string) => boolean): { id: string; action: string; scope: Scope; notes: string[]; text: string }[] {
   const out: { id: string; action: string; scope: Scope; notes: string[]; text: string }[] = []
@@ -89,7 +95,7 @@ export function interruptedRuns(cutOps: [string, Pick<Op, 'action' | 'label' | '
     const num = (id: string) => Number(id.split('#')[1]) || 0
     const [id, op] = g.find(([, o]) => o.scope) ?? [...g].sort((a, b) => num(b[0]) - num(a[0]))[0]
     if (!took(`resume:${op.action}:${id}`)) continue
-    out.push({ id, action: op.action, scope: op.scope ?? (g.length > 1 ? 'stack' : 'this'), notes: g.map(([x]) => x), text: `Concierge restarted while it was ${RESUMABLE[op.action]}: nothing was pushed. It runs again now.` })
+    out.push({ id, action: op.action, scope: op.scope ?? (g.length > 1 ? 'stack' : 'this'), notes: g.map(([x]) => x), text: RESUMABLE[op.action] })
   }
   return out
 }

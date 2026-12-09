@@ -1735,6 +1735,11 @@ A run that leaves commits for ${ids.join(', ')} that are not pushed, or pushed w
 or stopped before it), ends with \`<ID> <branch> <sha> ready\` for it, also after refining: never "refined" alone, or
 nobody sees there is work to open a PR for.`
 
+/** What opens a reply sent on in a new conversation, because the one it answered is gone (runner.ts, session gone). */
+export const goneNote = (ids: string[], last?: string) => `(Your earlier conversation on ${ids.join(', ')} isn't available any more, so this is a new one.`
+  + (last?.trim() ? ` What you said last:\n\n${last.trim().slice(0, 4000)}\n\n` : ' ')
+  + 'Read the current state (the ticket, its branch and worktree, its PRs) before you act.)\n\n'
+
 function startExec(run: ExecRun, on?: string) {
   const key = runKey(run)
   settle(run, 'exec', key, (prev) => {
@@ -1889,10 +1894,15 @@ function startExec(run: ExecRun, on?: string) {
       if (!e.resulted && (run.resume || run.continuing) && whyEnded(undefined, e.stderr) === 'session-gone') {
         for (const id of run.ids) if (state.sessions[id]?.id === (run.resume ?? run.sessionId)) delete state.sessions[id]
         if (run.replyTo) {
-          // your reply was to that conversation: in a new session it would land with no context, so say so instead
-          run.error = 'The run you replied to has no agent session any more (Claude cleaned it up). Run it again to start a new one.'
-          ev('failed', 'session gone', { continuing: false }); told('error', run.error)
-          return finished()
+          // a reply (yours, or a result Concierge owed it: a watch that held, a job's output) to a conversation that is
+          // gone: a new one, handed what the agent said last and the words themselves, as a PR's follow-up gets. It ended
+          // here before ("The run you replied to has no agent session any more"), and a watch's result then reached
+          // nobody for six and a half hours. Once: the new run has nothing to resume, so it can't come back here
+          const before = Object.values(state.execs).filter((r) => r.id !== run.id && r.sessionId === run.replyTo && r.summary).sort((a, b) => (a.endedAt ?? '').localeCompare(b.endedAt ?? '')).at(-1)
+          run.prompt = goneNote(run.ids, before?.summary) + (run.prompt ?? run.said ?? '')
+          ev('queued', 'session gone', { resume: undefined, replyTo: undefined, continuing: false, costBefore: 0, sessionId: randomUUID(), error: undefined })
+          told('event', 'Its earlier conversation is gone: it starts a new one, handed what the agent said last and these words.')
+          save(); bus.emit('exec'); pump(); return
         }
         // it only continued the ticket's earlier session (or a restart stopped it before its session was saved): start over
         ev('queued', 'session gone', { resume: undefined, continuing: false, costBefore: 0, sessionId: randomUUID(), error: undefined })
