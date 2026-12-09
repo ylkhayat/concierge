@@ -720,7 +720,10 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   // (its id names its bottom PR, STACK-<repo name>-<number>: read straight from it, not through the tree as it is now)
   const sk = key.startsWith('exec:') && state.execs[key.slice(5)]?.role === 'stack' ? /^STACK-(.+)-(\d+)$/.exec(state.execs[key.slice(5)].ids[0]) : null
   const sr = sk ? Object.values(state.prs).find((x) => !x.closed && x.number === Number(sk[2]) && x.repo.split('/')[1] === sk[1]) : undefined
-  if (!p?.mine && !sr) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
+  // a ticket's run whose work lives in a PR (handed over, or it opened one): its PR steps go to that PR, the newest
+  const er = key.startsWith('exec:') && !sk ? state.execs[key.slice(5)] : undefined
+  const tp = er ? [...er.ids.flatMap((id) => state.handed?.[id]?.to ?? []), ...er.prs].map((r) => state.prs[`${r.repo}#${r.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine).at(-1) : undefined
+  if (!p?.mine && !sr && !tp) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
@@ -759,13 +762,13 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         // one Publish pushes and posts everything: the steps after the first are part of it
         st.state = published; st.note = 'with the Publish above'
       } else if (m.act === 'publish' || m.act === 'action') {
-        const on = p ?? sr
+        const on = p ?? sr ?? tp
         if (!on) throw new Error(`${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR`)
         if (m.act === 'publish' && p) st.note = await forcePush(p, !!m.force) || undefined
         const post = (path: string, body: object) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         const r = m.act === 'publish'
-          ? await (p ? post(`/api/prs/${encodeURIComponent(p.id)}/publish`, {}) : post('/api/stacks/publish', { pr: on.id }))
-          : await post(`/api/prs/${encodeURIComponent(on.id)}/actions`, { action: m.action, scope: p ? 'this' : 'stack' })
+          ? await (p || tp ? post(`/api/prs/${encodeURIComponent(on.id)}/publish`, {}) : post('/api/stacks/publish', { pr: on.id }))
+          : await post(`/api/prs/${encodeURIComponent(on.id)}/actions`, { action: m.action, scope: sr && !p ? 'stack' : 'this' })
         const j = await r.json().catch(() => ({})) as { error?: string; landing?: number[]; posting?: number[] }
         // pushed already and nothing else to post is fine; anything else refused is a failure
         if (!r.ok && !(st.note && /nothing is ready|nothing to publish/i.test(j.error ?? ''))) throw new Error(j.error ?? `HTTP ${r.status}`)
@@ -3703,7 +3706,10 @@ const runNext = (pay: boolean) => async (c: Context) => {
   try {
     const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
     if (n === ASK) return c.json({ pending: true, ask: `/exec/${run?.id}/next` })
-    const out = withDirections(n)
+    const out0 = withDirections(n), top = h?.to.at(-1)
+    // handed over: what the run still offers for the PR (a watch on its CI, an action, a publish, more work) is that
+    // PR's agent's now, so each such step goes to it as a handover; a choice of yours stays as it is
+    const out = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
     if (run) await settleGo(`exec:${run.id}`, out?.directions, run.state === 'done' ? run.endedAt : undefined)
     return c.json({ steps: out, go: run && liveGo(`exec:${run.id}`), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
