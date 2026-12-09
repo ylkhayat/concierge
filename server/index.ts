@@ -86,7 +86,12 @@ import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
 import { condEnding, condFromCheck, condLabel, factsOf, pastBlocked } from './conds.ts'
-import { condOf, goWake, MOVES_REMINDER, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
+import { factsFor } from './factsNow.ts'
+import { sigOf } from './facts.ts'
+import { offerOf } from './offer.ts'
+import { nowOf } from './now.ts'
+import type { Gone, Now } from './contract.ts'
+import { condOf, goWake, MOVES_REMINDER, planGo, withDirections, type Direction, type Go, type GoState } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -3472,7 +3477,38 @@ app.post('/stacks/steps-review', async (c) => {
  * only run what was shown (the go endpoints read the agent's raw answer before, past every rule applied here). `turn`
  * names the answer it was made from: a go for another turn is refused with the offer as it is now.
  */
-type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string } }
+type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string }; gone?: Gone[]; now?: Now }
+/**
+ * The offer as the page and Go read it (offer.ts): the agent's directions checked step by step against the facts as
+ * they are now, Concierge's own directions first (a conflict offers the rebase, held fixes offer Publish, an approved
+ * ADR offers the build), what no longer applies listed with why, and the one sentence of who has the move. `turn` is
+ * the epoch: it changes when a fact an offer can depend on changes, when the agent answers again, and when the
+ * directions themselves change (a PR going busy drops a rule), so a Go can only run the card that was on the page.
+ */
+function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
+  const { p, run } = at
+  if (!p && !run) return o
+  const key = p ? p.id : `exec:${run!.id}`
+  // the facts read: this PR and its stack, and the rest of its Work when that is a handful (a repo with no tickets
+  // makes every PR of it one Work: fifty PRs' rebases are not this page's to offer)
+  const own = p ? [`pr:${p.id}`, ...(p.stack ?? []).map((x) => `pr:${x.repo}#${x.number}`)] : [...run!.prs.map((x) => `pr:${x.repo}#${x.number}`), ...run!.ids.map((id) => `ticket:${id}`)]
+  const work = workOfMember(p ? `pr:${p.id}` : `ticket:${run!.ids[0]}`).members.map((m) => m.key)
+  const keys = [...new Set([...own, ...(work.length <= 12 ? work : [])])]
+  const facts = factsFor(keys), sig = sigOf(facts)
+  const pk = p ? `pr:${p.id}` : run!.prs.length === 1 ? `pr:${run!.prs[0].repo}#${run!.prs[0].number}` : undefined
+  const go = liveGo(key), holder = p ? p.job : run
+  const idle: Now = { who: 'nobody', state: 'done', line: '', tone: 'idle' }
+  const view = offerOf({ facts, sig, pr: pk, answer: o.steps?.directions?.length ? { id: o.turn ?? '', directions: o.steps.directions } : undefined, go, now: idle })
+  const asks = view.directions.flatMap((d) => d.steps).find((m) => m.act === 'decide' && m.blocking)?.text
+  const op = p ? ops.get(p.id) : undefined
+  const now = nowOf({
+    run: holder ? { state: holder.state as 'running', phase: (holder as { phase?: string }).phase, since: holder.startedAt, error: holder.error } : { state: 'none' },
+    go, op: op && { label: op.label, state: op.state, error: op.error }, facts, pr: pk, asks, offered: view.directions.length,
+  })
+  if (!view.directions.length && !o.steps) return { ...o, gone: view.gone, now }
+  const base: NextSteps = o.steps ?? { steps: [], decisions: [], actions: [], for: 'rules', costUsd: 0 }
+  return { ...o, steps: { ...base, directions: view.directions }, turn: `${view.epoch}:${stepHash(view.directions.map((d) => d.title + d.steps.map((m) => m.id).join()).join('|'))}`, gone: view.gone, now }
+}
 const turnOf = (holder: { startedAt?: string; queuedAt?: string } | undefined, n: NextSteps | null | undefined) => (n ? `${holder?.startedAt ?? holder?.queuedAt ?? ''}:${n.for}` : undefined)
 /** What an agent offers, checked against the PRs as GitHub has them (conds.ts pastBlocked): the card and Go read this. */
 const factsChecked = <T extends NextSteps | null | undefined>(n: T, repo?: string, pr?: number): T =>
@@ -3483,9 +3519,9 @@ async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | typeof 
     if (p?.mine && stackWordHolds(p)) {
       const b = p.byStack!
       const st = b.state === 'yours' ? { steps: [{ kind: 'decide', text: (b.note ?? "The stack's agent needs you on this PR").replace(/\s*\(?\b(?:recommended|my pick)\b.*$/is, '') || (b.note ?? ''), why: "The stack's agent asks", blocking: true, options: stackChoices(b.note ?? '') }], decisions: [], actions: [], for: `stack:${b.run}:${b.at}`, costUsd: 0 } satisfies NextSteps : null
-      return { steps: st, turn: st?.for }
+      return shown({ steps: st, turn: st?.for }, { p })
     }
-    if (p && answered(p)) return { steps: null } // answered with the whole stack: its agent took them up
+    if (p && answered(p)) return shown({ steps: null }, { p }) // answered with the whole stack: its agent took them up
     const n = pay ? await stepsFor(p?.job, p?.id ?? '') : await stepsKnown(p?.job, p?.id ?? '')
     if (n === ASK) return ASK
     // a step already handed over isn't offered again: the same wording, compared by hash (case, punctuation and spacing
@@ -3499,7 +3535,7 @@ async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | typeof 
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
     const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
     const out = factsChecked(withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m), p?.repo, p?.number)
-    return { steps: out ?? null, turn: turnOf(p?.job, out) }
+    return shown({ steps: out ?? null, turn: turnOf(p?.job, out) }, { p })
   }
 }
 const prNext = (pay: boolean) => async (c: Context) => {
@@ -3508,7 +3544,7 @@ const prNext = (pay: boolean) => async (c: Context) => {
     const o = await prOffer(p, pay)
     if (o === ASK) return c.json({ pending: true, ask: `/prs/${encodeURIComponent(p?.id ?? '')}/next` })
     if (p) await settleGo(p.id, o.steps?.directions, p.job?.state === 'done' ? p.job.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, go: p && liveGo(p.id) })
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, go: p && liveGo(p.id) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -3537,14 +3573,17 @@ app.post('/go/retry', async (c) => {
 // a go runs a direction of the offer as it stands (prOffer, runOffer): the one the card showed. For another turn (the
 // agent answered since, a head moved): refused, with the offer as it is now, so the card shows that instead of failing
 const offered = (o: Offer | typeof ASK, b: GoBody) => {
-  const steps = o === ASK ? null : o.steps, stale = o !== ASK && !!b.turn && !!o.turn && b.turn !== o.turn
-  return { d: stale ? undefined : steps?.directions?.length ? steps.directions[Number(b.dir) || 0] : safeDirection(b.direction), now: o === ASK ? undefined : o }
+  // only what the offer holds now is ever run: the card's turn must be this one, and a caller that names none must
+  // name the direction by its title (what the page sent was run as it came before, past every check made here)
+  const ds = (o === ASK ? null : o.steps)?.directions ?? [], title = (b.direction as { title?: unknown } | undefined)?.title
+  const d = b.turn ? (o !== ASK && b.turn === o.turn ? ds[Number(b.dir) || 0] : undefined) : ds.find((x) => x.title === title)
+  return { d, now: o === ASK ? undefined : o }
 }
-const GONE = 'That direction is gone: the agent answered again. These are its moves now'
+const GONE = 'That direction is gone: things changed since the card was shown. These are the moves now'
 app.post('/prs/:id/go', async (c) => {
   const p = pr(c.req.param('id')), b = await goBody(c)
   const { d, now } = offered(await prOffer(p, false), b)
-  if (!p || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn }, 409)
+  if (!p || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn, gone: now?.gone, now: now?.now }, 409)
   // answered at once: the go shows its steps starting, and runs on (a publish or a job's start takes seconds)
   void goWith(p.id, p.repo, p, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
   return c.json({ go: liveGo(p.id) })
@@ -3552,7 +3591,7 @@ app.post('/prs/:id/go', async (c) => {
 app.post('/exec/:run/go', async (c) => {
   const run = state.execs[c.req.param('run')], b = await goBody(c)
   const { d, now } = offered(await runOffer(run, false), b)
-  if (!run || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn }, 409)
+  if (!run || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn, gone: now?.gone, now: now?.now }, 409)
   void goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`exec:${run.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
   return c.json({ go: liveGo(`exec:${run.id}`) })
 })
@@ -3848,7 +3887,7 @@ async function runOffer(run: ExecRun | undefined, pay: boolean): Promise<Offer |
   // PR's agent's now, so each such step goes to it as a handover; a choice of yours stays as it is
   const out1 = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
   const out = factsChecked(out1, run?.prs[0]?.repo)
-  return { steps: out ?? null, turn: turnOf(run, out), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) }
+  return shown({ steps: out ?? null, turn: turnOf(run, out), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) }, { run })
 }
 const runNext = (pay: boolean) => async (c: Context) => {
   const run = state.execs[c.req.param('run') ?? ''] as ExecRun | undefined
@@ -3856,7 +3895,7 @@ const runNext = (pay: boolean) => async (c: Context) => {
     const o = await runOffer(run, pay)
     if (o === ASK) return c.json({ pending: true, ask: `/exec/${run?.id}/next` })
     if (run) await settleGo(`exec:${run.id}`, o.steps?.directions, run.state === 'done' ? run.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, go: run && liveGo(`exec:${run.id}`), ...(o.handed && { handed: o.handed }) })
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, go: run && liveGo(`exec:${run.id}`), ...(o.handed && { handed: o.handed }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 app.get('/exec/:run/next', runNext(false))
