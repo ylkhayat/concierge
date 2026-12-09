@@ -54,7 +54,7 @@ export function addWatches(all: Record<string, Watch>, key: string, repo: string
     if (same?.job?.pid) return same
     if (same) delete all[same.id]
     const every = a.run ? 30 : Math.min(3600, Math.max(30, a.every ?? 60)), mins = Math.min(720, Math.max(1, a.for ?? 360))
-    const w: Watch = { id: randomUUID().slice(0, 8), key, repo, check: a.check, then: a.then, every, until: new Date(now + mins * 60_000).toISOString(), at: new Date(now).toISOString(), ...(a.run && { job: { cmd: a.run, ...(a.at && { at: a.at }) } }) }
+    const w: Watch = { id: `w${randomUUID().slice(0, 7)}`, key, repo, check: a.check, then: a.then, every, until: new Date(now + mins * 60_000).toISOString(), at: new Date(now).toISOString(), ...(a.run && { job: { cmd: a.run, ...(a.at && { at: a.at }) } }) }
     return (all[w.id] = w)
   })
 }

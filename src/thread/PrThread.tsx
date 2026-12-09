@@ -13,6 +13,7 @@ import { NextSteps } from '../components/NextSteps.tsx'
 import { Description, ghost, SubmitDialog, Turns, usePrThread, type PrThreadProps } from '../components/PrDetail.tsx'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../lib.ts'
 import { explainPath } from '../query.ts'
+import { useAskTitle } from '../components/Moves.tsx'
 import { appendDraft } from '../draft.ts'
 import { Composer, NextCard, Off, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
@@ -155,8 +156,9 @@ export function PrThread(given: PrThreadProps) {
     )
   )
   const asking = asks && !busy
+  const askTitle = useAskTitle(askFirst && !busy ? `/prs/${enc(pr.id)}/next` : undefined, `${job?.endedAt ?? ''}|${pr.stackAnswered ?? ''}`)
   const shipTitle = busy && !pr.waiting ? (pr.status === 'queued' ? 'Queued' : pr.status === 'posting' ? 'Posting' : 'The agent is working') : pr.waiting ? 'Waiting for an account'
-    : askFirst ? 'The agent asks you' : next ? stageOf(STEP[next] ?? 1, !!pr.mine) : 'All clear'
+    : askFirst ? askTitle : next ? stageOf(STEP[next] ?? 1, !!pr.mine) : 'All clear'
   const shipTone = busy ? 'run' as const : askFirst || next === 'answer' ? 'wait' as const : next === 'retry' || next === 'retry-op' ? 'fail' as const : next ? 'run' as const : 'ok' as const
   // the stack's waiting steps live in the panel (its Stack tab); here only one line that opens it, so the chat stays the chat
   // while the Stack tab is open it already holds this PR's questions: shown twice, the card here would only push the
@@ -181,7 +183,7 @@ export function PrThread(given: PrThreadProps) {
   ) : pr.waiting ? (
     <NextCard icon={LoaderCircle} tone="run" title="Waiting for an account" actions={doNext} />
   ) : askFirst ? (
-    <NextCard icon={MessageCircleQuestion} tone="wait" title="The agent asks you" actions={steer} also={alsoLine} />
+    <NextCard icon={MessageCircleQuestion} tone="wait" title={askTitle} actions={steer} also={alsoLine} />
   ) : !next ? undefined /* nothing waits on you: no card, the panel takes its room (the header says all clear) */ : (
     <NextCard icon={(next && ICON[next]) ?? ArrowRight} tone={next ? 'run' : 'ok'}
               title={next ? TITLE[next]?.(!!pr.mine) ?? 'Next' : 'Nothing waits on you'}

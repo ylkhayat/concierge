@@ -105,7 +105,7 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
 
 /** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */
 export type GoState = 'sent' | 'started' | 'running' | 'done' | 'failed' | 'held'
-export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; note?: string }[]; message?: string; results: string[]; woke?: string }
+export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; note?: string; log?: string; on?: string }[]; message?: string; results: string[]; woke?: string }
 
 /** The agent's wake once every job and watch of a go ended: each one's result, then what it was asked to do. */
 export const goWake = (g: Go) => `Everything you asked Concierge to run for "${g.dir}" has ended:\n\n${g.results.join('\n\n')}\n\n${g.message ?? 'Carry on with these results.'}`
