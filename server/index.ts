@@ -73,7 +73,7 @@ import { applyConnectors, connections, accountConnections } from './connections.
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { poolAll, poolHere } from './pool.ts'
-import { ciRed, flowInOf, flowOf, saidOf, viewFlow, type Flow } from './flow.ts'
+import { ciRed, flowInOf, flowOf, saidOf, viewFlow, workLeft, type Flow } from './flow.ts'
 import { ciAsk } from './ci.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
@@ -243,7 +243,7 @@ function baseViews(): PrView[] {
       const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next), publishLeft: !(p.stack && p.stack.length > 1) && q0.job.next.steps?.some((x) => x.kind === 'publish' && x.checked) } } : q0 // in a stack only the ledger is published: a run's word to push means nothing there
       // a PR of a stack whose agent left work to do (not a decision): the pass's to take (Drive), never ready on a guess
       const left = (!said || said.flow.state === 'waiting') && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do' && agentWork(q0.job?.next, x.text)) : []
-      const work = left.length && !(q.job?.next?.steps ?? []).length ? { status: 'in-review' as Status, flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.map((x) => x.text).join('; ').slice(0, 300)}`, next: 'fix', also: [] } as Flow } : undefined
+      const work = !(q.job?.next?.steps ?? []).length ? workLeft(left.map((x) => x.text)) : undefined
       return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...viewFlow({ closed: !!p.closed, said, red: !!p.mine && ciRed(p), approved: p.reviewDecision === 'APPROVED', awaiting: p.awaiting ?? 0, work, own: () => ({ status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
