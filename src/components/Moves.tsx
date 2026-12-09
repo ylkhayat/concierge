@@ -24,6 +24,9 @@ export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string }>
   decide: { icon: Split, label: 'decide', tone: 'bg-wait/15 text-wait-text' },
 }
 
+// must reads strongest; could is the quiet one, off until you tick it
+const NEED_TONE: Record<Need, string> = { must: 'font-medium text-fg-2', should: 'text-fg-3', could: 'text-fg-4' }
+
 type Jobs = { on: string; hosts: { name: string; up: boolean; here: boolean }[] }
 const ref = (r?: string) => r?.replace(/^origin\//, '')
 
@@ -99,8 +102,12 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                       <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-2.5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className={`text-small ${kept || st ? 'text-fg-1' : 'text-fg-3'}`}>{m.text}</span>
-                        {m.need === 'could' && !st && <span className="ml-1.5 text-micro text-fg-4">optional</span>}
-                        {info && <span className="ml-1.5 font-mono text-micro text-fg-4">{info}</span>}
+                        {/* what kind of step and how needed, in words: side quest · must · from develop */}
+                        <span className="mt-px flex flex-wrap items-center gap-x-1.5 text-micro">
+                          <span className={`rounded-xs px-1 ${A.tone}`}>{A.label}</span>
+                          <span className={NEED_TONE[m.need]}>{m.need}</span>
+                          {info && <span className="truncate font-mono text-fg-4">{info}</span>}
+                        </span>
                         {!!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
                         {m.why && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
                         {st?.note && <span className="block text-micro text-fg-3">{st.note}</span>}
