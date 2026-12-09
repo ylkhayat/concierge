@@ -249,7 +249,7 @@ export function usePrThread({ pr, feed, now, onBack, toast: toastIn, prs, onSele
     cancel: <button className={`${secondary} ${big} hover:text-fail-text`} onClick={() => act('cancel', SAY.stopped)}><Square className="size-3.5 fill-current" />{SAY.stop}</button>,
     retry: <button className={`${primary} ${big}`} onClick={go('retry', retry)}><RotateCcw className="size-4" />Try again</button>,
     crit: <a href={url} target="_blank" rel="noreferrer" className={`${primary} ${big}`}><MessagesSquare className="size-4" />{pr.mine ? 'Fix in crit' : 'Review in crit'}</a>,
-    fix: <button className={`${primary} ${big}`} onClick={go('fix', fixThreads)}><Wand className="size-4" />Fix the {waiting === 1 ? 'thread' : `${waiting} threads`}</button>,
+    fix: <button className={`${primary} ${big}`} onClick={go('fix', fixThreads)}><Wand className="size-4" />{waiting ? `Fix the ${waiting === 1 ? 'thread' : `${waiting} threads`}` : 'Do the work left'}</button>,
     publish: <>
       <button className={`${green} ${big} ${armed === 'publish' ? armedCls : ''}`} onClick={go('publish', publish)}><Upload className="size-4" />{armed === 'publish' ? <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel> : pubLabel}{armed === 'publish' && <ArmBar />}</button>
       {pr.behindBase && below && (
