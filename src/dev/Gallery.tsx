@@ -3,9 +3,10 @@
 import { ShippingVital, Vitals } from '../thread/Vitals.tsx'
 import { CardDiagram } from '../thread/CardDiagram.tsx'
 import { LinkedPills } from '../components/Linked.tsx'
-import { MessageCircleQuestion } from 'lucide-react'
 import { NextSteps } from '../components/NextSteps.tsx'
-import { Composer, NextCard, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
+import { Composer, ThreadHeader, ThreadLayout } from '../ui/Thread.tsx'
+import { Dock } from '../thread/Dock.tsx'
+import { useNext } from '../components/Moves.tsx'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import type { Activity } from '../lib.ts'
 
@@ -36,7 +37,8 @@ const feed: Activity[] = [
 
 export function Gallery() {
   const toast = (m: string) => console.log(m)
-  const steer = <NextSteps stepper nextUrl="/gallery/next" replyUrl="/gallery/reply" draft="gallery" version="1" toast={toast} route={{ send: async () => {} }} commands={[{ id: 'run', group: 'Next', label: 'Run it again', hint: 'Start the exec command on it. Stack re-runs the tickets of its last run together, in order', run: () => {} }, { id: 'ticket', group: 'Read', label: 'Read AC-1462', run: () => {} }, { id: 'pr', group: 'Open', label: 'Open #2028 in Review', hint: 'User Feedback: Missing meeting summary', run: () => {} }, { id: 'linear', group: 'Open', label: 'Open in Linear', run: () => {} }]} />
+  const next = useNext('/gallery/next')
+  const steer = <NextSteps stepper thread="gallery" nextUrl="/gallery/next" replyUrl="/gallery/reply" toast={toast} route={{ send: async () => {} }} commands={[{ id: 'run', group: 'Next', label: 'Run it again', hint: 'Start the exec command on it. Stack re-runs the tickets of its last run together, in order', run: () => {} }, { id: 'ticket', group: 'Read', label: 'Read AC-1462', run: () => {} }, { id: 'pr', group: 'Open', label: 'Open #2028 in Review', hint: 'User Feedback: Missing meeting summary', run: () => {} }, { id: 'linear', group: 'Open', label: 'Open in Linear', run: () => {} }]} />
   return (
     <div className="h-[100dvh] bg-bg-app text-fg-1">
       <ThreadLayout
@@ -59,8 +61,9 @@ export function Gallery() {
                     steer: 'Add a link to the saved export in the toast.', adr: { title: 'Show where the export went', status: 'proposed', context: 'Reporters believe exports are lost.', decision: 'The toast links to the saved export.', consequences: 'One more surface to keep in sync.' }, actions: [{ kind: 'ask-author', label: 'Ask the reporter which account they used' }] },
                     understanding: { target: 'x', topic: 'understanding', messages: [], stage: 'new', status: '', summary: '', costUsd: 0 } } }} />
         )}
-        next={chat && live ? <WorkingBar title="The agent is working" sub="3 running in the background" stop={() => {}}>{steer}</WorkingBar> : <NextCard icon={MessageCircleQuestion} tone="wait" title="The agent asks you" actions={steer} />}
-        composer={chat ? <Composer><NextSteps stepper replyUrl="/gallery/reply" draft="gallery-box" version="" toast={toast} placeholder="Tell it something while it works" /></Composer> : undefined}
+        next={<Dock next={next} replyUrl="/gallery/reply" busy={chat && live} stop={() => {}}
+                    fallback={chat && live ? { who: 'agent', state: 'working', line: 'The agent is working', detail: '3 running in the background', since: ago(1), stop: true, tone: 'run' } : { who: 'you', state: 'asks', line: 'The agent asks you', tone: 'wait' }} />}
+        composer={<Composer>{steer}</Composer>}
         follow={chat ? feed.length : undefined}
       >
         {chat ? <ActivityFeed feed={feed} live={live} bg={{ base: '/gallery/run', count: 3 }} toast={toast} /> : <>

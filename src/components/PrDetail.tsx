@@ -20,6 +20,7 @@ import { type Sync } from './NextPanel.tsx'
 // the graph libraries (React Flow, ELK, Mermaid) load only when the tab opens
 import { Avatar } from './PrList.tsx'
 import { StatusField, type StatusTone } from './DetailHeader.tsx'
+import { shortNow } from '../now.ts'
 import { LinkedPills } from './Linked.tsx'
 import { StackNav, type NavItem } from './StackNav.tsx'
 import type { Linked } from '../../server/index.ts'
@@ -74,11 +75,12 @@ export type PrThreadProps = {
   onOpenLinked: (l: Linked) => void // the linked ticket, in Exec
   pr: PrView; feed: Activity[]; now: number; onBack: () => void; toast: Say
   prs: PrView[]; onSelect: (id: string) => void
+  said?: import('../../server/contract.ts').Now // the Now line (its /next): the header's pill says the same in two words
 }
 
 /** Everything the PR page knows and can do, for either design to lay out: the flow's next step and its actions,
  *  the status chips, the agent's questions, the tabs' content and the dialogs. */
-export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync, onOpenLinked, compact, openPane }: PrThreadProps) {
+export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync, onOpenLinked, compact, openPane, said }: PrThreadProps) {
   const [copied, setCopied] = useState(false)
   const at = (path: string, body: unknown = {}) => api(`/prs/${enc(pr.id)}/${path}`, body)
   // Every action of the flow is its own write (act.ts): the button you pressed is the one that spins, ticks, or says
@@ -306,9 +308,12 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   )
   const statusField = (() => {
               const m = statusMeta(pr.status, pr.mine)
-              const tone = ({ fail: 'rose', run: 'blue', ok: 'emerald', wait: 'amber', idle: 'zinc' } as const satisfies Record<string, StatusTone>)[m.kind]
+              // one wording: where the Now line has spoken, the pill is its short form and its tone (the status's own
+              // word said "Reviewed" or "All clear" while a tool of Concierge's ran)
+              const short = shortNow(said)
+              const tone = ({ fail: 'rose', run: 'blue', ok: 'emerald', wait: 'amber', idle: 'zinc' } as const satisfies Record<string, StatusTone>)[short ? said!.tone : m.kind]
               const steps = pr.mine ? STEPS_MINE : STEPS
-              return <StatusField label={m.label + (pr.status === 'approved' && pr.awaiting ? ` · ${pr.awaiting} to answer` : '')} icon={m.icon} spin={m.spin} tone={tone}
+              return <StatusField label={short ?? m.label + (pr.status === 'approved' && pr.awaiting ? ` · ${pr.awaiting} to answer` : '')} icon={short && !m.spin && said!.tone === 'run' ? undefined : m.icon} spin={m.spin} tone={tone}
                                   steps={steps} at={flow.step >= 4 ? steps.length : flow.step} broken={flow.broken} />
             })()
   const parentLinks = <>

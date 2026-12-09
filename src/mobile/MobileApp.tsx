@@ -20,7 +20,10 @@ import { statusMeta } from '../components/StatusBadge.tsx'
 import { Md } from '../components/Md.tsx'
 import { NextSteps } from '../components/NextSteps.tsx'
 import { Tour } from '../components/Tour.tsx'
-import { Answer, Step } from '../components/Focus.tsx'
+import { Step } from '../components/Focus.tsx'
+import { useNext } from '../components/Moves.tsx'
+import { Dock, nowOf } from '../thread/Dock.tsx'
+import type { Now } from '../../server/contract.ts'
 import { plain } from '../components/ActivityFeed.tsx'
 import { Sheet } from './Sheet.tsx'
 import { ShippingVital, useLaneActions, Vitals } from '../thread/Vitals.tsx'
@@ -289,6 +292,12 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   const target = `ticket:${t.id}`, talks = useDiscussions(target)
   const steerMain = (text: string) => api(t.busy || !run || !(run.state === 'done' || run.state === 'failed') ? `/exec/tickets/${t.id}/steer` : `/exec/${run.id}/reply`, { text })
   const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, toast })
+  // now and next: the same read and the same dock as the desktop's thread (thread/Dock.tsx), no reading of its own
+  const nextUrl = run ? `/exec/${run.id}/next` : undefined, nextQ = useNext(nextUrl)
+  const handedBack = !!run && !t.busy && (run.state === 'done' || run.state === 'failed')
+  const fallback: Now = t.busy ? { who: 'agent', state: t.queued ? 'queued' : 'working', line: t.queued ? 'Queued' : 'The agent is working', detail: run?.phase, since: t.queued ? undefined : run?.startedAt, tone: 'run' }
+    : { who: 'nobody', state: 'waiting', line: g.title, tone: g.id === 'needs-you' ? 'wait' : 'idle' }
+  const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
            title={<><p className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${g.dot}`} />{g.title}<span className="font-mono">{t.id}</span><span>{t.team}</span></p>
@@ -298,8 +307,10 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
              : !asksOnLinear && t.repo ? <button onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</button>
              : undefined}>
       <div className="space-y-5 pt-1">
-        <Vitals inline shipping={<ShippingVital title={t.busy ? 'The agent is working' : g.title} tone={t.busy ? 'run' : g.id === 'needs-you' ? 'wait' : 'run'} busy={t.busy} at={t.busy ? 1 : run ? 2 : 1} />}
+        <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={t.busy} at={t.busy ? 1 : run ? 2 : 1} />}
                 topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, toast }} />
+        {/* Stop is the sheet's own button below, a thumb wide: the line doesn't carry a second one */}
+        <Dock next={nextQ} fallback={fallback} here={run ? [`exec:${run.id}`, run.id, target] : [target]} replyUrl={run ? `/exec/${run.id}/reply` : undefined} busy={t.busy} />
         {t.busy && <Live feed={feed} />}
         {run && <Bg base={`/exec/${run.id}`} count={t.background} live={t.busy} toast={toast} />}
         {asksOnLinear && (
@@ -309,17 +320,12 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
             <a href={t.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-reading font-semibold text-wait-text">Answer on Linear<ArrowUpRight className="size-4" /></a>
           </div>
         )}
-        {/* you can always steer it: its next steps once it hands back, otherwise your own words (read between steps while it works, or a new run) */}
-        {run && !t.busy && (run.state === 'done' || run.state === 'failed') ? (
-          <div className="space-y-2">
-            <p className="text-body font-semibold text-fg-3">What the agent needs</p>
-            <NextSteps attach={lane} nextUrl={`/exec/${run.id}/next`} replyUrl={`/exec/${run.id}/reply`} draft={`ticket:${t.id}`} version={run.endedAt ?? ''} toast={toast} placeholder="Tell the agent what to do next…" />
-          </div>
-        ) : t.repo && (
+        {/* you can always steer it: a reply in its session once it handed back, otherwise words it reads between steps, or a new run */}
+        {t.repo && (
           <div className="space-y-2">
             <p className="text-body font-semibold text-fg-3">Tell the agent</p>
-            <NextSteps attach={lane} replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:${t.busy}`} toast={toast}
-                       placeholder={t.busy ? 'Tell it something while it works: it reads it between steps' : `What should ${t.id}’s agent do?`} />
+            <NextSteps thread={target} attach={lane} replyUrl={handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+                       placeholder={t.busy ? 'Tell it something while it works: it reads it between steps' : handedBack ? 'Tell the agent what to do next…' : `What should ${t.id}’s agent do?`} />
           </div>
         )}
         {run?.summary && !t.busy && <Said text={run.summary} at={run.endedAt} now={now} />}
@@ -408,13 +414,19 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
   const target = `pr:${pr.id}`, talks = useDiscussions(target)
   const steerMain = (text: string) => api(`/prs/${enc(pr.id)}/${busy ? 'steer' : 'reply'}`, { text })
   const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, toast })
+  // now and next: the same read and the same dock as the desktop's thread (thread/Dock.tsx), no reading of its own
+  const nextUrl = `/prs/${enc(pr.id)}/next`, nextQ = useNext(nextUrl)
+  const asks = pr.flow.state === 'asks'
+  const fallback: Now = busy ? { who: 'agent', state: pr.status === 'queued' ? 'queued' : 'working', line: pr.status === 'queued' ? 'Queued' : 'The agent is working', since: pr.status === 'queued' ? undefined : pr.job?.startedAt, tone: 'run' }
+    : asks ? { who: 'you', state: 'asks', line: 'The agent asks you', tone: 'wait' } : { who: 'nobody', state: 'waiting', line: m.label, tone: 'idle' }
+  const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
            title={<><p className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${m.dot}`} />{m.label}<span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</p>
              <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{pr.title}</h2></>}
            footer={busy ? <Btn variant="bare" act={stopping} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn> : undefined}>
       <div className="space-y-5 pt-1">
-        <Vitals inline shipping={<ShippingVital title={busy ? 'The agent is working' : m.label} tone={busy ? 'run' : pr.flow.state === 'asks' ? 'wait' : 'run'} busy={busy} at={busy ? 1 : 2} why={pr.flow.why} />}
+        <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={busy} at={busy ? 1 : 2} why={pr.flow.why} />}
                 topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, toast, here: pr.number }} />
         <p className="text-reading leading-relaxed text-fg-2 ">{pr.flow.why}</p>
         {busy && <Live feed={feed} />}
@@ -439,15 +451,16 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
             </span>
           </button>
         )}
-        {!busy && (pr.flow.state === 'asks' ? <Answer pr={pr} done={done} toast={toast} /> : <Step pr={pr} post={post} />)}
-        {/* you can always steer it, whatever the actions offer: while it works it reads this between steps; otherwise it starts a run with your words */}
-        {pr.flow.state !== 'asks' && (
-          <div className="space-y-2">
-            <p className="text-body font-semibold text-fg-3">Tell the agent</p>
-            <NextSteps attach={lane} replyUrl={`/prs/${enc(pr.id)}/reply`} draft={`pr:${pr.id}`} version={`${pr.job?.endedAt ?? ''}:${busy}`} toast={toast}
-                       placeholder={busy ? 'Tell it something while it works: it reads it between steps' : pr.closed ? 'It is done: ask for new work after it' : 'Ask an agent to do something on this PR'} />
-          </div>
-        )}
+        {/* Stop is the sheet's own button below, a thumb wide: the line doesn't carry a second one. The flow's own step
+            (review, publish, merge) sits under what is offered */}
+        <Dock next={nextQ} fallback={fallback} here={[pr.id, target]} replyUrl={`/prs/${enc(pr.id)}/reply`} replanUrl={pr.mine ? `/prs/${enc(pr.id)}/replan` : undefined} busy={busy}
+              own={!busy && !asks ? <Step pr={pr} post={post} /> : undefined} />
+        {/* you can always steer it, whatever is offered: while it works it reads this between steps; otherwise it starts a run with your words */}
+        <div className="space-y-2">
+          <p className="text-body font-semibold text-fg-3">Tell the agent</p>
+          <NextSteps thread={target} attach={lane} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+                     placeholder={busy ? 'Tell it something while it works: it reads it between steps' : pr.closed ? 'It is done: ask for new work after it' : 'Ask an agent to do something on this PR'} />
+        </div>
         {pr.job?.summary && !busy && <Said text={pr.job.summary} at={pr.job.endedAt} now={now} />}
         {pr.linked?.some((l) => l.kind === 'ticket') && (
           <div className="flex flex-wrap gap-2">{pr.linked.filter((l) => l.kind === 'ticket').map((l) => <button key={l.id} onClick={() => onTicket(l.id)} className="flex h-9 items-center gap-1.5 rounded-full bg-fill px-3 text-body font-medium"><TicketIcon className="size-3.5" />{l.id}</button>)}</div>
