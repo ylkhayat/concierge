@@ -635,9 +635,11 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
+  let broke: string | undefined // a step failed: the ones after it don't run (a job after a push must test the pushed code)
   for (const m of plan.side) {
     const st: Go['steps'][number] = { i: m.i, act: m.act, text: m.text, state: 'started' }
     g.steps.push(st)
+    if (broke) { st.state = 'failed'; st.note = `not run: "${broke}" failed first`; continue }
     try {
       if (m.act === 'job' || m.act === 'watch') {
         const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
@@ -654,25 +656,27 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
           sendReply(peer, m.brief ?? m.text)
         } else if (to === 'new') {
           if (!p) throw new Error('a new ticket is handed from a PR')
-          const r = await app.request('/handover/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prId: p.id, label: m.text, brief: m.brief ?? m.text }) })
+          const r = await app.request('/api/handover/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prId: p.id, label: m.text, brief: m.brief ?? m.text }) })
           if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
         } else await handOver({ src: p ? `#${p.number}` : key, key: where }, [{ id: to.toUpperCase(), brief: m.brief ?? m.text }])
         st.state = 'done'
       } else if (m.act === 'publish' || m.act === 'action') {
         if (!p) throw new Error(`${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR`)
         const r = m.act === 'publish'
-          ? await app.request(`/prs/${encodeURIComponent(p.id)}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-          : await app.request(`/prs/${encodeURIComponent(p.id)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: m.action, scope: 'this' }) })
+          ? await app.request(`/api/prs/${encodeURIComponent(p.id)}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+          : await app.request(`/api/prs/${encodeURIComponent(p.id)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: m.action, scope: 'this' }) })
         if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
         st.state = 'done'
       }
-    } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300) }
+    } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300); broke = m.text }
   }
   const waiting = g.steps.some((x) => x.watch)
+  if (broke && plan.message) plan.message += `\n\nConcierge couldn't run all of it:\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note}`).join('\n')}`
+  if (broke) g.message = plan.message
   for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.split('Not now')[0].includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
   // now: a PR's through its reply (a step naming another of your PRs goes to that one's agent, as from the checklist)
   if (plan.message && !waiting) {
-    if (p) await app.request(`/prs/${encodeURIComponent(p.id)}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.message }) })
+    if (p) await app.request(`/api/prs/${encodeURIComponent(p.id)}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.message }) })
     else wakeKey(key, plan.message)
     g.woke = at
   }
@@ -1969,7 +1973,7 @@ app.get('/pool', async (c) => c.json(await poolAll()))
 app.get('/running', async (c) => {
   // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
   const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt))
-  const watchesOf = (k: string) => Object.values(state.watches ?? {}).filter((w) => w.key === k).map((w) => ({ check: w.check, then: w.then, until: w.until, ...(w.job && { run: w.job.cmd }) }))
+  const watchesOf = (k: string) => Object.values(state.watches ?? {}).filter((w) => w.key === k).map((w) => ({ check: w.check, then: w.then, until: w.until, at: w.at, ...(w.job && { run: w.job.cmd, ...(w.job.log && { log: w.job.log }), ...(w.on && { on: w.on }), ...(w.job.error && { error: w.job.error }) }) }))
   const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf> }[] = []
   const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string) => {
     const l = live(key); runs.push({ key, kind, id, label, state: st, since, machine, tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key) })

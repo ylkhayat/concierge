@@ -172,7 +172,7 @@ export function useAskTitle(nextUrl: string | undefined, version: string): strin
  * and one Go. Concierge runs its steps and tells the agent the rest (POST <reply>/../go); a go under way is followed
  * here, live. The box in the dock is only for your own words.
  */
-export function MovesCard({ nextUrl, replyUrl, version, toast }: { nextUrl: string; replyUrl: string; version: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+export function MovesCard({ nextUrl, replyUrl, version, since, toast }: { nextUrl: string; replyUrl: string; version: string; since?: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   const path = `${nextUrl}?v=${encodeURIComponent(version)}`
   const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(path, { staleTime: Infinity,
     refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 5000 : false) })
@@ -190,7 +190,10 @@ export function MovesCard({ nextUrl, replyUrl, version, toast }: { nextUrl: stri
     setPicks(Object.fromEntries((d?.steps ?? []).map((x, i) => [i, x.act === 'decide' ? (x.options ?? []).findIndex((o) => o.recommended) : -1]).filter(([, j]) => j >= 0)))
     setChecked({})
   }, [q.data?.steps, dir]) // eslint-disable-line react-hooks/exhaustive-deps
-  const go = q.data?.go && q.data.go.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held') ? q.data.go : undefined
+  // the go made from this answer stays shown, ended or not; one under way shows wherever it came from
+  const live = !!q.data?.go?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
+  const go = q.data?.go && (live || (!!since && q.data.go.at > since)) ? q.data.go : undefined
+  const ended = !!go && !live
   const list = d?.steps ?? []
   const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
   const going = list.filter((x, i) => x.act !== 'decide' && on(i))
@@ -207,11 +210,11 @@ export function MovesCard({ nextUrl, replyUrl, version, toast }: { nextUrl: stri
     api(replyUrl.replace(/\/reply$/, '/go'), { dir: ds.indexOf(d), direction: d, ticked: checked, picks, text: '' })
       .then(() => { toast(`Going: ${d.title === 'Next' ? 'the agent has it' : d.title}`); refresh(nextUrl) }, (e: Error) => toast(e.message, 'error')).finally(() => setSending(false))
   }
-  const label = d && (ds.length === 1 && d.title === 'Next' ? 'Go ahead' : `Go · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
+  const label = d && (ds.length === 1 && d.title === 'Next' ? (ended ? 'Go again' : 'Go ahead') : `${ended ? 'Go again' : 'Go'} · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
   return (
     <div className="mt-2 space-y-1.5 animate-[rise-in_250ms_var(--ease-snappy)]">
       {go && <GoTrack go={go} />}
-      {d && !go && <>
+      {d && (!go || ended) && <>
         <Moves ds={ds} dir={ds.indexOf(d)} onDir={setDir} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />
         <div className="flex flex-wrap items-center gap-2">
           {q.data?.steps?.source === 'read' && <span className="text-micro text-fg-4" title="The agent didn't hand back moves of its own; these were read from its message">read from its message</span>}
@@ -273,7 +276,7 @@ export function movesUnder(feed: Feed, live: { nextUrl?: string; replyUrl: strin
   const last = main.findLast((a) => a.kind === 'result')
   return (a: Feed[number]) => {
     if (a.kind !== 'result' || a.lane) return null
-    if (a === last && live.nextUrl) return <MovesCard nextUrl={live.nextUrl} replyUrl={live.replyUrl} version={live.version} toast={live.toast} />
+    if (a === last && live.nextUrl) return <MovesCard nextUrl={live.nextUrl} replyUrl={live.replyUrl} version={live.version} since={a.at} toast={live.toast} />
     if (!a.moves?.length) return null
     const said = main.slice(main.indexOf(a) + 1).find((x) => x.kind === 'you')?.text
     return <PastMoves ds={a.moves} chose={/^I chose: (.+?)\.(\n|$)/.exec(said ?? '')?.[1]} />
