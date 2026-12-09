@@ -246,7 +246,9 @@ export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[
     // at is no longer so, so the failure goes instead of staying on the PR with a button that can only refuse
     const o = ops.get(p.id)
     if (o?.action === id && o.state === 'failed') { ops.delete(p.id); save(); bus.emit('change'); return { label: d.label, count: 0, done: `${d.label}: already done, so the old failure is cleared` } }
-    throw new Error(`${d.label}: nothing to do here`)
+    // say why, so an agent offering it again knows what to change (a step refused with no reason gets dropped, or retried blind)
+    const why = !p.mine ? 'not your PR' : !checkedOut(p.repo) ? `no checkout of ${p.repo} on this machine` : busy(p) ? `#${p.number} is busy (${ops.get(p.id)?.state === 'running' ? ops.get(p.id)!.label : 'its agent is working'})` : 'nothing to do here'
+    throw new Error(`${d.label}: ${why}`)
   }
   await d.go(list, scope, mirror)
   // remember how it was run, so a failure can offer the same run again
