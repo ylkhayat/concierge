@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Check, GitBranchPlus, CircleDashed, Eye, LoaderCircle, Lock, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Check, GitBranchPlus, RotateCcw, CircleDashed, Eye, LoaderCircle, Lock, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
 import type { NextSteps } from '../../server/next.ts'
@@ -57,12 +57,13 @@ export function summary(d: Direction, on: (i: number) => boolean): string {
   return [...parts, agent && (parts.length ? 'then the agent' : 'the agent')].filter(Boolean).join(', ').replace(/, then/, ', then')
 }
 
-export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone = [] }: {
+export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone = [], onRetry }: {
   ds: Direction[]; dir: number; onDir: (i: number) => void
   on: (i: number) => boolean; onToggle: (i: number) => void
   picks: Record<number, number>; onPick: (i: number, j: number) => void
   track?: Go // the go made from the open direction: each row shows its step's state in place of its choice
   gone?: Gone[] // steps the agent dropped since: shown struck through a moment, then gone
+  onRetry?: (text: string) => void // a failed job or watch, run again
 }) {
   const [out, setOut] = useState<number>() // the job row whose output shows
   const vpn = ds[dir]?.steps.some((m) => m.act === 'job' && (m.on === 'vpn' || !m.on))
@@ -126,6 +127,7 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                       {/* the end: whether it goes (before Go), or one brief word on how it stands */}
                       <span className="mt-px flex h-4 shrink-0 items-center justify-end gap-1.5 text-micro tabular-nums">
                         {st?.log && <button onClick={(e) => { e.stopPropagation(); setOut(out === i ? undefined : i) }} aria-expanded={out === i} title="Its output" className="btn-ghost btn-sm !px-1 !py-0 text-fg-3"><Terminal className="size-3" /></button>}
+                        {st?.state === 'failed' && onRetry && (m.act === 'job' || m.act === 'watch') && <button onClick={(e) => { e.stopPropagation(); onRetry(m.text) }} title="Run it again, as it was: its end wakes the agent" className="btn-ghost btn-sm inline-flex items-center gap-1 !px-1.5 !py-0 text-micro text-fg-2"><RotateCcw className="size-3" />Retry</button>}
                         {S ? <span className={st!.state === 'running' || st!.state === 'started' ? 'text-run-text' : S.tone}>{brief(st!.state, track!.at)}</span>
                           : m.act !== 'decide' && <span title={m.need === 'must' ? 'Needed: always goes' : kept ? 'Goes: click to leave it out' : 'Left out: click to include it'}
                               className={`grid size-3.5 place-items-center rounded-full transition-colors duration-150 ${kept ? (m.need === 'must' ? 'text-fg-4' : 'bg-accent text-on-accent') : 'ring-1 ring-inset ring-line-strong'}`}>
@@ -277,10 +279,13 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   const label = ended ? 'Go again' : 'Go'
   const sum = d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? summary(d, on) : ''
+  // the go's holder, from the url it is read at: /prs/<id>/next or /exec/<run>/next
+  const key = nextUrl.startsWith('/exec/') ? `exec:${nextUrl.split('/')[2]}` : decodeURIComponent(nextUrl.split('/')[2])
+  const retry = (text: string) => api('/go/retry', { key, text }).then(() => { toast('Running it again'); void q.refetch() }, (e: Error) => toast(e.message, 'error'))
   const tracked = go && live ? go : undefined // followed in place, step by step, even once the agent answered again
   return (
     <div className="space-y-1.5">
-      {d && <Moves ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
+      {d && <Moves onRetry={retry} ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
       {/* the Go, until it goes: then each row says how it stands */}
       {!live && <div className="flex min-h-7 items-center justify-end gap-2">
         {q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}

@@ -563,6 +563,16 @@ function wakeKey(key: string, text: string): boolean {
   } else if (state.prs[key]) sendReply(state.prs[key], text)
   return true
 }
+/** A go's job or watch, started (again, on a retry): leased to the go, so its end joins the go's results. */
+function startWait(key: string, repo: string, p: Pr | undefined, g: Go, st: Go['steps'][number], m: Direction['steps'][number]) {
+  const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
+  if (check === undefined) throw new Error('no pull request to watch: give it a PR number')
+  const [w] = addWatches(state.watches ??= {}, key, repo, [{ check, then: `part of "${g.dir}"`, every: m.every, for: m.for, ...(m.act === 'job' && { run: m.run, ...(m.at && { at: m.at }) }) }])
+  w.group = g.id; if (m.on) w.need = m.on
+  Object.assign(st, { watch: w.id, move: m, state: m.act === 'job' ? 'started' : 'running', note: undefined, log: undefined })
+  if (m.act === 'job' && m.on && !jobHost(m.on) && (m.on !== 'vpn' ? m.on !== fleet.machine : !!state.settings.jobMachine && state.settings.jobMachine !== fleet.machine)) st.note = `${m.on === 'vpn' ? state.settings.jobMachine : m.on} doesn't answer: it runs here`
+}
+
 /** What a go couldn't do, for its agent: never a stop, a turn to adapt. */
 const adaptNote = (g: Go) => `Concierge couldn't run all of "${g.dir}":\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note ?? 'failed'}`).join('\n')}\n\nNothing stops here: find why (read the PRs and branches as they are now, they may have moved), fix what you can in this turn, and end with directions that get past it (another action, a side quest, a job, a decide). Never "run it yourself".`
 
@@ -727,14 +737,8 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
     // a job after a publish tests the pushed code: the PR's head must have moved
     if (m.act === 'job' && published && p && p.headSha === headBefore) { st.state = 'failed'; st.note = 'not run: the push hasn\'t landed, so it would test the old head'; broke = m.text; continue }
     try {
-      if (m.act === 'job' || m.act === 'watch') {
-        const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
-        if (check === undefined) throw new Error('no pull request to watch: give it a PR number')
-        const [w] = addWatches(state.watches ??= {}, key, repo, [{ check, then: `part of "${d.title}"`, every: m.every, for: m.for, ...(m.act === 'job' && { run: m.run, ...(m.at && { at: m.at }) }) }])
-        w.group = g.id; if (m.on) w.need = m.on
-        st.watch = w.id; st.state = m.act === 'job' ? 'started' : 'running'
-        if (m.act === 'job' && m.on && !jobHost(m.on) && (m.on !== 'vpn' ? m.on !== fleet.machine : !!state.settings.jobMachine && state.settings.jobMachine !== fleet.machine)) st.note = `${m.on === 'vpn' ? state.settings.jobMachine : m.on} doesn't answer: it runs here`
-      } else if (m.act === 'side') {
+      if (m.act === 'job' || m.act === 'watch') startWait(key, repo, p, g, st, m)
+      else if (m.act === 'side') {
         // a fresh agent, no ticket: its own id (its session is its own), woken back here when it ends (sideEnded)
         const run = enqueueExec([`SIDE-${g.id}${m.i}`], repo, false, { label: 'Side quest', role: 'side', said: m.text, prompt: sidePrompt(m, p) })
         if (!run) throw new Error(`no clone of ${repo} here to start it in`)
@@ -3406,6 +3410,17 @@ app.get('/jobs/tail', async (c) => {
   const m = on && on !== fleet.machine ? machines.get(on) : undefined
   const tail = m ? await call<string>(m.base, machineToken(), 'POST', '/x/job-tail', { log }, 15_000).catch(() => `${on} can't be reached`) : await jobTail(log)
   return c.json({ tail })
+})
+// a failed job or watch of a go, run again as it was: its end wakes the agent with the new result
+app.post('/go/retry', async (c) => {
+  const { key, text } = await c.req.json<{ key?: string; text?: string }>()
+  const g = key ? state.goes?.[key] : undefined, st = g?.steps.find((x) => x.text === text && x.state === 'failed')
+  const run = key?.startsWith('exec:') ? state.execs[key.slice(5)] : undefined, p = key && !run ? state.prs[key] : undefined
+  const m = st?.move ?? withDirections(run?.next ?? p?.job?.next)?.directions?.flatMap((d) => d.steps).find((x) => x.text === text)
+  if (!g || !st || !m || (m.act !== 'job' && m.act !== 'watch')) return c.json({ error: 'Nothing to retry: only a failed job or watch runs again' }, 404)
+  try { startWait(key!, run?.repo ?? p!.repo, p, g, st, m) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
+  delete g.woke; save(); bus.emit('change'); void checkWatches()
+  return c.json({ go: liveGo(key!) })
 })
 app.post('/prs/:id/go', async (c) => {
   const p = pr(c.req.param('id')), b = await goBody(c)
