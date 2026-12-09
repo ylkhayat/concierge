@@ -3566,6 +3566,16 @@ app.post('/handover/new', async (c) => {
         if (!prefix) return c.json({ error: `No Linear team works in ${repo}: give it one under Settings › Workspaces` }, 400)
         const team = (await linearTeams()).find((t) => t.key === prefix)
         if (!team) return c.json({ error: `Linear has no team ${prefix} your key can see` }, 400)
+        // and by what Linear itself has: a ticket handed over from this PR in the last day (made before this rule, or
+        // on a state that was lost) is the one. Unreadable: go on and make it
+        const since = new Date(Date.now() - 86_400_000).toISOString()
+        const seen = p.url ? await gql<{ issues: { nodes: { identifier: string; title: string }[] } }>('query($f: IssueFilter) { issues(filter: $f, first: 1, orderBy: createdAt) { nodes { identifier title } } }',
+          { f: { team: { id: { eq: team.id } }, createdAt: { gt: since }, description: { contains: `Handed over from ${p.url}` } } }).then((x) => x.issues.nodes[0], () => undefined) : undefined
+        if (seen) {
+          (p.madeTickets ??= []).push({ id: seen.identifier, at: new Date().toISOString(), title: seen.title }); save()
+          logged(p.id, `Not a new ticket: Linear already has ${seen.identifier} ("${seen.title.slice(0, 80)}"), handed over from this PR in the last day`)
+          return c.json({ id: seen.identifier, started: false, again: true })
+        }
         const me = await gql<{ viewer: { id: string } }>('{ viewer { id } }')
         const r = await gql<{ issueCreate: { issue: { identifier: string } } }>('mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { identifier } } }',
           { i: { teamId: team.id, title, description: body, assigneeId: me.viewer.id } })
