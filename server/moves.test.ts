@@ -64,3 +64,10 @@ test('a watch\'s condition is a gh check on the PR; the wake carries every resul
   assert.equal(condCheck({ act: 'watch', need: 'must', text: 'x', cond: 'ci-green' }, 'o/r'), undefined)
   assert.match(goWake({ id: 'g', dir: 'Prove it', at: '', steps: [], results: ['A: 12', 'B: 15'], message: 'Compare' }), /A: 12\n\nB: 15\n\nCompare/)
 })
+
+test('a job carries the conditions the agent found it needs; every message to an agent repeats the moves format', async () => {
+  const [d] = directionsOf([{ title: 'T', steps: [{ act: 'job', text: 'Eval', run: 'pnpm eval', on: 'vpn', needs: ['VPN', '', 'OpenAI key'] }] }])
+  assert.deepEqual(d.steps[0].needs, ['VPN', 'OpenAI key'])
+  const { MOVES_REMINDER } = await import('./moves.ts')
+  assert.match(MOVES_REMINDER, /never the older \{"steps"/); assert.match(MOVES_REMINDER, /"act":"job"/); assert.match(MOVES_REMINDER, /check here what is missing/)
+})

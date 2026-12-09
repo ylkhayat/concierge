@@ -9,6 +9,7 @@ export type Need = 'must' | 'should' | 'could'
 export type Move = {
   act: Act; need: Need; text: string; why?: string
   run?: string; at?: string; on?: string; for?: number // job: the command, its git ref, where (vpn or a machine), minutes
+  needs?: string[] // job: the conditions it runs under ("VPN", "OpenAI key in apps/ai-core/.env"), what the agent found missing in its session
   check?: string; cond?: 'ci-green' | 'merged'; pr?: number; every?: number // watch: a shell check, or a condition Concierge knows
   to?: string; brief?: string // handover: a ticket id, "new", or #N (another of your PRs)
   action?: string // action: a registry action's id (actions.ts)
@@ -29,7 +30,7 @@ export function moveOf(x: any, dropped: string[]): Move | undefined {
   const base = { act, need, text, ...(s(x.why) && { why: s(x.why) }) }
   const miss = (what: string): undefined => { dropped.push(`"${text}": a ${act} step needs ${what}`); return undefined }
   switch (act) {
-    case 'job': return s(x.run) ? { ...base, run: s(x.run, 4000), ...(s(x.at) && { at: s(x.at, 200) }), ...(s(x.on) && { on: s(x.on, 60) }), ...(num(x.for) && { for: Math.min(720, num(x.for)!) }) } : miss('a command (run)')
+    case 'job': return s(x.run) ? { ...base, run: s(x.run, 4000), ...(Array.isArray(x.needs) && x.needs.some((n: unknown) => s(n)) && { needs: x.needs.map((n: unknown) => s(n, 80)).filter(Boolean).slice(0, 6) }), ...(s(x.at) && { at: s(x.at, 200) }), ...(s(x.on) && { on: s(x.on, 60) }), ...(num(x.for) && { for: Math.min(720, num(x.for)!) }) } : miss('a command (run)')
     case 'watch': {
       const cond = x.cond === 'ci-green' || x.cond === 'merged' ? x.cond : undefined
       return s(x.check) || cond ? { ...base, ...(s(x.check) && { check: s(x.check, 1000) }), ...(cond && { cond }), ...(num(x.pr) && { pr: num(x.pr) }), ...(num(x.every) && { every: num(x.every) }), ...(num(x.for) && { for: Math.min(720, num(x.for)!) }) } : miss('a check or a condition (cond)')
@@ -118,3 +119,7 @@ export const safeDirection = (d: unknown): Direction | undefined => {
   const [x] = directionsOf([d])
   return x && x.steps.every((m) => m.act === 'agent' || m.act === 'decide' || m.act === 'publish') ? x : undefined
 }
+
+/** Said at the end of every message Concierge sends an agent: a long conversation copies its own older answers, so the
+ *  format is repeated where it is read last. */
+export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'
