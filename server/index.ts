@@ -770,7 +770,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         // Publish posted nothing while the step is about replies (they are in the agent's message, not drafted for Publish), or it
         // landed nothing at all: never "done" (Go again did the same nothing, forever): the agent posts them
         const replies = /\brepl|\bpost|\bcomment|\bthread/i.test(m.text)
-        if (m.act === 'publish' && !j.posting?.length && !st.note && (replies || (j.landing && !j.landing.length))) { st.state = 'sent'; st.note = 'Publish had nothing queued for it: the agent posts it'; toAgent.push(m.text) }
+        if (m.act === 'publish' && j.landing && !j.posting?.length && !st.note && (replies || !j.landing.length)) // (no landing: an agent's publish run took it, which posts them) { st.state = 'sent'; st.note = 'Publish had nothing queued for it: the agent posts it'; toAgent.push(m.text) }
         else if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
         if (m.act === 'publish') published = st.state
       }
@@ -2908,7 +2908,12 @@ app.post('/prs/:id/publish', async (c) => {
   // and every PR of a stack: it's pushed together, by Smart publish, never by an agent run on one PR
   // a mark not collected yet (its run's collect missed it, or ran on a machine that was away): taken now, where it ran
   if (!pendingFor(state.fixes, p.id).length && p.job?.endedAt) { const m = p.job.machine && p.job.machine !== fleet.machine ? machines.get(p.job.machine) : undefined; await collectFixes(p.repo, '', 'publish', m && { name: m.name, base: m.base }) }
-  if ((p.stack && p.stack.length > 1) || pendingFor(state.fixes, p.id).length || draftsFor(state.replies, p.id).length) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
+  // a stack with nothing of Concierge's to land or post (no fix waits, no reply drafted, none behind): what is left is in
+  // the agent's own message (replies it wrote out), so its run posts them: the stack's Publish would say "nothing to land"
+  // for ever, and Publish, Go and Go again all did that same nothing
+  const chainIds = (p.stack ?? []).map((x) => `${x.repo}#${x.number}`)
+  const nothing = p.stack && p.stack.length > 1 && !chainIds.some((id) => pendingFor(state.fixes, id).length || draftsFor(state.replies, id).length || state.prs[id]?.behindBase)
+  if (!nothing && ((p.stack && p.stack.length > 1) || pendingFor(state.fixes, p.id).length || draftsFor(state.replies, p.id).length)) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
   // any finished run of yours may be published: a follow-up (a Fix CI, a reply) that committed never sets reviewDone
   if (!p.job?.reviewDone && p.job?.state !== 'done') return c.json({ error: 'run revise before publishing' }, 400)
   if (p.job.state === 'running' || p.job.state === 'queued') return c.json({ error: 'an agent run is already in progress', code: 'busy' }, 409)
