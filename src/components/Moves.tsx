@@ -224,7 +224,13 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast, headed }: {
   useEffect(() => { const on = () => void q.refetch(); addEventListener('deck-stale', on); return () => removeEventListener('deck-stale', on) }, [nextUrl]) // eslint-disable-line react-hooks/exhaustive-deps
   // not read yet (no block of its own): asking reads it from the message, once
   useEffect(() => { if (q.data?.pending) void api(nextUrl, {}).then(() => refresh(nextUrl)) }, [q.data?.pending, nextUrl])
-  const ds = useMemo(() => q.data?.steps?.directions ?? [], [q.data?.steps])
+  // a go still running whose direction the agent's newer answer no longer offers keeps its rows, from the go itself:
+  // without them the card was a bare "1 of 2 done" with nothing to say what
+  const ds = useMemo(() => {
+    const offered = q.data?.steps?.directions ?? [], g = q.data?.go
+    const runs = g?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
+    return g && runs && !offered.some((x) => x.title === g.dir) ? [{ title: g.dir, steps: g.steps.map((x) => x.move ?? { act: x.act, text: x.text, need: 'must' as const }) }, ...offered] : offered
+  }, [q.data?.steps, q.data?.go])
   const [dir, setDir] = useState(0)
   const [checked, setChecked] = useState<Record<number, boolean>>({})
   const [picks, setPicks] = useState<Record<number, number>>({})
@@ -300,7 +306,7 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast, headed }: {
         {!live && q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
         {busy && !live && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />the agent is working: these may change</span>}
         {/* while it runs the row says where the go stands: empty, it read as a hole in the box */}
-        {live && go && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-fg-3"><LoaderCircle className="size-3 animate-spin text-run-text" />{go.steps.filter((x) => x.state === 'done').length} of {go.steps.length} done{go.steps.some((x) => x.state === 'failed') ? ` · ${go.steps.filter((x) => x.state === 'failed').length} failed` : ''}</span>}
+        {live && go && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-fg-3"><LoaderCircle className="size-3 animate-spin text-run-text" /><span className="max-w-64 truncate text-fg-2">{go.dir === 'Next' ? 'Your go' : go.dir}</span>{go.steps.filter((x) => x.state === 'done').length} of {go.steps.length} steps done{go.steps.some((x) => x.state === 'failed') ? ` · ${go.steps.filter((x) => x.state === 'failed').length} failed` : ''}</span>}
         {live ? null : d && (
           <>
             <span className="truncate text-micro text-fg-3">{[decided > 0 && `${decided} decided`, sum].filter(Boolean).join(' · ')}</span>
