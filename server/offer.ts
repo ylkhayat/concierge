@@ -58,7 +58,8 @@ export function fitOf(m: Move, f: Facts, ctx: { pr?: string; earlier: Move[] }):
       // after agent work it lands that work, which isn't held yet: never judged by today's ledger ("no fix is marked to push")
       if (agentBefore) return { fit: 'deferred', after: agentBefore.text }
       if (!p) return { fit: 'ok' }
-      if (!p.fixes && !p.drafts) return { fit: 'obsolete', why: 'nothing to push or post: it is all on the branch' }
+      // a force publish lands a rebased branch, which no ledger counts: never judged obsolete by the held fixes
+      if (!p.fixes && !p.drafts && !m.force) return { fit: 'obsolete', why: 'nothing to push or post: it is all on the branch' }
       if (p.mergeable === 'CONFLICTING' && !m.force) return past(rebase(m, p.number, 'the publish', `${n} conflicts with its base, so its fixes can't land until it is rebased`), `${n} conflicts with its base`)
       return { fit: 'ok' }
     }
