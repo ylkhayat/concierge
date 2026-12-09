@@ -97,7 +97,12 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
   const waitsOn = (m: Move) => m.act === 'job' || m.act === 'watch' || m.act === 'side'
   const firstWait = kept.findIndex(({ m }) => waitsOn(m))
   const agentFirst = firstWait > 0 && kept.slice(0, firstWait).some(({ m }) => m.act === 'agent')
-  const side = kept.filter(({ m }) => m.act !== 'agent' && m.act !== 'decide' && !(agentFirst && waitsOn(m)))
+  // a publish, an action or a handover listed after agent work is for after that work: run at once, a "force-push the
+  // rebased branch" went before the agent had made it ("no fix is marked to push"). It stays with the direction: the
+  // agent offers it again once its part is done
+  const firstAgent = kept.findIndex(({ m }) => m.act === 'agent')
+  const later = firstAgent < 0 ? [] : kept.slice(firstAgent + 1).filter(({ m }) => m.act === 'publish' || m.act === 'action' || m.act === 'handover')
+  const side = kept.filter((k) => k.m.act !== 'agent' && k.m.act !== 'decide' && !(agentFirst && waitsOn(k.m)) && !later.includes(k))
   const waits = side.filter(({ m }) => waitsOn(m))
   // the checklist's own wording (reply.ts composeChecklist): a "Go ahead with" line naming another of your PRs still goes to that PR's agent
   const go = kept.filter(({ m }) => m.act === 'agent').map(({ m }) => `- ${m.text}`)
@@ -108,11 +113,12 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
     go.length ? `Go ahead with:\n${go.join('\n')}` : '',
     decided.length ? `My decisions:\n${decided.join('\n')}` : '',
     not.length ? `Not now (don't do these):\n${not.join('\n')}` : '',
+    later.length ? `These come after your work and are Concierge's to run, never yours: once your part is done, offer them again in your next moves, recommended: ${later.map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
     agentFirst ? `Once that is done, ask Concierge for these as job, watch or side steps in your next moves, recommended: ${kept.filter(({ m }) => waitsOn(m)).map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
     words.trim(),
   ].filter(Boolean)
   const hasAgent = kept.some(({ m }) => m.act === 'agent' || m.act === 'decide') || !!words.trim() || agentFirst
-  return { side: side.map(({ m, i }) => ({ ...m, i })), waits: waits.length, message: hasAgent || waits.length ? lines.join('\n\n') : undefined }
+  return { side: side.map(({ m, i }) => ({ ...m, i })), later: later.map(({ m, i }) => ({ ...m, i })), waits: waits.length, message: hasAgent || waits.length ? lines.join('\n\n') : undefined }
 }
 
 /** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */

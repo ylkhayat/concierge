@@ -92,3 +92,13 @@ test('action steps name a registry action; any other id is agent work', async ()
   const [d] = dOf([{ title: 't', steps: [{ need: 'must', act: 'action', action: 'relink', text: 'x' }, { need: 'must', act: 'action', action: 'link-stack', text: 'y' }] }])
   assert.deepEqual(d.steps.map((m: any) => m.act), ['agent', 'action'])
 })
+
+test('a publish listed after agent work waits for that work; one with nothing before it runs now', () => {
+  const d = (steps: any[]) => ({ title: 't', steps })
+  const a = planGo(d([{ act: 'job', need: 'must', text: 'eval', run: 'x' }, { act: 'agent', need: 'must', text: 'read it' }, { act: 'publish', need: 'must', text: 'force-push', force: true }]) as Direction, {}, {})
+  assert.deepEqual(a.side.map((m) => m.act), ['job'])
+  assert.deepEqual(a.later.map((m) => m.text), ['force-push'])
+  assert.match(a.message!, /offer them again/)
+  const b = planGo(d([{ act: 'publish', need: 'must', text: 'push' }, { act: 'agent', need: 'must', text: 'then this' }]) as Direction, {}, {})
+  assert.deepEqual(b.side.map((m) => m.act), ['publish']); assert.deepEqual(b.later, [])
+})
