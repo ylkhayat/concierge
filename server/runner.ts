@@ -1366,7 +1366,9 @@ function start(pr: Pr, on?: string) {
   // reviews read in Concierge (no crit, or you chose so): the findings go where crit keeps a review, so the page shows them
   if (!pr.mine) asked += REVIEW_NOTE
   if (reviewIn() === 'concierge' && !pr.mine) { job.critKey ??= ownReviewKey(pr); asked += noCrit(pr, job.critKey) }
-  else if (reviewIn() === 'concierge' && job.kind === 'revise') asked += NO_CRIT_REVISE
+  // every turn on your own PR, not only the first: a reply or a go resumed the session with no word of it, and the
+  // agent planned "prepare Crit" and waited on a worktree for it with crit turned off
+  else if (reviewIn() === 'concierge') asked += NO_CRIT_REVISE
   if (wasPaused) note(pr.id, { at: startedAt, kind: 'event', text: "The plan's window has room again: it continues where it left off." })
   else if (job.continuing) note(pr.id, { at: startedAt, kind: 'event', text: `It continues where it left off${job.continued ? ` (restart ${job.continued} of ${MAX_CONTINUES})` : ''}.` })
   else if (job.shown) note(pr.id, { at: startedAt, kind: 'event', text: 'Started.' })

@@ -157,4 +157,4 @@ There is no crit here: the person reads and answers this review in Concierge. Do
 Write the whole file in one go; on a later round read it first and keep what the person added (replies, "resolved": true). Then end your turn with a short summary of what you found. When you are asked to post, post the findings in that file that are not resolved, as your skill would post crit's, and leave out the resolved ones.`
 export const NO_CRIT_REVISE = `
 
-There is no crit here: the person works in Concierge. Follow your skill's path for no crit (keep the work-list in your notes, skip crit's steps), and never launch crit.`
+There is no crit here: the person works in Concierge. Follow your skill's path for no crit (keep the work-list in your notes, skip crit's steps), and never launch crit. A step whose purpose is crit (preparing a crit session or URL, a worktree for it, waiting for either) is not work to do or to offer: drop it and carry on with the rest, here and in your next moves.`
