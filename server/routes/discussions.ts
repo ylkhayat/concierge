@@ -127,7 +127,14 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
   app.get('/works/feed', async (c) => {
     const here = String(c.req.query('member') ?? '')
     const { members } = workOfMember(here)
-    const feeds = await Promise.all(members.filter((m) => m.key !== here).map(async (m) =>
+    // only this page's own parts: a ticket's PRs, a PR's ticket. Another ticket linked into the Work (and its PRs) keeps
+    // its own chat, seen together only on the stack's page; the memory stays shared either way
+    const t = here.startsWith('ticket:') ? ticketViews().find((x) => x.id === here.slice(7)) : undefined
+    const p = here.startsWith('pr:') ? state.prs[here.slice(3)] : undefined
+    const own = (m: { key: string; kind: string }) => m.kind === 'pr'
+      ? !!t?.prs.some((x) => m.key === `pr:${x.repo}#${x.number}`)
+      : !!p && ticketsOf(p).some((x) => m.key === `ticket:${x.id}`)
+    const feeds = await Promise.all(members.filter((m) => m.key !== here && own(m)).map(async (m) =>
       (m.kind === 'pr' ? await loadActivity(m.key.slice(3)) : await ticketActivity(m.key.slice(7))).slice(-600).map((a) => ({ ...a, part: m.label }))))
     // one run noted on several parts (a stack's rebase writes each step to every PR in it): shown once, as this part's
     // own when it has it, else the first part's
