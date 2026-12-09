@@ -555,7 +555,8 @@ bus.on('watches', (key: string, repo: string, asked: Asked[]) => {
 function wakeKey(key: string, text: string): boolean {
   if (key.startsWith('exec:')) {
     const r = state.execs[key.slice(5)]
-    if (r?.state === 'queued') holdWords(r, key, text); else if (r) tell(key, text, continueExec(r))
+    // a run that ended has no agent to tell: it goes on in its session (tell is only for one still running)
+    if (r?.state === 'queued') holdWords(r, key, text); else if (r && tell(key, text, continueExec(r)) === 'idle') continueExec(r)(text)
   } else if (state.prs[key]) sendReply(state.prs[key], text)
   return true
 }
