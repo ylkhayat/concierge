@@ -274,6 +274,7 @@ type State = {
   driven?: Record<string, { at: string; runs: number }> // PRs Concierge drives to ready-to-publish on its own (index.ts driveTick)
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   effects?: Record<string, string> // acts that left the machine, by key, and when: one is not done twice (index.ts once)
+  outbox?: import('./outbox.ts').Outbox // what Concierge owes an agent (a watch's or a job's result), until a session takes it (outbox.ts)
   goes?: Record<string, import('./moves.ts').Go> // the direction you chose last, per PR or run, step by step (moves.ts)
   watches?: Record<string, import('./watch.ts').Watch> // what agents left to check later, and what to do then (watch.ts)
   replies?: Record<string, import('./replies.ts').Reply> // drafted replies Concierge posts after Publish (replies.ts)

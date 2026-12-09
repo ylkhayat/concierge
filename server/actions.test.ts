@@ -291,7 +291,7 @@ test('what a restart cut runs again once: a stack\'s run as one, each of its PRs
     ['o/r#32', 'publish', 'stack', ['o/r#31', 'o/r#32']], // no scope kept: from its topmost PR, as the stack
   ])
   assert.equal(runs[0].text, 'Concierge restarted while it was rebasing: nothing was pushed. It runs again now.')
-  assert.match(runs[2].text, /while it was publishing: nothing was pushed/)
+  assert.equal(runs[2].text, 'Concierge restarted while it was publishing. It runs again now, and lands only what is still left.') // its fast part may have landed
   // the same interruption again (a second start within minutes): nothing runs twice
   assert.deepEqual(interruptedRuns(cutOps, took), [])
 })

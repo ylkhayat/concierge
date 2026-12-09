@@ -28,7 +28,7 @@ import { createGzip, constants as zconst } from 'node:zlib'
 import { etag } from 'hono/etag'
 import { bodyLimit } from 'hono/body-limit'
 import { basicAuth } from 'hono/basic-auth'
-import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, landStack, runAction, setAlignGate, setTerminal, type Op, type Scope } from './actions.ts'
+import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, landStack, resumeInterrupted, runAction, setAlignGate, setTerminal, type Op, type Scope } from './actions.ts'
 import { critFor, critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf, type Crit, type Status } from './crit.ts'
 import { addException, exceptionsOf } from './norms.ts'
 import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraffic, outside, poll, pollPrs, prHealth, prHealthMany, refreshOne, setOnStacks, slowedUntil } from './github.ts'
@@ -82,11 +82,12 @@ import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
-import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
+import { drain as drainFixes, fixTipIn, pendingFor, repair } from './fixes.ts'
+import { add as owe, due as owed, taken as took } from './outbox.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
 import { condEnding, condFromCheck, condLabel, factsOf, pastBlocked } from './conds.ts'
-import { condOf, goWake, MOVES_REMINDER, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
+import { condOf, goWake, MOVES_REMINDER, planGo, prForStep, safeDirection, withDirections, type Direction, type Go, type GoState, type StepCtx } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -570,13 +571,37 @@ bus.on('watches', (key: string, repo: string, asked: Asked[]) => {
 })
 /** Whom a watch, a job or a side mission wakes: a PR's run, or a ticket's or stack's. False when it can't be told now. */
 function wakeKey(key: string, text: string): boolean {
-  if (key.startsWith('exec:')) {
-    const r = state.execs[key.slice(5)]
-    // a run that ended has no agent to tell: it goes on in its session (tell is only for one still running)
-    if (r?.state === 'queued') holdWords(r, key, text); else if (r && tell(key, text, continueExec(r)) === 'idle') continueExec(r)(text)
-  } else if (state.prs[key]) sendReply(state.prs[key], text)
+  // owed until a session takes it (outbox.ts): written first, removed only once it reached a session or started a run.
+  // What couldn't be delivered now (its ticket busy for a moment) is tried again, never dropped
+  const id = owe(state.outbox ??= {}, key, text)
+  if (deliverTo(key, text)) took(state.outbox, id)
+  save()
   return true
 }
+/** Deliver a wake: true when a session has it (told, or held for one that is queued) or a run started with it. */
+function deliverTo(key: string, text: string): boolean {
+  if (key.startsWith('exec:')) {
+    const r = state.execs[key.slice(5)]
+    if (!r) return false
+    if (r.state === 'queued') { holdWords(r, key, text); return true }
+    // a run that ended has no agent to tell: it goes on in its session (tell is only for one still running)
+    return tell(key, text, continueExec(r)) !== 'idle' || continueExec(r)(text)
+  }
+  return !!state.prs[key] && !!sendReply(state.prs[key], text)
+}
+/** What is still owed is tried again: the ticket that was busy is free now. One with nobody left to tell is dropped. */
+function flushOutbox() {
+  const box = state.outbox
+  if (!box || !Object.keys(box).length || fleet.elsewhere()) return
+  for (const o of owed(box)) {
+    const r = o.key.startsWith('exec:') ? state.execs[o.key.slice(5)] : undefined
+    if (o.key.startsWith('exec:') ? !r : !state.prs[o.key]) { took(box, o.id); continue }
+    if (r && r.state !== 'queued' && !children.has(o.key) && r.ids.some(ticketBusy)) continue // no agent of its own to tell and its ticket is held by a run: after that one
+    if (deliverTo(o.key, o.text)) took(box, o.id)
+  }
+  save()
+}
+every('outbox', flushOutbox, 60_000)
 /** A go's job or watch, started (again, on a retry): leased to the go, so its end joins the go's results. */
 function startWait(key: string, repo: string, p: Pr | undefined, g: Go, st: Go['steps'][number], m: Direction['steps'][number]) {
   const cond = m.act === 'watch' ? condOf(m, p?.number) : undefined
@@ -741,9 +766,12 @@ async function forcePush(p: Pr, said: boolean): Promise<string> {
   const dir = config.repos[p.repo]
   if (!dir) { if (said) throw new Error(`no clone of ${p.repo} here`); return '' }
   const git = (args: string[]) => promisify(execFile)('git', args, { cwd: dir, timeout: 120_000 }).then((r) => r.stdout.trim())
-  const ref = `refs/concierge/fix/${p.head}`
-  const sha = await git(['rev-parse', '--verify', `${ref}^{commit}`]).catch(() => '')
-  if (!sha) { if (said) throw new Error('no fix is marked to push'); return '' }
+  // the mark, or (you asked for the force-push) the ledger's newest pending fix: the mark is emptied into the ledger
+  // when a run ends and isn't there after a restart, which read as "no fix is marked to push" for fixes Concierge held
+  // (fixes.ts fixTip). Only when asked: a held fix made on an older head is Publish's to land, never to force over the PR
+  const tip = await fixTipIn(dir, p.head, said ? pendingFor(state.fixes, p.id) : [])
+  const sha = tip.sha ?? ''
+  if (!sha) { if (said) throw new Error(tip.gone ?? 'no fix is marked to push'); return '' }
   if (sha === p.headSha) return said ? 'already pushed' : ''
   // a plain fast-forward is Publish's own landing; only a rebased (diverged) fix is force-pushed
   if (await git(['merge-base', '--is-ancestor', p.headSha ?? '', sha]).then(() => true, () => false)) return ''
@@ -759,15 +787,30 @@ async function forcePush(p: Pr, said: boolean): Promise<string> {
  * go, which the card follows.
  */
 async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words: string): Promise<Go> {
-  // Publish is Concierge's on your own PRs; elsewhere (a review's findings, a ticket's run) posting is the agent's own step
-  // a stack's agent: its publish is the stack's Smart publish, its actions the stack's (on its bottom PR)
+  // a stack's agent: its publish is the stack's Smart publish, its actions the stack's
   // (its id names its bottom PR, STACK-<repo name>-<number>: read straight from it, not through the tree as it is now)
   const sk = key.startsWith('exec:') && state.execs[key.slice(5)]?.role === 'stack' ? /^STACK-(.+)-(\d+)$/.exec(state.execs[key.slice(5)].ids[0]) : null
   const sr = sk ? Object.values(state.prs).find((x) => !x.closed && x.number === Number(sk[2]) && x.repo.split('/')[1] === sk[1]) : undefined
   // a ticket's run whose work lives in a PR (handed over, or it opened one): its PR steps go to that PR, the newest
   const er = key.startsWith('exec:') && !sk ? state.execs[key.slice(5)] : undefined
-  const tp = er ? [...er.ids.flatMap((id) => state.handed?.[id]?.to ?? []), ...er.prs].map((r) => state.prs[`${r.repo}#${r.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine).at(-1) : undefined
-  if (!p?.mine && !sr && !tp) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
+  const tps = er ? [...er.ids.flatMap((id) => state.handed?.[id]?.to ?? []), ...er.prs].map((r) => state.prs[`${r.repo}#${r.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine) : []
+  // the stack's PRs, bottom to top: from its bottom PR, or (that one merged since) every open PR of yours built on it
+  const sps = !sk ? [] : sr ? treeChain(sr).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine)
+    : Object.values(state.prs).filter((x) => !x.closed && !!x.mine && x.repo.split('/')[1] === sk[1] && x.stack?.some((r) => r.number === Number(sk[2]))).sort((a, b) => (a.stack!.findIndex((r) => r.number === a.number) - b.stack!.findIndex((r) => r.number === b.number)) || a.number - b.number)
+  // the PR each publish or action step is for, from any run (moves.ts prForStep): a PR's own go, a ticket's PRs, a stack's
+  const held = p ? [p] : sk ? sps : tps
+  const ctx: StepCtx = p ? { pr: p.number } : sk ? { stack: sps.map((x) => x.number) } : { prs: tps.map((x) => x.number) }
+  const prOf = (m: Direction['steps'][number]) => {
+    const find = (n: number) => held.find((x) => x.number === n) ?? Object.values(state.prs).find((x) => x.repo === (held[0]?.repo ?? repo) && x.number === n && !!x.mine && !x.closed)
+    const t = prForStep(m, ctx), on = t && find(t.pr)
+    if (on) return { on, scope: t!.scope }
+    const u = prForStep({ ...m, pr: undefined }, ctx), other = u && find(u.pr) // it named a PR that isn't yours or isn't open: the run's own
+    return other ? { on: other, scope: u!.scope } : undefined
+  }
+  // Publish is Concierge's from every run of yours: it lands a PR's fixes, or (a ticket with no PR yet) has the ticket's
+  // run push its branch and open one. Only on someone else's PR is posting the agent's own step. Before, a ticket's or
+  // a stack's run with no PR found gave its publish to an agent that may not push: "0 step(s) Concierge runs", four times
+  if (p && !p.mine) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
@@ -780,6 +823,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   bus.emit('change')
   let published: 'done' | 'sent' | undefined
   const toAgent: string[] = [] // publish steps Concierge had nothing for: the agent's to do
+  let pushOrder = '' // a ticket with no PR yet: its run is told to push its branch and open the PR (the ticket page's own button)
   const headBefore = p?.headSha
   let broke: string | undefined // a step failed: the ones after it don't run (a job after a push must test the pushed code)
   for (const m of plan.side) {
@@ -810,13 +854,21 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         // one Publish pushes and posts everything: the steps after the first are part of it
         st.state = published; st.note = 'with the Publish above'
       } else if (m.act === 'publish' || m.act === 'action') {
-        const on = p ?? sr ?? tp
-        if (!on) throw new Error(`${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR`)
-        if (m.act === 'publish' && p) st.note = await forcePush(p, !!m.force) || undefined
+        const t = prOf(m), on = t?.on
+        if (!on && m.act === 'publish' && er) {
+          // nothing pushed yet, so there is no PR to land on: the ticket's own run pushes its branch and opens the PR,
+          // told in so many words that this push is yours (it is otherwise told never to). In the go's one message
+          const o = er.ids.map((id) => er.outcomes[id]).find((x) => x?.branch)
+          pushOrder = `Push ${o?.branch ?? "this ticket's branch"} and open its PR now (stacked with gh stack if it sits on another PR's branch). I chose this in Concierge: for a ticket with no PR yet this push is yours to do, now. End with the shipped line.`
+          st.state = 'sent'; st.note = "no PR yet: the ticket's run pushes its branch and opens it"; published = 'sent'
+          continue
+        }
+        if (!on) throw new Error(sk ? "none of the stack's PRs is open any more: nothing to run it on" : `${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR, and this run has none`)
+        if (m.act === 'publish' && t.scope === 'this' && (p || m.force)) st.note = await forcePush(on, !!m.force) || undefined
         const post = (path: string, body: object) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         const r = m.act === 'publish'
-          ? await (p || tp ? post(`/api/prs/${encodeURIComponent(on.id)}/publish`, {}) : post('/api/stacks/publish', { pr: on.id }))
-          : await post(`/api/prs/${encodeURIComponent(on.id)}/actions`, { action: m.action, scope: sr && !p ? 'stack' : 'this' })
+          ? await (t.scope === 'stack' ? post('/api/stacks/publish', { pr: on.id }) : post(`/api/prs/${encodeURIComponent(on.id)}/publish`, {}))
+          : await post(`/api/prs/${encodeURIComponent(on.id)}/actions`, { action: m.action, scope: t.scope })
         const j = await r.json().catch(() => ({})) as { error?: string; landing?: number[]; posting?: number[] }
         // pushed already and nothing else to post is fine; anything else refused is a failure
         if (!r.ok && !(st.note && /nothing is ready|nothing to publish/i.test(j.error ?? ''))) throw new Error(j.error ?? `HTTP ${r.status}`)
@@ -838,6 +890,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   const waiting = g.steps.some((x) => x.watch || x.run || x.op)
   if (toAgent.length) plan.message = `${plan.message ? `${plan.message}\n\n` : ''}Go ahead with (post these yourself, Publish had nothing queued for them):\n${toAgent.map((t) => `- ${t}`).join('\n')}`
   if (toAgent.length) g.message = plan.message
+  if (pushOrder) g.message = plan.message = `${plan.message ? `${plan.message}\n\n` : ''}${pushOrder}`
   if (broke && plan.message) plan.message += `\n\nConcierge couldn't run all of it:\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note}`).join('\n')}`
   if (broke) g.message = plan.message
   // nothing goes to the agent, yet a step failed: it is woken with what, to offer a way past it
@@ -3454,9 +3507,11 @@ const AFTER_NOTE = '\n\n(Sent from Concierge while you were finishing that run: 
   + 'Push, post or submit only if I said so above.' + MOVES_REMINDER + ')'
 // words for an exec run that was wrapping up: once it ends, its session goes on with them (on a re-read of the run,
 // so its cost then is the one carried over)
-const continueExec = (run: ExecRun) => (t: string) => {
+const continueExec = (run: ExecRun) => (t: string): boolean => {
   const r = state.execs[run.id] ?? run
-  if (!enqueueExec(r.ids, r.repo, false, { label: 'Your steer', prompt: t + AFTER_NOTE, resume: r.sessionId, said: t, costBefore: (r.costBefore ?? 0) + (r.costUsd ?? 0), allowedTools: r.allowedTools })) note(`exec:${r.id}`, { at: new Date().toISOString(), kind: 'error', text: `Your words didn't reach it (the ticket is busy again): ${t.slice(0, 200)}` })
+  if (enqueueExec(r.ids, r.repo, false, { label: 'Your steer', prompt: t + AFTER_NOTE, resume: r.sessionId, said: t, costBefore: (r.costBefore ?? 0) + (r.costUsd ?? 0), allowedTools: r.allowedTools })) return true
+  note(`exec:${r.id}`, { at: new Date().toISOString(), kind: 'error', text: `Your words didn't reach it (the ticket is busy again): ${t.slice(0, 200)}` })
+  return false // (a wake is kept and tried again: wakeKey)
 }
 
 // a stack's waiting steps, read together: which are the same action and which can't both happen (stackSteps.ts)
@@ -4187,6 +4242,10 @@ function dropClosed() {
 dropClosed()
 // only the machine that runs it: a follower's copy of the state is the holder's to act on
 if (!fleet.elsewhere()) followUnfollowed()
+// a Smart rebase, a Publish or an align a restart cut mid-way: said on its PRs and run again, once (actions.ts
+// resumeInterrupted). After the first sync, so it runs on the PRs as they are now
+if (!fleet.elsewhere()) setTimeout(() => resumeInterrupted((id, action, scope) => { const x = state.prs[id]; if (!x || x.closed) throw new Error('the PR is closed'); void (action === 'publish' ? publishStack(x) : runAction(x, action, scope)).then((r) => { if (r && 'error' in r) note(id, { at: new Date().toISOString(), kind: 'event', text: `It didn't run again: ${r.error}` }) }, (e: Error) => note(id, { at: new Date().toISOString(), kind: 'error', text: `It couldn't run again by itself: ${e.message}` })) },
+  (id, text) => note(id, { at: new Date().toISOString(), kind: 'event', text })), 45_000).unref()
 // runs whose whole "answer" was Claude's refusal for a limit (read as an answer before that was recognised): they
 // failed, and their "next steps" (switch model, manage credits) were never the agent's. Failed ones can be run again
 if (!fleet.elsewhere()) {
