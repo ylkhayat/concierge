@@ -84,7 +84,7 @@ export const api = (path: string, body?: unknown): Promise<any> => {
   return ask(path).finally(() => { underWay.delete(n); dispatchEvent(new Event('api-read')) })
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ask = (path: string, body?: unknown): Promise<any> =>
+const ask = (path: string, body?: unknown, asIs = false): Promise<any> =>
   (body === undefined ? fromBoot(path) : undefined) ?? fetch(`/api${path}`, body === undefined ? { headers: roleHeader() } : {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...roleHeader() }, body: JSON.stringify(body),
   }).then(async (r) => {
@@ -93,11 +93,17 @@ const ask = (path: string, body?: unknown): Promise<any> =>
     let json: any
     try { json = text ? JSON.parse(text) : {} } catch { throw new Error(r.ok ? `Unreadable answer from ${path}` : `${r.status} ${text.slice(0, 200) || r.statusText}`) }
     // the sentence to show, with the code and status to decide on (server: every refusal carries a code)
-    if (!r.ok) throw Object.assign(new Error(json.error ?? r.statusText), { code: json.code as string | undefined, status: r.status })
+    // (body: the whole answer, for a refusal that says how things are now: a go for an older card comes back with the offer as it is)
+    if (!r.ok) throw Object.assign(new Error(json.error ?? r.statusText), { code: json.code as string | undefined, status: r.status, body: json as Record<string, unknown> })
     // a read never pays: when what it wants isn't worked out yet, the server says where to ask for it, and that is asked
-    if (body === undefined && json?.pending === true && typeof json.ask === 'string') return ask(json.ask, {})
+    if (body === undefined && !asIs && json?.pending === true && typeof json.ask === 'string') return ask(json.ask, {})
     return json
   })
+/** A refusal as `api` throws it: the sentence, and what the server said with it. */
+export type ApiError = Error & { code?: string; status?: number; body?: Record<string, unknown> }
+/** A read that never asks further: an answer that says "not worked out yet, ask here" (`pending`, `ask`) comes back as
+ *  it is, for a page that offers the asking as a button (the dock's Next card: asking may cost a model call). */
+export const peek = (path: string): Promise<any> => ask(path, undefined, true) // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const enc = (id: string) => encodeURIComponent(id)
 
