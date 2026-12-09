@@ -836,6 +836,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   // nothing goes to the agent, yet a step failed: it is woken with what, to offer a way past it
   if (broke && !plan.message && !g.steps.some((x) => x.watch || x.run || x.op)) plan.message = adaptNote(g)
   for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.split('Not now')[0].includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
+  for (const m of plan.later) g.steps.push({ i: m.i, act: m.act, text: m.text, state: waiting ? 'held' : 'sent', note: "after the agent's work: it offers it again then" })
   // now: a PR's through its reply (a step naming another of your PRs goes to that one's agent, as from the checklist)
   if (plan.message && !waiting) {
     if (p) await app.request(`/api/prs/${encodeURIComponent(p.id)}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.message }) })

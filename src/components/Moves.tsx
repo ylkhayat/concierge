@@ -295,6 +295,8 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
       <div className="flex min-h-7 items-center justify-end gap-2">
         {!live && q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
         {busy && !live && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />the agent is working: these may change</span>}
+        {/* while it runs the row says where the go stands: empty, it read as a hole in the box */}
+        {live && go && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-fg-3"><LoaderCircle className="size-3 animate-spin text-run-text" />{go.steps.filter((x) => x.state === 'done').length} of {go.steps.length} done{go.steps.some((x) => x.state === 'failed') ? ` · ${go.steps.filter((x) => x.state === 'failed').length} failed` : ''}</span>}
         {live ? null : d && (
           <>
             <span className="truncate text-micro text-fg-3">{[decided > 0 && `${decided} decided`, sum].filter(Boolean).join(' · ')}</span>
