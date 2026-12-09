@@ -164,7 +164,7 @@ export function PrThread(given: PrThreadProps) {
     : next ? { who: 'you', state: 'ready', line: TITLE[next]?.(!!pr.mine) ?? 'Next', tone: next === 'retry' || next === 'retry-op' ? 'fail' : 'wait' }
     : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
   // the Shipping vital says the Now line while someone is at work (it said "All clear" while a tool of Concierge's ran)
-  const atWork = said && (said.who === 'agent' || said.who === 'concierge' || said.state === 'failed' || said.state === 'replanning') ? said : undefined
+  const atWork = said?.line ? said : undefined // whenever /next has said it: the vital and the Now line are one sentence (a conflicting PR read "All clear" above "Ready for you")
   const shipTitle = atWork ? atWork.line : busy && !pr.waiting ? (pr.status === 'queued' ? 'Queued' : pr.status === 'posting' ? 'Posting' : 'The agent is working') : pr.waiting ? 'Waiting for an account'
     : asks && next === 'answer' ? 'The agent asks you' : next ? stageOf(STEP[next] ?? 1, !!pr.mine) : 'All clear'
   const shipTone = atWork ? (atWork.tone === 'idle' ? 'quiet' as const : atWork.tone) : busy ? 'run' as const : asks || next === 'answer' ? 'wait' as const : next === 'retry' || next === 'retry-op' ? 'fail' as const : next ? 'run' as const : 'ok' as const

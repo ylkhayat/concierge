@@ -122,7 +122,14 @@ export const workLeft = (left: string[]): Said | undefined =>
 export const feedbackIsNewer = (feedbackAt: string | undefined, held: { at: string }[], saidAt?: string) =>
   !!feedbackAt && held.every((x) => x.at < feedbackAt) && (!saidAt || saidAt < feedbackAt)
 
-export function viewFlow(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said; closed?: boolean }): Said {
+/** A PR of yours that conflicts with its base is never "all clear", "approved" or "with reviewers": nothing can land
+ *  and no CI runs until it is rebased, so the list says that (it sat under All clear with a rebase waiting). */
+export function viewFlow(o: Parameters<typeof viewFlow0>[0] & { conflict?: boolean }): Said {
+  const v = viewFlow0(o)
+  return o.conflict && (v.status === 'clear' || v.status === 'approved' || v.status === 'answered')
+    ? { status: 'conflict', flow: { ...v.flow, state: 'feedback', step: 3, broken: true, why: 'It conflicts with its base: nothing can land and no CI runs until it is rebased.', next: undefined, also: [] } } : v
+}
+function viewFlow0(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said; closed?: boolean }): Said {
   const { said, red, work } = o
   // merged or closed outranks every word said before it (a stack's 'checked', the approval, a red): only a run on it still shows
   if (o.closed) { const own = o.own(); if (own.flow.state === 'closed') return own }
