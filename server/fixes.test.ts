@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { applyFixes, drain, harvest, pendingFor, record, repair, shortHunks, type Fix } from './fixes.ts'
+import { applyFixes, drain, fixTip, fixTipIn, harvest, pendingFor, record, repair, shortHunks, type Fix } from './fixes.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim()
 const commit = (cwd: string, f: string, s: string, msg = f) => { writeFileSync(join(cwd, f), s); git(cwd, 'add', f); git(cwd, 'commit', '-qm', msg) }
@@ -99,4 +99,31 @@ test('a fix whose last context line is blank keeps it, lands, and a cut one is r
   assert.ok(shortHunks(cut.patch))
   assert.equal(await repair(work, cut), true)
   assert.equal(cut.state, 'pending')
+})
+
+test('the fix to push is the mark, else the ledger\'s newest pending fix; a landed or spent one is never it', () => {
+  const f = (o: Partial<Fix>): Fix => ({ id: 'x', pr: 'o/r#1', head: 'a', base: 'b', commits: ['c1'], subjects: ['s'], patch: '', at: '2026-01-01T00:00:00Z', state: 'pending', ...o })
+  assert.deepEqual(fixTip('aaa', [f({})]), { sha: 'aaa', from: 'ref' })
+  assert.deepEqual(fixTip(undefined, [f({ commits: ['c1', 'c2'] }), f({ id: 'y', commits: ['c3', 'c4'], at: '2026-01-02T00:00:00Z' })]), { sha: 'c4', from: 'ledger' })
+  assert.deepEqual(fixTip(undefined, [f({ state: 'landed' }), f({ state: 'spent' }), f({ state: 'failed' }), f({ state: 'superseded' })]), { from: 'none' })
+  assert.deepEqual(fixTip(undefined, []), { from: 'none' })
+  assert.deepEqual(fixTip('', [f({})]), { sha: 'c1', from: 'ledger' })
+})
+
+test('a mark that vanished (collected, then a restart) is put back from the ledger; a commit gone too is said as that', async () => {
+  const { work } = setup()
+  commit(work, 'fix.txt', 'f\n'); git(work, 'update-ref', 'refs/concierge/fix/a', 'HEAD')
+  const sha = git(work, 'rev-parse', 'HEAD')
+  const ledger: Record<string, Fix> = {}
+  const [d] = await drain(work)
+  record(ledger, 'o/r#1', 'a', d.got)
+  assert.throws(() => git(work, 'rev-parse', '--verify', 'refs/concierge/fix/a')) // the drop box was emptied
+  assert.deepEqual(await fixTipIn(work, 'a', pendingFor(ledger, 'o/r#1')), { sha, from: 'ledger' })
+  assert.equal(git(work, 'rev-parse', 'refs/concierge/fix/a'), sha) // and the mark is back
+  assert.deepEqual(await fixTipIn(work, 'a', []), { sha, from: 'ref' })
+  // the ledger names a commit this clone never had
+  git(work, 'update-ref', '-d', 'refs/concierge/fix/a')
+  const lost = Object.values(ledger).map((f) => ({ ...f, commits: ['1234567890123456789012345678901234567890'] }))
+  assert.deepEqual(await fixTipIn(work, 'a', lost), { from: 'none', gone: 'the fix commit 123456789 is no longer in the clone' })
+  assert.deepEqual(await fixTipIn(work, 'a', []), { from: 'none' }) // nothing marked and nothing held: really none
 })

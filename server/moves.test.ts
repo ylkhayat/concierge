@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { directionsOf, fromChecklist, goWake, planGo, toChecklist, condOf, type Direction } from './moves.ts'
+import { directionsOf, fromChecklist, goWake, planGo, prForStep, toChecklist, condOf, type Direction } from './moves.ts'
 import { fromAgent } from './next.ts'
 
 const EVAL: Direction = { title: 'Prove it with the eval', recommended: true, steps: [
@@ -102,4 +102,46 @@ test('a publish listed after agent work waits for that work; one with nothing be
   assert.match(a.message!, /offer them again/)
   const b = planGo(d([{ act: 'publish', need: 'must', text: 'push' }, { act: 'agent', need: 'must', text: 'then this' }]) as Direction, {}, {})
   assert.deepEqual(b.side.map((m) => m.act), ['publish']); assert.deepEqual(b.later, [])
+})
+
+test('a direction that is only a publish step is one step Concierge runs: "0 steps" is impossible', () => {
+  for (const text of ['Push and open the build PR', 'Publish the rebased tool stack']) {
+    const [d] = directionsOf([{ title: text, steps: [{ act: 'publish', need: 'must', text }] }])
+    const plan = planGo(d, {}, {})
+    assert.equal(plan.side.length, 1)
+    assert.equal(plan.side[0].act, 'publish')
+    assert.equal(plan.later.length, 0)
+    assert.equal(plan.message, undefined) // nothing of it is the agent's
+  }
+  // unticked or not, a should or could publish alone still runs once you chose the direction's only step
+  assert.equal(planGo({ title: 'Publish', steps: [{ act: 'publish', need: 'should', text: 'Publish' }] }, {}, {}).side.length, 1)
+})
+
+test('a step finds its PR from any run: named, the ticket\'s, the stack\'s top; none only when the run has no PR', () => {
+  const pub = { act: 'publish' as const, text: 'Publish' }, act = (action: string, o: object = {}) => ({ act: 'action' as const, action, text: action, ...o })
+  // a step that names its PR
+  assert.deepEqual(prForStep({ ...pub, pr: 7 }, { pr: 5 }), { pr: 7, scope: 'this' })
+  assert.deepEqual(prForStep(act('fix-ci', { pr: 7 }), { prs: [5, 7, 9] }), { pr: 7, scope: 'this' })
+  assert.deepEqual(prForStep(act('fix-ci', { text: 'Fix CI on #7' }), { prs: [5, 7, 9] }), { pr: 7, scope: 'this' })
+  // a PR's own go
+  assert.deepEqual(prForStep(pub, { pr: 5 }), { pr: 5, scope: 'this' })
+  // a ticket's run with one PR, and with several (the newest)
+  assert.deepEqual(prForStep(pub, { prs: [12] }), { pr: 12, scope: 'this' })
+  assert.deepEqual(prForStep(act('smart-rebase'), { prs: [12] }), { pr: 12, scope: 'this' })
+  assert.deepEqual(prForStep(act('ready'), { prs: [12, 14] }), { pr: 14, scope: 'this' })
+  // a stack's run: its publish and stack-wide actions are the whole stack's, from its top; another action is the named PR's
+  const stack = [20, 21, 22]
+  assert.deepEqual(prForStep(pub, { stack }), { pr: 22, scope: 'stack' })
+  for (const a of ['link-stack', 'smart-rebase', 'straighten-stack']) assert.deepEqual(prForStep(act(a), { stack }), { pr: 22, scope: 'stack' })
+  assert.deepEqual(prForStep(act('smart-rebase', { pr: 21 }), { stack }), { pr: 21, scope: 'stack' })
+  assert.deepEqual(prForStep(act('fix-ci', { pr: 21 }), { stack }), { pr: 21, scope: 'this' })
+  assert.deepEqual(prForStep(act('ready', { text: 'Mark #20 ready' }), { stack }), { pr: 20, scope: 'this' })
+  assert.deepEqual(prForStep(act('ready'), { stack }), { pr: 22, scope: 'stack' }) // none named: every PR it fits
+  assert.deepEqual(prForStep(act('ready', { text: 'Rebase #20 onto #21' }), { stack }), { pr: 22, scope: 'stack' }) // two named: not guessed
+  // no PR at all: the caller's fallback
+  assert.equal(prForStep(pub, {}), undefined)
+  assert.equal(prForStep(act('smart-rebase'), { prs: [] }), undefined)
+  // a step keeps the PR its agent named
+  const [d] = directionsOf([{ title: 'T', steps: [{ act: 'action', action: 'fix-ci', text: 'Fix CI', pr: 21 }, { act: 'publish', text: 'Publish', pr: 20 }] }])
+  assert.deepEqual(d.steps.map((m) => m.pr), [21, 20])
 })

@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alignChain, rebaseChain, reviewed, stackLink } from './actions.ts'
+import { alignChain, interruptedRuns, rebaseChain, reviewed, stackLink } from './actions.ts'
+import { Classed } from './errors.ts'
+import { onceIn } from './effects.ts'
 import { applyFixes, harvest, record, type Fix } from './fixes.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
@@ -246,4 +248,50 @@ test('a push of ours moves the PR head at once: the old head red is gone, a new 
   assert.deepEqual(prs.b.job.next.steps, ['Publish'])
   movedTo('o/r', [{ p: { number: 5860 }, to: 'k2' }], prs)
   assert.deepEqual(prs.b.job.next.steps, [])
+})
+
+test('a .git that can\'t be written is a permission problem, said at once: never handed to the conflict resolver', async () => {
+  const { root, work } = setup()
+  commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
+  git(work, 'fetch', '-q', 'origin')
+  // the object store as another user's run left it: readable, not writable
+  const objects = join(work, '.git', 'objects'), dirs = [objects, ...readdirSync(objects).map((d) => join(objects, d))]
+  for (const d of dirs) chmodSync(d, 0o555)
+  let asked = 0
+  try {
+    await assert.rejects(rebaseChain(work, join(root, 'wt'), chain, async () => { asked++ }), (e: Error) => {
+      assert.ok(e instanceof Classed, e.message)
+      assert.equal((e as Classed).kind, 'permission')
+      assert.equal((e as Classed).remedy?.act, 'side')
+      assert.match(e.message, /nothing was pushed/)
+      return true
+    })
+  } finally { for (const d of dirs) chmodSync(d, 0o755) }
+  assert.equal(asked, 0) // no agent was asked to resolve a conflict that isn't one
+  assert.equal(git(work, 'rev-parse', 'origin/a'), git(work, 'ls-remote', 'origin', 'refs/heads/a').split('\t')[0]) // nothing moved on the remote
+})
+
+test('what a restart cut runs again once: a stack\'s run as one, each of its PRs told; an older interruption and other tools are left', () => {
+  const led: Record<string, string> = {}, took = (k: string) => onceIn(led, k, 600_000, Date.parse('2026-01-01T00:00:00Z'))
+  const op = (action: string, label: string, o: object = {}) => ({ action, label, state: 'failed' as const, interrupted: true, ...o })
+  const cutOps: Parameters<typeof interruptedRuns>[0] = [
+    ['o/r#11', op('smart-rebase', 'Smart rebase (stack of 3)', { scope: 'stack' })],
+    ['o/r#12', op('smart-rebase', 'Smart rebase (stack of 3)', { scope: 'stack' })],
+    ['o/r#13', op('smart-rebase', 'Smart rebase (stack of 3)', { scope: 'stack' })],
+    ['o/r#20', op('smart-rebase', 'Smart rebase', { scope: 'this' })],
+    ['o/r#31', op('publish', 'Smart publish (stack of 2)')], ['o/r#32', op('publish', 'Smart publish (stack of 2)')],
+    ['o/r#40', op('rerun-ci', 'Re-run failed checks', { scope: 'this' })], // not one that resumes by itself
+    ['o/r#41', op('smart-rebase', 'Smart rebase', { interrupted: false })], // failed on its own: yours to retry
+    ['o/r#42', op('smart-rebase', 'Smart rebase', { state: 'done' })],
+  ]
+  const runs = interruptedRuns(cutOps, took)
+  assert.deepEqual(runs.map((r) => [r.id, r.action, r.scope, r.notes]), [
+    ['o/r#11', 'smart-rebase', 'stack', ['o/r#11', 'o/r#12', 'o/r#13']],
+    ['o/r#20', 'smart-rebase', 'this', ['o/r#20']],
+    ['o/r#32', 'publish', 'stack', ['o/r#31', 'o/r#32']], // no scope kept: from its topmost PR, as the stack
+  ])
+  assert.equal(runs[0].text, 'Concierge restarted while it was rebasing: nothing was pushed. It runs again now.')
+  assert.equal(runs[2].text, 'Concierge restarted while it was publishing. It runs again now, and lands only what is still left.') // its fast part may have landed
+  // the same interruption again (a second start within minutes): nothing runs twice
+  assert.deepEqual(interruptedRuns(cutOps, took), [])
 })
