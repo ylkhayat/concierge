@@ -14,6 +14,7 @@ import { HandedPanel } from './Handed.tsx'
 import { Working } from './Working.tsx'
 import { ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
+import { OneLine } from '../design/OneLine.tsx'
 import { Btn } from '../design/Btn.tsx'
 import { PanelSection, type Sync } from './NextPanel.tsx'
 import { groupOf, PHASE_LABEL, PRIORITY } from './ExecList.tsx'
@@ -114,8 +115,9 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   }
 
   // status at a glance; each chip opens its details, so the content keeps the full width
+  // one line, in a fixed order; what doesn't fit waits behind "+N" (OneLine): the row never wraps
   const chips = (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <OneLine>
       {run && (
         <Chip icon={run.error ? TriangleAlert : run.denials?.length ? ShieldAlert : Bot} tone={run.error ? 'rose' : run.denials?.length ? 'amber' : 'zinc'} pulse={t.busy}
               label={<>{run.label ?? 'Ship'}{t.busy ? ` running${run.phase ? ` · ${PHASE_LABEL[run.phase] ?? run.phase}` : ''}` : run.state === 'done' ? '' : ` · ${run.state}`}{run.endedAt ? ` · ${duration(run.startedAt, run.endedAt)}` : ''}{run.costUsd != null ? ` · $${run.costUsd.toFixed(2)}` : ''}</>}>
@@ -162,7 +164,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
           {t.labels.length > 0 && <Meta label="Labels"><span className="flex flex-wrap justify-end gap-1">{t.labels.map((l) => <span key={l} className="rounded-full bg-fill px-1.5 py-px text-micro">{l}</span>)}</span></Meta>}
         </dl>
       </Chip>
-    </div>
+    </OneLine>
   )
   const statusField = <StatusField label={g.title} icon={g.icon} spin={g.id === 'running'} tone={GROUP_TONE[g.id] ?? 'zinc'} steps={STEPS.map((x) => STEP_LABEL[x])} {...stageOf(t)} />
   const parentLinks = <span className="inline-flex items-center gap-1 font-mono text-fg-2 ">{t.priority ? <P.icon className={`size-3.5 ${P.tone}`} aria-label={P.label} /> : null}<a href={t.url} target="_blank" rel="noreferrer" title="Open in Linear" className="group/link inline-flex items-center gap-0.5 transition-colors hover:text-accent-text">{t.id}<ArrowUpRight className="size-3.5 opacity-50 transition-opacity group-hover/link:opacity-100" /></a></span>
