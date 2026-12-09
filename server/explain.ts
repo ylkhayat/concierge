@@ -349,6 +349,12 @@ export function buildPrompt(o: {
  */
 export async function checkoutAt(wt: string, sha: string) {
   try { await git(wt, 'checkout', '--quiet', '--detach', '--force', sha) } catch (e) {
+    // the commit isn't whole here yet (named by GitHub before this clone fetched it, or a partial clone without its
+    // tree): fetched by name, once. The map of a repository pushed to often failed on every new commit
+    if (/unable to read tree|not a tree|bad object/i.test(String((e as Error).message))) {
+      await git(wt, 'fetch', '--quiet', 'origin', sha)
+      return void await git(wt, 'checkout', '--quiet', '--detach', '--force', sha)
+    }
     const lock = String((e as Error).message).match(/Unable to create '([^']+\.lock)': File exists/)?.[1]
     if (!lock || Date.now() - (await stat(lock).then((x) => x.mtimeMs, () => Date.now())) < 60_000) throw e
     await unlink(lock).catch(() => {})
