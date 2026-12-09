@@ -1680,9 +1680,12 @@ export function cancelExec(id: string) {
 // work for another ticket gets that ticket's own run, so its progress shows there and not on this one
 const handoverNote = (ids: string[]) => `
 
-Where a build goes: a ticket whose design PR (its ADR, its own PR) is open builds on top of that PR, stacked on its
-branch, never on the default branch; two tickets with an ADR each: each build stacks on its own ADR, and the stack is
-restructured so every build lands on top of its existing PR. Don't ask which base: that is the base.
+Where a build goes: one Work is one linear stack on GitHub, never a tree. Its ADR PRs first, in their order, then the
+builds, each new PR on top of the stack's current top (the last PR in it), never on the default branch and never beside
+a PR that already sits on the same base. Two tickets with an ADR each, already stacked ADR → ADR: the first build goes on
+the second ADR, the next build on that build. Then link the whole line on GitHub (gh stack link <every PR, bottom first>)
+so it shows as one stack. A PR you find beside the line (based on an ADR another PR also sits on) is restacked onto the
+top (rebase, push with --force-with-lease, retarget its base) and linked. Don't ask which base: the top is the base.
 A pre-push check that fails in code your change doesn't touch (it fails on the base too) is not a reason to stop: fix
 it in a commit of its own when it's small, else end with directions past it (the push as a publish step, a handover
 to fix the base). Never stop at "say so and I'll do it".
