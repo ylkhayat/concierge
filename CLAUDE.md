@@ -95,3 +95,28 @@ circuit (`src/thread/Circuit.tsx`).
 Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/publish`, `/stacks/auto-publish` in
 `server/index.ts`; the step for one item in `driveStepOf` (`server/side.ts`); the stack page in
 `src/thread/StackPage.tsx`. Tickets (Ship runs) are next to move onto it.
+
+## One answer, one poster, once
+
+**The closing block is the whole answer.** An agent ends with one `deck-next` block: its directions, where the run ends
+(`state`), each PR's result, drafted replies, watches, handovers, decisions, ticket outcomes. Concierge acts on those
+fields, never on how the prose is worded (`server/next.ts` `expandResult`). A new fact an agent must report is a field
+of that block, not a new line to parse.
+
+**The card and Go read the same offer.** `prOffer` and `runOffer` (`server/index.ts`) are the one reading of what an
+agent offers. A go names the turn it was shown; one for an older turn is refused with the moves as they are now. A new
+go, a stop or a new answer ends what the one before it still had running (watches, jobs, side quests).
+
+**Only Concierge posts.** Comments and replies on a pull request go out from the reply ledger (`server/replies.ts`),
+once: a posted reply is never drafted again, each post is saved as it lands, and what is already on the PR is not sent.
+An agent's `gh` refuses them (`server/gate.ts` `GH_GATE`).
+
+**An act that leaves the machine is done once.** A run started on a ticket, a ticket made, reviewers asked again: each
+has a key in the effects ledger (`server/effects.ts`, `once` in `server/index.ts`), written before the act.
+
+**Concierge checks itself.** `server/audit.ts` names what must never be true (a step running with nothing behind it, a
+watch for a stopped run, a thread answered twice) and puts right what has one safe answer. A new kind of stuck or
+orphaned state is a rule there, with its test.
+
+**Every click answers at once.** A write marks the button it came from busy (`src/lib.ts`): no button needs its own
+spinner, and none may go without.
