@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { watchesCi, type Step } from './reply.ts'
+import { directionsOf, toChecklist, type Direction } from './moves.ts'
 import { overBudget } from './store.ts'
 
 export type Decision = {
@@ -24,36 +25,50 @@ export type NextSteps = {
   tokens?: { input: number; output: number }
   costUsd: number
   source?: 'agent' | 'read' // the agent's own block, or read from its prose
+  directions?: Direction[] // its next moves (moves.ts): outcomes to choose between, each a plan of actions; steps is the first, for older readers
+  dropped?: string[] // steps that didn't fit their action, and why (said under the card)
 }
 
 /** Appended to every run's system prompt: end with the decisions as data, not only as prose. */
 export const DECIDE_NOTE = `
 
-When you end your turn, close your final message with one fenced block tagged deck-next holding JSON. Concierge
-hides it from the message and shows it as a checklist the user ticks, so keep the prose complete on its own too:
+When you end your turn, close your final message with one fenced block tagged deck-next holding JSON: your next moves.
+Concierge hides it from the message and shows it as a card the user picks from, so keep the prose complete on its own.
+Offer one to three directions: outcomes the user would choose between (prove it first, ship now, split it out). One is
+fine when there is no real fork. Each direction is a short plan of steps, in order, each from this fixed set of actions:
+- agent: work you do in your next turn (fix, edit, investigate, write). {"act":"agent","text":"Fix the null check in loader.ts"}
+- job: a command Concierge runs for you on the side, in a worktree of its own, then wakes you with its exit code and
+  output. For anything you can't or shouldn't run in your session: an eval, a full suite, a load run, anything needing a
+  VPN, credentials or a network your sandbox lacks. Not a CI workflow: never look for one to dispatch.
+  {"act":"job","text":"Day-prep eval on develop","run":"<exact shell command from the repo root>","at":"origin/develop","on":"vpn","for":40}
+  (at: the git ref, this branch by default; on: "vpn" for the user's machine on the VPN, or a machine's name; for: minutes)
+- watch: wait until something holds, then you are woken. {"act":"watch","text":"Develop's full run passes","cond":"ci-green","pr":123}
+  or with "check": a shell command that exits 0 once it holds (cond: ci-green or merged, on a PR number).
+- handover: work that belongs elsewhere. {"act":"handover","text":"Branch-runnable eval workflow","to":"new","brief":"..."}
+  (to: a ticket id, "new" for a new ticket, or "#N" for another of the user's PRs)
+- publish: push the fixes and post the drafted replies (Concierge's Publish; never do it yourself). {"act":"publish","text":"Push and post the 3 replies"}
+- action: one of Concierge's actions by id: fix-ci, smart-rebase, rerun-ci, ready. {"act":"action","text":"Rerun the flaky checks","action":"rerun-ci"}
+- decide: a choice only the user can make, inside a direction. {"act":"decide","text":"Lookup timeout","options":[{"label":"Keep 30 s","recommended":true},{"label":"10 s"}]}
+Every step has need: must (the direction fails without it), should (do it, the user may drop it), could (worth it, off by default).
+Jobs and watches run in parallel; agent steps after them wait until all have ended, then you get every result at once.
 \`\`\`deck-next
-{"steps":[
-  {"text":"Fix the null check Lee flagged in loader.ts","kind":"do","checked":true},
-  {"text":"Push the 2 fix commits","kind":"publish","checked":true},
-  {"text":"Post the 3 drafted replies","kind":"publish","checked":false,"why":"the reviewer's thread may change after the push"},
-  {"text":"Lookup timeout","kind":"decide","blocking":true,"options":[{"label":"Keep 30 s","recommended":true},{"label":"Lower to 10 s"}]}]}
+{"directions":[
+ {"title":"Prove it with the eval","recommended":true,"why":"the prompt change can move the counts","steps":[
+  {"act":"job","need":"must","text":"Eval on develop","run":"pnpm nx run ai-core:eval -- --case day-prep","at":"origin/develop","on":"vpn","for":40},
+  {"act":"job","need":"must","text":"Eval on this branch","run":"pnpm nx run ai-core:eval -- --case day-prep","on":"vpn","for":40},
+  {"act":"agent","need":"must","text":"Compare the counts and write them in the PR"},
+  {"act":"agent","need":"could","text":"Add the two eval cases"}]},
+ {"title":"Ship now, evaluate after merge","steps":[
+  {"act":"watch","need":"must","text":"Develop's full run after merge","cond":"merged","pr":6001},
+  {"act":"agent","need":"should","text":"Say in the PR the eval is unrun"}]}]}
 \`\`\`
-- One step per line, each one thing: never "push and post" or "reply to both" as one step.
-- kind: do (work you'd do next: fix, edit, investigate, run), publish (anything that pushes, posts, comments or submits),
-  decide (a choice only the user can make; its options are the concrete alternatives, your own pick recommended).
-- checked: whether you recommend doing it now. The user unticks what they don't want.
-- why (optional): one line, when it isn't obvious. blocking: a decision you can't go on without.
-- Every do and publish step is one YOU carry out when the user ticks it. Never list what only the user can do in a
-  browser (reply in crit, click Finish Review, merge on GitHub): Concierge offers those itself. Offer instead what you
-  can do for them: "Post the 2 findings as review comments", "Drop f2 before posting", "Reword f1", or a decide step
-  ("Post f1 and f2?", "Approve with or without the findings?").
-- Never offer a step whose work is waiting for something outside you to happen ("Read test (rest) once it reports"):
-  ticked, it comes straight back. And never offer one already done or handed over earlier in this conversation.
-- Never wait on, watch or poll CI (no \`gh pr checks --watch\`, no sleep loops), on any PR: Concierge watches CI and
-  tells the user when a check goes red. A step that would wait for CI ("submit once CI is green") is done now, on the
-  head as it is: say which checks were still running. If the head moved since you verified it, read the new commits;
-  if they touch what you verified or flagged, ask first with a blocking decide step ("Approve on the new head?").
-- Nothing needed from the user: {"steps":[]}.`
+- One thing per step: never "push and post" or "reply to both" as one.
+- Never offer what only the user can do in a browser (reply in crit, merge on GitHub): Concierge offers those itself.
+- Never "you run it and paste the result": that is a job. Never a step for the user to run, rerun or wait on something.
+- Never wait on, watch or poll CI yourself (no \`gh pr checks --watch\`, no sleep loops): that is a watch step. A step
+  that would wait for CI before you act is done now on the head as it is: say which checks were still running.
+- Never offer a step already done or handed over earlier in this conversation.
+- Nothing needed from the user: {"directions":[]}.`
 
 /** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
  *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */
@@ -81,6 +96,11 @@ export function fromAgent(message: string): { text: string; steps?: Omit<NextSte
   const text = message.slice(0, m.index).trimEnd()
   try {
     const raw = JSON.parse(m[1]) as { steps?: unknown; decisions?: unknown; actions?: unknown }
+    // next moves: the directions, and the first one as a checklist for older readers
+    if (Array.isArray((raw as { directions?: unknown }).directions)) {
+      const dropped: string[] = [], directions = directionsOf((raw as { directions: unknown[] }).directions, dropped)
+      return { text, steps: { ...fromSteps(toChecklist(directions)), directions, ...(dropped.length && { dropped }), costUsd: 0, source: 'agent' } }
+    }
     if (Array.isArray(raw.steps)) return { text, steps: { ...fromSteps(raw.steps), costUsd: 0, source: 'agent' } }
     const decisions = (Array.isArray(raw.decisions) ? raw.decisions : []).flatMap((d: any): Decision[] => {
       const options = (Array.isArray(d?.options) ? d.options : []).flatMap((o: any) => s(o?.label, 200)

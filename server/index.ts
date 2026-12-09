@@ -83,6 +83,7 @@ import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.t
 import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
+import { condCheck, goWake, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -558,6 +559,20 @@ function wakeKey(key: string, text: string): boolean {
   } else if (state.prs[key]) sendReply(state.prs[key], text)
   return true
 }
+/** A watch's end to its agent: at once, or, one of a go's, kept until the last of them ends and then all together. */
+function deliver(w: Watch, text: string, ok: boolean): boolean {
+  const g = w.group ? state.goes?.[w.key] : undefined
+  if (!g || g.id !== w.group) return wakeKey(w.key, text)
+  g.results.push(text)
+  const st = g.steps.find((x) => x.watch === w.id)
+  if (st) st.state = ok ? 'done' : 'failed'
+  if (!Object.values(state.watches ?? {}).some((o) => o.id !== w.id && o.group === w.group)) {
+    g.woke = new Date().toISOString()
+    for (const x of g.steps) if (x.state === 'held') x.state = 'sent'
+    wakeKey(w.key, goWake(g))
+  }
+  return true
+}
 /** A watch held (or ran out of time): its agent is woken with what it said it would do. A job: with how it ended. */
 async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
   const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
@@ -567,7 +582,7 @@ async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
     const text = m ? await call<string>(m.base, machineToken(), 'POST', '/x/job-end', { w, met }, 60_000).catch(() => undefined) : undefined
     if (!text) return false // it can't be reached now: tried again on the next pass
     note(where, { at, kind: 'event', text: `The job on ${w.on} ended: ${w.job.cmd.slice(0, 200)}` })
-    return wakeKey(w.key, text)
+    return deliver(w, text, met && /exit code 0\b/.test(text))
   }
   if (w.job) {
     if (!met && w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
@@ -575,10 +590,11 @@ async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
     const t = state.background?.[w.key]?.find((x) => x.id === `side-${w.id}`)
     if (t && !t.endedAt && !t.stoppedAt) t.endedAt = at
     note(where, { at, kind: 'event', text: `The job on the side ended: ${w.job.cmd.slice(0, 200)}` })
-    return wakeKey(w.key, await jobText(w, met))
+    const text = await jobText(w, met)
+    return deliver(w, text, met && /exit code 0\b/.test(text))
   }
   if (!w.key.startsWith('exec:')) note(where, { at, kind: 'event', text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}` })
-  return wakeKey(w.key, wakeText(w, met))
+  return deliver(w, wakeText(w, met), met)
 }
 /** Start the jobs not started yet: a worktree each, at its ref (a PR's branch by default), shown as the run's background work. */
 async function startJobs(): Promise<boolean> {
@@ -588,7 +604,7 @@ async function startJobs(): Promise<boolean> {
     const p = state.prs[w.key], ref = w.job.at ?? (p ? `origin/${p.head}` : 'origin/HEAD')
     started = true
     // on the machine you chose for jobs (the one on your VPN), when that isn't this one
-    const on = jobHost()
+    const on = jobHost(w.need)
     if (on) {
       const r = await call<{ job: Watch['job']; check: string }>(on.base, machineToken(), 'POST', '/x/job-start', { w, ref }, 1_900_000).catch((e: Error) => ({ job: { ...w.job!, error: `${on.name} didn't take it: ${e.message}` }, check: 'true' }))
       Object.assign(w, { job: r.job, check: r.check, on: on.name })
@@ -603,9 +619,69 @@ async function startJobs(): Promise<boolean> {
   return started
 }
 /** The machine jobs go to: the one chosen, when it's another one and it answers; else none (they run here). */
-function jobHost() {
-  const n = state.settings.jobMachine, m = n && n !== fleet.machine ? machines.get(n) : undefined
+function jobHost(need?: string) {
+  const n = need && need !== 'vpn' ? need : state.settings.jobMachine, m = n && n !== fleet.machine ? machines.get(n) : undefined
   return m?.status ? m : undefined
+}
+
+/**
+ * Go with a direction you chose (moves.ts): Concierge's own steps now (jobs and watches leased to the go, so the agent
+ * is woken once with all their results), the agent's in one message, at once or when those end. Kept as the holder's
+ * go, which the card follows.
+ */
+async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words: string): Promise<Go> {
+  // Publish is Concierge's on your own PRs; elsewhere (a review's findings, a ticket's run) posting is the agent's own step
+  if (!p?.mine) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
+  const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
+  const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
+  const where = key.startsWith('exec:') ? key : `pr:${key}`
+  for (const m of plan.side) {
+    const st: Go['steps'][number] = { i: m.i, act: m.act, text: m.text, state: 'started' }
+    g.steps.push(st)
+    try {
+      if (m.act === 'job' || m.act === 'watch') {
+        const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
+        if (check === undefined) throw new Error('no pull request to watch: give it a PR number')
+        const [w] = addWatches(state.watches ??= {}, key, repo, [{ check, then: `part of "${d.title}"`, every: m.every, for: m.for, ...(m.act === 'job' && { run: m.run, ...(m.at && { at: m.at }) }) }])
+        w.group = g.id; if (m.on) w.need = m.on
+        st.watch = w.id; st.state = m.act === 'job' ? 'started' : 'running'
+        if (m.act === 'job' && m.on && !jobHost(m.on) && (m.on !== 'vpn' ? m.on !== fleet.machine : !!state.settings.jobMachine && state.settings.jobMachine !== fleet.machine)) st.note = `${m.on === 'vpn' ? state.settings.jobMachine : m.on} doesn't answer: it runs here`
+      } else if (m.act === 'handover') {
+        const to = m.to!, n = /^#(\d+)$/.exec(to)?.[1]
+        if (n) {
+          const peer = Object.values(state.prs).find((x) => x.repo === repo && x.number === Number(n) && x.mine && !x.closed)
+          if (!peer) throw new Error(`#${n} isn't one of your open PRs`)
+          sendReply(peer, m.brief ?? m.text)
+        } else if (to === 'new') {
+          if (!p) throw new Error('a new ticket is handed from a PR')
+          const r = await app.request('/handover/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prId: p.id, label: m.text, brief: m.brief ?? m.text }) })
+          if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
+        } else await handOver({ src: p ? `#${p.number}` : key, key: where }, [{ id: to.toUpperCase(), brief: m.brief ?? m.text }])
+        st.state = 'done'
+      } else if (m.act === 'publish' || m.act === 'action') {
+        if (!p) throw new Error(`${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR`)
+        const r = m.act === 'publish'
+          ? await app.request(`/prs/${encodeURIComponent(p.id)}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+          : await app.request(`/prs/${encodeURIComponent(p.id)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: m.action, scope: 'this' }) })
+        if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
+        st.state = 'done'
+      }
+    } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300) }
+  }
+  const waiting = g.steps.some((x) => x.watch)
+  for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
+  if (plan.message && !waiting) { wakeKey(key, plan.message); g.woke = at }
+  note(where, { at, kind: 'event', text: `You chose: ${d.title}. ${g.steps.filter((x) => x.act !== 'agent').length} step(s) Concierge runs${waiting ? '; the agent is woken when they end' : ''}.` })
+  ;(state.goes ??= {})[key] = g
+  save(); bus.emit('change')
+  if (waiting) void checkWatches()
+  return g
+}
+/** A go as the card shows it: each job's or watch's state read now (running once its process started). */
+function liveGo(key: string): Go | undefined {
+  const g = state.goes?.[key]
+  if (!g) return
+  return { ...g, steps: g.steps.map((x) => { const w = x.watch ? state.watches?.[x.watch] : undefined; return w && (x.state === 'started' || x.state === 'running') ? { ...x, state: (w.job ? (w.job.pid ? 'running' : w.job.error ? 'failed' : 'started') : 'running') as GoState, ...(w.job?.error && { note: w.job.error }), ...(w.on && { note: `on ${w.on}` }) } : x }) }
 }
 /** A job's check on the machine it runs on; one that can't be reached counts as not yet. */
 const remoteCheck = (w: Watch) => { const m = machines.get(w.on!); return m ? call<{ ok: boolean; out: string }>(m.base, machineToken(), 'POST', '/x/job-check', { check: w.check }, 90_000).catch(() => ({ ok: false, out: `${w.on} can't be reached` })) : Promise.resolve({ ok: false, out: `${w.on} isn't known` }) }
@@ -3134,11 +3210,28 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // yours: pushing and posting are Smart publish's, here as in the PR's own view (asksOf): the stack's card and Answer
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
     const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
-    return c.json({ steps: m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m })
+    return c.json({ steps: withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m), go: p && liveGo(p.id) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
 // is told to ask, and asking (POST) is what may cost a small model call
+// go with one of the agent's directions (moves.ts): { dir, ticked, picks, text }
+type GoBody = { dir?: number; direction?: unknown; ticked?: Record<number, boolean>; picks?: Record<number, number>; text?: string }
+const goBody = async (c: Context) => c.req.json<GoBody>().catch(() => ({} as GoBody))
+// the agent's own directions by number; one made from an older checklist comes from the page (agent work and Publish only)
+const directionFor = (next: NextSteps | undefined, b: GoBody) => next?.directions?.length ? next.directions[Number(b.dir) || 0] : safeDirection(b.direction)
+app.post('/prs/:id/go', async (c) => {
+  const p = pr(c.req.param('id')), b = await goBody(c)
+  const d = directionFor(p?.job?.next, b)
+  if (!p || !d) return c.json({ error: 'That direction is gone: the agent answered again' }, 409)
+  return c.json({ go: await goWith(p.id, p.repo, p, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)) })
+})
+app.post('/exec/:run/go', async (c) => {
+  const run = state.execs[c.req.param('run')], b = await goBody(c)
+  const d = directionFor(run?.next, b)
+  if (!run || !d) return c.json({ error: 'That direction is gone: the agent answered again' }, 409)
+  return c.json({ go: await goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)) })
+})
 app.get('/prs/:id/next', prNext(false))
 app.post('/prs/:id/next', prNext(true))
 // --- a task handed to another agent from a PR's discussion or chat: onto the ticket it names, or a new ticket made in
@@ -3404,7 +3497,7 @@ const runNext = (pay: boolean) => async (c: Context) => {
   if (h) return c.json({ steps: null, handed: { to: h.to.map((p) => p.number), at: h.at } })
   try {
     const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
-    return n === ASK ? c.json({ pending: true, ask: `/exec/${run?.id}/next` }) : c.json({ steps: n })
+    return n === ASK ? c.json({ pending: true, ask: `/exec/${run?.id}/next` }) : c.json({ steps: withDirections(n), go: run && liveGo(`exec:${run.id}`) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 app.get('/exec/:run/next', runNext(false))

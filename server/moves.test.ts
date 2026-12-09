@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { directionsOf, fromChecklist, goWake, planGo, toChecklist, condCheck, type Direction } from './moves.ts'
+import { fromAgent } from './next.ts'
+
+const EVAL: Direction = { title: 'Prove it with the eval', recommended: true, steps: [
+  { act: 'job', need: 'must', text: 'Eval on develop', run: 'pnpm eval', at: 'origin/develop', on: 'vpn' },
+  { act: 'job', need: 'must', text: 'Eval on this branch', run: 'pnpm eval', on: 'vpn' },
+  { act: 'agent', need: 'must', text: 'Compare the counts' },
+  { act: 'agent', need: 'could', text: 'Add the two eval cases' },
+] }
+
+test('a directions block parses: the recommended first, each step checked against its action, an unknown act is the agent\'s', () => {
+  const dropped: string[] = []
+  const ds = directionsOf([
+    { title: 'Ship now', steps: [{ act: 'watch', need: 'must', text: 'After merge', cond: 'merged', pr: 7 }] },
+    { title: 'Prove it', recommended: true, steps: [{ act: 'job', text: 'Eval, no command' }, { act: 'teleport', text: 'Think about it' }] },
+  ], dropped)
+  assert.deepEqual(ds.map((d) => d.title), ['Prove it', 'Ship now'])
+  assert.deepEqual(ds[0].steps, [{ act: 'agent', need: 'should', text: 'Think about it' }])
+  assert.equal(ds[1].recommended, undefined)
+  assert.match(dropped[0], /a job step needs a command/)
+})
+
+test('fromAgent reads directions and keeps the first as a checklist for older readers', () => {
+  const r = fromAgent('Done.\n```deck-next\n' + JSON.stringify({ directions: [EVAL] }) + '\n```')
+  assert.equal(r.text, 'Done.')
+  assert.equal(r.steps!.directions![0].steps.length, 4)
+  assert.deepEqual(r.steps!.steps.map((x) => [x.kind, x.checked]), [['do', true], ['do', true], ['do', true], ['do', false]])
+})
+
+test('an older checklist is one direction; back again it is the same checklist', () => {
+  const steps = [{ text: 'Fix it', kind: 'do' as const, checked: true }, { text: 'Post', kind: 'publish' as const, checked: false }, { text: 'Timeout?', kind: 'decide' as const, blocking: true, options: [{ label: '30 s' }] }]
+  const [d] = fromChecklist(steps)
+  assert.deepEqual(d.steps.map((m) => [m.act, m.need]), [['agent', 'should'], ['publish', 'could'], ['decide', 'must']])
+  assert.deepEqual(toChecklist([d]).map((x) => [x.kind, x.checked ?? null]), [['do', true], ['publish', false], ['decide', null]])
+})
+
+test('a go: jobs run, the agent\'s steps wait for them in one message; a could step stays off unless ticked', () => {
+  const g = planGo(EVAL, {}, {})
+  assert.deepEqual(g.side.map((m) => m.text), ['Eval on develop', 'Eval on this branch'])
+  assert.equal(g.waits, 2)
+  assert.match(g.message!, /Compare the counts/); assert.doesNotMatch(g.message!, /two eval cases/)
+  assert.match(planGo(EVAL, { 3: true }, {}).message!, /two eval cases/)
+  // a must can't be dropped
+  assert.equal(planGo(EVAL, { 0: false }, {}).side.length, 2)
+})
+
+test('agent work before a job goes first, and the agent is told to ask for the jobs once done', () => {
+  const d: Direction = { title: 'Fix then prove', steps: [{ act: 'agent', need: 'must', text: 'Fix the prompt' }, EVAL.steps[1]] }
+  const g = planGo(d, {}, {})
+  assert.equal(g.side.length, 0); assert.equal(g.waits, 0)
+  assert.match(g.message!, /Fix the prompt/); assert.match(g.message!, /ask Concierge for these/); assert.match(g.message!, /"run":"pnpm eval"/)
+})
+
+test('a decision\'s pick goes in the message, the recommended one by default', () => {
+  const d: Direction = { title: 'T', steps: [{ act: 'decide', need: 'must', text: 'Timeout', options: [{ label: '30 s', recommended: true }, { label: '10 s' }] }] }
+  assert.match(planGo(d, {}, {}).message!, /Timeout: 30 s/)
+  assert.match(planGo(d, {}, { 0: 1 }).message!, /Timeout: 10 s/)
+})
+
+test('a watch\'s condition is a gh check on the PR; the wake carries every result', () => {
+  assert.match(condCheck({ act: 'watch', need: 'must', text: 'x', cond: 'merged' }, 'o/r', 5)!, /gh pr view 5 -R o\/r .*MERGED/)
+  assert.equal(condCheck({ act: 'watch', need: 'must', text: 'x', cond: 'ci-green' }, 'o/r'), undefined)
+  assert.match(goWake({ id: 'g', dir: 'Prove it', at: '', steps: [], results: ['A: 12', 'B: 15'], message: 'Compare' }), /A: 12\n\nB: 15\n\nCompare/)
+})

@@ -1,8 +1,9 @@
-import { GitPullRequest, Layers, LoaderCircle, Send, Sparkles, Upload } from 'lucide-react'
+import { GitPullRequest, Layers, LoaderCircle, Play, Send, Sparkles, Upload } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { NextSteps as Steps } from '../../server/next.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
-import { composeChecklist, type Step } from '../../server/reply.ts'
+import type { Go } from '../../server/moves.ts'
+import { GoTrack, Moves, summary } from './Moves.tsx'
 import { laneOf, type Lane } from '../../server/lanes.ts'
 import { api, sendKey } from '../lib.ts'
 import { useDraft } from '../draft.ts'
@@ -42,6 +43,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const [picks, setPicks] = useState<Record<number, number>>({})
+  const [dir, setDir] = useState(0) // the direction chosen (moves.ts): the agent's pick first
   const [checked, setChecked] = useState<Record<number, boolean>>({})
   const [text, setText] = useDraft(draft ?? replyUrl)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -76,29 +78,38 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
 
   // what the agent asks, cached per run (its version): reading it takes a model call the first time, so coming back to
   // the PR or ticket shows it at once
-  const q = useApi<{ steps: Steps | null }>(nextUrl ? `${nextUrl}?v=${encodeURIComponent(version)}` : undefined, { staleTime: Infinity })
+  // a go under way is followed live (every 5 s) until the agent has it
+  const q = useApi<{ steps: Steps | null; go?: Go }>(nextUrl ? `${nextUrl}?v=${encodeURIComponent(version)}` : undefined, { staleTime: Infinity,
+    refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 5000 : false) })
+  const goNow = q.data?.go && q.data.go.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held') ? q.data.go : undefined
   // a handover took steps away: the remembered list is forgotten everywhere (not a counter that a redraw resets), so they
   // never come back
   const forget = () => { if (nextUrl) refresh(nextUrl) }
   const steps: Steps | null | undefined = !nextUrl ? null : q.data ? q.data.steps : q.isError ? null : undefined
   const error = q.error ? (q.error as Error).message : undefined
   // the agent's own picks start chosen: you change only what you disagree with
+  const ds = steps?.directions ?? []
+  const d = ds[dir] ?? ds[0]
+  useEffect(() => { setDir(0) }, [steps])
   useEffect(() => {
-    setPicks(Object.fromEntries((steps?.steps ?? []).map((x, i) => [i, x.kind === 'decide' ? (x.options ?? []).findIndex((o) => o.recommended) : -1]).filter(([, j]) => j >= 0)))
+    setPicks(Object.fromEntries((d?.steps ?? []).map((x, i) => [i, x.act === 'decide' ? (x.options ?? []).findIndex((o) => o.recommended) : -1]).filter(([, j]) => j >= 0)))
     setChecked({})
-  }, [steps])
+  }, [steps, dir])
   // the box grows with what you write (up to 240px, then it scrolls), and shrinks back once it is sent
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px` }, [text, steps])
 
-  const list: Step[] = steps?.steps ?? []
-  const on = (i: number) => checked[i] ?? !!list[i].checked
-  const going = list.filter((x, i) => x.kind !== 'decide' && on(i))
-  const publishing = going.filter((x) => x.kind === 'publish')
-  const decided = list.filter((x, i) => x.kind === 'decide' && picks[i] !== undefined).length
+  const list = d?.steps ?? []
+  const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
+  const going = list.filter((x, i) => x.act !== 'decide' && on(i))
+  const publishing = going.filter((x) => x.act === 'publish')
+  const decided = list.filter((x, i) => x.act === 'decide' && picks[i] !== undefined).length
   // a decision the agent can't go on without: nothing goes until it is answered
-  const unanswered = list.filter((x, i) => x.kind === 'decide' && x.blocking && picks[i] === undefined)
+  const unanswered = list.filter((x, i) => x.act === 'decide' && x.blocking && picks[i] === undefined)
   // your picks and ticks answer the agent: they go to it; words alone are read and routed once sent
-  const asked = list.length ? list.map((x) => x.text + (x.options?.length ? ` (${x.options.map((o) => o.label).join(' / ')})` : '')).join('\n') : undefined
+  const asked = ds.length ? ds.map((x) => `${x.title}: ${x.steps.map((m) => m.text + (m.options?.length ? ` (${m.options.map((o) => o.label).join(' / ')})` : '')).join('; ')}`).join('\n') : undefined
+  // the chosen direction, gone with: Concierge runs its steps and tells the agent the rest (moves.ts)
+  const goUrl = replyUrl.replace(/\/reply$/, '/go')
+  const goWith = (words: string) => api(goUrl, { dir: ds.indexOf(d!), direction: d, ticked: checked, picks, text: words }).then(() => { refresh(nextUrl ?? goUrl); setText(''); setChecked({}) })
   const routing = !!route && !going.length && !decided
   const extra = attach?.count ?? 0
   const blocked = sending || !!routed || (!routing && unanswered.length > 0) || (!text.trim() && !going.length && !decided && !extra)
@@ -124,12 +135,13 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
     // message, and the rest of them (a question copied, a view opened) happen at once
     if (extra) {
       const said = [attach!.words(), words].filter(Boolean).join('\n\n')
-      const msg = list.length ? composeChecklist(list, picks, checked, said) : said
       if (publishing.length && armed !== 'send') return arm('send', () => {})
       if (armed) arm(armed, () => {})
       setSending(true)
+      const msg = said
       try {
-        if (msg) { const r = await ship(msg) as { handedOver?: number[] }; if (r?.handedOver?.length) forget() }
+        if (d && (going.length || decided)) await goWith(said)
+        else if (msg) { const r = await ship(msg) as { handedOver?: number[] }; if (r?.handedOver?.length) forget() }
         await attach!.run(); attach!.done(); setText('')
         if (!handover) toast(msg ? `Sent to the agent${extra > 1 ? `, with ${extra} suggestions` : ''}` : 'Done')
       } catch (e) { failed(e as Error) } finally { setSending(false) }
@@ -150,11 +162,16 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
       })()
       return
     }
-    const msg = composeChecklist(list, picks, checked, text)
-    if (!msg) return toast('Tick a step, pick an option or write something first', 'error')
+    if (!d || (!going.length && !decided)) { if (!words) return toast('Pick a direction or write something first', 'error') }
     // a step that pushes or posts asks for a second click on Send, not an alert
     if (publishing.length && armed !== 'send') return arm('send', () => {})
     if (armed) arm(armed, () => {})
+    if (d && (going.length || decided)) {
+      setSending(true)
+      goWith(words).then(() => toast(`Going: ${d.title}`), (e: Error) => failed(e, words)).finally(() => setSending(false))
+      return
+    }
+    const msg = words
     setSending(true)
     if (handover) { ship(msg).then(() => { setText(''); setPicks({}); setChecked({}) }, (e: Error) => failed(e, msg)).finally(() => setSending(false)); setText(''); return }
     api(replyUrl, { text: msg }).then(
@@ -165,64 +182,10 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
   const nothing = !list.length
   // nothing to pick: the box is where you go, but focusing it must not scroll the panel past what comes first
   useEffect(() => { if (nothing) box.current?.focus({ preventScroll: true }) }, [nothing])
-  const sendLabel = extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : !nothing && (going.length || decided) ? `Go ahead · ${[going.length && `${going.length} step${going.length === 1 ? '' : 's'}`, decided && `${decided} decision${decided === 1 ? '' : 's'}`].filter(Boolean).join(', ')}` : 'Send'
+  const sendLabel = extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : !nothing && d && (going.length || decided) ? `Go · ${d.title}${ds.length > 1 || going.some((m) => m.act !== 'agent') ? `: ${summary(d, on)}` : ''}` : 'Send'
 
-  const peerOf = (t: string) => self !== undefined ? [...t.matchAll(/#(\d+)/g)].map((m) => Number(m[1])).find((n) => n !== self && others?.includes(n)) : undefined
-  const idxs = list.map((_, i) => i)
-  const groups: [string, string, number[]][] = [
-    ['Decide', '', idxs.filter((i) => list[i].kind === 'decide')],
-    ['Recommended', 'ticked: goes ahead', idxs.filter((i) => list[i].kind !== 'decide' && list[i].checked)],
-    ['Also possible', 'tick to include', idxs.filter((i) => list[i].kind !== 'decide' && !list[i].checked)],
-  ]
   // a decision's option: pick it, or click the picked one again to clear it
   const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
-  const row = (x: Step, i: number) => x.kind === 'decide' ? (
-                <li key={i} className="rounded-ctl px-2.5 py-2 ring-1 ring-line ">
-                  <div className="text-small font-medium text-fg-1 ">{x.text}
-                    {x.blocking && <span className={`ml-1.5 rounded-full px-1.5 label ${picks[i] === undefined ? 'bg-wait/15 text-wait-text' : 'bg-fg-3/10 text-fg-3'}`}>needed</span>}
-                  </div>
-                  {x.why && <div className="text-meta text-fg-3">{x.why}</div>}
-                  <Pick wrap label={x.text} className="mt-1.5" value={picks[i]} onChange={(j) => pickOf(i, j)}
-                        options={(x.options ?? []).map((o, j) => ({ value: j, label: <>{o.label}{o.recommended && <span className="ml-1.5 rounded-full bg-accent/10 px-1.5 label text-accent-text">agent’s pick</span>}</> }))} />
-                </li>
-              ) : (
-                <li key={i}>
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-ctl px-2.5 py-1.5 transition-colors hover:bg-hover">
-                    <input type="checkbox" checked={on(i)} onChange={(e) => setChecked((c) => ({ ...c, [i]: e.target.checked }))}
-                           className="mt-0.5 size-4 shrink-0 accent-accent" />
-                    <span className="min-w-0 flex-1">
-                      <span className={`text-small ${on(i) ? 'text-fg-1 ' : 'text-fg-3'}`}>{x.text}</span>
-                      {peerOf(x.text) && <span className="ml-1.5 inline-flex items-center rounded-full bg-run/10 px-1.5 text-micro font-semibold text-run-text" title={`Sent to #${peerOf(x.text)}'s own agent, as a handover: this agent doesn't change another PR`}>→ #{peerOf(x.text)}&apos;s agent</span>}
-                      {x.kind === 'publish' && <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-ok/10 px-1.5 label text-ok-text"><Upload className="size-2.5" />public</span>}
-                      {x.why && <span className="block text-meta text-fg-3">{x.why}</span>}
-                    </span>
-                  </label>
-                </li>
-              )
-
-  // everything it asks, at once: each decision with its options side by side (the agent's pick already chosen), then
-  // its steps (the recommended ones ticked). Change only what you disagree with; one Send answers all of it.
-  const decisions = idxs.filter((i) => list[i].kind === 'decide'), rest = idxs.filter((i) => list[i].kind !== 'decide')
-  const stepperView = (
-    <div className="space-y-3">
-      {decisions.map((i) => {
-        const x = list[i]
-        return (
-          <div key={i}>
-            <p className="text-small font-medium text-fg-1">{x.text}
-              {x.blocking && picks[i] === undefined && <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 label text-wait-text">needed</span>}
-              {x.why && <span className="ml-1.5 font-normal text-fg-3">{x.why}</span>}
-            </p>
-            <Pick wrap label={x.text} className="mt-1.5" value={picks[i]} onChange={(j) => pickOf(i, j)}
-                  options={(x.options ?? []).map((o, j) => ({ value: j, hint: o.recommended ? 'The agent’s pick' : undefined,
-                    label: <>{o.recommended && <Sparkles className="mr-1 inline size-3.5 align-[-2px] text-accent-text" />}{o.label}</> }))} />
-          </div>
-        )
-      })}
-      {rest.length > 0 && <ol className={`-mx-2.5 space-y-0.5 ${decisions.length ? 'border-t border-line pt-2' : ''}`}>{rest.map((i) => row(list[i], i))}</ol>}
-      {decisions.some((i) => list[i].options?.some((o) => o.recommended)) && <p className="flex items-center gap-1.5 text-micro text-fg-4"><Sparkles className="size-3 text-accent-text" />the agent’s pick, already chosen: change only what you disagree with</p>}
-    </div>
-  )
 
   return (
     <div className="relative">
@@ -231,18 +194,10 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
       {steps !== undefined && (
         // the sheet opens over the content, so the tabs keep their full height while closed; inline it simply sits there
         <div className={'space-y-3'}>
-          {stepper && list.length > 0 ? stepperView : list.length > 0 && (
-            // in the agent's order of importance: what it needs from you, what it recommends, what else it could do;
-            // ticking moves nothing, so a row never jumps from under the pointer
-            <div className="space-y-3">
-              {groups.map(([label, hint, idx]) => !!idx.length && (
-                <div key={label}>
-                  <h4 className="mb-1 px-2.5 label text-fg-3">{label}<span className="ml-1.5 font-normal normal-case tracking-normal">{hint}</span></h4>
-                  <ol className="space-y-1">{idx.map((i) => row(list[i], i))}</ol>
-                </div>
-              ))}
-            </div>
-          )}
+          {goNow && <GoTrack go={goNow} />}
+          {ds.length > 0 && <Moves ds={ds} dir={ds.indexOf(d!)} onDir={setDir} on={on} picks={picks} onPick={pickOf}
+                                   onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />}
+          {!!steps?.dropped?.length && <p className="text-micro text-fg-4" title={steps.dropped.join('\n')}>{steps.dropped.length} step{steps.dropped.length > 1 ? 's' : ''} left out: {steps.dropped[0]}</p>}
 
           {/* the box: docked under the checklist; in steps, under every step, so you can steer whichever decision is on screen.
               Solid: the steps scroll under it, never show through it. Its edge's shadow only over steps: with nothing
@@ -268,7 +223,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
             <button disabled={blocked} onClick={send}
                     title={unanswered.length ? `Decide ${unanswered.map((x) => x.text).join(', ')} first` : publishing.length ? `Pushes or posts: ${publishing.map((x) => x.text).join('; ')}` : undefined}
                     className={`relative inline-flex items-center gap-1.5 rounded-ctl px-3.5 py-1.5 text-small font-medium text-white transition-all active:scale-[0.98] disabled:translate-y-0 disabled:bg-fill-strong disabled:text-fg-4 ${publishing.length ? 'bg-ok hover:bg-ok' : 'bg-accent hover:bg-accent'} ${armed === 'send' ? armedCls : ''}`}>
-              {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Send className="size-3.5" />}
+              {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : d && (going.length || decided) ? <Play className="size-3.5" /> : <Send className="size-3.5" />}
               {armed === 'send' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : sendLabel}
               {armed === 'send' && <ArmBar on="color" />}
             </button>

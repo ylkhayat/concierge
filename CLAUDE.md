@@ -37,6 +37,12 @@ toward it.
 - **What must finish first is a watch, never an ask.** An agent waiting on something (a CI run in progress, a deploy)
   ends its run with a deck-watch block: a check command and what it will do then. Concierge runs the check on a timer
   and wakes that agent when it holds or runs out of time (watch.ts); Running shows it. Only your own runs set one.
+- **Next moves are composed from a fixed set of actions.** An agent ends with directions (outcomes you choose
+  between), each a plan of steps marked must, should or could, each step one action: agent, job, watch, handover,
+  publish, action, decide (server/moves.ts). The agent is free in how it combines them; Concierge checks each step
+  against its action and runs it itself, so only agent work goes back to the agent, once, after the jobs and watches
+  it waits on have ended. One component shows them everywhere (src/components/Moves.tsx), and an older checklist is
+  shown as one direction. A new action is added only when the existing ones can't express the need.
 - **Side work is one kind: background work tied to its run.** A long command an agent needs (an eval, a full suite,
   anything needing this machine's network) is a job in that block (`run` + `then`): Concierge runs it in a pooled
   worktree leased to the job's process, lists it with the run's background work (stoppable, output live), says when it

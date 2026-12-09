@@ -109,6 +109,6 @@ test("a job that can't start says why at once", async () => {
 // the live case: told "run the eval as a job", #6001's agent looked for a GitHub workflow to dispatch and gave up
 test('the note says a job is Concierge running the command, not a CI workflow, and never "you run it and paste"', async () => {
   const { WATCH_NOTE } = await import('./watch.ts')
-  assert.match(WATCH_NOTE, /not a CI workflow/); assert.match(WATCH_NOTE, /"run": "<the exact shell command/); assert.match(WATCH_NOTE, /run it as a job/)
+  assert.match(WATCH_NOTE, /not a CI workflow/); assert.match(WATCH_NOTE, /"run": "<the exact shell command/); assert.match(WATCH_NOTE, /run it as a job/); assert.match(WATCH_NOTE, /job step in your next moves/)
   assert.match(WATCH_NOTE, /Never offer me "you run it and paste the result"/)
 })
