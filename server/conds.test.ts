@@ -45,7 +45,7 @@ test('the facts as gh prints them; and the watches written before conditions wer
 
 test('an offer to watch CI on a PR that conflicts offers the rebase in its place; anything else stays', async () => {
   const { pastBlocked } = await import('./conds.ts')
-  const d = [{ title: 'Publish', steps: [{ act: 'publish' as const, need: 'must' as const, text: 'Push' }, { act: 'watch' as const, need: 'must' as const, text: 'CI on #6065 goes green', cond: 'ci-green' as const, pr: 6065 }] }]
+  const d: { title: string; steps: import('./moves.ts').Move[] }[] = [{ title: 'Publish', steps: [{ act: 'publish', need: 'must', text: 'Push' }, { act: 'watch', need: 'must', text: 'CI on #6065 goes green', cond: 'ci-green', pr: 6065 }] }]
   const conflicting = pastBlocked(d, () => ({ mergeable: 'CONFLICTING' }))
   assert.deepEqual(conflicting[0].steps.map((m) => [m.act, m.action]), [['publish', undefined], ['action', 'smart-rebase']])
   assert.match(conflicting[0].steps[1].text, /Rebase #6065/)
