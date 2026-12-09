@@ -3691,6 +3691,7 @@ function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const go = liveGo(key), holder = p ? p.job : run
   const idle: Now = { who: 'nobody', state: 'done', line: '', tone: 'idle' }
   const view = offerOf({ facts, sig, pr: pk, answer: o.steps?.directions?.length ? { id: o.turn ?? '', directions: o.steps.directions } : undefined, go, now: idle })
+  if (p?.closed) view.directions.length = 0 // a merged or closed PR offers nothing, its Work's other PRs' rebases included
   const asks = view.directions.flatMap((d) => d.steps).find((m) => m.act === 'decide' && m.blocking)?.text
   const op = p ? ops.get(p.id) : undefined
   const now = nowOf({
