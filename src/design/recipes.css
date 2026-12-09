@@ -72,3 +72,14 @@
   &:hover, &:focus-within, &:focus-visible { opacity: 1; filter: none; }
 }
 @keyframes vital-drift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
+/* a button whose click is with the server (lib.ts marks it): a spinner over its label, the label kept for its width,
+   so nothing beside it moves; no second click meanwhile */
+[data-busy] { pointer-events: none; -webkit-text-fill-color: transparent; }
+[data-busy='rel'] { position: relative; }
+[data-busy] > * { visibility: hidden; }
+[data-busy]::after {
+  content: ''; position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; border-radius: 9999px;
+  border: 2px solid currentColor; border-top-color: transparent; opacity: 0.8; animation: busy-spin 0.6s linear infinite;
+}
+@keyframes busy-spin { to { rotate: 360deg; } }

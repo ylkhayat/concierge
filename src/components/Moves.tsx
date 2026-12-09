@@ -265,7 +265,8 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   const decided = list.filter((x, i) => x.act === 'decide' && picks[i] !== undefined).length
   const unanswered = list.filter((x, i) => x.act === 'decide' && x.blocking && picks[i] === undefined)
   const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
-  if (!ds.length && !go) return null
+  // not read yet: its place is held (a quiet bar), so the box under it doesn't jump when the moves arrive
+  if (!ds.length && !go) return q.data === undefined ? <div aria-hidden className="h-7 animate-pulse bg-fill/50" /> : null
   const send = () => {
     if (!d || sending || live) return
     if (publishing.length && armed !== 'go') return arm('go', () => {})
@@ -287,8 +288,9 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
     <div className="space-y-1.5">
       {d && <Moves onRetry={retry} ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
       {/* the Go, until it goes: then each row says how it stands */}
-      {!live && <div className="flex min-h-7 items-center justify-end gap-2">
-        {q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
+      {/* its row stays while a go runs (empty: the rows report), so nothing under it moves when Go is pressed or ends */}
+      <div className="flex min-h-7 items-center justify-end gap-2">
+        {!live && q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
         {busy && !live && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />the agent is working: these may change</span>}
         {live ? null : d && (
           <>
@@ -301,7 +303,7 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
             </button>
           </>
         )}
-      </div>}
+      </div>
     </div>
   )
 }

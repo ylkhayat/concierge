@@ -40,10 +40,30 @@ export const reads = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 // something said to an agent (a reply, a steer, an action, a hand-over): the open conversation is read again at once and
 // once the run has had time to start, so it shows even when the live stream has dropped (it said "Sent" and nothing moved)
+// Every click answers at once: the button a click came from is marked busy (data-busy: a spinner over its label, its
+// width kept, no second click) from the write it starts until the server answers. One place, so no button is forgotten
+// (most only showed a toast, seconds later). recipes.css draws it.
+// ponytail: the first write a click starts in the same tick; one started after an await isn't marked
+let clicked: HTMLElement | undefined
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+  clicked = (e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | undefined
+  setTimeout(() => { clicked = undefined }, 0)
+}, true)
+const busy = (sent: Promise<unknown>) => {
+  const el = clicked
+  clicked = undefined
+  if (!el || el.dataset.busy) return
+  el.dataset.busy = getComputedStyle(el).position === 'static' ? 'rel' : '1'
+  el.setAttribute('aria-busy', 'true')
+  const since = Date.now(), done = () => setTimeout(() => { delete el.dataset.busy; el.removeAttribute('aria-busy') }, Math.max(0, 250 - (Date.now() - since))) // long enough to be seen
+  void sent.then(done, done)
+}
+
 const SAID = /^\/(prs\/[^/]+\/(reply|steer)|exec\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/(steer|actions|route)|exec\/action|handover\/new|discussions\/ask)(\?|$)/
 export const api = (path: string, body?: unknown): Promise<any> => {
   if (body !== undefined) {
     const sent = ask(path, body)
+    busy(sent)
     if (SAID.test(path)) void sent.then(() => { for (const ms of [300, 4000]) setTimeout(() => dispatchEvent(new Event('feed-reread')), ms) }, () => {})
     return sent
   }
