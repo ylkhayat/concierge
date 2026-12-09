@@ -682,7 +682,9 @@ async function forcePush(p: Pr, said: boolean): Promise<string> {
 async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words: string): Promise<Go> {
   // Publish is Concierge's on your own PRs; elsewhere (a review's findings, a ticket's run) posting is the agent's own step
   // a stack's agent: its publish is the stack's Smart publish, its actions the stack's (on its bottom PR)
-  const sr = key.startsWith('exec:') && state.execs[key.slice(5)]?.role === 'stack' ? Object.values(state.prs).find((x) => x.mine && !x.closed && driveKey(x) === state.execs[key.slice(5)].ids[0]) : undefined
+  // (its id names its bottom PR, STACK-<repo name>-<number>: read straight from it, not through the tree as it is now)
+  const sk = key.startsWith('exec:') && state.execs[key.slice(5)]?.role === 'stack' ? /^STACK-(.+)-(\d+)$/.exec(state.execs[key.slice(5)].ids[0]) : null
+  const sr = sk ? Object.values(state.prs).find((x) => !x.closed && x.number === Number(sk[2]) && x.repo.split('/')[1] === sk[1]) : undefined
   if (!p?.mine && !sr) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
