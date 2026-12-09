@@ -63,6 +63,7 @@ import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waiti
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
 import { git } from './atlas.ts'
+import { onceIn } from './effects.ts'
 import { busyNow, load, ownUsage, stop, stoppedRuns } from './load.ts'
 import { azureNote } from './azure.ts'
 import { claudeAuth, claudeLoginState, finishClaudeLogin, keepAccountLogins, keepClaudeAuth, lapsedLogins, onFallbackToken, startClaudeLogin, stopUsingLogin } from './claudeLogin.ts'
@@ -71,7 +72,7 @@ import { applyConnectors, connections, accountConnections } from './connections.
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { poolAll, poolHere } from './pool.ts'
-import { ciRed, flowInOf, flowOf, viewFlow, type Flow } from './flow.ts'
+import { ciRed, feedbackIsNewer, flowInOf, flowOf, viewFlow, type Flow } from './flow.ts'
 import { ciAsk } from './ci.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
@@ -230,7 +231,7 @@ function baseViews(): PrView[] {
       // replies) found the push not landed and asked again, and Go ahead only woke it to ask once more, a loop
       // newer feedback than any of it (a review asking for changes after the fixes and drafts were made): the PR's own
       // state, threads waiting on you, wins; they land with the next Publish once those are answered too
-      const held = [...pendingFor(state.fixes, p.id), ...draftsFor(state.replies, p.id)], newer = !!p.feedbackAt && held.every((x) => x.at < p.feedbackAt!) && (!p.byStack || p.byStack.at < p.feedbackAt)
+      const held = [...pendingFor(state.fixes, p.id), ...draftsFor(state.replies, p.id)], newer = feedbackIsNewer(p.feedbackAt, held, p.byStack?.at)
       const pending = p.mine && held.length > 0 && !newer && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
       const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && !newer && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
@@ -529,6 +530,16 @@ function batchStep(run: ExecRun) {
  * A run handed work to another ticket: that ticket is assigned to you and gets its own run with the brief, so its
  * progress is tracked there; the handing run's activity says where it went.
  */
+/**
+ * An act that leaves the machine (a run started on a ticket, reviewers asked again), done once: true the first time its
+ * key is seen within `ms`, and recorded before the act. The same answer read twice, a Go pressed again or a restart
+ * mid-way finds the key and does nothing: before, each started the run or made the request again.
+ */
+function once(key: string, ms = 86_400_000): boolean {
+  const first = onceIn(state.effects ??= {}, key, ms)
+  if (first) save()
+  return first
+}
 async function handOver(from: ExecRun | { src: string; key: string }, hs: Handover[]) {
   const src = 'src' in from ? from.src : from.ids.join(', '), key = 'src' in from ? from.key : `exec:${from.id}`, at = () => new Date().toISOString()
   // ponytail: one run per repo, its tickets in the order handed, so a later one can stack on an earlier one's branch
@@ -536,6 +547,8 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
     const ids = group.map((h) => h.id), names = ids.join(', ')
     if (!repo) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: no repository is mapped for ${ids[0].split('-')[0]} (Settings › Workflows).` }); continue }
     if (ids.some(ticketBusy)) { note(key, { at: at(), kind: 'event', text: `${names} already ${ids.length === 1 ? 'has' : 'have'} a run going; the handover waits for you there.` }); continue }
+    // the same brief to the same ticket from the same place: handed once (an answer read again, a Go pressed again)
+    if (!once(`handover:${key}:${names}:${stepHash(group.map((h) => h.brief).join(' '))}`)) { note(key, { at: at(), kind: 'event', text: `${names}: this was handed over already, so no second run was started.` }); continue }
     const assigned = (await Promise.all(ids.map((id) => (issueOf(id) ? assignIssue(id) : assignToMe(id)).then(() => '', (e: Error) => ` ${id} could not be assigned to you (${e.message}); do that in ${issueOf(id) ? 'GitHub' : 'Linear'}.`)))).join('')
     const cmd = slot('exec') ? execCommand(slot('exec'), ids) : ''
     const brief = group.map((h) => ids.length > 1 ? `${h.id}:\n${h.brief}` : h.brief).join('\n\n')
@@ -2899,6 +2912,7 @@ app.post('/prs/:id/norms/:cid/deliberate', async (c) => {
 /** Ask who opened its threads or asked for changes, and hasn't approved (p.reviewers), to review again. */
 function rerequestReviews(p: Pr): Promise<string[]> {
   if (!p.mine || !p.reviewers?.length) return Promise.resolve([])
+  if (!once(`rerequest:${p.id}:${p.headSha ?? p.head}`, 3_600_000)) return Promise.resolve([]) // once per head (an hour, when it has no sha): not once per Publish pressed
   const args = ['api', '-X', 'POST', `repos/${p.repo}/pulls/${p.number}/requested_reviewers`, ...p.reviewers.flatMap((r) => ['-f', `reviewers[]=${r}`])]
   return new Promise((resolve, reject) => execFile('gh', args, (err) => {
     if (err) return reject(new Error(err.message.split('\n').pop()))

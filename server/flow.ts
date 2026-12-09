@@ -86,6 +86,14 @@ type Said = { status: Status; flow: Flow }
  *   4. the stack found nothing left and GitHub approved it: approved
  *   5. the stack's word; 6. work its agent left for the pass; 7. the PR's own flow (which orders red itself)
  */
+/**
+ * Feedback newer than everything held for Publish (fixes, drafted replies) and than the stack agent's word: the PR's
+ * own state, threads waiting on you, wins over "waits for Publish". A PR read "Smart publish the stack" with ten new
+ * threads waiting, because two older drafts were still held.
+ */
+export const feedbackIsNewer = (feedbackAt: string | undefined, held: { at: string }[], saidAt?: string) =>
+  !!feedbackAt && held.every((x) => x.at < feedbackAt) && (!saidAt || saidAt < feedbackAt)
+
 export function viewFlow(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said; closed?: boolean }): Said {
   const { said, red, work } = o
   // merged or closed outranks every word said before it (a stack's 'checked', the approval, a red): only a run on it still shows

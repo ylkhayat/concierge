@@ -132,3 +132,11 @@ test('a merged PR shows merged, whatever was said of it before', () => {
   assert.equal(flowOf(base).state, 'closed')
   assert.equal(flowOf({ ...base, job: { state: 'running', kind: 'revise' } } as FlowIn).state, 'working')
 })
+
+test('feedback newer than what is held for Publish wins over it', async () => {
+  const { feedbackIsNewer } = await import('./flow.ts')
+  assert.equal(feedbackIsNewer(undefined, [{ at: '1' }]), false)
+  assert.equal(feedbackIsNewer('5', [{ at: '1' }, { at: '2' }]), true) // old drafts, a new review
+  assert.equal(feedbackIsNewer('5', [{ at: '1' }, { at: '6' }]), false) // something made since answers it
+  assert.equal(feedbackIsNewer('5', [{ at: '1' }], '7'), false) // the stack's agent spoke after it
+})
