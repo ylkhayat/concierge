@@ -24,9 +24,10 @@ const busy = (s: string) => s === 'queued' || s === 'running'
 const same = (a: PrRef, b: PrRef) => a.repo === b.repo && a.number === b.number
 
 /** The handover in force for a ticket whose latest run is `run`: none once a newer run took the ticket up again. */
-export function activeHandover(was: TicketHandover | undefined, run: Pick<RunIn, 'id' | 'queuedAt' | 'state'> | undefined) {
+export function activeHandover(was: TicketHandover | undefined, run: Pick<RunIn, 'id' | 'queuedAt' | 'state'> & { endedAt?: string } | undefined) {
   if (!was) return undefined
-  if (!run || run.id === was.run) return was
+  // the run handed over and went on (woken again, words of yours) and answered since: that answer is fresh
+  if (!run || run.id === was.run) return run?.endedAt && run.endedAt > was.at && !busy(run.state) ? undefined : was
   // a run started since (a new stacked PR, an action you ran): its own words are fresh, until it hands over in turn
   return run.queuedAt <= was.at && !busy(run.state) ? was : undefined
 }

@@ -112,3 +112,9 @@ test("a stacked PR's prompt builds on the PR's branch, or the base once it is me
   assert.match(s, /Never commit to or push feat\/a/)
   assert.match(stackedPrompt({ ticket: 'AI-12', title: 't', url: 'u', text: 'x', pr: { ...p, merged: true } }), /merged: branch off the up-to-date main/)
 })
+
+test('a run that handed over and answered again since: its new answer is offered', () => {
+  const was = { run: 'r1', at: '2026-12-09T00:00:00Z', to: [] } as unknown as Parameters<typeof activeHandover>[0]
+  assert.equal(activeHandover(was, { id: 'r1', queuedAt: '2026-12-08T00:00:00Z', state: 'done', endedAt: '2026-12-09T00:30:00Z' }), undefined)
+  assert.equal(activeHandover(was, { id: 'r1', queuedAt: '2026-12-08T00:00:00Z', state: 'done', endedAt: '2026-12-08T23:00:00Z' }), was)
+})
