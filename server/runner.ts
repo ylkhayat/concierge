@@ -275,8 +275,13 @@ function usedBy(key: string, command?: string): { skills: string[]; steers: numb
 const ENDS = new Set(['done', 'failed', 'cancelled', 'interrupted'])
 
 /** Add to a feed. `keep`: also write it to the feed's log, so it survives a restart (stream lines are there already). */
+// the last thing Concierge itself said on each feed: said once, not again each time the same check comes to the same end
+// (one handover line was written 5,271 times in a day, every two minutes). ponytail: in memory, so once more per restart
+const lastSaid = new Map<string, string>()
 export function note(id: string, raw: Activity, keep = true) {
   const a = { ...raw, text: scrub(raw.text) } // no secret reaches a log or the page
+  if (a.kind === 'event' || a.kind === 'error') { const k = `${a.kind}:${a.text}`; if (lastSaid.get(id) === k) return; lastSaid.set(id, k) }
+  else if (a.kind === 'you' || a.kind === 'result') lastSaid.delete(id) // a new turn: the same line after it is news again
   if ((a.kind === 'tool' && a.tool === 'Skill' && a.text) || a.skill || a.kind === 'you') {
     const u = used.get(id) ?? { skills: new Set<string>(), steers: 0 }
     if (a.kind === 'tool' && a.tool === 'Skill') u.skills.add(skillName(a.text))
