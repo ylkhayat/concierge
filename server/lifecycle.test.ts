@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 const dir = mkdtempSync(join(tmpdir(), 'rd-life-'))
 process.env.XDG_STATE_HOME = dir
-const { EVENTS, eventsWritten, legal, runs, totals, transition } = await import('./lifecycle.ts')
+const { EVENTS, atBoot, eventsWritten, lastWords, legal, runEventKey, runs, totals, transition } = await import('./lifecycle.ts')
 const read = async () => { await eventsWritten(); return readFileSync(EVENTS, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) }
 
 test('the table: what may follow what', () => {
@@ -41,4 +41,34 @@ test('the run history: each run as it ended, restarts counted, and per-day total
   assert.equal(r.to, 'done'); assert.equal(r.restarts, 1); assert.equal(r.costUsd, 1.25); assert.ok(r.startedAt)
   const day = (await totals(1)).at(-1)!
   assert.ok(day.runs >= 1); assert.ok(day.done >= 1); assert.ok(day.costUsd >= 1.25)
+})
+
+test('what a restart may pick up: only a run nobody has said more about since it started', () => {
+  const run = { startedAt: '2026-01-01T00:01:00.000Z' }, later = '2026-01-01T00:20:00.000Z'
+  assert.deepEqual(atBoot(run), { how: 'pick-up' }) // the log knows nothing of it
+  assert.deepEqual(atBoot(run, { to: 'running', at: later, own: true }), { how: 'pick-up' })
+  assert.deepEqual(atBoot(run, { to: 'running', at: later, own: false }), { how: 'pick-up' })
+  // it ended on this machine and the state wasn't saved: the log's word is taken
+  assert.deepEqual(atBoot(run, { to: 'done', at: later, own: true }), { how: 'ended', to: 'done', at: later, logged: true })
+  assert.deepEqual(atBoot(run, { to: 'failed', at: later, own: true }), { how: 'ended', to: 'failed', at: later, logged: true })
+  // another machine said more since (it ended there, or that machine already put it back in the queue): this copy is
+  // behind, and is left for the newer entry to replace. The incident: "done, result" then "running → queued, restart"
+  assert.deepEqual(atBoot(run, { to: 'done', at: later, own: false }), { how: 'elsewhere' })
+  assert.deepEqual(atBoot(run, { to: 'queued', at: later, own: false }), { how: 'elsewhere' })
+  // this machine put it back in the queue and stopped before saving that: picked up as usual
+  assert.deepEqual(atBoot(run, { to: 'queued', at: later, own: true }), { how: 'pick-up' })
+  // an end from before the start the state knows is an earlier turn of the same run
+  assert.deepEqual(atBoot(run, { to: 'done', at: '2026-01-01T00:00:30.000Z', own: false }), { how: 'pick-up' })
+  // an end time on a running run: ended, whatever the log has
+  assert.deepEqual(atBoot({ ...run, endedAt: later, summary: 'Done.' }), { how: 'ended', to: 'done', at: later, logged: false })
+  assert.deepEqual(atBoot({ ...run, endedAt: later, error: 'exit 1' }, { to: 'running', at: run.startedAt, own: true }), { how: 'ended', to: 'failed', at: later, logged: false })
+})
+
+test('each run\'s last word is read from the end of the log', async () => {
+  const t = { state: 'queued' as const }
+  transition('job', 'o/r#9', 'q9', t, 'running', 'started'); transition('job', 'o/r#9', 'q9', t, 'done', 'result')
+  await eventsWritten()
+  const w = lastWords().get(runEventKey('job', 'o/r#9', 'q9'))!
+  assert.equal(w.to, 'done'); assert.equal(w.own, true)
+  assert.equal(lastWords(40).get(runEventKey('job', 'o/r#9', 'q9')), undefined) // a tail too short to hold a whole line reads nothing, never throws
 })
