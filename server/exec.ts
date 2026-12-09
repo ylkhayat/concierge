@@ -251,7 +251,7 @@ export function handGoalSettings(kind: 'review' | 'revise'): string {
 function shipDone(ids: string[], role?: string) {
   return role === 'prep' ? 'a line `PREP <branch>` or `PREP none`'
     : role === 'side' ? 'a line `SIDE done: <what changed: branch, commit, PR if any>` or `SIDE failed: <why>`'
-    : role === 'stack' ? 'a line `STACK done` or `STACK needs you: <question>`'
+    : role === 'stack' ? 'a line `STACK done` or `STACK needs you: <question>`, then a deck-next block with directions'
     : `for every ticket (${ids.join(', ')}) its outcome line: \`<ID> <branch> <sha> shipped\`, \`<ID> <branch> <sha> ready\` (inside a stack), \`<ID> refined\` (it asked on the ticket) or \`<ID> failed: <reason>\``
 }
 
