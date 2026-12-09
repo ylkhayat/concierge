@@ -4,7 +4,7 @@
 // terminal: the last lines of what it runs in the background, live while it's open. Rows keep their order and height
 // on every refresh, so nothing jumps; they rise in once, when the page opens. The server's /running says it all.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Eye, FolderGit2, Layers, Server, TerminalSquare, Zap } from 'lucide-react'
+import { CircleCheck, CircleDashed, Clock, Eye, FolderGit2, Layers, LoaderCircle, Search, Server, TerminalSquare, Zap } from 'lucide-react'
 import type { Slot } from '../../server/pool.ts'
 import type { BgTask } from '../../server/background.ts'
 import { useApi } from '../query.ts'
@@ -12,7 +12,8 @@ import { ago } from '../time.ts'
 import { api } from '../lib.ts'
 import { List, useBackground } from './Background.tsx'
 
-type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: { check: string; then: string; until: string; run?: string }[] }
+type Watch = { check: string; then: string; until: string; at?: string; run?: string; log?: string; on?: string; error?: string }
+type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: Watch[] }
 type Held = Slot & { pr?: string; label?: string; run?: string }
 type Row = Run & { group: Group }
 type Group = typeof GROUPS[number]
@@ -42,56 +43,86 @@ function Terminal({ r, children }: { r: Run; children: ReactNode }) {
   const pop = useRef<HTMLDivElement>(null), timer = useRef<number>(undefined)
   const [open, setOpen] = useState(false)
   const [tasks, setTasks] = useState<Task[]>()
+  const [jobs, setJobs] = useState<Record<string, string>>({}) // a job's log → its output so far (from whichever machine runs it)
+  const runsJobs = (r.watches ?? []).filter((w) => w.run && w.log)
   useEffect(() => {
     if (!open) return
     let on = true
-    const get = () => api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
-    void get()
+    const get = () => {
+      void api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
+      for (const w of runsJobs) void api(`/jobs/tail?log=${encodeURIComponent(w.log!)}${w.on ? `&on=${encodeURIComponent(w.on)}` : ''}`).then((v: { tail: string }) => on && setJobs((j) => ({ ...j, [w.log!]: v.tail })), () => {})
+    }
+    get()
     const t = setInterval(get, 3000)
     return () => { on = false; clearInterval(t) }
-  }, [open, r.key])
+  }, [open, r.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const show = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.showPopover() } catch { /* shown */ } setOpen(true) }, 140) }
   const hide = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.hidePopover() } catch { /* gone */ } setOpen(false) }, 180) }
   const list = (tasks ?? []).filter((t) => !t.parent).sort((a, b) => Number(b.alive) - Number(a.alive) || b.at.localeCompare(a.at)).slice(0, 3)
   return (
-    <span onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ anchorName: `--${id}` } as CSSProperties} className="inline-flex">
+    <span onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ anchorName: `--${id}` } as CSSProperties} className="flex min-w-0">
       {children}
       <div ref={pop} popover="manual" onMouseEnter={show} onMouseLeave={hide}
            style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
-           className="m-0 mt-2 w-[min(560px,80vw)] overflow-hidden rounded-card border-0 bg-surface-2 p-0 text-left shadow-e3 animate-[rise-in_220ms_var(--ease-out)]">
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <TerminalSquare className="size-3.5 text-run-text" />
-          <span className="min-w-0 flex-1 truncate text-meta font-medium text-fg-1">{r.label}</span>
-          {r.machine && <span className="shrink-0 text-micro text-fg-4">{r.machine}</span>}
+           className="m-0 mt-1.5 w-[min(620px,85vw)] overflow-hidden rounded-card border border-term-line bg-term-bg p-0 text-left shadow-e3 animate-[rise-in_200ms_var(--ease-out)]">
+        <div className="flex items-center gap-2 border-b border-term-line px-3 py-1.5 font-mono text-micro text-term-dim">
+          <span className="flex gap-1"><span className="size-2 rounded-full bg-term-err/70" /><span className="size-2 rounded-full bg-wait/70" /><span className="size-2 rounded-full bg-term-prompt/70" /></span>
+          <span className="min-w-0 flex-1 truncate">{refOf(r).ref} · {refOf(r).title}</span>
+          {r.machine && <span className="shrink-0">{r.machine}</span>}
         </div>
-        {tasks === undefined ? <p className="px-3 py-4 text-meta text-fg-3">Reading…</p>
-          : !list.length ? <p className="px-3 py-4 text-meta text-fg-3">Nothing in the background: no terminal to show.</p>
-          : list.map((t) => <TaskTail key={t.id} t={t} />)}
+        <div className="max-h-[55vh] overflow-auto">
+          {runsJobs.map((w) => <TermBlock key={w.log} cmd={w.run!} meta={`job${w.on ? ` on ${w.on}` : ''} · since ${ago(w.at ?? w.until)}`} live text={w.error ? `couldn't start: ${w.error}` : jobs[w.log!]} />)}
+          {tasks === undefined && !runsJobs.length ? <p className="px-3 py-4 font-mono text-micro text-term-dim">reading…</p>
+            : !list.length && !runsJobs.length ? <p className="px-3 py-4 font-mono text-micro text-term-dim">nothing in the background: no terminal to show</p>
+            : list.map((t) => <TermBlock key={t.id} cmd={t.cmd} live={t.alive} meta={t.alive ? `${t.cpu}% · ${t.mb} MB` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'} text={t.tail ?? (t.kind === 'agent' ? t.summary ?? 'a helper: its words are on its run' : undefined)} />)}
+        </div>
       </div>
     </span>
   )
 }
-function TaskTail({ t }: { t: Task }) {
+/** One command in the terminal: its prompt line, then the last lines it printed, scrolled to the end. */
+function TermBlock({ cmd, meta, live, text }: { cmd: string; meta: string; live: boolean; text?: string }) {
   const ref = useRef<HTMLPreElement>(null)
   // eslint-disable-next-line no-control-regex
-  const lines = (t.tail ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(-14).join('\n')
+  const lines = (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(-18).join('\n')
   useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }) }, [lines])
   return (
-    <div className="border-b border-line last:border-0">
-      <p className="flex items-center gap-2 px-3 pt-2 text-micro">
-        <span className={`size-1.5 shrink-0 rounded-full ${t.alive ? 'animate-pulse bg-ok' : 'bg-fg-4'}`} />
-        <code className="min-w-0 flex-1 truncate font-mono text-fg-2" title={t.cmd}>{t.cmd}</code>
-        <span className="shrink-0 tabular-nums text-fg-4">{t.alive ? `${t.cpu}% · ${t.mb} MB` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'}</span>
+    <div className="border-b border-term-line px-3 py-2 font-mono text-micro last:border-0">
+      <p className="flex items-center gap-2">
+        <span className="text-term-prompt">$</span>
+        <code className="min-w-0 flex-1 truncate text-term-cmd" title={cmd}>{cmd}</code>
+        <span className={`shrink-0 tabular-nums ${live ? 'text-term-prompt' : 'text-term-dim'}`}>{live && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-term-prompt" />}{meta}</span>
       </p>
-      <pre ref={ref} className="mx-3 mb-2.5 mt-1.5 max-h-44 overflow-auto rounded-ctl bg-fill/70 px-2.5 py-2 font-mono text-micro leading-relaxed whitespace-pre-wrap break-all text-fg-2">{lines || (t.kind === 'agent' ? t.summary ?? 'A helper: its words are on its run.' : 'Nothing printed yet.')}</pre>
+      <pre ref={ref} className="mt-1 max-h-48 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg">{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
     </div>
   )
+}
+
+/** A run's reference and title: #6001 and its title; a ticket run's ids; a stack pass. */
+function refOf(r: Run): { ref: string; title: string } {
+  if (r.kind === 'pr') { const n = r.id.split('#')[1] ?? r.id; return { ref: `#${n}`, title: r.label.replace(new RegExp(`^#${n}\\s*`), '') || r.label } }
+  const m = /^((?:[A-Z][A-Z0-9]*-\d+)(?:,\s*[A-Z][A-Z0-9]*-\d+)*)(?::\s*|$)([\s\S]*)$/.exec(r.label)
+  if (m) return { ref: m[1].replace(/\s+/g, ' '), title: m[2].replace(/^Go ahead with:\s*-?\s*/i, '') || 'Ship run' }
+  const st = /^Stack pass:\s*(.*)$/.exec(r.label)
+  return st ? { ref: 'stack', title: st[1] } : { ref: 'run', title: r.label }
 }
 
 function Missions({ r, toast }: { r: Run; toast: Toast }) {
   const base = baseOf(r)
   const v = useBackground(base, r.tasks + r.ended, r.state === 'running')
   return v ? <List v={v} base={base} toast={toast} /> : <p className="text-meta text-fg-3">Reading…</p>
+}
+
+/** A run's status as GitHub shows one: its icon and tone, and what it is doing in a few words. */
+function statusOf(r: Run): { icon: typeof Zap; tone: string; spin?: boolean; label: string; detail: string } {
+  const job = r.watches?.find((w) => w.run), watch = r.watches?.[0]
+  if (r.state === 'running') return { icon: LoaderCircle, tone: 'text-run-text', spin: true, label: 'working', detail: 'the agent is working' }
+  if (r.state === 'queued') return { icon: Clock, tone: 'text-wait-text', label: 'queued', detail: 'queued' }
+  if (job) return { icon: TerminalSquare, tone: job.error ? 'text-fail-text' : 'text-run-text animate-pulse', label: 'job', detail: `${job.error ? 'failed: ' : ''}${job.run}` }
+  if (watch) return { icon: Eye, tone: 'text-run-text', label: 'watching', detail: `watching: ${watch.then}` }
+  if (r.tasks) return { icon: LoaderCircle, tone: 'text-ok-text', spin: true, label: 'background', detail: `${r.tasks} running in the background` }
+  if (r.ended) return { icon: CircleCheck, tone: 'text-fg-3', label: 'ended', detail: `${r.ended} ended` }
+  return { icon: CircleDashed, tone: 'text-fg-4', label: 'idle', detail: 'holds a worktree' }
 }
 
 /** One number up top: a small tile with its icon, tinted while it isn't zero. */
@@ -109,6 +140,8 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const q = useApi<{ runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: { name: string; up: boolean; here: boolean }[] } }>('/running', { refetchInterval: 10_000 }), d = q.data
   const jobsOn = (h: { name: string; here: boolean }) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => { toast(`Jobs run on ${h.name} from now on`); void q.refetch() }, (e: Error) => toast(e.message, 'error'))
   const [picked, setPicked] = useState<string>()
+  const [find, setFind] = useState('')
+  const [show, setShow] = useState<'active' | 'all'>('active')
   const [hov, setHov] = useState<{ r?: string; c?: number }>({}) // the cell under the pointer: its column lights up
   // the page's first draw rises in, row by row; a refresh after that draws nothing new
   const [entered, setEntered] = useState(false)
@@ -122,6 +155,11 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   for (const x of slots) if (x.pr && !rows.some((r) => r.kind === 'pr' && r.id === x.pr)) rows.push({ key: x.pr, kind: 'pr', id: x.pr, label: x.label ?? x.pr, state: 'done', tasks: 0, ended: 0, group: 'Holding a worktree' })
   rows.sort((a, b) => a.key.localeCompare(b.key))
   const open = (r: Run) => (r.kind === 'pr' ? onOpenPr(r.id) : onOpenTicket(r.id))
+  // active: an agent at work, a job or watch under way, or background work still running
+  const active = (r: Row) => r.state === 'running' || r.state === 'queued' || r.tasks > 0 || !!r.watches?.length
+  const words = find.trim().toLowerCase().replace(/^#/, '')
+  const shown = rows.filter((r) => (show === 'all' || active(r)) && (!words || `${refOf(r).ref} ${r.id} ${r.label}`.toLowerCase().includes(words)))
+    .sort((a, b) => Number(active(b)) - Number(active(a)) || (b.since ?? '').localeCompare(a.since ?? '') || a.key.localeCompare(b.key))
   const sel = rows.find((r) => r.key === picked)
   // worktrees are numbered per machine (1, 2, …); the name is the tooltip's
   const num = slots.map((x, i) => slots.slice(0, i + 1).filter((y) => y.machine === x.machine).length)
@@ -175,58 +213,42 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
         </section>
       )}
 
-      <div className="card min-h-0 flex-1 overflow-auto p-1.5" onMouseLeave={() => setHov({})}>
-        {rows.length === 0 && <p className="px-3.5 py-10 text-center text-meta text-fg-3">Nothing is running, and no worktree is held.</p>}
-        {GROUPS.map((g) => { const rs = rows.filter((r) => r.group === g); if (!rs.length) return null; const GI = GROUP_ICON[g]; return (
-          <section key={g} className="mb-1 last:mb-0">
-            <h2 className="sticky top-0 z-10 flex items-center gap-2 bg-surface-1/90 px-2.5 py-2 backdrop-blur-sm">
-              <GI className="size-3.5 text-fg-4" /><span className="label text-fg-3">{g}</span><span className="text-micro tabular-nums text-fg-4">{rs.length}</span>
-            </h2>
-            {rs.map((r) => { const n = at++; return (
-              <div key={r.key} style={rise(n)} onMouseEnter={() => setHov((h) => ({ ...h, r: r.key }))}
-                   className={`grid grid-cols-[minmax(14rem,24rem)_9.5rem_1fr] items-center gap-3 rounded-ctl px-2.5 py-1.5 transition-colors duration-150 ${picked === r.key ? 'bg-accent/10' : hov.r === r.key ? 'bg-hover' : ''}`}>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="relative flex size-2 shrink-0">
-                    {r.state === 'running' && <span className="absolute inset-0 animate-ping rounded-full bg-run/60" />}
-                    <span className={`relative size-2 rounded-full ${r.state === 'running' ? 'bg-run' : r.state === 'queued' ? 'bg-surface-1 ring-2 ring-run' : r.tasks ? 'bg-ok' : 'bg-fg-4'}`} />
-                  </span>
-                  <button onClick={() => open(r)} title={r.label} className="btn-ghost min-w-0 flex-1 justify-start truncate px-1 py-0.5 text-left font-normal text-fg-1">{r.label}</button>
-                </span>
-                <span className="min-w-0">
-                  {r.tasks + r.ended > 0 ? (
-                    <Terminal r={r}>
-                      <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} aria-expanded={picked === r.key}
-                              className={`btn-ghost btn-sm inline-flex items-center gap-1.5 whitespace-nowrap ${r.tasks ? 'text-ok-text' : 'text-wait-text'}`}>
-                        <TerminalSquare className="size-3.5" />{r.tasks ? `${r.tasks} running` : `${r.ended} ended`}
-                      </button>
-                    </Terminal>
-                  ) : r.watches?.length && r.state === 'done' ? (
-                    // a watch or a job it left: Concierge checks it and wakes the agent when it holds (watch.ts)
-                    <span title={r.watches.map((w) => `${w.run ? `runs: ${w.run}` : w.check}\nthen: ${w.then}\nuntil ${w.until.slice(0, 16).replace('T', ' ')} UTC`).join('\n\n')} className="flex items-center gap-1.5 truncate px-2 text-micro text-run-text">
-                      <Eye className="size-3.5 shrink-0" /><span className="truncate">{r.watches[0].run ? `running: ${r.watches[0].run}` : `watching: ${r.watches[0].then}`}{r.watches.length > 1 ? ` +${r.watches.length - 1}` : ''}</span>
-                    </span>
-                  ) : r.state === 'running' ? (
-                    <Terminal r={r}><span className="inline-flex items-center gap-1.5 px-2 text-micro text-run-text"><TerminalSquare className="size-3.5" />working{r.since ? ` · ${ago(r.since)}` : ''}</span></Terminal>
-                  ) : <span className="px-2 text-micro text-fg-4">{r.group === 'Holding a worktree' ? 'idle' : r.state}{r.since ? ` · ${ago(r.since)}` : ''}</span>}
-                </span>
-                {/* its heat strip: every worktree, lit where this run holds one; machines set apart by a small gap */}
-                <span className="flex min-w-0 flex-wrap items-center gap-[3px] overflow-hidden">
-                  {slots.map((x, c) => { const on = holds(r, x); const cell = (
-                    <span onMouseEnter={() => setHov({ r: r.key, c })} title={on ? undefined : `${x.machine} · worktree ${num[c]} · ${colName(x)}`}
-                          className={`block size-3 rounded-xs transition-[transform,background-color,opacity] duration-200 ease-out ${on ? heat(x, true) : 'bg-fill'} ${hov.c === c ? 'scale-125' : ''} ${hov.c !== undefined && hov.c !== c && !on ? 'opacity-50' : ''}`} />
-                  ); return (
-                    <span key={x.path} className={c > 0 && slots[c - 1].machine !== x.machine ? 'ml-2 inline-flex' : 'inline-flex'}>{on ? <Terminal r={r}>{cell}</Terminal> : cell}</span>
-                  ) })}
-                </span>
-              </div>
+      {/* the runs, as GitHub lists its Actions runs: one bordered list, a row each, filtered by PR or ticket */}
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface-1">
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-fill/40 px-3 py-2">
+          <span className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-fg-4" />
+            <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Filter by PR or ticket: #6001, AI-1114, eval…" aria-label="Filter runs by PR or ticket"
+                   className="w-full rounded-ctl bg-surface-1 py-1 pl-8 pr-2.5 text-small text-fg-1 outline-none ring-1 ring-inset ring-line placeholder:text-fg-4 focus:ring-accent/60" />
+          </span>
+          <span className="flex gap-0.5">
+            {(['active', 'all'] as const).map((f) => <button key={f} onClick={() => setShow(f)} aria-pressed={show === f} className={`btn-ghost btn-sm ${show === f ? 'bg-fill font-semibold text-fg-1' : 'text-fg-3'}`}>{f === 'active' ? `Active ${rows.filter(active).length}` : `All ${rows.length}`}</button>)}
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          {!shown.length && <p className="px-4 py-10 text-center text-meta text-fg-3">{find.trim() ? `Nothing matches “${find.trim()}”.` : show === 'active' ? 'Nothing is running now.' : 'Nothing is running, and no worktree is held.'}</p>}
+          <ul className="divide-y divide-line">
+            {shown.map((r, n) => { const { ref, title } = refOf(r), st = statusOf(r), held = slots.filter((x) => holds(r, x)).length; return (
+              <li key={r.key} style={rise(machines.length + n)} className={`group transition-colors duration-150 ${picked === r.key ? 'bg-accent/8' : 'hover:bg-hover'}`}>
+                <Terminal r={r}>
+                  <div className="grid min-w-0 flex-1 grid-cols-[1rem_auto_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3 py-1.5 sm:grid-cols-[1rem_auto_minmax(0,1fr)_minmax(0,14rem)_5.5rem_4rem]">
+                    <st.icon className={`size-4 ${st.tone} ${st.spin ? 'animate-spin' : ''}`} aria-label={st.label} />
+                    <button onClick={() => open(r)} title={`Open ${ref}`} className="btn-ghost btn-sm !px-1.5 !py-0 font-mono text-meta font-semibold text-accent-text">{ref}</button>
+                    <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} title={r.label} className="btn-ghost btn-sm min-w-0 justify-start truncate !px-1 !py-0 text-left text-small font-normal text-fg-1">{title}</button>
+                    <span className="hidden min-w-0 truncate font-mono text-micro text-fg-3 sm:block" title={st.detail}>{st.detail}</span>
+                    <span className="hidden items-center gap-1 truncate text-micro text-fg-3 sm:flex">{r.machine && <><Server className="size-3 shrink-0" />{r.machine}</>}{held > 0 && <span title={`${held} worktree${held > 1 ? 's' : ''} held`} className="ml-1 inline-flex items-center gap-0.5"><FolderGit2 className="size-3" />{held}</span>}</span>
+                    <span className="text-right text-micro tabular-nums text-fg-4">{r.since ? ago(r.since) : ''}</span>
+                  </div>
+                </Terminal>
+              </li>
             ) })}
-          </section>
-        ) })}
-      </div>
+          </ul>
+        </div>
+      </section>
 
       <p className="flex shrink-0 items-center gap-1.5 text-micro text-fg-4">
         cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-run/15" /><span className="size-2.5 rounded-xs bg-run/30" /><span className="size-2.5 rounded-xs bg-run/50" /><span className="size-2.5 rounded-xs bg-run" />in use
-        <span className="ml-2">the shade: how recently a worktree was used · point at a run to see its terminal</span>
+        <span className="ml-2">a worktree's shade: how recently it was used · point at a run for its terminal, click it for its background work</span>
       </p>
       {sel && <section className="card max-h-[40vh] shrink-0 animate-[rise-in_260ms_var(--ease-out)] overflow-auto p-3.5">
         <p className="mb-2 flex items-center gap-2 text-meta font-medium text-fg-1"><span className="min-w-0 flex-1 truncate">{sel.label}</span><button onClick={() => setPicked(undefined)} className="btn-ghost btn-sm">Close</button></p>

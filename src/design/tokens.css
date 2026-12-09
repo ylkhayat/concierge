@@ -38,6 +38,9 @@
   transition: --accent-h 420ms var(--ease-out);
   --bg-rail: oklch(calc(var(--l) - 0.005) var(--n-c) var(--n-h) / 0.7);
   --bg-app: oklch(var(--l) calc(var(--n-c) * 1.3) var(--n-h));
+  /* a terminal: the same dark code theme in both modes (a job's output, a command) */
+  --term-bg: oklch(0.19 0.014 265); --term-line: oklch(0.3 0.016 265); --term-fg: oklch(0.88 0.01 265); --term-dim: oklch(0.6 0.012 265);
+  --term-prompt: oklch(0.78 0.13 150); --term-cmd: oklch(0.82 0.1 230); --term-err: oklch(0.72 0.15 25);
   --surface-1: oklch(1 0 0);
   --surface-2: oklch(1 0 0);
   --fill: oklch(0.955 calc(var(--n-c) * 1.8) var(--n-h)); --fill-strong: oklch(0.91 calc(var(--n-c) * 1.8) var(--n-h));
@@ -110,6 +113,7 @@
   --color-fg-1: var(--fg-1); --color-fg-2: var(--fg-2); --color-fg-3: var(--fg-3); --color-fg-4: var(--fg-4);
   --color-accent: var(--accent); --color-accent-hover: var(--accent-hover); --color-accent-soft: var(--accent-soft); --color-accent-text: var(--accent-text); --color-on-accent: var(--on-accent);
   --color-fill: var(--fill); --color-fill-strong: var(--fill-strong);
+  --color-term-bg: var(--term-bg); --color-term-line: var(--term-line); --color-term-fg: var(--term-fg); --color-term-dim: var(--term-dim); --color-term-prompt: var(--term-prompt); --color-term-cmd: var(--term-cmd); --color-term-err: var(--term-err);
   --color-run-text: var(--st-run-text); --color-wait-text: var(--st-wait-text); --color-ok-text: var(--st-ok-text); --color-fail-text: var(--st-fail-text);
   --color-run: var(--st-run); --color-wait: var(--st-wait); --color-ok: var(--st-ok); --color-fail: var(--st-fail); --color-idle: var(--st-idle);
   /* corners: controls (buttons, rows, chips), cards, panels and sheets */
