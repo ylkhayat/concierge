@@ -130,7 +130,7 @@ export function TicketThread(given: TicketThreadProps) {
       </div>
       {siblings && <p className="rounded-ctl bg-hover px-3 py-2 text-small text-fg-3">One run works {siblings.join(' → ')} together, so their activity is the same. A reply here goes to that run too.</p>}
       {run || all.length
-        ? <ActivityFeed after={movesUnder(all, { nextUrl: handedBack && !handed ? `/exec/${run.id}/next` : undefined, replyUrl: run ? `/exec/${run.id}/reply` : '', version: run?.endedAt ?? '', toast })} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
+        ? <ActivityFeed after={movesUnder(all, { nextUrl: handedBack ? `/exec/${run.id}/next` : undefined, replyUrl: run ? `/exec/${run.id}/reply` : '', version: run?.endedAt ?? '', toast })} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
         : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
         : <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>}
     </ThreadLayout>

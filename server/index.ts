@@ -3554,10 +3554,10 @@ const runNext = (pay: boolean) => async (c: Context) => {
   const run = state.execs[c.req.param('run') ?? ''] as ExecRun | undefined
   // handed over to its PRs: these steps are stale, and the PR's agent's are the ones offered (never both)
   const h = run && run.ids.map((id) => activeHandover(state.handed?.[id], run)).find((x) => x?.run === run.id)
-  if (h) return c.json({ steps: null, handed: { to: h.to.map((p) => p.number), at: h.at } })
+  // handed over: your new words go to its PRs, but what this run itself offered (open its PRs, push its builds) stays yours to go with
   try {
     const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
-    return n === ASK ? c.json({ pending: true, ask: `/exec/${run?.id}/next` }) : c.json({ steps: withDirections(n), go: run && liveGo(`exec:${run.id}`) })
+    return n === ASK ? c.json({ pending: true, ask: `/exec/${run?.id}/next` }) : c.json({ steps: withDirections(n), go: run && liveGo(`exec:${run.id}`), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 app.get('/exec/:run/next', runNext(false))
