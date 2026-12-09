@@ -71,3 +71,40 @@ export function brief(w: WorkMemory, members: { key: string; label: string; titl
   if (said.length) lines.push('What the developer said, oldest first:', ...said.map((x) => `- on ${label(x.on)} (${x.at.slice(0, 16).replace('T', ' ')}): ${x.text.replace(/\s+/g, ' ').slice(0, 500)}`))
   return lines.join('\n')
 }
+
+/**
+ * A Work's members in the order the work goes: the tickets (what was asked), the ADR PRs (what was decided), then the
+ * builds; PRs from the bottom of their stack up (a PR based on another member's head branch comes after it), ties by
+ * number. Every page that lists a Work's parts reads this, so no two list them differently.
+ */
+export function ordered(members: { key: string; adr: boolean; base?: string; head?: string; number?: number; state?: 'open' | 'merged' | 'closed' }[]): string[] {
+  const num = (m: (typeof members)[number]) => m.number ?? +(/#(\d+)$/.exec(m.key)?.[1] ?? 0)
+  const byHead = new Map(members.filter((m) => m.head).map((m) => [m.head!, m]))
+  // how many members sit under it. `seen` ends a loop of bases (two PRs each based on the other can't be, a stale record can say so)
+  const depth = (m: (typeof members)[number]) => { let d = 0; const seen = new Set([m]); for (let b = m.base && byHead.get(m.base); b && !seen.has(b); b = b.base && byHead.get(b.base)) { seen.add(b); d++ } return d }
+  const rank = (m: (typeof members)[number]) => (m.key.startsWith('ticket:') ? 0 : m.adr ? 1 : 2)
+  return members.map((m) => ({ m, r: rank(m), d: depth(m), n: num(m) }))
+    .sort((a, b) => a.r - b.r || a.d - b.d || a.n - b.n || a.m.key.localeCompare(b.m.key, undefined, { numeric: true }))
+    .map((x) => x.m.key)
+}
+
+type WorkRun = { key: string; member: string; state: 'running' | 'queued' | 'done' | 'failed' | 'cancelled'; session?: string; at: string; stack?: boolean }
+const live = (r: WorkRun) => r.state === 'running' || r.state === 'queued'
+const newest = (l: WorkRun[]) => l.reduce<WorkRun | undefined>((a, r) => (!a || r.at > a.at ? r : a), undefined)
+
+/**
+ * The ONE run that owns "what's next" for a Work, never two: a ticket and its PR each showed their own agent's next
+ * steps, and the two disagreed. A live run drives (the stack run first: it speaks for every PR; else the newest).
+ * With none live, the newest ended run that still has a session to resume, a stack run before the others; between a
+ * ticket's run and a PR's that is the later one, so the work that moved to the PR is driven from the PR. With no
+ * session anywhere, the newest: its answer is still the last word.
+ */
+export function driverOf(runs: WorkRun[]): { key: string; member: string; session?: string } | undefined {
+  const pick = (l: WorkRun[]) => newest(l.filter((r) => r.stack)) ?? newest(l)
+  const going = runs.filter(live), held = runs.filter((r) => r.session)
+  const r = going.length ? pick(going) : held.length ? pick(held) : newest(runs)
+  return r && { key: r.key, member: r.member, ...(r.session && { session: r.session }) }
+}
+
+/** For the audit rule "a Work with two live sessions": the member of every live run when there are two or more (helpers already left out by the caller), else none. One member twice is two runs on it. */
+export const twoDrivers = (runs: WorkRun[]): string[] => { const l = runs.filter(live); return l.length > 1 ? l.map((r) => r.member) : [] }
