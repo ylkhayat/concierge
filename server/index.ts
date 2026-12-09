@@ -228,8 +228,11 @@ function baseViews(): PrView[] {
       // "next" to start again from the PR itself (CLAUDE.md "One state per PR")
       // a fix in the ledger waits for Publish, whatever ran on the PR since: a later run of its own (asked to post the
       // replies) found the push not landed and asked again, and Go ahead only woke it to ask once more, a loop
-      const pending = p.mine && (pendingFor(state.fixes, p.id).length > 0 || draftsFor(state.replies, p.id).length > 0) && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
-      const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
+      // newer feedback than any of it (a review asking for changes after the fixes and drafts were made): the PR's own
+      // state, threads waiting on you, wins; they land with the next Publish once those are answered too
+      const held = [...pendingFor(state.fixes, p.id), ...draftsFor(state.replies, p.id)], newer = !!p.feedbackAt && held.every((x) => x.at < p.feedbackAt!) && (!p.byStack || p.byStack.at < p.feedbackAt)
+      const pending = p.mine && held.length > 0 && !newer && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
+      const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && !newer && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
