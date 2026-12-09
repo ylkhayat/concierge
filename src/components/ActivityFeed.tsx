@@ -105,6 +105,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
           const ho = a.kind === 'you' ? HANDOVER.exec(a.text) : null
           if (ho) { const to = a.partKey ?? here; return <HandoverCard key={k} at={a.at} body={a.text.split('\n').slice(1).join('\n').trim()} src={placeOf(ho[1], to, places)} dst={to ? { key: to, label: places?.find((m) => m.key === to)?.label ?? (to.startsWith('pr:') ? `#${to.split('#').pop()}` : to.replace(/^ticket:/, '')) } : { label: 'here' }} /> }
           // what you said: a row like the rest, its badge in the accent
+          if (a.kind === 'you' && WOKE.test(a.text)) return <Woke key={k} a={a} />
           if (a.kind === 'you') return <YouSaid key={k} a={a} />
           // the plan made before the run: the skills it will load (each one readable on hover) and the steps
           if (a.kind === 'event' && a.plan) return (
@@ -360,6 +361,22 @@ function LiveLine({ label, from }: { label: string; from?: string }) {
 }
 
 /** Your words: on the right, in a bubble, as in any chat. Long ones fold to five lines. */
+// Concierge waking the agent (a go's jobs ended, a watch held): its note, one line, the results on a click; not your words
+const WOKE = /^(Everything you asked Concierge to run|The watch you left|The job you asked for)/
+function Woke({ a }: { a: Activity }) {
+  const [open, setOpen] = useState(false)
+  const head = /^Everything you asked Concierge to run for "([^"]+)"/.exec(a.text)?.[1]
+  return (
+    <li className="list-none py-0.5">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="btn-ghost btn-sm w-full justify-start gap-2 font-normal text-fg-3">
+        <span className="size-1.5 shrink-0 rounded-full bg-run" />
+        <span className="min-w-0 flex-1 truncate text-left">{head ? `Concierge woke the agent: "${head}" ended` : 'Concierge woke the agent: what it left to run ended'}</span>
+        <span className="shrink-0 font-mono text-micro tabular-nums text-fg-4">{clock(a.at, true)}</span>
+      </button>
+      {open && <pre className="mx-2 mt-1 max-h-72 overflow-auto rounded-ctl border border-term-line bg-term-bg px-3 py-2 font-mono text-micro leading-relaxed whitespace-pre-wrap break-words text-term-fg">{a.text}</pre>}
+    </li>
+  )
+}
 function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
   return (
     <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
@@ -434,7 +451,7 @@ function TurnImpl({ ch, open, live, details, onToggle, until, before, entry, tai
   const cost = last == null ? 0 : before != null && last >= before ? last - before : last
   const account = ch.items.map((a) => a.kind === 'event' && (a.text.match(/^Runs on ([^,.]+)/)?.[1] ?? a.text.match(/^Moved to ([^,.]+)/)?.[1])).filter(Boolean).at(-1) as string | undefined
   // what started it: your words, when the run opens with them (a handover or a lane's turn is not that)
-  const trigger = ch.items.slice(0, 3).find((a) => a.kind === 'you' && !a.lane && !HANDOVER.test(a.text))
+  const trigger = ch.items.slice(0, 3).find((a) => a.kind === 'you' && !a.lane && !HANDOVER.test(a.text) && !WOKE.test(a.text))
   const rest = ch.items.filter((a) => a !== trigger)
   // the turn's body: what matters on its own, and the work between folded
   const body: (Activity | Activity[])[] = []

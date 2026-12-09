@@ -34,6 +34,7 @@ function detail(m: Move, jobs?: Jobs): string | undefined {
     case 'watch': return m.cond ? `until ${m.cond === 'merged' ? 'merged' : 'CI is green'}${m.pr ? ` on #${m.pr}` : ''}${m.for ? ` · up to ${m.for} min` : ''}` : m.check && `until \`${m.check.slice(0, 80)}\` holds`
     case 'handover': return m.to === 'new' ? 'to a new ticket' : `to ${m.to}`
     case 'action': return m.action
+    case 'publish': return m.force ? 'force-push with lease: the branch was rebased' : undefined
     default: return undefined
   }
 }
@@ -174,7 +175,7 @@ export function useAskTitle(nextUrl: string | undefined, version: string): strin
  */
 export function MovesCard({ nextUrl, replyUrl, version, since, toast }: { nextUrl: string; replyUrl: string; version: string; since?: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   const path = `${nextUrl}?v=${encodeURIComponent(version)}`
-  const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(path, { staleTime: Infinity,
+  const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(path, { staleTime: Infinity, placeholderData: (prev) => prev,
     refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 5000 : false) })
   // not read yet (no block of its own): asking reads it from the message, once
   useEffect(() => { if (q.data?.pending) void api(nextUrl, {}).then(() => refresh(nextUrl)) }, [q.data?.pending, nextUrl])
@@ -212,7 +213,7 @@ export function MovesCard({ nextUrl, replyUrl, version, since, toast }: { nextUr
   }
   const label = d && (ds.length === 1 && d.title === 'Next' ? (ended ? 'Go again' : 'Go ahead') : `${ended ? 'Go again' : 'Go'} · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
   return (
-    <div className="mt-2 space-y-1.5 animate-[rise-in_250ms_var(--ease-snappy)]">
+    <div className="mt-2 space-y-1.5">
       {go && <GoTrack go={go} />}
       {d && (!go || ended) && <>
         <Moves ds={ds} dir={ds.indexOf(d)} onDir={setDir} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />

@@ -8,6 +8,7 @@ export type Act = 'agent' | 'job' | 'watch' | 'handover' | 'publish' | 'action' 
 export type Need = 'must' | 'should' | 'could'
 export type Move = {
   act: Act; need: Need; text: string; why?: string
+  force?: boolean // publish: the branch was rebased, so it lands by a force-push with lease (Concierge's, once you confirm)
   run?: string; at?: string; on?: string; for?: number // job: the command, its git ref, where (vpn or a machine), minutes
   needs?: string[] // job: the conditions it runs under ("VPN", "OpenAI key in apps/ai-core/.env"), what the agent found missing in its session
   check?: string; cond?: 'ci-green' | 'merged'; pr?: number; every?: number // watch: a shell check, or a condition Concierge knows
@@ -41,6 +42,7 @@ export function moveOf(x: any, dropped: string[]): Move | undefined {
       const options = (Array.isArray(x.options) ? x.options : []).flatMap((o: any) => s(o?.label, 200) ? [{ label: s(o.label, 200), ...(s(o.reply, 2000) && { reply: s(o.reply, 2000) }), ...(o.recommended === true && { recommended: true }) }] : [])
       return options.length ? { ...base, options, ...(x.blocking === true && { blocking: true }) } : miss('options')
     }
+    case 'publish': return { ...base, ...((x.force === true || /\bforce[- ]push|--force/i.test(text)) && { force: true }) }
     default: return base
   }
 }
@@ -122,4 +124,4 @@ export const safeDirection = (d: unknown): Direction | undefined => {
 
 /** Said at the end of every message Concierge sends an agent: a long conversation copies its own older answers, so the
  *  format is repeated where it is read last. */
-export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'
+export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). Something blocked you (a denied command, a failing step, a missing key)? Never stop at "run this yourself": offer the directions that get past it from the same set (a publish step with "force":true for a rebased branch, a job on the VPN machine, a handover, a decide). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'

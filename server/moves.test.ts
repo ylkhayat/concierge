@@ -71,3 +71,8 @@ test('a job carries the conditions the agent found it needs; every message to an
   const { MOVES_REMINDER } = await import('./moves.ts')
   assert.match(MOVES_REMINDER, /never the older \{"steps"/); assert.match(MOVES_REMINDER, /"act":"job"/); assert.match(MOVES_REMINDER, /check here what is missing/)
 })
+
+test('a publish of a rebased branch is a force-push', () => {
+  const [d] = directionsOf([{ title: 'T', steps: [{ act: 'publish', text: 'Force-push the rebased branch (--force-with-lease)' }, { act: 'publish', text: 'Post the replies' }, { act: 'publish', text: 'Land it', force: true }] }])
+  assert.deepEqual(d.steps.map((m) => !!m.force), [true, false, true])
+})
