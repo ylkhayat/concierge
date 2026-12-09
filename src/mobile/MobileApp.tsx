@@ -4,7 +4,8 @@ import {
   Check, Copy, Megaphone, MessagesSquare, Moon, MoreHorizontal, Play, RefreshCw, Monitor, Sparkles, Square, Sun, Ticket as TicketIcon, Zap,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Toaster, toast as sonner } from 'sonner'
+import { Toaster } from 'sonner'
+import { toast, TOASTS_AT_ONCE } from '../toast.ts'
 import type { Overlay } from '../../server/explain.ts'
 import type { RunEvent } from '../../server/lifecycle.ts'
 import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
@@ -48,7 +49,6 @@ export function MobileApp() {
   const { me, prs, exec, alerts, health, feed } = useDeck(open?.kind === 'pr' ? open.id : open?.kind === 'ticket' ? `ticket:${open.id}` : undefined)
   const now = useNow()
   const tickets = exec?.tickets ?? []
-  const toast = (m: string, tone: 'ok' | 'error' = 'ok') => (tone === 'ok' ? sonner.success(m) : sonner.error(m))
 
   // swipe sideways between the tabs (not inside a row of chips, and only a clearly sideways swipe)
   const main = useRef<HTMLDivElement>(null)
@@ -111,7 +111,7 @@ export function MobileApp() {
       {ticket && <TicketSheet key={ticket.id} t={ticket} prs={prs ?? []} feed={feed} now={now} toast={toast} onClose={() => setOpen(undefined)} onPr={(id) => setOpen({ kind: 'pr', id })} />}
       {tourPr && <TourSheet pr={tourPr} prs={prs ?? []} toast={toast} onClose={() => setTour(undefined)} />}
       {menu && <Menu health={health} toast={toast} onClose={() => setMenu(false)} />}
-      <Toaster position="top-center" theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} offset={56} toastOptions={{ className: 'font-sans' }} />
+      <Toaster position="top-center" theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} offset={56} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
     </div>
   )
 }

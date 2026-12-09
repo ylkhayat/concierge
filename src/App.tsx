@@ -4,7 +4,8 @@ import { Avatar, ordered, PrList, tabOf, waiting, type Tab } from './components/
 import { AccountNow, Load, LoadRibbon } from './components/Load.tsx'
 import { Today } from './components/Today.tsx'
 import { Palette } from './components/Palette.tsx'
-import { Toaster, toast as sonner } from 'sonner'
+import { Toaster } from 'sonner'
+import { toast, TOASTS_AT_ONCE } from './toast.ts'
 import { AlertDock } from './components/Alerts.tsx'
 import { usePinNotifications } from './components/PinButton.tsx'
 import type { Alert } from '../server/alerts.ts'
@@ -55,7 +56,6 @@ import { Caught } from './ui/Caught.tsx'
 import { Settled } from './ui/Settled.tsx'
 
 const readHash = () => decodeURIComponent(location.hash.slice(1)) || undefined
-type Toast = { tone: 'ok' | 'error' }
 
 // a view with a list and what is open beside it (Review, Ship): the same column and the same wait in both
 const LIST_COL = 'w-full shrink-0 flex-col border-r border-line lg:flex lg:w-[320px] 2xl:w-[360px]'
@@ -160,8 +160,7 @@ export function App() {
     return () => removeEventListener('click', open, true)
   }, [linearApp])
 
-  // quick confirmations ("Copied", "Run queued"): sonner, like the alerts
-  const toast = (msg: string, tone: Toast['tone'] = 'ok') => { if (tone === 'ok') sonner.success(msg); else sonner.error(msg) }
+  // toasts (toast.ts): errors and what happened elsewhere; a click's own result shows on its control
 
   const away = useAway() // this machine's view: repositories not on it, whose PRs and tickets aren't listed or opened here
   const held = useHeld() // repositories no machine can work on now, and why
@@ -378,6 +377,9 @@ export function App() {
   // the rail: icons only, or open with the modes, the application and the workspaces by name (its toggle sits at the
   // top, beside the mode); kept per browser
   const [wide, setWideState] = useState(() => { try { return localStorage.getItem('rail-wide') === '1' } catch { return false } })
+  // wide enough for the list and the open thread side by side (lg): where the toasts stand depends on it
+  const [roomy, setRoomy] = useState(() => matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => { const m = matchMedia('(min-width: 1024px)'), f = () => setRoomy(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   const setWide = (w: boolean) => { setWideState(w); try { localStorage.setItem('rail-wide', w ? '1' : '0') } catch {} }
   const W = (narrow: string, w: string) => (wide ? w : narrow)
   const Head = ({ children }: { children: string }) => wide ? <span className="hidden px-2.5 pb-0.5 pt-2 label text-fg-4 md:block">{children}</span> : null
@@ -543,7 +545,7 @@ export function App() {
         <Onboarding health={health} theme={theme} onTheme={setTheme} toast={toast}
                     onDone={() => { setConfigured(true); setSetupOpen(false) }}
                     onClose={configured ? () => setSetupOpen(false) : undefined} />
-        <Toaster position="bottom-right" theme={theme} closeButton gap={8} visibleToasts={5} toastOptions={{ className: 'font-sans' }} />
+        <Toaster position="bottom-right" theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
       </Suspense>
     )
   }
@@ -612,7 +614,11 @@ export function App() {
         { id: 'settings', label: 'Settings', run: openSettings },
         { id: 'theme', label: `Switch to ${document.documentElement.classList.contains('dark') ? 'light' : 'dark'} theme`, run: () => setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark') },
       ]} />
-      <Toaster position="bottom-right" offset={{ bottom: 40, right: 16 }} theme={theme} closeButton gap={8} visibleToasts={5} toastOptions={{ className: 'font-sans' }} />
+      {/* where a toast covers nothing you act on: bottom-right it sat on the next step's dock, the one place a click
+          was just made. Wide, it stands in the list's column, clear of the rail and above the status bar (the open
+          thread's box and dock are right of it); narrower, where the thread takes the whole width, over the title */}
+      {roomy ? <Toaster position="bottom-left" offset={{ bottom: 40, left: (wide ? 232 : 60) + 12 }} style={{ '--width': '296px' } as React.CSSProperties} theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
+        : <Toaster position="top-center" offset={8} theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />}
     </div>
   )
 }

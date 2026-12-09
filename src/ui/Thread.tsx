@@ -5,6 +5,7 @@
 import { ChevronRight, CloudOff, LoaderCircle, MessageSquareQuote, type LucideIcon } from 'lucide-react'
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhone } from '../components/NextPanel.tsx'
+import { useOnce } from '../once.ts'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'quiet'
 const TONE: Record<Tone, string> = {
@@ -138,7 +139,7 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
         </div>
         <section aria-label={current.label} className={`${open ? 'flex' : 'hidden'} ${phone ? 'relative order-1 flex-1' : 'absolute inset-0 z-20'} min-h-0 min-w-0 flex-col bg-bg-app @[1100px]/thread:static @[1100px]/thread:z-auto @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-1 @[1100px]/thread:flex @[1100px]/thread:bg-surface-2/40 ${under ? '' : '@[1100px]/thread:row-span-2'}`}>
           <div className="hidden shrink-0 border-b border-line px-4 @[1100px]/thread:block"><TabBar tabs={tabs} tab={tab} onTab={onTab} /></div>
-          <Quotable onAsk={ask} fill={current.fill} key={current.id} page={phone}>{pane}</Quotable>
+          <Quotable onAsk={ask} fill={current.fill} key={current.id} once={`${subject ?? ''}:${current.id}`} page={phone}>{pane}</Quotable>
         </section>
         {/* under the panel: the next step, beside the box. Narrow, under the box: at most a third of what is left, so the
             conversation, the box and it (a working bar opened to its details) all keep a place */}
@@ -162,7 +163,9 @@ function TabBar<Id extends string>({ tabs, tab, onTab, chat, onChat }: { tabs: P
 }
 
 /** The open tab's content, faded in; select a passage in it and a button quotes it into the composer. */
-function Quotable({ children, onAsk, fill, page }: { children: ReactNode; onAsk?: (q: string) => void; fill?: boolean; page?: boolean }) {
+function Quotable({ children, onAsk, fill, page, once }: { children: ReactNode; onAsk?: (q: string) => void; fill?: boolean; page?: boolean; once: string }) {
+  // a tab fades in the first time it is opened on this PR or ticket; going back and forth between tabs replays nothing
+  const first = useOnce(`tab:${once}`)
   const ref = useRef<HTMLDivElement>(null)
   const [sel, setSel] = useState<{ text: string; top: number; left: number }>()
   const read = () => {
@@ -179,7 +182,7 @@ function Quotable({ children, onAsk, fill, page }: { children: ReactNode; onAsk?
   }
   return (
     // page (a phone): it reads in the thread's own scroll; one that fills (a graph) gets most of the screen to pan in
-    <div ref={ref} onMouseUp={read} onKeyUp={read} className={`relative min-h-0 flex-1 animate-[detail-in_180ms_var(--ease-snappy)] ${fill ? `flex flex-col overflow-hidden ${page ? 'h-[70dvh] flex-none' : ''}` : page ? '' : 'overflow-y-auto'}`}>
+    <div ref={ref} onMouseUp={read} onKeyUp={read} className={`relative min-h-0 flex-1 ${first ? 'animate-[detail-in_180ms_var(--ease-snappy)]' : ''} ${fill ? `flex flex-col overflow-hidden ${page ? 'h-[70dvh] flex-none' : ''}` : page ? '' : 'overflow-y-auto'}`}>
       {children}
       {sel && (
         <button onMouseDown={(e) => e.preventDefault()} onClick={quote} style={{ top: sel.top, left: sel.left }}
