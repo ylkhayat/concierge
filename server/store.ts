@@ -243,6 +243,7 @@ export type Pr = {
 export type Written = { day: string; teams: string[]; since: string; key: string; text: string; at: string; costUsd: number; tickets: number }
 export type Verdict = 'comment' | 'approve' | 'approve-quiet' // post as comments; approve with the findings; approve without them
 export type Settings = {
+  replanCapUsd?: number // what Concierge may spend a day, per PR, on running the agent again when things change (none: 3; 0: never by itself)
   maxJobs: number; dailyBudgetUsd: number | null; timezone?: string // timezone: your browser's, for the standup's 07:00
   workMachine?: string // the machine you work on (several machines): it takes at most workSlots agents, so it stays quick
   workSlots?: number // 0: it takes none
@@ -275,6 +276,7 @@ type State = {
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   effects?: Record<string, string> // acts that left the machine, by key, and when: one is not done twice (index.ts once)
   goes?: Record<string, import('./moves.ts').Go> // the direction you chose last, per PR or run, step by step (moves.ts)
+  replans?: Record<string, import('./replan.ts').ReplanState & { facts?: import('./contract.ts').Facts; runAt?: string }> // per PR: the facts its offer was last read against, and the day's re-planning (replan.ts)
   watches?: Record<string, import('./watch.ts').Watch> // what agents left to check later, and what to do then (watch.ts)
   replies?: Record<string, import('./replies.ts').Reply> // drafted replies Concierge posts after Publish (replies.ts)
   fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)

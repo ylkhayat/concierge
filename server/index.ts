@@ -90,7 +90,9 @@ import { factsFor } from './factsNow.ts'
 import { sigOf } from './facts.ts'
 import { offerOf } from './offer.ts'
 import { nowOf } from './now.ts'
-import type { Gone, Now } from './contract.ts'
+import type { Facts, Gone, Now, Replan } from './contract.ts'
+import { changed } from './facts.ts'
+import { decide, due, replanPrompt, spend } from './replan.ts'
 import { condOf, goWake, MOVES_REMINDER, planGo, withDirections, type Direction, type Go, type GoState } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
@@ -2842,6 +2844,10 @@ app.post('/settings', async (c) => {
     if (!Number.isInteger(b.maxJobs) || b.maxJobs < 1 || b.maxJobs > 8) return c.json({ error: 'parallel reviews must be 1 to 8' }, 400)
     state.settings.maxJobs = b.maxJobs
   }
+  if (b.replanCapUsd !== undefined) {
+    if (!(typeof b.replanCapUsd === 'number' && b.replanCapUsd >= 0 && b.replanCapUsd <= 100)) return c.json({ error: 're-planning a day must be 0 to 100 dollars' }, 400)
+    state.settings.replanCapUsd = b.replanCapUsd
+  }
   if (b.dailyBudgetUsd !== undefined) {
     if (b.dailyBudgetUsd !== null && !(typeof b.dailyBudgetUsd === 'number' && b.dailyBudgetUsd >= 0 && b.dailyBudgetUsd <= 10000)) return c.json({ error: 'budget must be a dollar amount or empty' }, 400)
     state.settings.dailyBudgetUsd = b.dailyBudgetUsd
@@ -3477,7 +3483,7 @@ app.post('/stacks/steps-review', async (c) => {
  * only run what was shown (the go endpoints read the agent's raw answer before, past every rule applied here). `turn`
  * names the answer it was made from: a go for another turn is refused with the offer as it is now.
  */
-type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string }; gone?: Gone[]; now?: Now }
+type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string }; gone?: Gone[]; now?: Now; replan?: Replan }
 /**
  * The offer as the page and Go read it (offer.ts): the agent's directions checked step by step against the facts as
  * they are now, Concierge's own directions first (a conflict offers the rebase, held fixes offer Publish, an approved
@@ -3485,16 +3491,25 @@ type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; 
  * the epoch: it changes when a fact an offer can depend on changes, when the agent answers again, and when the
  * directions themselves change (a PR going busy drops a rule), so a Go can only run the card that was on the page.
  */
+function factsOn({ p, run }: { p?: Pr; run?: ExecRun }): Facts {
+  const own = p ? [`pr:${p.id}`, ...(p.stack ?? []).map((x) => `pr:${x.repo}#${x.number}`)] : [...run!.prs.map((x) => `pr:${x.repo}#${x.number}`), ...run!.ids.map((id) => `ticket:${id}`)]
+  const work = workOfMember(p ? `pr:${p.id}` : `ticket:${run!.ids[0]}`).members.map((m) => m.key)
+  return factsFor([...new Set([...own, ...(work.length <= 12 ? work : [])])])
+}
+/** A PR's re-planning as the card says it: about to start, running, or held by the day's cap (with a button). */
+const replanOf = (p?: Pr): Replan | undefined => {
+  const st = p && state.replans?.[p.id]
+  if (!st?.why) return
+  if (st.runAt && (p!.job?.state === 'running' || p!.job?.state === 'queued')) return { state: 'running', why: st.why }
+  return st.dueAt ? { state: 'due', why: st.why, at: st.dueAt } : !st.runAt ? { state: 'capped', why: st.why } : undefined
+}
 function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const { p, run } = at
   if (!p && !run) return o
   const key = p ? p.id : `exec:${run!.id}`
   // the facts read: this PR and its stack, and the rest of its Work when that is a handful (a repo with no tickets
   // makes every PR of it one Work: fifty PRs' rebases are not this page's to offer)
-  const own = p ? [`pr:${p.id}`, ...(p.stack ?? []).map((x) => `pr:${x.repo}#${x.number}`)] : [...run!.prs.map((x) => `pr:${x.repo}#${x.number}`), ...run!.ids.map((id) => `ticket:${id}`)]
-  const work = workOfMember(p ? `pr:${p.id}` : `ticket:${run!.ids[0]}`).members.map((m) => m.key)
-  const keys = [...new Set([...own, ...(work.length <= 12 ? work : [])])]
-  const facts = factsFor(keys), sig = sigOf(facts)
+  const facts = factsOn(at), sig = sigOf(facts)
   const pk = p ? `pr:${p.id}` : run!.prs.length === 1 ? `pr:${run!.prs[0].repo}#${run!.prs[0].number}` : undefined
   const go = liveGo(key), holder = p ? p.job : run
   const idle: Now = { who: 'nobody', state: 'done', line: '', tone: 'idle' }
@@ -3503,8 +3518,10 @@ function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const op = p ? ops.get(p.id) : undefined
   const now = nowOf({
     run: holder ? { state: holder.state as 'running', phase: (holder as { phase?: string }).phase, since: holder.startedAt, error: holder.error } : { state: 'none' },
-    go, op: op && { label: op.label, state: op.state, error: op.error }, facts, pr: pk, asks, offered: view.directions.length,
+    go, op: op && { label: op.label, state: op.state, error: op.error }, facts, pr: pk, asks, offered: view.directions.length, replan: replanOf(p),
   })
+  const replan = replanOf(p)
+  if (replan) o = { ...o, replan }
   if (!view.directions.length && !o.steps) return { ...o, gone: view.gone, now }
   const base: NextSteps = o.steps ?? { steps: [], decisions: [], actions: [], for: 'rules', costUsd: 0 }
   return { ...o, steps: { ...base, directions: view.directions }, turn: `${view.epoch}:${stepHash(view.directions.map((d) => d.title + d.steps.map((m) => m.id).join()).join('|'))}`, gone: view.gone, now }
@@ -3544,7 +3561,7 @@ const prNext = (pay: boolean) => async (c: Context) => {
     const o = await prOffer(p, pay)
     if (o === ASK) return c.json({ pending: true, ask: `/prs/${encodeURIComponent(p?.id ?? '')}/next` })
     if (p) await settleGo(p.id, o.steps?.directions, p.job?.state === 'done' ? p.job.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, go: p && liveGo(p.id) })
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: p && liveGo(p.id) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -3594,6 +3611,54 @@ app.post('/exec/:run/go', async (c) => {
   if (!run || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn, gone: now?.gone, now: now?.now }, 409)
   void goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`exec:${run.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
   return c.json({ go: liveGo(`exec:${run.id}`) })
+})
+/**
+ * The environment changed under an answer: Concierge's own rules already show what they cover (the card is read from
+ * the facts); what needs thought runs the agent again with what changed, after a quiet spell, within the day's spend
+ * for that PR (replan.ts). New comments on your own PR woke nobody before, and a plan whose steps had all stopped
+ * applying stayed on the card until someone asked again.
+ * ponytail: per PR, not per Work, and a ticket's run is not re-run (its card still follows the facts): one driver per
+ * Work is what makes that one loop.
+ */
+async function replanTick(force?: string) {
+  const now = new Date(), all = (state.replans ??= {})
+  for (const p of Object.values(state.prs)) {
+    if (!p.mine || p.closed || p.dismissed) { delete all[p.id]; continue }
+    const st = all[p.id], facts = factsOn({ p }), live = p.job?.state === 'running' || p.job?.state === 'queued'
+    // its re-plan run ended: what it cost counts against the day
+    if (st?.runAt && !live) { Object.assign(st, spend(st, p.job?.endedAt && p.job.endedAt > st.runAt ? p.job.costUsd ?? 0 : 0, now)); delete st.runAt; delete st.why }
+    const before = st?.facts
+    if (!before) { all[p.id] = { ...(st ?? { day: '', spent: 0, runs: 0 }), facts }; continue }
+    const mineOp = ops.get(p.id), ours = !!mineOp?.endedAt && now.getTime() - Date.parse(mineOp.endedAt) < 10 * 60_000
+    // a head Concierge moved itself (its publish, its rebase) is not news to its agent
+    const changes = changed(before, facts).filter((c) => !(c.kind === 'push' && (ours || live)))
+    const o = p.job?.next ? await prOffer(p, false).catch(() => undefined) : undefined
+    const offer = o && o !== ASK ? o : undefined
+    const d = decide({
+      changes, facts, pr: `pr:${p.id}`, answered: !!p.job?.next, mine: true, running: live,
+      directions: offer?.steps?.directions?.filter((x) => (x as { by?: string }).by !== 'concierge').length ?? 0, gone: offer?.gone?.length ?? 0,
+      st, cap: state.settings.replanCapUsd ?? 3, cost: 0.5, now,
+    })
+    const next = all[p.id] = { ...d.st, facts, ...(st?.runAt && { runAt: st.runAt }) }
+    if (d.action === 'tell' && changes.length) tell(p.id, `Things changed while you work (from Concierge, not the developer): ${d.why}. Take it into account in what you do and in your closing block.`, () => {}, false)
+    if ((due(next, now) || force === p.id) && !live && next.why) {
+      const why = next.why
+      delete next.dueAt; next.runAt = now.toISOString()
+      note(`pr:${p.id}`, { at: next.runAt, kind: 'event', text: `Re-planning: ${why}` })
+      enqueue(p, 'reply', replanPrompt(why.split('; ').map((text) => ({ key: `pr:${p.id}`, kind: 'feedback' as const, text })), (offer?.gone ?? []).map((g) => `${g.text}: ${g.why}`)) + MOVES_REMINDER)
+    }
+  }
+  save(); bus.emit('change')
+}
+setInterval(() => void replanTick().catch((e: Error) => console.error('replan', e.message)), 30_000).unref()
+// re-plan now, past the day's cap: yours to press when the card says it is held
+app.post('/prs/:id/replan', async (c) => {
+  const p = pr(c.req.param('id'))
+  if (!p?.mine) return c.json({ error: 'Not a PR of yours' }, 404)
+  const st = state.replans?.[p.id]
+  if (!st?.why) return c.json({ error: 'Nothing changed since the agent last answered' }, 409)
+  await replanTick(p.id)
+  return c.json({ ok: true })
 })
 app.get('/prs/:id/next', prNext(false))
 app.post('/prs/:id/next', prNext(true))
