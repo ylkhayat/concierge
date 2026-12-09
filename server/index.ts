@@ -83,7 +83,7 @@ import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.t
 import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
-import { condCheck, goWake, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
+import { condCheck, goWake, MOVES_REMINDER, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -3182,9 +3182,9 @@ async function stepsOf(holder: { summary?: string; next?: NextSteps; state: stri
 // each PR has its own agent: one never changes another PR's branch, it names the work and Concierge hands it over
 const OWN_PR = 'Change only this PR\'s branch. Work that belongs to another of my PRs goes to that PR\'s own agent: offer it as a handover step to that PR ({"act":"handover","to":"#<number>","text":…,"brief":…}) instead of doing it here. Work on someone else\'s PR is never an agent\'s: offer to draft a comment to its author instead. A task I ask you to hand to a ticket\'s agent (or one that belongs to a ticket, not to a PR): write a line HANDOVER <TICKET-ID>: <what to do>, the brief going on over the next lines until a blank one, and Concierge starts that ticket\'s own run with it; never say you can\'t hand over. Work you only suggest handing over is a handover step in your next moves (to: the ticket id, or "new"), so I choose it. Never suggest again a step that was already handed over. '
 const REPLY_NOTE = '\n\n(Sent from Concierge: this is my answer to your last message. Carry on from where you stopped. '
-  + OWN_PR + 'Push, post or submit only if I said so above.)'
+  + OWN_PR + 'Push, post or submit only if I said so above.' + MOVES_REMINDER + ')'
 const AFTER_NOTE = '\n\n(Sent from Concierge while you were finishing that run: carry on from where you ended, with this in mind. '
-  + 'Push, post or submit only if I said so above.)'
+  + 'Push, post or submit only if I said so above.' + MOVES_REMINDER + ')'
 // words for an exec run that was wrapping up: once it ends, its session goes on with them (on a re-read of the run,
 // so its cost then is the one carried over)
 const continueExec = (run: ExecRun) => (t: string) => {

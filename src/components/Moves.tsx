@@ -55,14 +55,14 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
   const jobs = useApi<{ jobs?: Jobs }>(vpn ? '/running' : undefined, { staleTime: 30_000 }).data?.jobs
   const jobsOn = (h: Jobs['hosts'][number]) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => refresh('/running'))
   return (
-    <div className="space-y-1.5" role="radiogroup" aria-label="The agent's directions">
+    <div className="space-y-1" role="radiogroup" aria-label="The agent's directions">
       {ds.map((d, k) => {
         const open = k === dir, lone = ds.length === 1 // one way only: no choosing, so no radio and no "pick"
         const bare = lone && d.title === 'Next' && !d.why // an older checklist: just its steps
         return (
-          <section key={k} className={`rounded-card transition-all duration-300 ${open ? 'bg-surface-1 shadow-e1 ring-1 ring-accent/40' : 'ring-1 ring-line hover:ring-line-strong'}`}>
-            {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-start gap-2.5 rounded-card px-3 py-2 text-left disabled:cursor-default">
-              {!lone && <span className={`mt-1 grid size-3.5 shrink-0 place-items-center rounded-full ring-1 transition-colors ${open ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>{open && <span className="size-1.5 rounded-full bg-surface-1" />}</span>}
+          <section key={k} className={`rounded-ctl transition-colors duration-200 ${bare ? '' : open ? 'bg-surface-1 ring-1 ring-inset ring-accent/40' : 'ring-1 ring-inset ring-line hover:ring-line-strong'}`}>
+            {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left disabled:cursor-default">
+              {!lone && <span className={`grid size-3 shrink-0 place-items-center rounded-full ring-1 transition-colors ${open ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>{open && <span className="size-1.5 rounded-full bg-surface-1" />}</span>}
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5 text-small font-semibold text-fg-1">{d.title}
                   {d.recommended && !lone && <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-1.5 label text-accent-text"><Sparkles className="size-2.5" />agent’s pick</span>}
@@ -75,17 +75,18 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
               </span>
             </button>}
             {open && (
-              <ol className={`space-y-0.5 px-2 pb-2 animate-[detail-in_200ms_var(--ease-snappy)] ${bare ? 'pt-2' : ''}`}>
+              <ol className={`animate-[detail-in_200ms_var(--ease-snappy)] ${bare ? '' : 'px-1.5 pb-1.5'}`}>
                 {d.steps.map((m, i) => {
                   const A = ACT[m.act], kept = on(i), info = detail(m, jobs)
                   return (
-                    <li key={i} className={`group flex items-start gap-2 rounded-ctl px-1.5 py-1.5 transition-colors ${kept ? '' : 'opacity-60'} hover:bg-hover`}>
-                      <span className={`mt-0.5 inline-grid size-5 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-3" /></span>
+                    <li key={i} className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-colors ${kept ? '' : 'opacity-60'} hover:bg-hover`}>
+                      <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-2.5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className={`text-small ${NEED[m.need]}`}>{m.text}</span>
                         {info && <span className="block font-mono text-micro text-fg-3">{info}</span>}
+                        {!!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
                         {m.why && <span className="block text-meta text-fg-3">{m.why}</span>}
-                        {m.act === 'decide' && <Pick wrap label={m.text} className="mt-1.5" value={picks[i]} onChange={(j) => onPick(i, j)}
+                        {m.act === 'decide' && <Pick wrap label={m.text} className="mt-1" value={picks[i]} onChange={(j) => onPick(i, j)}
                           options={(m.options ?? []).map((o, j) => ({ value: j, hint: o.recommended ? 'The agent’s pick' : undefined, label: <>{o.recommended && <Sparkles className="mr-1 inline size-3 align-[-2px] text-accent-text" />}{o.label}</> }))} />}
                         {m.act === 'job' && (m.on === 'vpn' || !m.on) && jobs && jobs.hosts.length > 1 && (
                           <span className="mt-1 flex flex-wrap items-center gap-1">
@@ -134,7 +135,7 @@ export function GoTrack({ go }: { go: Go }) {
   const [open, setOpen] = useState<number>() // the job whose output shows
   const waits = go.steps.filter((x) => x.watch), ended = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   return (
-    <section className="rounded-card bg-surface-1 px-3 py-2 shadow-e1 ring-1 ring-run/30 animate-[rise-in_250ms_var(--ease-snappy)]">
+    <section className="rounded-ctl bg-surface-1 px-2.5 py-1.5 ring-1 ring-inset ring-run/30 animate-[rise-in_250ms_var(--ease-snappy)]">
       <p className="flex items-center gap-1.5 text-small font-semibold text-fg-1">
         <span className="size-1.5 rounded-full bg-run animate-[heat_2.4s_ease-in-out_infinite]" />{go.dir}
         <span className="ml-auto font-normal text-micro text-fg-3">{go.woke ? 'the agent has it' : waits.length ? `agent wakes when ${ended}/${waits.length} ended` : ''}</span>
@@ -208,7 +209,7 @@ export function MovesCard({ nextUrl, replyUrl, version, toast }: { nextUrl: stri
   }
   const label = d && (ds.length === 1 && d.title === 'Next' ? 'Go ahead' : `Go · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
   return (
-    <div className="mt-3 space-y-2 animate-[rise-in_250ms_var(--ease-snappy)]">
+    <div className="mt-2 space-y-1.5 animate-[rise-in_250ms_var(--ease-snappy)]">
       {go && <GoTrack go={go} />}
       {d && !go && <>
         <Moves ds={ds} dir={ds.indexOf(d)} onDir={setDir} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />
@@ -219,7 +220,7 @@ export function MovesCard({ nextUrl, replyUrl, version, toast }: { nextUrl: stri
           <span className="flex-1" />
           {(going.length > 0 || decided > 0) && (
             <button disabled={sending || unanswered.length > 0} onClick={send} title={publishing.length ? `Pushes or posts: ${publishing.map((x) => x.text).join('; ')}` : undefined}
-                    className={`relative isolate inline-flex items-center gap-1.5 overflow-hidden ${publishing.length ? 'btn-primary !bg-ok' : 'btn-primary'} ${armed === 'go' ? armedCls : ''}`}>
+                    className={`relative isolate inline-flex items-center gap-1.5 overflow-hidden btn-primary btn-sm ${publishing.length ? '!bg-ok' : ''} ${armed === 'go' ? armedCls : ''}`}>
               {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Play className="size-3.5" />}
               {armed === 'go' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : label}
               {armed === 'go' && <ArmBar on="color" />}

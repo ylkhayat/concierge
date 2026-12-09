@@ -41,7 +41,9 @@ fine when there is no real fork. Each direction is a short plan of steps, in ord
   output. For anything you can't or shouldn't run in your session: an eval, a full suite, a load run, anything needing a
   VPN, credentials or a network your sandbox lacks. Not a CI workflow: never look for one to dispatch.
   {"act":"job","text":"Day-prep eval on develop","run":"<exact shell command from the repo root>","at":"origin/develop","on":"vpn","for":40}
-  (at: the git ref, this branch by default; on: "vpn" for the user's machine on the VPN, or a machine's name; for: minutes)
+  (at: the git ref, this branch by default; on: "vpn" for the user's machine on the VPN, or a machine's name; for: minutes;
+  needs: the conditions it runs under, from what you checked here first: try the command or look for its env file and
+  keys, and list what is missing in your session, e.g. ["VPN","OpenAI key in apps/ai-core/.env"])
 - watch: wait until something holds, then you are woken. {"act":"watch","text":"Develop's full run passes","cond":"ci-green","pr":123}
   or with "check": a shell command that exits 0 once it holds (cond: ci-green or merged, on a PR number).
 - handover: work that belongs elsewhere. {"act":"handover","text":"Branch-runnable eval workflow","to":"new","brief":"..."}
@@ -54,7 +56,7 @@ Jobs and watches run in parallel; agent steps after them wait until all have end
 \`\`\`deck-next
 {"directions":[
  {"title":"Prove it with the eval","recommended":true,"why":"the prompt change can move the counts","steps":[
-  {"act":"job","need":"must","text":"Eval on develop","run":"pnpm nx run ai-core:eval -- --case day-prep","at":"origin/develop","on":"vpn","for":40},
+  {"act":"job","need":"must","text":"Eval on develop","run":"pnpm nx run ai-core:eval -- --case day-prep","at":"origin/develop","on":"vpn","needs":["VPN","OpenAI key in apps/ai-core/.env"],"for":40},
   {"act":"job","need":"must","text":"Eval on this branch","run":"pnpm nx run ai-core:eval -- --case day-prep","on":"vpn","for":40},
   {"act":"agent","need":"must","text":"Compare the counts and write them in the PR"},
   {"act":"agent","need":"could","text":"Add the two eval cases"}]},
