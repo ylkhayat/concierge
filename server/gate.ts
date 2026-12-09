@@ -57,7 +57,7 @@ if [ -n "$cmd" ]; then
   # the store this checkout links into gets its @types (store-types below), so the check sees the types CI sees
   for p in node_modules/* node_modules/@*/*; do
     [ -L "$p" ] || continue
-    t=$(readlink -f "$p"); case $t in */links/*) "$(dirname "$0")/store-types" "\${t%%/links/*}/links" ;; esac; break
+    t=$(readlink -f "$p"); case $t in */links/*) CONCIERGE_PREFER="$top" "$(dirname "$0")/store-types" "\${t%%/links/*}/links" ;; esac; break
   done
   # a few typechecks at a time on this machine (typechecks(), by its memory): agents pushing together each started a tsc of
   # several GB, and all at once ran it out of memory (the server froze, and Tailscale with it). The others wait for a
@@ -93,9 +93,18 @@ const STORE_TYPES = `#!/bin/sh
 for links in "$@"; do
   [ -d "$links/@types" ] || continue
   mkdir -p "$links/node_modules/@types" || continue
+  real=$(cd "$links" && pwd -P) # the store's own path, as a checkout's links resolve into it
   for pkg in "$links"/@types/*/; do
     name=$(basename "$pkg")
-    v=$(ls "$pkg" | grep -v -- - | sort -V | tail -n 1); [ -n "$v" ] || v=$(ls "$pkg" | sort -V | tail -n 1)
+    # the version a checkout of ours uses (its own node_modules: what CI resolves too), else the newest. The newest alone
+    # gave react-virtuoso (no @types/react of its own) 19.3 beside MUI's pinned 19.2: their types clashed, CI passed.
+    # ponytail: one version per store; two repos pinning different ones in one store, the first checkout named wins
+    v=""
+    for top in \${CONCIERGE_PREFER:-}; do
+      t=$(readlink -f "$top/node_modules/@types/$name" 2>/dev/null)
+      case $t in "$real/@types/$name/"*) v=\${t#"$real/@types/$name/"}; v=\${v%%/*}; break ;; esac
+    done
+    [ -n "$v" ] || v=$(ls "$pkg" | grep -v -- - | sort -V | tail -n 1); [ -n "$v" ] || v=$(ls "$pkg" | sort -V | tail -n 1)
     h=$(ls "$pkg$v" 2>/dev/null | head -n 1); [ -n "$h" ] || continue
     want="../../@types/$name/$v/$h/node_modules/@types/$name"
     [ "$(readlink "$links/node_modules/@types/$name")" = "$want" ] || ln -sfn "$want" "$links/node_modules/@types/$name"
@@ -286,13 +295,13 @@ export async function writeGate() {
 }
 
 /** Link the newest @types into every pnpm store under these folders (the clones' and the worktrees'): see STORE_TYPES. */
-export async function linkStoreTypes(bases: string[]) {
+export async function linkStoreTypes(bases: string[], prefer: string[] = []) {
   const links: string[] = []
   for (const b of new Set(bases)) {
     const versions = await readdir(join(b, '.pnpm-store')).catch(() => [] as string[])
     links.push(...versions.filter((v) => /^v\d+$/.test(v)).map((v) => join(b, '.pnpm-store', v, 'links')))
   }
-  if (links.length) await promisify(execFile)(join(HOOKS_DIR, 'store-types'), links, { timeout: 60_000 })
+  if (links.length) await promisify(execFile)(join(HOOKS_DIR, 'store-types'), links, { timeout: 60_000, env: { ...process.env, CONCIERGE_PREFER: prefer.join(' ') } })
 }
 
 /** The environment that puts the gate in front of an agent run's git (added to what it already sets). */

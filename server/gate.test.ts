@@ -30,6 +30,18 @@ test('each store gets its newest @types where the typings in it find them', asyn
   await rm(base, { recursive: true, force: true })
 })
 
+test('a store links the @types version a checkout of ours uses, not the newest', async () => {
+  await writeGate()
+  const base = await mkdtemp(join(tmpdir(), 'store-types-'))
+  const links = join(base, '.pnpm-store', 'v11', 'links')
+  await pkg(links, '@types/react', '19.2.17'); await pkg(links, '@types/react', '19.3.3')
+  const top = join(base, 'repo'); await mkdir(join(top, 'node_modules', '@types'), { recursive: true })
+  await symlink(join(links, '@types/react/19.2.17/h1/node_modules/@types/react'), join(top, 'node_modules', '@types', 'react'))
+  await linkStoreTypes([base], [top])
+  assert.equal(await readlink(join(links, 'node_modules', '@types', 'react')), '../../@types/react/19.2.17/h1/node_modules/@types/react')
+  await rm(base, { recursive: true, force: true })
+})
+
 test('a push only to side branches skips the typecheck; one to a PR branch runs it', async () => {
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')
