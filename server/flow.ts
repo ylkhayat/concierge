@@ -77,6 +77,30 @@ export function ciRed(p: Pick<Pr, 'ci' | 'headSha' | 'ciFixedFor' | 'ciFixAt' | 
 export const ciFlow = (awaiting = 0): Flow => ({ state: 'ci-failed', step: 3, broken: true, why: `CI fails on the head commit.${awaiting ? ` ${n(awaiting, 'comment')} also ${awaiting === 1 ? 'waits' : 'wait'} on you.` : ''} Fix CI fixes the cause as a fix for Publish (a flaky failure it re-runs); nothing is pushed until you publish.`, next: 'fix-ci', also: awaiting ? ['fix'] : [] })
 
 type Said = { status: Status; flow: Flow }
+/** A PR's state from what the stack's agent did on it; undefined: its own state stands (the agent works on it, or a check failed). */
+export function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): Said | undefined {
+  // marked or checked: what Publish lands is the ledger, not the agent's word. Said, but nothing reached it: said so
+  if ((b.state === 'marked' || b.state === 'checked') && pending) return { status: 'in-review', flow: { state: 'fixed', step: 3, why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'}; they wait for Publish. Publish lands them and posts the replies.`, next: 'publish', also: [] } }
+  if (b.state === 'marked' || b.state === 'checked') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "Nothing of it waits for Publish: its fixes are on GitHub (or the one the agent named didn't reach Concierge; its history says). The reviewers have the next move.", also: [] } }
+  if (b.state === 'clean') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "The stack's agent found nothing to change here: the reviewers have the next move.", also: [] } }
+  if (b.state === 'yours') return { status: 'ready', flow: { state: 'asks', step: 3, why: `The stack's agent needs you: ${b.note ?? 'see its report'}`, next: 'answer', also: [] } }
+}
+
+/**
+ * What is said about your PR before its own flow is asked (viewFlow orders it against red CI and the rest), from the
+ * ledger and the stack agent's word. One place, in this order:
+ *   1. feedback newer than everything held and than the agent's word: nothing is said, the PR's own state shows it
+ *   2. something held for Publish (a fix, a drafted reply), unless the stack still works on it, a check of it failed,
+ *      or it asks you: "waits for Publish"
+ *   3. the stack agent's word on it, while it holds
+ */
+export function saidOf(o: { mine: boolean; held: { at: string }[]; feedbackAt?: string; byStack?: Pr['byStack']; wordHolds: boolean }): { said?: Said; newer: boolean } {
+  const newer = feedbackIsNewer(o.feedbackAt, o.held, o.byStack?.at)
+  const pending = o.mine && o.held.length > 0 && !newer && !(o.wordHolds && ['working', 'check-failed', 'yours'].includes(o.byStack!.state))
+  const said = pending ? stackFlow({ ...o.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : o.mine && !newer && o.wordHolds ? stackFlow(o.byStack!, false) : undefined
+  return { said, newer }
+}
+
 /**
  * Your PR's state in the list, from what decides it, in this order (each rule has a test, flow.test.ts):
  *   1. a fix or reply in the ledger waits for Publish: purple, whatever CI or the threads say (Publish sends it, and

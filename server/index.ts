@@ -73,7 +73,7 @@ import { applyConnectors, connections, accountConnections } from './connections.
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { poolAll, poolHere } from './pool.ts'
-import { ciRed, feedbackIsNewer, flowInOf, flowOf, viewFlow, type Flow } from './flow.ts'
+import { ciRed, flowInOf, flowOf, saidOf, viewFlow, type Flow } from './flow.ts'
 import { ciAsk } from './ci.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath, fill, makeClones, CLONES, saveConfig, userConfig, workspaces, type Workspace } from './config.ts'
@@ -232,9 +232,7 @@ function baseViews(): PrView[] {
       // replies) found the push not landed and asked again, and Go ahead only woke it to ask once more, a loop
       // newer feedback than any of it (a review asking for changes after the fixes and drafts were made): the PR's own
       // state, threads waiting on you, wins; they land with the next Publish once those are answered too
-      const held = [...pendingFor(state.fixes, p.id), ...draftsFor(state.replies, p.id)], newer = feedbackIsNewer(p.feedbackAt, held, p.byStack?.at)
-      const pending = p.mine && held.length > 0 && !newer && !(stackWordHolds(p) && ['working', 'check-failed', 'yours'].includes(p.byStack!.state)) // the stack still on it, or a real question: that stands
-      const said = pending ? stackFlow({ ...p.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : p.mine && !newer && stackWordHolds(p) ? stackFlow(p.byStack!, false) : undefined
+      const { said } = saidOf({ mine: !!p.mine, held: [...pendingFor(state.fixes, p.id), ...draftsFor(state.replies, p.id)], feedbackAt: p.feedbackAt, byStack: p.byStack, wordHolds: !!p.mine && stackWordHolds(p) })
       if ((stackAnswered || stackUnfinished) && pr.job) pr.job = { ...pr.job, next: undefined } // unfinished: its notes aren't asks yet
       // and its flow and status read it so too: the agent no longer "asks you" what the stack's answer covered
       const q0 = (stackAnswered || stackUnfinished) && p.job ? { ...p, job: { ...p.job, next: undefined } } : p // answered with the stack: nothing asked any more
@@ -3009,14 +3007,6 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
       landFailed: (op?.action === 'publish' || op?.action === 'smart-rebase') && op.state === 'failed' && !op.interrupted }
   })
   return { chain, plan: pipelinePlan(members) }
-}
-/** A PR's state from what the stack's agent did on it; undefined: its own state stands (the agent works on it, or a check failed). */
-function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): { status: Status; flow: Flow } | undefined {
-  // marked or checked: what Publish lands is the ledger, not the agent's word. Said, but nothing reached it: said so
-  if ((b.state === 'marked' || b.state === 'checked') && pending) return { status: 'in-review', flow: { state: 'fixed', step: 3, why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'}; they wait for Publish. Publish lands them and posts the replies.`, next: 'publish', also: [] } }
-  if (b.state === 'marked' || b.state === 'checked') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "Nothing of it waits for Publish: its fixes are on GitHub (or the one the agent named didn't reach Concierge; its history says). The reviewers have the next move.", also: [] } }
-  if (b.state === 'clean') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "The stack's agent found nothing to change here: the reviewers have the next move.", also: [] } }
-  if (b.state === 'yours') return { status: 'ready', flow: { state: 'asks', step: 3, why: `The stack's agent needs you: ${b.note ?? 'see its report'}`, next: 'answer', also: [] } }
 }
 const toldStack = new Set<string>() // `${stack run}:${pr}:${step}` its agent was told about (driveTick)
 /** Every 10s, each stack Drive moves or that publishes by itself: start what its plan says may start now. Nothing else decides. */
