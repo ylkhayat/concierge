@@ -85,10 +85,10 @@ export function TicketThread(given: TicketThreadProps) {
   // a new PR stacked on it, and the panel shows what the PR's agent asks
   const handed = !t.busy ? t.handed : undefined
   const steer = handed
-    ? <NextSteps attach={lane} route={route} commands={commands} stepper handover={handoverBox(t)} replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:handed:${handed.at}`} toast={toast} placeholder={handedPlaceholder(handed)} />
+    ? <NextSteps attach={lane} route={route} commands={commands} stepper handover={handoverBox(t)} {...(run && { nextUrl: `/exec/${run.id}/next`, movesReply: `/exec/${run.id}/reply` })} replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:handed:${handed.at}`} toast={toast} placeholder={handedPlaceholder(handed)} />
     : handedBack
     ? <NextSteps attach={lane} route={route} commands={commands} stepper nextUrl={`/exec/${run.id}/next`} replyUrl={`/exec/${run.id}/reply`} draft={`ticket:${t.id}`} version={run.endedAt ?? ''} toast={toast} placeholder="Tell the agent what to change, answer, or do next…" />
-    : <NextSteps attach={lane} route={route} commands={commands} stepper replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:${t.busy}`} toast={toast}
+    : <NextSteps attach={lane} route={route} commands={commands} stepper {...(run && { nextUrl: `/exec/${run.id}/next`, movesReply: `/exec/${run.id}/reply`, busy: !!t.busy })} replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:${t.busy}`} toast={toast}
                  placeholder={t.busy ? 'Tell it something while it works: it reads it between steps, without stopping' : `What should ${t.id}’s implementation do differently?`} />
 
   return (
@@ -130,7 +130,7 @@ export function TicketThread(given: TicketThreadProps) {
       </div>
       {siblings && <p className="rounded-ctl bg-hover px-3 py-2 text-small text-fg-3">One run works {siblings.join(' → ')} together, so their activity is the same. A reply here goes to that run too.</p>}
       {run || all.length
-        ? <ActivityFeed after={movesUnder(all, { nextUrl: handedBack ? `/exec/${run.id}/next` : undefined, replyUrl: run ? `/exec/${run.id}/reply` : '', version: run?.endedAt ?? '', toast })} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
+        ? <ActivityFeed after={movesUnder(all)} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
         : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
         : <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>}
     </ThreadLayout>

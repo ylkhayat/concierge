@@ -450,6 +450,6 @@ function ReviewBar({ prs, picked, onPick, toast }: { prs: PrView[]; picked: stri
 
 /** What this PR's agent waits on you for, under its title: the list says it, so you needn't open the PR to know. */
 function Asks({ p }: { p: PrView }) {
-  const line = p.job && p.job.state !== 'running' && p.job.state !== 'queued' ? askLine(p.job.next) : undefined
+  const line = p.job && p.job.state !== 'running' && p.job.state !== 'queued' && p.flow?.state !== 'working' ? askLine(p.job.next) : undefined
   return line ? <span className="mt-0.5 block truncate text-meta text-wait-text" title={line}>Asks: {line}</span> : null
 }
