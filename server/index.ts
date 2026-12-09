@@ -656,13 +656,15 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
+  // shown from the start: every step it will run marked starting, so the card answers the click at once
+  ;(state.goes ??= {})[key] = g; g.steps.push(...plan.side.map((m) => ({ i: m.i, act: m.act, text: m.text, state: 'started' as const })))
+  bus.emit('change')
   let published: 'done' | 'sent' | undefined
   const toAgent: string[] = [] // publish steps Concierge had nothing for: the agent's to do
   const headBefore = p?.headSha
   let broke: string | undefined // a step failed: the ones after it don't run (a job after a push must test the pushed code)
   for (const m of plan.side) {
-    const st: Go['steps'][number] = { i: m.i, act: m.act, text: m.text, state: 'started' }
-    g.steps.push(st)
+    const st = g.steps.find((x) => x.i === m.i && x.text === m.text)! // marked starting above
     if (broke) { st.state = 'failed'; st.note = `not run: "${broke}" failed first`; continue }
     // a job after a publish tests the pushed code: the PR's head must have moved
     if (m.act === 'job' && published && p && p.headSha === headBefore) { st.state = 'failed'; st.note = 'not run: the push hasn\'t landed, so it would test the old head'; broke = m.text; continue }
@@ -3313,13 +3315,16 @@ app.post('/prs/:id/go', async (c) => {
   const p = pr(c.req.param('id')), b = await goBody(c)
   const d = directionFor(p?.job?.next, b)
   if (!p || !d) return c.json({ error: 'That direction is gone: the agent answered again' }, 409)
-  return c.json({ go: await goWith(p.id, p.repo, p, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)) })
+  // answered at once: the go shows its steps starting, and runs on (a publish or a job's start takes seconds)
+  void goWith(p.id, p.repo, p, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
+  return c.json({ go: liveGo(p.id) })
 })
 app.post('/exec/:run/go', async (c) => {
   const run = state.execs[c.req.param('run')], b = await goBody(c)
   const d = directionFor(run?.next, b)
   if (!run || !d) return c.json({ error: 'That direction is gone: the agent answered again' }, 409)
-  return c.json({ go: await goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)) })
+  void goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`exec:${run.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
+  return c.json({ go: liveGo(`exec:${run.id}`) })
 })
 app.get('/prs/:id/next', prNext(false))
 app.post('/prs/:id/next', prNext(true))

@@ -1680,6 +1680,13 @@ export function cancelExec(id: string) {
 // work for another ticket gets that ticket's own run, so its progress shows there and not on this one
 const handoverNote = (ids: string[]) => `
 
+Where a build goes: a ticket whose design PR (its ADR, its own PR) is open builds on top of that PR, stacked on its
+branch, never on the default branch; two tickets with an ADR each: each build stacks on its own ADR, and the stack is
+restructured so every build lands on top of its existing PR. Don't ask which base: that is the base.
+A pre-push check that fails in code your change doesn't touch (it fails on the base too) is not a reason to stop: fix
+it in a commit of its own when it's small, else end with directions past it (the push as a publish step, a handover
+to fix the base). Never stop at "say so and I'll do it".
+
 This run is for ${ids.join(', ')}. When you are asked (or about to) build, fix or ship work that belongs to another
 ticket, one with its own id (a follow-up you filed, one the person names, "stack it now"), don't do that work here.
 Finish what belongs to ${ids.join(', ')}, then end your final message with one line per such ticket:

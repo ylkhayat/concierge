@@ -209,8 +209,13 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   const [sending, setSending] = useState(false)
   const [gone, setGone] = useState<Gone[]>([])
   const { armed, arm } = useArm()
-  const live = !!q.data?.go?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
-  const go = q.data?.go && (live || ds.some((x) => x.title === q.data!.go!.dir)) ? q.data.go : undefined
+  // your click shows at once: the steps marked starting here until the server's go (made after it) is read
+  const [opt, setOpt] = useState<Go>()
+  const real = q.data?.go && (!opt || q.data.go.at >= opt.at) ? q.data.go : undefined
+  useEffect(() => { if (opt && real) setOpt(undefined) }, [real]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = opt ?? real
+  const live = !!opt || !!cur?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
+  const go = cur && (live || ds.some((x) => x.title === cur.dir)) ? cur : undefined
   const ended = !!go && !live
   // the open direction keeps its place by title when the answer changes; the agent's pick when it's gone
   const title = useRef<string>(undefined)
@@ -232,7 +237,7 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
     return () => clearTimeout(t)
   }, [ds]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setPicks(Object.fromEntries((d?.steps ?? []).map((x, i) => [i, x.act === 'decide' ? (x.options ?? []).findIndex((o) => o.recommended) : -1]).filter(([, j]) => j >= 0)))
+    setPicks({}) // nothing decided for you: the agent's pick is marked, but only your click decides
     setChecked({})
   }, [q.data?.steps, d?.title]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = d?.steps ?? []
@@ -248,8 +253,10 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
     if (publishing.length && armed !== 'go') return arm('go', () => {})
     if (armed) arm(armed, () => {})
     setSending(true)
+    setOpt({ id: 'mine', dir: d.title, at: new Date(Date.now() - 2000).toISOString(), results: [],
+      steps: list.flatMap((m, i) => (m.act !== 'decide' && on(i) ? [{ i, act: m.act, text: m.text, state: m.act === 'agent' ? 'sent' as const : 'started' as const }] : [])) })
     api(replyUrl.replace(/\/reply$/, '/go'), { dir: ds.indexOf(d), direction: d, ticked: checked, picks, text: '' })
-      .then(() => { toast(`Going: ${d.title === 'Next' ? 'the agent has it' : d.title}`); void q.refetch() }, (e: Error) => toast(e.message, 'error')).finally(() => setSending(false))
+      .then(() => void q.refetch(), (e: Error) => { setOpt(undefined); toast(e.message, 'error') }).finally(() => setSending(false))
   }
   const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   const label = d && (ds.length === 1 && d.title === 'Next' ? (ended ? 'Go again' : 'Go ahead') : `${ended ? 'Go again' : 'Go'} · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
