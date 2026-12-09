@@ -4,7 +4,9 @@ import { Avatar, ordered, PrList, tabOf, waiting, type Tab } from './components/
 import { AccountNow, Load, LoadRibbon } from './components/Load.tsx'
 import { Today } from './components/Today.tsx'
 import { Palette } from './components/Palette.tsx'
-import { Toaster, toast as sonner } from 'sonner'
+import { Toaster } from 'sonner'
+import { toast, TOASTS_AT_ONCE } from './toast.ts'
+import { ListSkeleton, ThreadSkeleton } from './design/Skeleton.tsx'
 import { AlertDock } from './components/Alerts.tsx'
 import { usePinNotifications } from './components/PinButton.tsx'
 import type { Alert } from '../server/alerts.ts'
@@ -55,11 +57,10 @@ import { Caught } from './ui/Caught.tsx'
 import { Settled } from './ui/Settled.tsx'
 
 const readHash = () => decodeURIComponent(location.hash.slice(1)) || undefined
-type Toast = { tone: 'ok' | 'error' }
 
 // a view with a list and what is open beside it (Review, Ship): the same column and the same wait in both
 const LIST_COL = 'w-full shrink-0 flex-col border-r border-line lg:flex lg:w-[320px] 2xl:w-[360px]'
-const ListSkeleton = () => <div className="space-y-2 p-3 pt-14">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-[52px] animate-pulse rounded-ctl bg-fill/50" style={{ animationDelay: `${i * 120}ms` }} />)}</div>
+// (the list's and the thread's skeletons: src/design/Skeleton.tsx)
 
 const modeOf = (): Mode => {
   const p = location.pathname
@@ -160,8 +161,7 @@ export function App() {
     return () => removeEventListener('click', open, true)
   }, [linearApp])
 
-  // quick confirmations ("Copied", "Run queued"): sonner, like the alerts
-  const toast = (msg: string, tone: Toast['tone'] = 'ok') => { if (tone === 'ok') sonner.success(msg); else sonner.error(msg) }
+  // toasts (toast.ts): errors and what happened elsewhere; a click's own result shows on its control
 
   const away = useAway() // this machine's view: repositories not on it, whose PRs and tickets aren't listed or opened here
   const held = useHeld() // repositories no machine can work on now, and why
@@ -245,7 +245,10 @@ export function App() {
   // "stack:<any of its PRs>" selects the stack itself: found from that PR as the stack is now, so a link survives restacking
   const stack = selected?.startsWith('stack:') && prs ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined
   const stackPage = stack && <Detail key={stack.key}><StackPage stack={stack} prs={prs ?? []} waiting={waiting} onSelect={(id) => goPr(id)} onTicket={(id) => goTicket(id)} toast={toast} /></Detail>
-  const detailOpen = !!pr || !!codebaseRepo || !!ticket || !!stack
+  // a link straight to a PR, a stack or a ticket, while the list it is found in is still being read: its page is on
+  // its way, so its skeleton shows, not Today (which flashed first and was then replaced)
+  const opening = !!selected && !codebaseRepo && (mode === 'review' ? !prs : mode === 'exec' ? !exec || (exec.configured && !exec.at) : false)
+  const detailOpen = !!pr || !!codebaseRepo || !!ticket || !!stack || opening
   // the list follows the open PR (link, notification, hash) until you pick a tab yourself
   const tab = pickedTab ?? (pr ? tabOf(pr) : stack?.members[0] ? tabOf(stack.members[0]) : 'review')
   // Review under the focus: its PRs (the open one stays listed, even from a link into another repo)
@@ -378,6 +381,9 @@ export function App() {
   // the rail: icons only, or open with the modes, the application and the workspaces by name (its toggle sits at the
   // top, beside the mode); kept per browser
   const [wide, setWideState] = useState(() => { try { return localStorage.getItem('rail-wide') === '1' } catch { return false } })
+  // wide enough for the list and the open thread side by side (lg): where the toasts stand depends on it
+  const [roomy, setRoomy] = useState(() => matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => { const m = matchMedia('(min-width: 1024px)'), f = () => setRoomy(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   const setWide = (w: boolean) => { setWideState(w); try { localStorage.setItem('rail-wide', w ? '1' : '0') } catch {} }
   const W = (narrow: string, w: string) => (wide ? w : narrow)
   const Head = ({ children }: { children: string }) => wide ? <span className="hidden px-2.5 pb-0.5 pt-2 label text-fg-4 md:block">{children}</span> : null
@@ -479,7 +485,7 @@ export function App() {
           {/* in Codebase the left column picks the repository; elsewhere it is the PR list */}
           {codebaseRepo ? <RepoList selected={codebaseRepo} onSelect={(r) => { setFocus(r); select(`codebase:${r}`) }} now={now} version={health?.lastPollAt} />
             : focusedPrs ? <PrList prs={focusedPrs} selected={selected} onSelect={select} query={query} onQuery={setQuery} now={now} tab={tab} onTab={setTab} picked={pickedPrs} onPick={setPickedPrs} toast={toast} />
-            : <ListSkeleton />}
+            : <ListSkeleton tabs />}
         </div>
       </aside>
       <main data-detail className={`min-w-0 flex-1 overflow-hidden lg:block ${detailOpen ? 'block' : 'hidden'}`}>
@@ -489,7 +495,7 @@ export function App() {
               <CodebaseView repo={codebaseRepo} repos={repos} onRepo={(r) => select(`codebase:${r}`)} health={health} toast={toast} />
             </Suspense>
           </div>
-        ) : stackPage ? stackPage : pr ? null : (
+        ) : stackPage ? stackPage : pr ? null : opening ? <ThreadSkeleton /> : (
           <Today missing={missing} onSkills={() => setSettingsOpen('skills')} me={me?.name ?? me?.login} prs={focusedPrs ?? []} tickets={scoped} focus={focus} health={health} now={now} onPr={select} onTicket={goTicket} />
         )}
         {/* the last PRs opened stay alive, hidden (Activity): back on one, it is there at once, as you left it */}
@@ -507,7 +513,7 @@ export function App() {
   // Exec has Review's shape: tickets on the left, the open one on the right; the accent and the work differ
   const execFrame = (
     <div className="relative flex min-h-0 flex-1">
-      <aside className={`${LIST_COL} ${ticket ? 'hidden' : 'flex'}`}>
+      <aside className={`${LIST_COL} ${ticket || opening ? 'hidden' : 'flex'}`}>
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pb-1 pt-4">
           <a href="/ship" onClick={(e) => { e.preventDefault(); select(undefined) }} className="text-title font-semibold tracking-tight">Ship</a>
           {waitingBadge(execWaiting)}
@@ -519,8 +525,8 @@ export function App() {
             : <ListSkeleton />}
         </div>
       </aside>
-      <main data-detail className={`@container min-w-0 flex-1 overflow-hidden lg:block ${ticket || stack ? 'block' : 'hidden'}`}>
-        {stackPage ? stackPage : ticket ? null : (
+      <main data-detail className={`@container min-w-0 flex-1 overflow-hidden lg:block ${ticket || stack || opening ? 'block' : 'hidden'}`}>
+        {stackPage ? stackPage : ticket ? null : opening ? <ThreadSkeleton /> : (
           <ExecHome repo={focus} tickets={scoped} prs={prs ?? []} now={now} onTicket={select} onPr={goPr} onMap={focus && repos.includes(focus) ? () => goCodebase(focus) : undefined} />
         )}
         {recentTickets.map((t) => (
@@ -543,7 +549,7 @@ export function App() {
         <Onboarding health={health} theme={theme} onTheme={setTheme} toast={toast}
                     onDone={() => { setConfigured(true); setSetupOpen(false) }}
                     onClose={configured ? () => setSetupOpen(false) : undefined} />
-        <Toaster position="bottom-right" theme={theme} closeButton gap={8} visibleToasts={5} toastOptions={{ className: 'font-sans' }} />
+        <Toaster position="bottom-right" theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
       </Suspense>
     )
   }
@@ -594,7 +600,8 @@ export function App() {
           {/* a system alert (GitHub sync, memory, the Claude login) is about Concierge itself: nothing to open */}
           {/* in a focus block the alerts wait, faded, until it ends */}
           <span className={focusBlock() ? 'pointer-events-none opacity-30' : 'contents'}><AlertDock alerts={alerts} now={now} onOpen={openAlert} /></span>
-          {health && <SpendChip health={health} onOpen={() => setSettingsOpen('usage')} />}
+          {/* its place is kept until the figures are in (the width of the bare amount), so nothing beside it is pushed */}
+          {health ? <SpendChip health={health} onOpen={() => setSettingsOpen('usage')} /> : <span aria-hidden className="invisible inline-flex items-center gap-1 px-1.5 leading-[18px] tabular-nums">$0.00 today</span>}
           {/* the machine's load needs the width: below 1280 it is one click away in the rail's gauge */}
           <span className="hidden xl:contents"><LoadRibbon /></span>
           <span className="flex w-44 shrink-0 justify-end max-md:w-auto"><UpdateChip onOpen={() => setSettingsOpen('machines')} /></span>
@@ -612,7 +619,11 @@ export function App() {
         { id: 'settings', label: 'Settings', run: openSettings },
         { id: 'theme', label: `Switch to ${document.documentElement.classList.contains('dark') ? 'light' : 'dark'} theme`, run: () => setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark') },
       ]} />
-      <Toaster position="bottom-right" offset={{ bottom: 40, right: 16 }} theme={theme} closeButton gap={8} visibleToasts={5} toastOptions={{ className: 'font-sans' }} />
+      {/* where a toast covers nothing you act on: bottom-right it sat on the next step's dock, the one place a click
+          was just made. Wide, it stands in the list's column, clear of the rail and above the status bar (the open
+          thread's box and dock are right of it); narrower, where the thread takes the whole width, over the title */}
+      {roomy ? <Toaster position="bottom-left" offset={{ bottom: 40, left: (wide ? 232 : 60) + 12 }} style={{ '--width': '296px' } as React.CSSProperties} theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
+        : <Toaster position="top-center" offset={8} theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />}
     </div>
   )
 }

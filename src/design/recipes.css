@@ -45,11 +45,12 @@
 @utility btn-lg { padding: 0.5rem 1rem; font-size: var(--text-body); }
 
 /* a turn of the chat that belongs to Intent or Understanding: a plain message with a thin rail of its lane's colour
-   (--lane) and its name over it; it fades in as it arrives */
+   (--lane) and its name over it. It fades in only the first time it is shown (lane-new, given by useOnce): the
+   animation used to be on the lane itself and replayed on every mount, so a tab switched back to "arrived" again */
 @utility lane {
   padding: 0.125rem 0 0.125rem 0.75rem; box-shadow: inset 2px 0 0 color-mix(in oklch, var(--lane) 70%, transparent);
-  animation: detail-in 320ms var(--ease-out);
 }
+@utility lane-new { animation: detail-in 320ms var(--ease-out); }
 @utility lane-intent { --lane: var(--vital-intent); }
 @utility lane-understanding { --lane: var(--vital-understanding); }
 
@@ -72,6 +73,14 @@
   &:hover, &:focus-within, &:focus-visible { opacity: 1; filter: none; }
 }
 @keyframes vital-drift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
+/* what is still loading: a quiet fill that breathes where the content will be, at the content's own height
+   (Skeleton.tsx), so nothing jumps when it arrives. Still for who asked for less motion */
+@utility skeleton {
+  border-radius: var(--radius-chip); background: var(--fill); animation: skeleton-pulse 1.4s var(--ease-inout) infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@keyframes skeleton-pulse { 50% { opacity: 0.45; } }
 
 /* a button whose click is with the server (lib.ts marks it): a spinner over its label, the label kept for its width,
    so nothing beside it moves; no second click meanwhile */

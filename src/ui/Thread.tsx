@@ -5,6 +5,9 @@
 import { ChevronRight, CloudOff, LoaderCircle, MessageSquareQuote, type LucideIcon } from 'lucide-react'
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhone } from '../components/NextPanel.tsx'
+import { useOnce } from '../once.ts'
+import { useAct } from '../act.ts'
+import { Btn } from '../design/Btn.tsx'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'quiet'
 const TONE: Record<Tone, string> = {
@@ -138,7 +141,7 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
         </div>
         <section aria-label={current.label} className={`${open ? 'flex' : 'hidden'} ${phone ? 'relative order-1 flex-1' : 'absolute inset-0 z-20'} min-h-0 min-w-0 flex-col bg-bg-app @[1100px]/thread:static @[1100px]/thread:z-auto @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-1 @[1100px]/thread:flex @[1100px]/thread:bg-surface-2/40 ${under ? '' : '@[1100px]/thread:row-span-2'}`}>
           <div className="hidden shrink-0 border-b border-line px-4 @[1100px]/thread:block"><TabBar tabs={tabs} tab={tab} onTab={onTab} /></div>
-          <Quotable onAsk={ask} fill={current.fill} key={current.id} page={phone}>{pane}</Quotable>
+          <Quotable onAsk={ask} fill={current.fill} key={current.id} once={`${subject ?? ''}:${current.id}`} page={phone}>{pane}</Quotable>
         </section>
         {/* under the panel: the next step, beside the box. Narrow, under the box: at most a third of what is left, so the
             conversation, the box and it (a working bar opened to its details) all keep a place */}
@@ -162,7 +165,9 @@ function TabBar<Id extends string>({ tabs, tab, onTab, chat, onChat }: { tabs: P
 }
 
 /** The open tab's content, faded in; select a passage in it and a button quotes it into the composer. */
-function Quotable({ children, onAsk, fill, page }: { children: ReactNode; onAsk?: (q: string) => void; fill?: boolean; page?: boolean }) {
+function Quotable({ children, onAsk, fill, page, once }: { children: ReactNode; onAsk?: (q: string) => void; fill?: boolean; page?: boolean; once: string }) {
+  // a tab fades in the first time it is opened on this PR or ticket; going back and forth between tabs replays nothing
+  const first = useOnce(`tab:${once}`)
   const ref = useRef<HTMLDivElement>(null)
   const [sel, setSel] = useState<{ text: string; top: number; left: number }>()
   const read = () => {
@@ -179,7 +184,7 @@ function Quotable({ children, onAsk, fill, page }: { children: ReactNode; onAsk?
   }
   return (
     // page (a phone): it reads in the thread's own scroll; one that fills (a graph) gets most of the screen to pan in
-    <div ref={ref} onMouseUp={read} onKeyUp={read} className={`relative min-h-0 flex-1 animate-[detail-in_180ms_var(--ease-snappy)] ${fill ? `flex flex-col overflow-hidden ${page ? 'h-[70dvh] flex-none' : ''}` : page ? '' : 'overflow-y-auto'}`}>
+    <div ref={ref} onMouseUp={read} onKeyUp={read} className={`relative min-h-0 flex-1 ${first ? 'animate-[detail-in_180ms_var(--ease-snappy)]' : ''} ${fill ? `flex flex-col overflow-hidden ${page ? 'h-[70dvh] flex-none' : ''}` : page ? '' : 'overflow-y-auto'}`}>
       {children}
       {sel && (
         <button onMouseDown={(e) => e.preventDefault()} onClick={quote} style={{ top: sel.top, left: sel.left }}
@@ -244,17 +249,23 @@ export function ThreadHeader({ crumb, title, status, meta, links, nav, actions, 
   crumb: ReactNode; title: string; status?: ReactNode; meta?: ReactNode; links?: ReactNode; nav?: ReactNode; actions?: ReactNode; back?: ReactNode
 }) {
   return (
-    // compact: the crumb and title, then everything else on one row that wraps only when it must
+    // two rows that hold still: the crumb and the title (one line; the whole title under the pointer), then where it
+    // stands, its chips and its links on one line. Neither wraps: a chip arriving used to push the whole thread down
     <header className="space-y-1.5 px-3 pb-2 pt-2 sm:px-5 lg:px-7">
       {back}
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-fg-3">{crumb}</div>
-          <h1 className="line-clamp-2 text-reading font-semibold leading-snug tracking-tight text-fg-1 [overflow-wrap:anywhere]" title={title}>{title}</h1>
+          <h1 className="truncate text-reading font-semibold leading-snug tracking-tight text-fg-1" title={title}>{title}</h1>
         </div>
         {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
       </div>
-      {(status || meta || links || nav) && <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">{status}{meta}{links}{nav}</div>}
+      {/* a phone keeps the wrap: three groups don't fit its width, and there the header scrolls with the page */}
+      {(status || meta || links || nav) && <div className="flex min-w-0 items-center gap-x-2.5 gap-y-1 max-sm:flex-wrap">
+        {status && <div className="flex shrink-0 items-center gap-x-2.5">{status}</div>}
+        {meta ? <div className="flex min-w-0 flex-1 items-center">{meta}</div> : <span className="flex-1" />}
+        {(links || nav) && <div className="flex shrink-0 items-center gap-x-2.5">{links}{nav}</div>}
+      </div>}
     </header>
   )
 }
@@ -290,14 +301,17 @@ export function NextCard({ title, why, details, detailsLabel, actions, also, mor
 /** Inside a WorkingBar, whose line already has Stop: what it unfolds doesn't offer a second one. */
 export const StopAbove = createContext(false)
 
-export function WorkingBar({ title, sub, stop, children }: { title: string; sub?: ReactNode; stop?: () => void; children?: ReactNode }) {
+export function WorkingBar({ title, sub, stop, children }: { title: string; sub?: ReactNode; stop?: () => unknown; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
+  // Stop is a write like any other: the bar says "Stopping…" from the click until the server answers (the run's own
+  // end then replaces the bar), a second click does nothing, and a refusal shows beside it
+  const stopping = useAct(async () => { await stop?.() })
   return (
     <section aria-label="The agent is working" className="flex max-h-full min-h-0 flex-col card">
       <div className="flex shrink-0 items-center gap-3 px-4 py-2">
         <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-run-text" />
-        <span className="min-w-0 flex-1 truncate text-small"><span className="font-semibold text-fg-1">{title}</span>{sub && <span className="text-fg-3"> · {sub}</span>}</span>
-        {stop && <button onClick={stop} className="rounded-ctl px-2.5 py-1 text-small font-medium text-fg-2 hov hover:text-fail-text">Stop</button>}
+        <span className="min-w-0 flex-1 truncate text-small"><span className="font-semibold text-fg-1">{title}</span>{stopping.pending ? <span className="text-fg-3"> · Stopping…</span> : sub && <span className="text-fg-3"> · {sub}</span>}</span>
+        {stop && <Btn variant="bare" act={stopping} className="shrink-0 rounded-ctl px-2.5 py-1 text-small font-medium text-fg-2 hov hover:text-fail-text">Stop</Btn>}
         {children && (
           <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Hide the details' : 'Show the details'} className="rounded-ctl p-1 text-fg-3 hov hover:text-fg-1">
             <ChevronRight className={`size-4 transition-transform duration-200 ${open ? 'rotate-90' : '-rotate-90'}`} />

@@ -4,11 +4,14 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // stack: every number here is rolled up from its PRs as they are now, so unstacking or restacking just changes what the
 // page shows. A single PR is a stack of one. Each PR keeps its own conversation, one click away.
 import { ArrowRight, ArrowUpRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import { MovesCard } from '../components/Moves.tsx'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { useAct } from '../act.ts'
+import { ActBtn, Btn, Why } from '../design/Btn.tsx'
+import type { Say } from '../toast.ts'
 import { api, type Activity, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { StatusBadge } from '../components/StatusBadge.tsx'
@@ -27,7 +30,7 @@ const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' ||
 export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   stack: StackView; prs: PrView[]; waiting: (p: PrView) => boolean
   onSelect: (id: string) => void; onTicket: (id: string) => void
-  toast: (m: string, tone?: 'ok' | 'error') => void
+  toast: Say
 }) {
   const { members, all, tickets } = stack
   const { card } = useStackNext({ stack: all, prs, toast })
@@ -59,11 +62,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const onGitHub = useApi<{ url: string | null }>(all.length > 1 ? `/stacks/github?repo=${enc(all[0].repo)}&prs=${all.map((p) => p.number).join(',')}` : undefined, { staleTime: 300_000 }).data
   const driven = useApi<{ run: { id: string; state: string; summary?: string; costUsd?: number; helpers?: boolean } | null }>(drivePath, { refetchInterval: 60_000 }) // its run's changes refresh it at once (query.ts staleNow)
   const driveRun = driven.data?.run, driving = driveRun?.state === 'running' || driveRun?.state === 'queued'
-  const drive = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then((r: { sent?: string; busy?: string[] }) => {
+  // words for the stack's agent: where they went is said (it differs: queued, taken in mid-run, a new run); a refusal
+  // is the caller's to show, on the button it came from (driveTo) or as a toast (drive, from the box)
+  const driveTo = (text = '') => api('/stacks/drive', { pr: anchor?.id, text, push: true }).then((r: { sent?: string; busy?: string[] }) => {
     toast(r.sent === 'queued' ? 'Sent: the stack agent reads it as it starts'
       : r.sent ? `Sent to the running stack agent: it takes it in after its current step${r.busy?.length ? ` (it leaves ${r.busy.join(', ')} to their own agents)` : ''}`
       : 'One agent resolves the whole stack now, bottom first')
-    if (drivePath) refresh(drivePath); return true }, (e: Error) => { toast(e.message, 'error'); return false })
+    if (drivePath) refresh(drivePath) })
+  const drive = (text = '') => driveTo(text).then(() => true, (e: Error) => { toast(e.message, 'error'); return false })
   const driveEnd = driveRun?.summary?.match(/STACK (done|needs you:.*)$/m)?.[1]
   // the stack agent's one question: answered here with a tap (its choices) or in the composer, which starts the next run
   const asked = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined
@@ -81,22 +87,33 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // branch, none waiting for another; one still running gets its next step as it ends. Publish lands the ready ones from the
   // bottom up and posts their replies
   const mineHere = members.filter((p) => p.mine)
-  const drivenOn = mineHere.some((p) => p.driven)
+  // Drive as the server last answered it, until the list says the same: the click shows in its own answer. It used
+  // to spin for a fixed 1.5 s whatever the server had said, then show the old state until the list caught up
+  const listDriven = mineHere.some((p) => p.driven)
+  const [driveSaid, setDriveSaid] = useState<boolean>()
+  useEffect(() => setDriveSaid(undefined), [listDriven])
+  const drivenOn = driveSaid ?? listDriven
   // the server's pipeline (server/pipeline.ts) says where each PR stands and what the stack may do next: the page only
   // shows it, so the two can never disagree. The count is only the PRs pushed toward ready that still have a way to go
   const plan = members.find((p) => p.plan)?.plan
   const tally = plan?.counts ?? { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
   const goal = plan?.goal ?? 0
   // who hasn't approved, on the PRs Publish takes: asked to review again once their fixes land (ticked here)
-  const reqOn = members.some((p) => p.rerequestOn)
-  const setReq = (on: boolean) => api('/stacks/rerequest', { pr: anchor.id, on }).catch((e: Error) => toast(e.message, 'error'))
+  // the switch flips with the click and goes back if the server refuses (settle.ts `pending`, PrList's overrides)
+  // ponytail: the override is dropped when the list's value changes; an answer that says yes and changes nothing would keep it until the page is left
+  const listReq = members.some((p) => p.rerequestOn)
+  const [reqSaid, setReqSaid] = useState<boolean>()
+  useEffect(() => setReqSaid(undefined), [listReq])
+  const reqOn = reqSaid ?? listReq
+  const req = useAct((on: boolean) => { setReqSaid(on); return api('/stacks/rerequest', { pr: anchor.id, on }) }, { onError: () => setReqSaid(undefined) })
+  const setReq = (on: boolean) => void req.run(on)
   // what Publish takes: the plan's land, from the bottom up to the highest PR that is ready or has fixes waiting
   const readyN = plan?.land?.fixes ?? 0
   const landIds = plan?.land?.ids ?? []
   const askers = [...new Set(members.filter((p) => landIds.includes(p.id)).flatMap((p) => p.reviewers ?? []))]
-  // the click shows at once: the drive starts on the server, and the list catches up a moment later
-  const [flipping, setFlipping] = useState(false)
-  const autopilot = (on: boolean) => { setFlipping(true); return api('/stacks/drive-prs', { pr: anchor.id, on }).then((r: { count: number }) => toast(on ? `Driving ${r.count} PRs to ready, side by side` : 'Stopped driving: what runs now finishes'), (e: Error) => toast(e.message, 'error')).finally(() => setTimeout(() => setFlipping(false), 1500)) }
+  // pending until the server answers, then what it answered (driveSaid)
+  const driveOn = useAct((): Promise<{ count: number }> => api('/stacks/drive-prs', { pr: anchor.id, on: true }), { apply: (r) => { if (r.count) setDriveSaid(true) }, onDone: (r) => toast(`Driving ${r.count} PRs to ready, side by side`, 'ok', { quiet: r.count > 0 }) })
+  const driveOff = useAct(() => api('/stacks/drive-prs', { pr: anchor.id, on: false }), { apply: () => setDriveSaid(false), onDone: () => toast('Stopped driving: what runs now finishes') })
   // the PRs only you can move on, each with where to answer it
   const yours = mineHere.filter((p) => (!drivenOn || p.driven) && p.lane === 'yours')
   // what runs in the stack now, said above every side tab: is it safe to click, or is another PR still being worked
@@ -109,7 +126,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     <span className="min-w-0 truncate">{work.length ? `Working: ${work.join(', ')}. What it touches may still change` : 'Nothing running: safe to act'}</span>
   </div>
   const settled = yours.filter((p) => p.flow.next === 'read' || p.flow.also.includes('read'))
-  const publish = () => arm('publish', () => void api('/stacks/publish', { pr: anchor.id }).then((r: { landing: number[]; posting: number[] }) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`), (e: Error) => toast(e.message, 'error')))
+  const publishing = useAct((): Promise<{ landing: number[]; posting: number[] }> => api('/stacks/publish', { pr: anchor.id }), { onDone: (r) => toast(`Landing ${r.landing.length} PR${r.landing.length === 1 ? '' : 's'}, then posting the replies of ${r.posting.map((n) => `#${n}`).join(', ')}`) })
   // a Publish landing now (one push for the PRs it took): say so, or the page looks like nothing happened
   const landingNow = members.filter((p) => p.lane === 'landing')
   // someone else's stack: what's next is reviewing what no agent has read yet, then a verdict on each the review finished.
@@ -119,12 +136,13 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const answers = mineHere.length ? [] : members.filter((p) => p.flow.next === 'answer')
   const verdictOf = (p: PrView) => ((p.crit?.blocking ?? 0) > 0 ? 'COMMENT' : 'APPROVE') as 'COMMENT' | 'APPROVE'
   const toApprove = decide.filter((p) => verdictOf(p) === 'APPROVE'), toComment = decide.filter((p) => verdictOf(p) === 'COMMENT')
-  const reviewFresh = () => void api('/review/run', { stacks: [fresh.map((p) => p.id)] }).then(() => toast(`Reviewing ${fresh.length} PR${fresh.length === 1 ? '' : 's'}, bottom first`), (e: Error) => toast(e.message, 'error'))
+  const reviewing = useAct(() => api('/review/run', { stacks: [fresh.map((p) => p.id)] }))
+  // a verdict to GitHub for each: what couldn't start is the reason shown on the button (the rest went)
   const accept = (ps: PrView[]) => Promise.allSettled(ps.map((p) => api(`/prs/${enc(p.id)}/submit`, { event: verdictOf(p) }))).then((rs) => {
-    const bad = rs.filter((r) => r.status === 'rejected').length
-    toast(bad ? `${ps.length - bad} going to GitHub; ${bad} couldn't start` : ps.length === 1 ? `#${ps[0].number}: ${verdictOf(ps[0]) === 'APPROVE' ? 'approving' : 'posting the findings'}` : `${ps.length} going to GitHub`, bad ? 'error' : 'ok')
+    const bad = rs.filter((r) => r.status === 'rejected')
+    if (bad.length) throw new Error(ps.length === 1 ? (bad[0] as PromiseRejectedResult).reason?.message ?? "It couldn't start" : `${ps.length - bad.length} going to GitHub; ${bad.length} couldn't start`)
   })
-  const acceptAll = () => arm('accept', () => void accept(decide))
+  const accepting = useAct(() => accept(decide))
   // a land that just went through: said for a while, or Publish only vanishes and the page looks like nothing happened
   // ponytail: the 15 minutes are checked on render, so the line leaves at the next update after that
   const landed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'done' && o.result?.startsWith('landed') && o.endedAt && Date.now() - Date.parse(o.endedAt) < 15 * 60_000)
@@ -140,16 +158,16 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex flex-wrap items-center gap-2">
       {readyN > 0 && !landingNow.length
-        ? <button onClick={publish} title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'} (seconds); a PR that conflicts is rebased with the agent and pushed at the end. Then the drafted replies post`} className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'publish' ? 'isolate overflow-hidden' : ''}`}>
-            {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <><Send className="size-3.5" />Smart publish · {readyN}</>}{armed === 'publish' && <ArmBar on="color" />}
-          </button>
-        : !drivenOn && <button onClick={() => void autopilot(true)} disabled={flipping} title={step.why} className="inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm">{flipping ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{flipping ? 'Starting…' : 'Drive to ready'}</button>}
-      {drivenOn && <button onClick={() => void autopilot(false)} disabled={flipping} title={spinning ? 'Stop starting new runs; what runs now finishes' : tally.yours ? 'No agent is working: the rest waits on you (the rows below). Still watching: a new reviewer comment starts that PR again' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
-          {spinning || flipping ? <LoaderCircle className="size-3 animate-spin text-run-text" /> : <Tick className="size-3 text-ok-text" />}{spinning ? 'Driving' : tally.yours ? 'Paused on you' : 'Watching'} · Stop</button>}
+        ? <Btn variant="primary" size="sm" className="shrink-0" icon={Send} act={publishing} armed={armed === 'publish'} onClick={() => arm('publish', () => void publishing.run())} title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'} (seconds); a PR that conflicts is rebased with the agent and pushed at the end. Then the drafted replies post`}>
+            {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <>Smart publish · {readyN}</>}
+          </Btn>
+        : !drivenOn && <Btn variant="primary" size="sm" className="shrink-0" icon={ArrowRight} act={driveOn} title={step.why}>Drive to ready</Btn>}
+      {drivenOn && <Btn variant="bare" act={driveOff} title={spinning ? 'Stop starting new runs; what runs now finishes' : tally.yours ? 'No agent is working: the rest waits on you (the rows below). Still watching: a new reviewer comment starts that PR again' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
+          {spinning ? <LoaderCircle className="size-3 animate-spin text-run-text" /> : <Tick className="size-3 text-ok-text" />}{spinning ? 'Driving' : tally.yours ? 'Paused on you' : 'Watching'} · Stop</Btn>}
     </span>
   )
   const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (
-    <button type="button" role="switch" aria-checked={on} onClick={() => void set(!on)} title={title} className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}>
+    <button type="button" role="switch" data-act="switch" aria-checked={on} onClick={() => void set(!on)} title={title} className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}>
       <span className={`flex size-3 items-center justify-center rounded ${on ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{on && <Tick className="size-2" strokeWidth={3} />}</span>{label}
     </button>
   )
@@ -157,6 +175,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     <div className="flex flex-wrap items-center gap-3 text-meta">
       <span className="text-fg-4">When publishing</span>
       {toggle(reqOn, setReq, `ask ${askers.length ? `${askers.length} reviewer${askers.length === 1 ? '' : 's'}` : 'reviewers'} again`, askers.length ? `Once the fixes land, ask ${askers.join(', ')} to review again` : "Once the fixes land, ask who hasn't approved to review again")}
+      <Why>{req.error}</Why>
     </div>
   )
   const [more, setMore] = useState(false)
@@ -193,7 +212,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           <div className="card px-3.5 py-2.5 text-small">
             <p className="text-fg-1"><span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />The stack agent asks: {stackAsk}</p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {stackOpts.map((o, i) => <button key={o} onClick={() => void drive(`Your question: ${stackAsk}\nMy answer: (${String.fromCharCode(97 + i)}) ${o}`)} className="btn-outline btn-sm max-w-full truncate text-left" title={o}>({String.fromCharCode(97 + i)}) {o}</button>)}
+              {stackOpts.map((o, i) => <ActBtn key={o} variant="outline" size="sm" run={() => driveTo(`Your question: ${stackAsk}\nMy answer: (${String.fromCharCode(97 + i)}) ${o}`)} className="max-w-full truncate text-left" title={o}>({String.fromCharCode(97 + i)}) {o}</ActBtn>)}
               <span className="text-meta text-fg-3">{stackOpts.length ? 'or answer below' : 'Answer below: the next run starts with it'}</span>
               {stepBtn && <span className="ml-auto">{stepBtn}</span>}
             </div>
@@ -206,9 +225,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {decide.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-ok" />
               <span className="min-w-48 flex-1 text-fg-1">{decide.length} reviewed: {[toApprove.length && `${toApprove.length} to approve`, toComment.length && `${toComment.length} with blocking findings to post`].filter(Boolean).join(', ')}. Each row below says which; Edit opens its PR.</span>
-              <button onClick={acceptAll} title="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks" className={`relative inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm ${armed === 'accept' ? 'isolate overflow-hidden' : ''}`}>
-                {armed === 'accept' ? <ArmLabel>{`Confirm: accept ${decide.length}`}</ArmLabel> : <><Tick className="size-3.5" />Accept all {decide.length}</>}{armed === 'accept' && <ArmBar on="color" />}
-              </button>
+              <Btn variant="primary" size="sm" className="shrink-0" icon={Tick} act={accepting} armed={armed === 'accept'} onClick={() => arm('accept', () => void accepting.run())} title="Each PR's suggested verdict goes to GitHub: an approve (non-blocking findings as comments), or the findings as comments where one blocks">
+                {armed === 'accept' ? <ArmLabel>{`Confirm: accept ${decide.length}`}</ArmLabel> : <>Accept all {decide.length}</>}
+              </Btn>
             </div>}
             {answers.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} title={askOf(p) ?? p.flow.why} className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-2">#{p.number}: the agent asks you: {askOf(p) ?? p.flow.why}</span>
@@ -217,7 +236,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {fresh.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
               <span className="min-w-48 flex-1 text-fg-1">{fresh.length} not reviewed yet: #{fresh[0].number}{fresh.length > 1 ? `–#${fresh.at(-1)!.number}` : ''}</span>
-              <button onClick={reviewFresh} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${decide.length ? 'btn-outline' : 'btn-primary'}`}><ArrowRight className="size-3.5" />Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}</button>
+              <Btn variant={decide.length ? 'outline' : 'primary'} size="sm" className="shrink-0" icon={ArrowRight} act={reviewing}>Review {fresh.length === 1 ? 'it' : `the ${fresh.length}`}</Btn>
             </div>}
           </div>
         )
@@ -251,18 +270,20 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {settled.length > 1 && <div className="flex w-full flex-wrap items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-wait" />
               <span className="min-w-48 flex-1 text-fg-1">{settled.length} saw their comments and found nothing to do</span>
-              <button onClick={() => arm('read-all', () => void Promise.allSettled(settled.map((p) => api(`/prs/${enc(p.id)}/read`, {}))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; toast(bad ? `${settled.length - bad} cleared; ${bad} failed` : `${settled.length} PRs: nothing waits on you there now`, bad ? 'error' : 'ok') }))} title="None of their comments needs an answer: they stop waiting on you, without a run" className={`relative shrink-0 btn-ghost btn-sm ${armed === 'read-all' ? 'isolate overflow-hidden' : ''}`}>{armed === 'read-all' ? <ArmLabel>{`Confirm: all ${settled.length}`}</ArmLabel> : `Nothing to answer on all ${settled.length}`}{armed === 'read-all' && <ArmBar />}</button>
-              {!driving && <button onClick={() => void drive(`Work these to ready, bottom first: ${settled.map((p) => `#${p.number} (${p.head})`).join(', ')}. Each was looked at and nothing was done; read each one's open comments and threads again, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent goes through all of them again: fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">Fix all {settled.length}</button>}
+              <ActBtn variant="ghost" size="sm" className="shrink-0" confirm={{ armed: armed === 'read-all', arm: (go) => arm('read-all', go), label: `Confirm: all ${settled.length}` }}
+                      run={() => Promise.allSettled(settled.map((p) => api(`/prs/${enc(p.id)}/read`, {}))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; if (bad) throw new Error(`${settled.length - bad} cleared; ${bad} failed`) })}
+                      title="None of their comments needs an answer: they stop waiting on you, without a run">Nothing to answer on all {settled.length}</ActBtn>
+              {!driving && <ActBtn variant="outline" size="sm" className="shrink-0" run={() => driveTo(`Work these to ready, bottom first: ${settled.map((p) => `#${p.number} (${p.head})`).join(', ')}. Each was looked at and nothing was done; read each one's open comments and threads again, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent goes through all of them again: fixes what needs fixing and drafts the replies">Fix all {settled.length}</ActBtn>}
             </div>}
             {/* one line per reason, not per PR: the same ask on eleven PRs reads once, its PRs as chips, one move for all */}
             {groupsOf(yours.filter((p) => !(settled.length > 1 && settled.includes(p)))).map(([why, ps]) => { const ci = ps[0].flow.state === 'ci-failed'; return (
               <div key={why} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
                 <span className={`size-1.5 shrink-0 rounded-full ${ci ? 'bg-fail' : 'bg-wait'}`} />
                 <span className="min-w-48 flex-1 truncate text-fg-1" title={why}>{ci ? `CI fails on ${ps.length === 1 ? 'one PR' : `${ps.length} PRs`}` : ps.length > 1 ? `${ps.length} PRs: ${why}` : `#${ps[0].number}: ${why}`}</span>
-                {ci ? <button onClick={() => void api(`/prs/${enc(ps[0].id)}/fix-ci`, { ids: ps.map((p) => p.id) }).then(() => toast(`Fix CI: the stack's agent takes ${ps.length === 1 ? `#${ps[0].number}` : `all ${ps.length}`} in one pass`), (e: Error) => toast(e.message, 'error'))} title="The stack's agent reads the failing checks, fixes each cause once where it starts, as fixes for Publish; a flaky one it re-runs. Nothing is pushed until Publish" className="btn-outline btn-sm shrink-0">Fix CI{ps.length > 1 ? ` on all ${ps.length}` : ''}</button>
+                {ci ? <ActBtn variant="outline" size="sm" className="shrink-0" run={() => api(`/prs/${enc(ps[0].id)}/fix-ci`, { ids: ps.map((p) => p.id) })} title="The stack's agent reads the failing checks, fixes each cause once where it starts, as fixes for Publish; a flaky one it re-runs. Nothing is pushed until Publish">Fix CI{ps.length > 1 ? ` on all ${ps.length}` : ''}</ActBtn>
                   : <>
-                    {ps.length === 1 && (ps[0].flow.next === 'read' || ps[0].flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(ps[0].id)}/read`, {}).then(() => toast(`#${ps[0].number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm shrink-0">Nothing to answer</button>}
-                    {!driving && <button onClick={() => void drive(`Work ${ps.length === 1 ? `#${ps[0].number} (${ps[0].head})` : `these, bottom first: ${ps.map((p) => `#${p.number} (${p.head})`).join(', ')}`} to ready: ${why} Read the open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads their threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm shrink-0">{ps.length > 1 ? `Fix all ${ps.length}` : 'Fix it'}</button>}
+                    {ps.length === 1 && (ps[0].flow.next === 'read' || ps[0].flow.also.includes('read')) && <ActBtn variant="ghost" size="sm" className="shrink-0" run={() => api(`/prs/${enc(ps[0].id)}/read`, {})} title="None of it needs an answer: it stops waiting on you, without a run">Nothing to answer</ActBtn>}
+                    {!driving && <ActBtn variant="outline" size="sm" className="shrink-0" run={() => driveTo(`Work ${ps.length === 1 ? `#${ps[0].number} (${ps[0].head})` : `these, bottom first: ${ps.map((p) => `#${p.number} (${p.head})`).join(', ')}`} to ready: ${why} Read the open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads their threads, fixes what needs fixing and drafts the replies">{ps.length > 1 ? `Fix all ${ps.length}` : 'Fix it'}</ActBtn>}
                   </>}
                 <span className="flex w-full flex-wrap gap-1 pl-3.5">{ps.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} title={p.title} className="btn-ghost btn-sm px-1.5 py-0 font-mono text-micro text-fg-3">#{p.number}</button>)}</span>
               </div>
@@ -327,15 +348,16 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
                 </td>
                 <td className="w-px whitespace-nowrap px-2 py-1 align-top text-meta" onClick={(e) => e.stopPropagation()}>
                   {!p.mine && p.flow.next === 'post' ? <span className="inline-flex items-center gap-1">
-                      <button onClick={() => void accept([p])} title={verdictOf(p) === 'APPROVE' ? 'Approve on GitHub; non-blocking findings go up as comments' : 'Post the findings as comments: one blocks'} className="btn-outline btn-sm">{verdictOf(p) === 'APPROVE' ? 'Approve' : 'Comment'}</button>
+                      {/* it posts to GitHub: asked twice, as "Accept all" is (one click on a row used to send a verdict) */}
+                      <ActBtn variant="outline" size="sm" run={() => accept([p])} confirm={{ armed: armed === `accept:${p.id}`, arm: (go) => arm(`accept:${p.id}`, go), label: verdictOf(p) === 'APPROVE' ? 'Confirm: approve' : 'Confirm: comment' }} title={verdictOf(p) === 'APPROVE' ? 'Approve on GitHub; non-blocking findings go up as comments' : 'Post the findings as comments: one blocks'}>{verdictOf(p) === 'APPROVE' ? 'Approve' : 'Comment'}</ActBtn>
                       <button onClick={() => onSelect(p.id)} title="Open it: change the verdict, drop findings or add a note before it posts" className="btn-ghost btn-sm">Edit</button>
                     </span>
-                    : !p.mine && fresh.includes(p) ? <button onClick={() => void api(`/prs/${enc(p.id)}/run`, {}).then(() => toast(`Reviewing #${p.number}`), (e: Error) => toast(e.message, 'error'))} className="btn-ghost btn-sm">Review</button>
+                    : !p.mine && fresh.includes(p) ? <ActBtn variant="ghost" size="sm" run={() => api(`/prs/${enc(p.id)}/run`, {})}>Review</ActBtn>
                     // yours and waiting on you: what moves it on, right on the row
                     : p.mine && p.lane === 'yours' ? <span className="inline-flex items-center gap-1">
-                      {(p.flow.next === 'read' || p.flow.also.includes('read')) && <button onClick={() => void api(`/prs/${enc(p.id)}/read`, {}).then(() => toast(`#${p.number}: nothing waits on you there now`), (e: Error) => toast(e.message, 'error'))} title="None of it needs an answer: it stops waiting on you, without a run" className="btn-ghost btn-sm">Nothing to answer</button>}
+                      {(p.flow.next === 'read' || p.flow.also.includes('read')) && <ActBtn variant="ghost" size="sm" run={() => api(`/prs/${enc(p.id)}/read`, {})} title="None of it needs an answer: it stops waiting on you, without a run">Nothing to answer</ActBtn>}
                       {p.flow.next === 'answer' ? <button onClick={() => onSelect(p.id)} title={ask ?? p.flow.why} className="btn-outline btn-sm">Answer</button>
-                        : !driving && <button onClick={() => void drive(`Work #${p.number} (${p.head}) to ready: ${ask ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads its threads, fixes what needs fixing and drafts the replies" className="btn-outline btn-sm">Fix it</button>}
+                        : !driving && <ActBtn variant="outline" size="sm" run={() => driveTo(`Work #${p.number} (${p.head}) to ready: ${ask ?? p.flow.why} Read its open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads its threads, fixes what needs fixing and drafts the replies">Fix it</ActBtn>}
                     </span>
                     : null}
                 </td>

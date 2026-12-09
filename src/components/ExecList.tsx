@@ -310,7 +310,17 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
                   <MessageCircleQuestion className="size-3.5 shrink-0 text-wait-text" />Nothing here, but {elsewhere} wait{elsewhere === 1 ? 's' : ''} on you in other apps<span className="ml-auto shrink-0 text-meta text-wait-text/80">Show all</span>
                 </button>
               : <p key={x.id} className="mb-2 mt-1 flex items-center gap-2 px-2.5 py-2 text-small text-fg-3"><CircleCheck className="size-3.5 text-ok-text" />Nothing waits on you</p>
-            : null
+            // An empty section keeps its place as one quiet line, nothing to open: left out, "Running" or "In review"
+            // came and went as tickets moved and everything under it jumped. Your own collections (bookmarks, recent,
+            // set aside) show only when they hold something, and nothing is kept while you filter or the list is empty
+            : you || query || !list.length || x.id === 'recent' || x.id === 'pinned' || x.id === 'aside' ? null : (
+              <section key={x.id} className="mb-1.5" aria-label={`${x.title}: none`}>
+                <h2 className="flex w-full items-center gap-2 px-2.5 pb-1.5 pt-3 label text-fg-4/60" title={x.hint}>
+                  <x.icon className="size-3.5 opacity-60" />{x.title}
+                  <span className="rounded-full px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal">0</span>
+                </h2>
+              </section>
+            )
           const n = x.id === 'recent' || x.id === 'pinned' || x.id === 'aside' ? units.length : units.flat().filter((t) => inTier(t, x)).length
           const shut = folded.includes(x.id) !== (x.id === 'later' || x.id === 'handed' || x.id === 'aside') && !query
           return (

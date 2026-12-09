@@ -159,7 +159,9 @@ function Item({ target, go, dot, aside, children }: { target?: Target; go: (t: T
  */
 export function LoadRibbon() {
   const load = useLoad()
-  if (!load) return null
+  // until the load is read its place is kept, at the width of its usual words: appearing from nothing, it pushed the
+  // alerts and the spend along the status bar a moment after the page showed
+  if (!load) return <span aria-hidden className="invisible hidden items-center gap-1.5 px-1.5 leading-[18px] md:inline-flex"><span className="size-1.5" />Agents idle</span>
   const { machine: m, total } = load
   const used = m.diskGb != null && m.diskFreeGb != null ? 1 - m.diskFreeGb / m.diskGb : undefined
   const running = load.runs.length + load.strays

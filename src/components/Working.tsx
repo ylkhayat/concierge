@@ -1,5 +1,7 @@
 import { Check, Circle, LoaderCircle, Square } from 'lucide-react'
 import { useContext } from 'react'
+import { useAct } from '../act.ts'
+import { Btn } from '../design/Btn.tsx'
 import type { Activity } from '../lib.ts'
 import { StopAbove } from '../ui/Thread.tsx'
 import { BgNow, turnOver } from './Background.tsx'
@@ -16,8 +18,9 @@ function doing(feed: Activity[]) {
  * The panel while an agent works: no actions to take, only where it is and a quiet Stop. Its decisions come when it
  * hands back.
  */
-export function Working({ why, feed, onStop, bg, toast }: { why?: string; feed: Activity[]; onStop: () => void; bg?: { base: string; count: number }; toast?: (m: string, tone?: 'ok' | 'error') => void }) {
+export function Working({ why, feed, onStop, bg, toast }: { why?: string; feed: Activity[]; onStop: () => unknown; bg?: { base: string; count: number }; toast?: (m: string, tone?: 'ok' | 'error') => void }) {
   const steps = doing(feed), stopAbove = useContext(StopAbove)
+  const stopping = useAct(async () => { await onStop() }) // pending until the server answers; a refusal shows beside it
   const parked = turnOver(feed)
   // its own plan (the latest TodoWrite of this run), kept as a ledger: done, the one it is on, what comes
   const since = feed.findLastIndex((a) => a.kind === 'section')
@@ -53,9 +56,7 @@ export function Working({ why, feed, onStop, bg, toast }: { why?: string; feed: 
       )}
       <div className="flex items-center gap-2 pt-0.5">
         <span className="flex-1 text-meta text-fg-4">Its decisions show here when it hands back.</span>
-        {!stopAbove && <button onClick={onStop} className="btn-outline btn-sm inline-flex items-center gap-1.5 hover:text-fail-text">
-          <Square className="size-3 fill-current" />Stop
-        </button>}
+        {!stopAbove && <Btn variant="outline" size="sm" icon={Square} iconClass="fill-current" className="hover:text-fail-text" act={stopping}>{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>}
       </div>
     </div>
   )

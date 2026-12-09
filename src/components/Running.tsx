@@ -163,6 +163,10 @@ const Stat = ({ icon: I, n, of, label }: { icon: typeof Zap; n: number; of?: num
   </span>
 )
 
+// the order rows were first seen in, for the life of the page (see `shown`)
+const firstSeen = new Map<string, number>()
+const seenAt = (key: string) => { if (!firstSeen.has(key)) firstSeen.set(key, firstSeen.size); return firstSeen.get(key)! }
+
 export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: string) => void; onOpenTicket: (id: string) => void; toast: Toast }) {
   const q = useApi<{ runs: Run[]; slots: Held[]; jobs?: { on: string; hosts: { name: string; up: boolean; here: boolean }[] } }>('/running', { refetchInterval: 10_000 }), d = q.data
   const jobsOn = (h: { name: string; here: boolean }) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => { toast(`Jobs run on ${h.name} from now on`); void q.refetch() }, (e: Error) => toast(e.message, 'error'))
@@ -186,8 +190,12 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const active = (r: Row) => r.state === 'running' || r.state === 'queued' || r.tasks > 0 || !!r.watches?.length
   const show = chosen ?? 'all' // everything, the active first: the page is the whole picture
   const words = find.trim().toLowerCase().replace(/^#/, '')
+  // Within the active ones and within the rest, a row keeps the place it first took (newest on top). They were
+  // ordered by `since`, which moves every time a run starts again or its side work changes, so rows swapped places on
+  // a refresh while you were reaching for one. What is seen for the first time together is placed oldest first
+  for (const r of [...rows].sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '') || b.key.localeCompare(a.key))) seenAt(r.key)
   const shown = rows.filter((r) => (show === 'all' || active(r)) && (!words || `${refOf(r).ref} ${r.id} ${r.label}`.toLowerCase().includes(words)))
-    .sort((a, b) => Number(active(b)) - Number(active(a)) || (b.since ?? '').localeCompare(a.since ?? '') || a.key.localeCompare(b.key))
+    .sort((a, b) => Number(active(b)) - Number(active(a)) || seenAt(b.key) - seenAt(a.key))
   const sel = rows.find((r) => r.key === picked)
   // worktrees are numbered per machine (1, 2, …); the name is the tooltip's
   const num = slots.map((x, i) => slots.slice(0, i + 1).filter((y) => y.machine === x.machine).length)
