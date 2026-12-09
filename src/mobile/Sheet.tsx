@@ -86,7 +86,7 @@ export function Sheet({ onClose, title, children, tall, footer }: {
           {title !== undefined && (
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">{title}</div>
-              <button onClick={dismiss} aria-label="Close" className="-mr-1.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-fill text-fg-3 active:scale-95"><X className="size-4.5" /></button>
+              <button onClick={dismiss} aria-label="Close" className="-mr-1.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-fill text-fg-3"><X className="size-4.5" /></button>
             </div>
           )}
         </div>

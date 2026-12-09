@@ -422,7 +422,7 @@ export function App() {
         const on = mode === m && !(m === 'review' && codebaseRepo) && (!view || view === designView)
         return (
           <button key={`${role}:${view ? `design:${view}` : m}`} data-rail={on ? 'on' : undefined} onClick={() => { setMode(m, view); if (m === 'review' && codebaseRepo) select(undefined) }} title={`${label} · ${hint}${chord ? ` (g ${chord})` : ''}`} aria-current={on}
-                  className={`group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-ctl py-1 transition-[background-color,scale] duration-150 active:scale-[0.96] md:flex-none md:py-0 ${W('md:size-10', 'md:h-9 md:w-full md:flex-row md:justify-start md:gap-2.5 md:px-1')} ${on ? '' : 'md:hover:bg-hover'}`}>
+                  className={`group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-ctl py-1 transition-[background-color,scale] duration-150 md:flex-none md:py-0 ${W('md:size-10', 'md:h-9 md:w-full md:flex-row md:justify-start md:gap-2.5 md:px-1')} ${on ? '' : 'md:hover:bg-hover'}`}>
             <span data-rail-icon className={`relative flex size-8 items-center justify-center transition-colors duration-150 ${on ? 'text-accent-text' : 'text-fg-3 group-hover:text-fg-1'}`}>
               <Icon className="size-[18px]" />
               {n > 0 && !wide && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-wait px-1 text-center text-micro font-semibold tabular-nums leading-4 text-white ring-2 ring-[var(--bg-rail)]">{n}</span>}
@@ -435,7 +435,7 @@ export function App() {
       })}
       {repos.length > 0 && role === 'developer' && (
         <span className="hidden md:contents">
-        <button data-rail={codebaseRepo ? 'on' : undefined} onClick={() => goCodebase()} title="Codebase map (g c)" aria-current={!!codebaseRepo} className={`group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-ctl py-1 transition-[background-color,scale] duration-150 active:scale-[0.96] md:flex-none md:py-0 ${W('md:size-10', 'md:h-9 md:w-full md:flex-row md:justify-start md:gap-2.5 md:px-1')} ${codebaseRepo ? '' : 'md:hover:bg-hover'}`}>
+        <button data-rail={codebaseRepo ? 'on' : undefined} onClick={() => goCodebase()} title="Codebase map (g c)" aria-current={!!codebaseRepo} className={`group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-ctl py-1 transition-[background-color,scale] duration-150 md:flex-none md:py-0 ${W('md:size-10', 'md:h-9 md:w-full md:flex-row md:justify-start md:gap-2.5 md:px-1')} ${codebaseRepo ? '' : 'md:hover:bg-hover'}`}>
           <span data-rail-icon className={`flex size-8 items-center justify-center transition-colors duration-150 ${codebaseRepo ? 'text-accent-text' : 'text-fg-3 group-hover:text-fg-1'}`}>
             <MapIcon className="size-[18px]" />
           </span>
@@ -456,7 +456,7 @@ export function App() {
                 className={`text-fg-4 transition-colors hov hover:text-fg-1 ${W('', 'md:ml-auto')}`}>{wide ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}</button>
       </span>
       {/* Settings on a phone's tab bar */}
-      <button onClick={openSettings} aria-label="Settings" className="flex flex-1 items-center justify-center rounded-ctl p-2 text-fg-3 active:scale-95 md:hidden"><Settings2 className="size-4" /></button>
+      <button onClick={openSettings} aria-label="Settings" className="flex flex-1 items-center justify-center rounded-ctl p-2 text-fg-3 md:hidden"><Settings2 className="size-4" /></button>
       {me && (
         <a href={`https://github.com/${me.login}`} target="_blank" rel="noreferrer" title={`${me.name ?? me.login} · Concierge ${label(VERSION)}${sha(VERSION) ? ` (commit ${sha(VERSION)})` : ''}`}
            className={`mt-1 hidden items-center gap-2.5 rounded-ctl border-t border-line pt-2.5 md:flex ${W('justify-center', 'mx-0.5 px-1.5')}`}>

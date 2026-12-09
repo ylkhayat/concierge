@@ -182,7 +182,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
   const nothing = !list.length
   // nothing to pick: the box is where you go, but focusing it must not scroll the panel past what comes first
   useEffect(() => { if (nothing) box.current?.focus({ preventScroll: true }) }, [nothing])
-  const sendLabel = extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : !nothing && d && (going.length || decided) ? `Go · ${d.title}${ds.length > 1 || going.some((m) => m.act !== 'agent') ? `: ${summary(d, on)}` : ''}` : 'Send'
+  const sendLabel = extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : !nothing && d && (going.length || decided) ? (ds.length === 1 && d.title === 'Next' ? 'Go ahead' : `Go · ${d.title}`) + (ds.length > 1 || going.some((m) => m.act !== 'agent') ? `: ${summary(d, on)}` : '') : 'Send'
 
   // a decision's option: pick it, or click the picked one again to clear it
   const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
@@ -222,7 +222,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
             <kbd className="hidden font-sans text-micro text-fg-3 sm:inline" title="Enter sends · Shift+Enter for a new line">↵</kbd>
             <button disabled={blocked} onClick={send}
                     title={unanswered.length ? `Decide ${unanswered.map((x) => x.text).join(', ')} first` : publishing.length ? `Pushes or posts: ${publishing.map((x) => x.text).join('; ')}` : undefined}
-                    className={`relative inline-flex items-center gap-1.5 rounded-ctl px-3.5 py-1.5 text-small font-medium text-white transition-all active:scale-[0.98] disabled:translate-y-0 disabled:bg-fill-strong disabled:text-fg-4 ${publishing.length ? 'bg-ok hover:bg-ok' : 'bg-accent hover:bg-accent'} ${armed === 'send' ? armedCls : ''}`}>
+                    className={`relative inline-flex items-center gap-1.5 rounded-ctl px-3.5 py-1.5 text-small font-medium text-white transition-all disabled:translate-y-0 disabled:bg-fill-strong disabled:text-fg-4 ${publishing.length ? 'bg-ok hover:bg-ok' : 'bg-accent hover:bg-accent'} ${armed === 'send' ? armedCls : ''}`}>
               {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : d && (going.length || decided) ? <Play className="size-3.5" /> : <Send className="size-3.5" />}
               {armed === 'send' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : sendLabel}
               {armed === 'send' && <ArmBar on="color" />}

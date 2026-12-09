@@ -1023,7 +1023,7 @@ function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast: Toast
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Tabs label="Method" value={method} onChange={setMethod} options={[{ id: 'agile', label: 'Agile' }, { id: 'waterfall', label: 'Waterfall' }]} />
-              <button onClick={pitch} disabled={!!busy || !brief.trim()} className="ml-auto inline-flex items-center gap-2 btn-primary btn-lg shadow-[0_8px_24px_-10px_var(--accent)] transition-transform active:scale-[0.98] disabled:opacity-40 disabled:shadow-none">
+              <button onClick={pitch} disabled={!!busy || !brief.trim()} className="ml-auto inline-flex items-center gap-2 btn-primary btn-lg shadow-[0_8px_24px_-10px_var(--accent)] transition-transform disabled:opacity-40 disabled:shadow-none">
                 {busy === 'new' ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}Break it down
               </button>
             </div>

@@ -56,14 +56,15 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
   return (
     <div className="space-y-1.5" role="radiogroup" aria-label="The agent's directions">
       {ds.map((d, k) => {
-        const open = k === dir
+        const open = k === dir, lone = ds.length === 1 // one way only: no choosing, so no radio and no "pick"
+        const bare = lone && d.title === 'Next' && !d.why // an older checklist: just its steps
         return (
           <section key={k} className={`rounded-card transition-all duration-300 ${open ? 'bg-surface-1 shadow-e1 ring-1 ring-accent/40' : 'ring-1 ring-line hover:ring-line-strong'}`}>
-            <button role="radio" aria-checked={open} onClick={() => onDir(k)} className="btn-ghost flex w-full items-start gap-2.5 rounded-card px-3 py-2 text-left">
-              <span className={`mt-1 grid size-3.5 shrink-0 place-items-center rounded-full ring-1 transition-colors ${open ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>{open && <span className="size-1.5 rounded-full bg-surface-1" />}</span>
+            {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-start gap-2.5 rounded-card px-3 py-2 text-left disabled:cursor-default">
+              {!lone && <span className={`mt-1 grid size-3.5 shrink-0 place-items-center rounded-full ring-1 transition-colors ${open ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>{open && <span className="size-1.5 rounded-full bg-surface-1" />}</span>}
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5 text-small font-semibold text-fg-1">{d.title}
-                  {d.recommended && <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-1.5 label text-accent-text"><Sparkles className="size-2.5" />agent’s pick</span>}
+                  {d.recommended && !lone && <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-1.5 label text-accent-text"><Sparkles className="size-2.5" />agent’s pick</span>}
                 </span>
                 {open ? d.why && <span className="block text-meta text-fg-3">{d.why}</span>
                   : <span className="mt-0.5 flex flex-wrap items-center gap-1">
@@ -71,9 +72,9 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
                       <span className="ml-1 text-micro text-fg-3">{summary(d, (i) => d.steps[i].need !== 'could')}</span>
                     </span>}
               </span>
-            </button>
+            </button>}
             {open && (
-              <ol className="space-y-0.5 px-2 pb-2 animate-[detail-in_200ms_var(--ease-snappy)]">
+              <ol className={`space-y-0.5 px-2 pb-2 animate-[detail-in_200ms_var(--ease-snappy)] ${bare ? 'pt-2' : ''}`}>
                 {d.steps.map((m, i) => {
                   const A = ACT[m.act], kept = on(i), info = detail(m, jobs)
                   return (
