@@ -3577,6 +3577,13 @@ function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   })
   const replan = replanOf(p)
   if (replan) o = { ...o, replan }
+  // what Concierge last ran here failed in a way that has a remedy (errors.ts): the remedy is the first thing offered,
+  // never the same run again (a .git that can't be written was retried five times as a conflict)
+  if (op?.state === 'failed' && op.remedy && p) {
+    const r = op.remedy, text = r.text
+    view.directions.unshift({ title: text, why: `${op.label} failed: ${(op.error ?? '').slice(0, 200)}`, by: 'concierge', recommended: !view.directions.some((d) => d.recommended),
+      steps: [{ act: r.act, need: 'must', text, ...(r.brief && { brief: r.brief }), ...(r.action && { action: r.action, pr: p.number }), id: stepHash(`remedy:${text}`) }] })
+  }
   if (!view.directions.length && !o.steps) return { ...o, gone: view.gone, now }
   const base: NextSteps = o.steps ?? { steps: [], decisions: [], actions: [], for: 'rules', costUsd: 0 }
   return { ...o, steps: { ...base, directions: view.directions }, turn: `${view.epoch}:${stepHash(view.directions.map((d) => d.title + d.steps.map((m) => m.id).join()).join('|'))}`, gone: view.gone, now }
