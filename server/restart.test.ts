@@ -18,10 +18,21 @@ writeFileSync(join(dir, 'review-deck', 'state.json'), JSON.stringify({
     'a/b#3': { id: 'a/b#3', job: job({ state: 'queued', startedAt: undefined }) },
     'a/b#4': { id: 'a/b#4', job: job({ kind: 'post', state: 'done' }) },
     'a/b#5': { id: 'a/b#5', job: job({ continued: 3, deployStop: true }) },
+    'a/b#6': { id: 'a/b#6', job: job({ queuedAt: '2026-01-01T00:00:06.000Z' }) }, // ended, by the event log: only its last state wasn't saved
+    'a/b#7': { id: 'a/b#7', job: job({ queuedAt: '2026-01-01T00:00:07.000Z', endedAt: '2026-01-01T00:09:00.000Z', summary: 'All done.' }) }, // has an end time
+    'a/b#8': { id: 'a/b#8', job: job({ queuedAt: '2026-01-01T00:00:08.000Z' }) }, // the log's end is from before this start: it is still open
   },
-  execs: { r1: run({ id: 'r1' }), r2: run({ id: 'r2', state: 'interrupted', startedAt: undefined }) },
+  execs: { r1: run({ id: 'r1' }), r2: run({ id: 'r2', state: 'interrupted', startedAt: undefined }), r3: run({ id: 'r3', ids: ['A-3'] }) },
   base: { 'a/b': { state: 'running', queuedAt: at } },
 }))
+const ev = (o: object) => JSON.stringify({ entity: 'job', from: 'running', cause: 'result', ...o })
+writeFileSync(join(dir, 'review-deck', 'events.jsonl'), [
+  'a line cut by a cra',
+  ev({ at: '2026-01-01T00:02:00.000Z', id: 'a/b#6', run: '2026-01-01T00:00:06.000Z', from: 'queued', to: 'running', cause: 'started' }),
+  ev({ at: '2026-01-01T00:08:00.000Z', id: 'a/b#6', run: '2026-01-01T00:00:06.000Z', to: 'done' }),
+  ev({ at: '2026-01-01T00:00:30.000Z', id: 'a/b#8', run: '2026-01-01T00:00:08.000Z', to: 'failed', cause: 'exit 1' }),
+  ev({ at: '2026-01-01T00:07:00.000Z', entity: 'exec', id: 'A-3', run: 'r3', to: 'cancelled', cause: 'cancelled by you' }),
+].join('\n') + '\n')
 const { state, MAX_CONTINUES } = await import('./store.ts')
 
 test('a review the restart stopped goes back in the queue to continue its own session, ahead of newer work', () => {
@@ -62,4 +73,14 @@ test('a deploy that stopped a run does not count toward the limit: it continues'
   assert.equal(j.continuing, true)
   assert.equal(j.continued, 3) // unchanged
   assert.equal(j.deployStop, undefined)
+})
+
+test('a run that had ended is never put back in the queue by a restart: the event log, or its end time, says so', () => {
+  const j = state.prs['a/b#6'].job!
+  assert.equal(j.state, 'done'); assert.equal(j.endedAt, '2026-01-01T00:08:00.000Z')
+  assert.equal(j.continuing, false); assert.equal(j.continued, undefined) // not counted as a restart
+  assert.equal(state.prs['a/b#7'].job!.state, 'done')
+  assert.equal(state.execs.r3.state, 'cancelled')
+  // an end the log has from before this start is not this start's: it continues as any stopped run
+  assert.equal(state.prs['a/b#8'].job!.state, 'queued'); assert.equal(state.prs['a/b#8'].job!.continuing, true)
 })

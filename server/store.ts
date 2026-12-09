@@ -4,7 +4,7 @@ import { appendFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 import { config } from './config.ts'
-import { transition, type RunState } from './lifecycle.ts'
+import { atBoot, lastWords, runEventKey, transition, type LastWord, type RunState } from './lifecycle.ts'
 import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta, settled } from './merge.ts'
@@ -275,6 +275,7 @@ type State = {
   driven?: Record<string, { at: string; runs: number }> // PRs Concierge drives to ready-to-publish on its own (index.ts driveTick)
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   effects?: Record<string, string> // acts that left the machine, by key, and when: one is not done twice (index.ts once)
+  outbox?: import('./outbox.ts').Outbox // what Concierge owes an agent (a watch's or a job's result), until a session takes it (outbox.ts)
   goes?: Record<string, import('./moves.ts').Go> // the direction you chose last, per PR or run, step by step (moves.ts)
   replans?: Record<string, import('./replan.ts').ReplanState & { facts?: import('./contract.ts').Facts; runAt?: string }> // per PR: the facts its offer was last read against, and the day's re-planning (replan.ts)
   watches?: Record<string, import('./watch.ts').Watch> // what agents left to check later, and what to do then (watch.ts)
@@ -491,13 +492,25 @@ export function pickUp(entity: 'job' | 'exec', id: string, runId: string, run: J
   }
   return transition(entity, id, runId, run, 'queued', 'restart', { continuing: true, continued: (run.continued ?? 0) + 1, error: undefined } as Partial<Job & ExecRun>)
 }
+// only a run that is really still open is picked up: the event log is asked first (lifecycle.ts atBoot), since this
+// machine's copy of the state may be behind what another machine, or this one just before it stopped, already said
+const anyRunning = Object.values(state.prs).some((p) => p.job?.state === 'running') || Object.values(state.execs).some((r) => r.state === 'running')
+const said = anyRunning ? lastWords() : new Map<string, LastWord>()
+function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
+  const b = atBoot(run, said.get(runEventKey(entity, id, runId)))
+  if (b.how === 'pick-up') return pickUp(entity, id, runId, run)
+  if (b.how === 'elsewhere') return // left as loaded: the entry another machine wrote since replaces it (replica.ts), and a change here would win over that
+  // ended, and the log has it (said from this machine): the state is set to it, no second event
+  if (b.logged) Object.assign(run, { state: b.to, endedAt: run.endedAt ?? b.at, continuing: false })
+  else transition(entity, id, runId, run, b.to, 'ended before the restart', { continuing: false, ...(b.to === 'failed' && !run.error && { error: 'It ended just before a restart and its result was not saved. Run it again.' }) } as Partial<Job & ExecRun>)
+}
 for (const pr of Object.values(state.prs)) {
-  if (pr.job?.state === 'running') pickUp('job', pr.id, pr.job.queuedAt, pr.job)
+  if (pr.job?.state === 'running') restore('job', pr.id, pr.job.queuedAt, pr.job)
   if (pr.explain?.state === 'running') transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'queued', 'restart')
 }
 for (const r of Object.values(state.execs)) {
   delete r.planning // its plan was being made by the server that stopped: nothing would ever say it is in, so it starts without one
-  if (r.state === 'running') pickUp('exec', r.ids.join(' → '), r.id, r)
+  if (r.state === 'running') restore('exec', r.ids.join(' → '), r.id, r)
   else if (r.state === 'interrupted' && !r.startedAt) transition('exec', r.ids.join(' → '), r.id, r, 'queued', 'never started')
 }
 for (const [repo, t] of Object.entries(state.base)) {

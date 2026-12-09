@@ -113,6 +113,31 @@ export function record(ledger: Record<string, Fix>, pr: string, head: string, h:
 
 export const pendingFor = (ledger: Record<string, Fix> | undefined, pr: string) => Object.values(ledger ?? {}).filter((f) => f.pr === pr && f.state === 'pending').sort((a, b) => a.at.localeCompare(b.at))
 
+/**
+ * The commit a PR's marked fix ends at, for whoever needs the commit itself (the force-push of a rebased branch): the
+ * mark when it is there, else the newest pending fix's last commit from the ledger. The mark is a drop box, emptied
+ * into the ledger when a run ends and never kept across a restart, so reading it alone said "no fix is marked to push"
+ * three times for fixes Concierge held all along, and CI stayed red. `ledger`: that PR's fixes.
+ */
+export function fixTip(refSha: string | undefined, ledger: Fix[]): { sha?: string; from: 'ref' | 'ledger' | 'none' } {
+  if (refSha) return { sha: refSha, from: 'ref' }
+  const sha = ledger.filter((f) => f.state === 'pending' && f.commits.length).sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.commits.at(-1)
+  return sha ? { sha, from: 'ledger' } : { from: 'none' }
+}
+/**
+ * The same, in a clone: a mark that is gone is put back from the ledger when its commit is still there (so every
+ * reader of the mark finds it again). Its commit gone too (another machine made it, or the clone was pruned) is said
+ * as exactly that, never as "no fix is marked".
+ */
+export async function fixTipIn(dir: string, head: string, ledger: Fix[]): Promise<{ sha?: string; from: 'ref' | 'ledger' | 'none'; gone?: string }> {
+  const git = gitIn(dir), ref = `${MAILBOX}${head}`
+  const tip = fixTip(await git(['rev-parse', '-q', '--verify', `${ref}^{commit}`]).catch(() => '') || undefined, ledger)
+  if (tip.from !== 'ledger') return tip
+  if (!(await git(['cat-file', '-e', `${tip.sha}^{commit}`]).then(() => true, () => false))) return { from: 'none', gone: `the fix commit ${tip.sha!.slice(0, 9)} is no longer in the clone` }
+  await git(['update-ref', ref, tip.sha!]).catch(() => {}) // put back; a clone that can't take it still has the commit
+  return tip
+}
+
 /** Apply these fixes, oldest first, on the commit checked out in `dir`. A fix whose change is already there is spent
  *  (`git am --empty=drop` drops what changes nothing); a conflict goes to `onConflict` (an `am` stopped mid-way), or,
  *  with none, leaves the fix out. */

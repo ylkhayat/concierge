@@ -11,6 +11,8 @@ import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
 import { applyFixes, pendingFor } from './fixes.ts'
+import { Classed, classify, retryOrStop, type Kind, type Remedy } from './errors.ts'
+import { onceIn } from './effects.ts'
 import { BOOT, HOOKS_DIR } from './gate.ts'
 import { canReplay, landInMemory, type Outcome } from './land.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
@@ -49,7 +51,8 @@ async function clearWorktree(git: (args: string[], cwd?: string) => Promise<stri
 
 export type Scope = 'this' | 'stack' | 'all'
 // last: its latest step while it runs ("#5848 rebased onto #5847"), so a long one never looks stuck
-export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string; steps?: Step[]; interrupted?: boolean; phase?: string }
+export type Op = { action: string; label: string; state: 'running' | 'done' | 'failed'; at: string; endedAt?: string; result?: string; error?: string; scope?: Scope; last?: string; steps?: Step[]; interrupted?: boolean; phase?: string
+  kind?: Kind; remedy?: Remedy } // a failure's kind and the way past it, when its words were recognised (errors.ts): the caller offers that, not a blind retry
 // a running op's latest steps, newest last: a command it ran (shown as code) or a line it said
 export type Step = { text: string; cmd?: boolean; at: string }
 /** The latest tool run per PR, kept in state so it survives a restart. One still running when the server stopped did
@@ -58,10 +61,58 @@ class Ops extends Map<string, Op> {
   set(id: string, op: Op) { super.set(id, op); state.ops = { ...state.ops, [id]: op }; return this }
   delete(id: string) { const had = super.delete(id); if (state.ops) delete state.ops[id]; return had }
 }
+const cut: string[] = [] // the PRs whose op this start cut (not the ones an earlier start did)
 export const ops = new Ops(Object.entries(state.ops ?? {}).map(([id, op]) => [id, op.state === 'running'
   // interrupted: a restart cut it, nothing of it went out (a land pushes once, at its end), so it isn't a failure to hold for you
-  ? (op.result = 'interrupted when Concierge restarted; nothing more was done', op.interrupted = true,
+  ? (op.result = 'interrupted when Concierge restarted; nothing more was done', op.interrupted = true, cut.push(id),
     transition('op', id, op.at, op, 'failed', 'restart', { endedAt: new Date().toISOString() }, { kind: op.action })) : op]))
+
+/** What a restart may run again by itself, and what its PRs are told. A rebase and an align push once, at their end, so
+ *  one cut mid-way pushed nothing; a Publish may have landed its fast part already, and running it again lands only the rest. */
+export const RESUMABLE: Record<string, string> = {
+  'smart-rebase': 'Concierge restarted while it was rebasing: nothing was pushed. It runs again now.',
+  'align-stack': 'Concierge restarted while it was aligning the stack: nothing was pushed. It runs again now.',
+  publish: 'Concierge restarted while it was publishing. It runs again now, and lands only what is still left.',
+}
+/**
+ * The ops this start cut, as what to run again: one per run that was going (a stack's rebase or land is one run shown
+ * on each of its PRs: it is run again once, from the PR that carries its scope, else its topmost), each with the note
+ * for its PRs. `took(key)`: true the first time (the effects ledger), so it happens once per interruption.
+ * ponytail: once per PR and action in ten minutes, so a server that keeps dying mid-rebase doesn't rebase on every
+ * start; past that the op stays interrupted, with its retry. Two stacks of the same size in one repository cut by the
+ * same restart share a label and count as one run: the second keeps its retry button.
+ */
+export function interruptedRuns(cutOps: [string, Pick<Op, 'action' | 'label' | 'scope' | 'interrupted' | 'state'>][], took: (key: string) => boolean): { id: string; action: string; scope: Scope; notes: string[]; text: string }[] {
+  const out: { id: string; action: string; scope: Scope; notes: string[]; text: string }[] = []
+  const groups = new Map<string, [string, Pick<Op, 'action' | 'label' | 'scope'>][]>()
+  for (const [id, op] of cutOps) {
+    if (!op.interrupted || op.state !== 'failed' || !RESUMABLE[op.action]) continue
+    // one run shows on every PR it holds under one label: a lone PR's is its own group
+    const repo = id.split('#')[0], k = /stack of \d+/.test(op.label) ? `${repo}|${op.action}|${op.label}` : id
+    groups.set(k, [...(groups.get(k) ?? []), [id, op]])
+  }
+  for (const g of groups.values()) {
+    const num = (id: string) => Number(id.split('#')[1]) || 0
+    const [id, op] = g.find(([, o]) => o.scope) ?? [...g].sort((a, b) => num(b[0]) - num(a[0]))[0]
+    if (!took(`resume:${op.action}:${id}`)) continue
+    out.push({ id, action: op.action, scope: op.scope ?? (g.length > 1 ? 'stack' : 'this'), notes: g.map(([x]) => x), text: RESUMABLE[op.action] })
+  }
+  return out
+}
+/**
+ * After a start: an op a restart cut is never left silent. Its PRs' feeds say what happened, and the same action runs
+ * again with the same scope, once. A restart killed a Smart rebase at "(2 of 5)" and nothing resumed it or said so.
+ * `run`: how to run it again (index.ts: runAction, and Publish through its own plan). Returns how many it started.
+ */
+export function resumeInterrupted(run: (prId: string, action: string, scope: Scope) => void, say: (prId: string, text: string) => void): number {
+  const list = interruptedRuns(cut.splice(0).flatMap((id): [string, Op][] => { const o = ops.get(id); return o ? [[id, o]] : [] }), (key) => onceIn(state.effects ??= {}, key, 600_000))
+  for (const r of list) {
+    for (const id of r.notes) say(id, r.text)
+    try { run(r.id, r.action, r.scope) } catch (e) { say(r.id, `It couldn't run again by itself: ${(e as Error).message}`) }
+  }
+  if (list.length) save()
+  return list.length
+}
 
 export const busy = (p: Pr) => p.job?.state === 'queued' || p.job?.state === 'running' || ops.get(p.id)?.state === 'running'
 const critDown = (p: Pr) => { const c = critOfPr(p); return !!p.job?.reviewDone && !busy(p) && !!c?.port && !!c.sessionKey && !c.live }
@@ -296,6 +347,9 @@ async function track(p: Pr, action: string, label: string, work: (log: Log) => P
   } catch (e) {
     op.result = String((e as Error).message).split('\n').slice(-3).join(' ').slice(0, 400)
     op.error = op.result
+    // what kind of failure, when its words say (errors.ts): the caller offers its remedy instead of the same run again
+    const c = e instanceof Classed ? e : classify(String((e as Error & { stderr?: string }).stderr || (e as Error).message))
+    if (c.kind !== 'unknown') Object.assign(op, { kind: c.kind, ...(c.remedy && { remedy: c.remedy }) })
     transition('op', p.id, op.at, op, 'failed', 'error', {}, { kind: action })
     log({ kind: 'error', text: `${label} failed: ${op.result}` })
   }
@@ -472,8 +526,17 @@ const AGAIN = '\n\nAn earlier go ended with this still in progress: carry on fro
  *  throws when several goes leave it stuck. */
 async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' = 'rebase') {
   for (let i = 0; ; i++) {
-    const r = await resolveOnce(dir, feedId, log, how, i ? AGAIN : '')
+    const errs: string[] = []
+    const r = await resolveOnce(dir, feedId, log, how, i ? AGAIN : '', errs)
     if (r === 'done') return
+    // classified before it goes again: only a conflict is worth another go (errors.ts). What the agent's own commands
+    // failed with, and whether git can write here at all: a .git it couldn't write to went to the agent five times as a
+    // conflict ("could not resolve the conflicts in 5 goes") before anyone looked
+    const d = r === 'signed-out' ? undefined : retryOrStop([...errs, await cantWrite(dir)].join('\n'))
+    if (d && !d.retry) {
+      await sh('git', [how, '--abort'], dir).catch(() => {})
+      throw new Classed(d, `${d.why}; nothing was pushed`)
+    }
     if (r === 'signed-out' || i + 1 >= TRIES) {
       await sh('git', [how, '--abort'], dir).catch(() => {})
       throw new Error(r === 'signed-out' ? "the agent couldn't sign in to Claude, so the conflicts are as they were; nothing was pushed. Sign in again under Settings → Connections, then rerun" : `the agent could not resolve the conflicts in ${TRIES} goes; nothing was pushed`)
@@ -481,7 +544,19 @@ async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'reb
     log({ kind: 'event', text: `The conflicts aren't resolved yet: the agent goes again (${i + 2} of ${TRIES})` })
   }
 }
-function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge', extra: string) {
+/** Can git write an object here? '' when it can, else its own words. A new object each time: one it already has is never written. */
+const cantWrite = (dir: string) => {
+  const p = run('git', ['hash-object', '-w', '--stdin'], { cwd: dir, timeout: 30_000 })
+  p.child.stdin?.end(`concierge write probe ${Date.now()} ${Math.random()}\n`)
+  return p.then(() => '', (e: Error & { stderr?: string }) => String(e.stderr || e.message))
+}
+/** A git step that may stop on a conflict (false): any other kind of failure in its words is thrown as what it is, never handed on as a conflict. */
+const orConflict = (e: Error & { stderr?: string }): false => {
+  const c = classify(String(e.stderr || e.message))
+  if (c.kind !== 'conflict' && c.kind !== 'unknown') throw new Classed(c, `${c.why}; nothing was pushed`)
+  return false
+}
+function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge', extra: string, errs: string[] = []) {
   return new Promise<'done' | 'stuck' | 'signed-out'>((resolve, reject) => {
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
@@ -498,7 +573,7 @@ function resolveOnce(dir: string, feedId: string, log: Log, how: 'rebase' | 'mer
           if (r.total_cost_usd || r.usage) { addSpend(r.total_cost_usd ?? 0, provider, tokensOf(r)); save(); bus.emit('health') }
         }
         if (!signedOut && authFailed(l)) { signedOut = true; void checkClaudeAuth() }
-        for (const a of parseLine(l)) if (a.kind !== 'section') log(a) // its reads, edits, git calls and final note, as it goes
+        for (const a of parseLine(l)) if (a.kind !== 'section') { log(a); if (a.kind === 'error') errs.push(a.text.slice(0, 2000)) } // its reads, edits, git calls and final note, as it goes (a command of its own that failed is kept: what stopped it)
       }
     })
     child.on('error', reject)
@@ -603,10 +678,10 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
         await git(['checkout', '-q', names.at(-1)!], dir)
         log({ kind: 'text', text: `Rebasing all ${chain.length} in one pass at the tip, #${chain.at(-1)!.number}` })
         all('rebasing')
-        let ok = await git(['-c', 'core.editor=true', 'rebase', '--update-refs', '--onto', base, base], dir).then(() => true, () => false)
+        let ok = await git(['-c', 'core.editor=true', 'rebase', '--update-refs', '--onto', base, base], dir).then(() => true, orConflict)
         for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {
           await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
-          ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, () => false)
+          ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, orConflict)
         }
         if (!ok) { phase(chain.length - 1, 'resolving'); await onConflict(chain.at(-1)!.number) }
         const out = await Promise.all(names.map((n) => git(['rev-parse', n])))
@@ -627,12 +702,12 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       // (a PR beside the line, being straightened: from its own base on GitHub, the PR whose branch it sits on)
       const below = chain.findIndex((x) => x.head === p.base)
       const upstream = i === 0 ? (keepBottom ? old[0] : `origin/${p.base}`) : old[below >= 0 && below < i ? below : i - 1]
-      let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(() => true, () => false)
+      let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(() => true, orConflict)
       // stopped with nothing actually conflicted: a stale view of the files, not a conflict. Refresh and go on, a few times.
       for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {
         log({ kind: 'text', text: `#${p.number}: git stopped without a conflict; refreshing its view of the files and continuing` })
         await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
-        ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, () => false)
+        ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, orConflict)
       }
       if (!ok) { phase(i, 'resolving'); await onConflict(p.number) }
       // whatever happened above, the result must sit on its new base, or nothing is pushed
@@ -694,7 +769,7 @@ export async function alignChain(repo: string, dir: string, chain: { number: num
       // (a merge's message is the one git writes itself, which commit linters let through)
       const ok = await (p.merge
         ? git(['-c', 'core.editor=true', 'merge', '--no-ff', '--no-edit', '-m', `Merge branch '${chain[i - 1].head}' into ${p.head}`, below], dir)
-        : git(['-c', 'core.editor=true', 'rebase', '--onto', below, await from()], dir)).then(() => true, () => false)
+        : git(['-c', 'core.editor=true', 'rebase', '--onto', below, await from()], dir)).then(() => true, orConflict)
       if (!ok) await onConflict(p.number, how)
       if (!(await contains(below, 'HEAD'))) throw new Error(`#${p.number} did not end up with the branch below it; nothing was pushed`)
       if (fixes) await apply!.go(i)

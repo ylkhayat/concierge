@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 // importing the runner loads app state: keep it away from the real ~/.local/state
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-runner-'))
-const { parseLine } = await import('./runner.ts')
+const { parseLine, goneNote } = await import('./runner.ts')
 
 test('an empty 0-turn result (stale task notification on resume) adds nothing to the feed', () => {
   assert.deepEqual(parseLine(JSON.stringify({ type: 'result', subtype: 'success', num_turns: 0, result: '', is_error: false })), [])
@@ -176,4 +176,11 @@ test("a review's moves never run the author's work: a direction that needs an ev
     { title: 'Rerun the eval', steps: [{ act: 'job', need: 'must', text: 'eval' }, { act: 'agent', need: 'must', text: 'compare' }] },
     { title: 'Post as is', steps: [{ act: 'publish', need: 'must', text: 'post' }, { act: 'watch', need: 'could', text: 'ci' }] }] }
   assert.deepEqual(reviewOnly(n)!.directions!.map((d: any) => [d.title, d.steps.map((m: any) => m.act)]), [['Post as is', ['publish']]])
+})
+
+test('a reply sent on in a new conversation opens with what the agent said last, and the words follow', () => {
+  const n = goneNote(['AB-1'], '  The eval passed; I am waiting on CI.  ') + 'The watch held: CI is green.'
+  assert.match(n, /^\(Your earlier conversation on AB-1 isn't available any more, so this is a new one\. What you said last:\n\nThe eval passed; I am waiting on CI\.\n\n/)
+  assert.ok(n.endsWith(')\n\nThe watch held: CI is green.'))
+  assert.match(goneNote(['AB-1', 'AB-2']), /on AB-1, AB-2 isn't available any more, so this is a new one\. Read the current state/)
 })
