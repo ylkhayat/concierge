@@ -45,8 +45,9 @@ const SYSTEM = `You sort a person's message to the coding agent working on one p
 - change: anything else: new behaviour, a bug to find, a design decision to carry out, several files of real work, or unclear.
 Return only the structured output.`
 
-/** A request worded as a question ("can't you pull the transcript?"): the agent must try it, never be answered for. */
-export const asksToTry = (said: string) => /\b(can|could|can't|cannot|couldn't|would|will|won't)\s+(you|it|we)\b|\b(did|have) you (try|tried|check|checked|look|looked)\b|^\s*(please|try|check|look|use|pull|read|fetch|open|search)\b/i.test(said)
+/** A request worded as a question ("can't you pull the transcript?"): the agent must try it, never be answered for. And
+ *  "what next?": its next moves are the agent's to compose (moves.ts), never restated from its last report. */
+export const asksToTry = (said: string) => /\bwhat(?:'s| is)? next\b|\bnext (?:moves?|steps?)\b|\bwhat (?:should|do|can) (?:we|i|you) do\b|\bhow (?:do|can|should) we (?:proceed|move on|go on)\b|\b(can|could|can't|cannot|couldn't|would|will|won't)\s+(you|it|we)\b|\b(did|have) you (try|tried|check|checked|look|looked)\b|^\s*(please|try|check|look|use|pull|read|fetch|open|search)\b/i.test(said)
 
 /** Sort one message (and answer it when the last report can). Any failure: the full agent, as before. */
 export async function routeReply(pr: Pr, said: string, job: Pick<Job, 'lastWords' | 'lastSteps'>): Promise<{ route: Route; answer?: string; costUsd: number }> {
