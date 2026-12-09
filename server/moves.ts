@@ -1,0 +1,115 @@
+// Next moves: what an agent offers when it ends its turn, as one to three directions (outcomes you choose between),
+// each a short plan of steps from one fixed set of actions. The agent composes them freely; Concierge checks each step
+// against its action and runs it itself (a job, a watch, a handover, Publish, a registry action), so only the work that
+// needs the agent goes back to it, as one message. A step that fits no action is the agent's work: nothing is lost.
+import type { Step } from './reply.ts'
+
+export type Act = 'agent' | 'job' | 'watch' | 'handover' | 'publish' | 'action' | 'decide'
+export type Need = 'must' | 'should' | 'could'
+export type Move = {
+  act: Act; need: Need; text: string; why?: string
+  run?: string; at?: string; on?: string; for?: number // job: the command, its git ref, where (vpn or a machine), minutes
+  check?: string; cond?: 'ci-green' | 'merged'; pr?: number; every?: number // watch: a shell check, or a condition Concierge knows
+  to?: string; brief?: string // handover: a ticket id, "new", or #N (another of your PRs)
+  action?: string // action: a registry action's id (actions.ts)
+  options?: { label: string; reply?: string; recommended?: boolean }[]; blocking?: boolean // decide
+}
+export type Direction = { title: string; why?: string; recommended?: boolean; steps: Move[] }
+
+const ACTS = new Set<Act>(['agent', 'job', 'watch', 'handover', 'publish', 'action', 'decide'])
+const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
+const num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : undefined)
+
+/** One step checked against its action: what an action needs and lacks drops it (said in `dropped`); an unknown act is the agent's. */
+export function moveOf(x: any, dropped: string[]): Move | undefined {
+  const text = s(x?.text, 300)
+  if (!text) return
+  const act: Act = ACTS.has(x.act) ? x.act : 'agent'
+  const need: Need = x.need === 'must' || x.need === 'could' ? x.need : 'should'
+  const base = { act, need, text, ...(s(x.why) && { why: s(x.why) }) }
+  const miss = (what: string): undefined => { dropped.push(`"${text}": a ${act} step needs ${what}`); return undefined }
+  switch (act) {
+    case 'job': return s(x.run) ? { ...base, run: s(x.run, 4000), ...(s(x.at) && { at: s(x.at, 200) }), ...(s(x.on) && { on: s(x.on, 60) }), ...(num(x.for) && { for: Math.min(720, num(x.for)!) }) } : miss('a command (run)')
+    case 'watch': {
+      const cond = x.cond === 'ci-green' || x.cond === 'merged' ? x.cond : undefined
+      return s(x.check) || cond ? { ...base, ...(s(x.check) && { check: s(x.check, 1000) }), ...(cond && { cond }), ...(num(x.pr) && { pr: num(x.pr) }), ...(num(x.every) && { every: num(x.every) }), ...(num(x.for) && { for: Math.min(720, num(x.for)!) }) } : miss('a check or a condition (cond)')
+    }
+    case 'handover': return s(x.to) ? { ...base, to: s(x.to, 40), brief: s(x.brief, 4000) || text } : miss('where it goes (to)')
+    case 'action': return s(x.action) ? { ...base, action: s(x.action, 40) } : miss('an action id')
+    case 'decide': {
+      const options = (Array.isArray(x.options) ? x.options : []).flatMap((o: any) => s(o?.label, 200) ? [{ label: s(o.label, 200), ...(s(o.reply, 2000) && { reply: s(o.reply, 2000) }), ...(o.recommended === true && { recommended: true }) }] : [])
+      return options.length ? { ...base, options, ...(x.blocking === true && { blocking: true }) } : miss('options')
+    }
+    default: return base
+  }
+}
+
+/** The directions of a deck-next block; the recommended one first (the first, when none is). */
+export function directionsOf(raw: unknown, dropped: string[] = []): Direction[] {
+  const ds = (Array.isArray(raw) ? raw : []).slice(0, 4).flatMap((d: any): Direction[] => {
+    const title = s(d?.title, 120), steps = (Array.isArray(d?.steps) ? d.steps : []).slice(0, 12).flatMap((x: any) => moveOf(x, dropped) ?? [])
+    return title && steps.length ? [{ title, steps, ...(s(d.why) && { why: s(d.why) }), ...(d.recommended === true && { recommended: true }) }] : []
+  })
+  const i = Math.max(0, ds.findIndex((d) => d.recommended))
+  return ds.length ? [{ ...ds[i], recommended: true }, ...ds.filter((_, j) => j !== i).map(({ recommended: _, ...d }) => d)] : []
+}
+
+/** An older checklist as one direction: do is the agent's, ticked should and unticked could; a blocking decision is a must. */
+export const fromChecklist = (steps: Step[]): Direction[] => !steps.length ? [] : [{
+  title: 'Next', recommended: true,
+  steps: steps.map((x): Move => x.kind === 'decide'
+    ? { act: 'decide', need: x.blocking ? 'must' : 'should', text: x.text, options: x.options, ...(x.why && { why: x.why }), ...(x.blocking && { blocking: true }) }
+    : { act: x.kind === 'publish' ? 'publish' : 'agent', need: x.checked ? 'should' : 'could', text: x.text, ...(x.why && { why: x.why }) }),
+}]
+
+/** The recommended direction as an older checklist, for readers from before directions (the stack card, mobile). */
+export const toChecklist = (ds: Direction[]): Step[] => (ds[0]?.steps ?? []).map((m): Step => m.act === 'decide'
+  ? { text: m.text, kind: 'decide', options: m.options, ...(m.why && { why: m.why }), ...(m.blocking && { blocking: true }) }
+  : { text: m.text, kind: m.act === 'publish' ? 'publish' : 'do', checked: m.need !== 'could', ...(m.why && { why: m.why }) })
+
+/** The command a watch's condition stands for, on a PR (gh, signed in, in the clone). */
+export function condCheck(m: Move, repo: string, pr?: number): string | undefined {
+  const n = m.pr ?? pr
+  if (m.check) return m.check
+  if (!n) return
+  return m.cond === 'merged' ? `gh pr view ${n} -R ${repo} --json state -q .state | grep -qx MERGED` : `gh pr checks ${n} -R ${repo} >/dev/null`
+}
+
+/**
+ * A direction you chose, as what Concierge does now and what the agent is told. `ticked`: the steps you kept (a must
+ * always is). Concierge's own steps run now; the agent's go in one message with your picks and words. When jobs or
+ * watches are among them, the message waits for all of them to end (`waits`), and goes with their results.
+ * Agent work listed before a job (fix, then evaluate) goes first: the agent is told to ask for the jobs once done.
+ */
+export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words = '') {
+  const kept = d.steps.map((m, i) => ({ m, i })).filter(({ m, i }) => m.need === 'must' || (ticked[i] ?? m.need === 'should'))
+  const firstWait = kept.findIndex(({ m }) => m.act === 'job' || m.act === 'watch')
+  const agentFirst = firstWait > 0 && kept.slice(0, firstWait).some(({ m }) => m.act === 'agent')
+  const side = kept.filter(({ m }) => m.act !== 'agent' && m.act !== 'decide' && !(agentFirst && (m.act === 'job' || m.act === 'watch')))
+  const waits = side.filter(({ m }) => m.act === 'job' || m.act === 'watch')
+  const lines = [
+    `I chose: ${d.title}.`,
+    ...kept.filter(({ m }) => m.act === 'agent').map(({ m }) => `- ${m.text}`),
+    ...kept.filter(({ m }) => m.act === 'decide').map(({ m, i }) => { const o = m.options?.[picks[i] ?? Math.max(0, m.options.findIndex((x) => x.recommended))]; return o ? `- ${m.text}: ${o.reply ?? o.label}` : '' }).filter(Boolean),
+    ...(agentFirst ? [`Once that is done, ask Concierge for these as job or watch steps in your next moves, recommended: ${kept.filter(({ m }) => m.act === 'job' || m.act === 'watch').map(({ m }) => JSON.stringify(m)).join(', ')}`] : []),
+    ...(words.trim() ? [words.trim()] : []),
+  ]
+  const hasAgent = kept.some(({ m }) => m.act === 'agent' || m.act === 'decide') || !!words.trim() || agentFirst
+  return { side: side.map(({ m, i }) => ({ ...m, i })), waits: waits.length, message: hasAgent || waits.length ? lines.join('\n') : undefined }
+}
+
+/** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */
+export type GoState = 'sent' | 'started' | 'running' | 'done' | 'failed' | 'held'
+export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; note?: string }[]; message?: string; results: string[]; woke?: string }
+
+/** The agent's wake once every job and watch of a go ended: each one's result, then what it was asked to do. */
+export const goWake = (g: Go) => `Everything you asked Concierge to run for "${g.dir}" has ended:\n\n${g.results.join('\n\n')}\n\n${g.message ?? 'Carry on with these results.'}`
+
+/** Any hand-back in today's convention: its directions, or an older checklist as one (what every reader is given). */
+export const withDirections = <T extends { steps: Step[]; directions?: Direction[] } | null | undefined>(n: T): T =>
+  n && !n.directions?.length && n.steps?.length ? { ...n, directions: fromChecklist(n.steps) } : n
+/** A direction a page sends back: only one made from an older checklist (agent work, decisions, Publish), never one that runs commands. */
+export const safeDirection = (d: unknown): Direction | undefined => {
+  const [x] = directionsOf([d])
+  return x && x.steps.every((m) => m.act === 'agent' || m.act === 'decide' || m.act === 'publish') ? x : undefined
+}
