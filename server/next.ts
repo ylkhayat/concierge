@@ -46,13 +46,17 @@ fine when there is no real fork. Each direction is a short plan of steps, in ord
   keys, and list what is missing in your session, e.g. ["VPN","OpenAI key in apps/ai-core/.env"])
 - watch: wait until something holds, then you are woken. {"act":"watch","text":"Develop's full run passes","cond":"ci-green","pr":123}
   or with "check": a shell command that exits 0 once it holds (cond: ci-green or merged, on a PR number).
+- side: a side quest. A fresh agent of its own (no ticket, its own worktree) fixes a blocker outside your task (a
+  broken base, a typing clash, a flaky test, a tool to set up) while you wait, then you are woken with what it did.
+  {"act":"side","text":"Fix the @types clash failing typecheck on develop","brief":"<everything it needs: the error, where, what done means>","at":"origin/develop"}
+  (at: the ref it starts from; brief: it knows nothing else. It may branch, commit and open its own PR.)
 - handover: work that belongs elsewhere. {"act":"handover","text":"Branch-runnable eval workflow","to":"new","brief":"..."}
   (to: a ticket id, "new" for a new ticket, or "#N" for another of the user's PRs)
 - publish: push the fixes and post the drafted replies (Concierge's Publish; never do it yourself, and one publish step does both). {"act":"publish","text":"Push and post the 3 replies"}; the branch was rebased (a plain push can't land it): add "force":true, Concierge force-pushes your marked ref with a lease once the person confirms
 - action: one of Concierge's actions by id: fix-ci, smart-rebase, rerun-ci, ready. {"act":"action","text":"Rerun the flaky checks","action":"rerun-ci"}
 - decide: a choice only the user can make, inside a direction. {"act":"decide","text":"Lookup timeout","options":[{"label":"Keep 30 s","recommended":true},{"label":"10 s"}]}
 Every step has need: must (the direction fails without it), should (do it, the user may drop it), could (worth it, off by default).
-Jobs and watches run in parallel; agent steps after them wait until all have ended, then you get every result at once.
+Jobs, watches and side quests run in parallel; agent steps after them wait until all have ended, then you get every result at once.
 \`\`\`deck-next
 {"directions":[
  {"title":"Prove it with the eval","recommended":true,"why":"the prompt change can move the counts","steps":[

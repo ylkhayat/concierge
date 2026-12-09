@@ -560,6 +560,35 @@ function wakeKey(key: string, text: string): boolean {
   } else if (state.prs[key]) sendReply(state.prs[key], text)
   return true
 }
+/** A side quest's whole brief: it knows only this (and the repo). */
+const sidePrompt = (m: Direction['steps'][number], p?: Pr) => `A side quest, started from ${p ? `PR #${p.number}` : 'another run'}'s next moves: fix one blocker so that work can go on. Not the main task: only this.
+
+${m.brief ?? m.text}
+
+Work in a worktree of your own from ${m.at ?? 'the default branch'} (never another run's). Find the cause before the fix: the smallest change that holds. When it needs to land, commit on a branch of its own, push it and open a PR, then name it. If the blocker isn't real or isn't fixable here, say why. End with one line \`SIDE done: <what changed: branch, commit, PR>\` or \`SIDE failed: <why>\`.`
+
+/** A side quest ended: its line to its go (the agent is woken once the go's last job, watch or side quest ends), or straight to whom it wakes. */
+function sideEnded(): boolean {
+  let changed = false
+  for (const r of Object.values(state.execs)) {
+    if (r.role !== 'side' || !r.parent || !(r.state === 'done' || STOPPED.has(r.state))) continue
+    const to = r.parent, g = r.group ? state.goes?.[to] : undefined, st = g?.id === r.group ? g!.steps.find((x) => x.run === r.id) : undefined
+    if (g && !st) continue // told already (or its go was replaced)
+    const said = /SIDE (done|failed):.*/.exec(r.summary ?? '')?.[0] ?? (r.state === 'done' ? (r.summary ?? 'It ended without saying.').slice(-1500) : `It ${r.state}${r.error ? `: ${r.error}` : ''}.`)
+    const text = `The side quest "${r.said}" ended (${r.prs.length ? r.prs.map((x) => `#${x.number}`).join(', ') : 'no PR'}): ${said}`
+    const ok = r.state === 'done' && !/SIDE failed/.test(said)
+    changed = true
+    if (!g || !st) { wakeKey(to, text); delete r.parent; continue }
+    Object.assign(st, { state: ok ? 'done' : 'failed', note: said.slice(0, 300) }); delete st.run; delete r.parent
+    g.results.push(text)
+    if (!groupOpen(g)) { g.woke = new Date().toISOString(); for (const x of g.steps) if (x.state === 'held') x.state = 'sent'; wakeKey(to, goWake(g)) }
+  }
+  return changed
+}
+/** A go still has a job, watch or side quest running. */
+const groupOpen = (g: Go, but?: string) => Object.values(state.watches ?? {}).some((o) => o.id !== but && o.group === g.id) || g.steps.some((x) => x.run)
+bus.on('exec', () => { if (sideEnded()) { save(); bus.emit('change') } })
+
 /** A watch's end to its agent: at once, or, one of a go's, kept until the last of them ends and then all together. */
 function deliver(w: Watch, text: string, ok: boolean): boolean {
   const g = w.group ? state.goes?.[w.key] : undefined
@@ -567,7 +596,7 @@ function deliver(w: Watch, text: string, ok: boolean): boolean {
   g.results.push(text)
   const st = g.steps.find((x) => x.watch === w.id)
   if (st) Object.assign(st, { state: ok ? 'done' : 'failed', ...(w.job?.log && { log: w.job.log }), ...(w.on && { on: w.on }) })
-  if (!Object.values(state.watches ?? {}).some((o) => o.id !== w.id && o.group === w.group)) {
+  if (!groupOpen(g, w.id)) {
     g.woke = new Date().toISOString()
     for (const x of g.steps) if (x.state === 'held') x.state = 'sent'
     wakeKey(w.key, goWake(g))
@@ -676,6 +705,11 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         w.group = g.id; if (m.on) w.need = m.on
         st.watch = w.id; st.state = m.act === 'job' ? 'started' : 'running'
         if (m.act === 'job' && m.on && !jobHost(m.on) && (m.on !== 'vpn' ? m.on !== fleet.machine : !!state.settings.jobMachine && state.settings.jobMachine !== fleet.machine)) st.note = `${m.on === 'vpn' ? state.settings.jobMachine : m.on} doesn't answer: it runs here`
+      } else if (m.act === 'side') {
+        // a fresh agent, no ticket: its own id (its session is its own), woken back here when it ends (sideEnded)
+        const run = enqueueExec([`SIDE-${g.id}${m.i}`], repo, false, { label: 'Side quest', role: 'side', said: m.text, prompt: sidePrompt(m, p) })
+        if (!run) throw new Error(`no clone of ${repo} here to start it in`)
+        Object.assign(run, { parent: key, group: g.id }); st.run = run.id; st.state = 'running'
       } else if (m.act === 'handover') {
         const to = m.to!, n = /^#(\d+)$/.exec(to)?.[1]
         if (n) {
@@ -709,7 +743,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
       }
     } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300); broke = m.text }
   }
-  const waiting = g.steps.some((x) => x.watch)
+  const waiting = g.steps.some((x) => x.watch || x.run)
   if (toAgent.length) plan.message = `${plan.message ? `${plan.message}\n\n` : ''}Go ahead with (post these yourself, Publish had nothing queued for them):\n${toAgent.map((t) => `- ${t}`).join('\n')}`
   if (toAgent.length) g.message = plan.message
   if (broke && plan.message) plan.message += `\n\nConcierge couldn't run all of it:\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note}`).join('\n')}`

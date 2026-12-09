@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Check, CircleDashed, Eye, LoaderCircle, Lock, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Check, GitBranchPlus, CircleDashed, Eye, LoaderCircle, Lock, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
 import type { NextSteps } from '../../server/next.ts'
@@ -17,6 +17,7 @@ export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string }>
   agent: { icon: Sparkles, label: 'agent', tone: 'bg-accent/10 text-accent-text' },
   job: { icon: Terminal, label: 'job', tone: 'bg-run/10 text-run-text' },
   watch: { icon: Eye, label: 'watch', tone: 'bg-wait/15 text-wait-text' },
+  side: { icon: GitBranchPlus, label: 'side quest', tone: 'bg-run/10 text-run-text' },
   handover: { icon: ArrowRightLeft, label: 'hand over', tone: 'bg-accent/10 text-accent-text' },
   publish: { icon: Upload, label: 'publish', tone: 'bg-ok/10 text-ok-text' },
   action: { icon: Zap, label: 'action', tone: 'bg-run/10 text-run-text' },
@@ -31,6 +32,7 @@ function detail(m: Move, jobs?: Jobs): string | undefined {
   switch (m.act) {
     case 'job': return [`at ${ref(m.at) ?? 'this branch'}`, `on ${m.on === 'vpn' || !m.on ? `${jobs?.on ?? 'the jobs machine'}${m.on === 'vpn' ? ' (VPN)' : ''}` : m.on}`, m.for && `up to ${m.for} min`].filter(Boolean).join(' · ')
     case 'watch': return m.cond ? `until ${m.cond === 'merged' ? 'merged' : 'CI is green'}${m.pr ? ` on #${m.pr}` : ''}${m.for ? ` · up to ${m.for} min` : ''}` : m.check && `until \`${m.check.slice(0, 80)}\` holds`
+    case 'side': return `a fresh agent · from ${ref(m.at) ?? 'the default branch'}`
     case 'handover': return m.to === 'new' ? 'to a new ticket' : `to ${m.to}`
     case 'action': return m.action
     case 'publish': return m.force ? 'force-push with lease: the branch was rebased' : undefined
@@ -41,7 +43,7 @@ function detail(m: Move, jobs?: Jobs): string | undefined {
 /** What a direction will set going, said on its Go button and its folded line: "2 jobs, then the agent". */
 export function summary(d: Direction, on: (i: number) => boolean): string {
   const n = (a: Act) => d.steps.filter((m, i) => m.act === a && on(i)).length
-  const parts = [n('job') && `${n('job')} job${n('job') > 1 ? 's' : ''}`, n('watch') && `${n('watch')} watch${n('watch') > 1 ? 'es' : ''}`, n('handover') && 'hand-over', n('publish') && 'publish', n('action') && `${n('action')} action${n('action') > 1 ? 's' : ''}`].filter(Boolean)
+  const parts = [n('job') && `${n('job')} job${n('job') > 1 ? 's' : ''}`, n('watch') && `${n('watch')} watch${n('watch') > 1 ? 'es' : ''}`, n('side') && `${n('side')} side quest${n('side') > 1 ? 's' : ''}`, n('handover') && 'hand-over', n('publish') && 'publish', n('action') && `${n('action')} action${n('action') > 1 ? 's' : ''}`].filter(Boolean)
   const agent = n('agent') > 0 || d.steps.some((m) => m.act === 'decide')
   return [...parts, agent && (parts.length ? 'then the agent' : 'the agent')].filter(Boolean).join(', ').replace(/, then/, ', then')
 }
