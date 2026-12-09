@@ -29,3 +29,8 @@ test('a request worded as a question goes to the agent, a plain question may be 
   assert.equal(asksToTry('why did the test fail?'), false)
   assert.equal(asksToTry('did we fix that problem?'), false)
 })
+
+test('"what next?" goes to the agent for its moves, never answered from its last report', () => {
+  for (const t of ['what next?', "what's next", 'give me your next moves', 'what should we do now?', 'next steps?']) assert.ok(asksToTry(t), t)
+  assert.ok(!asksToTry('why did the eval fail?'))
+})
