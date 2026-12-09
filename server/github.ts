@@ -263,7 +263,7 @@ export function dropStaleNext(p: Pr, now = Date.now()) {
 
 type MineNode = {
   number: number; title: string; body: string; bodyHTML: string; url: string; isDraft: boolean
-  createdAt: string; updatedAt: string; baseRefName: string; headRefName: string; headRefOid: string
+  createdAt: string; updatedAt: string; baseRefName: string; headRefName: string; headRefOid: string; mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: { login: string; avatarUrl: string }; repository: { nameWithOwner: string }
   reviewThreads: { nodes: { isResolved: boolean; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
@@ -308,7 +308,7 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
   return json.data
 }
 
-const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt baseRefName headRefName headRefOid
+const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt baseRefName headRefName headRefOid mergeable
   additions deletions changedFiles reviewDecision author{login avatarUrl} repository{nameWithOwner}
   reviewThreads(first:100){nodes{isResolved first: comments(first:1){nodes{databaseId author{login}}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
@@ -389,7 +389,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     upsertPr(id, {
       id, repo, number: n.number, title: n.title, body: n.body, bodyHtml: n.bodyHTML, url: n.url,
       author: { login: n.author.login, avatar: n.author.avatarUrl }, draft: n.isDraft,
-      base: n.baseRefName, head: n.headRefName, headSha: n.headRefOid,
+      base: n.baseRefName, head: n.headRefName, headSha: n.headRefOid, mergeable: n.mergeable,
       additions: n.additions, deletions: n.deletions, changedFiles: n.changedFiles,
       createdAt: n.createdAt, updatedAt: n.updatedAt, firstSeenAt: prev?.firstSeenAt ?? new Date().toISOString(),
       requested: false, closed: false, dismissed: prev?.dismissed ?? false,

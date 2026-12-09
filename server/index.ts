@@ -85,7 +85,7 @@ import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.t
 import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
-import { condEnding, condFromCheck, condLabel, factsOf } from './conds.ts'
+import { condEnding, condFromCheck, condLabel, factsOf, pastBlocked } from './conds.ts'
 import { condOf, goWake, MOVES_REMINDER, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
@@ -3474,6 +3474,9 @@ app.post('/stacks/steps-review', async (c) => {
  */
 type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string } }
 const turnOf = (holder: { startedAt?: string; queuedAt?: string } | undefined, n: NextSteps | null | undefined) => (n ? `${holder?.startedAt ?? holder?.queuedAt ?? ''}:${n.for}` : undefined)
+/** What an agent offers, checked against the PRs as GitHub has them (conds.ts pastBlocked): the card and Go read this. */
+const factsChecked = <T extends NextSteps | null | undefined>(n: T, repo?: string, pr?: number): T =>
+  n?.directions && repo ? { ...n, directions: pastBlocked(n.directions, (k) => state.prs[`${repo}#${k}`], pr) } : n
 async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | typeof ASK> {
   {
     // the stack's agent's word on it is its latest state: what it asks is this PR's ask, anything else asks nothing
@@ -3495,7 +3498,7 @@ async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | typeof 
     // yours: pushing and posting are Smart publish's, here as in the PR's own view (asksOf): the stack's card and Answer
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
     const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
-    const out = withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m)
+    const out = factsChecked(withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m), p?.repo, p?.number)
     return { steps: out ?? null, turn: turnOf(p?.job, out) }
   }
 }
@@ -3843,7 +3846,8 @@ async function runOffer(run: ExecRun | undefined, pay: boolean): Promise<Offer |
   const out0 = withDirections(n), top = h?.to.at(-1)
   // handed over: what the run still offers for the PR (a watch on its CI, an action, a publish, more work) is that
   // PR's agent's now, so each such step goes to it as a handover; a choice of yours stays as it is
-  const out = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
+  const out1 = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
+  const out = factsChecked(out1, run?.prs[0]?.repo)
   return { steps: out ?? null, turn: turnOf(run, out), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) }
 }
 const runNext = (pay: boolean) => async (c: Context) => {
