@@ -3545,7 +3545,7 @@ function sendReply(p: Pr, msg: string): string | undefined {
 const runNext = (pay: boolean) => async (c: Context) => {
   const run = state.execs[c.req.param('run') ?? ''] as ExecRun | undefined
   // handed over to its PRs: these steps are stale, and the PR's agent's are the ones offered (never both)
-  const h = run && run.ids.map((id) => state.handed?.[id]).find((x) => x?.run === run.id)
+  const h = run && run.ids.map((id) => activeHandover(state.handed?.[id], run)).find((x) => x?.run === run.id)
   if (h) return c.json({ steps: null, handed: { to: h.to.map((p) => p.number), at: h.at } })
   try {
     const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
