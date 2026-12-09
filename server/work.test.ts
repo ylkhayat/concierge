@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { brief, component, driverOf, ordered, remember, twoDrivers, workFor, type WorkStore } from './work.ts'
+import { asRun, brief, component, driverOf, liveOther, ordered, remember, shippedByMerge, twoDrivers, workFor, type WorkStore } from './work.ts'
 
 const edges: Record<string, string[]> = {
   'ticket:AI-1': ['pr:o/r#1', 'pr:o/r#2'], 'pr:o/r#1': ['ticket:AI-1'], 'pr:o/r#2': ['ticket:AI-1', 'pr:o/r#3'], 'pr:o/r#3': ['pr:o/r#2'],
@@ -99,4 +99,33 @@ test('two live sessions on one Work are named; one live run, or only ended ones,
   assert.deepEqual(twoDrivers([done, a]), [])
   assert.deepEqual(twoDrivers([done]), [])
   assert.deepEqual(twoDrivers([b, { ...b, key: 'p2', state: 'running' }]), [P, P]) // two runs on one member are two
+})
+
+test('a run or a job read as a Work run: its start (else when it was queued), its session, and an interrupted one as stopped', () => {
+  assert.deepEqual(asRun('exec:a', T, { state: 'interrupted', sessionId: 's1', queuedAt: '2026-01-01T10:00:00Z', startedAt: '2026-01-01T10:05:00Z' }), { key: 'exec:a', member: T, at: '2026-01-01T10:05:00Z', session: 's1', state: 'cancelled' })
+  assert.deepEqual(asRun('o/r#12', P, { state: 'queued', queuedAt: '2026-01-01T11:00:00Z' }), { key: 'o/r#12', member: P, at: '2026-01-01T11:00:00Z', state: 'queued' })
+  assert.deepEqual(asRun('exec:k', P, { state: 'done', sessionId: 's4', queuedAt: '2026-01-01T09:00:00Z' }, true), { key: 'exec:k', member: P, at: '2026-01-01T09:00:00Z', session: 's4', stack: true, state: 'done' })
+})
+
+test('the live run of a Work that is not this one takes the words; itself, or nothing live, takes none', () => {
+  const t = { key: 'exec:t1', member: T, state: 'done' as const, session: 's1', at: '2026-01-01T10:00:00Z' }
+  const p = { key: 'o/r#12', member: P, state: 'running' as const, session: 's2', at: '2026-01-01T11:00:00Z' }
+  assert.deepEqual(liveOther([t, p], 'exec:t1'), { key: 'o/r#12', member: P, session: 's2' }) // the PR's agent works: the ticket's session is not resumed beside it
+  assert.equal(liveOther([t, p], 'o/r#12'), undefined)
+  assert.equal(liveOther([t, { ...p, state: 'done' }], 'exec:t1'), undefined) // the newer PR run drives, but nothing is live: no telling
+  assert.deepEqual(liveOther([{ ...t, state: 'queued' }, { ...p, state: 'failed' }], 'o/r#12'), { key: 'exec:t1', member: T, session: 's1' }) // and the other way round
+})
+
+test('status follows the Work: every PR merged ships the ticket, unless a run works it or took it up after the merge', () => {
+  const m = (at?: string) => ({ state: 'merged' as const, at }), run = (state: string, queuedAt: string) => ({ state, queuedAt })
+  assert.equal(shippedByMerge([]), false) // no PR at all: nothing shipped
+  assert.equal(shippedByMerge([m('2026-01-02T00:00:00Z')]), true) // no run of its own
+  assert.equal(shippedByMerge([m('2026-01-02T00:00:00Z'), { state: 'open' }]), false) // one of its stack still open
+  assert.equal(shippedByMerge([m('2026-01-02T00:00:00Z'), { state: 'closed' }]), true) // an attempt given up doesn't hold it
+  assert.equal(shippedByMerge([{ state: 'closed' }]), false)
+  assert.equal(shippedByMerge([m('2026-01-02T00:00:00Z')], run('done', '2026-01-01T00:00:00Z')), true) // the run that built it, its steps written before the merge
+  assert.equal(shippedByMerge([m('2026-01-02T00:00:00Z')], run('failed', '2026-01-03T00:00:00Z')), false) // taken up again since: new work
+  assert.equal(shippedByMerge([m('2026-01-02T00:00:00Z')], run('running', '2026-01-01T00:00:00Z')), false)
+  assert.equal(shippedByMerge([m('2026-01-01T00:00:00Z'), m('2026-01-04T00:00:00Z')], run('done', '2026-01-03T00:00:00Z')), true) // the last merge counts
+  assert.equal(shippedByMerge([m()], run('done', '2026-01-03T00:00:00Z')), true) // merge time unknown
 })

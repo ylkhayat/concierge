@@ -4,8 +4,9 @@
 import type { Go } from './moves.ts'
 import type { Reply } from './replies.ts'
 import type { Watch } from './watch.ts'
+import { twoDrivers, type WorkRun } from './work.ts'
 
-export type Finding = { rule: 'stuck-step' | 'orphan-watch' | 'double-reply' | 'draft-on-closed' | 'orphan-side' | 'silent-ci'; key: string; what: string; fix?: { kind: 'fail-step'; go: string; step: number } | { kind: 'end-watch'; watch: string } | { kind: 'cancel-run'; run: string } }
+export type Finding = { rule: 'stuck-step' | 'orphan-watch' | 'double-reply' | 'draft-on-closed' | 'orphan-side' | 'silent-ci' | 'two-drivers'; key: string; what: string; fix?: { kind: 'fail-step'; go: string; step: number } | { kind: 'end-watch'; watch: string } | { kind: 'cancel-run'; run: string } }
 
 type Holder = { state: string; closed?: boolean }
 export type Facts = {
@@ -17,6 +18,8 @@ export type Facts = {
   /** a run (a side quest, an op) still going, by id */
   running: (id: string) => boolean
   sides: { id: string; parent?: string; state: string }[]
+  /** each Work's runs (a ticket's run, a PR's job, a stack's run; helpers left out), keyed as `holder` reads them */
+  works?: WorkRun[][]
 }
 
 const LIVE = new Set(['running', 'queued'])
@@ -42,6 +45,13 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
   for (const s of f.sides) if (LIVE.has(s.state) && s.parent) {
     const h = f.holder(s.parent)
     if (!h || h.closed || h.state === 'cancelled') out.push({ rule: 'orphan-side', key: s.parent, what: 'A side quest still runs for a run that is gone or stopped', fix: { kind: 'cancel-run', run: s.id } })
+  }
+  // a Work with two runs at once: one piece of work has one driver (a reply on the ticket resumed its session on the
+  // PR's branch while the PR's agent worked there). Reported: which of the two to stop is yours to say
+  for (const runs of f.works ?? []) {
+    if (!twoDrivers(runs).length) continue
+    const at = runs.filter((r) => LIVE.has(r.state))
+    out.push({ rule: 'two-drivers', key: at[0].key, what: `Two agents are at work on one piece of work at once (${at.map((r) => (r.stack ? "the stack's run" : r.member.replace(/^(?:pr:.*(?=#)|ticket:)/, ''))).join(' and ')}): it has one driver` })
   }
   // the same thread answered twice by Concierge within an hour: reported (nothing un-posts a comment)
   // (the last two days only: older ones are history, not news)

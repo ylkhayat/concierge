@@ -88,7 +88,7 @@ export function ordered(members: { key: string; adr: boolean; base?: string; hea
     .map((x) => x.m.key)
 }
 
-type WorkRun = { key: string; member: string; state: 'running' | 'queued' | 'done' | 'failed' | 'cancelled'; session?: string; at: string; stack?: boolean }
+export type WorkRun = { key: string; member: string; state: 'running' | 'queued' | 'done' | 'failed' | 'cancelled'; session?: string; at: string; stack?: boolean }
 const live = (r: WorkRun) => r.state === 'running' || r.state === 'queued'
 const newest = (l: WorkRun[]) => l.reduce<WorkRun | undefined>((a, r) => (!a || r.at > a.at ? r : a), undefined)
 
@@ -108,3 +108,30 @@ export function driverOf(runs: WorkRun[]): { key: string; member: string; sessio
 
 /** For the audit rule "a Work with two live sessions": the member of every live run when there are two or more (helpers already left out by the caller), else none. One member twice is two runs on it. */
 export const twoDrivers = (runs: WorkRun[]): string[] => { const l = runs.filter(live); return l.length > 1 ? l.map((r) => r.member) : [] }
+
+/** A ticket's run or a PR's job as `driverOf` reads it. An interrupted one counts as stopped: its session, when it has one, is still there to resume. */
+export const asRun = (key: string, member: string, r: { state: string; sessionId?: string; queuedAt?: string; startedAt?: string }, stack = false): WorkRun => ({
+  key, member, at: r.startedAt ?? r.queuedAt ?? '', ...(r.sessionId && { session: r.sessionId }), ...(stack && { stack }),
+  state: r.state === 'running' || r.state === 'queued' || r.state === 'done' || r.state === 'failed' ? r.state : 'cancelled',
+})
+
+/**
+ * The run of this Work that is at work now, when it is not `self`: words and wakes meant for `self` are told to it
+ * instead of starting or resuming `self` beside it (a reply on the ticket resumed the ticket's session on the PR's
+ * branch while the PR's agent worked there). The same pick as `driverOf` among the live ones.
+ */
+export const liveOther = (runs: WorkRun[], self: string) => { const d = driverOf(runs.filter(live)); return d && d.key !== self ? d : undefined }
+
+/**
+ * Status follows the Work: every pull request of a ticket merged means the ticket shipped, whatever its last run still
+ * listed as next (written before the merge). Closed-unmerged ones are attempts given up: they count neither way. Not
+ * while a run works the ticket, nor when one took it up after the last merge: that is new work, read as itself.
+ */
+export function shippedByMerge(prs: { state: 'open' | 'merged' | 'closed'; at?: string }[], run?: { state: string; queuedAt: string }): boolean {
+  const kept = prs.filter((p) => p.state !== 'closed')
+  if (!kept.length || kept.some((p) => p.state !== 'merged')) return false
+  if (!run) return true
+  if (run.state === 'running' || run.state === 'queued') return false
+  const last = kept.map((p) => p.at ?? '').sort().at(-1)!
+  return !last || run.queuedAt <= last // (a merge whose time isn't known: the run is taken as the one that shipped it)
+}
