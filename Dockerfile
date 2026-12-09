@@ -106,6 +106,10 @@ mkdir -p "$HOME" && chown "$uid:$gid" "$HOME"
 getent group "$gid" >/dev/null || groupadd -o -g "$gid" deck
 getent passwd "$uid" >/dev/null || useradd -o -u "$uid" -g "$gid" -M -d "$HOME" -s /bin/sh deck
 as() { setpriv --reuid="$uid" --regid="$gid" --clear-groups env HOME="$HOME" "$@"; }
+# Login shells reset the agent's PATH; install the pool command while the entrypoint still has root privileges.
+state="${XDG_STATE_HOME:-$HOME/.local/state}"
+if [ -d "$state/review-deck" ]; then state="$state/review-deck"; else state="$state/concierge"; fi
+ln -sfn "$state/githooks/bin/concierge-wt" /usr/local/bin/concierge-wt
 # DNS_SERVERS go ahead of the host's (host networking rules out compose's dns:). Written in place: Docker
 # bind-mounts /etc/resolv.conf, so it can't be replaced.
 if [ -n "${DNS_SERVERS:-}" ]; then
