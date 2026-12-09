@@ -3073,7 +3073,7 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
     // while they post, those PRs read as landing (planOf), never as still ready: the count drops once, not one by one
     for (const m of held) posting.add(m.id)
     bus.emit('change')
-    void (async () => { for (const m of held) { try { const r = await postReplies(state.replies!, m, ghSend); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }) } finally { posting.delete(m.id); save(); bus.emit('change') } } })()
+    void (async () => { for (const m of held) { try { const r = await postReplies(state.replies!, m, ghSend, undefined, undefined, (path) => gh(path), save); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }) } finally { posting.delete(m.id); save(); bus.emit('change') } } })()
     // no agent is woken to post: what a stack publishes is the ledger (fixes, drafts), nothing else. One woken per PR
     // found nothing to post, a run each, minutes and tokens for nothing
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch

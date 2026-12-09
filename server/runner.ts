@@ -1743,7 +1743,7 @@ function startExec(run: ExecRun, on?: string) {
   let last = 0
   const checking = new Set<string>()
   const changed = () => { if (Date.now() - last > 400) { last = Date.now(); bus.emit('exec') } }
-  const read = (text: string) => {
+  const read = (text: string, final = false) => {
     Object.assign(run.outcomes, outcomesIn(text))
     // a stack run's word on each of its PRs goes into that PR's own state, and its history says so (CLAUDE.md "One
     // state per PR")
@@ -1756,9 +1756,10 @@ function startExec(run: ExecRun, on?: string) {
       bus.emit('change')
     }
     // the replies it drafted: Concierge posts them after Publish (replies.ts)
-    if (run.role === 'stack') {
+    // from its final message only: a block in a message on the way, or in a file it read, is not what it drafted
+    if (run.role === 'stack' && final) {
       const d = repliesIn(text)
-      if (d.length && recordReplies(state.replies ??= {}, run.repo, d, run.id)) { save(); bus.emit('change') }
+      if (d.length && recordReplies(state.replies ??= {}, run.repo, d, run.id, (pr) => state.prs[pr]?.feedbackAt)) { save(); bus.emit('change') }
       // a comment it said needs no reply stops waiting on you, as Nothing to answer would (by id: a new one counts again)
       for (const n of new Set(d.filter((x) => x.skip).map((x) => x.pr))) {
         const p = state.prs[`${run.repo}#${n}`], ids = skippedOf(p?.waitingRefs ?? [], d.filter((x) => x.pr === n))
@@ -1820,7 +1821,7 @@ function startExec(run: ExecRun, on?: string) {
       run.refused = refusalsOf(m)
       const text = String(m.result ?? '').trim()
       if (m.is_error || refusedForLimit(text)) run.error = short(m.result ?? m.subtype, 400)
-      if (text && !refusedForLimit(text)) { ({ summary: run.summary, next: run.next } = finalWords(text)); read(text) }
+      if (text && !refusedForLimit(text)) { ({ summary: run.summary, next: run.next } = finalWords(text)); read(text, true) }
     },
     onEnd: (e) => {
       turns = e.turns
