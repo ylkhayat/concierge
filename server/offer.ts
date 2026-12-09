@@ -109,8 +109,19 @@ export function rulesOf(f: Facts, ctx: { pr?: string }): Offered[] {
   // ponytail: a PrFact doesn't name the ADR's branch, so "was built on the ADR" is read as "not on the default branch";
   // only the first such build gets the ADR wording. Ceiling: a Work whose builds are stacked on something else as well.
   const offAdr = adrMerged ? prs.find((p) => !p.adr && !p.baseIsDefault && (p.behind || p.mergeable === 'CONFLICTING')) : undefined
-  for (const p of prs) if (p.mergeable === 'CONFLICTING' || p.behind) {
+  // a stack is rebased as one (smart-rebase takes the whole chain): its PRs that need it are one direction, not one each
+  const needs = (p: PrFact) => p.mergeable === 'CONFLICTING' || p.behind
+  const stackDone = new Set<string>()
+  for (const p of prs) if (needs(p)) {
     const n = `#${p.number}`, conflict = p.mergeable === 'CONFLICTING'
+    const mates = p.stacked && p !== offAdr ? prs.filter((x) => x.stacked && x.repo === p.repo && needs(x) && x !== offAdr) : []
+    if (mates.length > 1) {
+      if (stackDone.has(p.repo)) continue
+      stackDone.add(p.repo)
+      const names = mates.map((x) => `#${x.number}`).join(', ')
+      out.push(one(`Rebase the stack: ${names} need it`, `${names} conflict with or are behind their bases: nothing above them can land until the stack is rebased`, { act: 'action', action: 'smart-rebase', pr: p.number, text: `Rebase the stack (${names})` }))
+      continue
+    }
     out.push(p === offAdr
       ? one(`The ADR merged: move ${n} onto the default branch`, `${n} was built on the ADR's branch, which is merged now`, { act: 'action', action: 'smart-rebase', pr: p.number, text: `Rebase ${n} onto the default branch` })
       : one(`Rebase ${n} onto its base`, conflict ? `${n} conflicts with its base: nothing can land and no CI runs until it is rebased` : `${p.base} moved past ${n}`, { act: 'action', action: 'smart-rebase', pr: p.number, text: `Rebase ${n} onto ${p.base}` }))
