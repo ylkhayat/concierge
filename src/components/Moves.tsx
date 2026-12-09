@@ -13,15 +13,21 @@ import { useEffect, useMemo, useRef, useState } from 'react'
  * off until you turn it on); its detail line is drawn from the step's own fields, never from prose. After Go the same
  * card follows what runs (GoTrack).
  */
-export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string }> = {
-  agent: { icon: Sparkles, label: 'agent', tone: 'bg-accent/10 text-accent-text' },
-  job: { icon: Terminal, label: 'job', tone: 'bg-run/10 text-run-text' },
-  watch: { icon: Eye, label: 'watch', tone: 'bg-wait/15 text-wait-text' },
-  side: { icon: GitBranchPlus, label: 'side quest', tone: 'bg-run/10 text-run-text' },
-  handover: { icon: ArrowRightLeft, label: 'hand over', tone: 'bg-accent/10 text-accent-text' },
-  publish: { icon: Upload, label: 'publish', tone: 'bg-ok/10 text-ok-text' },
-  action: { icon: Zap, label: 'action', tone: 'bg-run/10 text-run-text' },
-  decide: { icon: Split, label: 'decide', tone: 'bg-wait/15 text-wait-text' },
+/** One brief word on a step's state: how long it has run, or how it ended. */
+function brief(state: Go['steps'][number]['state'], at: string): string {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60_000)), t = m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`
+  return state === 'running' ? t : state === 'started' ? 'starting' : state === 'held' ? 'waits' : state === 'sent' ? 'with agent' : state
+}
+
+export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string; text: string }> = {
+  agent: { icon: Sparkles, label: 'agent', tone: 'bg-accent/10 text-accent-text', text: 'text-accent-text' },
+  job: { icon: Terminal, label: 'job', tone: 'bg-run/10 text-run-text', text: 'text-run-text' },
+  watch: { icon: Eye, label: 'watch', tone: 'bg-wait/15 text-wait-text', text: 'text-wait-text' },
+  side: { icon: GitBranchPlus, label: 'side quest', tone: 'bg-run/10 text-run-text', text: 'text-run-text' },
+  handover: { icon: ArrowRightLeft, label: 'hand over', tone: 'bg-accent/10 text-accent-text', text: 'text-accent-text' },
+  publish: { icon: Upload, label: 'publish', tone: 'bg-ok/10 text-ok-text', text: 'text-ok-text' },
+  action: { icon: Zap, label: 'action', tone: 'bg-run/10 text-run-text', text: 'text-run-text' },
+  decide: { icon: Split, label: 'decide', tone: 'bg-wait/15 text-wait-text', text: 'text-wait-text' },
 }
 
 // must reads strongest; could is the quiet one, off until you tick it
@@ -76,41 +82,35 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                   {d.recommended && !lone && <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-1.5 label text-accent-text"><Sparkles className="size-2.5" />agent’s pick</span>}
                 </span>
                 {open ? d.why && <span className="block truncate text-micro text-fg-3" title={d.why}>{d.why}</span>
-                  : <span className="mt-0.5 flex flex-wrap items-center gap-1">
-                      {d.steps.map((m, i) => { const A = ACT[m.act]; return <span key={i} title={`${m.need}: ${m.text}`} className={`inline-grid size-4 place-items-center rounded-chip ${A.tone} ${m.need === 'could' ? 'opacity-50' : ''}`}><A.icon className="size-2.5" /></span> })}
-                      <span className="ml-1 text-micro text-fg-3">{summary(d, (i) => d.steps[i].need !== 'could')}</span>
-                    </span>}
+                  : <span className="block truncate text-micro text-fg-3" title={d.steps.map((m) => `${m.need}: ${m.text}`).join('\n')}>{summary(d, (i) => d.steps[i].need !== 'could')}</span>}
               </span>
             </button>}
             {open && (
               <ol className={bare ? '' : 'px-1 pb-1'}>
                 {d.steps.map((m, i) => {
                   const A = ACT[m.act], kept = on(i), info = detail(m, jobs)
-                  const st = track && track.dir === d.title ? track.steps.find((x) => x.text === m.text) : undefined, S = st && STATE[st.state]
+                  // its own progress, by its text: the agent may have re-sent the same step in a new answer while it runs
+                  const st = track?.steps.find((x) => x.text === m.text), S = st && STATE[st.state], ended = st && (st.state === 'done' || st.state === 'cancelled')
                   const toggles = !track && m.act !== 'decide' && m.need !== 'must'
                   return (
                     <li key={m.text} role={toggles ? 'checkbox' : undefined} aria-checked={toggles ? kept : undefined} tabIndex={toggles ? 0 : undefined}
                         onClick={toggles ? () => onToggle(i) : undefined} onKeyDown={toggles ? (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle(i) } } : undefined}
-                        className={`group flex items-start gap-2 rounded-ctl px-1 py-0.5 transition-[background-color,opacity] duration-200 ${kept || st ? '' : 'opacity-55'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}>
-                      {/* the choice, first: round, filled when it goes; a must can't be left out (locked) */}
-                      {!track && m.act !== 'decide' && (
-                        <span title={m.need === 'must' ? 'Needed: always goes' : kept ? 'Goes: click to leave it out' : 'Left out: click to include it'}
-                              className={`mt-[3px] grid size-3.5 shrink-0 place-items-center rounded-full transition-colors duration-150 ${kept ? (m.need === 'must' ? 'bg-fg-3 text-surface-1' : 'bg-accent text-on-accent') : 'ring-1 ring-inset ring-line-strong'}`}>
-                          {kept && (m.need === 'must' ? <Lock className="size-2" /> : <Check className="size-2.5" />)}
-                        </span>
-                      )}
-                      <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-2.5" /></span>
+                        className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-[background-color,opacity] duration-300 ${ended ? 'opacity-60' : kept || st ? '' : 'opacity-50'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}>
+                      {/* one icon: what kind of step it is, and once it goes, how it is doing */}
+                      <span className={`mt-px grid size-4 shrink-0 place-items-center ${S ? S.tone : kept ? A.text : 'text-fg-4'}`} title={S ? S.label : A.label}>
+                        {S ? <S.icon className={`size-3.5 ${S.spin ? 'animate-spin' : ''}`} /> : <A.icon className="size-3.5" />}
+                      </span>
                       <span className="min-w-0 flex-1">
-                        <span className={`text-small ${kept || st ? 'text-fg-1' : 'text-fg-3'}`}>{m.text}</span>
-                        {/* what kind of step and how needed, in words: side quest · must · from develop */}
-                        <span className="mt-px flex flex-wrap items-center gap-x-1.5 text-micro">
-                          <span className={`rounded-xs px-1 ${A.tone}`}>{A.label}</span>
-                          <span className={NEED_TONE[m.need]}>{m.need}</span>
-                          {info && <span className="truncate font-mono text-fg-4">{info}</span>}
+                        <span className={`block text-small leading-snug ${ended ? 'text-fg-3' : kept || st ? 'text-fg-1' : 'text-fg-3'}`}>{m.text}</span>
+                        {/* in words: its kind, how needed (until it goes), where */}
+                        <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-4">
+                          <span className={ended ? '' : A.text}>{A.label}</span>
+                          {!st && <><span aria-hidden>·</span><span className={NEED_TONE[m.need]}>{m.need}</span></>}
+                          {info && <><span aria-hidden>·</span><span className="truncate font-mono">{info}</span></>}
                         </span>
-                        {!!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
-                        {m.why && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
-                        {st?.note && <span className="block text-micro text-fg-3">{st.note}</span>}
+                        {!st && !!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
+                        {m.why && !st && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
+                        {st?.note && <span className={`block truncate text-micro ${st.state === 'failed' ? 'text-fail-text' : 'text-fg-3'}`} title={st.note}>{st.note}</span>}
                         {out === i && st?.log && <JobTail log={st.log} on={st.on} live={st.state === 'running'} />}
                         {m.act === 'decide' && !track && <Pick wrap label={m.text} className="mt-1" value={picks[i]} onChange={(j) => onPick(i, j)}
                           options={(m.options ?? []).map((o, j) => ({ value: j, hint: o.recommended ? 'The agent’s pick' : undefined, label: <>{o.recommended && <Sparkles className="mr-1 inline size-3 align-[-2px] text-accent-text" />}{o.label}</> }))} />}
@@ -123,18 +123,20 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                           </span>
                         )}
                       </span>
-                      {/* the row's end, one width whatever it says: its state once going, else its need (the row is the toggle) */}
-                      {/* once going: its state, in the row's end */}
-                      {S && <span className="mt-0.5 flex shrink-0 items-center justify-end gap-1.5 text-micro">
-                        {st?.log && <button onClick={(e) => { e.stopPropagation(); setOut(out === i ? undefined : i) }} aria-expanded={out === i} className="btn-ghost btn-sm !px-1 !py-0 text-micro"><Terminal className="inline size-3" /></button>}
-                        <span className={`inline-flex items-center gap-1 ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
-                      </span>}
+                      {/* the end: whether it goes (before Go), or one brief word on how it stands */}
+                      <span className="mt-px flex h-4 shrink-0 items-center justify-end gap-1.5 text-micro tabular-nums">
+                        {st?.log && <button onClick={(e) => { e.stopPropagation(); setOut(out === i ? undefined : i) }} aria-expanded={out === i} title="Its output" className="btn-ghost btn-sm !px-1 !py-0 text-fg-3"><Terminal className="size-3" /></button>}
+                        {S ? <span className={st!.state === 'running' || st!.state === 'started' ? 'text-run-text' : S.tone}>{brief(st!.state, track!.at)}</span>
+                          : m.act !== 'decide' && <span title={m.need === 'must' ? 'Needed: always goes' : kept ? 'Goes: click to leave it out' : 'Left out: click to include it'}
+                              className={`grid size-3.5 place-items-center rounded-full transition-colors duration-150 ${kept ? (m.need === 'must' ? 'text-fg-4' : 'bg-accent text-on-accent') : 'ring-1 ring-inset ring-line-strong'}`}>
+                              {kept && (m.need === 'must' ? <Lock className="size-2.5" /> : <Check className="size-2.5" />)}</span>}
+                      </span>
                     </li>
                   )
                 })}
                 {gone.filter((g) => g.dir === d.title || !ds.some((x) => x.title === g.dir)).map((g) => { const A = ACT[g.act]; return (
                   <li key={`gone:${g.text}`} className="flex items-center gap-2 rounded-ctl px-1 py-1 opacity-60 animate-[fade-out_600ms_var(--ease-out)_1.8s_both]">
-                    <span className={`inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`}><A.icon className="size-2.5" /></span>
+                    <span className="grid size-4 shrink-0 place-items-center text-fg-4"><A.icon className="size-3.5" /></span>
                     <span className="min-w-0 flex-1 truncate text-small text-fg-3 line-through">{g.text}</span>
                     <span className="shrink-0 text-right text-micro text-fail-text">{g.was === 'running' ? 'cancelled' : 'no longer needed'}</span>
                   </li>
@@ -275,17 +277,15 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   const label = ended ? 'Go again' : 'Go'
   const sum = d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? summary(d, on) : ''
-  const tracked = go && live && d?.title === go.dir ? go : undefined
+  const tracked = go && live ? go : undefined // followed in place, step by step, even once the agent answered again
   return (
     <div className="space-y-1.5">
       {d && <Moves ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
-      {/* one footer line, the same height whatever it says: what runs, or the Go */}
-      <div className="flex min-h-7 items-center justify-end gap-2">
+      {/* the Go, until it goes: then each row says how it stands */}
+      {!live && <div className="flex min-h-7 items-center justify-end gap-2">
         {q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
         {busy && !live && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />the agent is working: these may change</span>}
-        {live ? (
-          <span className="inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />{go!.woke ? 'the agent has it' : waits.length ? `running · the agent wakes when ${over}/${waits.length} ended` : 'going'}</span>
-        ) : d && (
+        {live ? null : d && (
           <>
             <span className="truncate text-micro text-fg-3">{[decided > 0 && `${decided} decided`, sum].filter(Boolean).join(' · ')}</span>
             <button onClick={send} disabled={sending || busy || !!unanswered.length} title={unanswered.length ? `Pick: ${unanswered.map((x) => x.text).join('; ')}` : undefined}
@@ -296,7 +296,7 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
             </button>
           </>
         )}
-      </div>
+      </div>}
     </div>
   )
 }
