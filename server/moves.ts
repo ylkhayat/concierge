@@ -76,7 +76,10 @@ export function condCheck(m: Move, repo: string, pr?: number): string | undefine
   const n = m.pr ?? pr
   if (m.check) return m.check
   if (!n) return
-  return m.cond === 'merged' ? `gh pr view ${n} -R ${repo} --json state -q .state | grep -qx MERGED` : `gh pr checks ${n} -R ${repo} >/dev/null`
+  if (m.cond === 'merged') return `gh pr view ${n} -R ${repo} --json state -q .state | grep -qx MERGED`
+  // CI finished, green or red (gh exits 8 while checks are pending): a red end wakes the agent too, with what failed.
+  // It waited for green only, so a red CI held the agent for the watch's whole six hours
+  return `o=$(gh pr checks ${n} -R ${repo} 2>&1); s=$?; [ $s -eq 8 ] && exit 1; echo "$o" | grep -q "no checks reported" && exit 1; [ $s -eq 0 ] && { echo "CI is green on #${n}"; exit 0; }; echo "CI finished red on #${n}:"; gh pr checks ${n} -R ${repo} 2>/dev/null | grep -v -w pass | head -12; exit 0`
 }
 
 /**
