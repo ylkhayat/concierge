@@ -1,4 +1,5 @@
 import { ArrowRightLeft, Check, GitBranchPlus, RotateCcw, CircleDashed, Eye, LoaderCircle, Lock, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
+import { toast } from '../toast.ts'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
 import type { NextSteps } from '../../server/next.ts'
@@ -69,7 +70,8 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
   const [out, setOut] = useState<number>() // the job row whose output shows
   const vpn = ds[dir]?.steps.some((m) => m.act === 'job' && (m.on === 'vpn' || !m.on))
   const jobs = useApi<{ jobs?: Jobs }>(vpn ? '/running' : undefined, { staleTime: 30_000 }).data?.jobs
-  const jobsOn = (h: Jobs['hosts'][number]) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => refresh('/running'))
+  // a refusal is said: the choice used to stay as it was with no word why
+  const jobsOn = (h: Jobs['hosts'][number]) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => refresh('/running'), (e: Error) => toast(e.message, 'error'))
   return (
     <div className="space-y-0.5" role="radiogroup" aria-label="The agent's directions">
       {ds.map((d, k) => {

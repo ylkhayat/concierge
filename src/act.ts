@@ -15,6 +15,7 @@ export type ActState = { pending: boolean; done: boolean; error?: string }
 export type ActOpts<T> = { onDone?: (v: T) => void; onError?: (e: Error) => void; apply?: (v: T) => void }
 export const DONE_MS = 900 // how long the tick shows
 
+type Tell = (msg: string, tone?: 'ok' | 'error') => void
 type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void }
 const clock: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) }
 
@@ -27,7 +28,7 @@ export function actMachine<A extends unknown[], T>(fn: (...a: A) => Promise<T>, 
   let tick: unknown, gen = 0
   const set = (next: ActState) => { s = next; emit(s) }
   /** Runs it, unless it is already under way. Never throws: resolves to the answer, or undefined when it failed or was ignored. */
-  const run = async (...a: A): Promise<T | undefined> => {
+  const go = async (a: A, say?: Tell, ok?: string): Promise<T | undefined> => {
     if (s.pending) return undefined
     timers.clear(tick)
     const mine = ++gen
@@ -43,19 +44,25 @@ export function actMachine<A extends unknown[], T>(fn: (...a: A) => Promise<T>, 
       set({ pending: false, done: true })
       tick = timers.set(() => { if (mine === gen) set({ pending: false, done: false }) }, DONE_MS)
       opts()?.onDone?.(v)
+      if (ok) say?.(ok)
       return v
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e))
       if (mine === gen) set({ pending: false, done: false, error: err.message || 'It failed' })
       opts()?.onError?.(err)
+      say?.(err.message || 'It failed', 'error')
       return undefined
     }
   }
+  const run = (...a: A) => go(a)
+  /** The same run, started from where no control shows it (a command of the box, a shortcut): what it did (`ok`) and
+   *  why it failed are also said through `say`, a toast. Still one run at a time with the control's own. */
+  const elsewhere = (say: Tell, ok?: string) => (...a: A) => go(a, say, ok)
   const reset = () => { gen++; timers.clear(tick); set({ pending: false, done: false }) }
-  return { run, reset, state: () => s, stop: () => { gen++; timers.clear(tick) } }
+  return { run, elsewhere, reset, state: () => s, stop: () => { gen++; timers.clear(tick) } }
 }
 
-export type Act<A extends unknown[] = any[], T = any> = ActState & { run: (...a: A) => Promise<T | undefined>; reset: () => void } // eslint-disable-line @typescript-eslint/no-explicit-any
+export type Act<A extends unknown[] = any[], T = any> = ActState & { run: (...a: A) => Promise<T | undefined>; elsewhere: (say: Tell, ok?: string) => (...a: A) => Promise<T | undefined>; reset: () => void } // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** A write a control starts: `run` it, show `pending`, `done` and `error` (Btn does, given `act`). */
 export function useAct<T, A extends unknown[] = []>(fn: (...a: A) => Promise<T>, opts?: ActOpts<T>): Act<A, T> {
@@ -66,5 +73,5 @@ export function useAct<T, A extends unknown[] = []>(fn: (...a: A) => Promise<T>,
   const alive = useRef(true)
   m.current ??= actMachine<A, T>((...a) => latest.current.fn(...a), () => latest.current.opts, (n) => { if (alive.current) setS(n) }, (v) => views.apply(v))
   useEffect(() => { alive.current = true; return () => { alive.current = false; m.current?.stop() } }, [])
-  return { ...s, run: m.current.run, reset: m.current.reset }
+  return { ...s, run: m.current.run, elsewhere: m.current.elsewhere, reset: m.current.reset }
 }

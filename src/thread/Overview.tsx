@@ -2,7 +2,10 @@
 // third of the width, meaningful only next to the chat). Everything here is a summary with its depth one click away
 // (the tour, the description, the stack's own PRs): never a second reading surface competing with the conversation.
 import { ArrowRight, Sparkles } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useAct } from '../act.ts'
+import { Btn } from '../design/Btn.tsx'
+import { Skeleton } from '../design/Skeleton.tsx'
 import type { Overlay } from '../../server/explain.ts'
 import { api, type PrView, type TicketView } from '../lib.ts'
 import { SignInHere } from '../components/MachineSignIn.tsx'
@@ -43,8 +46,14 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
   const task = pr.explain
   const q = useApi<{ overlay?: Overlay; stale: boolean }>(explainPath(pr), { placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`) })
   const b = q.data?.overlay?.business
-  const writing = task?.state === 'running' || task?.state === 'queued'
-  const explain = () => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining this PR'), (e: Error) => toast(e.message, 'error'))
+  // asked for here and accepted: said at once, until the list says the same (its state changing drops this)
+  const [begun, setBegun] = useState(false)
+  useEffect(() => setBegun(false), [pr.id, task?.state, task?.endedAt])
+  const writing = begun || task?.state === 'running' || task?.state === 'queued'
+  const explain = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}), { apply: () => setBegun(true) })
+  // still being read: neither "explained" nor "not explained" is known yet. It used to say "Not explained yet" and
+  // offer Explain for the moment the read took, on PRs that had an explanation
+  const reading = !q.data && !q.isError
 
   const approved = (pr.verdicts ?? []).filter((v) => v.state === 'APPROVED').length, asked = (pr.verdicts ?? []).length
   const changes = (pr.verdicts ?? []).filter((v) => v.state === 'CHANGES_REQUESTED').map((v) => v.who)
@@ -75,10 +84,10 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
             <button onClick={() => onOpen('explain')} className={more}>Take the tour<ArrowRight className="size-3.5" /></button>
             {q.data?.stale && <span className="text-meta text-fg-4">written for an older push</span>}
           </div>
-        </> : (
+        </> : reading ? <Skeleton lines={4} /> : (
           <div className="flex items-center gap-3">
             <p className="min-w-0 flex-1 text-small text-fg-3">{writing ? 'Being explained now…' : 'Not explained yet: what it means, and a tour of the change.'}</p>
-            {!writing && <button onClick={explain} className="inline-flex shrink-0 items-center gap-1.5 btn-primary btn-sm"><Sparkles className="size-3.5" />Explain</button>}
+            {!writing && <Btn variant="primary" size="sm" className="shrink-0" icon={Sparkles} act={explain}>Explain</Btn>}
           </div>
         )}
         <button onClick={() => onOpen('description')} className={`${more} mt-2 ${b ? '' : 'block'}`}>The author’s description<ArrowRight className="size-3.5" /></button>
