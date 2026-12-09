@@ -669,8 +669,13 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
     } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300) }
   }
   const waiting = g.steps.some((x) => x.watch)
-  for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
-  if (plan.message && !waiting) { wakeKey(key, plan.message); g.woke = at }
+  for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.split('Not now')[0].includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
+  // now: a PR's through its reply (a step naming another of your PRs goes to that one's agent, as from the checklist)
+  if (plan.message && !waiting) {
+    if (p) await app.request(`/prs/${encodeURIComponent(p.id)}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.message }) })
+    else wakeKey(key, plan.message)
+    g.woke = at
+  }
   note(where, { at, kind: 'event', text: `You chose: ${d.title}. ${g.steps.filter((x) => x.act !== 'agent').length} step(s) Concierge runs${waiting ? '; the agent is woken when they end' : ''}.` })
   ;(state.goes ??= {})[key] = g
   save(); bus.emit('change')
@@ -3169,7 +3174,7 @@ async function stepsOf(holder: { summary?: string; next?: NextSteps; state: stri
   return holder.next
 }
 // each PR has its own agent: one never changes another PR's branch, it names the work and Concierge hands it over
-const OWN_PR = 'Change only this PR\'s branch. Work that belongs to another of my PRs goes to that PR\'s own agent: name it as a next step for that PR (with its #number) instead of doing it here. Work on someone else\'s PR is never an agent\'s: offer to draft a comment to its author instead. A task I ask you to hand to a ticket\'s agent (or one that belongs to a ticket, not to a PR): write a line HANDOVER <TICKET-ID>: <what to do>, the brief going on over the next lines until a blank one, and Concierge starts that ticket\'s own run with it; never say you can\'t hand over. Never suggest again a step that was already handed over. '
+const OWN_PR = 'Change only this PR\'s branch. Work that belongs to another of my PRs goes to that PR\'s own agent: offer it as a handover step to that PR ({"act":"handover","to":"#<number>","text":…,"brief":…}) instead of doing it here. Work on someone else\'s PR is never an agent\'s: offer to draft a comment to its author instead. A task I ask you to hand to a ticket\'s agent (or one that belongs to a ticket, not to a PR): write a line HANDOVER <TICKET-ID>: <what to do>, the brief going on over the next lines until a blank one, and Concierge starts that ticket\'s own run with it; never say you can\'t hand over. Work you only suggest handing over is a handover step in your next moves (to: the ticket id, or "new"), so I choose it. Never suggest again a step that was already handed over. '
 const REPLY_NOTE = '\n\n(Sent from Concierge: this is my answer to your last message. Carry on from where you stopped. '
   + OWN_PR + 'Push, post or submit only if I said so above.)'
 const AFTER_NOTE = '\n\n(Sent from Concierge while you were finishing that run: carry on from where you ended, with this in mind. '

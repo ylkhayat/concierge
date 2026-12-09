@@ -40,8 +40,8 @@ test('a go: jobs run, the agent\'s steps wait for them in one message; a could s
   const g = planGo(EVAL, {}, {})
   assert.deepEqual(g.side.map((m) => m.text), ['Eval on develop', 'Eval on this branch'])
   assert.equal(g.waits, 2)
-  assert.match(g.message!, /Compare the counts/); assert.doesNotMatch(g.message!, /two eval cases/)
-  assert.match(planGo(EVAL, { 3: true }, {}).message!, /two eval cases/)
+  assert.match(g.message!, /Go ahead with:\n- Compare the counts/); assert.match(g.message!, /Not now \(don't do these\):\n- Add the two eval cases/)
+  assert.match(planGo(EVAL, { 3: true }, {}).message!, /- Compare the counts\n- Add the two eval cases/)
   // a must can't be dropped
   assert.equal(planGo(EVAL, { 0: false }, {}).side.length, 2)
 })
