@@ -63,7 +63,7 @@ import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waiti
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
 import { git } from './atlas.ts'
-import { load, ownUsage, stop, stoppedRuns } from './load.ts'
+import { busyNow, load, ownUsage, stop, stoppedRuns } from './load.ts'
 import { azureNote } from './azure.ts'
 import { claudeAuth, claudeLoginState, finishClaudeLogin, keepAccountLogins, keepClaudeAuth, lapsedLogins, onFallbackToken, startClaudeLogin, stopUsingLogin } from './claudeLogin.ts'
 import { readSecrets, rereadSecrets, saveSecrets, scrub, SECRETS_FILE } from './scrub.ts'
@@ -573,6 +573,30 @@ function startWait(key: string, repo: string, p: Pr | undefined, g: Go, st: Go['
   if (m.act === 'job' && m.on && !jobHost(m.on) && (m.on !== 'vpn' ? m.on !== fleet.machine : !!state.settings.jobMachine && state.settings.jobMachine !== fleet.machine)) st.note = `${m.on === 'vpn' ? state.settings.jobMachine : m.on} doesn't answer: it runs here`
 }
 
+/** A watch ended before it held: its job (here or on its machine) stopped, its worktree given back. */
+async function endWatch(w: Watch) {
+  if (w.job && w.on) { const m = machines.get(w.on); if (m) await call(m.base, machineToken(), 'POST', '/x/job-end', { w, met: false }, 60_000).catch(() => {}) }
+  else if (w.job) {
+    if (w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
+    if (w.job.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
+  }
+  delete state.watches![w.id]
+}
+/**
+ * A run you stopped: what it had going stops with it (its watches and jobs, its side quests, the words held for their
+ * end). Before, a watch of a cancelled run fired later and started a new run on the work you had stopped.
+ */
+async function dropLeases(key: string) {
+  for (const w of Object.values(state.watches ?? {}).filter((x) => x.key === key)) await endWatch(w)
+  for (const r of Object.values(state.execs)) if (r.role === 'side' && r.parent === key && (r.state === 'running' || r.state === 'queued')) cancelExec(r.id)
+  const g = state.goes?.[key]
+  if (g) {
+    for (const st of g.steps) if (st.state === 'started' || st.state === 'running' || st.state === 'held') { st.state = 'cancelled'; st.note = 'you stopped the run' }
+    g.woke = new Date().toISOString()
+  }
+  save(); bus.emit('change')
+}
+
 /** What a go couldn't do, for its agent: never a stop, a turn to adapt. */
 const adaptNote = (g: Go) => `Concierge couldn't run all of "${g.dir}":\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note ?? 'failed'}`).join('\n')}\n\nNothing stops here: find why (read the PRs and branches as they are now, they may have moved), fix what you can in this turn, and end with directions that get past it (another action, a side quest, a job, a decide). Never "run it yourself".`
 
@@ -824,12 +848,7 @@ async function settleGo(key: string, ds: Direction[] | undefined, answeredAt?: s
   let changed = false
   for (const st of g.steps.filter((x) => x.watch && (x.state === 'started' || x.state === 'running') && !kept.has(x.text))) {
     const w = state.watches?.[st.watch!]
-    if (w?.job && w.on) { const m = machines.get(w.on); if (m) await call(m.base, machineToken(), 'POST', '/x/job-end', { w, met: false }, 60_000).catch(() => {}) }
-    else if (w?.job) {
-      if (w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
-      if (w.job.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
-    }
-    if (w) delete state.watches![w.id]
+    if (w) await endWatch(w)
     st.state = 'cancelled'; st.note = 'the agent no longer needs it'; changed = true
     note(where, { at, kind: 'event', text: `Cancelled: ${st.text} (the agent's new answer no longer has it)` })
   }
@@ -2238,7 +2257,7 @@ app.post('/load/stop', async (c) => {
   if (!['crit', 'runs', 'all'].includes(what)) return c.json({ error: 'what: crit | runs | all' }, 400)
   return c.json({ stopped: await stop(what) })
 })
-app.post('/exec/:run/cancel', (c) => { cancelExec(c.req.param('run')); logged(`exec:${c.req.param('run')}`, 'You cancelled the run'); return c.json({ ok: true }) })
+app.post('/exec/:run/cancel', (c) => { cancelExec(c.req.param('run')); void dropLeases(`exec:${c.req.param('run')}`); logged(`exec:${c.req.param('run')}`, 'You cancelled the run'); return c.json({ ok: true }) })
 app.post('/exec/:run/resume-terminal', (c) => {
   const run = state.execs[c.req.param('run')]
   const path = run && config.repos[run.repo]
@@ -2996,6 +3015,9 @@ function driveTick() {
     const { plan } = planOf(head, byId)
     // the stack's own agent drives it now: no PR's run starts beside it; each PR with steps to go is told to it once
     if (sr) {
+      // a Publish of it under way (landing, or its replies still posting): told once that ends. Told during it, the
+      // agent drafted the very replies being posted, and the next Publish posted them a second time
+      if (publishing.has(driveKey(head)) || Object.keys(plan.lanes).some((id) => posting.has(id))) continue
       for (const [id, lane] of Object.entries(plan.lanes)) {
         const p = state.prs[id]
         if (lane !== 'todo' || !p?.mine) continue
@@ -3053,6 +3075,7 @@ const publishing = new Set<string>() // stacks landing now: a second Publish (yo
 // ready: replies drafted, to post. landable too: one whose replies are out (or that had none) but whose fixes still sit on
 // its side branch: they must land, or a reply says "fixed" over code the PR doesn't have
 const posting = new Set<string>() // PRs whose drafted replies Concierge is posting now (publishStack)
+busyNow.push(() => publishing.size + posting.size)
 /** The drafted replies of these PRs, posted by Concierge: paced, one PR after another, each saved as it lands. The one poster (replies.ts). */
 async function postHeld(held: Pr[]) {
   for (const m of held) { try { const r = await postReplies(state.replies!, m, ghSend, undefined, undefined, (path) => gh(path), save); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }) } finally { posting.delete(m.id); save(); bus.emit('change') } }
@@ -3339,13 +3362,15 @@ app.post('/prs/:id/explain', async (c) => {
 
 // --- what a finished run waits on, and answering it -------------------------------------------
 /** The run's final message: stored since this feature, else the last result in its log. */
-const finalMessage = (job: { summary?: string } | undefined, feedId: string) =>
-  job?.summary ?? [...activity(feedId)].reverse().find((a) => a.kind === 'result')?.text
+// its own answer only: a run that ended with none (stopped, failed before a word) never reads the run before it, whose
+// offers came back as if this one had made them
+const finalMessage = (job: { summary?: string; startedAt?: string; queuedAt?: string } | undefined, feedId: string) =>
+  job?.summary ?? [...activity(feedId)].reverse().find((a) => a.kind === 'result' && a.at >= (job?.startedAt ?? job?.queuedAt ?? ''))?.text
 /** A read may not pay for a model call: when the steps aren't read yet, it says so, and the page asks for them (a POST). */
 const ASK = Symbol('ask')
-const stepsFor = async (holder: { summary?: string; next?: NextSteps; state: string } | undefined, feedId: string) => withoutCiWatch((await stepsOf(holder, feedId)) as NextSteps | null)
-const stepsKnown = (holder: { summary?: string; next?: NextSteps; state: string } | undefined, feedId: string) => stepsOf(holder, feedId, false).then((n) => (n === ASK ? ASK : withoutCiWatch(n as NextSteps | null)))
-async function stepsOf(holder: { summary?: string; next?: NextSteps; state: string } | undefined, feedId: string, pay = true): Promise<NextSteps | null | typeof ASK> {
+const stepsFor = async (holder: { summary?: string; next?: NextSteps; state: string; startedAt?: string; queuedAt?: string } | undefined, feedId: string) => withoutCiWatch((await stepsOf(holder, feedId)) as NextSteps | null)
+const stepsKnown = (holder: { summary?: string; next?: NextSteps; state: string; startedAt?: string; queuedAt?: string } | undefined, feedId: string) => stepsOf(holder, feedId, false).then((n) => (n === ASK ? ASK : withoutCiWatch(n as NextSteps | null)))
+async function stepsOf(holder: { summary?: string; next?: NextSteps; state: string; startedAt?: string; queuedAt?: string } | undefined, feedId: string, pay = true): Promise<NextSteps | null | typeof ASK> {
   if (!holder || holder.state === 'running' || holder.state === 'queued') return null
   const msg = finalMessage(holder, feedId)
   // the agent's own block, or read before (one saved before checklists: its decisions and moves as one)
@@ -3855,7 +3880,7 @@ app.post('/prs/:id/actions', async (c) => {
 
 app.post('/prs/:id/cancel', (c) => {
   const p = pr(c.req.param('id'))
-  if (p) { cancel(p); logged(p.id, 'You cancelled the run') }
+  if (p) { cancel(p); void dropLeases(p.id); logged(p.id, 'You cancelled the run') }
   return c.json({ ok: true })
 })
 app.post('/prs/:id/dismiss', (c) => {

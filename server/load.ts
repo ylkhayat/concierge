@@ -108,6 +108,9 @@ export function stoppedRuns() {
   ].filter((r) => Date.parse(r.at) > since).sort((a, b) => b.at.localeCompare(a.at))
 }
 
+/** Work under way that only its owner knows of (a land being planned, replies being posted): counted as tools, so an update waits for it. */
+export const busyNow: Array<() => number> = []
+
 export async function load() {
   const { crit, ours, strays, strayTrees, queued } = await snapshot()
   // several machines: the totals are all of them together (the per-machine line under Agents splits them)
@@ -117,7 +120,11 @@ export async function load() {
   return {
     // tool runs under way (a land, an align: git work between processes): bin/update waits for these too, or a restart
     // cuts a land between its rebases and its push
-    tools: Object.values(state.ops ?? {}).filter((o) => o.state === 'running').length,
+    // and a job running here (a restart kills it mid-way: an eval lost at 80%), and what busyNow names (replies being
+    // posted: a swap split one posting loop over two containers)
+    tools: Object.values(state.ops ?? {}).filter((o) => o.state === 'running').length
+      + Object.values(state.watches ?? {}).filter((w) => w.job && (!w.on || w.on === fleet.machine || (w.on === 'vpn' && (state.settings.jobMachine ?? fleet.machine) === fleet.machine))).length
+      + busyNow.reduce((n, f) => n + f(), 0),
     // this machine's own, and the ones it runs for another machine's control plane (bin/update waits for both)
     runs: [...[...children.keys()].map((k) => ({ key: k, label: label(k), target: targetOf(k), machine: (children.get(k) as { machine?: string }).machine })),
       ...[...hosted().values()].map((h) => ({ key: `hosted:${h.label}`, label: `${h.label} (for the control plane)`, target: undefined }))],
