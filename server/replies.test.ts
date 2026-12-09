@@ -39,3 +39,21 @@ test('every waiting comment covered: a reply on its thread, a PR-level reply, or
   recordReplies(ledger, 'o/r', [{ pr: 1, body: 'on the PR' }])
   assert.deepEqual(uncovered(refs, Object.values(ledger), (id) => skipped.includes(id)).map((r) => r.id), ['D'])
 })
+
+test('a posted reply is never drafted or posted again', async () => {
+  const ledger: Record<string, Reply> = {}
+  recordReplies(ledger, 'o/r', [{ pr: 3, comment: 5, body: 'fixed in abc' }, { pr: 3, body: 'all done' }])
+  const sent: string[] = []
+  const send = async (_m: 'POST', path: string) => { sent.push(path); return { html_url: 'u' } }
+  let saves = 0
+  await postReplies(ledger, { repo: 'o/r', number: 3, id: 'o/r#3' }, send, 0, 0, async () => [], () => { saves++ })
+  assert.equal(sent.length, 2); assert.equal(saves, 2) // saved after each
+  // the agent lists them again, the thread one reworded: nothing new was said since, so no new draft
+  const since = () => '2000-01-01T00:00:00.000Z'
+  assert.equal(recordReplies(ledger, 'o/r', [{ pr: 3, comment: 5, body: 'fixed in abc, as said' }, { pr: 3, body: 'all  done' }], 'run2', since), 0)
+  // new feedback on that thread after our reply: a new reply there is a draft again
+  assert.equal(recordReplies(ledger, 'o/r', [{ pr: 3, comment: 5, body: 'second round' }], 'run3', () => '9999'), 1)
+  // found on GitHub already (a post that timed out here): marked posted, not sent
+  const r = await postReplies(ledger, { repo: 'o/r', number: 3, id: 'o/r#3' }, send, 0, 0, async () => [{ in_reply_to_id: 5, body: `${MARK}\n\nsecond round`, html_url: 'there' }])
+  assert.deepEqual(r, { posted: 1, failed: 0 }); assert.equal(sent.length, 2)
+})
