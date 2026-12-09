@@ -169,3 +169,11 @@ test('a stack goes on in its latest run\'s session (stopped, or moved to a new o
   state.execs.b.state = 'done'
   assert.equal(sessionOf('STACK-x-1'), undefined)
 })
+
+test("a review's moves never run the author's work: a direction that needs an eval goes, the rest stay", async () => {
+  const { reviewOnly } = await import('./runner.ts')
+  const n: any = { steps: [], decisions: [], actions: [], costUsd: 0, for: 'x', directions: [
+    { title: 'Rerun the eval', steps: [{ act: 'job', need: 'must', text: 'eval' }, { act: 'agent', need: 'must', text: 'compare' }] },
+    { title: 'Post as is', steps: [{ act: 'publish', need: 'must', text: 'post' }, { act: 'watch', need: 'could', text: 'ci' }] }] }
+  assert.deepEqual(reviewOnly(n)!.directions!.map((d: any) => [d.title, d.steps.map((m: any) => m.act)]), [['Post as is', ['publish']]])
+})

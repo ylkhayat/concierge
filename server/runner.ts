@@ -51,6 +51,19 @@ import { stackNote } from './side.ts'
 import { sideOnlyEnv, WT_NOTE } from './gate.ts'
 import { every } from './every.ts'
 
+/** Reviewing someone else's PR: proving their change is theirs to do. */
+const REVIEW_NOTE = `
+
+This is someone else's pull request: you review it, you don't do its work. Never offer to run its evals, tests, benchmarks or CI, to fix its code or to wait on anything (no job, watch, side or handover steps): what is unproven or unmeasured is a finding for the author, asking them for it. Your next moves are about the review only: post the findings, approve, request changes, or a decision you need from the person.`
+/** The same, held whatever the agent offered: a review's moves never run the author's work. */
+export function reviewOnly(n: NextSteps | undefined): NextSteps | undefined {
+  if (!n?.directions) return n
+  const own = new Set(['job', 'watch', 'side', 'handover'])
+  const directions = n.directions.filter((d) => !d.steps.some((m) => own.has(m.act) && m.need === 'must'))
+    .map((d) => ({ ...d, steps: d.steps.filter((m) => !own.has(m.act)) })).filter((d) => d.steps.length)
+  return { ...n, directions }
+}
+
 /** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps. */
 function finalWords(result: string): { summary: string; next?: NextSteps } {
   const { text, steps } = fromAgent(result.trim())
@@ -1351,6 +1364,7 @@ function start(pr: Pr, on?: string) {
   ev('running', job.continuing ? 'continued' : 'started', { startedAt, endedAt: undefined, error: undefined, costUsd: undefined, refused: undefined, denials: [], pausedAt: undefined })
   let asked = isFollowUp(job.kind) ? job.prompt! : fill(slot(job.kind as 'review' | 'revise', job.as ?? 'developer'), { number: pr.number, repo: pr.repo })
   // reviews read in Concierge (no crit, or you chose so): the findings go where crit keeps a review, so the page shows them
+  if (!pr.mine) asked += REVIEW_NOTE
   if (reviewIn() === 'concierge' && !pr.mine) { job.critKey ??= ownReviewKey(pr); asked += noCrit(pr, job.critKey) }
   else if (reviewIn() === 'concierge' && job.kind === 'revise') asked += NO_CRIT_REVISE
   if (wasPaused) note(pr.id, { at: startedAt, kind: 'event', text: "The plan's window has room again: it continues where it left off." })
@@ -1383,7 +1397,7 @@ function start(pr: Pr, on?: string) {
         : !job.continuing && !job.resumed && !isFollowUp(job.kind) ? runCap() : []),
       '--allowedTools', ...config.agent.allowedTools, ...(pr.mine ? RUN_TESTS : []),
       // its goal: reach you (crit up with its findings or replies, and next steps for you), not stop on the way
-      ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind)] : []),
+      ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind, reviewIn() !== 'concierge')] : []),
       '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
@@ -1405,7 +1419,7 @@ function start(pr: Pr, on?: string) {
       if (r.is_error || refusedForLimit(String(r.result ?? ''))) job.error = short(r.result ?? r.subtype, 400)
       if (typeof r.result === 'string') r.result = expandResult(r.result) // the block is the answer (next.ts)
       if (String(r.result ?? '').trim() && !refusedForLimit(String(r.result))) { // a refusal is not the agent's answer: nothing to read next steps from
-        ({ summary: job.summary, next: job.next } = finalWords(String(r.result)))
+        ({ summary: job.summary, next: job.next } = finalWords(String(r.result))); if (!pr.mine) job.next = reviewOnly(job.next)
         // the replies it drafted for your PR: held in the ledger, posted by Concierge (replies.ts), never by the run
         if (pr.mine) { const d = repliesIn(String(r.result)).filter((x) => x.pr === pr.number); if (d.length) recordReplies(state.replies ??= {}, pr.repo, d, undefined, (id) => state.prs[id]?.feedbackAt) }
         // kept on the PR too: the job's slot is taken by the next run (a reply, a re-run), whatever that one ends as
