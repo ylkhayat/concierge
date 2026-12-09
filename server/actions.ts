@@ -237,7 +237,12 @@ export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[
     return { label: 'Align the stack', count: chain.length }
   }
   const d = DEFS.find((x) => x.id === id)
-  if (!d || !d.scopes.includes(scope)) throw new Error('Unknown action')
+  if (!d) throw new Error(`Unknown action "${id}": one of ${DEFS.map((x) => x.id).join(', ')}`)
+  // a scope it doesn't take: the nearest it does (link-stack is for the stack, run from its top PR), never a refusal
+  if (!d.scopes.includes(scope)) {
+    const top = scope !== 'this' && p.stack?.length ? tracked(p.stack.at(-1)!) : undefined
+    return runAction(top && !top.closed ? top : p, id, d.scopes.includes('stack') ? 'stack' : 'this', mirror)
+  }
   const missing = missingFor(commandOf(id, p))
   if (missing.length) throw new Error(missingError(missing))
   const list = targets(d, p, scope)
