@@ -133,3 +133,23 @@ test("a run's worktree lease names the run (Running maps the worktree to it), un
   assert.equal(runTag('exec:ab-1'), 'exec_ab-1')
   assert.match(gateEnv({}).CONCIERGE_RUN!, /^[0-9a-f-]{36}$/) // no run named: as before
 })
+
+test("an agent's gh posts no pull request comment or reply; everything else goes through", async () => {
+  const { GH_GATE } = await import('./gate.ts')
+  const { execFileSync } = await import('node:child_process')
+  const { chmod } = await import('node:fs/promises')
+  const dir = await mkdtemp(join(tmpdir(), 'ghgate-')), bin = join(dir, 'bin'), real = join(dir, 'real')
+  await mkdir(bin); await mkdir(real)
+  await writeFile(join(bin, 'gh'), GH_GATE); await chmod(join(bin, 'gh'), 0o755)
+  await writeFile(join(real, 'gh'), '#!/bin/sh\necho ran "$@"\n'); await chmod(join(real, 'gh'), 0o755)
+  const run = (...a: string[]) => { try { return execFileSync(join(bin, 'gh'), a, { env: { PATH: `${bin}:${real}:/usr/bin:/bin` }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim() } catch { return 'refused' } }
+  assert.equal(run('pr', 'view', '5'), 'ran pr view 5')
+  assert.equal(run('api', 'repos/o/r/pulls/5/comments'), 'ran api repos/o/r/pulls/5/comments') // a read
+  assert.equal(run('pr', 'create', '--title', 'x'), 'ran pr create --title x')
+  assert.equal(run('api', 'repos/o/r/pulls/5/reviews', '-X', 'POST', '-f', 'event=COMMENT'), 'ran api repos/o/r/pulls/5/reviews -X POST -f event=COMMENT')
+  assert.equal(run('pr', 'comment', '5', '-b', 'hi'), 'refused')
+  assert.equal(run('api', '-X', 'POST', 'repos/o/r/pulls/5/comments/9/replies', '-f', 'body=hi'), 'refused')
+  assert.equal(run('api', 'repos/o/r/issues/5/comments', '-f', 'body=hi'), 'refused')
+  assert.equal(run('api', 'graphql', '-f', 'query=mutation { addPullRequestReviewThreadReply(input: {}) { clientMutationId } }'), 'refused')
+  await rm(dir, { recursive: true })
+})

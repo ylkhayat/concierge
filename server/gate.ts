@@ -277,12 +277,44 @@ export async function shrinkPool(repos: string[], idleMin = 10) {
 export const WT_NOTE = '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
 
 /** Write the hooks folder (at start, on every machine). */
+// gh for an agent (first on its PATH, gateEnv): everything but a comment or thread reply on a pull request. Those are
+// Concierge's to post, once, from the reply ledger (replies.ts): an agent that posted its own and listed them too put
+// each reply on the PR twice. A review (gh pr review, /reviews) is not a reply: the review flow submits its own.
+// ponytail: argument patterns, not a parse of gh's flags; a write through curl or a script isn't seen. The reply
+// ledger's own check (postReplies `seen`) is what holds then
+export const GH_GATE = `#!/bin/sh
+# written by Concierge (server/gate.ts): gh, without posting pull request comments or replies
+self=$(cd "$(dirname "$0")" && pwd)
+real=""
+old_ifs=$IFS; IFS=:
+for d in $PATH; do [ "$d" != "$self" ] && [ -x "$d/gh" ] && { real="$d/gh"; break; }; done
+IFS=$old_ifs
+[ -n "$real" ] || { echo "gh is not installed" >&2; exit 127; }
+all=" $* "
+refuse() { echo "Concierge: refused. Comments and replies on a pull request are posted by Concierge, once, never by an agent: list each in your final message's deck-replies block ([{\"pr\": <number>, \"comment\": <the review comment's id>, \"body\": \"...\"}]) and it posts them with Publish." >&2; exit 1; }
+case "$1 $2" in
+  "pr comment") refuse ;;
+  "api "*)
+    write=0
+    case "$all" in *" -X POST "*|*" -XPOST "*|*" --method POST "*|*" --method=POST "*|*" -f "*|*" -F "*|*" --field "*|*" --raw-field "*|*" --input "*) write=1 ;; esac
+    case "$all" in *" -X GET "*|*" --method GET "*|*" --method=GET "*) write=0 ;; esac
+    if [ "$write" = 1 ]; then
+      case "$all" in
+        *pulls/*/comments*|*pulls/comments/*|*issues/*/comments*) refuse ;;
+        *addPullRequestReviewThreadReply*|*addPullRequestReviewComment*|*addComment*) refuse ;;
+      esac
+    fi ;;
+esac
+exec "$real" "$@"
+`
+
 export async function writeGate() {
   await mkdir(HOOKS_DIR, { recursive: true })
   for (const h of HOOKS) { const f = join(HOOKS_DIR, h); await writeFile(f, script(h)); await chmod(f, 0o755) }
   const f = join(HOOKS_DIR, 'store-types'); await writeFile(f, STORE_TYPES); await chmod(f, 0o755)
   await mkdir(join(HOOKS_DIR, 'bin'), { recursive: true })
   const wt = join(HOOKS_DIR, 'bin', 'concierge-wt'); await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX)); await chmod(wt, 0o755)
+  const g = join(HOOKS_DIR, 'bin', 'gh'); await writeFile(g, GH_GATE); await chmod(g, 0o755)
   // a lease under this process's pid was taken by an earlier server that had the same pid (a container restart): it's
   // free. ponytail: only for leases written before srv-<boot> leases; drop once no machine has one
   for (const repo of await readdir(join(WT_DIR, 'pool')).catch(() => [] as string[])) {

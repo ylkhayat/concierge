@@ -781,7 +781,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         // landed nothing at all: never "done" (Go again did the same nothing, forever): the agent posts them
         const replies = /\brepl|\bpost|\bcomment|\bthread/i.test(m.text)
         // (no landing at all: an agent's publish run took it, and that run posts them)
-        if (m.act === 'publish' && j.landing && !j.posting?.length && !st.note && (replies || !j.landing.length)) { st.state = 'sent'; st.note = 'Publish had nothing queued for it: the agent posts it'; toAgent.push(m.text) }
+        if (m.act === 'publish' && j.landing && !j.posting?.length && !st.note && (replies || !j.landing.length)) { st.state = 'sent'; st.note = 'Publish had nothing queued for it: the agent drafts it, and the next Publish posts it'; toAgent.push(m.text) }
         else if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
         if (m.act === 'publish') published = st.state
       }
@@ -947,6 +947,8 @@ let followed = false
 bus.on('finished', (id: string, job: Job) => {
   const pr = state.prs[id]
   if (!pr) return
+  // its publish run pushed and listed the replies: Concierge posts them now (the one poster)
+  if (pr.mine && job.kind === 'publish' && job.state === 'done' && draftsFor(state.replies, pr.id).length && !posting.has(pr.id)) { posting.add(pr.id); void postHeld([pr]) }
   // an agent may have pushed from its own worktree: your checkout of that branch follows when it is only behind
   if (pr.mine) setTimeout(() => followRemote([pr]).catch((e) => console.error('follow remote:', e.message)), 3000)
   if (job.refused?.length) alert(prTarget(pr), `${JOB[job.kind] ?? 'Agent'}: ${refusedNote(job)}`, 'warn')
@@ -2936,7 +2938,8 @@ app.post('/prs/:id/publish', async (c) => {
       + 'push with --force-with-lease (CI runs the checks on the push: no typecheck, lint or test suites here). That one rewrite of this branch is approved for this push; nothing else may be rewritten. '
       + 'Do not touch the PRs above: they will show as outdated and get their own smart rebase.'
     : ''
-  enqueue(p, 'publish', config.agent.publish + first + MOVES_REMINDER, first ? 'Rebase onto the PR below, push the fixes and post the drafted replies' : 'Push the fixes and post the drafted replies')
+  // the replies are Concierge's to post (once, from the ledger): the run pushes and lists them, whatever its saved prompt says
+  enqueue(p, 'publish', config.agent.publish + first + ' Never post a reply or comment yourself, whatever is said above (gh refuses it): ' + REPLIES_NOTE + MOVES_REMINDER, first ? 'Rebase onto the PR below, push the fixes and post the drafted replies' : 'Push the fixes and post the drafted replies')
   return c.json({ ok: true })
 })
 // --- Drive: each PR of a stack you mark goes on to ready-to-publish by itself. Whenever one is idle (one still running when
@@ -3050,6 +3053,10 @@ const publishing = new Set<string>() // stacks landing now: a second Publish (yo
 // ready: replies drafted, to post. landable too: one whose replies are out (or that had none) but whose fixes still sit on
 // its side branch: they must land, or a reply says "fixed" over code the PR doesn't have
 const posting = new Set<string>() // PRs whose drafted replies Concierge is posting now (publishStack)
+/** The drafted replies of these PRs, posted by Concierge: paced, one PR after another, each saved as it lands. The one poster (replies.ts). */
+async function postHeld(held: Pr[]) {
+  for (const m of held) { try { const r = await postReplies(state.replies!, m, ghSend, undefined, undefined, (path) => gh(path), save); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }) } finally { posting.delete(m.id); save(); bus.emit('change') } }
+}
 async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number[] } | { error: string }> {
   const key = driveKey(p)
   if (publishing.has(key)) return { error: 'The stack is publishing already' }
@@ -3073,14 +3080,15 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
     // while they post, those PRs read as landing (planOf), never as still ready: the count drops once, not one by one
     for (const m of held) posting.add(m.id)
     bus.emit('change')
-    void (async () => { for (const m of held) { try { const r = await postReplies(state.replies!, m, ghSend, undefined, undefined, (path) => gh(path), save); note(`pr:${m.id}`, { at: new Date().toISOString(), kind: r.failed ? 'error' : 'event', text: `Concierge posted ${r.posted} drafted repl${r.posted === 1 ? 'y' : 'ies'}${r.failed ? `; ${r.failed} failed (their drafts say why)` : ''}` }) } finally { posting.delete(m.id); save(); bus.emit('change') } } })()
+    void postHeld(held)
     // no agent is woken to post: what a stack publishes is the ledger (fixes, drafts), nothing else. One woken per PR
     // found nothing to post, a run each, minutes and tokens for nothing
     // and, ticked on the stack, who hasn't approved is asked to look again now that the fixes are on the branch
     if (state.rerequest?.[key]) for (const m of upTo) void rerequestReviews(m).catch((e: Error) => note(`pr:${m.id}`, { at: new Date().toISOString(), kind: 'error', text: `Couldn't ask the reviewers again: ${e.message}` }))
     save(); bus.emit('change')
   }).finally(() => publishing.delete(key))
-  return { landing: upTo.map((m) => m.number), posting: ready.map((m) => m.number) }
+  // what it really posts: the held drafts of every PR it lands (not only the ones that read ready)
+  return { landing: upTo.map((m) => m.number), posting: [...new Set([...ready, ...upTo.filter((m) => draftsFor(state.replies, m.id).length)].map((m) => m.number))] }
 }
 // Fix CI: a stack's red PRs go to its one pass in one message (a failure inherited from below is fixed once, where it
 // starts); a single PR's to its own agent. Either way the fix is a marked commit, so the PR turns ready to publish and
