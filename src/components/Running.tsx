@@ -37,24 +37,24 @@ function heat(x: Held, held: boolean): string {
  * A terminal on hover: the run's background work, the last lines each printed, read every few seconds while it's open.
  * It opens after a short pause (so passing over doesn't flash it) and stays while the pointer is on it.
  */
-function Terminal({ r, children }: { r: Run; children: ReactNode }) {
+function Terminal({ r, only, children }: { r: Run; only?: Watch; children: ReactNode }) { // only: one job's output, large, not the run's whole background
   const id = 'term' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const pop = useRef<HTMLDivElement>(null), timer = useRef<number>(undefined)
   const [open, setOpen] = useState(false)
   const [tasks, setTasks] = useState<Task[]>()
   const [jobs, setJobs] = useState<Record<string, string>>({}) // a job's log → its output so far (from whichever machine runs it)
-  const runsJobs = (r.watches ?? []).filter((w) => w.run && w.log)
+  const runsJobs = only ? [only] : (r.watches ?? []).filter((w) => w.run && w.log)
   useEffect(() => {
     if (!open) return
     let on = true
     const get = () => {
-      void api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
-      for (const w of runsJobs) void api(`/jobs/tail?log=${encodeURIComponent(w.log!)}${w.on ? `&on=${encodeURIComponent(w.on)}` : ''}`).then((v: { tail: string }) => on && setJobs((j) => ({ ...j, [w.log!]: v.tail })), () => {})
+      if (!only) void api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
+      for (const w of runsJobs.filter((x) => x.log)) void api(`/jobs/tail?log=${encodeURIComponent(w.log!)}${w.on ? `&on=${encodeURIComponent(w.on)}` : ''}`).then((v: { tail: string }) => on && setJobs((j) => ({ ...j, [w.log!]: v.tail })), () => {})
     }
     get()
     const t = setInterval(get, 3000)
     return () => { on = false; clearInterval(t) }
-  }, [open, r.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, r.key, only?.log]) // eslint-disable-line react-hooks/exhaustive-deps
   const show = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.showPopover() } catch { /* shown */ } setOpen(true) }, 140) }
   const hide = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.hidePopover() } catch { /* gone */ } setOpen(false) }, 180) }
   const list = (tasks ?? []).filter((t) => !t.parent).sort((a, b) => Number(b.alive) - Number(a.alive) || b.at.localeCompare(a.at)).slice(0, 3)
@@ -63,15 +63,15 @@ function Terminal({ r, children }: { r: Run; children: ReactNode }) {
       {children}
       <div ref={pop} popover="manual" onMouseEnter={show} onMouseLeave={hide}
            style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
-           className="m-0 mt-1.5 w-[min(620px,85vw)] overflow-hidden rounded-card border border-term-line bg-term-bg p-0 text-left shadow-e3 animate-[rise-in_200ms_var(--ease-out)]">
+           className={`m-0 mt-1.5 ${only ? 'w-[min(900px,90vw)]' : 'w-[min(620px,85vw)]'} overflow-hidden rounded-card border border-term-line bg-term-bg p-0 text-left shadow-e3 animate-[rise-in_200ms_var(--ease-out)]`}>
         <div className="flex items-center gap-2 border-b border-term-line px-3 py-1.5 font-mono text-micro text-term-dim">
           <span className="flex gap-1"><span className="size-2 rounded-full bg-term-err/70" /><span className="size-2 rounded-full bg-wait/70" /><span className="size-2 rounded-full bg-term-prompt/70" /></span>
           <span className="min-w-0 flex-1 truncate">{refOf(r).ref} · {refOf(r).title}</span>
           {r.machine && <span className="shrink-0">{r.machine}</span>}
         </div>
         <div className="max-h-[55vh] overflow-auto">
-          {runsJobs.map((w) => <TermBlock key={w.log} cmd={w.run!} meta={`job${w.on ? ` on ${w.on}` : ''} · since ${ago(w.at ?? w.until)}`} live text={w.error ? `couldn't start: ${w.error}` : jobs[w.log!]} />)}
-          {tasks === undefined && !runsJobs.length ? <p className="px-3 py-4 font-mono text-micro text-term-dim">reading…</p>
+          {runsJobs.map((w) => <TermBlock key={w.log ?? w.run} tall={!!only} cmd={w.run!} meta={`job${w.on ? ` on ${w.on}` : ''} · since ${ago(w.at ?? w.until)}`} live text={w.error ? `couldn't start: ${w.error}` : w.log ? jobs[w.log] : 'its output isn\'t written anywhere Concierge can read'} />)}
+          {only ? null : tasks === undefined && !runsJobs.length ? <p className="px-3 py-4 font-mono text-micro text-term-dim">reading…</p>
             : !list.length && !runsJobs.length ? <p className="px-3 py-4 font-mono text-micro text-term-dim">nothing in the background: no terminal to show</p>
             : list.map((t) => <TermBlock key={t.id} cmd={t.cmd} live={t.alive} meta={t.alive ? `${t.cpu}% · ${t.mb} MB` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'} text={t.tail ?? (t.kind === 'agent' ? t.summary ?? 'a helper: its words are on its run' : undefined)} />)}
         </div>
@@ -79,11 +79,16 @@ function Terminal({ r, children }: { r: Run; children: ReactNode }) {
     </span>
   )
 }
+/** A job's line: pointing at it opens its output, large; a watch has none to show. */
+const JobLine = ({ r, w, children }: { r: Run; w: Watch; children: ReactNode }) => {
+  const row = <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
+  return w.run ? <Terminal r={r} only={w}>{row}</Terminal> : row
+}
 /** One command in the terminal: its prompt line, then the last lines it printed, scrolled to the end. */
 function TermBlock({ cmd, meta, live, text, tall }: { cmd: string; meta: string; live: boolean; text?: string; tall?: boolean }) {
   const ref = useRef<HTMLPreElement>(null)
   // eslint-disable-next-line no-control-regex
-  const lines = (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(tall ? -60 : -18).join('\n')
+  const lines = (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(tall ? -200 : -18).join('\n')
   useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }) }, [lines])
   return (
     <div className="border-b border-term-line px-3 py-2 font-mono text-micro last:border-0">
@@ -92,7 +97,7 @@ function TermBlock({ cmd, meta, live, text, tall }: { cmd: string; meta: string;
         <code className="min-w-0 flex-1 truncate text-term-cmd" title={cmd}>{cmd}</code>
         <span className={`shrink-0 tabular-nums ${live ? 'text-term-prompt' : 'text-term-dim'}`}>{live && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-term-prompt" />}{meta}</span>
       </p>
-      <pre ref={ref} className={`mt-1 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg ${tall ? 'h-56' : 'max-h-48'}`}>{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
+      <pre ref={ref} className={`mt-1 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg ${tall ? 'h-[min(28rem,50vh)]' : 'max-h-48'}`}>{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
     </div>
   )
 }
@@ -270,12 +275,12 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
               <div key={l.key} style={rise(n)} className={`group col-span-full grid grid-cols-subgrid items-center border-t border-line ${picked === r.key && !w ? 'bg-accent/8' : ''}`}>
                 <div className="sticky left-0 z-[5] flex min-w-0 items-center gap-2 bg-surface-1 py-1.5 pr-2" style={{ paddingLeft: `${0.75 + l.depth * 1.25}rem` }}>
                   {l.depth > 0 && <CornerDownRight className="size-3 shrink-0 text-fg-4" />}
-                  {w ? <>
+                  {w ? <JobLine r={r} w={w}>
                     {w.run ? <TerminalSquare className={`size-3.5 shrink-0 ${w.error ? 'text-fail-text' : 'text-run-text'}`} /> : <Eye className="size-3.5 shrink-0 text-run-text" />}
                     <span className="label shrink-0 text-fg-3">{w.run ? 'job' : 'watch'}</span>
                     <span className="min-w-0 flex-1 truncate font-mono text-micro text-fg-2" title={w.run ?? `${w.check}\nthen: ${w.then}`}>{w.error ? `failed: ${w.error}` : w.run ?? w.then}</span>
                     {w.on && <span className="shrink-0 text-micro text-fg-4">{w.on}</span>}
-                  </> : <Terminal r={r}>
+                  </JobLine> : <Terminal r={r}>
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <st.icon className={`size-3.5 shrink-0 ${st.tone} ${st.spin ? 'animate-spin' : ''}`} aria-label={st.label} />
                       {r.role === 'side' && <span className="label shrink-0 text-fg-3">side quest</span>}
