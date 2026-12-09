@@ -101,6 +101,10 @@ export function saidOf(o: { mine: boolean; held: { at: string }[]; feedbackAt?: 
   return { said, newer }
 }
 
+/** Work the agent of a PR in a stack left to do (not a decision): the stack's pass takes it (Drive), never "ready" on a guess. */
+export const workLeft = (left: string[]): Said | undefined =>
+  left.length ? { status: 'in-review', flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.join('; ').slice(0, 300)}`, next: 'fix', also: [] } } : undefined
+
 /**
  * Your PR's state in the list, from what decides it, in this order (each rule has a test, flow.test.ts):
  *   1. a fix or reply in the ledger waits for Publish: purple, whatever CI or the threads say (Publish sends it, and
