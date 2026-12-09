@@ -175,7 +175,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
             const self = { key: here, label: places?.find((m) => m.key === here)?.label ?? 'here' }
             return parts.map((x, j) => 'id' in x
               ? <HandoverCard key={`${k}-${j}`} at={a.at} body={x.brief} src={self} dst={{ key: `ticket:${x.id}`, label: x.id }} />
-              : <li key={`${k}-${j}`} className="pt-1"><Md text={x.prose} className="break-words !text-body !leading-relaxed text-fg-1 [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0 [&_pre]:!text-small" /></li>)
+              : <li key={`${k}-${j}`} className="pt-1"><Md text={x.prose} className="break-words !text-body !leading-relaxed text-fg-1 [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0 [&_pre]:!text-small" />{j === parts.length - 1 && after?.(a)}</li>)
           }
           if (a.kind === 'text' || a.kind === 'result') return (
             <li key={k} className="group/msg pt-1">

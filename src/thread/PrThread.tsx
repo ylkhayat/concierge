@@ -13,7 +13,7 @@ import { NextSteps } from '../components/NextSteps.tsx'
 import { Description, ghost, SubmitDialog, Turns, usePrThread, type PrThreadProps } from '../components/PrDetail.tsx'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../lib.ts'
 import { explainPath } from '../query.ts'
-import { useAskTitle } from '../components/Moves.tsx'
+import { movesUnder, useAskTitle } from '../components/Moves.tsx'
 import { appendDraft } from '../draft.ts'
 import { Composer, NextCard, Off, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
@@ -224,7 +224,7 @@ export function PrThread(given: PrThreadProps) {
           {count > 0 && <FeedMode />}
         </div>
         {count > 0
-          ? <ActivityFeed here={`pr:${pr.id}`} places={work?.members} feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
+          ? <ActivityFeed after={movesUnder(all, { nextUrl: busy ? undefined : `/prs/${enc(pr.id)}/next`, replyUrl: `/prs/${enc(pr.id)}/reply`, version: `${job?.endedAt ?? ''}|${pr.stackAnswered ?? ''}`, toast })} here={`pr:${pr.id}`} places={work?.members} feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
           : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
           : <p className="py-6 text-center text-body text-fg-3">{pr.mine ? 'Nothing has run on this PR yet.' : 'No agent has looked at this PR yet.'}</p>}
       </ThreadLayout>
