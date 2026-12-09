@@ -1762,6 +1762,14 @@ function Usage({ part, health, setup, save, saveConfig }: { part: 'numbers' | 'l
             </span>
           </div>
         )}
+        <Row icon={Wallet} title="Re-planning, per piece of work" hint="When things change under an agent's answer (new comments, a moved branch), Concierge runs it again by itself, up to this much a day for each piece of work. 0: only when you ask.">
+          <label className={`flex w-28 items-center gap-1 ${input}`}>
+            <span className="text-fg-3">$</span>
+            <input inputMode="decimal" key={health?.settings?.replanCapUsd ?? 3} defaultValue={String(health?.settings?.replanCapUsd ?? 3)}
+                   onBlur={(e) => { const v = Number(e.target.value); if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 0 && v !== (health?.settings?.replanCapUsd ?? 3)) save('/settings', { replanCapUsd: v }, v ? `Re-planning capped at $${v} a day for each piece of work` : 'Re-planning only when you ask').catch(() => {}) }}
+                   onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} className="w-full bg-transparent tabular-nums outline-none" />
+          </label>
+        </Row>
         <Row icon={MapIcon} title="Per explanation" hint="The most a single Explain run may spend.">
           <label className={`flex w-28 items-center gap-1 ${input}`}>
             <span className="text-fg-3">$</span>
