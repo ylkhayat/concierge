@@ -124,6 +124,7 @@ export type Status =
   | 'clear' // your own PR with no unresolved threads and no changes requested
   | 'approved' // your own PR, approved: ready to merge, maybe a few comments to tidy
   | 'ci-failed' // your own PR: its head commit's checks fail
+  | 'conflict' // your own PR: it conflicts with its base and needs a rebase
   | 'answered' // your own PR: every open thread has your reply; the reviewers are next
 
 /** The list's word for a PR, read off its flow (flow.ts decides where a PR stands, once). */

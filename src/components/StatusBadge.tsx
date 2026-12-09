@@ -28,6 +28,7 @@ export const STATUS: Record<PrView['status'], Meta> = {
   'clear':       m('All clear', CircleCheck, 'ok'),
   'approved':    m('Approved', CircleCheck, 'ok'),
   'ci-failed':   m('CI failing', CircleAlert, 'fail'),
+  'conflict':    m('Needs a rebase', CircleAlert, 'fail'),
   'answered':    m('Waiting on reviewers', CircleDashed, 'idle'),
   'closed':      m('Closed', CircleSlash, 'idle'),
 }
