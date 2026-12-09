@@ -29,7 +29,7 @@ export function activeHandover(was: TicketHandover | undefined, run: Pick<RunIn,
   // the run handed over and went on (woken again, words of yours) and answered since: that answer is fresh
   if (!run || run.id === was.run) return run?.endedAt && run.endedAt > was.at && !busy(run.state) ? undefined : was
   // a run started since (a new stacked PR, an action you ran): its own words are fresh, until it hands over in turn
-  return run.queuedAt <= was.at && !busy(run.state) ? was : undefined
+  return run.queuedAt <= was.at && !busy(run.state) && !(run.endedAt && run.endedAt > was.at) ? was : undefined
 }
 
 /**

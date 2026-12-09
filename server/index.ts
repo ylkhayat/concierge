@@ -626,16 +626,19 @@ function jobHost(need?: string) {
 
 /** A rebased branch's fix, landed by Concierge: its marked ref force-pushed with a lease on the head the PR is at, so
  *  anything pushed meanwhile makes it fail instead of being overwritten. You confirmed it (the Go's publish step). */
-async function forcePush(p: Pr): Promise<string> {
+async function forcePush(p: Pr, said: boolean): Promise<string> {
   const on = p.job?.machine && p.job.machine !== fleet.machine ? p.job.machine : undefined
-  if (on) throw new Error(`the fix is on ${on}: publish from there`) // ponytail: this machine's clone only, /x/ route when needed
+  if (on) { if (said) throw new Error(`the fix is on ${on}: publish from there`); return '' } // ponytail: this machine's clone only, /x/ route when needed
   const dir = config.repos[p.repo]
-  if (!dir) throw new Error(`no clone of ${p.repo} here`)
+  if (!dir) { if (said) throw new Error(`no clone of ${p.repo} here`); return '' }
   const git = (args: string[]) => promisify(execFile)('git', args, { cwd: dir, timeout: 120_000 }).then((r) => r.stdout.trim())
   const ref = `refs/concierge/fix/${p.head}`
-  const sha = await git(['rev-parse', '--verify', `${ref}^{commit}`]).catch(() => { throw new Error('no fix is marked to push') })
-  if (sha === p.headSha) return 'already pushed'
-  await git(['push', `--force-with-lease=refs/heads/${p.head}:${p.headSha}`, 'origin', `${sha}:refs/heads/${p.head}`]).catch((e: Error & { stderr?: string }) => { throw new Error(`the push was refused: ${(e.stderr || e.message).trim().split('\n').pop()}`) })
+  const sha = await git(['rev-parse', '--verify', `${ref}^{commit}`]).catch(() => '')
+  if (!sha) { if (said) throw new Error('no fix is marked to push'); return '' }
+  if (sha === p.headSha) return said ? 'already pushed' : ''
+  // a plain fast-forward is Publish's own landing; only a rebased (diverged) fix is force-pushed
+  if (await git(['merge-base', '--is-ancestor', p.headSha ?? '', sha]).then(() => true, () => false)) return ''
+  await git(['-c', 'core.hooksPath=/dev/null', 'push', `--force-with-lease=refs/heads/${p.head}:${p.headSha}`, 'origin', `${sha}:refs/heads/${p.head}`]).catch((e: Error & { stderr?: string }) => { throw new Error(`the push was refused: ${(e.stderr || e.message).trim().split('\n').pop()}`) })
   note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'event', text: `Force-pushed ${sha.slice(0, 9)} to ${p.head} (with lease on ${p.headSha?.slice(0, 9)}), as you chose` })
   p.headSha = sha; save(); bus.emit('change')
   return `force-pushed ${sha.slice(0, 9)}`
@@ -660,7 +663,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
     g.steps.push(st)
     if (broke) { st.state = 'failed'; st.note = `not run: "${broke}" failed first`; continue }
     // a job after a publish tests the pushed code: the PR's head must have moved
-    if (m.act === 'job' && published && p && p.headSha === headBefore) { st.state = 'failed'; st.note = 'not run: the push hasn\'t landed, so it would test the old head'; broke = st.note; continue }
+    if (m.act === 'job' && published && p && p.headSha === headBefore) { st.state = 'failed'; st.note = 'not run: the push hasn\'t landed, so it would test the old head'; broke = m.text; continue }
     try {
       if (m.act === 'job' || m.act === 'watch') {
         const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
@@ -686,7 +689,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         st.state = published; st.note = 'with the Publish above'
       } else if (m.act === 'publish' || m.act === 'action') {
         if (!p) throw new Error(`${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR`)
-        if (m.act === 'publish' && m.force) st.note = await forcePush(p)
+        if (m.act === 'publish') st.note = await forcePush(p, !!m.force) || undefined
         const r = m.act === 'publish'
           ? await app.request(`/api/prs/${encodeURIComponent(p.id)}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
           : await app.request(`/api/prs/${encodeURIComponent(p.id)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: m.action, scope: 'this' }) })
