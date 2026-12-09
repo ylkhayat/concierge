@@ -3505,6 +3505,7 @@ app.post('/prs/:id/next', prNext(true))
 // --- a task handed to another agent from a PR's discussion or chat: onto the ticket it names, or a new ticket made in
 // the workspace's tracker (Linear for an organization that manages its work there, else the repo's GitHub issues),
 // assigned to you; then its own Ship run starts with the brief, and the PR's feed says where it went
+const making = new Set<string>() // PRs a handover ticket is being made for now
 app.post('/handover/new', async (c) => {
   const { prId, label, brief, ticket } = await c.req.json<{ prId: string; label: string; brief: string; ticket?: string }>()
   const p = pr(prId)
@@ -3512,6 +3513,18 @@ app.post('/handover/new', async (c) => {
   const repo = p.repo, title = (label || brief.split('\n')[0]).slice(0, 120)
   const body = `${brief.trim()}\n\nHanded over from ${p.url ?? `${repo}#${p.number}`}.`
   let id = ticket?.trim().toUpperCase()
+  // a ticket this PR's handover made in the last day is the one: never a second for it. An agent offered "hand over to a
+  // new ticket" again in each answer, reworded, and four Go's made four tickets for one piece of work. What differs goes
+  // to that ticket as words; a really separate ticket is yours to make
+  const made = !id ? (p.madeTickets ?? []).filter((t) => Date.now() - Date.parse(t.at) < 86_400_000).at(-1) : undefined
+  if (made) {
+    const busy = ticketBusy(made.id)
+    logged(p.id, `Not a new ticket: this PR's handover already made ${made.id} ("${made.title.slice(0, 80)}"). ${busy ? 'Its run is going, so nothing new was started' : 'The brief went to it'}`)
+    if (!busy) enqueueExec([made.id], repo, false, { label: `Handed over from #${p.number}`, prompt: `Handed over again from ${repo}#${p.number}:\n${brief.trim()}` })
+    return c.json({ id: made.id, started: false, again: true })
+  }
+  if (!id && making.has(p.id)) return c.json({ error: 'A ticket is being made for this PR already' }, 409) // two clicks, one ticket
+  if (!id) making.add(p.id)
   try {
     if (!id) {
       const org = (await orgs()).find((o) => o.owner === repo.split('/')[0])
@@ -3530,7 +3543,8 @@ app.post('/handover/new', async (c) => {
         id = `${key}-${r.number}`
       }
     }
-  } catch (e) { return c.json({ error: `Couldn't make its ticket: ${(e as Error).message.split('\n')[0]}` }, 502) }
+  } catch (e) { return c.json({ error: `Couldn't make its ticket: ${(e as Error).message.split('\n')[0]}` }, 502) } finally { making.delete(p.id) }
+  if (!ticket) { (p.madeTickets ??= []).push({ id: id!, at: new Date().toISOString(), title }); save() } // before anything else can fail: it exists now
   if (ticketBusy(id)) { logged(p.id, `Handed over to ${id}, which already has a run going: the brief waits for you there`); return c.json({ id, started: false }) }
   const cmd = slot('exec') ? execCommand(slot('exec'), [id]) : ''
   const run = enqueueExec([id], repo, false, { label: `Handed over from #${p.number}`, prompt: `${cmd}\n\nHanded over from ${repo}#${p.number}, whose discussion decided this:\n${brief.trim()}`.trim() })
