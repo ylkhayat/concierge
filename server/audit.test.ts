@@ -1,0 +1,34 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { audit, type Facts } from './audit.ts'
+
+const facts = (o: Partial<Facts>): Facts => ({ goes: {}, watches: {}, replies: {}, holder: () => ({ state: 'done' }), running: () => false, sides: [], ...o })
+const go = (steps: any[]) => ({ id: 'g', dir: 'd', at: '2026-01-01T00:00:00Z', results: [], steps })
+
+test('a clean state has no findings', () => {
+  assert.deepEqual(audit(facts({ goes: { a: go([{ i: 0, act: 'job', text: 'x', state: 'running', watch: 'w1' }, { i: 1, act: 'agent', text: 'y', state: 'sent' }]) as any, }, watches: { w1: { id: 'w1', key: 'a', check: 'true', group: 'g' } as any } })), [])
+})
+
+test('a step going with nothing behind it is found, with its fix', () => {
+  const f = audit(facts({ goes: { a: go([{ i: 0, act: 'job', text: 'eval', state: 'running', watch: 'gone' }, { i: 1, act: 'side', text: 'q', state: 'running', run: 'r1' }, { i: 2, act: 'action', text: 'z', state: 'running', op: 'o1' }]) as any }, running: (id) => id === 'o1' }))
+  assert.deepEqual(f.map((x) => [x.rule, x.fix]), [['stuck-step', { kind: 'fail-step', go: 'a', step: 0 }], ['stuck-step', { kind: 'fail-step', go: 'a', step: 1 }]])
+})
+
+test('a watch for a closed PR, a gone run or a stopped one is an orphan; a plain watch of a finished run is not', () => {
+  const holder = (k: string) => (k === 'closed' ? { state: 'done', closed: true } : k === 'gone' ? undefined : k === 'stopped' ? { state: 'cancelled' } : { state: 'done' })
+  const w = (id: string, key: string, group?: string) => ({ id, key, check: 'c', ...(group && { group }) }) as any
+  const f = audit(facts({ holder, watches: { a: w('a', 'closed'), b: w('b', 'gone'), c: w('c', 'stopped', 'g'), d: w('d', 'ok', 'g') } }))
+  assert.deepEqual(f.map((x) => x.fix), [{ kind: 'end-watch', watch: 'a' }, { kind: 'end-watch', watch: 'b' }, { kind: 'end-watch', watch: 'c' }])
+})
+
+test('two replies of ours on one thread within the hour are reported; a later round is not', () => {
+  const r = (id: string, comment: number, endedAt: string) => ({ id, pr: 'o/r#1', comment, body: 'b', at: endedAt, endedAt, state: 'posted' }) as any
+  const f = audit(facts({ replies: { a: r('a', 5, '2026-01-01T10:00:00Z'), b: r('b', 5, '2026-01-01T10:05:00Z'), c: r('c', 6, '2026-01-01T10:00:00Z'), d: r('d', 6, '2026-01-02T10:00:00Z') } }))
+  assert.deepEqual(f.map((x) => x.rule), ['double-reply'])
+})
+
+test('drafts held for a closed PR and a side quest of a stopped run are found', () => {
+  const f = audit(facts({ holder: (k) => (k === 'o/r#2' ? { state: 'done', closed: true } : k === 'exec:p' ? { state: 'cancelled' } : { state: 'done' }),
+    replies: { a: { id: 'a', pr: 'o/r#2', body: 'b', at: '1', state: 'draft' } as any }, sides: [{ id: 's', parent: 'exec:p', state: 'running' }] }))
+  assert.deepEqual(f.map((x) => x.rule).sort(), ['draft-on-closed', 'orphan-side'])
+})

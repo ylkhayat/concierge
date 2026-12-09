@@ -1,0 +1,56 @@
+// Concierge checks its own state. Each rule names something that must never be true (a step waiting on a job that is
+// gone, a watch for a run that ended, the same reply posted twice); what it finds is listed (GET /api/audit) and, where
+// one answer is safe, put right. Pure: the facts come in, the findings come out (audit.test.ts replays cases).
+import type { Go } from './moves.ts'
+import type { Reply } from './replies.ts'
+import type { Watch } from './watch.ts'
+
+export type Finding = { rule: 'stuck-step' | 'orphan-watch' | 'double-reply' | 'draft-on-closed' | 'orphan-side'; key: string; what: string; fix?: { kind: 'fail-step'; go: string; step: number } | { kind: 'end-watch'; watch: string } | { kind: 'cancel-run'; run: string } }
+
+type Holder = { state: string; closed?: boolean }
+export type Facts = {
+  goes: Record<string, Go>
+  watches: Record<string, Watch>
+  replies: Record<string, Reply>
+  /** the PR or run a key names (a PR's id, or exec:<run>): its run's state, and for a PR whether it is closed; none: gone */
+  holder: (key: string) => Holder | undefined
+  /** a run (a side quest, an op) still going, by id */
+  running: (id: string) => boolean
+  sides: { id: string; parent?: string; state: string }[]
+}
+
+const LIVE = new Set(['running', 'queued'])
+
+export function audit(f: Facts): Finding[] {
+  const out: Finding[] = []
+  // a step that shows as going with nothing behind it: its watch is gone, its side quest or action ended. It showed
+  // "running" for ever, and Go again stayed off
+  for (const [key, g] of Object.entries(f.goes)) for (const st of g.steps) {
+    if (st.state !== 'started' && st.state !== 'running') continue
+    const behind = st.watch ? !!f.watches[st.watch] : st.run ? f.running(st.run) : st.op ? f.running(st.op) : true // an agent step: its run reports
+    if (!behind) out.push({ rule: 'stuck-step', key, what: `"${st.text}" shows as running, but what ran it is gone`, fix: { kind: 'fail-step', go: key, step: st.i } })
+  }
+  // a watch or job of a go whose holder is gone, closed or stopped: it would wake a run nobody waits for
+  for (const w of Object.values(f.watches)) {
+    const h = f.holder(w.key)
+    if (!h || h.closed || (w.group && ['cancelled', 'interrupted'].includes(h.state))) out.push({ rule: 'orphan-watch', key: w.key, what: `A ${w.job ? 'job' : 'watch'} (${(w.job?.cmd ?? w.check).slice(0, 80)}) still runs for ${!h ? 'something that is gone' : h.closed ? 'a closed PR' : 'a run you stopped'}`, fix: { kind: 'end-watch', watch: w.id } })
+  }
+  // a side quest whose parent is gone or stopped
+  for (const s of f.sides) if (LIVE.has(s.state) && s.parent) {
+    const h = f.holder(s.parent)
+    if (!h || h.closed || h.state === 'cancelled') out.push({ rule: 'orphan-side', key: s.parent, what: 'A side quest still runs for a run that is gone or stopped', fix: { kind: 'cancel-run', run: s.id } })
+  }
+  // the same thread answered twice by Concierge within an hour: reported (nothing un-posts a comment)
+  const posted = Object.values(f.replies).filter((r) => r.state === 'posted' && r.comment).sort((a, b) => (a.endedAt ?? a.at).localeCompare(b.endedAt ?? b.at))
+  const last = new Map<string, Reply>()
+  for (const r of posted) {
+    const k = `${r.pr}:${r.comment}`, was = last.get(k)
+    if (was && Date.parse(r.endedAt ?? r.at) - Date.parse(was.endedAt ?? was.at) < 3_600_000) out.push({ rule: 'double-reply', key: r.pr, what: `Thread ${r.comment} got two replies from Concierge within an hour (${was.url ?? was.id}, ${r.url ?? r.id})` })
+    last.set(k, r)
+  }
+  // drafts held for a PR that is closed or gone: they can never be published
+  const held = new Map<string, number>()
+  for (const r of Object.values(f.replies)) if (r.state === 'draft') held.set(r.pr, (held.get(r.pr) ?? 0) + 1)
+  for (const [pr, n] of held) { const h = f.holder(pr); if (!h || h.closed) out.push({ rule: 'draft-on-closed', key: pr, what: `${n} drafted repl${n === 1 ? 'y is' : 'ies are'} held for a PR that is closed or gone` }) }
+  return out
+}
