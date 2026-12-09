@@ -1308,8 +1308,8 @@ function sharedChanged(changed: SharedKey[]) {
   if (changed.includes('LINEAR_API_KEY')) void pollTickets()
 }
 every('shared keys', () => sharedChanged(applyShared()), 30_000)
-void writeGate().then(() => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])])).catch((e) => console.warn('push gate:', (e as Error).message)) // every agent's push typechecks first (gate.ts)
-every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])]), 600_000) // the agents' own typechecks see the @types CI sees (gate.ts)
+void writeGate().then(() => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])], Object.values(config.repos))).catch((e) => console.warn('push gate:', (e as Error).message)) // every agent's push typechecks first (gate.ts)
+every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])], Object.values(config.repos)), 600_000) // the agents' own typechecks see the @types CI sees (gate.ts)
 void gitIdentity() // a token from an earlier sign-in: commits carry its account from the start
 void makeClones() // Concierge's own clones on the container's disk (DECK_CLONES): repos switch over as each is made
 // a machine's recent log (scrubbed), this one's or another's through its worker
