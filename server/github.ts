@@ -258,7 +258,7 @@ async function refreshPr(repo: string, number: number, requested: boolean, login
 export function dropStaleNext(p: Pr, now = Date.now()) {
   const j = p.job
   if (!j?.next || j.state !== 'done' || !j.endedAt || now - Date.parse(j.endedAt) < 120_000) return
-  j.next = { ...j.next, steps: [], decisions: [], actions: [] }
+  j.next = { ...j.next, steps: [], decisions: [], actions: [], directions: [] }
 }
 
 type MineNode = {
@@ -383,7 +383,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     const waitingRefs = [...open_.filter((t) => waitsOnYou(t.comments.nodes[0], n.author.login)).map((t) => ({ id: t.comments.nodes[0].id!, db: t.comments.nodes[0].databaseId, thread: t.first.nodes[0]?.databaseId })), ...said.map((c) => ({ id: c.id!, db: c.databaseId }))].filter((r) => r.id)
     const awaiting = waitingOn.length + reviewed.filter((r) => fresh(r.submittedAt ?? undefined)).length
     const was = prev?.awaiting ?? prev?.unresolved ?? 0
-    if (prev && awaiting > was) moreFeedback.push(id)
+    if (prev && awaiting > was) { moreFeedback.push(id); dropStaleNext(prev) } // its next moves were for before this feedback
     // feedback newer than the last revise round: stamped when threads start (or grow) waiting on you
     const feedbackAt = awaiting > was ? new Date().toISOString() : awaiting ? prev?.feedbackAt : undefined
     upsertPr(id, {
@@ -428,7 +428,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     // no longer holds, and a pass works through what they asked)
     const asked = (v?: { who: string; state: string }[]) => new Set((v ?? []).filter((x) => x.state === 'CHANGES_REQUESTED').map((x) => x.who))
     const before = asked(prev?.verdicts)
-    if (prev && [...asked(state.prs[id].verdicts)].some((w) => !before.has(w))) { state.prs[id].feedbackAt = new Date().toISOString(); if (!moreFeedback.includes(id)) moreFeedback.push(id) }
+    if (prev && [...asked(state.prs[id].verdicts)].some((w) => !before.has(w))) { state.prs[id].feedbackAt = new Date().toISOString(); dropStaleNext(state.prs[id]); if (!moreFeedback.includes(id)) moreFeedback.push(id) }
     state.prs[id].reviewers = [...new Set(askers.filter((l): l is string => !!l && l !== n.author.login && !pending.has(l) && !approved.has(l) && !/\[bot\]$|bot$/i.test(l)))]
   }
   // gone from the open search: merged or closed
