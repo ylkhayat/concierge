@@ -74,7 +74,21 @@ Jobs, watches and side quests run in parallel; agent steps after them wait until
 - Never wait on, watch or poll CI yourself (no \`gh pr checks --watch\`, no sleep loops): that is a watch step. A step
   that would wait for CI before you act is done now on the head as it is: say which checks were still running.
 - Never offer a step already done or handed over earlier in this conversation.
-- Nothing needed from the user: {"directions":[]}.`
+- Nothing needed from the user: {"directions":[]}.
+
+The same block carries everything else Concierge acts on, as fields beside "directions". It reads the block only, never
+your wording: where another instruction asks for a line (STACK done, SIDE done, PR #N: …, HANDOVER, DECISION:, PREP, a
+ticket's outcome line) or a separate block (deck-replies, deck-watch), put it here instead, and write no such line.
+- "state": "done" | "needs-you" | "failed", with "why" (one sentence): where your run ends. Always set it.
+- "prs": a run over several of the user's PRs, one entry each: {"n":5859,"state":"marked","sha":"9d2ffe4"}
+  (state: working, marked, checked, check-failed, clean (nothing to change), needs-you; "note": why, or the question)
+- "replies": the replies you drafted: [{"pr":5859,"comment":<the review comment's id>,"body":"…"}]; a comment that
+  needs none: {"pr":5859,"comment":<id>,"skip":true,"body":"why"}. Concierge posts them, once. Never post one yourself.
+- "watches": what must hold before you can go on, started now without asking: [{"check":"<shell, exit 0 once it holds>","then":"what you do then"}] or {"run":"<command>","then":"…"} for a job.
+- "handovers": work the user asked you to hand to a ticket's own agent, started now: [{"to":"AB-123","brief":"…"}]
+- "decided": decisions taken in this run that belong in the plan: ["…"]
+- "tickets": a run on tickets, one entry each: {"id":"AB-1","state":"shipped","branch":"…","sha":"…"} (state: shipped, ready, refined, failed with "why")
+Leave out the fields that don't apply.`
 
 /** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
  *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */
@@ -87,6 +101,47 @@ export const decisionsOnly = (n: NextSteps): NextSteps => ({ ...n, steps: n.step
 const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
 const s = (x: unknown, n = 400) => (typeof x === 'string' ? x.trim().slice(0, n) : '')
 const KINDS = new Set(['go', 'publish', 'stop', 'other'])
+
+/**
+ * The one block is the whole answer. Beside its directions, the deck-next block says where the run stands (`state`),
+ * what it did on each PR of a stack (`prs`), its drafted replies, what to watch, what it hands over, what it decided
+ * and each ticket's outcome. Concierge acts on the block, never on how the prose around it is worded.
+ * ponytail: each field is written out here as the line or block the readers of those facts already take (PR #N:, STACK
+ * done, HANDOVER, deck-replies…), put before the block; one reader per fact in place of those lines once no session
+ * still writes them.
+ */
+export function expandResult(message: string, role?: string): string {
+  const m = message.match(BLOCK)
+  if (!m) return message
+  let r: Record<string, any>
+  try { r = JSON.parse(m[1]) } catch { return message }
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return message
+  const one = (x: unknown, n = 600) => s(x, n).replace(/\s*\n\s*/g, ' '), arr = (x: unknown) => (Array.isArray(x) ? x : [])
+  const lines: string[] = []
+  for (const p of arr(r.prs)) {
+    const n = Number(p?.n ?? p?.pr), st = s(p?.state, 20).toLowerCase(), note = one(p?.note ?? p?.why), sha = s(p?.sha, 40)
+    const word = ({ working: 'working', marked: `marked ${sha}`, checked: `checked ${sha}`, 'check-failed': `check failed: ${note}`, failed: `check failed: ${note}`, clean: 'nothing to change', yours: `needs you: ${note}`, 'needs-you': `needs you: ${note}` } as Record<string, string>)[st]
+    if (Number.isInteger(n) && word) lines.push(`PR #${n}: ${word.trim()}`)
+  }
+  for (const t of arr(r.tickets)) {
+    const id = s(t?.id, 40), st = s(t?.state, 20).toLowerCase()
+    if (!id) continue
+    if (st === 'shipped' || st === 'ready') lines.push(`${id} ${s(t.branch, 200)} ${s(t.sha, 40)} ${st}`)
+    else if (st === 'refined') lines.push(`${id} refined`)
+    else if (st === 'failed') lines.push(`${id} failed: ${one(t.why ?? t.note)}`)
+  }
+  if (s(r.prep, 200)) lines.push(`PREP ${s(r.prep, 200)}`)
+  for (const d of arr(r.decided)) if (one(d)) lines.push(`DECISION: ${one(d, 1000)}`)
+  for (const h of arr(r.handovers)) if (s(h?.to, 40) && s(h?.brief, 4000)) lines.push('', `HANDOVER ${s(h.to, 40).toUpperCase()}: ${s(h.brief, 4000).split('\n').map((l) => l.trim()).filter(Boolean).join('\n')}`, '')
+  const st = s(r.state, 20).toLowerCase(), why = one(r.why)
+  if (role === 'stack' && st) lines.push(st === 'done' ? 'STACK done' : `STACK needs you: ${why || 'see its report'}`)
+  if (role === 'side' && st) lines.push(st === 'done' ? `SIDE done: ${why || 'see its report'}` : `SIDE failed: ${why || 'see its report'}`)
+  const blocks: string[] = []
+  if (arr(r.replies).length) blocks.push('```deck-replies\n' + JSON.stringify(r.replies) + '\n```')
+  if (arr(r.watches).length) blocks.push('```deck-watch\n' + JSON.stringify(r.watches) + '\n```')
+  if (!lines.length && !blocks.length) return message
+  return `${message.slice(0, m.index).trimEnd()}\n\n${[...lines, ...blocks].join('\n')}\n${message.slice(m.index!)}`
+}
 
 /** A final message without its deck-next block: what the feed and the summary show. */
 // and without its deck-replies block: data for Concierge (replies.ts), shown raw in the chat before

@@ -45,7 +45,7 @@ import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
 import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
-import { DECIDE_NOTE, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
+import { DECIDE_NOTE, expandResult, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
 import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
 import { sideOnlyEnv, WT_NOTE } from './gate.ts'
@@ -1403,6 +1403,7 @@ function start(pr: Pr, on?: string) {
       job.denials = (r.permission_denials ?? []).map((d: any) => d.tool_name)
       job.refused = refusalsOf(r)
       if (r.is_error || refusedForLimit(String(r.result ?? ''))) job.error = short(r.result ?? r.subtype, 400)
+      if (typeof r.result === 'string') r.result = expandResult(r.result) // the block is the answer (next.ts)
       if (String(r.result ?? '').trim() && !refusedForLimit(String(r.result))) { // a refusal is not the agent's answer: nothing to read next steps from
         ({ summary: job.summary, next: job.next } = finalWords(String(r.result)))
         // the replies it drafted for your PR: held in the ledger, posted by Concierge (replies.ts), never by the run
@@ -1831,7 +1832,7 @@ function startExec(run: ExecRun, on?: string) {
       remember(run.ids, run.sessionId, total, run.provider)
       run.denials = (m.permission_denials ?? []).map((d: any) => d.tool_name)
       run.refused = refusalsOf(m)
-      const text = String(m.result ?? '').trim()
+      const text = expandResult(String(m.result ?? '').trim(), run.role) // the block is the answer (next.ts)
       if (m.is_error || refusedForLimit(text)) run.error = short(m.result ?? m.subtype, 400)
       if (text && !refusedForLimit(text)) { ({ summary: run.summary, next: run.next } = finalWords(text)); read(text, true) }
     },

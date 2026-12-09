@@ -249,10 +249,10 @@ export function handGoalSettings(kind: 'review' | 'revise'): string {
 }
 
 function shipDone(ids: string[], role?: string) {
-  return role === 'prep' ? 'a line `PREP <branch>` or `PREP none`'
-    : role === 'side' ? 'a line `SIDE done: <what changed: branch, commit, PR if any>` or `SIDE failed: <why>`'
-    : role === 'stack' ? 'a line `STACK done` or `STACK needs you: <question>`, then a deck-next block with directions'
-    : `for every ticket (${ids.join(', ')}) its outcome line: \`<ID> <branch> <sha> shipped\`, \`<ID> <branch> <sha> ready\` (inside a stack), \`<ID> refined\` (it asked on the ticket) or \`<ID> failed: <reason>\``
+  return role === 'prep' ? 'a closing deck-next block with "prep": "<branch>" or "none" (or a line `PREP <branch>`)'
+    : role === 'side' ? 'a closing deck-next block with "state": "done" or "failed" and "why" (what changed: branch, commit, PR if any; or why not)'
+    : role === 'stack' ? 'a closing deck-next block with "state": "done" or "needs-you" (and "why": the question), "prs" with an entry per PR, and directions'
+    : `a closing deck-next block whose "tickets" has every ticket (${ids.join(', ')}) with its state (shipped, ready, refined or failed), or for each its outcome line: \`<ID> <branch> <sha> shipped\`, \`<ID> <branch> <sha> ready\` (inside a stack), \`<ID> refined\` (it asked on the ticket) or \`<ID> failed: <reason>\``
 }
 
 function stopHook(done: string, settled: boolean): string {

@@ -60,3 +60,26 @@ test('a link after the block still ends the message: the block never shows raw (
   assert.equal(proseOf(m), 'Blocked on the push.')
   assert.equal(fromAgent(m).steps?.steps.length, 1)
 })
+
+test('the block is the whole answer: its fields reach every reader, whatever the prose says', async () => {
+  const { expandResult, fromAgent, proseOf } = await import('./next.ts')
+  const { prStatesIn, handoversIn } = await import('./exec.ts')
+  const { repliesIn } = await import('./replies.ts')
+  const { watchesIn } = await import('./watch.ts')
+  const { stackEndedEarly } = await import('./side.ts')
+  const block = { state: 'done', why: 'all four worked', prs: [{ n: 5, state: 'marked', sha: '9d2ffe4' }, { n: 6, state: 'clean' }, { n: 7, state: 'needs-you', note: 'keep the flag?' }],
+    replies: [{ pr: 5, comment: 11, body: 'fixed' }], watches: [{ check: 'true', then: 'go on' }], handovers: [{ to: 'ab-12', brief: 'do the\nother part' }], decided: ['keep 30 s'],
+    directions: [{ title: 'Publish', steps: [{ act: 'publish', need: 'must', text: 'Push' }] }] }
+  const msg = 'I worked the stack, in my own words.\n\n```deck-next\n' + JSON.stringify(block) + '\n```'
+  const out = expandResult(msg, 'stack')
+  assert.deepEqual(prStatesIn(out).map((x) => [x.n, x.state, x.sha ?? x.note]), [[5, 'marked', '9d2ffe4'], [6, 'clean', undefined], [7, 'yours', 'keep the flag?']])
+  assert.deepEqual(repliesIn(out), [{ pr: 5, comment: 11, body: 'fixed' }])
+  assert.equal(watchesIn(out)[0].then, 'go on')
+  assert.deepEqual(handoversIn(out, []), [{ id: 'AB-12', brief: 'do the\nother part' }])
+  assert.match(out, /^DECISION: keep 30 s$/m)
+  assert.equal(stackEndedEarly({ role: 'stack', state: 'done', summary: proseOf(out) }), false) // it said where it ends
+  assert.equal(fromAgent(out).steps?.directions?.[0].title, 'Publish') // the block still ends the message
+  assert.match(expandResult('x\n\n```deck-next\n{"state":"failed","why":"no access","directions":[]}\n```', 'side'), /^SIDE failed: no access$/m)
+  assert.equal(expandResult('no block'), 'no block')
+  assert.equal(expandResult('x\n\n```deck-next\n{"directions":[]}\n```'), 'x\n\n```deck-next\n{"directions":[]}\n```') // nothing to add
+})
