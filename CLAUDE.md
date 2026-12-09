@@ -118,5 +118,9 @@ has a key in the effects ledger (`server/effects.ts`, `once` in `server/index.ts
 watch for a stopped run, a thread answered twice) and puts right what has one safe answer. A new kind of stuck or
 orphaned state is a rule there, with its test.
 
+**A wait names all its endings.** A condition Concierge waits on (CI on a PR, a merge) is read from the PR's facts and
+ends one of three ways: it holds, it fails, or it can't happen as things are, with the reason and the action that gets
+past it (`server/conds.ts`). Nothing waits on a thing that will never come; a new condition comes with its endings.
+
 **Every click answers at once.** A write marks the button it came from busy (`src/lib.ts`): no button needs its own
 spinner, and none may go without.

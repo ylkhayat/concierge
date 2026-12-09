@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { directionsOf, fromChecklist, goWake, planGo, toChecklist, condCheck, type Direction } from './moves.ts'
+import { directionsOf, fromChecklist, goWake, planGo, toChecklist, condOf, type Direction } from './moves.ts'
 import { fromAgent } from './next.ts'
 
 const EVAL: Direction = { title: 'Prove it with the eval', recommended: true, steps: [
@@ -60,8 +60,9 @@ test('a decision\'s pick goes in the message, the recommended one by default', (
 })
 
 test('a watch\'s condition is a gh check on the PR; the wake carries every result', () => {
-  assert.match(condCheck({ act: 'watch', need: 'must', text: 'x', cond: 'merged' }, 'o/r', 5)!, /gh pr view 5 -R o\/r .*MERGED/)
-  assert.equal(condCheck({ act: 'watch', need: 'must', text: 'x', cond: 'ci-green' }, 'o/r'), undefined)
+  assert.deepEqual(condOf({ act: 'watch', need: 'must', text: 'x', cond: 'merged' }, 5), { kind: 'merged', pr: 5 })
+  assert.equal(condOf({ act: 'watch', need: 'must', text: 'x', cond: 'ci-green' }), undefined) // no PR to watch
+  assert.equal(condOf({ act: 'watch', need: 'must', text: 'x', cond: 'ci-green', check: 'true' }, 5), undefined) // the agent's own check stays a check
   assert.match(goWake({ id: 'g', dir: 'Prove it', at: '', steps: [], results: ['A: 12', 'B: 15'], message: 'Compare' }), /A: 12\n\nB: 15\n\nCompare/)
 })
 

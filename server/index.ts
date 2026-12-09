@@ -85,7 +85,8 @@ import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.t
 import { drain as drainFixes, pendingFor, repair } from './fixes.ts'
 import { REPLIES_NOTE, draftsFor, postReplies, uncovered } from './replies.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from './watch.ts'
-import { condCheck, goWake, MOVES_REMINDER, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
+import { condEnding, condFromCheck, condLabel, factsOf } from './conds.ts'
+import { condOf, goWake, MOVES_REMINDER, planGo, safeDirection, withDirections, type Direction, type Go, type GoState } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
 import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
@@ -578,9 +579,10 @@ function wakeKey(key: string, text: string): boolean {
 }
 /** A go's job or watch, started (again, on a retry): leased to the go, so its end joins the go's results. */
 function startWait(key: string, repo: string, p: Pr | undefined, g: Go, st: Go['steps'][number], m: Direction['steps'][number]) {
-  const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
+  const cond = m.act === 'watch' ? condOf(m, p?.number) : undefined
+  const check = m.act !== 'watch' ? '' : cond ? condLabel(cond) : m.check
   if (check === undefined) throw new Error('no pull request to watch: give it a PR number')
-  const [w] = addWatches(state.watches ??= {}, key, repo, [{ check, then: `part of "${g.dir}"`, every: m.every, for: m.for, ...(m.act === 'job' && { run: m.run, ...(m.at && { at: m.at }) }) }])
+  const [w] = addWatches(state.watches ??= {}, key, repo, [{ check, then: `part of "${g.dir}"`, ...(cond && { cond }), every: m.every, for: m.for, ...(m.act === 'job' && { run: m.run, ...(m.at && { at: m.at }) }) }])
   w.group = g.id; if (m.on) w.need = m.on
   Object.assign(st, { watch: w.id, move: m, state: m.act === 'job' ? 'started' : 'running', note: undefined, log: undefined })
   if (m.act === 'job' && m.on && !jobHost(m.on) && (m.on !== 'vpn' ? m.on !== fleet.machine : !!state.settings.jobMachine && state.settings.jobMachine !== fleet.machine)) st.note = `${m.on === 'vpn' ? state.settings.jobMachine : m.on} doesn't answer: it runs here`
@@ -662,21 +664,21 @@ const groupOpen = (g: Go, but?: string) => Object.values(state.watches ?? {}).so
 bus.on('exec', () => { if (sideEnded()) { save(); bus.emit('change') } })
 
 /** A watch's end to its agent: at once, or, one of a go's, kept until the last of them ends and then all together. */
-function deliver(w: Watch, text: string, ok: boolean): boolean {
+function deliver(w: Watch, text: string, ok: boolean, why?: string): boolean {
   const g = w.group ? state.goes?.[w.key] : undefined
   if (!g || g.id !== w.group) return wakeKey(w.key, text)
   g.results.push(text)
   const st = g.steps.find((x) => x.watch === w.id)
-  if (st) Object.assign(st, { state: ok ? 'done' : 'failed', ...(w.job?.log && { log: w.job.log }), ...(w.on && { on: w.on }) })
+  if (st) Object.assign(st, { state: ok ? 'done' : 'failed', ...(why && { note: `can't run: ${why}` }), ...(w.job?.log && { log: w.job.log }), ...(w.on && { on: w.on }) })
   if (!groupOpen(g, w.id)) {
     g.woke = new Date().toISOString()
     for (const x of g.steps) if (x.state === 'held') x.state = 'sent'
-    wakeKey(w.key, goWake(g))
+    wakeKey(w.key, g.steps.some((x) => x.state === 'failed') ? `${goWake(g)}\n\n${adaptNote(g)}` : goWake(g)) // what failed is a turn to adapt, as for an action
   }
   return true
 }
 /** A watch held (or ran out of time): its agent is woken with what it said it would do. A job: with how it ended. */
-async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
+async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Promise<boolean> {
   const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
   if (w.job && w.on) {
     // it ran on another machine: that one stops it (out of time), gives the worktree back and reads how it ended
@@ -694,6 +696,11 @@ async function wakeWatch(w: Watch, met: boolean): Promise<boolean> {
     note(where, { at, kind: 'event', text: `The job on the side ended: ${w.job.cmd.slice(0, 200)}` })
     const text = await jobText(w, met)
     return deliver(w, text, met && /exit code 0\b/.test(text))
+  }
+  if (blocked && w.blocked) {
+    note(where, { at, kind: 'event', text: `The watch can't hold: ${w.blocked.why}` })
+    const past = w.blocked.action ? ` Offer the ${w.blocked.action} action (one of Concierge's actions) as a step to get past it, then the watch again.` : ' Offer what gets past it as a step (an action, a side quest, a decide), then the watch again.'
+    return deliver(w, `The watch you left (${w.check}) can't hold as things are: ${w.blocked.why}. You meant to: ${w.then}.${past}`, false, w.blocked.why)
   }
   if (!w.key.startsWith('exec:')) note(where, { at, kind: 'event', text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}` })
   return deliver(w, wakeText(w, met), met)
@@ -888,13 +895,23 @@ async function jobTail(log: string): Promise<string> {
 /** A job's check on the machine it runs on; one that can't be reached counts as not yet. */
 const remoteCheck = (w: Watch) => { const m = machines.get(w.on!); return m ? call<{ ok: boolean; out: string }>(m.base, machineToken(), 'POST', '/x/job-check', { check: w.check }, 90_000).catch(() => ({ ok: false, out: `${w.on} can't be reached` })) : Promise.resolve({ ok: false, out: `${w.on} isn't known` }) }
 // ponytail: one check at a time, on the machine that runs the work; a slow check delays the others by up to its 60s limit
+/** A condition's check: the PR's facts, read once, and where they leave it (conds.ts). Unreadable: not yet. */
+async function condCheck(w: Watch): Promise<{ ok: boolean; out: string; blocked?: boolean }> {
+  const c = w.cond!
+  const json = await promisify(execFile)('gh', ['pr', 'view', String(c.pr), '-R', w.repo, '--json', 'state,mergeable,headRefOid,statusCheckRollup'], { timeout: 30_000, maxBuffer: 1 << 22 }).then((r) => r.stdout, () => '')
+  const f = factsOf(json, config.ciGate?.[w.repo])
+  if (!f) return { ok: false, out: `#${c.pr} couldn't be read from GitHub: tried again on the next pass` }
+  const e = condEnding(c, f)
+  w.blocked = e.end === 'blocked' ? { why: e.why, ...(e.action && { action: e.action }) } : undefined
+  return { ok: e.end === 'held' || e.end === 'failed', out: e.why, blocked: e.end === 'blocked' }
+}
 let checkingWatches = false
 async function checkWatches() {
   if (fleet.elsewhere() || checkingWatches || !Object.keys(state.watches ?? {}).length) return
   checkingWatches = true
   try {
     const started = await startJobs()
-    if (await tickWatches(state.watches!, (w) => w.job && !w.job.pid && !w.job.error ? Promise.resolve({ ok: false, out: '' }) : w.on ? remoteCheck(w) : runCheck(w.check, config.repos[w.repo]), wakeWatch) || started) { save(); bus.emit('change') }
+    if (await tickWatches(state.watches!, (w) => w.job && !w.job.pid && !w.job.error ? Promise.resolve({ ok: false, out: '' }) : (w.cond ??= condFromCheck(w.check)) ? condCheck(w) : w.on ? remoteCheck(w) : runCheck(w.check, config.repos[w.repo]), wakeWatch) || started) { save(); bus.emit('change') }
   } finally { checkingWatches = false }
 }
 every('watches', checkWatches, 30_000)

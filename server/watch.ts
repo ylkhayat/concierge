@@ -13,7 +13,9 @@ export type Watch = {
   id: string
   key: string // the run it wakes: a PR's id, or exec:<run>
   repo: string // where the check runs (its clone)
-  check: string // a shell command: exit 0 means it holds
+  check: string // a shell command: exit 0 means it holds (a condition's: only its label)
+  blocked?: { why: string; action?: string } // its last read: it can't hold as things are (conds.ts)
+  cond?: import('./conds.ts').Cond // a condition Concierge knows, read from the PR's facts with all its endings (conds.ts)
   then: string // what the agent said it will do once it holds
   every: number // seconds between checks
   until: string // when it gives up
@@ -30,7 +32,7 @@ export type Watch = {
 export const WATCH_NOTE = '\n\nWhen something must finish before you can act (a CI run, a deploy, a job in progress), never ask me to wait or retry later, never sleep or poll yourself, and never leave a step like "rerun after it completes" for me. Leave a watch instead and end your run: Concierge checks it and wakes you when it holds. In your final message, one fenced block tagged deck-watch holding a JSON array: `[{"check": "<a shell command that exits 0 once it holds, e.g. gh run view 123 -R owner/repo --json status -q .status | grep -qx completed>", "then": "<what you will do then, e.g. rerun the failed jobs: gh run rerun 123 --failed>", "every": <seconds between checks, 60 or more>, "for": <minutes before giving up, at most 720>}]`. The check runs in the repository\'s clone, with gh signed in. Say in your message what you are watching for.\n\nA command you can\'t run in your session (an eval, a full suite, anything needing a VPN, credentials or a network your sandbox lacks) is a Concierge job, not a CI workflow: never look for a workflow to dispatch for it. Offer it as a job step in your next moves (deck-next), so I choose it. When I already told you to run it ("run it as a job", "run it yourself"), start it at once instead, in the same deck-watch block: `{"run": "<the exact shell command, from the repository\'s root>", "then": "<what you will do with its result>", "at": "<git ref, optional: this branch by default>", "for": <minutes, at most 720>}`, and end your run. Never offer me "you run it and paste the result". Say in your message what it runs and why.'
 
 const BLOCK = /```deck-watch[^\n]*\n([\s\S]*?)\n```/g
-export type Asked = { check: string; then: string; every?: number; for?: number; run?: string; at?: string }
+export type Asked = { check: string; then: string; every?: number; for?: number; run?: string; at?: string; cond?: import('./conds.ts').Cond }
 /** The watches a message asks for (its last deck-watch block); none when there is none or it doesn't parse. */
 export function watchesIn(text: string): Asked[] {
   const last = [...text.matchAll(BLOCK)].at(-1)?.[1]
@@ -54,7 +56,7 @@ export function addWatches(all: Record<string, Watch>, key: string, repo: string
     if (same?.job?.pid) return same
     if (same) delete all[same.id]
     const every = a.run ? 30 : Math.min(3600, Math.max(30, a.every ?? 60)), mins = Math.min(720, Math.max(1, a.for ?? 360))
-    const w: Watch = { id: `w${randomUUID().slice(0, 7)}`, key, repo, check: a.check, then: a.then, every, until: new Date(now + mins * 60_000).toISOString(), at: new Date(now).toISOString(), ...(a.run && { job: { cmd: a.run, ...(a.at && { at: a.at }) } }) }
+    const w: Watch = { id: `w${randomUUID().slice(0, 7)}`, key, repo, check: a.check, then: a.then, every, until: new Date(now + mins * 60_000).toISOString(), at: new Date(now).toISOString(), ...(a.cond && { cond: a.cond }), ...(a.run && { job: { cmd: a.run, ...(a.at && { at: a.at }) } }) }
     return (all[w.id] = w)
   })
 }
@@ -70,7 +72,8 @@ export const runCheck = (cmd: string, cwd: string | undefined, env?: NodeJS.Proc
  * removed and its agent woken (wake decides how; it says false when that run can't take it now, and the watch stays to
  * try again on the next pass). Returns whether anything changed.
  */
-export async function tickWatches(all: Record<string, Watch>, check: (w: Watch) => Promise<{ ok: boolean; out: string }>, wake: (w: Watch, met: boolean) => boolean | Promise<boolean>, now = () => Date.now()): Promise<boolean> {
+// blocked: it can't hold as things are (conds.ts), so it ends now, its agent told why, never left to run out its hours
+export async function tickWatches(all: Record<string, Watch>, check: (w: Watch) => Promise<{ ok: boolean; out: string; blocked?: boolean }>, wake: (w: Watch, met: boolean, blocked?: boolean) => boolean | Promise<boolean>, now = () => Date.now()): Promise<boolean> {
   let changed = false
   for (const w of Object.values(all)) {
     if (!all[w.id]) continue
@@ -78,7 +81,7 @@ export async function tickWatches(all: Record<string, Watch>, check: (w: Watch) 
     const r = await check(w)
     w.lastAt = new Date(now()).toISOString(); w.out = r.out; changed = true
     const expired = now() > Date.parse(w.until)
-    if ((r.ok || expired) && await wake(w, r.ok)) delete all[w.id]
+    if ((r.ok || r.blocked || expired) && await wake(w, r.ok, r.blocked)) delete all[w.id]
   }
   return changed
 }
