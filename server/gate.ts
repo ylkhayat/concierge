@@ -110,7 +110,8 @@ for links in "$@"; do
     want="../../@types/$name/$v/$h/node_modules/@types/$name"
     [ "$(readlink "$links/node_modules/@types/$name")" = "$want" ] || ln -sfn "$want" "$links/node_modules/@types/$name"
   done
-  find "$links/node_modules/@types" -xtype l -delete 2>/dev/null
+  # a link whose package the store no longer has (find -xtype is GNU only: on a Mac nothing was removed)
+  for l in "$links/node_modules/@types"/*; do [ -L "$l" ] && [ ! -e "$l" ] && rm -f "$l"; done
 done
 exit 0
 `
