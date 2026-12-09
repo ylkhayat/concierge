@@ -38,6 +38,22 @@ test('smart rebase cascades a stack onto the moved base and pushes each branch o
   assert.equal(await rebaseChain(work, join(root, 'wt'), chain, async () => {}), 'already up to date')
 })
 
+test('a tree straightens into one line: the PR beside it moves on top, the bottom stays even when its base moved', async () => {
+  const { root, work } = setup() // develop ← a ← b
+  git(work, 'checkout', '-q', '-b', 'c', 'origin/a'); commit(work, 'c.txt', 'c\n'); git(work, 'push', '-q', 'origin', 'c') // c beside b, on a
+  git(work, 'checkout', '-q', '-b', 'e'); commit(work, 'e.txt', 'e\n'); git(work, 'push', '-q', 'origin', 'e') // e on c
+  git(work, 'checkout', '-q', 'develop'); commit(work, 'd.txt', 'd\n'); git(work, 'push', '-q', 'origin', 'develop')
+  const aWas = git(work, 'rev-parse', 'origin/a'), bWas = git(work, 'rev-parse', 'origin/b')
+  const line = [...chain, { number: 3, base: 'a', head: 'c' }, { number: 4, base: 'c', head: 'e' }]
+  await rebaseChain(work, join(root, 'wt'), line, () => { throw new Error('no conflict expected') }, () => {}, () => {}, true)
+  git(work, 'fetch', '-q', 'origin')
+  assert.equal(git(work, 'rev-parse', 'origin/a'), aWas) // the bottom stays: develop moving on isn't this
+  assert.equal(git(work, 'rev-parse', 'origin/b'), bWas)
+  assert.equal(git(work, 'rev-parse', 'origin/c~1'), bWas) // c now on b, with only its own commit
+  assert.equal(git(work, 'rev-parse', 'origin/e~1'), git(work, 'rev-parse', 'origin/c'))
+  assert.equal(git(work, 'log', '--format=%s', 'origin/a..origin/e').split('\n').length, 3) // b, c, e: nothing twice
+})
+
 test('a conflict goes to the resolver, and the resolved result is pushed', async () => {
   const { root, work } = setup()
   commit(work, 'a.txt', 'develop wrote this\n'); git(work, 'push', '-q', 'origin', 'develop')
