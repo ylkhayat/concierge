@@ -1,3 +1,4 @@
+import { useSettled } from '../settle.ts'
 import {
   Activity as ActivityIcon, ArrowUpRight, BookOpen, Bot, CheckCheck, ChevronDown, ChevronRight, GitPullRequest, LoaderCircle,
   Check, Copy, Megaphone, MessagesSquare, Moon, MoreHorizontal, Play, RefreshCw, Monitor, Sparkles, Square, Sun, Ticket as TicketIcon, Zap,
@@ -343,11 +344,14 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
   const open = prs.filter((p) => !p.closed)
   const mine = side === 'mine'
   const list = open.filter((p) => !!p.mine === mine)
-  const asks = list.filter((p) => !busyPr(p) && p.flow.state === 'asks')
-  const needs = list.filter((p) => !busyPr(p) && !asks.includes(p) && waiting(p))
-  const work = list.filter(busyPr)
-  const done = list.filter((p) => !asks.includes(p) && !needs.includes(p) && !work.includes(p) && ['reviewed', 'clear'].includes(p.status))
-  const rest = list.filter((p) => ![...asks, ...needs, ...work, ...done].includes(p))
+  const asks0 = list.filter((p) => !busyPr(p) && p.flow.state === 'asks')
+  const needs0 = list.filter((p) => !busyPr(p) && !asks0.includes(p) && waiting(p))
+  const work0 = list.filter(busyPr)
+  const done0 = list.filter((p) => !asks0.includes(p) && !needs0.includes(p) && !work0.includes(p) && ['reviewed', 'clear'].includes(p.status))
+  const rest0 = list.filter((p) => ![...asks0, ...needs0, ...work0, ...done0].includes(p))
+  // as on the desktop list (settle.ts): rows keep their section while updates still come in, then move once, so the
+  // list under your thumb doesn't reshuffle on every patch
+  const [asks, needs, work, done, rest] = useSettled([asks0, needs0, work0, done0, rest0].map((ps, i) => ({ t: String(i), units: ps.map((x) => [x]) })), (x: PrView) => x.id, (x) => x.t, side).map((x) => x.units.flat())
   const row = (p: PrView) => {
     const m = statusMeta(p.status, p.mine)
     return <Row key={p.id} onClick={() => onOpen(p.id)} dot={m.dot}

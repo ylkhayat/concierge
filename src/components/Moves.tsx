@@ -218,6 +218,9 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   const q = useApi<{ steps: NextSteps | null; turn?: string; go?: Go; pending?: boolean }>(nextUrl, { staleTime: Infinity, placeholderData: (prev) => prev,
     refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 4000 : false) })
   useEffect(() => { void q.refetch() }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
+  // and with the live stream: a step's change shows when the server says something changed (at most every 2s,
+  // query.ts staleNow), not at the next 4s poll, which stays as the fallback while a go runs
+  useEffect(() => { const on = () => void q.refetch(); addEventListener('deck-stale', on); return () => removeEventListener('deck-stale', on) }, [nextUrl]) // eslint-disable-line react-hooks/exhaustive-deps
   // not read yet (no block of its own): asking reads it from the message, once
   useEffect(() => { if (q.data?.pending) void api(nextUrl, {}).then(() => refresh(nextUrl)) }, [q.data?.pending, nextUrl])
   const ds = useMemo(() => q.data?.steps?.directions ?? [], [q.data?.steps])
