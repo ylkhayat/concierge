@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Check, CircleDashed, Eye, LoaderCircle, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Check, CircleDashed, Eye, LoaderCircle, Lock, Play, Sparkles, Split, Terminal, Upload, X, Zap, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
 import type { NextSteps } from '../../server/next.ts'
@@ -22,7 +22,6 @@ export const ACT: Record<Act, { icon: LucideIcon; label: string; tone: string }>
   action: { icon: Zap, label: 'action', tone: 'bg-run/10 text-run-text' },
   decide: { icon: Split, label: 'decide', tone: 'bg-wait/15 text-wait-text' },
 }
-const NEED: Record<Need, string> = { must: 'text-fg-1', should: 'text-fg-2', could: 'text-fg-3' }
 
 type Jobs = { on: string; hosts: { name: string; up: boolean; here: boolean }[] }
 const ref = (r?: string) => r?.replace(/^origin\//, '')
@@ -88,9 +87,17 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                     <li key={m.text} role={toggles ? 'checkbox' : undefined} aria-checked={toggles ? kept : undefined} tabIndex={toggles ? 0 : undefined}
                         onClick={toggles ? () => onToggle(i) : undefined} onKeyDown={toggles ? (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle(i) } } : undefined}
                         className={`group flex items-start gap-2 rounded-ctl px-1 py-0.5 transition-[background-color,opacity] duration-200 ${kept || st ? '' : 'opacity-55'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}>
+                      {/* the choice, first: round, filled when it goes; a must can't be left out (locked) */}
+                      {!track && m.act !== 'decide' && (
+                        <span title={m.need === 'must' ? 'Needed: always goes' : kept ? 'Goes: click to leave it out' : 'Left out: click to include it'}
+                              className={`mt-[3px] grid size-3.5 shrink-0 place-items-center rounded-full transition-colors duration-150 ${kept ? (m.need === 'must' ? 'bg-fg-3 text-surface-1' : 'bg-accent text-on-accent') : 'ring-1 ring-inset ring-line-strong'}`}>
+                          {kept && (m.need === 'must' ? <Lock className="size-2" /> : <Check className="size-2.5" />)}
+                        </span>
+                      )}
                       <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-2.5" /></span>
                       <span className="min-w-0 flex-1">
-                        <span className={`text-small ${NEED[m.need]}`}>{m.text}</span>
+                        <span className={`text-small ${kept || st ? 'text-fg-1' : 'text-fg-3'}`}>{m.text}</span>
+                        {m.need === 'could' && !st && <span className="ml-1.5 text-micro text-fg-4">optional</span>}
                         {info && <span className="ml-1.5 font-mono text-micro text-fg-4">{info}</span>}
                         {!!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
                         {m.why && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
@@ -108,13 +115,11 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                         )}
                       </span>
                       {/* the row's end, one width whatever it says: its state once going, else its need (the row is the toggle) */}
-                      <span className="mt-0.5 flex w-20 shrink-0 items-center justify-end gap-1.5 text-micro">
+                      {/* once going: its state, in the row's end */}
+                      {S && <span className="mt-0.5 flex shrink-0 items-center justify-end gap-1.5 text-micro">
                         {st?.log && <button onClick={(e) => { e.stopPropagation(); setOut(out === i ? undefined : i) }} aria-expanded={out === i} className="btn-ghost btn-sm !px-1 !py-0 text-micro"><Terminal className="inline size-3" /></button>}
-                        {S ? <span className={`inline-flex items-center gap-1 ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
-                          : m.act === 'decide' ? null
-                          : <span className={`label inline-flex items-center gap-0.5 ${m.need === 'must' ? 'text-fg-3' : kept ? 'text-accent-text' : 'text-fg-4'}`} title={m.need === 'must' ? 'The direction needs it' : kept ? 'Click the row to leave it out' : 'Click the row to include it'}>
-                              <span className={`grid size-3 place-items-center rounded-xs ring-1 transition-colors ${kept ? 'bg-accent ring-accent text-on-accent' : 'ring-line-strong'}`}>{kept && <Check className="size-2" />}</span>{m.need}</span>}
-                      </span>
+                        <span className={`inline-flex items-center gap-1 ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
+                      </span>}
                     </li>
                   )
                 })}
@@ -122,7 +127,7 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                   <li key={`gone:${g.text}`} className="flex items-center gap-2 rounded-ctl px-1 py-1 opacity-60 animate-[fade-out_600ms_var(--ease-out)_1.8s_both]">
                     <span className={`inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`}><A.icon className="size-2.5" /></span>
                     <span className="min-w-0 flex-1 truncate text-small text-fg-3 line-through">{g.text}</span>
-                    <span className="w-24 shrink-0 text-right text-micro text-fail-text">{g.was === 'running' ? 'cancelled' : 'no longer needed'}</span>
+                    <span className="shrink-0 text-right text-micro text-fail-text">{g.was === 'running' ? 'cancelled' : 'no longer needed'}</span>
                   </li>
                 ) })}
               </ol>
