@@ -87,6 +87,18 @@ const DEFS: Def[] = [
     go: (targets) => Promise.all(targets.map((p) => linkChain(p, p.stack!.map(tracked).filter((x): x is Pr => !!x && !x.closed), 'Link into stack'))),
   },
   {
+    id: 'straighten-stack', group: 'Stack', label: 'Restack into one line', scopes: ['this', 'stack'],
+    hint: 'Two of your PRs sit on the same base: each goes on top of the one before it (by number), pushed with lease, its base set on GitHub, and the line linked as one stack.',
+    confirm: 'Restack {n} into one line: rebase, force-push with lease and change their bases on GitHub. Continue?',
+    applies: (p) => !!p.mine && checkedOut(p.repo) && !busy(p) && isTree(treeOf(p)),
+    go: (targets, _, mirror) => {
+      const line = treeOf(targets[0])
+      const working = line.filter((x) => x.job?.state === 'running' || x.job?.state === 'queued')
+      if (working.length) throw new Error(`${working.map((x) => `#${x.number}`).join(', ')} still working: restack once done`)
+      return straighten(line, mirror)
+    },
+  },
+  {
     id: 'smart-rebase', group: 'Pull request', label: 'Smart rebase', scopes: ['this', 'stack', 'all'],
     hint: 'Rebase onto the latest base, cascading up the stack. Conflicts go to the agent to resolve. Force-pushes with lease; your local checkouts are left alone.',
     confirm: 'Smart rebase {n}: rebase onto the latest base and force-push (with lease). Continue?',
@@ -559,7 +571,7 @@ async function syncGhStack(repo: string, chain: { base: string; head: string }[]
  * next one onto the new tip below it (only its own commits move), then push every moved branch atomically with lease.
  */
 // phase: where each PR of the chain is (queued, rebasing, resolving, rebased, pushing, landed), for the page
-export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, phase: (i: number, s: string) => void = () => {}) {
+export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, phase: (i: number, s: string) => void = () => {}, keepBottom = false) {
   const all = (s: string) => chain.forEach((_, i) => phase(i, s))
   all('queued')
   const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
@@ -603,9 +615,11 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     if (!linear) for (const [i, p] of chain.entries()) {
       phase(i, 'rebasing')
       await git(['checkout', '-q', '--detach', tip[i]], dir)
-      const onto = i === 0 ? `origin/${p.base}` : fresh[i - 1]
+      const onto = i === 0 ? (keepBottom ? old[0] : `origin/${p.base}`) : fresh[i - 1]
       // its own commits start where it was built: the PR below as on GitHub, or (restacked) that PR's side branch
-      const upstream = i === 0 ? `origin/${p.base}` : old[i - 1]
+      // (a PR beside the line, being straightened: from its own base on GitHub, the PR whose branch it sits on)
+      const below = chain.findIndex((x) => x.head === p.base)
+      const upstream = i === 0 ? (keepBottom ? old[0] : `origin/${p.base}`) : old[below >= 0 && below < i ? below : i - 1]
       let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(() => true, () => false)
       // stopped with nothing actually conflicted: a stale view of the files, not a conflict. Refresh and go on, a few times.
       for (let tries = 0; !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim(); tries++) {
@@ -743,6 +757,26 @@ export function stackLink(chain: Pick<Pr, 'ghStack'>[], allMine: boolean): 'ok' 
   if (!chain.some((p) => !p.ghStack)) return 'ask' // every one is in a stack, just not the same one
   return allMine && stacks.size <= 1 ? 'link' : 'ask'
 }
+
+/** The PRs of a tree that grew from one bottom (two PRs on one base): yours, open, ordered into one line by number
+ *  (ADRs, opened first, then the builds). ponytail: by number; a hand-picked order when a tree needs one. */
+export function treeOf(p: Pr): Pr[] {
+  const bottom = p.stack?.[0]?.number
+  if (!bottom) return []
+  return Object.values(state.prs).filter((x) => x.repo === p.repo && x.mine && !x.closed && x.stack?.[0]?.number === bottom).sort((a, b) => a.number - b.number)
+}
+const isTree = (line: Pr[]) => line.slice(1).some((x, i) => x.base !== line[i].head)
+
+/** Straighten a tree into one line: each PR rebased onto the one before it (the bottom stays), pushed with lease in one
+ *  atomic push, each PR's base set to the one below on GitHub, then the line linked as one stack. You confirmed it. */
+const straighten = (line: Pr[], mirror: string[]) => track(line.at(-1)!, 'straighten-stack', `Restack into one line (${line.length})`, async (log) => {
+  const repo = config.repos[line[0].repo], top = line.at(-1)!
+  const r = await pooled(repo, line, (d) => rebaseChain(repo, d, line, (n) => { log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` }); return resolveConflicts(d, top.id, log) }, log, () => {}, true))
+  for (const [i, x] of line.entries()) if (i && x.base !== line[i - 1].head) { await step(log, 'gh', ['pr', 'edit', String(x.number), '-R', x.repo, '--base', line[i - 1].head]); x.base = line[i - 1].head }
+  await step(log, 'gh', ['stack', 'link', ...line.map((x) => String(x.number))], repo)
+  for (const x of line) { restack(x.id); x.unlinked = false }
+  return `${r}; ${line.map((x) => `#${x.number}`).join(' → ')} are one stack`
+}, [...line.slice(0, -1).map((x) => x.id), ...mirror])
 
 const linkTried = new Map<string, string>()
 const linkChain = (top: Pr, chain: Pr[], label: string) => track(top, 'link-stack', label, async (log) => {
