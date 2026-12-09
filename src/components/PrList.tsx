@@ -244,13 +244,14 @@ type Act = (p: PrView, what: 'pin' | 'hide' | 'aside' | 'aside-stack') => void
  *  is theirs (kept while hidden), so nothing moves. Hovering used to swap the status out for them: pointing at a row to
  *  read where it stands made that very thing disappear. */
 export const Trail = ({ children, actions }: { children: ReactNode; actions: ReactNode }) => (
-  <span className="flex shrink-0 flex-col items-end justify-center gap-0.5 self-stretch">
+  <span className="flex shrink-0 flex-col items-end justify-center self-stretch">
     <span className="flex min-h-[1.125rem] items-center justify-end gap-2">{children}</span>
     {actions}
   </span>
 )
 
-/** A row's quick actions, on hover (or keyboard focus): bookmark, and hide for a review; what's on stays lit. Inside the
+/** A row's quick actions, on hover (or keyboard focus): bookmark, and hide for a review; what's on stays lit. Small
+ * enough (18px) that the status over them and they fit a two-line row without making it taller. Inside the
  * row's button, so spans with a button role (a button can't hold a button). */
 function Quick({ p, act }: { p: PrView; act: Act }) {
   const items = [
@@ -263,7 +264,7 @@ function Quick({ p, act }: { p: PrView; act: Act }) {
       {items.map(({ what, Icon, on, label }) => (
         <span key={what} role="button" tabIndex={0} title={label} aria-label={label} aria-pressed={on}
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); act(p, what) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(p, what) } }}
-              className={`-my-0.5 rounded-chip p-1.5 transition-colors ${on ? 'text-accent' : 'text-fg-3 hover:bg-fg-3/10 hover:text-fg-1'}`}>
+              className={`rounded-chip p-0.5 transition-colors ${on ? 'text-accent' : 'text-fg-3 hover:bg-fg-3/10 hover:text-fg-1'}`}>
           <Icon className={`size-3.5 ${on ? 'fill-current' : ''}`} />
         </span>
       ))}

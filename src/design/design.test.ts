@@ -68,3 +68,56 @@ test('no React hook after an early return, in any component (the page crashes wh
   }
   assert.deepEqual(found, [], 'Call every hook before the first early return')
 })
+
+// Every click answers on its control: a write goes through useAct (src/act.ts), which gives it pending, one run at a
+// time, a tick and its reason when it fails. What still calls the API with a body by hand is counted here, and the
+// count only goes down: lower MOST when you move one over. (A write is `api(path, body)`; the line that starts an act,
+// `useAct(` or an ActBtn's `run={`, is the way in and not counted.)
+const code = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.startsWith('dev/') && !/\.test\.ts$/.test(f))
+/** The `api(` calls of a text that pass a second argument, as the lines they are on. */
+const writes = (text: string): string[] => {
+  const lines: string[] = []
+  for (const m of text.matchAll(/(?<![\w.])api\(/g)) {
+    const open: string[] = [] // what is open inside the call: brackets, a string, a template and its ${ }
+    for (let i = m.index + m[0].length; i < text.length; i++) {
+      const c = text[i], top = open.at(-1)
+      if (top === "'" || top === '"') { if (c === '\\') i++; else if (c === top) open.pop(); continue }
+      if (top === '`') { if (c === '\\') i++; else if (c === '`') open.pop(); else if (c === '$' && text[i + 1] === '{') { open.push('${'); i++ } continue }
+      if (c === "'" || c === '"' || c === '`' || c === '(' || c === '[' || c === '{') open.push(c)
+      else if (c === ')' || c === ']' || c === '}') { if (!open.length) break; open.pop() }
+      else if (c === ',' && !open.length) { const from = text.lastIndexOf('\n', m.index) + 1, to = text.indexOf('\n', m.index); lines.push(text.slice(from, to < 0 ? undefined : to)); break }
+    }
+  }
+  return lines
+}
+test('the scanner tells a write from a read', () => {
+  assert.equal(writes("api('/a')\napi(`/prs/${enc(p.id)}/next`)\napi(`/x?v=${[a, b].join()}`)").length, 0)
+  assert.equal(writes("api('/a', {})\napi(`/prs/${enc(p.id)}/run`, { ids: [1, 2] })\nfoo(api(path), 2)\napi(path, body)").length, 3)
+})
+test('writes outside useAct: no more than there are', () => {
+  const MOST = 182
+  const found = code.filter((f) => f !== 'act.ts' && f !== 'lib.ts').flatMap((f) => writes(readFileSync(join(src, f), 'utf8')).filter((l) => !/\buseAct\(|<ActBtn\b|\brun=\{/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 100)}`))
+  assert.ok(found.length <= MOST, `${found.length} writes by hand (at most ${MOST}). Run it through useAct (src/act.ts) and show it with Btn or ActBtn (src/design/Btn.tsx), so the click answers on its control. Among them:\n${found.slice(-8).join('\n')}`)
+})
+
+// One live channel: the page hears about changes over /api/events, it doesn't ask on a timer. The polls and timers
+// left are counted, and the count only goes down.
+for (const [what, rx, most, use] of [
+  ['refetchInterval (a read on a timer)', /\brefetchInterval\b/g, 21, 'the live stream marks reads stale (query.ts staleNow, useLive)'],
+  ['setInterval(', /\bsetInterval\(/g, 25, 'an event, or useLive (query.ts) for a read that must follow changes'],
+] as const) {
+  test(`${what}: no more than there are`, () => {
+    const n = code.reduce((k, f) => k + (readFileSync(join(src, f), 'utf8').match(rx) ?? []).length, 0)
+    assert.ok(n <= most, `${n} × ${what} (at most ${most}). Use ${use}.`)
+  })
+}
+
+// A section of a list and a slot of the dock keep their place when they have nothing to show (a quiet line, a
+// skeleton): one that returns null makes everything under it jump when it comes back. Counted in the files that
+// draw them; the count only goes down.
+test('a list section or a dock slot that returns null: no more than there are', () => {
+  const MOST = 5
+  const SLOTS = ['components/PrList.tsx', 'components/ExecList.tsx', 'components/Load.tsx', 'components/Moves.tsx', 'components/NextSteps.tsx', 'ui/Thread.tsx']
+  const n = SLOTS.reduce((k, f) => k + (readFileSync(join(src, f), 'utf8').match(/\breturn null\b/g) ?? []).length, 0)
+  assert.ok(n <= MOST, `${n} × "return null" in the lists and the dock (at most ${MOST}). Keep the place: a quiet line, or <Skeleton> (src/design/Skeleton.tsx).`)
+})
