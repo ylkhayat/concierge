@@ -23,7 +23,7 @@ test('a watch for a closed PR, a gone run or a stopped one is an orphan; a plain
 
 test('two replies of ours on one thread within the hour are reported; a later round is not', () => {
   const r = (id: string, comment: number, endedAt: string) => ({ id, pr: 'o/r#1', comment, body: 'b', at: endedAt, endedAt, state: 'posted' }) as any
-  const f = audit(facts({ replies: { a: r('a', 5, '2026-01-01T10:00:00Z'), b: r('b', 5, '2026-01-01T10:05:00Z'), c: r('c', 6, '2026-01-01T10:00:00Z'), d: r('d', 6, '2026-01-02T10:00:00Z') } }))
+  const f = audit(facts({ replies: { a: r('a', 5, '2026-01-01T10:00:00Z'), b: r('b', 5, '2026-01-01T10:05:00Z'), c: r('c', 6, '2026-01-01T10:00:00Z'), d: r('d', 6, '2026-01-02T10:00:00Z') } }), Date.parse('2026-01-02T12:00:00Z'))
   assert.deepEqual(f.map((x) => x.rule), ['double-reply'])
 })
 

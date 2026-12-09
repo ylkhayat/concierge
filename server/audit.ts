@@ -21,7 +21,7 @@ export type Facts = {
 
 const LIVE = new Set(['running', 'queued'])
 
-export function audit(f: Facts): Finding[] {
+export function audit(f: Facts, now = Date.now()): Finding[] {
   const out: Finding[] = []
   // a step that shows as going with nothing behind it: its watch is gone, its side quest or action ended. It showed
   // "running" for ever, and Go again stayed off
@@ -41,7 +41,8 @@ export function audit(f: Facts): Finding[] {
     if (!h || h.closed || h.state === 'cancelled') out.push({ rule: 'orphan-side', key: s.parent, what: 'A side quest still runs for a run that is gone or stopped', fix: { kind: 'cancel-run', run: s.id } })
   }
   // the same thread answered twice by Concierge within an hour: reported (nothing un-posts a comment)
-  const posted = Object.values(f.replies).filter((r) => r.state === 'posted' && r.comment).sort((a, b) => (a.endedAt ?? a.at).localeCompare(b.endedAt ?? b.at))
+  // (the last two days only: older ones are history, not news)
+  const posted = Object.values(f.replies).filter((r) => r.state === 'posted' && r.comment && now - Date.parse(r.endedAt ?? r.at) < 2 * 86_400_000).sort((a, b) => (a.endedAt ?? a.at).localeCompare(b.endedAt ?? b.at))
   const last = new Map<string, Reply>()
   for (const r of posted) {
     const k = `${r.pr}:${r.comment}`, was = last.get(k)

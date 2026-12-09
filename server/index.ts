@@ -3085,6 +3085,8 @@ async function auditTick() {
   let changed = false
   for (const f of auditFind()) {
     const where = f.key.startsWith('exec:') ? f.key : `pr:${f.key}`
+    // what can't be put right stays true at every check: said once (a week), not every five minutes
+    if (!f.fix && !once(`audit:${f.rule}:${f.key}:${f.what}`, 7 * 86_400_000)) continue
     if (f.fix?.kind === 'fail-step') { const st = state.goes![f.fix.go].steps.find((x) => x.i === (f.fix as { step: number }).step); if (st) { st.state = 'failed'; st.note = 'what ran it is gone (a restart, or it was stopped): run it again'; changed = true } }
     else if (f.fix?.kind === 'end-watch') { const w = state.watches?.[f.fix.watch]; if (w) { await endWatch(w); changed = true } }
     else if (f.fix?.kind === 'cancel-run') { cancelExec(f.fix.run); changed = true }
