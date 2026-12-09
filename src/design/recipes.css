@@ -82,6 +82,18 @@
 }
 @keyframes skeleton-pulse { 50% { opacity: 0.45; } }
 
+/* the dock (thread/Dock.tsx): one card, the Now line over the Next card's content. now-line is the one sentence of
+   who has the move: a dot in its tone (--now), the sentence, what it is at, how long, Stop. next-note is a line of the
+   Next card that says where things stand (re-planning, things changed, nothing offered): text, never a control.
+   next-locked holds rows that can't be acted on while a new plan is made: there, at their height, dimmed and out of
+   reach (the element is inert too) */
+@utility now-line { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; padding: 0.375rem 0.75rem; font-size: var(--text-small); }
+@utility now-dot { width: 0.5rem; height: 0.5rem; flex-shrink: 0; border-radius: 9999px; background: var(--now, var(--fg-4)); }
+@utility now-live { animation: now-pulse 2.4s var(--ease-inout) infinite; @media (prefers-reduced-motion: reduce) { animation: none; } }
+@keyframes now-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--now) 20%, transparent); } }
+@utility next-note { display: flex; align-items: center; gap: 0.375rem; min-height: 1.75rem; font-size: var(--text-small); line-height: 1.35; }
+@utility next-locked { opacity: 0.5; filter: saturate(0.5); pointer-events: none; user-select: none; }
+
 /* a button whose click is with the server (lib.ts marks it): a spinner over its label, the label kept for its width,
    so nothing beside it moves; no second click meanwhile */
 [data-busy] { pointer-events: none; -webkit-text-fill-color: transparent; }
