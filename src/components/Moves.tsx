@@ -57,7 +57,8 @@ export function summary(d: Direction, on: (i: number) => boolean): string {
   return [...parts, agent && (parts.length ? 'then the agent' : 'the agent')].filter(Boolean).join(', ').replace(/, then/, ', then')
 }
 
-export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone = [], onRetry }: {
+export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone = [], onRetry, headed }: {
+  headed?: boolean // the card above already says the one direction's title
   ds: Direction[]; dir: number; onDir: (i: number) => void
   on: (i: number) => boolean; onToggle: (i: number) => void
   picks: Record<number, number>; onPick: (i: number, j: number) => void
@@ -73,7 +74,7 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
     <div className="space-y-0.5" role="radiogroup" aria-label="The agent's directions">
       {ds.map((d, k) => {
         const open = k === dir, lone = ds.length === 1 // one way only: no choosing, so no radio and no "pick"
-        const bare = lone && d.title === 'Next' && !d.why // an older checklist: just its steps
+        const bare = lone && (d.title === 'Next' || !!headed) && !d.why // an older checklist: just its steps
         return (
           <section key={k} className={`rounded-ctl transition-colors duration-200 ${bare || lone ? '' : open ? 'bg-fill' : 'hover:bg-hover'}`}>
             {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-center gap-2 rounded-ctl px-2 py-1 text-left disabled:cursor-default">
@@ -213,7 +214,7 @@ export function useAskTitle(nextUrl: string | undefined, version: string): strin
  * and one Go. Concierge runs its steps and tells the agent the rest (POST <reply>/../go); a go under way is followed
  * here, live. The box in the dock is only for your own words.
  */
-export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl: string; replyUrl: string; version: string; busy?: boolean; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+export function MovesCard({ nextUrl, replyUrl, version, busy, toast, headed }: { headed?: boolean; nextUrl: string; replyUrl: string; version: string; busy?: boolean; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   // one read, kept: a new answer (version) refetches it in place, so the panel changes item by item, never blanks
   const q = useApi<{ steps: NextSteps | null; turn?: string; go?: Go; pending?: boolean }>(nextUrl, { staleTime: Infinity, placeholderData: (prev) => prev,
     refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 4000 : false) })
@@ -264,7 +265,10 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   const list = d?.steps ?? []
   const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
   const going = list.filter((x, i) => x.act !== 'decide' && on(i))
-  const publishing = going.filter((x) => x.act === 'publish')
+  // as the server plans it (moves.ts planGo): what is listed after agent work waits for that work, so this Go doesn't publish
+  const firstAgent = list.findIndex((x, i) => x.act === 'agent' && on(i))
+  const now = (i: number) => on(i) && !(firstAgent >= 0 && i > firstAgent && ['publish', 'action', 'handover'].includes(list[i].act))
+  const publishing = list.filter((x, i) => x.act === 'publish' && now(i))
   const decided = list.filter((x, i) => x.act === 'decide' && picks[i] !== undefined).length
   const unanswered = list.filter((x, i) => x.act === 'decide' && x.blocking && picks[i] === undefined)
   const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
@@ -282,14 +286,14 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
   }
   const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   const label = ended ? 'Go again' : 'Go'
-  const sum = d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? summary(d, on) : ''
+  const sum = d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? summary(d, now) : ''
   // the go's holder, from the url it is read at: /prs/<id>/next or /exec/<run>/next
   const key = nextUrl.startsWith('/exec/') ? `exec:${nextUrl.split('/')[2]}` : decodeURIComponent(nextUrl.split('/')[2])
   const retry = (text: string) => api('/go/retry', { key, text }).then(() => { toast('Running it again'); void q.refetch() }, (e: Error) => toast(e.message, 'error'))
   const tracked = go && live ? go : undefined // followed in place, step by step, even once the agent answered again
   return (
     <div className="space-y-1.5">
-      {d && <Moves onRetry={retry} ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
+      {d && <Moves headed={headed} onRetry={retry} ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
       {/* the Go, until it goes: then each row says how it stands */}
       {/* its row stays while a go runs (empty: the rows report), so nothing under it moves when Go is pressed or ends */}
       <div className="flex min-h-7 items-center justify-end gap-2">

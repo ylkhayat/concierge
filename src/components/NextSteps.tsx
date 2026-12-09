@@ -195,7 +195,7 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
         // the sheet opens over the content, so the tabs keep their full height while closed; inline it simply sits there
         <div className={'space-y-3'}>
           {/* the agent's moves: one panel, always here, changed in place by each answer (MovesCard); the box under it is for your words */}
-          {nextUrl && <div className="max-h-[45vh] overflow-auto"><MovesCard nextUrl={nextUrl} replyUrl={movesReply ?? replyUrl} version={version} busy={busy} toast={toast} /></div>}
+          {nextUrl && <div className="max-h-[45vh] overflow-auto"><MovesCard headed nextUrl={nextUrl} replyUrl={movesReply ?? replyUrl} version={version} busy={busy} toast={toast} /></div>}
 
           {/* the box: docked under the checklist; in steps, under every step, so you can steer whichever decision is on screen.
               Solid: the steps scroll under it, never show through it. Its edge's shadow only over steps: with nothing
