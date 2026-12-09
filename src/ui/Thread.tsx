@@ -6,6 +6,8 @@ import { ChevronRight, CloudOff, LoaderCircle, MessageSquareQuote, type LucideIc
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhone } from '../components/NextPanel.tsx'
 import { useOnce } from '../once.ts'
+import { useAct } from '../act.ts'
+import { Btn } from '../design/Btn.tsx'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'quiet'
 const TONE: Record<Tone, string> = {
@@ -293,14 +295,17 @@ export function NextCard({ title, why, details, detailsLabel, actions, also, mor
 /** Inside a WorkingBar, whose line already has Stop: what it unfolds doesn't offer a second one. */
 export const StopAbove = createContext(false)
 
-export function WorkingBar({ title, sub, stop, children }: { title: string; sub?: ReactNode; stop?: () => void; children?: ReactNode }) {
+export function WorkingBar({ title, sub, stop, children }: { title: string; sub?: ReactNode; stop?: () => unknown; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
+  // Stop is a write like any other: the bar says "Stopping…" from the click until the server answers (the run's own
+  // end then replaces the bar), a second click does nothing, and a refusal shows beside it
+  const stopping = useAct(async () => { await stop?.() })
   return (
     <section aria-label="The agent is working" className="flex max-h-full min-h-0 flex-col card">
       <div className="flex shrink-0 items-center gap-3 px-4 py-2">
         <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-run-text" />
-        <span className="min-w-0 flex-1 truncate text-small"><span className="font-semibold text-fg-1">{title}</span>{sub && <span className="text-fg-3"> · {sub}</span>}</span>
-        {stop && <button onClick={stop} className="rounded-ctl px-2.5 py-1 text-small font-medium text-fg-2 hov hover:text-fail-text">Stop</button>}
+        <span className="min-w-0 flex-1 truncate text-small"><span className="font-semibold text-fg-1">{title}</span>{stopping.pending ? <span className="text-fg-3"> · Stopping…</span> : sub && <span className="text-fg-3"> · {sub}</span>}</span>
+        {stop && <Btn variant="bare" act={stopping} className="shrink-0 rounded-ctl px-2.5 py-1 text-small font-medium text-fg-2 hov hover:text-fail-text">Stop</Btn>}
         {children && (
           <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Hide the details' : 'Show the details'} className="rounded-ctl p-1 text-fg-3 hov hover:text-fg-1">
             <ChevronRight className={`size-4 transition-transform duration-200 ${open ? 'rotate-90' : '-rotate-90'}`} />

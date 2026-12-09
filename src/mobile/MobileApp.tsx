@@ -6,6 +6,8 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster } from 'sonner'
 import { toast, TOASTS_AT_ONCE } from '../toast.ts'
+import { useAct } from '../act.ts'
+import { Btn, Why } from '../design/Btn.tsx'
 import type { Overlay } from '../../server/explain.ts'
 import type { RunEvent } from '../../server/lifecycle.ts'
 import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
@@ -279,7 +281,8 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   const run = t.run
   const { armed, arm } = useArm()
   const start = () => arm('run', () => api('/exec', { ids: [t.id] }).then(() => toast(`Running ${t.id}`), (e: Error) => toast(e.message, 'error')))
-  const stop = () => run && api(`/exec/${run.id}/cancel`, {}).then(() => toast('Stopped'), (e: Error) => toast(e.message, 'error'))
+  // Stop is pending until the server answers, runs once, and says why beside it when refused
+  const stopping = useAct(() => api(`/exec/${run!.id}/cancel`, {}))
   const linked = t.prs.map((x) => prs.find((p) => p.id === `${x.repo}#${x.number}`) ?? x)
   const asksOnLinear = g.id === 'needs-you' && t.lastComment
   // its vitals: where shipping stands, and Intent and Understanding, a tap each (a tap on one not assessed starts it)
@@ -291,7 +294,7 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
            title={<><p className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${g.dot}`} />{g.title}<span className="font-mono">{t.id}</span><span>{t.team}</span></p>
              <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{t.title}</h2></>}
            footer={t.busy
-             ? <button onClick={stop} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2 "><Square className="size-4 fill-current" />Stop the agent</button>
+             ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
              : !asksOnLinear && t.repo ? <button onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</button>
              : undefined}>
       <div className="space-y-5 pt-1">
@@ -399,6 +402,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
     }, () => { headlines.set(key, null); setLine(null) })
   }, [key])
   const done = (msg: string) => { toast(msg); history.back() }
+  const stopping = useAct(() => api(`/prs/${enc(pr.id)}/cancel`, {}))
   const post = (path: string, body: object, msg: string) => api(`/prs/${enc(pr.id)}/${path}`, body).then(() => done(msg), (e: Error) => toast(e.message, 'error'))
   const crit = critUrl(pr)
   const target = `pr:${pr.id}`, talks = useDiscussions(target)
@@ -408,7 +412,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
     <Sheet onClose={onClose}
            title={<><p className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${m.dot}`} />{m.label}<span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</p>
              <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{pr.title}</h2></>}
-           footer={busy ? <button onClick={() => api(`/prs/${enc(pr.id)}/cancel`, {}).then(() => toast('Stopped'), (e: Error) => toast(e.message, 'error'))} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2 "><Square className="size-4 fill-current" />Stop the agent</button> : undefined}>
+           footer={busy ? <Btn variant="bare" act={stopping} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn> : undefined}>
       <div className="space-y-5 pt-1">
         <Vitals inline shipping={<ShippingVital title={busy ? 'The agent is working' : m.label} tone={busy ? 'run' : pr.flow.state === 'asks' ? 'wait' : 'run'} busy={busy} at={busy ? 1 : 2} why={pr.flow.why} />}
                 topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, toast, here: pr.number }} />
@@ -556,11 +560,18 @@ function Said({ text, at, now }: { text: string; at?: string; now: number }) {
 function Menu({ health, toast, onClose }: { health: ReturnType<typeof useDeck>['health']; toast: (m: string, tone?: 'ok' | 'error') => void; onClose: () => void }) {
   const [theme, setTheme] = useTheme()
   const item = 'flex h-14 w-full items-center gap-3 px-4 text-left text-reading active:bg-hover'
+  // both are writes: pending on their row, once, and a failure said under it (they had no error handling at all)
+  const refresh = useAct(() => api('/poll', {}))
+  // the server's answer is shown at once; the live health then says the same
+  const [autoSaid, setAutoSaid] = useState<boolean>()
+  useEffect(() => setAutoSaid(undefined), [health?.autoStart])
+  const autoOn = autoSaid ?? health?.autoStart
+  const auto = useAct((): Promise<{ autoStart: boolean }> => api('/auto-start', { on: !autoOn }), { apply: (h) => setAutoSaid(h.autoStart) })
   return (
     <Sheet onClose={onClose} title={<p className="pt-1 text-title font-semibold">Concierge</p>}>
       <ol className="overflow-hidden rounded-card bg-fill/60 ring-1 ring-line [&>li+li]:border-t [&>li+li]:border-line">
-        <li><button className={item} onClick={() => api('/poll', {}).then(() => toast('Checking GitHub now'))}><RefreshCw className="size-5 text-fg-3" />Refresh<span className="ml-auto text-body text-fg-3">{health?.lastPollAt ? `synced ${ago(health.lastPollAt, Date.now())}` : ''}</span></button></li>
-        <li><button className={item} onClick={() => health && api('/auto-start', { on: !health.autoStart }).then((h: { autoStart: boolean }) => toast(h.autoStart ? 'Auto-review on' : 'Auto-review off'))}><Zap className={`size-5 ${health?.autoStart ? 'fill-accent text-accent' : 'text-fg-3'}`} />Auto-review<span className="ml-auto text-body text-fg-3">{health?.autoStart ? 'on' : 'off'}</span></button></li>
+        <li><Btn variant="bare" why="none" act={refresh} icon={RefreshCw} iconClass="size-5 text-fg-3" className={item}>Refresh<span className="ml-auto text-body text-fg-3">{health?.lastPollAt ? `synced ${ago(health.lastPollAt, Date.now())}` : ''}</span></Btn><Why className="px-4 pb-2">{refresh.error}</Why></li>
+        <li><Btn variant="bare" why="none" act={auto} disabled={!health} icon={Zap} iconClass={`size-5 ${autoOn ? 'fill-accent text-accent' : 'text-fg-3'}`} className={item}>Auto-review<span className="ml-auto text-body text-fg-3">{autoOn ? 'on' : 'off'}</span></Btn><Why className="px-4 pb-2">{auto.error}</Why></li>
         <li><button className={item} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun className="size-5 text-fg-3" /> : <Moon className="size-5 text-fg-3" />}{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button></li>
         <li><a className={item} href="/?desktop=1"><Monitor className="size-5 text-fg-3" />The full desktop view</a></li>
       </ol>
