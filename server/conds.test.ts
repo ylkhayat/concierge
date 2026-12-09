@@ -42,3 +42,14 @@ test('the facts as gh prints them; and the watches written before conditions wer
   assert.deepEqual(condFromCheck('gh pr view 12 -R o/r --json state -q .state | grep -qx MERGED'), { kind: 'merged', pr: 12 })
   assert.equal(condFromCheck('make test'), undefined)
 })
+
+test('an offer to watch CI on a PR that conflicts offers the rebase in its place; anything else stays', async () => {
+  const { pastBlocked } = await import('./conds.ts')
+  const d = [{ title: 'Publish', steps: [{ act: 'publish' as const, need: 'must' as const, text: 'Push' }, { act: 'watch' as const, need: 'must' as const, text: 'CI on #6065 goes green', cond: 'ci-green' as const, pr: 6065 }] }]
+  const conflicting = pastBlocked(d, () => ({ mergeable: 'CONFLICTING' }))
+  assert.deepEqual(conflicting[0].steps.map((m) => [m.act, m.action]), [['publish', undefined], ['action', 'smart-rebase']])
+  assert.match(conflicting[0].steps[1].text, /Rebase #6065/)
+  assert.equal(pastBlocked(d, () => ({ mergeable: 'MERGEABLE' }))[0].steps[1].act, 'watch')
+  assert.equal(pastBlocked(d, () => ({ mergeable: 'CONFLICTING', ci: { sha: 'a', state: 'failure' } }))[0].steps[1].act, 'watch') // CI did run: it says
+  assert.equal(pastBlocked(d, () => undefined)[0].steps[1].act, 'watch') // a PR not known: as offered
+})

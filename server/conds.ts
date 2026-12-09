@@ -3,6 +3,7 @@
 // PR whose checks never start (a conflict with its base, no workflow for it) waited six hours for a "no checks
 // reported" that meant "never"; now it ends at once and its agent is told why. Pure, so every case has a test.
 import { ciOf, type Check, type Ci } from './ci.ts'
+import type { Move } from './moves.ts'
 
 export type Cond = { kind: 'ci-green' | 'merged'; pr: number; head?: string; since?: string } // head, since: the head it watches, and since when (a new push resets both)
 export type PrFacts = { state: 'OPEN' | 'CLOSED' | 'MERGED'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'; head: string; ci?: Ci }
@@ -30,6 +31,19 @@ export function condEnding(c: Cond, f: PrFacts, now = Date.now()): Ending {
   const quiet = now - Date.parse(c.since ?? new Date(now).toISOString())
   if (f.mergeable === 'MERGEABLE' && quiet > NO_CHECKS_MS) return { end: 'blocked', why: `no checks started on ${n} in ${Math.round(quiet / 60_000)} minutes since its push: no workflow runs for it (its base or its paths)` }
   return { why: `no checks on ${n} yet` }
+}
+
+/**
+ * An offer checked against the PR's facts before it is shown: a watch for CI on a PR that conflicts with its base can't
+ * hold (GitHub runs no checks), so the step that gets past it is offered in its place, from the action registry, not
+ * left for the agent to notice. The agent offers the watch again once the rebase is done (it is woken by it).
+ */
+export function pastBlocked<D extends { steps: Move[] }>(ds: D[], prOf: (n: number) => { mergeable?: PrFacts['mergeable']; ci?: Ci } | undefined, pr?: number): D[] {
+  return ds.map((d) => ({ ...d, steps: d.steps.map((m): Move => {
+    const n = m.act === 'watch' && !m.check && m.cond === 'ci-green' ? m.pr ?? pr : undefined, f = n ? prOf(n) : undefined
+    if (!n || f?.mergeable !== 'CONFLICTING' || f.ci?.state === 'success' || f.ci?.state === 'failure') return m
+    return { act: 'action', action: 'smart-rebase', need: m.need, text: `Rebase #${n} onto its base: it conflicts, so no CI runs on it`, why: `"${m.text}" can't happen until then` }
+  }) }))
 }
 
 /** The facts, from `gh pr view --json state,mergeable,headRefOid,statusCheckRollup` (JSON as gh prints it). */

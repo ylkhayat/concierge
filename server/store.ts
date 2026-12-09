@@ -210,6 +210,7 @@ export type Pr = {
   waitingIds?: string[] // the comments waiting on you now, by id (judge.ts)
   ciFixAt?: string // when that Fix CI was asked for: the red stays taken while it runs, and a while after (flow.ts ciRed)
   ciFixedFor?: string // the red a Fix CI took (its signature, ci.ts): the same red isn't offered again; a re-run that fails again, or a new head's red, is
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' // GitHub's word at the last sync: CONFLICTING means no PR checks run (conds.ts)
   ci?: import('./ci.ts').Ci // the head commit's checks at the last full sync, read check by check (ci.ts)
   waitingRefs?: { id: string; db?: number; thread?: number }[] // the waiting comments by GitHub's numbers: db its own, thread its thread's first (none: on the PR)
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
