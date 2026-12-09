@@ -205,7 +205,7 @@ export function Step({ pr, post }: { pr: PrView; post: (path: string, body: obje
       <button onClick={() => arm('comment', () => post('submit', { event: 'COMMENT' }, 'Posting the review as comments'))} className={quiet}><Send className="size-4" />{confirm('comment', 'Post as comments')}</button>
     </>,
     publish: <button onClick={() => arm('publish', () => post('publish', {}, 'Pushing and replying'))} className={green}><Upload className="size-5" />{confirm('publish', 'Push & reply')}</button>,
-    fix: <button onClick={() => post('reply', { text: FIX }, 'Fix round started')} className={violet}><Wand className="size-5" />Fix the {n === 1 ? 'thread' : `${n} threads`}</button>,
+    fix: <button onClick={() => post('reply', { text: FIX }, 'Fix round started')} className={violet}><Wand className="size-5" />{n ? `Fix the ${n === 1 ? 'thread' : `${n} threads`}` : 'Do the work left'}</button>,
     finalize: <button onClick={() => post('run', {}, 'Bringing the last comments into crit')} className={violet}><Wand className="size-5" />Finish the last {n === 1 ? 'comment' : `${n} comments`}</button>,
     retry: <button onClick={() => post('run', {}, pr.mine ? 'Revise queued' : 'Review queued')} className={violet}><Play className="size-5" />Try again</button>,
     rerequest: <button onClick={() => arm('rerequest', () => post('rerequest', {}, 'Asked them to review again'))} className={violet}><Send className="size-5" />{confirm('rerequest', `Ask ${pr.reviewers?.join(', ') || 'them'} to re-review`)}</button>,

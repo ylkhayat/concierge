@@ -239,7 +239,7 @@ function baseViews(): PrView[] {
       if (p.mine && pr.job?.next) pr.job = { ...pr.job, next: asksOf(pr.job.next) }
       const q = p.mine && q0.job?.next ? { ...q0, job: { ...q0.job, next: asksOf(q0.job.next), publishLeft: !(p.stack && p.stack.length > 1) && q0.job.next.steps?.some((x) => x.kind === 'publish' && x.checked) } } : q0 // in a stack only the ledger is published: a run's word to push means nothing there
       // a PR of a stack whose agent left work to do (not a decision): the pass's to take (Drive), never ready on a guess
-      const left = (!said || said.flow.state === 'waiting') && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do') : []
+      const left = (!said || said.flow.state === 'waiting') && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do' && agentWork(q0.job?.next, x.text)) : []
       const work = left.length && !(q.job?.next?.steps ?? []).length ? { status: 'in-review' as Status, flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.map((x) => x.text).join('; ').slice(0, 300)}`, next: 'fix', also: [] } as Flow } : undefined
       return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...viewFlow({ closed: !!p.closed, said, red: !!p.mine && ciRed(p), approved: p.reviewDecision === 'APPROVED', awaiting: p.awaiting ?? 0, work, own: () => ({ status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op)) }) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
@@ -728,6 +728,8 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   return g
 }
 /** A go as the card shows it: each job's or watch's state read now (running once its process started). */
+/** Work for an agent, not a watch or a job Concierge runs (a direction's steps say which; an older checklist: all of it). */
+const agentWork = (n: NextSteps | undefined, text: string) => !n?.directions?.length || n.directions.some((d) => d.steps.some((m) => m.text === text && m.act === 'agent'))
 /**
  * The agent answered since a go: what still runs of it that its new directions no longer have is cancelled (the job
  * stopped, its worktree given back, the watch dropped), and the agent work held for it goes with it. Read with the
