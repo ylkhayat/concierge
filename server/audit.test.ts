@@ -41,3 +41,13 @@ test('a CI watch that has seen no checks for a long time is named', async () => 
   assert.deepEqual(audit(f, now).map((x) => x.rule), ['silent-ci'])
   assert.deepEqual(audit(f, Date.parse('2026-12-09T11:40:00Z')).map((x) => x.rule), [])
 })
+
+test('a Work with two runs at once is named, on the first of them; one run, or ended ones, are not', () => {
+  const t = { key: 'exec:t1', member: 'ticket:AB-1', state: 'running' as const, at: '2026-01-01T10:00:00Z' }
+  const p = { key: 'o/r#12', member: 'pr:o/r#12', state: 'running' as const, at: '2026-01-01T11:00:00Z' }
+  const found = audit(facts({ works: [[{ ...p, key: 'o/r#11', member: 'pr:o/r#11', state: 'done' }, t, p], [{ ...t, key: 'exec:t2', member: 'ticket:AB-2' }]] }))
+  assert.deepEqual(found.map((x) => [x.rule, x.key, x.fix]), [['two-drivers', 'exec:t1', undefined]])
+  assert.match(found[0].what, /AB-1 and #12/)
+  assert.match(audit(facts({ works: [[p, { ...t, key: 'exec:k', member: 'pr:o/r#12', stack: true }]] }))[0].what, /#12 and the stack's run/)
+  assert.deepEqual(audit(facts({ works: [[t, { ...p, state: 'done' }], []] })), [])
+})
