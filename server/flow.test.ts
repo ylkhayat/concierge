@@ -140,3 +140,21 @@ test('feedback newer than what is held for Publish wins over it', async () => {
   assert.equal(feedbackIsNewer('5', [{ at: '1' }, { at: '6' }]), false) // something made since answers it
   assert.equal(feedbackIsNewer('5', [{ at: '1' }], '7'), false) // the stack's agent spoke after it
 })
+
+test('what is said about your PR: newer feedback, then what is held, then the stack agent\'s word', async () => {
+  const { saidOf } = await import('./flow.ts')
+  const by = (state: string, at = '3') => ({ run: 'r', at, state }) as any
+  // held for Publish
+  assert.equal(saidOf({ mine: true, held: [{ at: '1' }], wordHolds: false }).said?.flow.state, 'fixed')
+  // a review after it: nothing said, the PR's own state (threads waiting) shows
+  assert.equal(saidOf({ mine: true, held: [{ at: '1' }], feedbackAt: '5', wordHolds: false }).said, undefined)
+  // the stack still works on it, or asks you: that stands over what is held
+  assert.equal(saidOf({ mine: true, held: [{ at: '1' }], byStack: by('working'), wordHolds: true }).said, undefined)
+  assert.equal(saidOf({ mine: true, held: [{ at: '1' }], byStack: by('yours'), wordHolds: true }).said?.flow.state, 'asks')
+  // nothing held: the agent's word; clean means the reviewers have it
+  assert.equal(saidOf({ mine: true, held: [], byStack: by('clean'), wordHolds: true }).said?.flow.state, 'waiting')
+  // its word is older than new feedback: not said
+  assert.equal(saidOf({ mine: true, held: [], byStack: by('clean', '3'), feedbackAt: '5', wordHolds: true }).said, undefined)
+  // not yours: never
+  assert.equal(saidOf({ mine: false, held: [{ at: '1' }], wordHolds: false }).said, undefined)
+})
