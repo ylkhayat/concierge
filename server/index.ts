@@ -1053,9 +1053,24 @@ function linkMentions(here: string, text: string, repo?: string): string {
   return `\n\n(Linked to this work just now, as the developer asked with @: it shares this work's memory from here on.\n${about.join('\n')}\nIf the message asks to bring one of them into this work (integrate a ticket into the stack, take over a PR), plan where it fits and do it as part of this work.)`
 }
 
+/** Where each other part of the Work stands now: a PR's branch and review, a ticket's run, branch and PRs. So an agent
+ *  whose build needs a sibling's knows it is being made (and where) instead of failing for it. */
+function workNow(members: { key: string; label: string }[], here: string): string {
+  const lines = members.filter((m) => m.key !== here).map((m) => {
+    if (m.key.startsWith('pr:')) {
+      const x = state.prs[m.key.slice(3)]
+      return x && `- PR #${x.number}: branch ${x.head} into ${x.base}, ${x.closed ? 'closed' : x.reviewDecision === 'APPROVED' ? 'APPROVED' : 'in review'}${x.job?.state === 'running' ? ', its agent working now' : ''}`
+    }
+    const id = m.key.slice(7), r = Object.values(state.execs).filter((x) => x.ids.includes(id)).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0]
+    const o = r?.outcomes[id]
+    return `- ${id}: ${!r ? 'no run yet' : r.state === 'running' || r.state === 'queued' ? `its agent is ${r.state === 'running' ? 'WORKING now' : 'queued'}${r.label ? ` (${r.label})` : ''}` : `its last run ${r.state}`}${o?.branch ? `, building on branch ${o.branch}${o.sha ? ` at ${o.sha.slice(0, 9)}` : ''}` : ''}${r?.prs.length ? `, PRs ${r.prs.map((p) => `#${p.number}`).join(', ')}` : ''}`
+  }).filter(Boolean)
+  return lines.length ? `\n\nWhere the other parts stand now (Concierge, live):\n${lines.join('\n')}` : ''
+}
+
 setLinkNote(({ pr: p, ticketIds }) => {
   const here = p ? `pr:${p.id}` : ticketIds?.[0] && execBoard.tickets.some((t) => t.id === ticketIds[0]) ? `ticket:${ticketIds[0]}` : undefined
-  const shared = here ? (() => { const { w, members } = workOfMember(here); return workBrief(w, members, here) })() : ''
+  const shared = here ? (() => { const { w, members } = workOfMember(here); return workBrief(w, members, here) + workNow(members, here) })() : ''
   const others = p ? linksOfPr(p) : (ticketIds ?? []).flatMap((id) => { const t = execBoard.tickets.find((x) => x.id === id); return t ? linksOfTicket(t) : [] })
   // the PRD of the plan its tickets belong to (prd.ts): Product's part wins, and its decisions come back as DECISION lines
   const agreed = prdNoteFor(p ? others.filter((l) => l.kind === 'ticket').map((l) => l.id) : ticketIds ?? [])
