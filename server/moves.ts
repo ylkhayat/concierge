@@ -38,7 +38,8 @@ export function moveOf(x: any, dropped: string[]): Move | undefined {
     }
     case 'side': return { ...base, brief: s(x.brief, 4000) || text, ...(s(x.at) && { at: s(x.at, 200) }) }
     case 'handover': return s(x.to) ? { ...base, to: s(x.to, 40), brief: s(x.brief, 4000) || text } : miss('where it goes (to)')
-    case 'action': return s(x.action) ? { ...base, action: s(x.action, 40) } : miss('an action id')
+    // an id not in the registry is agent work, never a step that can only fail with "Unknown action"
+    case 'action': return !s(x.action) ? miss('an action id') : ACTIONS.includes(s(x.action, 40)) ? { ...base, action: s(x.action, 40) } : { ...base, act: 'agent' }
     case 'decide': {
       const options = (Array.isArray(x.options) ? x.options : []).flatMap((o: any) => s(o?.label, 200) ? [{ label: s(o.label, 200), ...(s(o.reply, 2000) && { reply: s(o.reply, 2000) }), ...(o.recommended === true && { recommended: true }) }] : [])
       return options.length ? { ...base, options, ...(x.blocking === true && { blocking: true }) } : miss('options')
@@ -72,6 +73,9 @@ export const toChecklist = (ds: Direction[]): Step[] => (ds[0]?.steps ?? []).map
   : { text: m.text, kind: m.act === 'publish' ? 'publish' : 'do', checked: m.need !== 'could', ...(m.why && { why: m.why }) })
 
 /** The command a watch's condition stands for, on a PR (gh, signed in, in the clone). */
+/** The action registry's ids (actions.ts DEFS, kept equal by a test): an action step names one of these. */
+export const ACTIONS = ['link-stack', 'straighten-stack', 'smart-rebase', 'finalize', 'rerun-ci', 'fix-ci', 'ready', 'review-stack', 'crit-restart', 'crit-stop', 'rerun', 'explain', 'cancel']
+
 export function condCheck(m: Move, repo: string, pr?: number): string | undefined {
   const n = m.pr ?? pr
   if (m.check) return m.check

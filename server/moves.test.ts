@@ -83,3 +83,12 @@ test('a side quest is a step Concierge starts, and the agent after it waits for 
   const p = planGo(d, {}, {})
   assert.deepEqual(p.side.map((m) => m.act), ['side']); assert.equal(p.waits, 1)
 })
+
+test('action steps name a registry action; any other id is agent work', async () => {
+  const { ACTIONS, directionsOf: dOf } = await import('./moves.ts')
+  const { actionsFor } = await import('./actions.ts')
+  const ids = actionsFor({ id: 'o/r#1', repo: 'o/r', number: 1 } as any).map((a: any) => a.id)
+  assert.deepEqual([...ACTIONS].sort(), [...ids].sort())
+  const [d] = dOf([{ title: 't', steps: [{ need: 'must', act: 'action', action: 'relink', text: 'x' }, { need: 'must', act: 'action', action: 'link-stack', text: 'y' }] }])
+  assert.deepEqual(d.steps.map((m: any) => m.act), ['agent', 'action'])
+})
