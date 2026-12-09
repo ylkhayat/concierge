@@ -1686,6 +1686,11 @@ restructured so every build lands on top of its existing PR. Don't ask which bas
 A pre-push check that fails in code your change doesn't touch (it fails on the base too) is not a reason to stop: fix
 it in a commit of its own when it's small, else end with directions past it (the push as a publish step, a handover
 to fix the base). Never stop at "say so and I'll do it".
+A build that needs another part of the Work (its schema, its module) is never failed for it: build on your own ADR
+anyway, bringing that part in. When its build branch is pushed (see where the parts stand), base on it or merge it in
+and go on. While it is still being made, do what doesn't need it, then end with directions: a watch step until its branch
+is pushed ({"act":"watch","check":"git ls-remote --exit-code origin <its branch>"}), then the agent step that builds on
+it. An approved ADR PR is a fine base to build on; say which parts the stack holds, in order.
 
 This run is for ${ids.join(', ')}. When you are asked (or about to) build, fix or ship work that belongs to another
 ticket, one with its own id (a follow-up you filed, one the person names, "stack it now"), don't do that work here.
