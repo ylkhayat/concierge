@@ -1,13 +1,13 @@
-// The parts the new design builds a PR or a ticket from. A thread: a pinned header; the chat (the conversation with its
-// next step as the latest message, and the composer) in a column that never moves; and beside it a panel of tabs for
-// everything else (its vitals: shipping, intent, understanding; Explain; the description). Switching tabs changes only
-// the panel, and a passage selected in it can be quoted into the composer, to ask the agent about that point.
-import { ChevronRight, CloudOff, LoaderCircle, MessageSquareQuote, type LucideIcon } from 'lucide-react'
+// The parts the new design builds a PR or a ticket from. A thread: a pinned header; the chat (the conversation over its
+// box) in a column that never moves; beside it a panel of tabs for everything else (its vitals: shipping, intent,
+// understanding; Explain; the description); and under the panel the dock (thread/Dock.tsx: what is happening now and
+// what comes next). The box and the dock each keep their place whatever the agent does: the dock used to move over to
+// the chat's column, and the box to go, every time the agent asked something. Switching tabs changes only the panel,
+// and a passage selected in it can be quoted into the composer, to ask the agent about that point.
+import { CloudOff, LoaderCircle, MessageSquareQuote } from 'lucide-react'
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhone } from '../components/NextPanel.tsx'
 import { useOnce } from '../once.ts'
-import { useAct } from '../act.ts'
-import { Btn } from '../design/Btn.tsx'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'quiet'
 const TONE: Record<Tone, string> = {
@@ -24,6 +24,7 @@ export type PaneTab<Id extends string = string> = {
   badge?: ReactNode // a count or a status beside the name
   rail?: boolean // a rail of summaries beside the chat: the panel takes about a third
   fill?: boolean // its content scrolls itself (a graph, a column of its own); else the panel scrolls it
+  off?: string // nothing to open now, and why: the tab keeps its place in the bar, dimmed (one that came and went moved the others)
 }
 
 // how much of the width the chat history takes, by the chat you are in: the conversation reads, Intent weighs both,
@@ -46,8 +47,8 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
   header: ReactNode
   vitals?: ReactNode // its vitals (shipping, intent, understanding): always in sight, at the head of the chat
   children: ReactNode // the conversation
-  next?: ReactNode // its latest message: what comes next (under both columns, with the composer)
-  composer?: ReactNode // the open chat's box: under both columns
+  next?: ReactNode // the dock: now and next, under the panel (narrow: between the conversation and the box)
+  composer?: ReactNode // the chat's box: under the conversation, always
   follow?: unknown // changes as the conversation grows: it stays at the newest unless you scrolled up
   tabs: PaneTab<Id>[]; tab: Id; onTab: (t: Id) => void
   pane: ReactNode // the open tab's content
@@ -95,15 +96,10 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
     }
     addEventListener('pointermove', move); addEventListener('pointerup', up)
   }
-  // the bottom row: the box under the chat, the next step under the panel; with no box the next step takes the chat's place
-  const nextShown = next || undefined
-  // held: the box says why instead, and the next step is shown but off
-  const box = held ? <p className="flex items-start gap-2 rounded-ctl bg-fill px-3 py-2.5 text-small text-fg-3"><CloudOff className="mt-0.5 size-3.5 shrink-0 text-wait-text" /><span>Actions are off here: no machine can work on this application now ({held}). Everything stays to read; they come back when a machine it is allowed on is online.</span></p> : composer
-  const step = held && nextShown ? <Off why={held} layout="flex min-h-0 flex-col justify-end">{nextShown}</Off> : nextShown
-  const left = box || step, under = box ? step : undefined
-  // a phone: only the box stays docked at the bottom (while the chat shows: a tab open has the screen to read in); the
-  // next step reads in the page, after the conversation
-  const dockLeft = phone && !box
+  // the bottom row, two places that never trade: the box under the chat, the dock under the panel
+  // held: the box says why instead, and the dock is shown but off
+  const box = held ? <p className="flex items-start gap-2 rounded-ctl bg-fill px-3 py-2.5 text-small text-fg-3"><CloudOff className="mt-0.5 size-3.5 shrink-0 text-wait-text" /><span>Actions are off here: no machine can work on this application now ({held}). Everything stays to read; they come back when a machine it is allowed on is online.</span></p> : composer || undefined
+  const under = held && next ? <Off why={held} layout="flex min-h-0 flex-col justify-end">{next}</Off> : next || undefined
   const reset = () => { const { [key]: _, ...rest } = savedSplits(); setSplits(rest); try { localStorage.setItem('thread-split', JSON.stringify(rest)) } catch { /* private window */ } }
 
   return (
@@ -116,22 +112,21 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
         <TabBar tabs={tabs} tab={open ? tab : undefined} onTab={pick} chat onChat={() => { setOpen(false); toTabs() }} />
       </div>
       {/* wide: a grid, the chat and the panel side by side and under each its own part of the bottom row (the box under
-          the chat, the next step under the panel); the panel runs to the bottom when nothing sits under it. Narrow: one
-          column, the panel over the chat while a tab is open, the bottom row stacked */}
+          the chat, the dock under the panel); the panel runs to the bottom when nothing sits under it. Narrow: one
+          column in a fixed order (the conversation, the dock, the box), the panel over the chat while a tab is open */}
       <div ref={body} style={{ '--split': split } as React.CSSProperties}
            className={`relative flex ${phone ? 'flex-1' : 'min-h-0 flex-1'} flex-col @[1100px]/thread:grid @[1100px]/thread:[grid-template-columns:var(--split)_1px_minmax(0,1fr)] @[1100px]/thread:[grid-template-rows:minmax(0,1fr)_auto] ${glide && !dragging ? 'transition-[grid-template-columns] duration-300 ease-[var(--ease-snappy)]' : ''}`} onTransitionEnd={() => setGlide(false)}>
         {/* the chat's own column, top to bottom: the conversation, then its box on the floor. One piece, so the height of
             what sits under the panel (the next step can be tall) never pushes the box up or takes room from the chat */}
-        <div data-chat-column className={`${phone ? 'contents' : 'flex min-h-0 min-w-0 flex-1 flex-col'} @[1100px]/thread:col-start-1 @[1100px]/thread:row-span-2 @[1100px]/thread:row-start-1`}>
+        <div data-chat-column className="contents @[1100px]/thread:col-start-1 @[1100px]/thread:row-span-2 @[1100px]/thread:row-start-1 @[1100px]/thread:flex @[1100px]/thread:min-h-0 @[1100px]/thread:min-w-0 @[1100px]/thread:flex-col">
           {/* wide: the vitals head the chat, the frame for reading it (narrow: they are above, for both) */}
           {vitals && <div className="relative z-30 hidden shrink-0 border-b border-line @[1100px]/thread:block">{vitals}</div>}
-          <section aria-label="Chat" className={phone ? `order-1 flex-1 ${open ? 'hidden' : ''}` : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
+          <section aria-label="Chat" className={phone ? `order-1 flex-1 ${open ? 'hidden' : ''}` : 'order-1 flex min-h-0 min-w-0 flex-1 flex-col'}>
             <Transcript follow={follow} subject={subject} outer={phone ? page : undefined} loading={loading}>{children}</Transcript>
           </section>
-          {/* its box, or (no box: the agent asks) the next step: at most about half the height, scrolling inside. Narrow,
-              a share of the column (not of the screen): stacked over the next step's dock, two halves of the screen
-              left the conversation nothing */}
-          {left && <div className={`flex min-h-0 shrink-0 flex-col justify-end border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-5 sm:pb-4 @[1100px]/thread:max-h-[min(46vh,560px)] ${!phone ? 'max-h-[min(55%,560px)]' : dockLeft ? `order-2 ${open ? 'hidden' : ''}` : open ? 'order-3' : 'sticky bottom-0 z-20 order-3'}`}>{left}</div>}
+          {/* its box: at most about half the height, scrolling inside. Narrow, a share of the column (not of the
+              screen) under the dock, whose line parts them there; a phone keeps it at the bottom while the chat shows */}
+          {box && <div className={`order-3 flex min-h-0 shrink-0 flex-col justify-end border-line bg-bg-app px-3 pb-3 pt-2 sm:px-5 sm:pb-4 @[1100px]/thread:max-h-[min(46vh,560px)] @[1100px]/thread:border-t ${under ? '' : 'border-t'} ${!phone ? 'max-h-[min(55%,560px)]' : open ? '' : 'sticky bottom-0 z-20'}`}>{box}</div>}
         </div>
         {/* the handle between the two: drag to share the width, double-click to go back to this chat's own split */}
         <div role="separator" aria-orientation="vertical" aria-label="Resize the chat and the panel" title="Drag to resize · double-click to reset"
@@ -143,9 +138,9 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
           <div className="hidden shrink-0 border-b border-line px-4 @[1100px]/thread:block"><TabBar tabs={tabs} tab={tab} onTab={onTab} /></div>
           <Quotable onAsk={ask} fill={current.fill} key={current.id} once={`${subject ?? ''}:${current.id}`} page={phone}>{pane}</Quotable>
         </section>
-        {/* under the panel: the next step, beside the box. Narrow, under the box: at most a third of what is left, so the
-            conversation, the box and it (a working bar opened to its details) all keep a place */}
-        {under && <div className={`flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? `order-2 ${open ? 'hidden' : ''}` : 'max-h-[min(36%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}><div className="mt-auto">{under}</div></div>}
+        {/* under the panel: the dock, beside the box. Narrow, between the conversation and the box: at most a third of
+            the height, so the conversation, the box and it all keep a place */}
+        {under && <div className={`order-2 flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? (open ? 'hidden' : '') : 'max-h-[min(36%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}><div className="mt-auto">{under}</div></div>}
       </div>
     </div>
   )
@@ -158,7 +153,8 @@ function TabBar<Id extends string>({ tabs, tab, onTab, chat, onChat }: { tabs: P
     <div role="tablist" className="-mb-px flex gap-1 overflow-x-auto">
       {chat && <button role="tab" aria-selected={tab === undefined} onClick={onChat} className={cls(tab === undefined)}>Chat</button>}
       {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => onTab(t.id)} className={cls(tab === t.id)}>{t.label}{t.badge}</button>
+        // off: not `disabled`, which hides the title that says why on some browsers
+        <button key={t.id} role="tab" aria-selected={tab === t.id} aria-disabled={!!t.off || undefined} title={t.off} onClick={() => { if (!t.off) onTab(t.id) }} className={`${cls(tab === t.id)} ${t.off ? 'cursor-default opacity-40 hover:!text-fg-3' : ''}`}>{t.label}{t.badge}</button>
       ))}
     </div>
   )
@@ -270,58 +266,8 @@ export function ThreadHeader({ crumb, title, status, meta, links, nav, actions, 
   )
 }
 
-/**
- * The next step, docked under the panel: its headline, why, the action, and everything else you could do instead, all
- * in sight (nothing folded, nothing behind a click); it scrolls within the dock's height when it is long.
- */
-export function NextCard({ title, why, details, detailsLabel, actions, also, more, icon: Icon, tone = 'run' }: {
-  title: string; why?: ReactNode; details?: ReactNode; detailsLabel?: string; actions?: ReactNode; also?: ReactNode; more?: ReactNode
-  icon: LucideIcon; tone?: Tone
-}) {
-  return (
-    <section aria-label="Next step" className="flex max-h-full min-h-0 flex-col overflow-y-auto rounded-card bg-surface-1 shadow-[var(--e1),0_16px_40px_-24px_rgb(0_0_0/0.45)]">
-      <div className="flex shrink-0 items-center gap-3 px-4 pt-3">
-        <span aria-hidden className={`flex size-7 shrink-0 items-center justify-center rounded-ctl ${TONE[tone]}`}><Icon className="size-4" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block label text-fg-4">Next</span>
-          <span className="block truncate text-body font-semibold text-fg-1">{title}</span>
-        </span>
-      </div>
-      {why && <div className="px-4 pt-2 text-small leading-relaxed text-fg-2">{why}</div>}
-      {details && <div className="px-4 pt-2"><p className="label mb-1 text-fg-4">{detailsLabel ?? 'Details'}</p>{details}</div>}
-      <div className="space-y-2 px-4 pb-3 pt-3">{actions}{also}{more}</div>
-    </section>
-  )
-}
-
-/**
- * While the agent works: one line under the chat (what it is doing, what runs in the background, Stop), its details
- * unfolded only when you ask. The conversation already shows the work as it happens.
- */
-/** Inside a WorkingBar, whose line already has Stop: what it unfolds doesn't offer a second one. */
+/** Inside the dock's Now line, which already has Stop: the run's ledger it opens doesn't offer a second one. */
 export const StopAbove = createContext(false)
-
-export function WorkingBar({ title, sub, stop, children }: { title: string; sub?: ReactNode; stop?: () => unknown; children?: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  // Stop is a write like any other: the bar says "Stopping…" from the click until the server answers (the run's own
-  // end then replaces the bar), a second click does nothing, and a refusal shows beside it
-  const stopping = useAct(async () => { await stop?.() })
-  return (
-    <section aria-label="The agent is working" className="flex max-h-full min-h-0 flex-col card">
-      <div className="flex shrink-0 items-center gap-3 px-4 py-2">
-        <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-run-text" />
-        <span className="min-w-0 flex-1 truncate text-small"><span className="font-semibold text-fg-1">{title}</span>{stopping.pending ? <span className="text-fg-3"> · Stopping…</span> : sub && <span className="text-fg-3"> · {sub}</span>}</span>
-        {stop && <Btn variant="bare" act={stopping} className="shrink-0 rounded-ctl px-2.5 py-1 text-small font-medium text-fg-2 hov hover:text-fail-text">Stop</Btn>}
-        {children && (
-          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Hide the details' : 'Show the details'} className="rounded-ctl p-1 text-fg-3 hov hover:text-fg-1">
-            <ChevronRight className={`size-4 transition-transform duration-200 ${open ? 'rotate-90' : '-rotate-90'}`} />
-          </button>
-        )}
-      </div>
-      {open && children && <div className="min-h-0 overflow-y-auto border-t border-line px-4 py-3"><StopAbove.Provider value={!!stop}>{children}</StopAbove.Provider></div>}
-    </section>
-  )
-}
 
 /** The composer's frame: the box to steer the agent, docked under the conversation. */
 export const Composer = ({ children }: { children: ReactNode }) => (

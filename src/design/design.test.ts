@@ -42,7 +42,7 @@ const count = (rx: RegExp) => files.reduce((n, f) => n + (readFileSync(join(src,
 for (const [what, rx, most, use] of [
   ['text sizes off the scale', /(?<![\w-])text-(?:\[\d[\d.]*px\]|xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/g, 4, 'text-micro, -meta, -small, -body, -reading, -title or -display'],
   ['corners off the scale', /(?<![\w-])rounded(?:-(?:[trbl]|tl|tr|bl|br))?-(?:sm|md|lg|xl|2xl|3xl|\[[^\]]+\])(?![\w-])/g, 26, 'rounded-chip, -ctl, -card or -panel'],
-  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 79, 'shadow-e1, -e2 or -e3'],
+  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 69, 'shadow-e1, -e2 or -e3'],
 ] as const) {
   test(`${what}: no more than there are`, () => {
     const n = count(rx)
@@ -51,7 +51,7 @@ for (const [what, rx, most, use] of [
 }
 
 test('buttons with a look of their own: no more than there are', () => {
-  const MOST = 507 // a button's opening tag, its arrow functions included (=> is not the tag's end)
+  const MOST = 474 // a button's opening tag, its arrow functions included (=> is not the tag's end)
   const own = files.reduce((n, f) => n + [...readFileSync(join(src, f), 'utf8').matchAll(/<button\b(?:=>|[^>])*>/g)].filter((m) => !/\bbtn-(primary|quiet|outline|ghost)\b/.test(m[0])).length, 0)
   assert.ok(own <= MOST, `${own} buttons styled by hand (at most ${MOST}). Use btn-primary, btn-outline, btn-quiet or btn-ghost (src/design/recipes.css).`)
 })
@@ -95,7 +95,7 @@ test('the scanner tells a write from a read', () => {
   assert.equal(writes("api('/a', {})\napi(`/prs/${enc(p.id)}/run`, { ids: [1, 2] })\nfoo(api(path), 2)\napi(path, body)").length, 3)
 })
 test('writes outside useAct: no more than there are', () => {
-  const MOST = 182
+  const MOST = 177
   const found = code.filter((f) => f !== 'act.ts' && f !== 'lib.ts').flatMap((f) => writes(readFileSync(join(src, f), 'utf8')).filter((l) => !/\buseAct\(|<ActBtn\b|\brun=\{/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 100)}`))
   assert.ok(found.length <= MOST, `${found.length} writes by hand (at most ${MOST}). Run it through useAct (src/act.ts) and show it with Btn or ActBtn (src/design/Btn.tsx), so the click answers on its control. Among them:\n${found.slice(-8).join('\n')}`)
 })

@@ -2,7 +2,7 @@
 // conversation with its next step, and beside it what to check before trusting what was built.
 import { TicketOverview } from './Overview.tsx'
 import { queuedText } from '../time.ts'
-import { ArrowRight, GitPullRequest, LoaderCircle, MessageCircleQuestion } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import { ActivityFeed, FeedMode } from '../components/ActivityFeed.tsx'
 import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from '../components/ExecDetail.tsx'
@@ -12,9 +12,12 @@ import { NextSteps } from '../components/NextSteps.tsx'
 import { SectionHeadings } from '../components/NextPanel.tsx'
 import { PHASE_LABEL } from '../components/ExecList.tsx'
 import { api, param, setParam, useFeedLoading, type TicketView, useWholeTicket } from '../lib.ts'
-import { movesUnder, useAskTitle } from '../components/Moves.tsx'
+import type { Now } from '../../server/contract.ts'
+import { movesUnder, useNext } from '../components/Moves.tsx'
+import { useMine } from '../mine.ts'
+import { Dock } from './Dock.tsx'
 import { appendDraft } from '../draft.ts'
-import { Composer, NextCard, Off, ThreadHeader, ThreadLayout, WorkingBar } from '../ui/Thread.tsx'
+import { Composer, Off, ThreadHeader, ThreadLayout } from '../ui/Thread.tsx'
 import { useHeld } from '../held.ts'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip } from './Discussion.tsx'
 import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
@@ -39,7 +42,14 @@ let lastPane: Pane | undefined
 
 export function TicketThread(given: TicketThreadProps) {
   const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
-  const { t, feed, toast, run, siblings, prItems, onOpenLinked, runIt, act, missing, chips, openPr, statusField, parentLinks, stackNav, headerActions, panelBody, ticketBody, asking, runAsks, next } = useTicketThread(props)
+  // what is happening and what comes next, read once for the page from its run (the Now line, the Next card, the
+  // header's pill and the box's context): kept under the run alone, never under its end
+  const nextUrl = given.t.run ? `/exec/${given.t.run.id}/next` : undefined
+  const nextQ = useNext(nextUrl)
+  const said = nextQ.data?.now?.line ? nextQ.data.now : undefined
+  const x = useTicketThread({ ...props, said })
+  const { t, toast, run, siblings, prItems, onOpenLinked, runIt, act, missing, chips, openPr, statusField, parentLinks, stackNav, headerActions, panelBody, ticketBody, asking, runAsks, next } = x
+  const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
@@ -71,25 +81,38 @@ export function TicketThread(given: TicketThreadProps) {
     { id: 'linear', group: 'Open', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', run: () => open(t.url, '_blank', 'noreferrer') },
     ...tools,
   ]
-  // the box to steer it: the agent's decisions once it hands back (a card in the conversation, since your picks and
-  // words go out as one answer), else words for a run that works or hasn't started (docked at the bottom); none while
-  // it waits on a Linear question, which the next step answers
   // a ticket that ships as several PRs: a steer for one goes to that PR's own agent
   const steerPr = (n: number, text: string) => { const x = t.prs.find((y) => y.number === n); return x ? api(`/prs/${encodeURIComponent(`${x.repo}#${x.number}`)}/reply`, { text }) : Promise.reject(new Error(`#${n} isn't one of ${t.id}'s PRs`)) }
   const steerMain = (text: string) => api(t.busy || !run || !(run.state === 'done' || run.state === 'failed') ? `/exec/tickets/${t.id}/steer` : `/exec/${run.id}/reply`, { text })
   // the discussions' suggestions: picked over the box, sent with your words in one go
   const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, toast })
   const handedBack = !!run && !t.busy && (run.state === 'done' || run.state === 'failed')
-  const askTitle = useAskTitle(handedBack && runAsks ? `/exec/${run.id}/next` : undefined, run?.endedAt ?? '')
-  // handed over to its PR: no checklist of the ticket's own (stale) steps; new words are routed to the PR's agent or
-  // a new PR stacked on it, and the panel shows what the PR's agent asks
+  // handed over to its PR: new words are routed to the PR's agent or a new PR stacked on it
   const handed = !t.busy ? t.handed : undefined
-  const steer = handed
-    ? <NextSteps attach={lane} route={route} commands={commands} stepper handover={handoverBox(t)} {...(run && { nextUrl: `/exec/${run.id}/next`, movesReply: `/exec/${run.id}/reply` })} replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:handed:${handed.at}`} toast={toast} placeholder={handedPlaceholder(handed)} />
-    : handedBack
-    ? <NextSteps attach={lane} route={route} commands={commands} stepper nextUrl={`/exec/${run.id}/next`} replyUrl={`/exec/${run.id}/reply`} draft={`ticket:${t.id}`} version={run.endedAt ?? ''} toast={toast} placeholder="Tell the agent what to change, answer, or do next…" />
-    : <NextSteps attach={lane} route={route} commands={commands} stepper {...(run && { nextUrl: `/exec/${run.id}/next`, movesReply: `/exec/${run.id}/reply`, busy: !!t.busy })} replyUrl={`/exec/tickets/${t.id}/steer`} draft={`ticket:${t.id}`} version={`${t.id}:${t.busy}`} toast={toast}
-                 placeholder={t.busy ? 'Tell it something while it works: it reads it between steps, without stopping' : `What should ${t.id}’s implementation do differently?`} />
+  // the box: your words, always there under the conversation, one draft per ticket. They go to the run that handed
+  // back (a reply in its session), else to the ticket (read between steps while it works, or a new run). It used to be
+  // three boxes taking each other's place, none at all while the agent asked
+  const steer = (
+    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+               replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
+               placeholder={handed ? handedPlaceholder(handed) : handedBack ? 'Tell the agent what to change, answer, or do next…' : t.busy ? 'Tell it something while it works: it reads it between steps, without stopping' : `What should ${t.id}’s implementation do differently?`} />
+  )
+  const phase = [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined
+  // the page's own reading of now, for the moment before /next has said its own (and for a ticket with no run yet)
+  const fallback: Now = t.busy ? { who: 'agent', state: t.queued ? 'queued' : 'working', line: t.queued ? 'Queued' : 'The agent is working', detail: t.queued ? queuedText(t.queued) : phase, since: t.queued ? undefined : run?.startedAt, stop: true, tone: 'run' }
+    : handed ? { who: 'nobody', state: 'waiting', line: `Handed over to #${handed.main}${handed.to.length > 1 ? ' and its stack' : ''}`, tone: 'idle' }
+    : runAsks || asking ? { who: 'you', state: 'asks', line: asking && !runAsks ? 'The agent asks you on Linear' : 'The agent asks you', tone: 'wait' }
+    : next ? { who: 'you', state: 'ready', line: TITLE[next](t), tone: 'wait' }
+    : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
+  // the Shipping vital says the Now line while someone is at work (it said "All clear" while a job of Concierge's ran)
+  const atWork = said && (said.who === 'agent' || said.who === 'concierge' || said.state === 'failed' || said.state === 'replanning') ? said : undefined
+  // the run's ledger (its plan, its steps, what runs in the background) while it works, opened from the Now line; once
+  // it is idle the same body is the page's own step (run it, open the PR, answer on Linear), under what is offered
+  const body = <SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>
+  const dock = (
+    <Dock next={nextQ} fallback={fallback} here={run ? [`exec:${run.id}`, run.id, `ticket:${t.id}`] : [`ticket:${t.id}`]} replyUrl={run ? `/exec/${run.id}/reply` : undefined} busy={t.busy}
+          stop={() => act('cancel', 'Run stopped')} ledger={t.busy ? body : undefined} own={t.busy ? undefined : body} />
+  )
 
   return (
     <ThreadLayout loading={feedLoading}
@@ -97,28 +120,15 @@ export function TicketThread(given: TicketThreadProps) {
       subject={t.id}
       follow={`${t.id}:${count}:${t.busy}:${next}`}
       header={<ThreadHeader crumb={<>{parentLinks}<WorkStrip work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work?.members.find((m) => m.key === k)?.label ?? k, title: work?.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /></>} title={t.title} status={statusField} meta={chips} links={<>{stackNav}{siblings && prItems.length > 0 && <StackNav items={prItems} onOpen={(x) => onOpenLinked(x.linked ?? { kind: 'pr', id: x.id, label: x.ref, title: x.title, agent: 'none' })} me={{ kind: 'ticket', id: t.id }} toast={toast} />}</>} actions={headerActions && <Off why={held} layout="flex items-center gap-0.5">{headerActions}</Off>} />}
-      next={handed ? (
-        <NextCard icon={GitPullRequest} tone="run" title={`Handed over to #${handed.main}${handed.to.length > 1 ? ' and its stack' : ''}`}
-                  actions={<SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>} />
-      ) : runAsks && next === 'dock' ? (
-        // it handed back with questions: answering them is the next step, and the plan is under Understanding
-        <NextCard icon={MessageCircleQuestion} tone="wait" title={askTitle} actions={steer} />
-      ) : t.busy ? (
-        <WorkingBar title={t.queued ? 'Queued' : 'The agent is working'} sub={t.queued ? queuedText(t.queued) : [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined}
-                    stop={() => act('cancel', 'Run stopped')}><SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider></WorkingBar>
-      ) : (
-        <NextCard icon={t.busy ? LoaderCircle : asking ? MessageCircleQuestion : ArrowRight} tone={t.busy ? 'run' : asking ? 'wait' : 'run'}
-                  title={t.busy ? 'The agent is working' : next ? TITLE[next](t) : 'Nothing waits on you'}
-                  actions={<SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>} />
-      )}
-      composer={!asking && !runAsks && <Composer>{steer}</Composer>}
+      next={dock}
+      composer={<Composer>{steer}</Composer>}
       tabs={panes.map((p) => ({ id: p, label: p === 'overview' ? 'Overview' : p === 'ticket' ? 'Ticket' : role === 'design' ? 'Experience' : 'Domain', rail: p === 'overview' }))}
       tab={pane} onTab={setPane}
       onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       vitals={(<>
-          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? askTitle : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
+          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={atWork ? atWork.line : t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={atWork ? (atWork.tone === 'idle' ? 'quiet' : atWork.tone) : t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
-                                           why={t.queued ? queuedText(t.queued) : t.busy ? [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined : !next ? 'Nothing waits on you here.' : undefined} />}
+                                           why={t.queued ? queuedText(t.queued) : t.busy ? phase : !next ? 'Nothing waits on you here.' : undefined} />}
                   topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
       </>)}
       pane={pane === 'overview' ? <TicketOverview t={t} why={!t.busy && next ? TITLE[next](t) : undefined} onPr={openPr} onOpen={() => setPane('ticket')} onStack={props.onSelect} /> : pane === 'domain' ? <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />

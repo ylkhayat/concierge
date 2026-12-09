@@ -6,7 +6,8 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { ArrowRight, ArrowUpRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
-import { MovesCard } from '../components/Moves.tsx'
+import { MovesCard, useNext } from '../components/Moves.tsx'
+import { sayNow, settle, useMineList } from '../mine.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
@@ -54,8 +55,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // What was said and what came back is read from the PRs themselves, so there is nothing to keep for the stack
   const [words, setWords] = useState('')
   const [skip] = useState<string[]>([]) // the PRs left out of the next message
-  const [sending, setSending] = useState(false)
-  const [justSent, setJustSent] = useState<{ words: string; at: string; n: number; run?: string }[]>([]) // shown at once; an agent at work only shows it as its own once it gets to it
   const to = members.filter((p) => !skip.includes(p.id))
   // one agent for the whole stack (drive-stack): your words, the check's issues and every PR's open work in one run
   const drivePath = anchor ? `/stacks/drive?pr=${enc(anchor.id)}` : undefined
@@ -179,11 +178,17 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     </div>
   )
   const [more, setMore] = useState(false)
-  const say = () => {
-    if (!words.trim() || !to.length || sending) return
-    setSending(true)
-    drive(words).then((ok) => { if (ok) { setJustSent((x) => [...x, { words: words.trim(), at: new Date().toISOString(), n: 1, run: driveRun?.id }]); setWords('') } }).finally(() => setSending(false))
-  }
+  // your words to the stack show the moment you send them (mine.ts), tagged with the run there was then: they stay
+  // until the stack agent's next run has them, and come back into the box if the send fails, with why under it
+  const thread = `stack:${anchor?.id ?? ''}`, justSent = useMineList(thread)
+  const saying = useAct(async (said: string) => {
+    const id = sayNow(thread, said, { tag: driveRun?.id ?? '' })
+    setWords('')
+    try { await driveTo(said); settle(thread, id, true, Infinity) } catch (e) { settle(thread, id, false); setWords(said); throw e }
+  })
+  const say = () => { if (words.trim() && to.length) void saying.run(words.trim()) }
+  // the stack agent's next moves: the same read and the same card as a PR's or a ticket's
+  const driveNext = useNext(driveRun ? `/exec/${driveRun.id}/next` : undefined)
   const MARK = '\n\n(To the whole stack'
   const talks = new Map<string, { words: string; at: string; to: PrView[] }>()
   for (const p of members) {
@@ -311,13 +316,14 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       composer={members.length > 0 && (
         <Composer>
           {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
-          {driveRun && <div className="mb-2 max-h-[45vh] overflow-auto"><MovesCard nextUrl={`/exec/${driveRun.id}/next`} replyUrl={`/exec/${driveRun.id}/reply`} version={`${driveRun.state}${driveRun.summary?.length ?? 0}`} busy={driving} toast={toast} /></div>}
+          {driveRun && <div className="mb-2 max-h-[45vh] overflow-auto"><MovesCard next={driveNext} replyUrl={`/exec/${driveRun.id}/reply`} busy={driving} hush /></div>}
           <div className="flex items-end gap-2">
             <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); say() } }}
                       placeholder="Tell the stack: one agent works it through, bottom first…" aria-label="A message to the whole stack"
                       className="max-h-40 min-h-[52px] flex-1 resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line placeholder:text-fg-4 focus:ring-accent/50" />
-            <button onClick={say} disabled={!words.trim() || !to.length || sending} className="inline-flex items-center gap-1.5 btn-primary" title="Send (Enter)">{sending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}Send</button>
+            <Btn variant="primary" icon={Send} iconClass="size-4" act={saying} why="none" disabled={!words.trim() || !to.length} onClick={say} title="Send (Enter)">Send</Btn>
           </div>
+          <Why className="mt-1">{saying.error}</Why>
         </Composer>
       )}
       tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'flow' as const, label: 'Circuit', rail: true }, { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
@@ -386,9 +392,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       {/* the stack's own run (Resolve the stack): its feed live, here where the stack is */}
       {driveRun && <DriveFeed id={driveRun.id} live={driving} toast={toast} helpers={driveRun.helpers !== false} />}
       {/* shown until the stack agent's next run has it: a run newer than the one there when you sent it */}
-      {justSent.filter((m) => !talks.has(m.words) && driveRun?.id === m.run).map((m) => (
-        <div key={m.at} className="border-t border-line px-4 py-3 text-small">
-          <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-card bg-accent-soft/70 px-3 py-1.5 text-fg-1">{m.words}</p>
+      {justSent.filter((m) => !talks.has(m.text) && (driveRun?.id ?? '') === m.tag).map((m) => (
+        <div key={m.id} className="border-t border-line px-4 py-3 text-small">
+          <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-card bg-accent-soft/70 px-3 py-1.5 text-fg-1">{m.text}</p>
           <p className="mt-1 text-right text-meta text-fg-3">One agent works it through the stack, bottom first: its work shows below</p>
         </div>
       ))}

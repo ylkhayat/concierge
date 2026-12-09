@@ -25,6 +25,7 @@ import { StackNav, type NavItem } from './StackNav.tsx'
 import { stamp } from '../time.ts'
 import { ConnectCard } from './ConnectCard.tsx'
 import { StatusField, type StatusTone } from './DetailHeader.tsx'
+import { shortNow } from '../now.ts'
 import type { Linked } from '../../server/index.ts'
 import { inSettings } from '../copy.ts'
 import { PHASES } from '../phases.ts'
@@ -50,6 +51,7 @@ function stageOf(t: TicketView): { at: number; broken: boolean } {
     : phase ? (phase === 'done' ? STEPS.length : STEPS.indexOf(phase as typeof STEPS[number])) : t.busy ? 0 : 0
   return { at, broken: tend || out === 'failed' || out === 'refined' || run?.state === 'failed' }
 }
+const NOW_TONE: Record<string, StatusTone> = { fail: 'rose', run: 'blue', ok: 'emerald', wait: 'amber', idle: 'zinc' }
 const GROUP_TONE: Record<string, StatusTone> = { running: 'blue', 'needs-you': 'amber', tend: 'rose', stalled: 'amber', 'in-progress': 'violet', shipped: 'emerald' }
 
 
@@ -67,10 +69,11 @@ export type TicketThreadProps = {
   missing?: string[] // skills the exec command needs that this machine lacks
   t: TicketView; actions: Action[]; feed: Activity[]; onSelect: (id: string) => void
   toast: (m: string, tone?: 'ok' | 'error') => void
+  said?: import('../../server/contract.ts').Now // the Now line (its run's /next): the header's pill says the same in two words
 }
 
 /** Everything the ticket page knows and can do, for either design to lay out. */
-export function useTicketThread({ t, actions, missing = [], feed, onSelect, toast, sync, onOpenLinked, compact }: TicketThreadProps) {
+export function useTicketThread({ t, actions, missing = [], feed, onSelect, toast, sync, onOpenLinked, compact, said }: TicketThreadProps) {
   const run = t.run
   // opening a ticket reads its environment from Sentry once (cached), so Investigate goes to the right data
   useEffect(() => { api(`/exec/tickets/${t.id}/env`, {}).catch(() => {}) }, [t.id])
@@ -166,7 +169,9 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
       </Chip>
     </OneLine>
   )
-  const statusField = <StatusField label={g.title} icon={g.icon} spin={g.id === 'running'} tone={GROUP_TONE[g.id] ?? 'zinc'} steps={STEPS.map((x) => STEP_LABEL[x])} {...stageOf(t)} />
+  // one wording: where the Now line has spoken, the pill is its short form and its tone, not the list group's own word
+  const short = shortNow(said)
+  const statusField = <StatusField label={short ?? g.title} icon={short && g.id !== 'running' && said!.tone === 'run' ? undefined : g.icon} spin={g.id === 'running'} tone={short ? NOW_TONE[said!.tone] : GROUP_TONE[g.id] ?? 'zinc'} steps={STEPS.map((x) => STEP_LABEL[x])} {...stageOf(t)} />
   const parentLinks = <span className="inline-flex items-center gap-1 font-mono text-fg-2 ">{t.priority ? <P.icon className={`size-3.5 ${P.tone}`} aria-label={P.label} /> : null}<a href={t.url} target="_blank" rel="noreferrer" title="Open in Linear" className="group/link inline-flex items-center gap-0.5 transition-colors hover:text-accent-text">{t.id}<ArrowUpRight className="size-3.5 opacity-50 transition-opacity group-hover/link:opacity-100" /></a></span>
   const stackNav = siblings ? <StackNav keys noun="ticket" current={t.id} onOpen={(x) => onSelect(x.id)}
                                       items={siblings.map((id) => ({ id, kind: 'ticket', ref: id, title: id === t.id ? t.title : `${id} in this run`, ...RUN_OUTCOME[run!.outcomes[id]?.outcome ?? ''] ?? { dot: 'bg-fill-strong', state: 'not done yet' } }))} />
@@ -200,7 +205,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
             ) : next === 'dock' && asking ? (
               <p className="text-body leading-relaxed text-fg-2 ">The agent parked {t.id} with a question on Linear. <span className="font-semibold">Answer it below</span>, or pick a way past it.</p>
             ) : next === 'dock' && runAsks ? (
-              <p className="text-body leading-relaxed text-fg-2 ">The agent stopped to ask you something. <span className="font-semibold">Answer it below</span>; it acts on your answer in the same session.</p>
+              <p className="text-body leading-relaxed text-fg-2 ">The agent stopped to ask you something. <span className="font-semibold">Pick a way forward above, or answer in the box</span>; it acts on your answer in the same session.</p>
             ) : next === 'tend' && tending ? (
               <>
                 <p className="text-body leading-relaxed text-fg-2 ">
