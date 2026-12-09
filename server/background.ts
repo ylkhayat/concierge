@@ -3,7 +3,7 @@
 // per run key (a PR's id, exec:<run>): what it runs, where its output goes, whether it is still going, and it can be
 // stopped. Read from the agent's own stream (watch) and from the process table when you look (view).
 import { execFile } from 'node:child_process'
-import { open, stat } from 'node:fs/promises'
+import { open, readlink, stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { save, state } from './store.ts'
 import { brief } from './brief.ts'
@@ -235,6 +235,12 @@ export async function viewOf(list: BgTask[], agentPid?: number) {
   const all = await ps().catch(() => [] as Proc[])
   const tasks = await Promise.all(list.map(async (t) => {
     const procs = procsOf(t, all)
+    // where a shell writes, when its launch didn't say (Claude's answer not seen, or worded otherwise): its process's
+    // stdout, on Linux. ponytail: running tasks only; one that ended unseen keeps no output
+    if (!t.output && t.kind !== 'agent') {
+      const mine = procs.length ? procs : agentPid ? below(agentPid, all).filter((p) => p.cmd.includes(t.cmd.slice(0, 40))) : []
+      for (const p of mine) { const f = await readlink(`/proc/${p.pid}/fd/1`).catch(() => ''); if (f.startsWith('/') && !f.startsWith('/dev/')) { t.output = f; break } }
+    }
     // a shell task's process may not be found by its line (Claude wraps it): its output file still growing says it runs
     const out = t.output ? await stat(t.output).then((s) => s.mtimeMs, () => 0) : 0
     // Claude's stream says when its own background shells and subagents end (task_notification): until then, while the

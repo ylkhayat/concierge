@@ -10,7 +10,7 @@ import type { BgTask } from '../../server/background.ts'
 import { useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { api } from '../lib.ts'
-import { List, useBackground } from './Background.tsx'
+import { useArm } from '../arm.tsx'
 
 type Watch = { check: string; then: string; until: string; at?: string; run?: string; log?: string; on?: string; error?: string }
 type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: Watch[] }
@@ -81,10 +81,10 @@ function Terminal({ r, children }: { r: Run; children: ReactNode }) {
   )
 }
 /** One command in the terminal: its prompt line, then the last lines it printed, scrolled to the end. */
-function TermBlock({ cmd, meta, live, text }: { cmd: string; meta: string; live: boolean; text?: string }) {
+function TermBlock({ cmd, meta, live, text, tall }: { cmd: string; meta: string; live: boolean; text?: string; tall?: boolean }) {
   const ref = useRef<HTMLPreElement>(null)
   // eslint-disable-next-line no-control-regex
-  const lines = (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(-18).join('\n')
+  const lines = (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(tall ? -60 : -18).join('\n')
   useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }) }, [lines])
   return (
     <div className="border-b border-term-line px-3 py-2 font-mono text-micro last:border-0">
@@ -93,7 +93,7 @@ function TermBlock({ cmd, meta, live, text }: { cmd: string; meta: string; live:
         <code className="min-w-0 flex-1 truncate text-term-cmd" title={cmd}>{cmd}</code>
         <span className={`shrink-0 tabular-nums ${live ? 'text-term-prompt' : 'text-term-dim'}`}>{live && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-term-prompt" />}{meta}</span>
       </p>
-      <pre ref={ref} className="mt-1 max-h-48 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg">{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
+      <pre ref={ref} className={`mt-1 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg ${tall ? 'h-56' : 'max-h-48'}`}>{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
     </div>
   )
 }
@@ -107,10 +107,33 @@ function refOf(r: Run): { ref: string; title: string } {
   return st ? { ref: 'stack', title: st[1] } : { ref: 'run', title: r.label }
 }
 
+/** A run's background work as a grid of terminals, side by side and wrapping: each its command and its last lines,
+ *  read every 2s while the panel is open; a running one can be stopped (armed). */
 function Missions({ r, toast }: { r: Run; toast: Toast }) {
-  const base = baseOf(r)
-  const v = useBackground(base, r.tasks + r.ended, r.state === 'running')
-  return v ? <List v={v} base={base} toast={toast} /> : <p className="text-meta text-fg-3">Reading…</p>
+  const [tasks, setTasks] = useState<Task[]>()
+  const { armed, arm } = useArm()
+  useEffect(() => {
+    let on = true
+    const get = () => api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
+    void get()
+    const t = setInterval(get, 2000)
+    return () => { on = false; clearInterval(t) }
+  }, [r.key])
+  const stop = (t: Task) => api(`${baseOf(r)}/background/stop`, { task: t.id }).then((x: { stopped: number }) => toast(x.stopped ? 'Stopped it' : 'Nothing was running'), (e: Error) => toast(e.message, 'error'))
+  const list = (tasks ?? []).filter((t) => !t.parent).sort((a, b) => Number(b.alive) - Number(a.alive) || b.at.localeCompare(a.at))
+  if (!tasks) return <p className="font-mono text-micro text-fg-3">reading…</p>
+  if (!list.length) return <p className="text-meta text-fg-3">Nothing in the background.</p>
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(26rem,100%),1fr))] gap-2">
+      {list.map((t) => (
+        <div key={t.id} className="flex min-w-0 flex-col overflow-hidden rounded-ctl border border-term-line bg-term-bg">
+          <TermBlock cmd={t.cmd} live={t.alive} meta={t.alive ? `${t.cpu}% · ${t.mb} MB` : t.stoppedAt ? `stopped ${ago(t.stoppedAt)}` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'}
+                     text={t.tail ?? (t.kind === 'agent' ? t.summary ?? 'a helper: its words are on its run' : t.output ? '' : 'its output isn\'t written anywhere Concierge can read')} tall />
+          {t.alive && <button onClick={() => arm(t.id, () => void stop(t))} className={`btn-ghost btn-sm m-1.5 mt-0 self-end font-mono text-micro text-term-dim hover:text-term-err ${armed === t.id ? '!text-term-err' : ''}`}>{armed === t.id ? 'confirm stop' : 'stop'}</button>}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /** A run's status as GitHub shows one: its icon and tone, and what it is doing in a few words. */
@@ -251,7 +274,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
         cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-run/15" /><span className="size-2.5 rounded-xs bg-run/30" /><span className="size-2.5 rounded-xs bg-run/50" /><span className="size-2.5 rounded-xs bg-run" />in use
         <span className="ml-2">a worktree's shade: how recently it was used · point at a run for its terminal, click it for its background work</span>
       </p>
-      {sel && <section className="card max-h-[40vh] shrink-0 animate-[rise-in_260ms_var(--ease-out)] overflow-auto p-3.5">
+      {sel && <section className="card max-h-[55vh] shrink-0 animate-[rise-in_260ms_var(--ease-out)] overflow-auto p-3.5">
         <p className="mb-2 flex items-center gap-2 text-meta font-medium text-fg-1"><span className="min-w-0 flex-1 truncate">{sel.label}</span><button onClick={() => setPicked(undefined)} className="btn-ghost btn-sm">Close</button></p>
         <Missions key={sel.key} r={sel} toast={toast} />
       </section>}
