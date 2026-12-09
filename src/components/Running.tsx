@@ -179,7 +179,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const open = (r: Run) => (r.kind === 'pr' ? onOpenPr(r.id) : onOpenTicket(r.id))
   // active: an agent at work, a job or watch under way, or background work still running
   const active = (r: Row) => r.state === 'running' || r.state === 'queued' || r.tasks > 0 || !!r.watches?.length
-  const show = chosen ?? (rows.some(active) ? 'active' : 'all') // nothing at work: open on everything
+  const show = chosen ?? 'all' // everything, the active first: the page is the whole picture
   const words = find.trim().toLowerCase().replace(/^#/, '')
   const shown = rows.filter((r) => (show === 'all' || active(r)) && (!words || `${refOf(r).ref} ${r.id} ${r.label}`.toLowerCase().includes(words)))
     .sort((a, b) => Number(active(b)) - Number(active(a)) || (b.since ?? '').localeCompare(a.since ?? '') || a.key.localeCompare(b.key))
@@ -243,7 +243,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
-          <div className="grid min-w-max items-center" style={{ gridTemplateColumns: `minmax(24rem,1fr) repeat(${slots.length}, 1.5rem) 4.5rem` }}>
+          <div className="grid min-w-max items-center" style={{ gridTemplateColumns: `minmax(22rem,30rem) repeat(${slots.length}, 7.5rem) minmax(4.5rem,1fr)` }}>
             {/* the axis: machines, then their worktrees by number, each shaded by how recently it was used */}
             <div className="sticky left-0 top-0 z-20 row-span-2 self-stretch bg-surface-1 px-3 py-2 text-micro text-fg-4">work, and what it started<span className="block">→ the worktree each holds</span></div>
             {machines.map((m) => { const n = slots.filter((x) => x.machine === m), b = n.filter((x) => x.busy).length; return (
@@ -254,9 +254,15 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
             <div className="sticky top-0 z-10 row-span-2 self-stretch bg-surface-1" />
             {slots.map((x, c) => (
               <div key={x.path} onMouseEnter={() => setHov({ c })} onMouseLeave={() => setHov({})} title={tip(x, c)}
-                   className={`sticky top-7 z-10 flex flex-col items-center gap-0.5 bg-surface-1 pb-1.5 pt-1 ${first(c) ? 'border-l border-line' : ''}`}>
-                <span className={`block size-3.5 rounded-xs transition-colors duration-200 ${heat(x, false)} ${hov.c === c ? 'ring-1 ring-accent' : ''}`} />
-                <span className={`text-micro leading-none tabular-nums ${x.adhoc ? 'text-fg-4' : 'text-fg-3'}`}>{num[c]}</span>
+                   className={`sticky top-7 z-10 flex flex-col items-start gap-0.5 bg-surface-1 pb-2 pt-1 ${first(c) ? 'border-l border-line' : ''} ${hov.c === c ? '!bg-hover' : ''}`}>
+                {/* what the worktree is: its name, whose repo, what it is on, and whether it is in use */}
+                <span className="flex w-full items-center gap-1.5 px-1.5">
+                  <span className={`block size-2.5 shrink-0 rounded-xs transition-colors duration-200 ${heat(x, false)}`} />
+                  <span className="min-w-0 truncate font-mono text-micro font-medium text-fg-1">{x.adhoc ? colName(x) : `pool ${x.slot}`}</span>
+                </span>
+                <span className="w-full truncate px-1.5 text-micro text-fg-3">{x.repo.split('/').pop()}{x.adhoc ? ' · agent-made' : ''}</span>
+                <span className="w-full truncate px-1.5 font-mono text-micro text-fg-4">{x.label?.split(' ')[0] ?? x.ref?.replace(/^origin\//, '') ?? x.head?.slice(0, 8) ?? ''}</span>
+                <span className={`w-full truncate px-1.5 text-micro ${x.busy ? 'font-medium text-run-text' : 'text-fg-4'}`}>{x.busy ? 'in use' : x.since ? `idle ${ago(x.since)}` : 'never used'}</span>
               </div>
             ))}
             {!lines.length && <p className="col-span-full px-4 py-10 text-center text-meta text-fg-3">{find.trim() ? `Nothing matches “${find.trim()}”.` : show === 'active' ? 'Nothing is running now.' : 'Nothing is running, and no worktree is held.'}</p>}
@@ -284,7 +290,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                 {slots.map((x, c) => { const on = cell(l, x); return (
                   <div key={x.path} onMouseEnter={() => setHov({ c })} onMouseLeave={() => setHov({})} title={on ? `${tip(x, c)}\nheld by ${w ? 'this job' : ref}` : undefined}
                        className={`flex h-full items-center justify-center ${first(c) ? 'border-l border-line' : ''} ${hov.c === c ? 'bg-hover' : ''}`}>
-                    {on ? <span className={`block size-3.5 rounded-xs ${heat({ ...x, busy: x.busy || r.state === 'running' }, true)}`} /> : <span className="block size-0.5 rounded-full bg-fill-strong" />}
+                    {on ? <span className={`mx-1.5 flex h-5 w-full items-center justify-center gap-1 rounded-chip text-micro font-medium ${x.busy || r.state === 'running' ? 'bg-run/20 text-run-text' : 'bg-fill text-fg-3'}`}>{(x.busy || r.state === 'running') && <span className="size-1.5 animate-pulse rounded-full bg-run" />}{w ? 'job runs here' : r.state === 'running' ? 'agent here' : x.busy ? 'in use' : 'holds it'}</span> : <span className="block size-0.5 rounded-full bg-fill-strong" />}
                   </div>
                 ) })}
                 <span className="pr-3 text-right text-micro tabular-nums text-fg-4">{w ? ago(w.at ?? w.until) : r.since ? ago(r.since) : ''}</span>
@@ -295,7 +301,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
               <div className="col-span-full grid grid-cols-subgrid items-center border-t border-line">
                 <div className="sticky left-0 z-[5] flex items-center gap-2 bg-surface-1 py-1.5 pl-3 pr-2 text-small text-fg-3"><CircleDashed className="size-3.5 text-fg-4" />In use, by nothing listed here</div>
                 {slots.map((x, c) => <div key={x.path} title={loose.includes(c) ? `${tip(x, c)}${x.who ? `\nheld by ${x.who}` : ''}` : undefined} className={`flex h-full items-center justify-center ${first(c) ? 'border-l border-line' : ''}`}>
-                  {loose.includes(c) ? <span className="block size-3.5 rounded-xs bg-wait/60" /> : <span className="block size-0.5 rounded-full bg-fill-strong" />}</div>)}
+                  {loose.includes(c) ? <span className="mx-1.5 flex h-5 w-full items-center justify-center truncate rounded-chip bg-wait/15 px-1 text-micro text-wait-text">{x.who ?? 'in use'}</span> : <span className="block size-0.5 rounded-full bg-fill-strong" />}</div>)}
                 <span />
               </div>
             )}
