@@ -1303,6 +1303,9 @@ function settle(t: Parameters<typeof fresh>[0], work: Work, key: string, handoff
   note(key, { at: new Date().toISOString(), kind: 'event', text: `${why}: ${accountOf(p).label} takes it${fresh(t) ? '' : ', in a new session handed what the last one said'}.` })
   if (!fresh(t)) handoff?.(prev)
   if (p === 'claude') delete t.provider; else t.provider = p
+  // it moved, so it no longer waits for the window it was paused on: its start said "the plan's window has room again"
+  // in the same second as "OpenAI takes it"
+  delete (t as { pausedAt?: string }).pausedAt
 }
 /**
  * For a run on another account than the first: which one, and the connectors it lacks that the first has, so the agent
