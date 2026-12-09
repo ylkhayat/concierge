@@ -624,6 +624,23 @@ function jobHost(need?: string) {
   return m?.status ? m : undefined
 }
 
+/** A rebased branch's fix, landed by Concierge: its marked ref force-pushed with a lease on the head the PR is at, so
+ *  anything pushed meanwhile makes it fail instead of being overwritten. You confirmed it (the Go's publish step). */
+async function forcePush(p: Pr): Promise<string> {
+  const on = p.job?.machine && p.job.machine !== fleet.machine ? p.job.machine : undefined
+  if (on) throw new Error(`the fix is on ${on}: publish from there`) // ponytail: this machine's clone only, /x/ route when needed
+  const dir = config.repos[p.repo]
+  if (!dir) throw new Error(`no clone of ${p.repo} here`)
+  const git = (args: string[]) => promisify(execFile)('git', args, { cwd: dir, timeout: 120_000 }).then((r) => r.stdout.trim())
+  const ref = `refs/concierge/fix/${p.head}`
+  const sha = await git(['rev-parse', '--verify', `${ref}^{commit}`]).catch(() => { throw new Error('no fix is marked to push') })
+  if (sha === p.headSha) return 'already pushed'
+  await git(['push', `--force-with-lease=refs/heads/${p.head}:${p.headSha}`, 'origin', `${sha}:refs/heads/${p.head}`]).catch((e: Error & { stderr?: string }) => { throw new Error(`the push was refused: ${(e.stderr || e.message).trim().split('\n').pop()}`) })
+  note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'event', text: `Force-pushed ${sha.slice(0, 9)} to ${p.head} (with lease on ${p.headSha?.slice(0, 9)}), as you chose` })
+  p.headSha = sha; save(); bus.emit('change')
+  return `force-pushed ${sha.slice(0, 9)}`
+}
+
 /**
  * Go with a direction you chose (moves.ts): Concierge's own steps now (jobs and watches leased to the go, so the agent
  * is woken once with all their results), the agent's in one message, at once or when those end. Kept as the holder's
@@ -635,11 +652,15 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
+  let published: 'done' | 'sent' | undefined
+  const headBefore = p?.headSha
   let broke: string | undefined // a step failed: the ones after it don't run (a job after a push must test the pushed code)
   for (const m of plan.side) {
     const st: Go['steps'][number] = { i: m.i, act: m.act, text: m.text, state: 'started' }
     g.steps.push(st)
     if (broke) { st.state = 'failed'; st.note = `not run: "${broke}" failed first`; continue }
+    // a job after a publish tests the pushed code: the PR's head must have moved
+    if (m.act === 'job' && published && p && p.headSha === headBefore) { st.state = 'failed'; st.note = 'not run: the push hasn\'t landed, so it would test the old head'; broke = st.note; continue }
     try {
       if (m.act === 'job' || m.act === 'watch') {
         const check = m.act === 'watch' ? condCheck(m, repo, p?.number) : ''
@@ -660,13 +681,22 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
           if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
         } else await handOver({ src: p ? `#${p.number}` : key, key: where }, [{ id: to.toUpperCase(), brief: m.brief ?? m.text }])
         st.state = 'done'
+      } else if (m.act === 'publish' && published) {
+        // one Publish pushes and posts everything: the steps after the first are part of it
+        st.state = published; st.note = 'with the Publish above'
       } else if (m.act === 'publish' || m.act === 'action') {
         if (!p) throw new Error(`${m.act === 'publish' ? 'Publish' : 'an action'} is for a PR`)
+        if (m.act === 'publish' && m.force) st.note = await forcePush(p)
         const r = m.act === 'publish'
           ? await app.request(`/api/prs/${encodeURIComponent(p.id)}/publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
           : await app.request(`/api/prs/${encodeURIComponent(p.id)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: m.action, scope: 'this' }) })
-        if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
-        st.state = 'done'
+        const j = await r.json().catch(() => ({})) as { error?: string; landing?: number[] }
+        // pushed already and nothing else to post is fine; anything else refused is a failure
+        if (!r.ok && !(st.note && /nothing is ready|nothing to publish/i.test(j.error ?? ''))) throw new Error(j.error ?? `HTTP ${r.status}`)
+        // Concierge landed it (or force-pushed it) is done; handed to an agent run is only sent, not landed yet
+        st.state = m.act === 'action' || st.note || j.landing ? 'done' : 'sent'
+        if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
+        if (m.act === 'publish') published = st.state
       }
     } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300); broke = m.text }
   }
@@ -2766,7 +2796,7 @@ app.post('/prs/:id/publish', async (c) => {
       + 'push with --force-with-lease (CI runs the checks on the push: no typecheck, lint or test suites here). That one rewrite of this branch is approved for this push; nothing else may be rewritten. '
       + 'Do not touch the PRs above: they will show as outdated and get their own smart rebase.'
     : ''
-  enqueue(p, 'publish', config.agent.publish + first, first ? 'Rebase onto the PR below, push the fixes and post the drafted replies' : 'Push the fixes and post the drafted replies')
+  enqueue(p, 'publish', config.agent.publish + first + MOVES_REMINDER, first ? 'Rebase onto the PR below, push the fixes and post the drafted replies' : 'Push the fixes and post the drafted replies')
   return c.json({ ok: true })
 })
 // --- Drive: each PR of a stack you mark goes on to ready-to-publish by itself. Whenever one is idle (one still running when
