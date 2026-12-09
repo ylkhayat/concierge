@@ -6,7 +6,8 @@
 //   which check   nx.json: `nx affected -t typecheck` against the default branch; a package.json "typecheck" script: that;
 //                 otherwise none (a repository with nothing to typecheck pushes as before)
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
@@ -315,6 +316,9 @@ export async function writeGate() {
   await mkdir(join(HOOKS_DIR, 'bin'), { recursive: true })
   const wt = join(HOOKS_DIR, 'bin', 'concierge-wt'); await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX)); await chmod(wt, 0o755)
   const g = join(HOOKS_DIR, 'bin', 'gh'); await writeFile(g, GH_GATE); await chmod(g, 0o755)
+  // in the container, also where every shell finds it: an engine that runs its commands in a login shell (Codex) gets
+  // the profile's PATH, not the run's, and said "concierge-wt: command not found". Best effort (a read-only root: skipped)
+  if (existsSync('/.dockerenv')) await symlink(wt, '/usr/local/bin/concierge-wt').catch(() => {})
   // a lease under this process's pid was taken by an earlier server that had the same pid (a container restart): it's
   // free. ponytail: only for leases written before srv-<boot> leases; drop once no machine has one
   for (const repo of await readdir(join(WT_DIR, 'pool')).catch(() => [] as string[])) {
