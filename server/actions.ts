@@ -63,7 +63,7 @@ export const ops = new Ops(Object.entries(state.ops ?? {}).map(([id, op]) => [id
   ? (op.result = 'interrupted when Concierge restarted; nothing more was done', op.interrupted = true,
     transition('op', id, op.at, op, 'failed', 'restart', { endedAt: new Date().toISOString() }, { kind: op.action })) : op]))
 
-const busy = (p: Pr) => p.job?.state === 'queued' || p.job?.state === 'running' || ops.get(p.id)?.state === 'running'
+export const busy = (p: Pr) => p.job?.state === 'queued' || p.job?.state === 'running' || ops.get(p.id)?.state === 'running'
 const critDown = (p: Pr) => { const c = critOfPr(p); return !!p.job?.reviewDone && !busy(p) && !!c?.port && !!c.sessionKey && !c.live }
 const tracked = (s: StackRef) => state.prs[`${s.repo}#${s.number}`]
 /** Your whole stack, bottom to top, when every PR in it is yours (the only ones a rebase may force-push). */
@@ -772,7 +772,7 @@ export function treeOf(p: Pr): Pr[] {
   if (!bottom) return []
   return Object.values(state.prs).filter((x) => x.repo === p.repo && x.mine && !x.closed && x.stack?.[0]?.number === bottom).sort((a, b) => a.number - b.number)
 }
-const isTree = (line: Pr[]) => line.slice(1).some((x, i) => x.base !== line[i].head)
+export const isTree = (line: Pr[]) => line.slice(1).some((x, i) => x.base !== line[i].head)
 
 /** Straighten a tree into one line: each PR rebased onto the one before it (the bottom stays), pushed with lease in one
  *  atomic push, each PR's base set to the one below on GitHub, then the line linked as one stack. You confirmed it. */
