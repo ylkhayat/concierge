@@ -725,6 +725,32 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   return g
 }
 /** A go as the card shows it: each job's or watch's state read now (running once its process started). */
+/**
+ * The agent answered since a go: what still runs of it that its new directions no longer have is cancelled (the job
+ * stopped, its worktree given back, the watch dropped), and the agent work held for it goes with it. Read with the
+ * answer (its /next), once: a step cancelled stays so.
+ */
+async function settleGo(key: string, ds: Direction[] | undefined, answeredAt?: string) {
+  const g = state.goes?.[key]
+  if (!g || !answeredAt || answeredAt <= g.at || !ds?.length) return // no directions at all: nothing said about it
+  const kept = new Set((ds ?? []).flatMap((d) => d.steps.map((m) => m.text)))
+  const at = new Date().toISOString(), where = key.startsWith('exec:') ? key : `pr:${key}`
+  let changed = false
+  for (const st of g.steps.filter((x) => x.watch && (x.state === 'started' || x.state === 'running') && !kept.has(x.text))) {
+    const w = state.watches?.[st.watch!]
+    if (w?.job && w.on) { const m = machines.get(w.on); if (m) await call(m.base, machineToken(), 'POST', '/x/job-end', { w, met: false }, 60_000).catch(() => {}) }
+    else if (w?.job) {
+      if (w.job.pid) { try { process.kill(-w.job.pid, 'SIGTERM') } catch { /* gone */ } }
+      if (w.job.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
+    }
+    if (w) delete state.watches![w.id]
+    st.state = 'cancelled'; st.note = 'the agent no longer needs it'; changed = true
+    note(where, { at, kind: 'event', text: `Cancelled: ${st.text} (the agent's new answer no longer has it)` })
+  }
+  // nothing left to wait for: the agent work held for the end has no end to wait for, and the agent has moved on
+  if (changed && !g.steps.some((x) => x.watch && (x.state === 'started' || x.state === 'running'))) for (const x of g.steps) if (x.state === 'held') { x.state = 'cancelled'; x.note = 'the agent moved on' }
+  if (changed) { save(); bus.emit('change') }
+}
 function liveGo(key: string): Go | undefined {
   const g = state.goes?.[key]
   if (!g) return
@@ -3263,7 +3289,9 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // yours: pushing and posting are Smart publish's, here as in the PR's own view (asksOf): the stack's card and Answer
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
     const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
-    return c.json({ steps: withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m), go: p && liveGo(p.id) })
+    const out = withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m)
+    if (p) await settleGo(p.id, out?.directions, p.job?.state === 'done' ? p.job.endedAt : undefined)
+    return c.json({ steps: out, go: p && liveGo(p.id) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
@@ -3557,7 +3585,10 @@ const runNext = (pay: boolean) => async (c: Context) => {
   // handed over: your new words go to its PRs, but what this run itself offered (open its PRs, push its builds) stays yours to go with
   try {
     const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
-    return n === ASK ? c.json({ pending: true, ask: `/exec/${run?.id}/next` }) : c.json({ steps: withDirections(n), go: run && liveGo(`exec:${run.id}`), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) })
+    if (n === ASK) return c.json({ pending: true, ask: `/exec/${run?.id}/next` })
+    const out = withDirections(n)
+    if (run) await settleGo(`exec:${run.id}`, out?.directions, run.state === 'done' ? run.endedAt : undefined)
+    return c.json({ steps: out, go: run && liveGo(`exec:${run.id}`), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 app.get('/exec/:run/next', runNext(false))

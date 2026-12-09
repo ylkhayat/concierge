@@ -148,7 +148,7 @@ export function PrThread(given: PrThreadProps) {
   // conversation, since your picks and your words go out as one answer; otherwise a plain box docked at the bottom
   const steer = (
     job ? (
-            <NextSteps attach={lane} route={route} commands={commands} stepper nextUrl={busy ? undefined : `/prs/${enc(pr.id)}/next`} replyUrl={`/prs/${enc(pr.id)}/reply`} self={pr.number}
+            <NextSteps attach={lane} route={route} commands={commands} stepper nextUrl={`/prs/${enc(pr.id)}/next`} busy={busy} replyUrl={`/prs/${enc(pr.id)}/reply`} self={pr.number}
                        others={prs.filter((p) => p.repo === pr.repo && !p.closed && p.id !== pr.id).map((p) => p.number)} draft={`pr:${pr.id}`} version={`${job.endedAt ?? ''}|${pr.stackAnswered ?? ''}`} toast={toast}
                        placeholder={busy ? 'Tell it something while it works: it reads it between steps, without stopping' : 'Tell the agent what to change, answer, or do next…'} />
     ) : (
@@ -224,7 +224,7 @@ export function PrThread(given: PrThreadProps) {
           {count > 0 && <FeedMode />}
         </div>
         {count > 0
-          ? <ActivityFeed after={movesUnder(all, { nextUrl: busy ? undefined : `/prs/${enc(pr.id)}/next`, replyUrl: `/prs/${enc(pr.id)}/reply`, version: `${job?.endedAt ?? ''}|${pr.stackAnswered ?? ''}`, toast })} here={`pr:${pr.id}`} places={work?.members} feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
+          ? <ActivityFeed after={movesUnder(all)} here={`pr:${pr.id}`} places={work?.members} feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
           : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
           : <p className="py-6 text-center text-body text-fg-3">{pr.mine ? 'Nothing has run on this PR yet.' : 'No agent has looked at this PR yet.'}</p>}
       </ThreadLayout>

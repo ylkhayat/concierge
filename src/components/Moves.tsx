@@ -5,7 +5,7 @@ import type { NextSteps } from '../../server/next.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 /**
  * The agent's next moves (moves.ts): its directions as cards you choose between, the chosen one open with its steps.
@@ -47,11 +47,14 @@ export function summary(d: Direction, on: (i: number) => boolean): string {
   return [...parts, agent && (parts.length ? 'then the agent' : 'the agent')].filter(Boolean).join(', ').replace(/, then/, ', then')
 }
 
-export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
+export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone = [] }: {
   ds: Direction[]; dir: number; onDir: (i: number) => void
   on: (i: number) => boolean; onToggle: (i: number) => void
   picks: Record<number, number>; onPick: (i: number, j: number) => void
+  track?: Go // the go made from the open direction: each row shows its step's state in place of its choice
+  gone?: Gone[] // steps the agent dropped since: shown struck through a moment, then gone
 }) {
+  const [out, setOut] = useState<number>() // the job row whose output shows
   const vpn = ds[dir]?.steps.some((m) => m.act === 'job' && (m.on === 'vpn' || !m.on))
   const jobs = useApi<{ jobs?: Jobs }>(vpn ? '/running' : undefined, { staleTime: 30_000 }).data?.jobs
   const jobsOn = (h: Jobs['hosts'][number]) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => refresh('/running'))
@@ -79,18 +82,24 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
               <ol className={`animate-[detail-in_200ms_var(--ease-snappy)] ${bare ? '' : 'px-1.5 pb-1.5'}`}>
                 {d.steps.map((m, i) => {
                   const A = ACT[m.act], kept = on(i), info = detail(m, jobs)
+                  const st = track && track.dir === d.title ? track.steps.find((x) => x.text === m.text) : undefined, S = st && STATE[st.state]
+                  const toggles = !track && m.act !== 'decide' && m.need !== 'must'
                   return (
-                    <li key={i} className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-colors ${kept ? '' : 'opacity-60'} hover:bg-hover`}>
+                    <li key={m.text} role={toggles ? 'checkbox' : undefined} aria-checked={toggles ? kept : undefined} tabIndex={toggles ? 0 : undefined}
+                        onClick={toggles ? () => onToggle(i) : undefined} onKeyDown={toggles ? (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle(i) } } : undefined}
+                        className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-[background-color,opacity] duration-200 ${kept || st ? '' : 'opacity-55'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}>
                       <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-2.5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className={`text-small ${NEED[m.need]}`}>{m.text}</span>
                         {info && <span className="block font-mono text-micro text-fg-3">{info}</span>}
                         {!!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
                         {m.why && <span className="block text-meta text-fg-3">{m.why}</span>}
-                        {m.act === 'decide' && <Pick wrap label={m.text} className="mt-1" value={picks[i]} onChange={(j) => onPick(i, j)}
+                        {st?.note && <span className="block text-micro text-fg-3">{st.note}</span>}
+                        {out === i && st?.log && <JobTail log={st.log} on={st.on} live={st.state === 'running'} />}
+                        {m.act === 'decide' && !track && <Pick wrap label={m.text} className="mt-1" value={picks[i]} onChange={(j) => onPick(i, j)}
                           options={(m.options ?? []).map((o, j) => ({ value: j, hint: o.recommended ? 'The agent’s pick' : undefined, label: <>{o.recommended && <Sparkles className="mr-1 inline size-3 align-[-2px] text-accent-text" />}{o.label}</> }))} />}
-                        {m.act === 'job' && (m.on === 'vpn' || !m.on) && jobs && jobs.hosts.length > 1 && (
-                          <span className="mt-1 flex flex-wrap items-center gap-1">
+                        {m.act === 'job' && !track && (m.on === 'vpn' || !m.on) && jobs && jobs.hosts.length > 1 && (
+                          <span className="mt-1 flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
                             {jobs.hosts.map((h) => <button key={h.name} disabled={!h.up} onClick={() => jobs.on !== h.name && void jobsOn(h)} aria-pressed={jobs.on === h.name}
                               title={h.up ? `Run jobs on ${h.name} (the machine on your VPN)` : `${h.name} doesn't answer`}
                               className={`btn-ghost btn-sm inline-flex items-center gap-1 !py-0 text-micro ${jobs.on === h.name ? 'bg-run/15 font-semibold text-run-text' : ''}`}>
@@ -98,13 +107,24 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
                           </span>
                         )}
                       </span>
-                      {m.act !== 'decide' && (m.need === 'must'
-                        ? <span className="mt-0.5 label text-fg-3" title="The direction needs it">must</span>
-                        : <button onClick={() => onToggle(i)} aria-pressed={kept} title={kept ? 'Leave it out' : 'Include it'}
-                            className={`btn-ghost btn-sm !px-1.5 !py-0 label ${kept ? 'text-accent-text' : 'text-fg-3'}`}>{kept ? <><Check className="mr-0.5 inline size-2.5" />{m.need}</> : m.need}</button>)}
+                      {/* the row's end, one width whatever it says: its state once going, else its need (the row is the toggle) */}
+                      <span className="mt-0.5 flex w-24 shrink-0 items-center justify-end gap-1.5 text-micro">
+                        {st?.log && <button onClick={(e) => { e.stopPropagation(); setOut(out === i ? undefined : i) }} aria-expanded={out === i} className="btn-ghost btn-sm !px-1 !py-0 text-micro"><Terminal className="inline size-3" /></button>}
+                        {S ? <span className={`inline-flex items-center gap-1 ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
+                          : m.act === 'decide' ? null
+                          : <span className={`label inline-flex items-center gap-0.5 ${m.need === 'must' ? 'text-fg-3' : kept ? 'text-accent-text' : 'text-fg-4'}`} title={m.need === 'must' ? 'The direction needs it' : kept ? 'Click the row to leave it out' : 'Click the row to include it'}>
+                              <span className={`grid size-3 place-items-center rounded-xs ring-1 transition-colors ${kept ? 'bg-accent ring-accent text-on-accent' : 'ring-line-strong'}`}>{kept && <Check className="size-2" />}</span>{m.need}</span>}
+                      </span>
                     </li>
                   )
                 })}
+                {gone.filter((g) => g.dir === d.title || !ds.some((x) => x.title === g.dir)).map((g) => { const A = ACT[g.act]; return (
+                  <li key={`gone:${g.text}`} className="flex items-center gap-2 rounded-ctl px-1 py-1 opacity-60 animate-[fade-out_600ms_var(--ease-out)_1.8s_both]">
+                    <span className={`inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`}><A.icon className="size-2.5" /></span>
+                    <span className="min-w-0 flex-1 truncate text-small text-fg-3 line-through">{g.text}</span>
+                    <span className="w-24 shrink-0 text-right text-micro text-fail-text">{g.was === 'running' ? 'cancelled' : 'no longer needed'}</span>
+                  </li>
+                ) })}
               </ol>
             )}
           </section>
@@ -114,6 +134,7 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick }: {
   )
 }
 
+type Gone = { dir: string; text: string; act: Act; was: 'running' | 'offered' }
 const STATE: Record<Go['steps'][number]['state'], { icon: LucideIcon; tone: string; label: string; spin?: boolean }> = {
   started: { icon: CircleDashed, tone: 'text-fg-3', label: 'starting' },
   running: { icon: LoaderCircle, tone: 'text-run-text', label: 'running', spin: true },
@@ -121,6 +142,7 @@ const STATE: Record<Go['steps'][number]['state'], { icon: LucideIcon; tone: stri
   sent: { icon: Check, tone: 'text-accent-text', label: 'with the agent' },
   done: { icon: Check, tone: 'text-ok-text', label: 'done' },
   failed: { icon: X, tone: 'text-fail-text', label: 'failed' },
+  cancelled: { icon: X, tone: 'text-fg-4', label: 'cancelled' },
 }
 
 /** A job's output so far, read every 3 s while it runs (here or on the machine it runs on). */
@@ -173,29 +195,46 @@ export function useAskTitle(nextUrl: string | undefined, version: string): strin
  * and one Go. Concierge runs its steps and tells the agent the rest (POST <reply>/../go); a go under way is followed
  * here, live. The box in the dock is only for your own words.
  */
-export function MovesCard({ nextUrl, replyUrl, version, since, toast }: { nextUrl: string; replyUrl: string; version: string; since?: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
-  const path = `${nextUrl}?v=${encodeURIComponent(version)}`
-  const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(path, { staleTime: Infinity, placeholderData: (prev) => prev,
-    refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 5000 : false) })
+export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl: string; replyUrl: string; version: string; busy?: boolean; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+  // one read, kept: a new answer (version) refetches it in place, so the panel changes item by item, never blanks
+  const q = useApi<{ steps: NextSteps | null; go?: Go; pending?: boolean }>(nextUrl, { staleTime: Infinity, placeholderData: (prev) => prev,
+    refetchInterval: (x) => (x.state.data?.go?.steps.some((s) => s.state === 'started' || s.state === 'running' || s.state === 'held') ? 4000 : false) })
+  useEffect(() => { void q.refetch() }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
   // not read yet (no block of its own): asking reads it from the message, once
   useEffect(() => { if (q.data?.pending) void api(nextUrl, {}).then(() => refresh(nextUrl)) }, [q.data?.pending, nextUrl])
-  const ds = q.data?.steps?.directions ?? []
+  const ds = useMemo(() => q.data?.steps?.directions ?? [], [q.data?.steps])
   const [dir, setDir] = useState(0)
   const [checked, setChecked] = useState<Record<number, boolean>>({})
   const [picks, setPicks] = useState<Record<number, number>>({})
   const [sending, setSending] = useState(false)
+  const [gone, setGone] = useState<Gone[]>([])
   const { armed, arm } = useArm()
-  const d = ds[dir] ?? ds[0]
-  useEffect(() => { setDir(0) }, [q.data?.steps])
+  const live = !!q.data?.go?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
+  const go = q.data?.go && (live || ds.some((x) => x.title === q.data!.go!.dir)) ? q.data.go : undefined
+  const ended = !!go && !live
+  // the open direction keeps its place by title when the answer changes; the agent's pick when it's gone
+  const title = useRef<string>(undefined)
+  const at = Math.max(0, ds.findIndex((x) => x.title === (go && live ? go.dir : title.current)))
+  const d = ds[dir] ?? ds[at] ?? ds[0]
+  useEffect(() => { setDir(Math.max(0, ds.findIndex((x) => x.title === (go && live ? go.dir : title.current)))) }, [ds]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { title.current = d?.title }, [d?.title])
+  // what the agent dropped since the last answer (a running step of the go too): struck through, then gone after 2.4 s
+  const prev = useRef<{ ds: Direction[]; go?: Go }>(undefined)
+  useEffect(() => {
+    const was = prev.current; prev.current = { ds, go }
+    if (!was || !was.ds.length) return
+    const now = new Set(ds.flatMap((x) => x.steps.map((m) => m.text)))
+    const run = new Set((was.go?.steps ?? []).filter((x) => x.state === 'started' || x.state === 'running' || x.state === 'held').map((x) => x.text))
+    const dropped: Gone[] = was.ds.flatMap((x) => x.title !== (title.current ?? x.title) && !run.size ? [] : x.steps.filter((m) => !now.has(m.text)).map((m) => ({ dir: x.title, text: m.text, act: m.act, was: run.has(m.text) ? 'running' as const : 'offered' as const })))
+    if (!dropped.length) return
+    setGone((g) => [...g, ...dropped])
+    const t = setTimeout(() => setGone((g) => g.filter((x) => !dropped.includes(x))), 2400)
+    return () => clearTimeout(t)
+  }, [ds]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setPicks(Object.fromEntries((d?.steps ?? []).map((x, i) => [i, x.act === 'decide' ? (x.options ?? []).findIndex((o) => o.recommended) : -1]).filter(([, j]) => j >= 0)))
     setChecked({})
-  }, [q.data?.steps, dir]) // eslint-disable-line react-hooks/exhaustive-deps
-  // the go made from this answer stays shown, ended or not; one under way shows wherever it came from
-  const live = !!q.data?.go?.steps.some((x) => x.state === 'started' || x.state === 'running' || x.state === 'held')
-  // made from this answer: one of its directions, and not before it (a minute's slack: a go and its answer share a second)
-  const go = q.data?.go && (live || (!!since && ds.some((x) => x.title === q.data!.go!.dir) && Date.parse(q.data.go.at) > Date.parse(since) - 60_000)) ? q.data.go : undefined
-  const ended = !!go && !live
+  }, [q.data?.steps, d?.title]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = d?.steps ?? []
   const on = (i: number) => list[i].need === 'must' || (checked[i] ?? list[i].need === 'should')
   const going = list.filter((x, i) => x.act !== 'decide' && on(i))
@@ -203,36 +242,39 @@ export function MovesCard({ nextUrl, replyUrl, version, since, toast }: { nextUr
   const decided = list.filter((x, i) => x.act === 'decide' && picks[i] !== undefined).length
   const unanswered = list.filter((x, i) => x.act === 'decide' && x.blocking && picks[i] === undefined)
   const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
-  if (!d && !go) return null
+  if (!ds.length && !go) return null
   const send = () => {
-    if (!d || sending) return
+    if (!d || sending || live) return
     if (publishing.length && armed !== 'go') return arm('go', () => {})
     if (armed) arm(armed, () => {})
     setSending(true)
     api(replyUrl.replace(/\/reply$/, '/go'), { dir: ds.indexOf(d), direction: d, ticked: checked, picks, text: '' })
-      .then(() => { toast(`Going: ${d.title === 'Next' ? 'the agent has it' : d.title}`); refresh(nextUrl) }, (e: Error) => toast(e.message, 'error')).finally(() => setSending(false))
+      .then(() => { toast(`Going: ${d.title === 'Next' ? 'the agent has it' : d.title}`); void q.refetch() }, (e: Error) => toast(e.message, 'error')).finally(() => setSending(false))
   }
+  const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
   const label = d && (ds.length === 1 && d.title === 'Next' ? (ended ? 'Go again' : 'Go ahead') : `${ended ? 'Go again' : 'Go'} · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
+  const tracked = go && live && d?.title === go.dir ? go : undefined
   return (
-    <div className="mt-2 space-y-1.5">
-      {go && <GoTrack go={go} />}
-      {d && (!go || ended) && <>
-        <Moves ds={ds} dir={ds.indexOf(d)} onDir={setDir} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} />
-        <div className="flex flex-wrap items-center gap-2">
-          {q.data?.steps?.source === 'read' && <span className="text-micro text-fg-4" title="The agent didn't hand back moves of its own; these were read from its message">read from its message</span>}
-          {!!q.data?.steps?.dropped?.length && <span className="text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span>}
-          {unanswered.length > 0 && <span className="text-meta text-wait-text">Answer {unanswered.map((x) => x.text).join(', ')}</span>}
-          <span className="flex-1" />
-          {(going.length > 0 || decided > 0) && (
-            <button disabled={sending || unanswered.length > 0} onClick={send} title={publishing.length ? `Pushes or posts: ${publishing.map((x) => x.text).join('; ')}` : undefined}
+    <div className="space-y-1.5">
+      {d && <Moves ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
+      {/* one footer line, the same height whatever it says: what runs, or the Go */}
+      <div className="flex min-h-7 flex-wrap items-center justify-end gap-2">
+        {q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
+        {busy && !live && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />the agent is working: these may change</span>}
+        {live ? (
+          <span className="inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />{go!.woke ? 'the agent has it' : waits.length ? `running · the agent wakes when ${over}/${waits.length} ended` : 'going'}</span>
+        ) : d && (
+          <>
+            {decided > 0 && <span className="text-micro text-fg-3">{decided} decided</span>}
+            <button onClick={send} disabled={sending || busy || !!unanswered.length} title={unanswered.length ? `Pick: ${unanswered.map((x) => x.text).join('; ')}` : undefined}
                     className={`relative isolate inline-flex items-center gap-1.5 overflow-hidden btn-primary btn-sm ${publishing.length ? '!bg-ok' : ''} ${armed === 'go' ? armedCls : ''}`}>
               {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Play className="size-3.5" />}
               {armed === 'go' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : label}
               {armed === 'go' && <ArmBar on="color" />}
             </button>
-          )}
-        </div>
-      </>}
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -273,13 +315,12 @@ type Feed = { at: string; kind: string; text: string; lane?: string; moves?: Dir
  * What goes under each of the agent's messages (ActivityFeed's `after`): under its latest answer the live moves to go
  * with, under an older one what it offered, folded, and which way you went (your next words start "I chose: …").
  */
-export function movesUnder(feed: Feed, live: { nextUrl?: string; replyUrl: string; version: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+export function movesUnder(feed: Feed) {
   const main = feed.filter((a) => !a.lane)
   const last = main.findLast((a) => a.kind === 'result')
   return (a: Feed[number]) => {
-    if (a.kind !== 'result' || a.lane) return null
-    if (a === last && live.nextUrl) return <MovesCard nextUrl={live.nextUrl} replyUrl={live.replyUrl} version={live.version} since={a.at} toast={live.toast} />
-    if (!a.moves?.length) return null
+    // the latest answer's are the live panel's (above the box), never twice
+    if (a.kind !== 'result' || a.lane || a === last || !a.moves?.length) return null
     const said = main.slice(main.indexOf(a) + 1).find((x) => x.kind === 'you')?.text
     return <PastMoves ds={a.moves} chose={/^I chose: (.+?)\.(\n|$)/.exec(said ?? '')?.[1]} />
   }

@@ -41,7 +41,7 @@ toward it.
   between), each a plan of steps marked must, should or could, each step one action: agent, job, watch, handover,
   publish, action, decide (server/moves.ts). The agent is free in how it combines them; Concierge checks each step
   against its action and runs it itself, so only agent work goes back to the agent, once, after the jobs and watches
-  it waits on have ended. They sit under the message that offered them (the latest live with Go, older ones folded with the way you went; src/components/Moves.tsx), the box below is only for your words, and an older checklist is
+  it waits on have ended. They live in one panel above the box, always there and changed in place by each answer (a step the agent drops is struck through, then gone; a running one it drops is cancelled), with a go's live state on its own rows; older messages keep what they offered, folded, with the way you went (src/components/Moves.tsx). A job or watch Concierge runs for an agent makes its PR working, not waiting on you, the box below is only for your words, and an older checklist is
   shown as one direction. A new action is added only when the existing ones can't express the need.
 - **Side work is one kind: background work tied to its run.** A long command an agent needs (an eval, a full suite,
   anything needing this machine's network) is a job in that block (`run` + `then`): Concierge runs it in a pooled

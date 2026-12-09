@@ -107,7 +107,7 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
 }
 
 /** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */
-export type GoState = 'sent' | 'started' | 'running' | 'done' | 'failed' | 'held'
+export type GoState = 'sent' | 'started' | 'running' | 'done' | 'failed' | 'held' | 'cancelled'
 export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; note?: string; log?: string; on?: string }[]; message?: string; results: string[]; woke?: string }
 
 /** The agent's wake once every job and watch of a go ended: each one's result, then what it was asked to do. */
@@ -124,4 +124,4 @@ export const safeDirection = (d: unknown): Direction | undefined => {
 
 /** Said at the end of every message Concierge sends an agent: a long conversation copies its own older answers, so the
  *  format is repeated where it is read last. */
-export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). Something blocked you (a denied command, a failing step, a missing key)? Never stop at "run this yourself": offer the directions that get past it from the same set (a publish step with "force":true for a rebased branch, a job on the VPN machine, a handover, a decide). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'
+export const MOVES_REMINDER = ' End your turn with your next moves: a deck-next block {"directions":[{"title","recommended","steps":[{"act","need","text",…}]}]} (never the older {"steps":[…]}). A job or watch Concierge still runs for you stays only while your directions list it (same text): leave it out and Concierge cancels it. Something blocked you (a denied command, a failing step, a missing key)? Never stop at "run this yourself": offer the directions that get past it from the same set (a publish step with "force":true for a rebased branch, a job on the VPN machine, a handover, a decide). A command you can\'t run in your session (an eval, a suite, anything needing a VPN, keys or a network you lack) is never "run it and paste": first check here what is missing (try it, look for the env file or key), then offer it as a job step {"act":"job","run":"<exact command>","at":"<git ref>","on":"vpn","needs":["<each condition it needs>"],"for":<minutes>}.'

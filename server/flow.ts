@@ -3,7 +3,7 @@ import { pendingOf } from './reply.ts'
 // first that matches wins, so the same facts always give the same answer, and the page, the pipeline and the Next
 // panel all read this one answer.
 import type { Crit, Status } from './crit.ts'
-import { isFollowUp, type Job, type Pr } from './store.ts'
+import { isFollowUp, state, type Job, type Pr } from './store.ts'
 
 export type FlowState =
   | 'closed' | 'no-checkout' | 'working' | 'failed' | 'asks'
@@ -50,6 +50,7 @@ export type FlowIn = {
   settled?: boolean // every comment waiting on you was seen by a run that found nothing to do (no new one since)
   crit?: { live: boolean; finishes: number; known: boolean; findings?: number; open?: number; blocking?: number } // known: there is a crit session to open or restart; findings: the AI review's comments, open: unresolved
   op?: { label: string; state: 'running' | 'done' | 'failed'; result?: string } // the latest tool run
+  waits?: string // what Concierge runs for its agent now (a job, a watch): it is working, not waiting on you
 }
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
@@ -102,6 +103,7 @@ export function flowOf(f: FlowIn): Flow {
   // a follow-up asked of a merged or closed PR runs on it: while it does, it is working, not closed
   if (f.closed && !running) return { state: 'closed', step: 4, why: 'Merged or closed.', also: [] }
   if (!f.hasCheckout) return { state: 'no-checkout', step: 0, why: 'No local checkout of this repository is configured.', also: [] }
+  if (!running && f.waits && !f.closed) return { state: 'working', step: 3, why: `Concierge runs ${f.waits} for the agent; it is woken when that ends.`, also: [] }
   if (running) return { state: 'working', step: j.kind === 'review' || j.kind === 'revise' ? 1 : 3, why: 'The agent is working. Follow it in Activity.', next: 'cancel', also: [] }
   if (j && (j.state === 'failed' || j.state === 'interrupted')) {
     return { state: 'failed', step: isFollowUp(j.kind) ? 3 : 1, broken: true, why: `The last run ${j.state === 'failed' ? 'failed' : 'was interrupted'}. Activity shows where it stopped.`, next: 'retry', also: [] }
@@ -125,6 +127,8 @@ export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 
     reviewed: !!mineR && (mineR.commitId === p.headSha || !p.requested),
     myVerdict: mineR?.state, pushedSince: !!mineR && mineR.commitId !== p.headSha, askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
+    // a job or watch it left (or a go): the PR is busy with it, its asks wait
+    waits: Object.values(state.watches ?? {}).filter((w) => w.key === p.id).map((w) => (w.job ? `"${w.job.cmd.slice(0, 60)}"` : 'a watch'))[0],
     toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && (!!p.job.publishLeft || !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked)),
     ciFailed: ciRed(p),
     settled: !!p.waitingIds?.length && p.waitingIds.every((id) => p.settledIds?.includes(id)),
@@ -142,7 +146,7 @@ export function statusOfFlow(flow: Flow, p: Pick<Pr, 'mine' | 'reviewDecision' |
   const j = p.job
   const s = flow.of ?? flow.state
   if (s === 'closed' || s === 'no-checkout') return s
-  if (s === 'working') return j && isFollowUp(j.kind) && j.kind !== 'reply' ? 'posting' : j?.state === 'queued' ? 'queued' : 'preparing'
+  if (s === 'working') return j && (j.state === 'running' || j.state === 'queued') && isFollowUp(j.kind) && j.kind !== 'reply' ? 'posting' : j?.state === 'queued' ? 'queued' : 'preparing'
   if (s === 'failed') return j?.state === 'interrupted' ? 'interrupted' : 'failed'
   // approved on GitHub: ready for you to merge, whatever crit or open comments still say
   if (p.mine && p.reviewDecision === 'APPROVED') return 'approved'

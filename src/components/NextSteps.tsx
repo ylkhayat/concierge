@@ -2,7 +2,7 @@ import { GitPullRequest, Layers, LoaderCircle, Play, Send, Sparkles, Upload } fr
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { NextSteps as Steps } from '../../server/next.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
-import { summary } from './Moves.tsx'
+import { MovesCard, summary } from './Moves.tsx'
 import { laneOf, type Lane } from '../../server/lanes.ts'
 import { api, sendKey } from '../lib.ts'
 import { useDraft } from '../draft.ts'
@@ -21,7 +21,9 @@ const KEPT = new Error('kept')
 // how long the routing decision shows before the words go: time to send them the other way
 const ROUTE_MS = 5000
 
-export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draft, self, others, commands, stepper, route, attach, handover }: {
+export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draft, self, others, commands, stepper, route, attach, handover, busy, movesReply }: {
+  busy?: boolean // the agent works: its moves stay shown, Go waits
+  movesReply?: string // where a Go goes when it isn't replyUrl's run (a ticket handed over: the run's own)
   placeholder?: string
   // the ticket handed over to its PR (handover.ts): what you send to the agent is routed first, to that PR's agent or
   // to a new PR stacked on it; the decision shows a moment before it goes, with the other way one click away
@@ -192,7 +194,8 @@ export function NextSteps({ nextUrl, replyUrl, version, toast, placeholder, draf
       {steps !== undefined && (
         // the sheet opens over the content, so the tabs keep their full height while closed; inline it simply sits there
         <div className={'space-y-3'}>
-          {/* the agent's moves are under its message in the conversation (MovesCard); the box is for your own words */}
+          {/* the agent's moves: one panel, always here, changed in place by each answer (MovesCard); the box under it is for your words */}
+          {nextUrl && <div className="max-h-[45vh] overflow-auto"><MovesCard nextUrl={nextUrl} replyUrl={movesReply ?? replyUrl} version={version} busy={busy} toast={toast} /></div>}
 
           {/* the box: docked under the checklist; in steps, under every step, so you can steer whichever decision is on screen.
               Solid: the steps scroll under it, never show through it. Its edge's shadow only over steps: with nothing
