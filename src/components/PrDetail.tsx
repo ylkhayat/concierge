@@ -7,7 +7,7 @@ import { PinButton } from './PinButton.tsx'
 import { ago, api, critUrl, duration, enc, setParam, type Activity, type PrView, resumed } from '../lib.ts'
 import { useDraft } from '../draft.ts'
 import { useApi } from '../query.ts'
-import { useAct, type Act } from '../act.ts'
+import { useAct } from '../act.ts'
 import { Btn } from '../design/Btn.tsx'
 import { Skeleton } from '../design/Skeleton.tsx'
 import type { Say } from '../toast.ts'
@@ -83,12 +83,9 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   // Every action of the flow is its own write (act.ts): the button you pressed is the one that spins, ticks, or says
   // why it failed. Before, one `pending` flag for the whole page put the spinner on the main button whichever link was
   // clicked, and cleared on an unrelated change of the PR or after 20 seconds, whichever came first.
-  // The same acts run from the box's commands, where no button shows the result: those say it in a toast (loud).
-  const loud = useRef(false)
-  const told = <T,>(ok?: string | ((r: T) => string | undefined)) => ({
-    onDone: (r: T) => { const m = typeof ok === 'function' ? ok(r) : ok; if (m) resumed(m, (x, tone) => toast(x, tone, { quiet: x === m && !loud.current }))(r as { opened?: boolean; command?: string }); loud.current = false },
-    onError: (e: Error) => { if (loud.current) toast(e.message, 'error'); loud.current = false },
-  })
+  // A success is on the button (its tick), so its toast is quiet; run from the box's commands, where no button shows
+  // it, the same act says its result in a toast (elsewhere).
+  const told = (ok: string) => ({ onDone: (r: unknown) => resumed(ok, (x, tone) => toast(x, tone, { quiet: x === ok }))(r as { opened?: boolean; command?: string }) })
   const crit = pr.crit
   const stacked = (pr.stack?.length ?? 0) > 1, pubLabel = stacked ? 'Smart publish the stack' : 'Push & reply'
   const A = {
@@ -102,18 +99,16 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
     publish: useAct(() => at('publish'), told(stacked ? 'Smart publish: landing the ready PRs, then posting the replies' : 'Publishing: the agent is pushing and replying')),
     publishRebased: useAct(() => at('publish', { rebaseFirst: true }), told('Rebasing onto the PR below, then pushing and replying')),
     // a failed tool run: the same run again (same scope), or put it away. What it found (nothing to do) is news: said
-    retryOp: useAct((): Promise<{ count?: number; done?: string }> => at('actions', { action: pr.op?.action, scope: pr.op?.scope ?? 'this' }), { onDone: (r) => { if (r.done || r.count === 0) toast(r.done ?? 'Already aligned: nothing to do') }, onError: told().onError }),
+    retryOp: useAct((): Promise<{ count?: number; done?: string }> => at('actions', { action: pr.op?.action, scope: pr.op?.scope ?? 'this' }), { onDone: (r) => { if (r.done || r.count === 0) toast(r.done ?? 'Already aligned: nothing to do') } }),
     read: useAct(() => at('read'), told('Nothing waits on you there now')),
-    dismissOp: useAct(() => at('op/dismiss'), told()), // its failure used to be swallowed: the op stayed and nothing said why
+    dismissOp: useAct(() => at('op/dismiss')), // its failure used to be swallowed: the op stayed and nothing said why
     rerequest: useAct(() => at('rerequest'), told(`Asked ${pr.reviewers?.join(', ')} to review again`)),
-    restartCrit: useAct(() => at('crit-restart'), { onDone: () => toast(`crit is back on :${crit?.port}`), onError: told().onError }),
+    restartCrit: useAct(() => at('crit-restart'), { onDone: () => toast(`crit is back on :${crit?.port}`) }),
     // the stack above this one is outdated after a push below: a smart rebase brings it up (the whole stack when it is all yours)
     smartRebase: useAct(() => at('actions', { action: 'smart-rebase', scope: pr.stack?.every((x) => x.author === pr.author.login) ? 'stack' : 'this' }), told('Smart rebase started')),
   }
-  /** An act run from where no button shows it (a command of the box, a shortcut): its result is said in a toast. */
-  const cmd = (a: Act<[], unknown>) => () => { loud.current = true; return a.run() }
   // by path, for the page's commands: the flow's own writes go through their act (no second run while one is under way)
-  const act = (path: string, ok: string) => path === 'run' ? cmd(A.run)() : path === 'cancel' ? cmd(A.cancel)() : path === 'publish' ? cmd(A.publish)()
+  const act = (path: string, ok: string) => path === 'run' ? A.run.elsewhere(toast, ok)() : path === 'cancel' ? A.cancel.elsewhere(toast, ok)() : path === 'publish' ? A.publish.elsewhere(toast, ok)()
     : at(path).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error'))
 
   const url = critUrl(pr)
@@ -121,7 +116,7 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   const busy = pr.status === 'preparing' || pr.status === 'queued' || pr.status === 'posting'
   // a finished run whose crit session is no longer running: still mid-review, so offer the restart
   const critDown = !!job?.reviewDone && !busy && !!crit?.port && !!crit.sessionKey && !crit.live && pr.status !== 'reviewed' && pr.status !== 'clear'
-  const restartCrit = cmd(A.restartCrit)
+  const restartCrit = A.restartCrit.elsewhere(toast)
   const [submit, setSubmit] = useState<{ event: 'COMMENT' | 'APPROVE'; drop?: boolean }>()
   // where this PR stands and what comes next: decided once, on the server (server/flow.ts), from the facts
   const flow = pr.flow
@@ -130,7 +125,7 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   // its question is the next step: it leads the panel instead of a Do next that only points at it
   const askFirst = asks && !busy && next === 'answer'
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
-  const fixThreads = cmd(A.fix)
+  const fixThreads = A.fix.elsewhere(toast, 'Fix round started')
   const resumeCmd = job && pr.repoPath ? `cd ${pr.repoPath} && claude --resume ${job.sessionId}` : undefined
 
   // a chip's "open Explain": the page owns its tabs and says how to open one
@@ -140,7 +135,7 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   // status at a glance; each chip opens its details, so the content keeps the full width
   // stacked on a PR that moved: rebase onto it first (the one rewrite you approve), then push
   const below = pr.stack && pr.stack[pr.stack.findIndex((s) => s.number === pr.number) - 1]
-  const smartRebase = cmd(A.smartRebase)
+  const smartRebase = A.smartRebase.elsewhere(toast, 'Smart rebase started')
   const chips = (
     <div className="flex flex-wrap items-center gap-1.5">
       {/* what the agent left running on its own: first, so it is never missed */}
@@ -249,12 +244,12 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
     </div>
   )
 
-  const runFinalize = cmd(A.finalize)
+  const runFinalize = A.finalize.elsewhere(toast, 'Revise queued: it brings the last comments into crit')
   const { armed, arm } = useArm()
   const publish = () => arm('publish', () => void A.publish.run())
   const big = 'w-full py-2.5'
   const linkCls = 'hover:text-accent-text'
-  const markRead = cmd(A.read)
+  const markRead = A.read.elsewhere(toast, 'Nothing waits on you there now')
   const needs = { disabled: !!pr.missing.length, title: pr.missing.length ? missingTitle(pr.missing) : undefined }
   const confirmPub = <ArmLabel>{`Confirm: ${pubLabel.toLowerCase()}`}</ArmLabel>
   // each action the flow can name: its main button, and its quiet "Also:" link; both show the same act

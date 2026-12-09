@@ -4,8 +4,8 @@
 // recipes' (btn-primary, btn-quiet, btn-outline, btn-ghost); a press shows by colour and nothing shrinks.
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Check, LoaderCircle, type LucideIcon } from 'lucide-react'
-import { ArmBar, armedCls } from '../arm.tsx'
-import type { Act } from '../act.ts'
+import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
+import { useAct, type Act } from '../act.ts'
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,4 +51,17 @@ export function Btn({ act, busy, done, error, variant, size = 'md', icon: Icon, 
       {why === 'beside' && <Why>{err}</Why>}
     </>
   )
+}
+
+/**
+ * A button with a write of its own: a row's action in a list, where each row needs its own pending, tick and reason
+ * (a hook can't be called per row; this component is the row's). `confirm` asks twice, the arm pattern (arm.tsx): the
+ * first click arms it with `label`, the second runs.
+ */
+export function ActBtn<T>({ run, onDone, confirm, children, ...rest }: Omit<Props, 'act' | 'armed' | 'onClick' | 'busy' | 'done' | 'error'> & {
+  run: () => Promise<T>; onDone?: (v: T) => void
+  confirm?: { armed: boolean; arm: (go: () => void) => void; label: string }
+}) {
+  const act = useAct(run, { onDone })
+  return <Btn {...rest} act={act} armed={confirm?.armed} onClick={confirm ? () => confirm.arm(() => void act.run()) : undefined}>{confirm?.armed ? <ArmLabel>{confirm.label}</ArmLabel> : children}</Btn>
 }

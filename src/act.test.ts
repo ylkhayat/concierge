@@ -96,3 +96,17 @@ test('a reset while under way leaves the control idle when the answer comes, and
   assert.deepEqual(m.state(), { pending: false, done: false })
   assert.equal(applied, 1)
 })
+
+test('run from elsewhere (a command, a shortcut), its result is also said; one run at a time with the button', async () => {
+  const told: string[] = [], g = gate<number>()
+  let fail = false
+  const m = actMachine(() => (fail ? Promise.reject(new Error('Refused')) : g.p), () => undefined, () => {}, () => {}, fake().timers)
+  const say = (x: string, tone = 'ok') => told.push(`${tone}: ${x}`)
+  const a = m.elsewhere(say, 'Started')(), b = m.run() // the button pressed while the command's run is under way
+  assert.equal(await b, undefined)
+  g.ok(1); await a
+  fail = true
+  await m.elsewhere(say, 'Started')()
+  assert.deepEqual(told, ['ok: Started', 'error: Refused'])
+  assert.equal(m.state().error, 'Refused')
+})

@@ -9,6 +9,8 @@ import type { PlanItem, StackPlan } from '../../server/stackPlan.ts'
 import type { NextSteps as Steps } from '../../server/next.ts'
 import { composeChecklist, type Step } from '../../server/reply.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { useAct } from '../act.ts'
+import { Btn } from '../design/Btn.tsx'
 import { api, type PrView } from '../lib.ts'
 import { refresh } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
@@ -62,6 +64,9 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
   const setPush = (on: boolean) => { setPushDone(on); try { localStorage.setItem('stack-push-done', on ? '1' : '0') } catch { /* private window */ } }
   const [sending, setSending] = useState(false)
   const { armed, arm } = useArm()
+  // "Continue the run": a failure used to be silent (try/finally, no catch): the button stopped spinning and nothing
+  // had happened. Declared up here with the other hooks, before any early return
+  const goOn = useAct(async (id: string) => { await api('/stacks/drive', { pr: id, text: '', push: pushDone }); refresh(`/stacks/drive?pr=${enc(id)}`) })
   // --- the short plan: the same items read together and boiled down to a few decisions and steps (server/stackPlan.ts).
   // Each line of it still stands for the agents' own items, so choosing here fills in exactly what each PR's agent gets
   const [steer, setSteer] = useState('') // the steer the plan was last read with
@@ -138,10 +143,6 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
   const members0 = stack.map((s) => prs.find((p) => p.repo === s.repo && p.number === s.number)).filter((p): p is PrView => !!p)
   const unfinished = members0.find((p) => p.stackUnfinished)
   if (unfinished) {
-    const goOn = async () => {
-      setSending(true)
-      try { await api('/stacks/drive', { pr: unfinished.id, text: '', push: pushDone }); refresh(`/stacks/drive?pr=${enc(unfinished.id)}`) } finally { setSending(false) }
-    }
     return { covers: members0.map((p) => p.id), card: (
       <section className="card flex flex-col gap-2.5 p-3 text-small">
         <div className="flex items-start gap-2 text-fg-2">
@@ -149,9 +150,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
           <span>The stack's agent stopped before it finished, so nothing here is asked of you yet. It goes on where it was, in the same conversation. What it still needs from you comes back here when it ends.</span>
         </div>
         <p className="line-clamp-3 text-meta text-fg-3" title={unfinished.stackUnfinished}>{unfinished.stackUnfinished}</p>
-        <button onClick={goOn} disabled={sending} className="inline-flex items-center gap-1.5 self-start btn-primary">
-          {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}Continue the run
-        </button>
+        <span className="flex items-center gap-2 self-start"><Btn variant="primary" icon={RefreshCw} act={goOn} onClick={() => void goOn.run(unfinished.id)}>Continue the run</Btn></span>
       </section>
     ) }
   }
