@@ -448,6 +448,7 @@ bus.on('held', (short: boolean) => condition('memory', 'Memory', short ? 'Runs a
 bus.on('started', (id: string, job: Job) => { const p = state.prs[id]; if (p) { alert(prTarget(p), `${JOB[job.kind] ?? 'Agent'} started`); seeAlerts([`pr:${p.id}`]) } })
 bus.on('exec-started', (run: ExecRun) => { for (const id of run.ids) { alert(ticketTarget(id), `${run.label ?? 'Ship'} started`); seeAlerts([`ticket:${id}`]) } })
 bus.on('exec-finished', (run: ExecRun) => {
+  if (run.state === 'done') void runOffer(run, false).then((x) => (x === ASK ? undefined : settleGo(`exec:${run.id}`, x.steps?.directions, run.endedAt))).catch(() => {})
   const read = stepsFor(run, `exec:${run.id}`).catch(() => null) // ready by the time you look
   // its steps read, the ticket may hand over to the PR it opened (handover.ts): then that is what the alert says
   void read.then(() => { settleHandovers(run.ids, true); bus.emit('exec') })
@@ -751,6 +752,10 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
   const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
+  // a new go takes the place of the one before it: what that one still had running (its watches and jobs, its side
+  // quests) ends here. Left alive, each woke the agent later with a result of a plan you had moved on from
+  for (const w of Object.values(state.watches ?? {}).filter((x) => x.key === key && x.group)) await endWatch(w)
+  for (const r of Object.values(state.execs)) if (r.role === 'side' && r.parent === key && (r.state === 'running' || r.state === 'queued')) cancelExec(r.id)
   // shown from the start: every step it will run marked starting, so the card answers the click at once
   ;(state.goes ??= {})[key] = g; g.steps.push(...plan.side.map((m) => ({ i: m.i, act: m.act, text: m.text, state: 'started' as const })))
   bus.emit('change')
@@ -966,6 +971,8 @@ let followed = false
 bus.on('finished', (id: string, job: Job) => {
   const pr = state.prs[id]
   if (!pr) return
+  // its new answer settles the go before it, now (not when a page next reads it): what it no longer has is cancelled
+  if (job.state === 'done') void prOffer(pr, false).then((x) => (x === ASK ? undefined : settleGo(pr.id, x.steps?.directions, job.endedAt))).catch(() => {})
   // its publish run pushed and listed the replies: Concierge posts them now (the one poster)
   if (pr.mine && job.kind === 'publish' && job.state === 'done' && draftsFor(state.replies, pr.id).length && !posting.has(pr.id)) { posting.add(pr.id); void postHeld([pr]) }
   // an agent may have pushed from its own worktree: your checkout of that branch follows when it is only behind
@@ -3407,17 +3414,24 @@ app.post('/stacks/steps-review', async (c) => {
   if (r.costUsd || r.tokens) { addSpend(r.costUsd, r.provider, r.tokens); save() }
   return c.json({ duplicates: r.duplicates, conflicts: r.conflicts })
 })
-const prNext = (pay: boolean) => async (c: Context) => {
-  const p = pr(c.req.param('id') ?? '')
-  try {
+/**
+ * What a PR or a ticket's run offers you now: the one reading of it. The card shows it and Go runs from it, so a go can
+ * only run what was shown (the go endpoints read the agent's raw answer before, past every rule applied here). `turn`
+ * names the answer it was made from: a go for another turn is refused with the offer as it is now.
+ */
+type Offer = { steps: NextSteps | null; turn?: string; handed?: { to: number[]; at: string } }
+const turnOf = (holder: { startedAt?: string; queuedAt?: string } | undefined, n: NextSteps | null | undefined) => (n ? `${holder?.startedAt ?? holder?.queuedAt ?? ''}:${n.for}` : undefined)
+async function prOffer(p: Pr | undefined, pay: boolean): Promise<Offer | typeof ASK> {
+  {
     // the stack's agent's word on it is its latest state: what it asks is this PR's ask, anything else asks nothing
     if (p?.mine && stackWordHolds(p)) {
       const b = p.byStack!
-      return c.json({ steps: b.state === 'yours' ? { steps: [{ kind: 'decide', text: (b.note ?? "The stack's agent needs you on this PR").replace(/\s*\(?\b(?:recommended|my pick)\b.*$/is, '') || (b.note ?? ''), why: "The stack's agent asks", blocking: true, options: stackChoices(b.note ?? '') }], decisions: [], actions: [], for: `stack:${b.run}:${b.at}`, costUsd: 0 } satisfies NextSteps : null })
+      const st = b.state === 'yours' ? { steps: [{ kind: 'decide', text: (b.note ?? "The stack's agent needs you on this PR").replace(/\s*\(?\b(?:recommended|my pick)\b.*$/is, '') || (b.note ?? ''), why: "The stack's agent asks", blocking: true, options: stackChoices(b.note ?? '') }], decisions: [], actions: [], for: `stack:${b.run}:${b.at}`, costUsd: 0 } satisfies NextSteps : null
+      return { steps: st, turn: st?.for }
     }
-    if (p && answered(p)) return c.json({ steps: null }) // answered with the whole stack: its agent took them up
+    if (p && answered(p)) return { steps: null } // answered with the whole stack: its agent took them up
     const n = pay ? await stepsFor(p?.job, p?.id ?? '') : await stepsKnown(p?.job, p?.id ?? '')
-    if (n === ASK) return c.json({ pending: true, ask: `/prs/${encodeURIComponent(p?.id ?? '')}/next` })
+    if (n === ASK) return ASK
     // a step already handed over isn't offered again: the same wording, compared by hash (case, punctuation and spacing
     // aside), so a new suggestion worded the same is recognised and one worded differently is shown
     const gone = new Set((p?.handoffs ?? []).map((h) => stepHash(h.text)))
@@ -3429,17 +3443,23 @@ const prNext = (pay: boolean) => async (c: Context) => {
     // the stack read this, and offered "Post the drafted reply" that the view had dropped
     const m = n && p?.mine ? (p.stack && p.stack.length > 1 ? decisionsOnly(n) : noPublish(n)) : n
     const out = withDirections(m && (gone.size || stacked) ? { ...m, steps: (m.steps ?? []).filter((x) => !handed(x.text) && !(stacked && gitAsk(x.text))) } : m)
-    if (p) await settleGo(p.id, out?.directions, p.job?.state === 'done' ? p.job.endedAt : undefined)
-    return c.json({ steps: out, go: p && liveGo(p.id) })
+    return { steps: out ?? null, turn: turnOf(p?.job, out) }
+  }
+}
+const prNext = (pay: boolean) => async (c: Context) => {
+  const p = pr(c.req.param('id') ?? '')
+  try {
+    const o = await prOffer(p, pay)
+    if (o === ASK) return c.json({ pending: true, ask: `/prs/${encodeURIComponent(p?.id ?? '')}/next` })
+    if (p) await settleGo(p.id, o.steps?.directions, p.job?.state === 'done' ? p.job.endedAt : undefined)
+    return c.json({ steps: o.steps, turn: o.turn, go: p && liveGo(p.id) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 // what the agent's last message asks of you. Read: what is known (it is read when a run ends). Not read yet: the page
 // is told to ask, and asking (POST) is what may cost a small model call
 // go with one of the agent's directions (moves.ts): { dir, ticked, picks, text }
-type GoBody = { dir?: number; direction?: unknown; ticked?: Record<number, boolean>; picks?: Record<number, number>; text?: string }
+type GoBody = { turn?: string; dir?: number; direction?: unknown; ticked?: Record<number, boolean>; picks?: Record<number, number>; text?: string }
 const goBody = async (c: Context) => c.req.json<GoBody>().catch(() => ({} as GoBody))
-// the agent's own directions by number; one made from an older checklist comes from the page (agent work and Publish only)
-const directionFor = (next: NextSteps | undefined, b: GoBody) => next?.directions?.length ? next.directions[Number(b.dir) || 0] : safeDirection(b.direction)
 // a job's output so far, wherever it runs (the go card's terminal): its log here, or the machine it runs on asked
 app.get('/jobs/tail', async (c) => {
   const log = c.req.query('log') ?? '', on = c.req.query('on')
@@ -3458,18 +3478,25 @@ app.post('/go/retry', async (c) => {
   delete g.woke; save(); bus.emit('change'); void checkWatches()
   return c.json({ go: liveGo(key!) })
 })
+// a go runs a direction of the offer as it stands (prOffer, runOffer): the one the card showed. For another turn (the
+// agent answered since, a head moved): refused, with the offer as it is now, so the card shows that instead of failing
+const offered = (o: Offer | typeof ASK, b: GoBody) => {
+  const steps = o === ASK ? null : o.steps, stale = o !== ASK && !!b.turn && !!o.turn && b.turn !== o.turn
+  return { d: stale ? undefined : steps?.directions?.length ? steps.directions[Number(b.dir) || 0] : safeDirection(b.direction), now: o === ASK ? undefined : o }
+}
+const GONE = 'That direction is gone: the agent answered again. These are its moves now'
 app.post('/prs/:id/go', async (c) => {
   const p = pr(c.req.param('id')), b = await goBody(c)
-  const d = directionFor(p?.job?.next, b)
-  if (!p || !d) return c.json({ error: 'That direction is gone: the agent answered again' }, 409)
+  const { d, now } = offered(await prOffer(p, false), b)
+  if (!p || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn }, 409)
   // answered at once: the go shows its steps starting, and runs on (a publish or a job's start takes seconds)
   void goWith(p.id, p.repo, p, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
   return c.json({ go: liveGo(p.id) })
 })
 app.post('/exec/:run/go', async (c) => {
   const run = state.execs[c.req.param('run')], b = await goBody(c)
-  const d = directionFor(run?.next, b)
-  if (!run || !d) return c.json({ error: 'That direction is gone: the agent answered again' }, 409)
+  const { d, now } = offered(await runOffer(run, false), b)
+  if (!run || !d) return c.json({ error: GONE, steps: now?.steps, turn: now?.turn }, 409)
   void goWith(`exec:${run.id}`, run.repo, undefined, d, b.ticked ?? {}, b.picks ?? {}, String(b.text ?? '').slice(0, 6000)).catch((e: Error) => note(`exec:${run.id}`, { at: new Date().toISOString(), kind: 'error', text: `The go stopped: ${e.message}` }))
   return c.json({ go: liveGo(`exec:${run.id}`) })
 })
@@ -3731,20 +3758,24 @@ function sendReply(p: Pr, msg: string): string | undefined {
   enqueue(p, 'reply', msg + REPLY_NOTE, msg)
   return 'started'
 }
-const runNext = (pay: boolean) => async (c: Context) => {
-  const run = state.execs[c.req.param('run') ?? ''] as ExecRun | undefined
+async function runOffer(run: ExecRun | undefined, pay: boolean): Promise<Offer | typeof ASK> {
   // handed over to its PRs: these steps are stale, and the PR's agent's are the ones offered (never both)
   const h = run && run.ids.map((id) => activeHandover(state.handed?.[id], run)).find((x) => x?.run === run.id)
-  // handed over: your new words go to its PRs, but what this run itself offered (open its PRs, push its builds) stays yours to go with
+  const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
+  if (n === ASK) return ASK
+  const out0 = withDirections(n), top = h?.to.at(-1)
+  // handed over: what the run still offers for the PR (a watch on its CI, an action, a publish, more work) is that
+  // PR's agent's now, so each such step goes to it as a handover; a choice of yours stays as it is
+  const out = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
+  return { steps: out ?? null, turn: turnOf(run, out), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) }
+}
+const runNext = (pay: boolean) => async (c: Context) => {
+  const run = state.execs[c.req.param('run') ?? ''] as ExecRun | undefined
   try {
-    const n = pay ? await stepsFor(run, `exec:${run?.id}`) : await stepsKnown(run, `exec:${run?.id}`)
-    if (n === ASK) return c.json({ pending: true, ask: `/exec/${run?.id}/next` })
-    const out0 = withDirections(n), top = h?.to.at(-1)
-    // handed over: what the run still offers for the PR (a watch on its CI, an action, a publish, more work) is that
-    // PR's agent's now, so each such step goes to it as a handover; a choice of yours stays as it is
-    const out = top && out0?.directions ? { ...out0, directions: out0.directions.map((d) => ({ ...d, steps: d.steps.map((m) => (m.act === 'handover' || m.act === 'decide' ? m : { ...m, act: 'handover' as const, to: `#${top.number}`, brief: m.brief ?? m.text })) })) } : out0
-    if (run) await settleGo(`exec:${run.id}`, out?.directions, run.state === 'done' ? run.endedAt : undefined)
-    return c.json({ steps: out, go: run && liveGo(`exec:${run.id}`), ...(h && { handed: { to: h.to.map((p) => p.number), at: h.at } }) })
+    const o = await runOffer(run, pay)
+    if (o === ASK) return c.json({ pending: true, ask: `/exec/${run?.id}/next` })
+    if (run) await settleGo(`exec:${run.id}`, o.steps?.directions, run.state === 'done' ? run.endedAt : undefined)
+    return c.json({ steps: o.steps, turn: o.turn, go: run && liveGo(`exec:${run.id}`), ...(o.handed && { handed: o.handed }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 app.get('/exec/:run/next', runNext(false))
