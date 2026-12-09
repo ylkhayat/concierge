@@ -3,7 +3,7 @@
 // the history nothing else keeps: state.json holds each PR's latest job only, and a feed only what the agent said.
 // The Runs view and its totals are read from it. Own paths (no import of store.ts, which calls this while loading).
 import { appendFile } from 'node:fs/promises'
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, mkdirSync, openSync, readSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import { copies, mine, readLines } from './perMachine.ts'
@@ -47,6 +47,49 @@ function record(e: RunEvent) {
   writing = writing.then(() => appendFile(OWN_EVENTS, line)).catch((err) => console.error('events:', (err as Error).message))
 }
 export const eventsWritten = () => writing
+
+// --- what a restart may pick up -----------------------------------------------------------------------------------
+// A machine starts with its own copy of the state, which may be minutes behind another machine's: it said `running`
+// for runs that had ended elsewhere a quarter of an hour before, put them back in the queue ("running → queued,
+// restart" after "done, result" in the log, seven times in two days) and, being the newer change, that stale entry
+// then won over the finished one. The event log is appended at once and never behind, so a start asks it first.
+export type LastWord = Pick<RunEvent, 'to' | 'at'> & { own: boolean } // own: this machine wrote it
+export const runEventKey = (entity: Entity, id: string, run: string) => `${entity}|${id}|${run}`
+/**
+ * A run the loaded state calls running: continue it (`pick-up`), leave its entry alone because another machine has
+ * said more about it since and its entry is on its way (`elsewhere`), or it ended (`ended`: here, so the state is set
+ * to what the log says; a run with an end time never goes back in the queue either way).
+ */
+export function atBoot(run: { startedAt?: string; endedAt?: string; summary?: string; error?: string }, last?: LastWord): { how: 'pick-up' } | { how: 'elsewhere' } | { how: 'ended'; to: RunState; at: string; logged: boolean } {
+  const news = last && last.to !== 'running' && last.at >= (run.startedAt ?? '') ? last : undefined // an end older than the start the state knows isn't about this start
+  const over = !!news && news.to !== 'queued'
+  if (news && !news.own) return { how: 'elsewhere' }
+  if (over) return { how: 'ended', to: news!.to, at: news!.at, logged: true }
+  // an end time on a running run: it ended and only its last state wasn't saved (a start always clears the end time)
+  if (run.endedAt) return { how: 'ended', to: run.summary && !run.error ? 'done' : 'failed', at: run.endedAt, logged: false }
+  return { how: 'pick-up' } // also one this machine put back in the queue and didn't get to save
+}
+/** Each run's last word in the event log, from every machine's copy. Read once while the state loads (not on a
+ *  request), and only the end of each file. ponytail: the last 4 MB per machine; a run older than that is picked up as before. */
+export function lastWords(tail = 4 * 1024 * 1024): Map<string, LastWord> {
+  const out = new Map<string, LastWord>()
+  for (const f of copies(EVENTS)) {
+    let text = ''
+    try {
+      const size = statSync(f).size, n = Math.min(size, tail), buf = Buffer.alloc(n), fd = openSync(f, 'r')
+      try { readSync(fd, buf, 0, n, size - n) } finally { closeSync(fd) }
+      text = buf.toString('utf8')
+    } catch { continue }
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('{')) continue
+      let e: RunEvent
+      try { e = JSON.parse(line) } catch { continue } // a line cut by a crash, or by where the tail starts
+      const k = runEventKey(e.entity, e.id, e.run), prev = out.get(k)
+      if (!prev || e.at >= prev.at) out.set(k, { to: e.to, at: e.at, own: f === OWN_EVENTS })
+    }
+  }
+  return out
+}
 
 type Thing = { state: RunState; error?: string }
 /**

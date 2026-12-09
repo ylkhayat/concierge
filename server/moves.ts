@@ -39,12 +39,13 @@ export function moveOf(x: any, dropped: string[]): Move | undefined {
     case 'side': return { ...base, brief: s(x.brief, 4000) || text, ...(s(x.at) && { at: s(x.at, 200) }) }
     case 'handover': return s(x.to) ? { ...base, to: s(x.to, 40), brief: s(x.brief, 4000) || text } : miss('where it goes (to)')
     // an id not in the registry is agent work, never a step that can only fail with "Unknown action"
-    case 'action': return !s(x.action) ? miss('an action id') : ACTIONS.includes(s(x.action, 40)) ? { ...base, action: s(x.action, 40) } : { ...base, act: 'agent' }
+    // (pr: the PR it is for, when the run holds several: a ticket's or a stack's run names it, prForStep reads it)
+    case 'action': return !s(x.action) ? miss('an action id') : ACTIONS.includes(s(x.action, 40)) ? { ...base, action: s(x.action, 40), ...(num(x.pr) && { pr: num(x.pr) }) } : { ...base, act: 'agent' }
     case 'decide': {
       const options = (Array.isArray(x.options) ? x.options : []).flatMap((o: any) => s(o?.label, 200) ? [{ label: s(o.label, 200), ...(s(o.reply, 2000) && { reply: s(o.reply, 2000) }), ...(o.recommended === true && { recommended: true }) }] : [])
       return options.length ? { ...base, options, ...(x.blocking === true && { blocking: true }) } : miss('options')
     }
-    case 'publish': return { ...base, ...((x.force === true || /\bforce[- ]push|--force/i.test(text)) && { force: true }) }
+    case 'publish': return { ...base, ...((x.force === true || /\bforce[- ]push|--force/i.test(text)) && { force: true }), ...(num(x.pr) && { pr: num(x.pr) }) }
     default: return base
   }
 }
@@ -79,6 +80,31 @@ export const ACTIONS = ['link-stack', 'straighten-stack', 'smart-rebase', 'final
 export function condOf(m: Move, pr?: number): import('./conds.ts').Cond | undefined {
   const n = m.pr ?? pr
   return !m.check && n && m.cond ? { kind: m.cond, pr: n } : undefined
+}
+
+/** What a go knows about the PRs of the run it was chosen from: its own PR (a PR's go), a ticket run's open PRs of
+ *  yours (oldest first), a stack run's PRs (bottom to top). All by number, in the run's repository. */
+export type StepCtx = { pr?: number; prs?: number[]; stack?: number[] }
+/** The actions that act on a stack as a whole, whichever of its PRs they are run from. */
+export const STACK_ACTIONS = ['link-stack', 'straighten-stack', 'smart-rebase', 'review-stack']
+/**
+ * The PR a publish or action step is for, from any run, and the scope it runs with. A step that names one (`pr`, or
+ * the only #N in its text that the run holds) gets it; a stack run's publish and its stack-wide actions go to its top
+ * PR as the whole stack; a ticket's run gets its PR (the newest, when it opened several). Undefined only when the run
+ * has no PR at all: the caller's fallback (a ticket whose branch was never pushed: push it and open the PR). Before,
+ * a ticket's or a stack's run could end at "an action is for a PR" or hand a publish to an agent that may not push.
+ */
+export function prForStep(m: Pick<Move, 'act' | 'pr' | 'action' | 'text'>, ctx: StepCtx): { pr: number; scope: 'this' | 'stack' } | undefined {
+  const held = [...new Set([...(ctx.stack ?? []), ...(ctx.prs ?? []), ...(ctx.pr ? [ctx.pr] : [])])]
+  const inText = [...new Set([...(m.text ?? '').matchAll(/#(\d+)\b/g)].map((x) => Number(x[1])).filter((n) => held.includes(n)))]
+  const named = m.pr ?? (inText.length === 1 && held.length > 1 ? inText[0] : undefined)
+  if (ctx.stack?.length) {
+    const top = ctx.stack.at(-1)!, whole = m.act === 'publish' || STACK_ACTIONS.includes(m.action ?? '')
+    // the stack's publish and its stack-wide actions are the stack's whatever PR is named; any other action is the named PR's, or every PR's
+    return whole || named === undefined ? { pr: whole && named !== undefined && ctx.stack.includes(named) ? named : top, scope: 'stack' } : { pr: named, scope: 'this' }
+  }
+  const pr = named ?? ctx.pr ?? ctx.prs?.at(-1)
+  return pr === undefined ? undefined : { pr, scope: 'this' }
 }
 
 /**
