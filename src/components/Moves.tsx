@@ -64,14 +64,14 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
         const open = k === dir, lone = ds.length === 1 // one way only: no choosing, so no radio and no "pick"
         const bare = lone && d.title === 'Next' && !d.why // an older checklist: just its steps
         return (
-          <section key={k} className={`rounded-ctl transition-colors duration-200 ${bare ? '' : open ? 'bg-surface-1 ring-1 ring-inset ring-accent/40' : 'ring-1 ring-inset ring-line hover:ring-line-strong'}`}>
-            {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left disabled:cursor-default">
+          <section key={k} className={`rounded-ctl transition-colors duration-200 ${bare || lone ? '' : open ? 'bg-surface-1 ring-1 ring-inset ring-accent/40' : 'ring-1 ring-inset ring-line hover:ring-line-strong'}`}>
+            {!bare && <button role="radio" aria-checked={open} onClick={() => onDir(k)} disabled={lone} className="btn-ghost flex w-full items-center gap-2 rounded-ctl px-2 py-1 text-left disabled:cursor-default">
               {!lone && <span className={`grid size-3 shrink-0 place-items-center rounded-full ring-1 transition-colors ${open ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>{open && <span className="size-1.5 rounded-full bg-surface-1" />}</span>}
               <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-1.5 text-small font-semibold text-fg-1">{d.title}
+                <span className="flex flex-wrap items-center gap-1.5 text-small font-medium text-fg-1">{d.title}
                   {d.recommended && !lone && <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-1.5 label text-accent-text"><Sparkles className="size-2.5" />agent’s pick</span>}
                 </span>
-                {open ? d.why && <span className="block text-meta text-fg-3">{d.why}</span>
+                {open ? d.why && <span className="block truncate text-micro text-fg-3" title={d.why}>{d.why}</span>
                   : <span className="mt-0.5 flex flex-wrap items-center gap-1">
                       {d.steps.map((m, i) => { const A = ACT[m.act]; return <span key={i} title={`${m.need}: ${m.text}`} className={`inline-grid size-4 place-items-center rounded-chip ${A.tone} ${m.need === 'could' ? 'opacity-50' : ''}`}><A.icon className="size-2.5" /></span> })}
                       <span className="ml-1 text-micro text-fg-3">{summary(d, (i) => d.steps[i].need !== 'could')}</span>
@@ -79,7 +79,7 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
               </span>
             </button>}
             {open && (
-              <ol className={`animate-[detail-in_200ms_var(--ease-snappy)] ${bare ? '' : 'px-1.5 pb-1.5'}`}>
+              <ol className={bare ? '' : 'px-1 pb-1'}>
                 {d.steps.map((m, i) => {
                   const A = ACT[m.act], kept = on(i), info = detail(m, jobs)
                   const st = track && track.dir === d.title ? track.steps.find((x) => x.text === m.text) : undefined, S = st && STATE[st.state]
@@ -87,13 +87,13 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                   return (
                     <li key={m.text} role={toggles ? 'checkbox' : undefined} aria-checked={toggles ? kept : undefined} tabIndex={toggles ? 0 : undefined}
                         onClick={toggles ? () => onToggle(i) : undefined} onKeyDown={toggles ? (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle(i) } } : undefined}
-                        className={`group flex items-start gap-2 rounded-ctl px-1 py-1 transition-[background-color,opacity] duration-200 ${kept || st ? '' : 'opacity-55'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}>
+                        className={`group flex items-start gap-2 rounded-ctl px-1 py-0.5 transition-[background-color,opacity] duration-200 ${kept || st ? '' : 'opacity-55'} ${toggles ? 'cursor-pointer hover:bg-hover' : ''}`}>
                       <span className={`mt-0.5 inline-grid size-4 shrink-0 place-items-center rounded-chip ${A.tone}`} title={A.label}><A.icon className="size-2.5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className={`text-small ${NEED[m.need]}`}>{m.text}</span>
-                        {info && <span className="block font-mono text-micro text-fg-3">{info}</span>}
+                        {info && <span className="ml-1.5 font-mono text-micro text-fg-4">{info}</span>}
                         {!!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
-                        {m.why && <span className="block text-meta text-fg-3">{m.why}</span>}
+                        {m.why && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
                         {st?.note && <span className="block text-micro text-fg-3">{st.note}</span>}
                         {out === i && st?.log && <JobTail log={st.log} on={st.on} live={st.state === 'running'} />}
                         {m.act === 'decide' && !track && <Pick wrap label={m.text} className="mt-1" value={picks[i]} onChange={(j) => onPick(i, j)}
@@ -108,7 +108,7 @@ export function Moves({ ds, dir, onDir, on, onToggle, picks, onPick, track, gone
                         )}
                       </span>
                       {/* the row's end, one width whatever it says: its state once going, else its need (the row is the toggle) */}
-                      <span className="mt-0.5 flex w-24 shrink-0 items-center justify-end gap-1.5 text-micro">
+                      <span className="mt-0.5 flex w-20 shrink-0 items-center justify-end gap-1.5 text-micro">
                         {st?.log && <button onClick={(e) => { e.stopPropagation(); setOut(out === i ? undefined : i) }} aria-expanded={out === i} className="btn-ghost btn-sm !px-1 !py-0 text-micro"><Terminal className="inline size-3" /></button>}
                         {S ? <span className={`inline-flex items-center gap-1 ${S.tone}`}><S.icon className={`size-3 ${S.spin ? 'animate-spin' : ''}`} />{S.label}</span>
                           : m.act === 'decide' ? null
@@ -259,24 +259,25 @@ export function MovesCard({ nextUrl, replyUrl, version, busy, toast }: { nextUrl
       .then(() => void q.refetch(), (e: Error) => { setOpt(undefined); toast(e.message, 'error') }).finally(() => setSending(false))
   }
   const waits = go?.steps.filter((x) => x.watch) ?? [], over = waits.filter((x) => x.state === 'done' || x.state === 'failed').length
-  const label = d && (ds.length === 1 && d.title === 'Next' ? (ended ? 'Go again' : 'Go ahead') : `${ended ? 'Go again' : 'Go'} · ${d.title}`) + (d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? `: ${summary(d, on)}` : '')
+  const label = ended ? 'Go again' : 'Go'
+  const sum = d && (ds.length > 1 || going.some((m) => m.act !== 'agent')) ? summary(d, on) : ''
   const tracked = go && live && d?.title === go.dir ? go : undefined
   return (
     <div className="space-y-1.5">
       {d && <Moves ds={ds} dir={ds.indexOf(d)} onDir={(k) => !live && setDir(k)} on={on} picks={picks} onPick={pickOf} onToggle={(i) => setChecked((c) => ({ ...c, [i]: !on(i) }))} track={tracked ?? (ended && d.title === go!.dir ? go : undefined)} gone={gone} />}
       {/* one footer line, the same height whatever it says: what runs, or the Go */}
-      <div className="flex min-h-7 flex-wrap items-center justify-end gap-2">
+      <div className="flex min-h-7 items-center justify-end gap-2">
         {q.data?.steps?.dropped?.length ? <span className="mr-auto text-micro text-fg-4" title={q.data.steps.dropped.join('\n')}>{q.data.steps.dropped.length} left out</span> : null}
         {busy && !live && <span className="mr-auto inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />the agent is working: these may change</span>}
         {live ? (
           <span className="inline-flex items-center gap-1.5 text-micro text-run-text"><LoaderCircle className="size-3 animate-spin" />{go!.woke ? 'the agent has it' : waits.length ? `running · the agent wakes when ${over}/${waits.length} ended` : 'going'}</span>
         ) : d && (
           <>
-            {decided > 0 && <span className="text-micro text-fg-3">{decided} decided</span>}
+            <span className="truncate text-micro text-fg-3">{[decided > 0 && `${decided} decided`, sum].filter(Boolean).join(' · ')}</span>
             <button onClick={send} disabled={sending || busy || !!unanswered.length} title={unanswered.length ? `Pick: ${unanswered.map((x) => x.text).join('; ')}` : undefined}
-                    className={`relative isolate inline-flex items-center gap-1.5 overflow-hidden btn-primary btn-sm ${publishing.length ? '!bg-ok' : ''} ${armed === 'go' ? armedCls : ''}`}>
+                    className={`relative isolate inline-flex min-w-24 shrink-0 items-center justify-center gap-1.5 overflow-hidden btn-primary btn-sm ${publishing.length ? '!bg-ok' : ''} ${armed === 'go' ? armedCls : ''}`}>
               {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Play className="size-3.5" />}
-              {armed === 'go' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : label}
+              {armed === 'go' ? <ArmLabel>Confirm</ArmLabel> : label}
               {armed === 'go' && <ArmBar on="color" />}
             </button>
           </>

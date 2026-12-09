@@ -729,7 +729,8 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
 }
 /** A go as the card shows it: each job's or watch's state read now (running once its process started). */
 /** Work for an agent, not a watch or a job Concierge runs (a direction's steps say which; an older checklist: all of it). */
-const agentWork = (n: NextSteps | undefined, text: string) => !n?.directions?.length || n.directions.some((d) => d.steps.some((m) => m.text === text && m.act === 'agent'))
+// agent work after a watch or job in its direction waits for it ("if a check is red, fix it"): not work left now
+const agentWork = (n: NextSteps | undefined, text: string) => !n?.directions?.length || n.directions.some((d) => { const i = d.steps.findIndex((m) => m.text === text && m.act === 'agent'); return i >= 0 && !d.steps.slice(0, i).some((m) => m.act === 'watch' || m.act === 'job') })
 /**
  * The agent answered since a go: what still runs of it that its new directions no longer have is cancelled (the job
  * stopped, its worktree given back, the watch dropped), and the agent work held for it goes with it. Read with the
