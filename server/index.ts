@@ -560,6 +560,28 @@ function wakeKey(key: string, text: string): boolean {
   } else if (state.prs[key]) sendReply(state.prs[key], text)
   return true
 }
+/** What a go couldn't do, for its agent: never a stop, a turn to adapt. */
+const adaptNote = (g: Go) => `Concierge couldn't run all of "${g.dir}":\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note ?? 'failed'}`).join('\n')}\n\nNothing stops here: find why (read the PRs and branches as they are now, they may have moved), fix what you can in this turn, and end with directions that get past it (another action, a side quest, a job, a decide). Never "run it yourself".`
+
+/** The actions a go started, followed to their end: done, or failed and its agent told (once all of the go has ended). */
+function goOps(): boolean {
+  let changed = false
+  for (const [key, g] of Object.entries(state.goes ?? {})) for (const st of g.steps) {
+    if (!st.op || st.state !== 'running') continue
+    const o = ops.get(st.op)
+    if (!o || o.state === 'running') continue
+    const bad = o.state === 'failed'
+    Object.assign(st, { state: bad ? 'failed' : 'done', note: ((bad ? o.error ?? o.result : o.result) ?? o.last ?? '').slice(0, 300) || undefined }); delete st.op; changed = true
+    if (bad) g.results.push(`"${st.text}" failed: ${st.note ?? ''}`)
+    if (!groupOpen(g)) {
+      const failed = g.steps.some((x) => x.state === 'failed')
+      if (failed || g.steps.some((x) => x.state === 'held')) { g.woke = new Date().toISOString(); for (const x of g.steps) if (x.state === 'held') x.state = 'sent'; wakeKey(key, failed ? `${goWake(g)}\n\n${adaptNote(g)}` : goWake(g)) }
+    }
+  }
+  return changed
+}
+bus.on('change', () => { if (goOps()) save() })
+
 /** A side quest's whole brief: it knows only this (and the repo). */
 const sidePrompt = (m: Direction['steps'][number], p?: Pr) => `A side quest, started from ${p ? `PR #${p.number}` : 'another run'}'s next moves: fix one blocker so that work can go on. Not the main task: only this.
 
@@ -586,7 +608,7 @@ function sideEnded(): boolean {
   return changed
 }
 /** A go still has a job, watch or side quest running. */
-const groupOpen = (g: Go, but?: string) => Object.values(state.watches ?? {}).some((o) => o.id !== but && o.group === g.id) || g.steps.some((x) => x.run)
+const groupOpen = (g: Go, but?: string) => Object.values(state.watches ?? {}).some((o) => o.id !== but && o.group === g.id) || g.steps.some((x) => x.run || x.op)
 bus.on('exec', () => { if (sideEnded()) { save(); bus.emit('change') } })
 
 /** A watch's end to its agent: at once, or, one of a go's, kept until the last of them ends and then all together. */
@@ -741,7 +763,9 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         // pushed already and nothing else to post is fine; anything else refused is a failure
         if (!r.ok && !(st.note && /nothing is ready|nothing to publish/i.test(j.error ?? ''))) throw new Error(j.error ?? `HTTP ${r.status}`)
         // Concierge landed it (or force-pushed it) is done; handed to an agent run is only sent, not landed yet
-        st.state = m.act === 'action' || st.note || j.landing?.length || j.posting?.length ? 'done' : 'sent'
+        // an action runs on after it started (a rebase, a link): followed until it ends (goOps), failed or done
+        if (m.act === 'action') { st.state = 'running'; st.op = on.id; continue }
+        st.state = st.note || j.landing?.length || j.posting?.length ? 'done' : 'sent'
         // Publish landed and posted nothing (the replies are in the agent's message, not its drafts): the agent posts them
         if (m.act === 'publish' && j.landing && !j.landing.length && !j.posting?.length && !st.note) { st.note = 'Publish had nothing queued: the agent posts it'; toAgent.push(m.text) }
         else if (st.state === 'sent') st.note = 'handed to an agent run: it lands later'
@@ -749,11 +773,13 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
       }
     } catch (e) { st.state = 'failed'; st.note = (e as Error).message.slice(0, 300); broke = m.text }
   }
-  const waiting = g.steps.some((x) => x.watch || x.run)
+  const waiting = g.steps.some((x) => x.watch || x.run || x.op)
   if (toAgent.length) plan.message = `${plan.message ? `${plan.message}\n\n` : ''}Go ahead with (post these yourself, Publish had nothing queued for them):\n${toAgent.map((t) => `- ${t}`).join('\n')}`
   if (toAgent.length) g.message = plan.message
   if (broke && plan.message) plan.message += `\n\nConcierge couldn't run all of it:\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note}`).join('\n')}`
   if (broke) g.message = plan.message
+  // nothing goes to the agent, yet a step failed: it is woken with what, to offer a way past it
+  if (broke && !plan.message && !g.steps.some((x) => x.watch || x.run || x.op)) plan.message = adaptNote(g)
   for (const [i, m] of d.steps.entries()) if (m.act === 'agent' && plan.message?.split('Not now')[0].includes(`- ${m.text}`)) g.steps.push({ i, act: 'agent', text: m.text, state: waiting ? 'held' : 'sent' })
   // now: a PR's through its reply (a step naming another of your PRs goes to that one's agent, as from the checklist)
   if (plan.message && !waiting) {
