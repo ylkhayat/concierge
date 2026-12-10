@@ -80,6 +80,8 @@ import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath
 import { accountOf, accounts, kindOf, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
+import { build as stackBuild, movesOf as stackMoves, plain as stackPlain, promptOf as stackPrompt, SCHEMA as STACK_SCHEMA, sigOf as stackSig, startable, SYSTEM as STACK_SYSTEM, type Combined, type Member as StackMember, type StackGo, type StackStep } from './stackOffer.ts'
+import type { Offered } from './contract.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
 import { drain as drainFixes, fixTipIn, pendingFor, repair } from './fixes.ts'
@@ -4071,6 +4073,128 @@ app.get('/stacks/drive', (c) => {
   const r = p && driveOf(driveKey(p))
   return c.json({ run: r ? { id: r.id, state: r.state, summary: r.summary?.slice(-1500), costUsd: r.costUsd, at: r.endedAt ?? r.startedAt ?? r.queuedAt, helpers: kindOf(r.provider ?? 'claude') === 'claude' } : null })
 })
+// --- a stack's next moves as one offer (stackOffer.ts): the same answer shape as a PR's /next, so the same card shows it
+const stackRead = new Map<string, { sig: string; dirs: Offered[]; reading?: boolean }>()
+const stackMembers = (p: Pr) => treeChain(p).map((r) => state.prs[`${r.repo}#${r.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine && !x.dismissed)
+/** Each PR's own offer as its page shows it (its driver's, when a ticket's or the stack's run drives it). */
+async function stackOffers(ps: Pr[]): Promise<StackMember[]> {
+  return Promise.all(ps.map(async (m) => {
+    const d = driverFor(m.id), o = await (d ? driverOffer(d, false) : prOffer(m, false)).catch(() => ASK)
+    return { pr: m.number, id: m.id, title: m.title, directions: o === ASK ? [] : ((o as Offer).steps?.directions ?? []) as Offered[] }
+  }))
+}
+async function stackView(p: Pr) {
+  const ps = stackMembers(p), key = `stack:${driveKey(p)}`, go = liveGo(key) as StackGo | undefined
+  const members = await stackOffers(ps), sig = stackSig(members), had = stackRead.get(key)
+  const offering = members.filter((m) => m.directions.length)
+  // read together by the small model only when the PRs' offers changed, and only when there is something to arrange
+  // (two PRs offering, or one with several ways); one PR with one way is shown as it is
+  let dirs = had?.sig === sig ? had.dirs : stackPlain(members)
+  const arrange = offering.length > 1 || offering.some((m) => m.directions.length > 1)
+  // (not while its plan runs: every step moves the PRs' offers, and the card shows the go, not a new plan)
+  const underWay = !!go?.steps.some((x) => x.state === 'running' || x.state === 'held')
+  if (had?.sig !== sig && !underWay) {
+    stackRead.set(key, { sig, dirs, reading: arrange })
+    if (arrange) void haiku<Combined>(stackPrompt(members), STACK_SCHEMA, STACK_SYSTEM, 0.05, 'haiku', providerFor('small', p.repo)).then(({ out, costUsd, provider, tokens }) => {
+      if (costUsd) addSpend(costUsd, provider, tokens)
+      const built = stackBuild(members, out)
+      if (stackRead.get(key)?.sig === sig) stackRead.set(key, { sig, dirs: built.length ? built : dirs })
+    }, () => { if (stackRead.get(key)?.sig === sig) stackRead.set(key, { sig, dirs }) }).finally(() => { save(); bus.emit('change') })
+  }
+  const reading = !underWay && !!stackRead.get(key)?.reading
+  const running = underWay, done = go?.steps.filter((x) => x.state === 'done').length ?? 0
+  const working = ps.filter((m) => m.job?.state === 'running' || m.job?.state === 'queued')
+  if (running) dirs = dirs.filter((d) => d.title === go!.dir)
+  const now: Now = running ? { who: 'concierge', state: 'running', line: `Concierge runs the stack's plan: ${done} of ${go!.steps.length} steps done`, since: go!.at, stop: false, tone: 'run' }
+    : reading ? { who: 'concierge', state: 'replanning', line: `Reading the next moves of ${offering.length} PRs together`, stop: false, tone: 'run' }
+    : dirs.length ? { who: 'you', state: 'ready', line: `Ready for you: ${dirs.length} ${dirs.length === 1 ? 'way' : 'ways'} forward`, tone: 'wait' }
+    : working.length ? { who: 'agent', state: 'working', line: `${working.length === 1 ? `#${working[0].number}'s agent is` : `${working.length} agents are`} working`, stop: false, tone: 'run' }
+    : { who: 'nobody', state: 'done', line: 'Nothing waits on you here', tone: 'ok' }
+  const steps: NextSteps | null = dirs.length ? { steps: [], decisions: [], actions: [], for: 'stack', costUsd: 0, directions: dirs } as unknown as NextSteps : null
+  return { members, key, view: { steps, turn: stepHash(sig + dirs.map((d) => d.title + d.steps.map((m) => m.text).join()).join('|')), gone: [], now, go, ...(reading && { replan: { state: 'running' as const, why: `reading the next moves of ${offering.length} PRs together` } }) } }
+}
+app.get('/stacks/:id/next', async (c) => {
+  const p = pr(c.req.param('id'))
+  if (!p) return c.json({ error: 'Unknown pull request' }, 404)
+  return c.json((await stackView(p)).view)
+})
+/** Go with one of the stack's directions: each step runs its PR steps on their own PRs, in the order the plan gives. */
+app.post('/stacks/:id/go', async (c) => {
+  const p = pr(c.req.param('id')), b = await goBody(c)
+  if (!p) return c.json({ error: 'Unknown pull request' }, 404)
+  const { members, key, view } = await stackView(p)
+  const want = (b.direction as { title?: string } | undefined)?.title
+  const d = view.steps?.directions?.find((x) => x.title === want) as (Omit<Offered, 'steps'> & { steps: StackStep[] }) | undefined
+  if (!d || b.turn !== view.turn || view.go?.steps.some((x) => x.state === 'running' || x.state === 'held')) return c.json({ error: GONE, ...view }, 409)
+  const kept = d.steps.map((m, i) => ({ m, i })).filter(({ m, i }) => m.need === 'must' || (b.ticked?.[i] ?? true))
+  const at = new Map(kept.map(({ i }, n) => [i, n]))
+  const g: StackGo = { id: randomUUID().slice(0, 8), dir: d.title, at: new Date().toISOString(), anchor: p.id, results: [], steps: kept.map(({ m, i }) => {
+    const moves = stackMoves(members, m.use)
+    return { i, act: m.act, text: m.text, state: 'held' as const, waits: (m.waits ?? []).map((j) => at.get(j)).filter((j): j is number => j !== undefined), moves, own: !moves.length }
+  }) }
+  ;(state.goes ??= {})[key] = g as unknown as Go
+  note(`pr:${p.id}`, { at: g.at, kind: 'event', text: `You chose for the stack: ${d.title} (${g.steps.length} step${g.steps.length === 1 ? '' : 's'}).` })
+  save(); bus.emit('change')
+  void stackAdvance()
+  return c.json({ go: liveGo(key) })
+})
+/**
+ * A stack go, moved on: steps whose turn has come start (each PR's moves as one go on that PR, by the road a Go pressed
+ * there takes; a step of the plan's own as words to the stack's agent), and a running step ends when every PR it went
+ * to has nothing of it left running. One pass at a time; called on a Go and every few seconds while one runs.
+ */
+let stackAdvancing = false
+async function stackAdvance() {
+  if (stackAdvancing) return
+  stackAdvancing = true
+  try {
+    for (const [key, raw] of Object.entries(state.goes ?? {})) {
+      if (!key.startsWith('stack:')) continue
+      const g = raw as unknown as StackGo, anchor = state.prs[g.anchor]
+      if (!g.steps.some((x) => x.state === 'running' || x.state === 'held')) continue
+      let changed = false
+      // what runs: has it ended on every PR it went to?
+      for (const st of g.steps.filter((x) => x.state === 'running')) {
+        if (st.own) { if (!anchor || !ticketBusy(driveKey(anchor))) { st.state = 'done'; changed = true } continue }
+        const ends = Object.entries(st.went ?? {}).map(([k, id]) => {
+          const pg = state.goes?.[k], p = state.prs[k], d = driverFor(p?.id ?? k)
+          if (!pg || pg.id !== id) return 'done' // another go took its place there: no longer this step's
+          if (pg.steps.some((x) => x.state === 'failed')) return pg.steps.find((x) => x.state === 'failed')!.note ?? 'failed'
+          const busy = pg.steps.some((x) => x.state === 'started' || x.state === 'running') || Object.values(state.watches ?? {}).some((w) => w.key === k && w.group === pg.id)
+            || (d ? isLive(d) : false) || (p ? ops.get(p.id)?.state === 'running' || posting.has(p.id) : false)
+          return busy ? 'busy' : 'done'
+        })
+        if (ends.includes('busy')) continue
+        const why = ends.find((x) => x !== 'done')
+        Object.assign(st, why ? { state: 'failed', note: String(why).slice(0, 300) } : { state: 'done' }); changed = true
+      }
+      const { start, fail } = startable(g)
+      for (const n of fail) { Object.assign(g.steps[n], { state: 'failed', note: 'not run: a step it comes after failed' }); changed = true }
+      // the plan's own steps go to the stack's agent in one message
+      const own = start.filter((n) => g.steps[n].own)
+      if (own.length) {
+        const r = anchor ? await driveStack(anchor, own.map((n) => `- ${g.steps[n].text}`).join('\n')).catch((e: Error) => ({ status: 400 as const, body: { error: e.message } })) : { status: 400 as const, body: { error: 'the stack is gone' } }
+        for (const n of own) Object.assign(g.steps[n], r.status === 200 ? { state: 'running' } : { state: 'failed', note: String(r.body.error ?? 'the stack agent could not start').slice(0, 300) })
+        changed = true
+      }
+      for (const n of start.filter((x) => !g.steps[x].own)) {
+        const st = g.steps[n], by = new Map<string, NonNullable<typeof st.moves>[number]['m'][]>()
+        for (const x of st.moves ?? []) by.set(x.pr, [...(by.get(x.pr) ?? []), x.m])
+        st.went = {}; st.state = 'running'; changed = true
+        for (const [id, moves] of by) {
+          const p = state.prs[id], d = p && driverFor(p.id)
+          if (!p || !d) { Object.assign(st, { state: 'failed', note: `#${id.split('#')[1]} is no longer open` }); break }
+          const k = driverKey(d)
+          try { st.went[k] = (await goWith(k, p.repo, d.kind === 'pr' ? d.p : undefined, { title: g.dir, steps: moves.map((m) => ({ ...m, need: 'must' as const })) }, {}, {}, '')).id }
+          catch (e) { Object.assign(st, { state: 'failed', note: (e as Error).message.slice(0, 300) }); break }
+        }
+      }
+      if (changed) { save(); bus.emit('change') }
+    }
+  } finally { stackAdvancing = false }
+}
+setInterval(() => void stackAdvance().catch(() => {}), 5000).unref()
+
 app.post('/stacks/drive', async (c) => {
   const b = await c.req.json<{ pr?: string; text?: string; push?: boolean }>().catch(() => ({} as { pr?: string; text?: string; push?: boolean }))
   const p = b.pr ? pr(b.pr) : undefined
