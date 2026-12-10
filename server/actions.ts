@@ -323,6 +323,16 @@ export const setTerminal = (f: (cmd: string) => void) => { openTerminal = f }
  * Run `work` as `p`'s tool op: a section in the feed (and any mirrored feeds), each step `work` logs, then the outcome.
  * `chip`: show it as the PR's current op (off for actions that hand over to a run with its own status).
  */
+/** Ask the container's root side (the entrypoint's loop) to give the clones' files back to Concierge: true once it did. */
+async function healed() {
+  if (!process.env.DECK_CLONES && !process.env.CLAUDE_CONFIG_DIR) return false // not in the container: nobody to ask
+  const ask = join(STATE_DIR, 'heal-permissions')
+  try { writeFileSync(ask, '') } catch { return false }
+  for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 1000)); if (!existsSync(ask)) return true }
+  await rm(ask, { force: true }).catch(() => {})
+  return false
+}
+
 async function track(p: Pr, action: string, label: string, work: (log: Log) => Promise<string>, mirror: string[] = [], chip = true) {
   const feed = feedLog([p.id, ...mirror])
   // every step also becomes the op's latest line, on it and on the PRs it holds (a land's), shown at most every 2s
@@ -342,7 +352,13 @@ async function track(p: Pr, action: string, label: string, work: (log: Log) => P
   log({ kind: 'you', text: mirror.length ? `${label} · ${p.repo.split('/')[1]}#${p.number}` : label })
   bus.emit('change')
   try {
-    op.result = await work(log)
+    // files that aren't Concierge's to replace (left by a command run as root): the container's entrypoint gives them
+    // back when asked, and the work runs again once, instead of failing on something it can put right itself
+    op.result = await work(log).catch(async (e: Error & { stderr?: string }) => {
+      if (classify(String(e.stderr || e.message)).kind !== 'permission' || !(await healed())) throw e
+      log({ kind: 'text', text: "Some files there weren't Concierge's to replace: ownership repaired, running it again" })
+      return work(log)
+    })
     transition('op', p.id, op.at, op, 'done', 'done', {}, { kind: action })
     log({ kind: 'result', text: `${label}: ${op.result}` })
   } catch (e) {
