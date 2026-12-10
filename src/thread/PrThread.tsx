@@ -180,7 +180,8 @@ export function PrThread(given: PrThreadProps) {
   // Concierge already offers as its own direction (Publish, Fix CI) is not shown a second time
   const byConcierge = (f: (m: OfferedStep) => boolean) => (nextQ.data?.steps?.directions ?? []).some((d) => d.by === 'concierge' && d.steps.some(f))
   const covered = next === 'publish' ? byConcierge((m) => m.act === 'publish') : next === 'fix-ci' ? byConcierge((m) => m.action === 'fix-ci') : false
-  const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && !covered
+  // (publish has no button of its own here: the Next card offers it as Concierge's direction, and says so while it runs)
+  const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && next !== 'publish' && !covered
   const dock = (
     <Dock next={nextQ} fallback={fallback} here={[pr.id, `pr:${pr.id}`]} replyUrl={`/prs/${enc(pr.id)}/reply`} replanUrl={pr.mine ? `/prs/${enc(pr.id)}/replan` : undefined} busy={busy}
           stop={() => act('cancel', 'Run stopped')} ledger={busy ? doNext : undefined}
