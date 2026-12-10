@@ -4169,12 +4169,12 @@ async function stackView(p: Pr) {
   const working = ps.filter((m) => m.job?.state === 'running' || m.job?.state === 'queued')
   if (running) dirs = dirs.filter((d) => d.title === go!.dir)
   const now: Now = running ? { who: 'concierge', state: 'running', line: `Concierge runs the stack's plan: ${done} of ${go!.steps.length} steps done`, since: go!.at, stop: false, tone: 'run' }
-    : reading ? { who: 'concierge', state: 'replanning', line: `Reading the next moves of ${offering.length} PRs together`, stop: false, tone: 'run' }
+    : reading ? { who: 'concierge', state: 'replanning', line: `Reading the next moves of ${offering.filter((m) => m.pr).length} PRs together`, stop: false, tone: 'run' }
     : dirs.length ? { who: 'you', state: 'ready', line: `Ready for you: ${dirs.length} ${dirs.length === 1 ? 'way' : 'ways'} forward`, tone: 'wait' }
     : working.length ? { who: 'agent', state: 'working', line: `${working.length === 1 ? `#${working[0].number}'s agent is` : `${working.length} agents are`} working`, stop: false, tone: 'run' }
     : { who: 'nobody', state: 'done', line: 'Nothing waits on you here', tone: 'ok' }
   const steps: NextSteps | null = dirs.length ? { steps: [], decisions: [], actions: [], for: 'stack', costUsd: 0, directions: dirs } as unknown as NextSteps : null
-  return { members, key, view: { steps, turn: stepHash(sig + dirs.map((d) => d.title + d.steps.map((m) => m.text).join()).join('|')), gone: old.gone, now, go, ...(reading && { replan: { state: 'running' as const, why: `reading the next moves of ${offering.length} PRs together` } }) } }
+  return { members, key, view: { steps, turn: stepHash(sig + dirs.map((d) => d.title + d.steps.map((m) => m.text).join()).join('|')), gone: old.gone, now, go, ...(reading && { replan: { state: 'running' as const, why: `reading the next moves of ${offering.filter((m) => m.pr).length} PRs together` } }) } }
 }
 app.get('/stacks/:id/next', async (c) => {
   const p = pr(c.req.param('id'))
