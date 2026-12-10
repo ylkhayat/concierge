@@ -126,7 +126,7 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
   const blocked = send.pending || !!routed || (!text.trim() && !extra)
   // words that are exactly an action's name ("smart publish") run that action: sent as a message, the agent answered
   // that publishing is not its to do, and nothing was published
-  const named = (t: string) => { const w = t.trim().replace(/^\//, '').toLowerCase(); const id = ({ 'smart publish': 'publish', push: 'publish', 'push and post': 'publish', 'smart rebase': 'rebase' } as Record<string, string>)[w] ?? w; return w && !extra ? commands?.find((c) => c.label.toLowerCase() === w || c.id.toLowerCase().replace(/-/g, ' ') === id) : undefined }
+  const named = (t: string) => { const w = t.trim().replace(/^\//, '').toLowerCase(); const id = ({ publish: 'smart publish', push: 'smart publish', 'push and reply': 'smart publish', 'push and post': 'smart publish', 'smart rebase': 'rebase' } as Record<string, string>)[w] ?? w; return w && !extra ? commands?.find((c) => c.label.toLowerCase() === w || c.id.toLowerCase().replace(/-/g, ' ') === id) : undefined }
   const fire = () => {
     if (blocked) return
     const c = named(text)
