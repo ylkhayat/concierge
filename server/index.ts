@@ -3699,7 +3699,29 @@ function tellLive(d: Driver, text: string): 'now' | 'after' | 'queued' | 'idle' 
   if (j?.state === 'queued') { holdWords(j, key, text); return 'queued' }
   return d.kind === 'pr' ? tell(key, text, (t) => enqueue(d.p, 'reply', t + REPLY_NOTE, t)) : tell(key, text, continueExec(d.run))
 }
-const driverOffer = (d: Driver, pay: boolean) => (d.kind === 'pr' ? prOffer(d.p, pay) : runOffer(d.run, pay))
+const driverOfferRaw = (d: Driver, pay: boolean) => (d.kind === 'pr' ? prOffer(d.p, pay) : runOffer(d.run, pay))
+/**
+ * The latest agent's word wins. A PR's or ticket's agent answered, and then the stack's agent worked the same PRs and
+ * ended: what the first one proposed was for the stack as it was before (the same fix, the same replies, offered again
+ * after they were done, round after round). Its directions go under "No longer applies"; Concierge's own, read from
+ * how things are now, stay.
+ */
+function afterStack(d: Driver, o: Offer | typeof ASK): Offer | typeof ASK {
+  if (o === ASK || isLive(d) || (d.kind === 'run' && d.run.role === 'stack')) return o
+  const ps = d.kind === 'pr' ? [d.p] : (d.run.prs ?? []).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x)
+  const sr = ps.map((x) => (x.stack && x.stack.length > 1 ? driveOf(driveKey(x)) : undefined)).find((r) => r?.state === 'done' && (r.endedAt ?? '') > (holderOf(d)?.endedAt ?? ''))
+  const ds = ((o.steps as { directions?: Offered[] } | null)?.directions ?? [])
+  const old = ds.filter((x) => x.by !== 'concierge')
+  if (!sr || !old.length) return o
+  const kept = ds.filter((x) => x.by === 'concierge')
+  const why = `outdated: the stack's agent worked this stack after it was proposed (${new Date(sr.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+  return {
+    ...o, steps: kept.length ? { ...o.steps!, directions: kept } as NextSteps : null,
+    gone: [...(o.gone ?? []), ...old.flatMap((x) => x.steps.map((m) => ({ dir: x.title, act: m.act, text: m.text, why })))],
+    now: kept.length ? { who: 'you', state: 'ready', line: `Ready for you: ${kept.length} ${kept.length === 1 ? 'way' : 'ways'} forward`, tone: 'wait' } : { who: 'nobody', state: 'done', line: "Nothing waits on you here: the stack's agent took it from there", tone: 'ok' },
+  }
+}
+const driverOffer = (d: Driver, pay: boolean) => driverOfferRaw(d, pay).then((o) => afterStack(d, o))
 /** Words typed on a member that another one drives: shown where they were typed, with where they went. */
 function sentOn(feed: string, msg: string, d: Driver) {
   const at = new Date().toISOString()
@@ -4224,7 +4246,11 @@ async function stackAdvance() {
         const ends = Object.entries(st.went ?? {}).map(([k, id]) => {
           const pg = state.goes?.[k], p = state.prs[k], xr = k.startsWith('exec:') ? state.execs[k.slice(5)] : undefined, d = xr ? undefined : driverFor(p?.id ?? k)
           if (!pg || pg.id !== id) return 'done' // another go took its place there: no longer this step's
-          if (pg.steps.some((x) => x.state === 'failed')) return pg.steps.find((x) => x.state === 'failed')!.note ?? 'failed'
+          // Publish found nothing of its own to push or post: the step before did it already (its agent pushed, or a
+          // stack's one Publish took it along). Done, not a failure that takes the rest of the plan down with it
+          const bad = pg.steps.find((x) => x.state === 'failed' && !/nothing is ready|nothing to (publish|land)|run revise before publishing/i.test(x.note ?? ''))
+          if (bad) return bad.note ?? 'failed'
+          if (pg.steps.some((x) => x.state === 'failed')) return 'done'
           const busy = pg.steps.some((x) => x.state === 'started' || x.state === 'running') || Object.values(state.watches ?? {}).some((w) => w.key === k && w.group === pg.id)
             || (d ? isLive(d) : false) || xr?.state === 'running' || xr?.state === 'queued' || (p ? ops.get(p.id)?.state === 'running' || posting.has(p.id) : false)
           return busy ? 'busy' : 'done'
