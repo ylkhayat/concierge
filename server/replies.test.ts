@@ -14,7 +14,7 @@ test('replies: parsed from the last block, recorded once, posted to the right pl
 
   const calls: { path: string; body: string }[] = []
   let refused = false
-  const send = async (_m: 'POST', path: string, b: unknown) => {
+  const send = async (_m: 'POST' | 'PATCH', path: string, b: unknown) => {
     if (!refused && path.includes('/issues/')) { refused = true; throw new Error('GitHub: You have exceeded a secondary rate limit') }
     calls.push({ path, body: (b as { body: string }).body }); return { html_url: `https://x/${calls.length}` }
   }
@@ -56,4 +56,14 @@ test('a posted reply is never drafted or posted again', async () => {
   // found on GitHub already (a post that timed out here): marked posted, not sent
   const r = await postReplies(ledger, { repo: 'o/r', number: 3, id: 'o/r#3' }, send, 0, 0, async () => [{ in_reply_to_id: 5, body: `${MARK}\n\nsecond round`, html_url: 'there' }])
   assert.deepEqual(r, { posted: 1, failed: 0 }); assert.equal(sent.length, 2)
+})
+
+test('a reply drafted again with only its commit changed corrects the one already there, never a second reply', async () => {
+  const ledger: Record<string, Reply> = { a: { id: 'a', pr: 'o/r#7', comment: 5, body: 'Fixed in 8cad790516: the skill is on by default.', at: '2026-01-01T00:00:00Z', state: 'draft' } }
+  const calls: [string, string][] = []
+  const send = async (m: string, path: string) => { calls.push([m, path]); return { html_url: 'u' } }
+  const seen = async () => [{ id: 99, in_reply_to_id: 5, html_url: 'old', body: `${MARK}\n\nFixed in d66dc2c639: the skill is on by default.` }]
+  assert.deepEqual(await postReplies(ledger, { repo: 'o/r', number: 7, id: 'o/r#7' }, send as never, 0, 0, seen), { posted: 1, failed: 0 })
+  assert.deepEqual(calls, [['PATCH', '/repos/o/r/pulls/comments/99']])
+  assert.equal(ledger.a.url, 'old')
 })
