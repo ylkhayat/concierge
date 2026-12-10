@@ -17,7 +17,7 @@ Return 1 to 3 directions (ways forward for the whole stack), the one you would t
 A direction's steps, in the order to run them: text (what happens, in plain words, naming the PR as #n), use (the ids of the PR steps it stands for: one or several when PRs offer the same thing; take a PR's steps from one of its ways, never mix two ways of the same PR), after (the indexes, from 0, of this direction's steps that must end before it starts; steps with no unmet after run at the same time).
 A stack is built bottom up: what changes a lower PR (a rebase, a fix, a publish) comes before the same on a PR above it, unless they are independent (CI fixes on different files, replies). Never put two steps of the same PR at the same time.
 A step with no use is your own: something the whole stack needs that no PR offered (it goes to the stack's agent as words). Add one only when the offers leave a real gap.
-Leave out a PR's step that another step makes pointless. Never invent an id.`
+Leave out a PR's step that another step makes pointless. Never include a step that waits (for a review, CI, a merge): nobody waits, GitHub syncs bring those. Never invent an id.`
 
 const str = { type: 'string' }
 export const SCHEMA = { type: 'object', additionalProperties: false, required: ['directions'], properties: { directions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'why', 'recommended', 'steps'], properties: {

@@ -359,7 +359,7 @@ test('16. a CI watch on a PR that is already green, and "mark ready" on a PR tha
     ['Mark it ready', 'action', "#12 isn't a draft"],
   ])
   // the same steps on a PR they do fit are offered: the check is the facts, not the step
-  assert.deepEqual(said(offer(facts(pr({ ci: 'pending', draft: true })), [dir('Watch CI', ciWatch), dir('Mark it ready', { act: 'action', text: 'Mark #12 ready for review', action: 'ready' })])), ['agent:watch:ci-green', 'agent:ready'])
+  assert.deepEqual(said(offer(facts(pr({ ci: 'pending', draft: true })), [dir('Watch CI', ciWatch), dir('Mark it ready', { act: 'action', text: 'Mark #12 ready for review', action: 'ready' })])), ['agent:ready']) // (the watch never: nobody waits)
 })
 
 // --- the fixtures themselves ----------------------------------------------------------------------------------------
