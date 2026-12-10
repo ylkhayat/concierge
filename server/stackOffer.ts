@@ -74,7 +74,7 @@ export function plain(members: Member[]): Offered[] {
     const i = Math.max(0, m.directions.findIndex((d) => d.recommended)), d = m.directions[i]
     if (!d) continue
     const before = steps.length ? [steps.length - 1] : []
-    d.steps.forEach((s, j) => { if (s.act !== 'decide') steps.push({ text: `#${m.pr}: ${s.text}`, use: [`${m.pr}:${i}:${j}`], after: j ? [steps.length - 1] : before }) })
+    d.steps.forEach((s, j) => { if (s.act !== 'decide') steps.push({ text: m.pr ? `#${m.pr}: ${s.text}` : s.text, use: [`${m.pr}:${i}:${j}`], after: j ? [steps.length - 1] : before }) })
   }
   return build(members, { directions: steps.length ? [{ title: "Each PR's next move, bottom first", recommended: true, steps }] : [] })
 }
