@@ -132,7 +132,7 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
       {route && !route.force && <LanePicker pin={pin} onPin={setPin} />}
       <div className="relative" style={mention.open ? mention.anchor : slash.anchor}>
         {slash.menu}{mention.menu}
-        <textarea ref={box} data-composer value={text} onChange={(e) => setText(e.target.value)} rows={stepper ? 2 : 3}
+        <textarea ref={box} data-composer value={text} onChange={(e) => setText(e.target.value)} rows={1}
                   onKeyDown={(e) => {
                     if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
                     if (sendKey(e)) { e.preventDefault(); fire() } }} maxLength={6000}
