@@ -163,7 +163,7 @@ export function Moves({ ds, open, onOpen, on, onToggle, picks, onPick, track, pr
                       <span className="min-w-0 flex-1">
                         {/* a stack's step is two lines at most: the PRs it stands for first (two, then "+n"), then what it does */}
                         <span className={`text-small leading-snug ${stk ? 'flex min-w-0 items-center gap-1.5' : 'block'} ${ended ? 'text-fg-3' : kept || st ? 'text-fg-1' : 'text-fg-3'}`} title={stk ? m.text : undefined}>
-                          {from.slice(0, 2).map((f, k) => <span key={k} className="shrink-0 rounded-full bg-fill px-1.5 font-mono text-micro text-fg-2" title={`From #${f.pr}: ${f.text}`}>#{f.pr}</span>)}
+                          {from.slice(0, 2).map((f, k) => <span key={k} className="shrink-0 rounded-full bg-fill px-1.5 font-mono text-micro text-fg-2" title={f.pr ? `From #${f.pr}: ${f.text}` : `From the stack's agent: ${f.text}`}>{f.pr ? `#${f.pr}` : 'stack'}</span>)}
                           {from.length > 2 && <span className="shrink-0 rounded-full bg-fill px-1.5 font-mono text-micro text-fg-3" title={from.slice(2).map((f) => `#${f.pr}: ${f.text}`).join('\n')}>+{from.length - 2}</span>}
                           {stk ? <span className="min-w-0 truncate">{m.text}</span> : m.text}
                         </span>

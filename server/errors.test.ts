@@ -98,3 +98,8 @@ test('the conflict loop goes again only for a conflict; anything else stops at o
   const e = new Classed(d)
   assert.equal(e.kind, 'permission'); assert.equal(e.remedy?.act, 'side'); assert.match(e.message, /can't write/)
 })
+
+test('a working file git could not unlink is a permission problem, not a conflict', async () => {
+  const { classify } = await import('./errors.ts')
+  assert.equal(classify("error: unable to unlink old 'apps/web/src/a.ts': Permission denied\nerror: could not detach HEAD").kind, 'permission')
+})

@@ -44,7 +44,7 @@ test('a posted reply is never drafted or posted again', async () => {
   const ledger: Record<string, Reply> = {}
   recordReplies(ledger, 'o/r', [{ pr: 3, comment: 5, body: 'fixed in abc' }, { pr: 3, body: 'all done' }])
   const sent: string[] = []
-  const send = async (_m: 'POST', path: string) => { sent.push(path); return { html_url: 'u' } }
+  const send = async (_m: 'POST' | 'PATCH', path: string) => { sent.push(path); return { html_url: 'u' } }
   let saves = 0
   await postReplies(ledger, { repo: 'o/r', number: 3, id: 'o/r#3' }, send, 0, 0, async () => [], () => { saves++ })
   assert.equal(sent.length, 2); assert.equal(saves, 2) // saved after each

@@ -12,7 +12,7 @@ export type Classified = { kind: Kind; why: string; remedy?: Remedy }
 
 // the order matters: the first that matches wins. Permission leads, because git prints "could not apply <sha>" after
 // the write it could not make, and that line alone reads as a conflict
-const PERMISSION = /insufficient permission|\bEACCES\b|unable to create file|unable to (?:create|write|append to) '?[^\n]*\.git\b[^\n]*permission denied/i
+const PERMISSION = /insufficient permission|\bEACCES\b|unable to create file|unable to unlink[^\n]*permission denied|unable to (?:create|write|append to) '?[^\n]*\.git\b[^\n]*permission denied/i
 const DENIED = /permission denied/i, GIT_DIR = /\.git(?:\/|\b)/, SSH = /publickey|password|authentication/i
 const NO_SESSION = /no agent session any ?more|conversation is gone|error_during_execution|No conversation found/i
 const QUOTA = /5-hour (?:window|limit)|usage limit|rate limit/i
@@ -42,13 +42,13 @@ export function classify(text: string): Classified {
   const t = full.replace(/\r/g, '\n').replace(/^(.*could not apply [0-9a-f]{4,})\b.*$/gim, '$1')
     .replace(/^(?:hint:\s*)?(?:Applying:|Auto-merging |CONFLICT \([^)]*\)|pick [0-9a-f]{7,}|dropping [0-9a-f]{7,})[^\n]*$/gim, (l) => (/^CONFLICT/i.test(l) ? 'CONFLICT' : ''))
   if (PERMISSION.test(t) || (DENIED.test(t) && GIT_DIR.test(t) && !SSH.test(t))) {
-    const said = lineOf(t, /insufficient permission|EACCES|unable to create|permission denied/i), where = pathIn(t) ?? "the clone's .git"
+    const said = lineOf(t, /insufficient permission|EACCES|unable to create|unable to unlink|permission denied/i), where = pathIn(t) ?? "the clone's .git"
     return {
       kind: 'permission', why: `git can't write to ${where}: its files aren't writable for Concierge (${said}). Not a conflict: nothing was pushed`,
       remedy: { act: 'side', text: "Make the repository's .git writable again",
         brief: `A git operation of Concierge's failed because it can't write to the repository: \`${said}\`. Where: ${where}. `
           + 'Find what there is owned by another user or not writable (ls -ld on it and its parents, `id` for who you are; files left by a run as root or another account are the usual cause), '
-          + "and make the clone's .git (objects, refs, worktrees, its lock files) writable for the user Concierge runs as. Change ownership or modes only inside that .git, never the code, "
+          + "and make it writable for the user Concierge runs as: the clone's .git (objects, refs, worktrees, its lock files), and any working file git said it couldn't replace or unlink (with its folder). Change ownership or modes only, never a file's content, "
           + 'never a branch. Then prove it: `echo probe | git hash-object -w --stdin` in the clone succeeds. End with what was wrong and what you changed.' },
     }
   }

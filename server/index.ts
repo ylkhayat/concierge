@@ -4128,6 +4128,14 @@ const stackRead = new Map<string, { sig: string; dirs: Offered[]; reading?: bool
 const stackMembers = (p: Pr) => treeChain(p).map((r) => state.prs[`${r.repo}#${r.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine && !x.dismissed)
 /** Each PR's own offer as its page shows it (its driver's, when a ticket's or the stack's run drives it). */
 async function stackOffers(ps: Pr[]): Promise<StackMember[]> {
+  // the stack's own agent offers too (a rebase of the whole stack, what it asks): read with the PRs' offers into the one
+  // card, as "pr 0". It had a card and a Go of its own beside the combined one
+  const sr = ps[0] && driveOf(driveKey(ps[0]))
+  const own = sr ? await runOffer(sr, false).then((o) => (o === ASK ? [] : ((o as Offer).steps?.directions ?? []) as Offered[]), () => [] as Offered[]) : []
+  const mine: StackMember[] = sr && own.length ? [{ pr: 0, id: `exec:${sr.id}`, title: "The stack's own agent (its steps are for the whole stack)", directions: own }] : []
+  return [...mine, ...await stackOffersOf(ps)]
+}
+async function stackOffersOf(ps: Pr[]): Promise<StackMember[]> {
   return Promise.all(ps.map(async (m) => {
     const d = driverFor(m.id), o = await (d ? driverOffer(d, false) : prOffer(m, false)).catch(() => ASK)
     return { pr: m.number, id: m.id, title: m.title, directions: o === ASK ? [] : ((o as Offer).steps?.directions ?? []) as Offered[] }
@@ -4212,19 +4220,20 @@ async function stackAdvance() {
       for (const st of g.steps.filter((x) => x.state === 'running')) {
         if (st.own) { if (!anchor || !ticketBusy(driveKey(anchor))) { st.state = 'done'; changed = true } continue }
         const ends = Object.entries(st.went ?? {}).map(([k, id]) => {
-          const pg = state.goes?.[k], p = state.prs[k], d = driverFor(p?.id ?? k)
+          const pg = state.goes?.[k], p = state.prs[k], xr = k.startsWith('exec:') ? state.execs[k.slice(5)] : undefined, d = xr ? undefined : driverFor(p?.id ?? k)
           if (!pg || pg.id !== id) return 'done' // another go took its place there: no longer this step's
           if (pg.steps.some((x) => x.state === 'failed')) return pg.steps.find((x) => x.state === 'failed')!.note ?? 'failed'
           const busy = pg.steps.some((x) => x.state === 'started' || x.state === 'running') || Object.values(state.watches ?? {}).some((w) => w.key === k && w.group === pg.id)
-            || (d ? isLive(d) : false) || (p ? ops.get(p.id)?.state === 'running' || posting.has(p.id) : false)
+            || (d ? isLive(d) : false) || xr?.state === 'running' || xr?.state === 'queued' || (p ? ops.get(p.id)?.state === 'running' || posting.has(p.id) : false)
           return busy ? 'busy' : 'done'
         })
         if (ends.includes('busy')) continue
         const why = ends.find((x) => x !== 'done')
         Object.assign(st, why ? { state: 'failed', note: String(why).slice(0, 300) } : { state: 'done' }); changed = true
       }
-      const { start, fail } = startable(g)
-      for (const n of fail) { Object.assign(g.steps[n], { state: 'failed', note: 'not run: a step it comes after failed' }); changed = true }
+      // (a failure runs down the whole chain at once: what waited on a step that just failed for that fails too)
+      let { start, fail } = startable(g)
+      while (fail.length) { for (const n of fail) { Object.assign(g.steps[n], { state: 'failed', note: 'not run: a step it comes after failed' }); changed = true } ({ start, fail } = startable(g)) }
       // the plan's own steps go to the stack's agent in one message
       const own = start.filter((n) => g.steps[n].own)
       if (own.length) {
@@ -4237,6 +4246,12 @@ async function stackAdvance() {
         for (const x of st.moves ?? []) by.set(x.pr, [...(by.get(x.pr) ?? []), x.m])
         st.went = {}; st.state = 'running'; changed = true
         for (const [id, moves] of by) {
+          if (id.startsWith('exec:')) { // the stack's own agent's step: a go on its run
+            const run = state.execs[id.slice(5)]
+            try { if (!run) throw new Error("the stack's run is gone"); st.went[id] = (await goWith(id, run.repo, undefined, { title: g.dir, steps: moves.map((m) => ({ ...m, need: 'must' as const })) }, {}, {}, '')).id }
+            catch (e) { Object.assign(st, { state: 'failed', note: (e as Error).message.slice(0, 300) }); break }
+            continue
+          }
           const p = state.prs[id], d = p && driverFor(p.id)
           if (!p || !d) { Object.assign(st, { state: 'failed', note: `#${id.split('#')[1]} is no longer open` }); break }
           const k = driverKey(d)
