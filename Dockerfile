@@ -39,6 +39,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # the newer git (above) ahead of Debian's on PATH; its libraries (libcurl-gnutls, expat, pcre2, zlib) came with Debian's git
 COPY --from=git /opt/git /opt/git
 ENV PATH=/opt/git/bin:$PATH
+# git run as root in here (a `docker exec`, which is root unless told otherwise) left files in the clones that the app,
+# running as you, could not replace: every rebase after it failed with "Permission denied". Root's git runs as the app's
+# user instead, once the app has dropped to it (pid 1 is no longer root's). No fork on the app's own calls.
+COPY <<'EOF' /opt/asuser/git
+#!/bin/sh
+if [ -w / ] && [ ! -O /proc/1 ]; then exec setpriv --reuid="$(stat -c %u /proc/1)" --regid="$(stat -c %g /proc/1)" --clear-groups /opt/git/bin/git "$@"; fi
+exec /opt/git/bin/git "$@"
+EOF
+RUN chmod 0755 /opt/asuser/git
+ENV PATH=/opt/asuser:$PATH
 
 # pnpm (corepack is gone from Node 25+) and the Claude Code CLI
 RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" && npm cache clean --force
@@ -154,6 +164,18 @@ chown -R "$uid:$gid" "$HOME/.config/atlascli" "$HOME/.azure"
 if [ -n "${GH_TOKEN:-}" ]; then
   as sh -c "gh extension list 2>/dev/null | grep -q gh-stack || gh extension install github/gh-stack --pin $GH_STACK_VERSION >/dev/null" || echo "gh stack could not be installed" >&2
 else echo "gh stack: installed at the next start, once you sign in to GitHub" >&2; fi
+# Ownership, kept right by the one process here that can: anything in the clones that isn't yours (left by a command
+# run as root, or by an install from before) is given back at every start, and again whenever the app meets a
+# "Permission denied" (it leaves $state/heal-permissions and waits for it to go). Never a macOS bind mount: ownership
+# there is the host's to say, and it would be every file of your code folder
+heal() {
+  for d in "${DECK_CLONES:-}" "${DECK_CODE:-${CODE_DIR:-}}"; do
+    [ -n "$d" ] && [ -d "$d" ] || continue
+    grep -q " $d fakeowner " /proc/mounts && continue
+    find "$d" -xdev ! -user "$uid" -exec chown -h "$uid:$gid" {} + 2>/dev/null || true
+  done
+}
+( heal; while :; do if [ -e "$state/heal-permissions" ]; then heal; rm -f "$state/heal-permissions"; fi; sleep 3; done ) >/dev/null 2>&1 &
 unset GH_TOKEN # the app's own copy (secrets.json, re-read every 30s) is the one that counts from here
 exec setpriv --reuid="$uid" --regid="$gid" --clear-groups env HOME="$HOME" "$@"
 EOF
