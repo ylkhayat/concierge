@@ -416,7 +416,7 @@ function PrNext({ pr, onOpen, has }: { pr: PrView; onOpen: () => void; has?: str
     <section className="card space-y-1.5 px-3 py-2">
       <button onClick={onOpen} title="Open this PR" className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
         <span className="shrink-0 font-mono font-semibold text-fg-2">#{pr.number}</span>
-        <span className="min-w-0 flex-1 truncate text-fg-1">{next.data.now?.line ?? plain(pr.title)}</span>
+        <span className="min-w-0 flex-1 truncate text-fg-1">{next.data?.now?.line ?? plain(pr.title)}</span>
         <ArrowRight className="size-3.5 shrink-0 text-fg-4" />
       </button>
       <MovesCard next={next} replyUrl={`${path}/reply`} replanUrl={`${path}/replan`} hush />
