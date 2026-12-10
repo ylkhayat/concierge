@@ -12,6 +12,7 @@ export type NowInput = {
   asks?: string // the blocking question, if the answer has one
   offered: number // runnable directions
   replan?: Replan
+  waits?: { what: string; since?: string } // what the agent left running when its run ended (a job, a watch): it is woken when that ends
 }
 
 const since = (at?: string) => (at ? { since: at } : {})
@@ -34,6 +35,9 @@ export function nowOf(i: NowInput): Now {
     const detail = [waits ? 'the agent is woken when it ends' : '', more].filter(Boolean).join(', ')
     return { who: 'concierge', state: 'running', line, ...(detail && { detail }), ...since(go!.at), stop: false, tone: 'run' }
   }
+  // the agent's run ended, but it left something running and is woken when that ends: not your move yet. It read as
+  // "Ready for you" with a Go, and each Go woke the agent only to wait on the same thing again
+  if (i.waits) return { who: 'concierge', state: 'running', line: `Concierge runs ${i.waits.what} for the agent`, detail: 'the agent is woken when it ends', ...since(i.waits.since), stop: false, tone: 'run' }
   if (replan?.state === 'running' || replan?.state === 'due') return { who: 'concierge', state: 'replanning', line: `Re-planning: ${replan.why}`, ...(replan.state === 'due' && { detail: 'starts after a quiet spell' }), ...since(replan.at), stop: false, tone: 'run' }
   if (run?.state === 'failed') return { who: 'nobody', state: 'failed', line: `The agent's run failed${run.error ? `: ${run.error}` : ''}`, tone: 'fail' }
   if (run?.state === 'interrupted') return { who: 'nobody', state: 'failed', line: `The agent's run was interrupted${run.error ? `: ${run.error}` : ''}`, tone: 'fail' }

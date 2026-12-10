@@ -3694,9 +3694,10 @@ function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   if (p?.closed) view.directions.length = 0 // a merged or closed PR offers nothing, its Work's other PRs' rebases included
   const asks = view.directions.flatMap((d) => d.steps).find((m) => m.act === 'decide' && m.blocking)?.text
   const op = p ? ops.get(p.id) : undefined
+  const held = Object.values(state.watches ?? {}).find((w) => w.key === key)
   const now = nowOf({
     run: holder ? { state: holder.state as 'running', phase: (holder as { phase?: string }).phase, since: holder.startedAt, error: holder.error } : { state: 'none' },
-    go, op: op && { label: op.label, state: op.state, error: op.error }, facts, pr: pk, asks, offered: view.directions.length, replan: replanOf(at),
+    go, op: op && { label: op.label, state: op.state, error: op.error }, waits: held && { what: held.job ? `the job "${held.job.cmd.slice(0, 60)}"` : 'a watch', since: held.at }, facts, pr: pk, asks, offered: view.directions.length, replan: replanOf(at),
   })
   const replan = replanOf(at)
   if (replan) o = { ...o, replan }

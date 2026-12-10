@@ -402,7 +402,7 @@ export function MovesCard({ next, replyUrl, replanUrl, busy, headed, idle, hush 
             </button>
             {read && <ReadOnly ds={offered} />}
           </div>
-        ) : <Note>Nothing to choose while the agent works: its next moves show here when it hands back.</Note>
+        ) : <Note>Nothing to choose while this runs: the next moves show here when it ends.</Note>
       ) : mode === 'replanning' ? (
         // the card keeps its rows and its height; they are locked (dimmed, out of reach) until the new plan replaces them
         <>
