@@ -567,7 +567,7 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
     const cmd = slot('exec') ? execCommand(slot('exec'), ids) : ''
     const brief = group.map((h) => ids.length > 1 ? `${h.id}:\n${h.brief}` : h.brief).join('\n\n')
     const next = enqueueExec(ids, repo, false, { label: `Handed over from ${src}`, prompt: `${cmd}\n\nHanded over from ${src}, whose run decided this:\n${brief}`.trim() })
-    note(key, { at: at(), kind: 'event', text: next ? `Handed over to ${names}: ${ids.length === 1 ? 'its own run' : 'one run for them, in this order,'} started, and its progress shows on ${ids[0]}.${assigned}` : `Could not start ${names}'s run.${assigned}` })
+    note(key, { at: at(), kind: 'event', text: next ? `Handed over to ${names}: ${ids.length === 1 ? 'its own run' : 'one run for them, in this order,'} started, and its progress shows on ${ids[0]}.${assigned}\n${brief}` : `Could not start ${names}'s run.${assigned}` })
     if (next) for (const id of ids) alert(ticketTarget(id), `Handed over from ${src}: its run started`, 'info')
   }
   void pollTickets()
@@ -859,6 +859,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
           const peer = Object.values(state.prs).find((x) => x.repo === repo && x.number === Number(n) && x.mine && !x.closed)
           if (!peer) throw new Error(`#${n} isn't one of your open PRs`)
           sendReply(peer, m.brief ?? m.text)
+          note(where, { at: new Date().toISOString(), kind: 'event', text: `Handed over to #${n}: its agent has the brief.\n${m.brief ?? m.text}` })
         } else if (to === 'new') {
           // from a stack's or a ticket's run: named after the top PR it holds (new work sits on top of the stack)
           const from = p ?? held.at(-1)
@@ -3981,7 +3982,7 @@ app.post('/handover/new', async (c) => {
   if (ticketBusy(id)) { logged(p.id, `Handed over to ${id}, which already has a run going: the brief waits for you there`); return c.json({ id, started: false }) }
   const cmd = slot('exec') ? execCommand(slot('exec'), [id]) : ''
   const run = enqueueExec([id], repo, false, { label: `Handed over from #${p.number}`, prompt: `${cmd}\n\nHanded over from ${repo}#${p.number}, whose discussion decided this:\n${brief.trim()}`.trim() })
-  logged(p.id, run ? `Handed over to ${id}: its own run started, and its progress shows on ${id}` : `Made ${id}, but its run couldn't start: start it from Ship`)
+  logged(p.id, run ? `Handed over to ${id}: its own run started, and its progress shows on ${id}.\n${brief.trim()}` : `Made ${id}, but its run couldn't start: start it from Ship`)
   void pollTickets()
   return c.json({ id, started: !!run })
 })
