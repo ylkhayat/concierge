@@ -974,7 +974,26 @@ async function condCheck(w: Watch): Promise<{ ok: boolean; out: string; blocked?
   return { ok: e.end === 'held' || e.end === 'failed', out: e.why, blocked: e.end === 'blocked' }
 }
 let checkingWatches = false
+/**
+ * Nobody waits (offer.ts NO_WAIT): a watch that only waits (for a review, CI, a merge; no job behind it) is ended, with
+ * the steps held for it, so nothing reads "Concierge runs a watch" for hours. Jobs run on. Once at start and with every check.
+ */
+function dropWaits() {
+  const ws = Object.values(state.watches ?? {}).filter((w) => !w.job)
+  if (!ws.length) return
+  for (const w of ws) {
+    delete state.watches![w.id]
+    const g = state.goes?.[w.key]
+    const st = g?.steps.find((x) => x.watch === w.id)
+    if (st) Object.assign(st, { state: 'cancelled', note: "Concierge doesn't wait for this: it shows here by itself when GitHub has it", watch: undefined })
+    // what was held for it alone goes with it (nothing else of that go still runs)
+    if (g && !g.steps.some((x) => x.watch || x.run || x.op)) for (const x of g.steps) if (x.state === 'held') Object.assign(x, { state: 'cancelled', note: 'it waited on a watch, and Concierge no longer waits' })
+  }
+  save(); bus.emit('change')
+}
+setTimeout(dropWaits, 5000)
 async function checkWatches() {
+  dropWaits()
   if (fleet.elsewhere() || checkingWatches || !Object.keys(state.watches ?? {}).length) return
   checkingWatches = true
   try {
