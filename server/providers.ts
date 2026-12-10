@@ -195,6 +195,13 @@ const OLLAMA_HERE = process.env.OLLAMA_HOST?.replace(/\/$/, '') || 'http://127.0
 export const ollamaOf = (p: ProviderId) => accountOf(p).host?.replace(/\/$/, '') || OLLAMA_HERE
 // the skills folder for tools that aren't Claude Code (agentHome.ts): Copilot is pointed at it, Codex has it linked in
 const skillsDir = await agentSkills()
+/** The Claude sign-in a nested Claude Code should use: the first Claude account that can take work now. */
+function claudeFor(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const c = accounts().find((x) => x.kind === 'claude' && available(x.id)) ?? accounts().find((x) => x.kind === 'claude' && x.home)
+  if (!c) return {}
+  const env = envOf(c.id, base)
+  return { ...(env.CLAUDE_CONFIG_DIR && { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR }), CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN }
+}
 export function envOf(p: ProviderId, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const a = accountOf(p)
   if (a.kind === 'claude' && a.home) {
@@ -204,6 +211,10 @@ export function envOf(p: ProviderId, base: NodeJS.ProcessEnv = process.env): Nod
     if (onFallbackToken(p) || (a.keyEverywhere && accountToken(p))) env.CLAUDE_CODE_OAUTH_TOKEN = accountToken(p)
     return env
   }
+  // an agent that isn't Claude still starts Claude Code now and then (a skill's `claude -p /revise`): that nested
+  // session gets the sign-in of a Claude account that works here (its folder, or its fallback token), never whatever
+  // the bare environment has. A Codex run's /revise found the first account's expired login and couldn't start
+  if (a.kind !== 'claude') base = { ...base, ...claudeFor(base) }
   if (a.kind === 'openai' && a.home) return { ...base, CODEX_HOME: a.home }
   // a Google account: its own Gemini CLI folder, signed in with Google (its plan), the sign-in kept in a plain file
   if (a.kind === 'gemini') return { ...base, GEMINI_CLI_HOME: geminiHome(p), GOOGLE_GENAI_USE_GCA: 'true', GEMINI_FORCE_FILE_STORAGE: 'true', GEMINI_API_KEY: '' }
