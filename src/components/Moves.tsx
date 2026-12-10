@@ -64,7 +64,9 @@ export function summary(d: Direction, on: (i: number) => boolean): string {
 }
 
 /** Concierge's own direction (a rule over the facts: rebase, publish, fix CI), not the agent's: one step, one press, nothing to tick. */
-const onePress = (d: Offered) => d.by === 'concierge' && d.steps.length === 1 && d.steps[0].act !== 'decide'
+// Concierge's own single step carries its Go on its row only when it is the one thing offered. Beside other directions
+// it is one of the choices, with the one Go under them all: two Go buttons in one card read as two things to press
+const onePress = (d: Offered, all: Offered[]) => all.length === 1 && d.by === 'concierge' && d.steps.length === 1 && d.steps[0].act !== 'decide'
 const ByConcierge = () => <span className="inline-flex shrink-0 items-center rounded-full bg-fill px-1.5 label text-fg-3" title="Offered by Concierge from how things stand now, not by the agent">Concierge</span>
 
 type Track = { go: Go; live: boolean; retry?: { key: string; done: (g?: Go) => void } }
@@ -97,12 +99,12 @@ export function Moves({ ds, open, onOpen, on, onToggle, picks, onPick, track, pr
   const jobs = useApi<{ jobs?: Jobs }>(vpn ? '/running' : undefined, { staleTime: 30_000 }).data?.jobs
   // a refusal is said: the choice used to stay as it was with no word why
   const jobsOn = (h: Jobs['hosts'][number]) => api('/settings', { jobMachine: h.here ? '' : h.name }).then(() => refresh('/running'), (e: Error) => toast(e.message, 'error'))
-  const choose = ds.filter((d) => !onePress(d))
+  const choose = ds.filter((d) => !onePress(d, ds))
   const stOf = (d: Offered, m: Move) => (track && track.go.dir === d.title ? track.go.steps.find((x) => x.text === m.text) : undefined)
   return (
     <div className="space-y-0.5" role="radiogroup" aria-label="The directions offered">
       {ds.map((d) => {
-        if (onePress(d)) {
+        if (onePress(d, ds)) {
           // Concierge's own: what it will do, and its Go right there (a go made from it shows its state in the button's place)
           const m = d.steps[0], A = ACT[m.act], st = stOf(d, m), info = detail(m)
           return (
@@ -339,8 +341,8 @@ export function MovesCard({ next, replyUrl, replanUrl, busy, headed, idle, hush 
   const starting = going.pending ? mine : undefined
   const mode = cardMode(v, { starting: !!starting, busy })
   const cur = starting ?? v?.go, live = mode === 'going'
-  const choose = ds.filter((d) => !onePress(d))
-  const d = choose.find((x) => x.title === (live ? cur?.dir : picked)) ?? choose[0]
+  const choose = ds.filter((d) => !onePress(d, ds))
+  const d = choose.find((x) => x.title === (live ? cur?.dir : picked)) ?? choose.find((x) => x.recommended) ?? choose[0]
   // a new card (the offer changed under it) or another direction: nothing ticked or picked carries over; the agent's
   // pick is marked, but only your click decides
   useEffect(() => { setChecked({}); setPicks({}) }, [v?.turn, d?.title])
