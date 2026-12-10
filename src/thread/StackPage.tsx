@@ -248,8 +248,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : goal ? 'bg-wait' : 'bg-ok'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {/* the last Publish, as a badge: what it landed or why it failed shows on hover, never as lines of its own */}
-              {pubFailed ? <StateBadge tone="fail" label="publish failed">{`${pubFailed.endedAt ? `${new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ` : ''}${pubFailed.result ?? pubFailed.last ?? 'it stopped without saying why'}`}</StateBadge>
-                : landed && <StateBadge tone="ok" label="published">{`${new Date(landed.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${landed.result ?? ''}`}</StateBadge>}
+              {pubFailed ? <StateBadge tone="fail" label="publish failed" title="Publish failed" at={pubFailed.endedAt && new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} detail={pubFailed.result ?? pubFailed.last ?? 'It stopped without saying why'} hint="Nothing was pushed. Publish again once this is put right." />
+                : landed && <StateBadge tone="ok" label="published" title="Published" at={new Date(landed.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} detail={landed.result ?? ''} />}
               {stepBtn}
             </div>}
             {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}

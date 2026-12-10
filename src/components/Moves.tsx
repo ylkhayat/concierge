@@ -83,9 +83,9 @@ function StepEnd({ m, st, at, retry, out, onOut }: { m: Move; st: Go['steps'][nu
                 run={() => api('/go/retry', { key: retry.key, text: m.text }) as Promise<{ go?: Go }>} onDone={(r) => retry.done(r.go)}>Retry</ActBtn>
       )}
       {/* how it stands, on a pill; why, on hover: the row keeps its place and its words whatever happened to it */}
-      <StateBadge tone={st.state === 'failed' ? 'fail' : st.state === 'done' ? 'ok' : st.state === 'running' || st.state === 'started' ? 'run' : 'idle'} label={brief(st.state, at)}>
-        {st.note ? <><span className="block font-medium">{S.label}</span>{st.note}</> : undefined}
-      </StateBadge>
+      <StateBadge tone={st.state === 'failed' ? 'fail' : st.state === 'done' ? 'ok' : st.state === 'running' || st.state === 'started' ? 'run' : 'idle'} label={brief(st.state, at)}
+                  title={st.note ? `${m.text.length > 44 ? `${m.text.slice(0, 43)}…` : m.text}` : undefined} at={st.note ? S.label : undefined} detail={st.note}
+                  hint={st.state === 'failed' ? 'Nothing after it ran. Its way past shows as a new direction when there is one.' : undefined} />
     </>
   )
 }
