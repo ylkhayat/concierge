@@ -12,8 +12,9 @@ import { providerFor } from './providers.ts'
 import { config, type Job, type Pr } from './store.ts'
 
 export type Route = 'answer' | 'edit' | 'change'
-/** Most one reply run may spend, per route (config.replyCaps overrides). */
-export const capOf = (r: Route) => ({ answer: 0.05, edit: 0.5, change: 2, ...config.replyCaps })[r]
+/** Most one reply run may spend, per route (config.replyCaps overrides). A change was capped at $2: a chosen direction
+ *  ("Finish the fix") stopped mid-work with "my budget was nearly spent" and was offered again, turn after turn. */
+export const capOf = (r: Route) => ({ answer: 0.05, edit: 1, change: 10, ...config.replyCaps })[r]
 /** The model per route on a Claude account (undefined: the account's own default, the large one). */
 export const modelOf = (r: Route) => (r === 'edit' ? 'sonnet' : undefined)
 /** Seconds a new reply waits for more of your messages, so they go to one run. */
