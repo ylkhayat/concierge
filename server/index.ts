@@ -1679,7 +1679,7 @@ async function explainedOf(id: string, max = 8000) {
   return r?.overlay ? `${r.stale ? '(for an older push) ' : ''}${JSON.stringify(r.overlay).slice(0, max)}` : '(not explained yet)'
 }
 // the discussions routes: server/routes/discussions.ts
-discussionsRoutes(app, { execBoard: { get tickets() { return execBoard.tickets } }, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember })
+discussionsRoutes(app, { execBoard: { get tickets() { return execBoard.tickets } }, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember, findingsOf: async (p) => { const r = await ownReview(p); return r ? [...(r.json.review_comments ?? []), ...Object.values(r.json.files ?? {}).flatMap((f) => f.comments ?? [])].filter((x) => !x.resolved && x.body).map((x) => x.body!) : [] } })
 
 // the skillsAdvice routes: server/routes/skillsAdvice.ts
 skillsAdviceRoutes(app)

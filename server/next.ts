@@ -88,7 +88,58 @@ ticket's outcome line) or a separate block (deck-replies, deck-watch), put it he
 - "handovers": work the user asked you to hand to a ticket's own agent, started now: [{"to":"AB-123","brief":"…"}]
 - "decided": decisions taken in this run that belong in the plan: ["…"]
 - "tickets": a run on tickets, one entry each: {"id":"AB-1","state":"shipped","branch":"…","sha":"…"} (state: shipped, ready, refined, failed with "why")
+- "cards": on a run about one PR or one ticket, the two cards its page shows, written from what you read for the
+  developer who opens that page. Update them whenever the change or the discussion moved; leave the field out on a turn
+  where nothing about them changed.
+  {"understanding":{"status":"3 behaviours change, tests cover 2","points":[{"text":"…","example":"…","file":"path","lines":"12-40"}],"changed":"…","edges":["…"]},
+   "intent":{"status":"Decided; 2 points open","problem":"…","chosen":{"label":"…","why":"…"},"setAside":[{"label":"…","why":"…"}],"watch":["…"],"sources":["ticket AB-1","the PR description","thread on file.ts:20"]}}
+  understanding is the solution itself: 3 to 8 points in the order to read them, each one full plain sentence with a
+  concrete name, number or format in it; example: a concrete case ("a 600-token result is sent as two appends"); file
+  and lines: where to look (leave out when there is no single place). A documents-only change (an ADR, docs): its
+  decisions, each with its consequence, at that decision's lines. changed: what moved since the head you last saw in
+  this session (leave out on a first run). edges: what it does not cover or how it fails, 0 to 3. Never why it was needed.
+  intent is the way it was solved: problem (what asked for it, one or two sentences), chosen (the approach and why),
+  setAside (the alternatives the material names and why not; never invent one), watch (what to keep an eye on once it
+  lands), sources (where each of these comes from). Never a file breakdown.
+  status: a fact in 2 to 6 words ("4 decisions, 1 unclear"), never a headline.
 Leave out the fields that don't apply.`
+
+// --- the cards an agent writes (the block's "cards"): Understanding is the solution, Intent the way it was solved.
+// They used to be written blind by a short call that saw 4000 characters of the diff, capped to headlines.
+export type Point = { text: string; example?: string; file?: string; lines?: string }
+export type UnderstandingCard = { status: string; points: Point[]; changed?: string; edges: string[] }
+export type Chosen = { label: string; why: string }
+export type IntentCard = { status: string; problem: string; chosen: Chosen; setAside: Chosen[]; watch: string[]; sources: string[] }
+export type Cards = { understanding?: UnderstandingCard; intent?: IntentCard }
+
+/** The block's cards, as far as they hold: each string cut to its length, each list to its size, and what isn't a
+ *  card (no point with a sentence; neither a problem nor an approach) left out, so one bad field never costs both. */
+export function cardsOf(block: unknown): Cards {
+  const c = (block as { cards?: any } | null)?.cards
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return {}
+  const t = (x: unknown, n: number) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, n) : '')
+  const list = (x: unknown, max: number, n = 300) => (Array.isArray(x) ? x : []).map((y) => t(y, n)).filter(Boolean).slice(0, max)
+  const pick = (x: any): Chosen[] => (t(x?.label, 120) ? [{ label: t(x.label, 120), why: t(x.why, 400) }] : [])
+  const out: Cards = {}
+  const u = c.understanding, points = (Array.isArray(u?.points) ? u.points : []).flatMap((p: any): Point[] => {
+    const text = t(p?.text, 400), example = t(p?.example, 300), file = t(p?.file, 300), lines = /^\d+(\s*[-–]\s*\d+)?$/.test(t(p?.lines, 30)) ? t(p.lines, 30) : ''
+    return text ? [{ text, ...(example && { example }), ...(file && { file }), ...(file && lines && { lines }) }] : []
+  }).slice(0, 8)
+  if (points.length) out.understanding = { status: t(u.status, 60) || `${points.length} point${points.length === 1 ? '' : 's'}`, points, ...(t(u.changed, 400) && { changed: t(u.changed, 400) }), edges: list(u.edges, 3) }
+  const i = c.intent, problem = t(i?.problem, 400), chosen = pick(i?.chosen)[0]
+  if (problem || chosen) out.intent = {
+    status: t(i.status, 60) || (chosen ? 'Approach chosen' : 'No approach named'), problem, chosen: chosen ?? { label: '', why: '' },
+    setAside: (Array.isArray(i.setAside) ? i.setAside : []).flatMap(pick).slice(0, 4), watch: list(i.watch, 4), sources: list(i.sources, 6, 120),
+  }
+  return out
+}
+/** A final message's cards: undefined when it has no block (nothing was said about them), {} when its block leaves
+ *  them out (the agent's word that they still hold). */
+export function cardsIn(message: string): Cards | undefined {
+  const m = message.match(BLOCK)
+  if (!m) return undefined
+  try { const r = JSON.parse(m[1]); return r && typeof r === 'object' && !Array.isArray(r) ? cardsOf(r) : undefined } catch { return undefined }
+}
 
 /** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
  *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */

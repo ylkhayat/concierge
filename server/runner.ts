@@ -45,7 +45,7 @@ import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
 import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
-import { DECIDE_NOTE, expandResult, fromAgent, hashOf, proseOf, type NextSteps } from './next.ts'
+import { cardsIn, DECIDE_NOTE, expandResult, fromAgent, hashOf, proseOf, type Cards, type NextSteps } from './next.ts'
 import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
 import { sideOnlyEnv, WT_NOTE } from './gate.ts'
@@ -1426,6 +1426,9 @@ function start(pr: Pr, on?: string) {
         if (pr.mine) { const d = repliesIn(String(r.result)).filter((x) => x.pr === pr.number); if (d.length) recordReplies(state.replies ??= {}, pr.repo, d, undefined, (id) => state.prs[id]?.feedbackAt) }
         // kept on the PR too: the job's slot is taken by the next run (a reply, a re-run), whatever that one ends as
         if (job.summary) pr.lastSaid = { summary: job.summary, at: new Date().toISOString(), kind: job.kind }
+        // the Intent and Understanding cards it wrote, from the code it read (routes/discussions.ts keeps them)
+        const cards = cardsIn(String(r.result))
+        if (cards) bus.emit('cards', `pr:${pr.id}`, cards)
         // its own word that nothing is left (an empty deck-next block), kept apart: next is trimmed later for other reasons
         job.leftNothing = job.next?.source === 'agent' && !job.next.steps.length
         // it saw what waited and found nothing to do: those comments, by id, aren't offered for another Fix on their own
@@ -1752,6 +1755,7 @@ function startExec(run: ExecRun, on?: string) {
   }, run.repo)
   const now = new Date().toISOString(), wasPaused = !!run.pausedAt
   let turns: number | undefined
+  let cards: Cards | undefined // what its answer wrote for the ticket's two cards (next.ts cardsIn)
   const ev = (to: JobState, cause: string, extra: Partial<ExecRun> = {}) => {
     if (to === 'running' && cause !== 'continued') useFrom(key)
     return transition('exec', run.ids.join(' → '), run.id, run, to, cause, extra, { kind: run.label ?? 'exec', costUsd: run.costUsd, turns, refused: run.refused?.length, ...(ENDS.has(to) && usedBy(key, config.exec.command)) })
@@ -1855,11 +1859,13 @@ function startExec(run: ExecRun, on?: string) {
       run.refused = refusalsOf(m)
       const text = expandResult(String(m.result ?? '').trim(), run.role) // the block is the answer (next.ts)
       if (m.is_error || refusedForLimit(text)) run.error = short(m.result ?? m.subtype, 400)
-      if (text && !refusedForLimit(text)) { ({ summary: run.summary, next: run.next } = finalWords(text)); read(text, true) }
+      if (text && !refusedForLimit(text)) { ({ summary: run.summary, next: run.next } = finalWords(text)); read(text, true); cards = cardsIn(text) }
     },
     onEnd: (e) => {
       turns = e.turns
       run.endedAt = new Date().toISOString()
+      // one ticket's own run: its cards, kept once the run has its end (a ticket's card is written for a run and its end)
+      if (cards && run.ids.length === 1 && !run.role) bus.emit('cards', `ticket:${run.ids[0]}`, cards)
       addSpend(run.costUsd ?? 0, run.provider, run.tokens)
       const told = (kind: 'error' | 'event', text: string) => note(key, { at: run.endedAt!, kind, text })
       const finished = () => { save(); bus.emit('exec'); bus.emit('exec-finished', run); pump() }

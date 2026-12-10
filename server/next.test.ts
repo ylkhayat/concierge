@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fromAgent, proseOf } from './next.ts'
+import { cardsIn, cardsOf, expandResult, fromAgent, proseOf } from './next.ts'
 
 const block = (json: string) => `Reviewed #12: two findings in crit.\n\n\`\`\`deck-next\n${json}\n\`\`\`\n`
 
@@ -82,4 +82,59 @@ test('the block is the whole answer: its fields reach every reader, whatever the
   assert.match(expandResult('x\n\n```deck-next\n{"state":"failed","why":"no access","directions":[]}\n```', 'side'), /^SIDE failed: no access$/m)
   assert.equal(expandResult('no block'), 'no block')
   assert.equal(expandResult('x\n\n```deck-next\n{"directions":[]}\n```'), 'x\n\n```deck-next\n{"directions":[]}\n```') // nothing to add
+})
+
+test('the cards an agent wrote are read from its block: cut to their sizes, junk left out', () => {
+  const long = 'x'.repeat(900)
+  const c = cardsOf({ cards: {
+    understanding: {
+      status: '3 behaviours change, tests cover 2', changed: 'The retry now stops at 3.',
+      points: [
+        { text: '  A result over 500 tokens is sent as\n several appends. ', example: 'a 600-token result is sent as two appends', file: 'server/send.ts', lines: '12-40' },
+        { text: long, example: long, lines: '7' }, { text: '' }, 'junk', { text: 'Third.', file: 'a.ts', lines: 'near the top' },
+        ...Array.from({ length: 9 }, (_, i) => ({ text: `Point ${i}.` })),
+      ],
+      edges: ['It does not cover streaming.', 2, 'b', 'c', 'd'],
+    },
+    intent: {
+      status: long, problem: 'AB-1 asked for results that fit one message.', chosen: { label: 'Split on append', why: 'no schema change' },
+      setAside: [{ label: 'A rewrite', why: 'too large' }, { why: 'no label' }, 'junk', { label: 'b' }, { label: 'c' }, { label: 'd' }, { label: 'e' }],
+      watch: ['Latency of the second append', '', 'b', 'c', 'd', 'e'], sources: ['ticket AB-1', 'the PR description', 3, 'c', 'd', 'e', 'f', 'g'],
+    },
+  } })
+  const u = c.understanding!, i = c.intent!
+  assert.equal(u.status, '3 behaviours change, tests cover 2')
+  assert.equal(u.points.length, 8)
+  assert.deepEqual(u.points[0], { text: 'A result over 500 tokens is sent as several appends.', example: 'a 600-token result is sent as two appends', file: 'server/send.ts', lines: '12-40' })
+  assert.equal(u.points[1].text.length, 400); assert.equal(u.points[1].example!.length, 300)
+  assert.equal(u.points[1].lines, undefined) // lines say nothing without their file
+  assert.deepEqual(u.points[2], { text: 'Third.', file: 'a.ts' }) // lines that aren't a range are dropped
+  assert.deepEqual(u.edges, ['It does not cover streaming.', 'b', 'c'])
+  assert.equal(u.changed, 'The retry now stops at 3.')
+  assert.equal(i.status.length, 60)
+  assert.deepEqual(i.setAside.map((x) => x.label), ['A rewrite', 'b', 'c', 'd'])
+  assert.equal(i.watch.length, 4); assert.equal(i.sources.length, 6)
+})
+
+test('a card with nothing to say is no card, and one bad card never costs the other', () => {
+  assert.deepEqual(cardsOf({}), {})
+  assert.deepEqual(cardsOf({ cards: 'yes' }), {})
+  assert.deepEqual(cardsOf({ cards: { understanding: { status: 'Fine', points: [] }, intent: { status: 'Fine' } } }), {})
+  const c = cardsOf({ cards: { understanding: { points: [{ text: 'One.' }] }, intent: { problem: 'It broke.' } } })
+  assert.equal(c.understanding!.status, '1 point') // no status given: the count, a fact
+  assert.deepEqual(c.intent, { status: 'No approach named', problem: 'It broke.', chosen: { label: '', why: '' }, setAside: [], watch: [], sources: [] })
+})
+
+test('a message says whether its block spoke of the cards', () => {
+  assert.equal(cardsIn('No block here.'), undefined)
+  assert.deepEqual(cardsIn(block('{"directions":[]}')), {}) // left out: they still hold
+  assert.equal(cardsIn(block('{"directions":[],"cards":{"intent":{"problem":"It broke."}}}'))!.intent!.problem, 'It broke.')
+  assert.equal(cardsIn(block('not json')), undefined)
+})
+
+test('the block with cards still reads as the next moves, and the prose hides it', () => {
+  const msg = block('{"directions":[],"state":"done","cards":{"intent":{"problem":"It broke."}}}')
+  assert.equal(fromAgent(msg).steps?.source, 'agent')
+  assert.equal(proseOf(msg), 'Reviewed #12: two findings in crit.')
+  assert.equal(expandResult(msg), msg) // nothing of the cards is written out as a line
 })
