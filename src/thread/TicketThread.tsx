@@ -14,6 +14,7 @@ import { PHASE_LABEL } from '../components/ExecList.tsx'
 import { api, param, setParam, useFeedLoading, type TicketView, useWholeTicket } from '../lib.ts'
 import type { Now } from '../../server/contract.ts'
 import { movesUnder, useNext } from '../components/Moves.tsx'
+import { asksOf } from '../now.ts'
 import { useMine } from '../mine.ts'
 import { Dock } from './Dock.tsx'
 import { appendDraft } from '../draft.ts'
@@ -129,7 +130,7 @@ export function TicketThread(given: TicketThreadProps) {
           <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={atWork ? atWork.line : t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={atWork ? (atWork.tone === 'idle' ? 'quiet' : atWork.tone) : t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
                                            why={t.queued ? queuedText(t.queued) : t.busy ? phase : !next ? 'Nothing waits on you here.' : undefined} />}
-                  topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
+                  topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: asksOf(nextQ.data) }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />
       </>)}
       pane={pane === 'overview' ? <TicketOverview t={t} why={!t.busy && next ? TITLE[next](t) : undefined} onPr={openPr} onOpen={() => setPane('ticket')} onStack={props.onSelect} /> : pane === 'domain' ? <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
         : ticketBody}

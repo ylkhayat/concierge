@@ -118,7 +118,9 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
   )
 }
 
-type Finding = { id: string; path?: string; line?: number; end?: number; body: string; dropped: boolean }
+export type Finding = { id: string; path?: string; line?: number; end?: number; body: string; dropped: boolean }
+/** Where a finding is, as its row says it (the card's list of them says it the same way). */
+export const findingWhere = (f: Finding) => (f.path ? `${f.path}${f.line ? `:${f.line}${f.end && f.end !== f.line ? `–${f.end}` : ''}` : ''}` : 'The whole PR')
 /** A review read in Concierge (no crit): each finding the agent wrote, kept or dropped before you post. Dropped ones
  *  aren't posted; the counts and the Next panel follow at once. */
 function Findings({ pr, toast }: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void }) {
@@ -131,9 +133,9 @@ function Findings({ pr, toast }: { pr: PrView; toast: (m: string, tone?: 'ok' | 
       {!list.length ? <p className="text-small text-fg-3">{pr.job?.state === 'running' ? 'The review is writing them now…' : 'The review found nothing to flag.'}</p> : (
         <ul className="-my-1 divide-y divide-line">
           {list.map((f) => (
-            <li key={f.id} className={`py-2 ${f.dropped ? 'opacity-50' : ''}`}>
+            <li key={f.id} id={`finding-${f.id}`} className={`py-2 ${f.dropped ? 'opacity-50' : ''}`}>
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-3" title={f.path}>{f.path ? `${f.path}${f.line ? `:${f.line}${f.end && f.end !== f.line ? `–${f.end}` : ''}` : ''}` : 'The whole PR'}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-3" title={f.path}>{findingWhere(f)}</span>
                 <button onClick={() => void set(f, !f.dropped)} className="shrink-0 rounded-full px-2 text-meta font-medium text-fg-3 ring-1 ring-line transition-colors hover:text-fg-1">{f.dropped ? 'Keep' : 'Drop'}</button>
               </div>
               <div className={`mt-1 text-small leading-relaxed text-fg-2 ${f.dropped ? 'line-through' : ''}`}><Md text={f.body} /></div>

@@ -14,6 +14,7 @@ import { Description, ghost, SubmitDialog, Turns, usePrThread, type PrThreadProp
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../lib.ts'
 import { explainPath } from '../query.ts'
 import { movesUnder, useNext } from '../components/Moves.tsx'
+import { asksOf } from '../now.ts'
 import { useMine } from '../mine.ts'
 import { Dock } from './Dock.tsx'
 import { appendDraft } from '../draft.ts'
@@ -206,7 +207,7 @@ export function PrThread(given: PrThreadProps) {
         vitals={(<>
             <Vitals key={whole ? 'stack' : 'own'} scope={stack ? { size: stack.length, stack: whole, set: (v) => { lastWhole = v; setWhole(v) } } : undefined}
                     shipping={<ShippingVital update={lastUpdate(feed)} title={shipTitle} tone={shipTone} busy={busy && !pr.waiting} at={next ? STEP[next] ?? 1 : busy ? 1 : 4} why={pr.status === 'queued' ? queuedText(pr.queued) : !next && !busy ? 'Nothing waits on you here.' : undefined} />}
-                    topics={{ target, member: `pr:${pr.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
+                    topics={{ target, member: `pr:${pr.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, facts: whole ? undefined : { awaiting: pr.mine ? pr.awaiting : undefined, url: pr.url, asks: asksOf(nextQ.data) }, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
         </>)}
         pane={shown === 'overview' ? <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setPane(t === 'stack' && !stackNext ? 'overview' : t)} /> : shown === 'stack' && stackNext ? <div className="flex h-full min-h-0 flex-col p-4">{stackNext}</div> : shown === 'explain' ? (
             <Suspense fallback={<div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-4" /></div>}>

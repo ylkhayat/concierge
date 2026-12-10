@@ -7,7 +7,7 @@ import { ArrowLeft, CheckCircle2, Copy, Compass, LoaderCircle, RotateCcw, Rocket
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Action, Discussion as D, Topic } from '../../server/discussions.ts'
-import { CardPage } from './CardPage.tsx'
+import { CardPage, type CardFacts } from './CardPage.tsx'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import { api, type Activity } from '../lib.ts'
 import { ago } from '../time.ts'
@@ -25,7 +25,7 @@ type Toast = (m: string, tone?: 'ok' | 'error') => void
  *  something works on it. Its line stays put under the pointer: what more there is to know (its gist, why, what
  *  happened last) floats under it, in addition. It used to take the status line's place and lift the card a pixel, so
  *  pointing at a vital to read where it stands replaced that very line. A click opens what it holds, under the row. */
-export function Vital({ name, status, lane, meter, foot, busy, idle, flag, back, open, onOpen, peek, glow, stale }: { icon?: ReactNode; name: string; status: string; lane: string; meter?: ReactNode; foot?: ReactNode; busy?: boolean; idle?: boolean; flag?: boolean; back?: ReactNode; open?: boolean; onOpen?: () => void; peek?: ReactNode; glow?: boolean; stale?: boolean }) {
+export function Vital({ name, status, lane, meter, foot, busy, idle, flag, back, open, onOpen, peek, glow, stale }: { icon?: ReactNode; name: string; status: string; lane: string; meter?: ReactNode; foot?: ReactNode; busy?: boolean; idle?: boolean; flag?: boolean; back?: ReactNode; open?: boolean; onOpen?: () => void; peek?: ReactNode; glow?: boolean; stale?: string }) {
   // its status fades in when it changes, not when the page opens or its data first lands
   const settled = useRef(0)
   useEffect(() => { settled.current = Date.now() }, [])
@@ -39,7 +39,8 @@ export function Vital({ name, status, lane, meter, foot, busy, idle, flag, back,
         <span className="label shrink-0 !tracking-[0.03em] text-fg-3 max-sm:normal-case max-sm:!tracking-normal">{name}</span>
       {/* what is going on now: always there */}
       <p key={status} className={`min-w-0 flex-1 truncate text-small font-medium text-fg-1 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[detail-in_400ms_var(--ease-out)]' : ''}`}>{status}</p>
-      {stale && !busy && <span className="shrink-0 rounded-full bg-wait/12 px-1.5 text-micro font-medium text-wait-text" title="The work moved on since this card was written: Refresh both, in the card, writes both again">new push</span>}
+      {/* written for an earlier version of the work: it still says what it knew (it used to give way to "Catching up…") */}
+      {stale && <span className="max-w-[45%] shrink-0 truncate text-micro text-fg-4" title={`This card is ${stale}: it is brought up to date behind what it says`}>{stale}</span>}
       {flag && <span className="inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-2" title="It has something for the agent: point at it, or open it, to send"><Send className="size-3" /><span className="sr-only">has something for the agent</span></span>}
       {/* how far along: a hairline along its foot (what happened last shows under the pointer, in its line) */}
       {meter && <div className="pointer-events-none absolute inset-x-2.5 bottom-[3px] min-w-0">{meter}</div>}
@@ -158,9 +159,13 @@ export function ShippingVital({ title, tone, why, busy, update }: { title: strin
 // what a card is doing while busy, in its own words
 const PHASE: Record<NonNullable<D['phase']>, string> = { refreshing: 'Catching up on the latest work…', answering: 'Answering from the card…', reading: 'Reading the code for this one…' }
 
+// a card written for an earlier version of the work, in the words of what moved since
+const BEFORE = { push: 'from before the last push', comments: 'from before the new comments', change: 'from before the latest change' }
+
 /** Intent or Understanding: a card that knows one side of the work. Its few words on the tile, its gist on hover, the
  *  whole page when clicked; asked from the chat's box (Send to Intent / Understanding), it lights up and answers here. */
-export function topicVital({ target, topic, d, other, member, pair, onChange, onSteer, onSteerPr, onView, toast, here, open, onOpen, pane = open, prId, explainPath, explaining }: {
+export function topicVital({ target, topic, d, other, member, pair, onChange, onSteer, onSteerPr, onView, toast, here, open, onOpen, pane = open, prId, explainPath, explaining, facts }: {
+  facts?: CardFacts // what the page already knows is open (threads, the offer's questions): listed in the cards as facts
   other?: D // the other card: the two are refreshed together
   member?: string // the page's own PR or ticket: the Work's parts are read from it (routes/discussions.ts live)
   pair?: ReturnType<typeof useArm> // Start over waits for a second click
@@ -185,15 +190,19 @@ export function topicVital({ target, topic, d, other, member, pair, onChange, on
   const chip = 'inline-flex max-w-full items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1 text-left text-small text-fg-2 transition-colors hover:bg-fill-strong hover:text-fg-1'
   // being written: its own first words as they come, in place of "Catching up…"
   const draft = d?.busy && d.phase === 'refreshing' ? d.draft : undefined
-  const status = busy ? (draft?.status || (d?.busy ? PHASE[d.phase ?? 'answering'] : 'Reading the change…')) : b ? b.status : started ? d!.status || 'Open' : 'Not written yet'
+  // a card that exists is never blanked: while it is written again (a push, new comments, Explain being written) it
+  // keeps saying what it knew, marked as from before; only an answer under way takes the line
+  const behindIt = !!b && busy && (!d?.busy || d.phase === 'refreshing')
+  const before = b && d?.stale ? BEFORE[d.staleWhy ?? 'change'] : undefined
+  const status = behindIt ? b.status : busy ? (draft?.status || (d?.busy ? PHASE[d.phase ?? 'answering'] : 'Reading the change…')) : b ? b.status : started ? d!.status || 'Open' : 'Not written yet'
   const lane = d?.stage === 'concluded' ? 'var(--st-ok)' : `var(--vital-${topic})`
   const unsent = !!d?.steer && !d.sentAt
   const tile = (
     <Vital name={t.label} icon={<t.icon className="size-3.5" style={{ color: lane }} />} status={status} lane={lane} busy={busy} idle={!started && !busy} flag={unsent}
-           glow={busy && (!d?.busy || d.phase !== 'refreshing')} stale={d?.stale} open={open} onOpen={started || busy ? onOpen : () => write()}
+           glow={busy && (!d?.busy || d.phase !== 'refreshing')} stale={before} open={open} onOpen={started || busy ? onOpen : () => write()}
            foot={busy ? undefined : b ? <Update at={d!.messages.at(-1)?.at && d!.messages.at(-1)!.at > b.at ? d!.messages.at(-1)!.at : b.at} text={d!.messages.at(-1)?.who === 'agent' ? `answered: ${d!.messages.at(-1)!.text.replace(/[#*_`>]/g, '').slice(0, 80)}` : `written${asked.length ? ` · ${asked.filter((m) => m.who === 'you').length} asked` : ''}`} />
              : <p className="truncate text-micro text-fg-4">{started ? 'asked before cards' : 'click to write it'}</p>}
-           peek={draft?.short ? (
+           peek={draft?.short && !b ? (
              <>
                <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {draft.status ?? 'Writing…'}</p>
                <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>
@@ -203,7 +212,7 @@ export function topicVital({ target, topic, d, other, member, pair, onChange, on
              <>
                <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {b.status}</p>
                <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{b.short}</p>
-               <p className="mt-2 text-meta text-fg-3">{d?.stale ? 'New work since: Refresh both in the card brings both up to date. ' : ''}Click for the whole card · ask it from the box (Send to {t.label})</p>
+               <p className="mt-2 text-meta text-fg-3">{before ? `It is ${before}: Refresh both, in the card, brings both up to date. ` : ''}Click for the whole card · ask it from the box (Send to {t.label})</p>
              </>
            ) : !busy ? (
              <>
@@ -235,6 +244,7 @@ export function topicVital({ target, topic, d, other, member, pair, onChange, on
         <t.icon className="size-4" style={{ color: lane }} />
         <span className="text-small font-semibold text-fg-1">{t.label}</span>
         <span className="text-small text-fg-3">· {status}</span>
+        {before && <span className="text-meta text-fg-4">{before}</span>}
         <span className="ml-auto inline-flex items-center gap-3 text-meta text-fg-3">
           {d && d.costUsd > 0 && <span className="tabular-nums text-fg-4" title="What this card has cost so far">${d.costUsd.toFixed(2)}</span>}
           {anyBusy ? <span className="inline-flex items-center gap-1 text-fg-3"><LoaderCircle className="size-3 animate-spin" />Writing both…</span>
@@ -245,12 +255,12 @@ export function topicVital({ target, topic, d, other, member, pair, onChange, on
               </button>}
         </span>
       </div>
-      {busy && <p className="flex items-center gap-2 text-small text-fg-2"><LoaderCircle className="size-3.5 animate-spin" style={{ color: lane }} />{status}</p>}
-      {draft?.short && <p className="whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>}
+      {busy && !behindIt && <p className="flex items-center gap-2 text-small text-fg-2"><LoaderCircle className="size-3.5 animate-spin" style={{ color: lane }} />{status}</p>}
+      {draft?.short && !b && <p className="whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>}
       {d?.error && <p className="rounded-ctl bg-fail/10 px-2.5 py-1.5 text-small text-fail-text">{d.error}</p>}
       {/* the card as one page, read top to bottom: on a PR it scrolls inside the card's full height, the actions under it */}
       <div className={prId ? '-mx-4 min-h-0 flex-1 overflow-y-auto px-4' : ''}>
-        <CardPage topic={topic} target={target} b={b} prId={prId} explainPath={explainPath} messages={d?.messages ?? []} question={t.question} onSteer={target.startsWith('pr:') ? onSteer : undefined} toast={toast} />
+        <CardPage topic={topic} target={target} b={b} prId={prId} explainPath={explainPath} facts={facts} messages={d?.messages ?? []} question={t.question} onSteer={target.startsWith('pr:') ? onSteer : undefined} toast={toast} />
         {perPr && <div className="mt-5">{perPr}</div>}
       </div>
       {d?.steer && (
