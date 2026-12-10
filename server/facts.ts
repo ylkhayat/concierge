@@ -1,3 +1,4 @@
+import { heldRebase } from './store.ts'
 // The environment as facts: what GitHub, Linear, the ledgers and this machine say about a Work's members right now,
 // in the shapes of contract.ts. Pure: the sync writes Pr and Ticket records, these functions only read them, so every
 // rule here has a test (facts.test.ts). factsNow.ts is the one place that reads the live state into them.
@@ -29,7 +30,7 @@ export function prFact(p: Pr, env: PrEnv): PrFact {
   return {
     key: prKey(p.repo, p.number), repo: p.repo, number: p.number, title: p.title, mine: !!p.mine,
     state: p.merged ? 'merged' : p.closed ? 'closed' : 'open',
-    draft: !!p.draft, head: p.headSha, base: p.base, baseIsDefault: p.base === env.defaultBranch, behind: !!p.behindBase,
+    draft: !!p.draft, head: p.headSha, base: p.base, baseIsDefault: p.base === env.defaultBranch, behind: !!p.behindBase, ...(heldRebase(p) && { rebased: true }),
     mergeable: p.mergeable ?? 'UNKNOWN',
     ci: ci ? CI[ci.state] : 'none', ...(ci?.sig && { ciSig: ci.sig }), ...(ci?.failing?.length && { ciFailing: ci.failing }),
     review: p.reviewDecision === 'APPROVED' ? 'approved' : p.reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : 'none',
@@ -65,7 +66,7 @@ export const ticketFact = (t: Pick<Ticket, 'id' | 'title' | 'stateType'>): Ticke
  */
 export function sigOf(f: Facts): string {
   const by = <T extends { key: string }>(l: T[]) => [...l].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-  const prs = by(f.prs).map((p) => [p.key, p.state, p.draft, p.head, p.base, p.behind, p.mergeable, p.ci, p.ciSig ?? '', p.review, p.waiting, p.feedbackAt ?? '', p.fixes, p.drafts, p.unlinked, p.tree])
+  const prs = by(f.prs).map((p) => [p.key, p.state, p.draft, p.head, p.base, p.behind, p.mergeable, p.ci, p.ciSig ?? '', p.review, p.waiting, p.feedbackAt ?? '', p.fixes, p.drafts, !!p.rebased, p.unlinked, p.tree])
   const tickets = by(f.tickets).map((t) => [t.key, t.state])
   return createHash('sha1').update(JSON.stringify([prs, tickets])).digest('hex').slice(0, 12)
 }

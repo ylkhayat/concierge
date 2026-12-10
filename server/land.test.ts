@@ -89,3 +89,17 @@ test('a fix already on the PR is spent, nothing committed', async () => {
   assert.equal(once.state, 'landed')
   assert.equal((await applyInMemory(work, once.sha, fix)).state, 'spent')
 })
+
+test('a stack rebased here and held is what Publish pushes: each PR from its rebased commit, over the head GitHub has', async () => {
+  const { work } = setup()
+  const from = ['a', 'b', 'c'].map((b) => git(work, 'rev-parse', `origin/${b}`))
+  // the rebase made here, never pushed: the three branches onto develop's new commit
+  git(work, 'checkout', '-q', 'c'); git(work, 'rebase', '-q', '--update-refs', 'origin/develop')
+  const to = ['a', 'b', 'c'].map((b) => git(work, 'rev-parse', b))
+  assert.equal(git(work, 'rev-parse', 'origin/c'), from[2]) // GitHub still has the old one
+  const r = await landInMemory(work, chain.map((p, i) => ({ ...p, at: { from: from[i], to: to[i] } })), [[], [], []], () => {})
+  assert.equal(r.moved.length, 3)
+  git(work, 'fetch', '-q', 'origin')
+  assert.deepEqual(['a', 'b', 'c'].map((b) => git(work, 'rev-parse', `origin/${b}`)), to)
+  assert.equal(git(work, 'show', 'origin/c:d.txt'), 'd') // develop's new commit is in
+})

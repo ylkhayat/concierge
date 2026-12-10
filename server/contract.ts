@@ -18,6 +18,7 @@ export type PrFact = {
   base: string // the branch it targets
   baseIsDefault: boolean // false: stacked on another branch (its CI may not run at all)
   behind: boolean // its base moved past it
+  rebased?: boolean // rebased here already, held for Publish (not pushed yet)
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   ci: 'none' | 'pending' | 'green' | 'red'
   ciSig?: string // which red this is (ci.ts sig): the same one again is not a new fact

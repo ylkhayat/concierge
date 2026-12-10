@@ -185,3 +185,10 @@ test('a handover to a ticket that is done or cancelled becomes a new follow-up t
   assert.equal(s.to, 'new'); assert.match(s.brief!, /^Follow-up of AB-1 \(cancelled\)/)
   assert.match(s.text, /follow-up of AB-1/)
 })
+
+test('a PR rebased here and held offers Publish for it, never the rebase again', () => {
+  const o = offer(facts(pr({ behind: true, mergeable: 'CONFLICTING', rebased: true })))
+  const texts = o.directions.flatMap((d) => d.steps.map((x) => `${x.act}:${x.text}`)).join(' | ')
+  assert.match(texts, /publish:Publish #\d+: push its rebase/)
+  assert.doesNotMatch(texts, /Rebase #/)
+})

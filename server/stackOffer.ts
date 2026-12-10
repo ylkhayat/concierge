@@ -69,12 +69,13 @@ export function build(members: Member[], c: Combined): Offered[] {
 
 /** With no model (one PR offers anything, or the reading failed): each PR's recommended way, bottom first, one PR after the other. */
 export function plain(members: Member[]): Offered[] {
-  const steps: Combined['directions'][number]['steps'] = []
+  const steps: Combined['directions'][number]['steps'] = [], said = new Set<string>()
   for (const m of members) {
     const i = Math.max(0, m.directions.findIndex((d) => d.recommended)), d = m.directions[i]
     if (!d) continue
     const before = steps.length ? [steps.length - 1] : []
-    d.steps.forEach((s, j) => { if (s.act !== 'decide') steps.push({ text: m.pr ? `#${m.pr}: ${s.text}` : s.text, use: [`${m.pr}:${i}:${j}`], after: j ? [steps.length - 1] : before }) })
+    // (the same Concierge move offered by several PRs, a stack's one Publish, is one step)
+    d.steps.forEach((s, j) => { if (s.act === 'decide' || (s.act !== 'agent' && said.has(s.act + s.text))) return; said.add(s.act + s.text); steps.push({ text: m.pr ? `#${m.pr}: ${s.text}` : s.text, use: [`${m.pr}:${i}:${j}`], after: j ? [steps.length - 1] : before }) })
   }
   return build(members, { directions: steps.length ? [{ title: "Each PR's next move, bottom first", recommended: true, steps }] : [] })
 }

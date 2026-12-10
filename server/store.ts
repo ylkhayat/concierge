@@ -227,6 +227,7 @@ export type Pr = {
   explain?: ExplainTask
   explainFollow?: boolean // true: the explanation follows new commits (default: it runs only when you ask)
   explainAfterBase?: boolean // explain once the repo's codebase map finishes
+  rebased?: { from: string; to: string } // rebased here and not pushed yet (a plan's rebase before its Publish): from GitHub's head to the rebased commit
   behindBase?: boolean // stacked on another PR whose branch moved past this one (it was pushed or rebased): needs a smart rebase
   stack?: StackRef[] // its line through the open PRs it is stacked with, bottom (on the default branch) to top: what is below it, itself, and up along the oldest PR built on each; absent when alone. PRs built on the same one have different lines with the same bottom
   lastSaid?: { summary: string; at: string; kind: string } // the last thing an agent said when a run on it ended: outlives the job slot, which the next run takes
@@ -569,3 +570,6 @@ save()
 let onMerged: (keys: string[]) => void = () => {}
 export const afterMerge = (f: (keys: string[]) => void) => { onMerged = f }
 
+
+/** A rebase of this PR made here and held for Publish: only while GitHub's head is still the one it was made from. */
+export const heldRebase = (p: Pick<Pr, 'rebased' | 'headSha'>) => (p.rebased && p.rebased.from === p.headSha ? p.rebased : undefined)
