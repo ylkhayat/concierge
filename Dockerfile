@@ -4,11 +4,11 @@ ARG UV_VERSION=0.13.4
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 # every version pinned: two machines building on their own must build the same thing (a floating tag stays frozen
 # in each machine's build cache, at whatever it was when that machine first built). Bump them here, on purpose.
-# git 2.54, built here: Debian 12 ships 2.39, and Publish restacks a stack in git's object store with `git replay` (2.44+:
+# git 2.56, built here: Debian 12 ships 2.39, and Publish restacks a stack in git's object store with `git replay` (2.44+:
 # seconds, not a checkout per PR, server/land.ts). Only git's own files are copied over; the Debian git stays for its libraries
 FROM node:26.12.1-bookworm-slim AS git
-ARG GIT_VERSION=2.54.0
-ARG GIT_SHA256=f689162364c10de79ef89aa8dbf48731eb057e34edbbd20aca510ce0154681a3
+ARG GIT_VERSION=2.56.1
+ARG GIT_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils gcc make libc6-dev \
       libcurl4-gnutls-dev libexpat1-dev zlib1g-dev libpcre2-dev \
   && cd /tmp && curl -fsSLO "https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz" \
