@@ -303,7 +303,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       composer={members.length > 0 && (
         <Composer>
           {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
-          {driveRun && <div className="mb-2 max-h-[45vh] overflow-auto"><MovesCard next={driveNext} replyUrl={`/exec/${driveRun.id}/reply`} busy={driving} hush /></div>}
           <div className="flex items-end gap-2">
             <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); say() } }}
                       placeholder="Tell the stack: one agent works it through, bottom first…" aria-label="A message to the whole stack"

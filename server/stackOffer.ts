@@ -27,7 +27,7 @@ export const SCHEMA = { type: 'object', additionalProperties: false, required: [
 
 /** What the model reads: every PR's ways and steps, each step under its id. */
 export function promptOf(members: Member[]): string {
-  return members.map((m) => `#${m.pr} ${m.title}\n${m.directions.map((d, i) => `  way ${i}${d.recommended ? ' (recommended)' : ''}${d.by === 'concierge' ? " (Concierge's own)" : ''}: ${d.title}${d.why ? `: ${d.why}` : ''}\n${d.steps.map((s, j) => `    ${m.pr}:${i}:${j} [${s.act}, ${s.need}] ${s.text}${s.after ? ` (after: ${s.after})` : ''}`).join('\n')}`).join('\n')}`).join('\n\n')
+  return members.map((m) => `${m.pr ? `#${m.pr}` : 'STACK'} ${m.title}\n${m.directions.map((d, i) => `  way ${i}${d.recommended ? ' (recommended)' : ''}${d.by === 'concierge' ? " (Concierge's own)" : ''}: ${d.title}${d.why ? `: ${d.why}` : ''}\n${d.steps.map((s, j) => `    ${m.pr}:${i}:${j} [${s.act}, ${s.need}] ${s.text}${s.after ? ` (after: ${s.after})` : ''}`).join('\n')}`).join('\n')}`).join('\n\n')
 }
 
 const srcOf = (members: Member[], ref: string): { m: Member; s: OfferedStep } | undefined => {
@@ -111,7 +111,7 @@ export function outdated(members: Member[], dirs: Offered[]): { dirs: Offered[];
   const gone: Gone[] = [], out: Offered[] = []
   for (const d of dirs) {
     const all = d.steps as StackStep[], keep = all.map((s) => !s.from?.length || s.from.every(has))
-    all.forEach((s, i) => { if (!keep[i]) { const f = s.from!.find((x) => !has(x))!; gone.push({ dir: d.title, act: s.act, text: s.text, why: members.some((m) => m.pr === f.pr) ? `outdated: #${f.pr} no longer offers "${f.text.slice(0, 80)}"` : `outdated: #${f.pr} is no longer an open PR of this stack` }) } })
+    all.forEach((s, i) => { if (!keep[i]) { const f = s.from!.find((x) => !has(x))!; gone.push({ dir: d.title, act: s.act, text: s.text, why: members.some((m) => m.pr === f.pr) ? `outdated: ${f.pr ? `#${f.pr}` : "the stack's agent"} no longer offers "${f.text.slice(0, 80)}"` : `outdated: #${f.pr} is no longer an open PR of this stack` }) } })
     if (keep.every(Boolean)) { out.push(d); continue }
     const at = new Map(all.map((_, i) => i).filter((i) => keep[i]).map((i, n) => [i, n]))
     const steps = all.filter((_, i) => keep[i]).map((s, n): StackStep => { const waits = (s.waits ?? []).map((j) => at.get(j)).filter((j): j is number => j !== undefined); const { waits: _w, after: _a, ...rest } = s; return { ...rest, id: `stack:${n}`, ...(waits.length && { waits }) } })
