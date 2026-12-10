@@ -89,7 +89,17 @@ export type StackGo = Omit<Go, 'steps'> & { steps: StackGoStep[]; anchor: string
 
 /** The moves a step runs, per PR id, from the offers as they are at the press. */
 export function movesOf(members: Member[], use: string[] = []): { pr: string; m: Move }[] {
-  return use.flatMap((r) => { const x = srcOf(members, r); if (!x) return []; const { id: _id, after: _after, ...m } = x.s; return [{ pr: x.m.id, m: m as Move }] })
+  const seen = new Set<string>()
+  return use.flatMap((r) => {
+    const x = srcOf(members, r)
+    if (!x) return []
+    const { id: _id, after: _after, why: _why, ...m } = x.s
+    // the same move offered by two PRs (both say "fix the failing checks on #10") runs once, where it was first offered
+    const same = m.act !== 'agent' && JSON.stringify(m)
+    if (same && seen.has(same)) return []
+    if (same) seen.add(same)
+    return [{ pr: x.m.id, m: m as Move }]
+  })
 }
 
 /**
