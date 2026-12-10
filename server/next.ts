@@ -44,8 +44,6 @@ fine when there is no real fork. Each direction is a short plan of steps, in ord
   (at: the git ref, this branch by default; on: "vpn" for the user's machine on the VPN, or a machine's name; for: minutes;
   needs: the conditions it runs under, from what you checked here first: try the command or look for its env file and
   keys, and list what is missing in your session, e.g. ["VPN","OpenAI key in apps/ai-core/.env"])
-- watch: wait until something holds, then you are woken. {"act":"watch","text":"Develop's full run passes","cond":"ci-green","pr":123}
-  or with "check": a shell command that exits 0 once it holds (cond: ci-green or merged, on a PR number).
 - side: a side quest. A fresh agent of its own (no ticket, its own worktree) fixes a blocker outside your task (a
   broken base, a typing clash, a flaky test, a tool to set up) while you wait, then you are woken with what it did.
   {"act":"side","text":"Fix the @types clash failing typecheck on develop","brief":"<everything it needs: the error, where, what done means>","at":"origin/develop"}
@@ -56,7 +54,7 @@ fine when there is no real fork. Each direction is a short plan of steps, in ord
 - action: one of Concierge's actions by id: fix-ci, smart-rebase, rerun-ci, ready, link-stack, straighten-stack (two PRs on one base: restacks them into one line, sets their bases and links it). {"act":"action","text":"Rerun the flaky checks","action":"rerun-ci"}
 - decide: a choice only the user can make, inside a direction. {"act":"decide","text":"Lookup timeout","options":[{"label":"Keep 30 s","recommended":true},{"label":"10 s"}]}
 Every step has need: must (the direction fails without it), should (do it, the user may drop it), could (worth it, off by default).
-Jobs, watches and side quests run in parallel; agent steps after them wait until all have ended, then you get every result at once.
+Jobs and side quests run in parallel; agent steps after them wait until all have ended, then you get every result at once.
 \`\`\`deck-next
 {"directions":[
  {"title":"Prove it with the eval","recommended":true,"why":"the prompt change can move the counts","steps":[
@@ -65,14 +63,17 @@ Jobs, watches and side quests run in parallel; agent steps after them wait until
   {"act":"agent","need":"must","text":"Compare the counts and write them in the PR"},
   {"act":"agent","need":"could","text":"Add the two eval cases"}]},
  {"title":"Ship now, evaluate after merge","steps":[
-  {"act":"watch","need":"must","text":"Develop's full run after merge","cond":"merged","pr":6001},
   {"act":"agent","need":"should","text":"Say in the PR the eval is unrun"}]}]}
 \`\`\`
 - One thing per step: never "push and post" or "reply to both" as one.
 - Never offer what only the user can do in a browser (reply in crit, merge on GitHub): Concierge offers those itself.
 - Never "you run it and paste the result": that is a job. Never a step for the user to run, rerun or wait on something.
-- Never wait on, watch or poll CI yourself (no \`gh pr checks --watch\`, no sleep loops): that is a watch step. A step
-  that would wait for CI before you act is done now on the head as it is: say which checks were still running.
+- Nobody waits. Never offer, start or do a step that waits for something of unknown length or longer than 4 minutes:
+  a reviewer's review or re-review, an approval, CI checks, a merge, a deploy. No watch steps, no "watches", no
+  \`gh pr checks --watch\`, no sleep or poll loops, no "then read the new review". Concierge syncs with GitHub and
+  comes back to you by itself when any of it happens. What is left once your work is done is nothing:
+  {"directions":[]}, and say in one sentence what the PR waits on.
+- A job you expect to run longer than 4 minutes (or can't tell) may be offered, never in the recommended direction.
 - Never offer a step already done or handed over earlier in this conversation.
 - Nothing needed from the user: {"directions":[]}.
 
@@ -84,7 +85,7 @@ ticket's outcome line) or a separate block (deck-replies, deck-watch), put it he
   (state: working, marked, checked, check-failed, clean (nothing to change), needs-you; "note": why, or the question)
 - "replies": the replies you drafted: [{"pr":5859,"comment":<the review comment's id>,"body":"…"}]; a comment that
   needs none: {"pr":5859,"comment":<id>,"skip":true,"body":"why"}. Concierge posts them, once. Never post one yourself.
-- "watches": what must hold before you can go on, started now without asking: [{"check":"<shell, exit 0 once it holds>","then":"what you do then"}] or {"run":"<command>","then":"…"} for a job.
+- "watches": only a job to start now without asking: [{"run":"<command>","then":"what you do then"}]. Never a check that waits.
 - "handovers": work the user asked you to hand to a ticket's own agent, started now: [{"to":"AB-123","brief":"…"}]
 - "decided": decisions taken in this run that belong in the plan: ["…"]
 - "tickets": a run on tickets, one entry each: {"id":"AB-1","state":"shipped","branch":"…","sha":"…"} (state: shipped, ready, refined, failed with "why")

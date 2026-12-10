@@ -572,7 +572,8 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
 // a PR's agent handing a task to a ticket's own agent (its HANDOVER lines, runner.ts): that ticket's run starts, and
 // the PR's feed says so, as a Ship run's hand-overs do
 bus.on('watches', (key: string, repo: string, asked: Asked[]) => {
-  const ws = addWatches(state.watches ??= {}, key, repo, asked)
+  // only jobs: a check that waits (a review, CI) is never started, the sync brings what it waited for
+  const ws = addWatches(state.watches ??= {}, key, repo, asked.filter((a) => a.run))
   const where = key.startsWith('exec:') ? key : `pr:${key}`
   for (const w of ws) if (!w.job) note(where, { at: w.at, kind: 'event', text: `Watching \`${w.check}\` every ${w.every}s until ${w.until.slice(11, 16)} UTC, then: ${w.then}` })
   save(); bus.emit('change')

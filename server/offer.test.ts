@@ -45,9 +45,9 @@ test('a stacked PR: no CI runs on it, so the agent\'s CI watch is gone with that
   assert.deepEqual(o.directions, [])
   assert.deepEqual(o.gone.map((g) => [g.dir, g.act]), [['Wait for CI', 'watch']])
   assert.match(o.gone[0].why, /#12 is stacked on feat\/below: no CI runs/)
-  assert.equal(fitOf(ciWatch, facts(pr({ ci: 'none' })), { pr: KEY, earlier: [] }).fit, 'ok') // on the default branch it just hasn't started
+  assert.equal(fitOf(ciWatch, facts(pr({ ci: 'none' })), { pr: KEY, earlier: [] }).fit, 'obsolete') // nobody waits: the sync brings it
   assert.match((fitOf(ciWatch, facts(pr({ ci: 'green' })), { pr: KEY, earlier: [] }) as { why: string }).why, /already green/)
-  assert.equal(fitOf(step('watch', 'Deploy is up', { check: 'curl -sf localhost' }), facts(pr({ ci: 'green' })), { pr: KEY, earlier: [] }).fit, 'ok') // a shell check is not judged
+  assert.equal(fitOf(step('watch', 'Deploy is up', { check: 'curl -sf localhost' }), facts(pr({ ci: 'green' })), { pr: KEY, earlier: [] }).fit, 'obsolete') // nor for a shell check
 })
 
 test('a merged PR offers nothing: everything the agent offered is gone, saying it was merged', () => {
@@ -168,4 +168,12 @@ test('a direction with only an obsolete step disappears; one with an ok step kee
   // only questions left of a plan whose must step is gone: gone as a whole
   const o3 = offer(facts(pr()), [dir('Ready', [{ ...ready, need: 'must' }, step('decide', 'Squash?', { options: [{ label: 'Yes' }] })])])
   assert.deepEqual(o3.directions, []); assert.equal(o3.gone.length, 2)
+})
+
+test('nobody waits: a wait for a review is dropped with what came after it, and a long job is never the recommended way', () => {
+  const o = offer(facts(pr({ ci: 'green' })), [dir("Wait for the re-review", [step('watch', 'They review #12 again', { check: 'gh api x' }), step('agent', 'Read the new review and fix what it raises')], true)])
+  assert.deepEqual(o.directions, [])
+  assert.deepEqual(o.gone.map((g) => g.act), ['watch', 'agent'])
+  const j = offer(facts(pr({ ci: 'green' })), [dir('Eval', [step('job', 'Eval', { run: 'x', for: 40 })], true), dir('Quick', [step('job', 'Lint', { run: 'y', for: 2 })])])
+  assert.deepEqual(j.directions.map((d) => [d.title, !!d.recommended]), [['Eval', false], ['Quick', true]])
 })

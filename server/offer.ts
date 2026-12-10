@@ -42,6 +42,9 @@ const rebase = (m: Move, n: number, what: string, why: string): Move =>
  * because a step listed after agent work is for after that work (moves.ts planGo holds it back the same way, so the
  * page and Go agree). A PR the facts don't hold is not judged: the step stays, and Go's own check has the last word.
  */
+/** A job of unknown length, or longer than 4 minutes: offered, never recommended. */
+const slow = (steps: Move[]) => steps.some((m) => m.act === 'job' && !((m.for ?? Infinity) <= 4))
+export const NO_WAIT = "Concierge doesn't wait for this: it shows here by itself when GitHub has it"
 export function fitOf(m: Move, f: Facts, ctx: { pr?: string; earlier: Move[] }): Fit {
   const target = m.act === 'handover' ? Number(/^#(\d+)$/.exec(m.to ?? '')?.[1]) || undefined : m.pr
   const p = m.act === 'handover' && !target ? undefined : prOf(f, ctx.pr, target), n = p ? `#${p.number}` : ''
@@ -81,7 +84,8 @@ export function fitOf(m: Move, f: Facts, ctx: { pr?: string; earlier: Move[] }):
         if (p.mergeable === 'CONFLICTING' && p.ci === 'none') return past(rebase(m, p.number, 'the wait for CI', `${n} conflicts with its base, so GitHub runs no checks on it until it is rebased`), `${n} conflicts with its base, so no CI runs on it`)
         if (!p.baseIsDefault && p.ci === 'none') return { fit: 'obsolete', why: `${n} is stacked on ${p.base}: no CI runs on it until it targets the default branch` }
       }
-      return agentFirst ? { fit: 'deferred', after: agentFirst.text } : { fit: 'ok' }
+      // nobody waits: a review, CI, a merge take as long as they take, and the sync brings them when they happen
+      return { fit: 'obsolete', why: NO_WAIT }
     }
     case 'job': case 'side': return agentFirst ? { fit: 'deferred', after: agentFirst.text } : { fit: 'ok' }
     default: return { fit: 'ok' } // agent
@@ -183,8 +187,11 @@ export function offerOf(input: OfferInput): Offer {
     const kept: OfferedStep[] = [], lost: Gone[] = [], swapped: Gone[] = []
     let lostMust = false
     const out = (m: Move, why: string): Gone => ({ dir: d.title, act: m.act, text: m.text, why })
+    let waited: string | undefined // a wait that was dropped: what came after it was for its result, and goes with it
     d.steps.forEach((m, i) => {
-      const fit = fitOf(m, facts, { pr, earlier: d.steps.slice(0, i) })
+      if (waited && m.act !== 'decide') return void lost.push(out(m, `it came after "${waited}", and Concierge doesn't wait for that`))
+      const fit = fitOf(m, facts, { pr, earlier: d.steps.slice(0, i).filter((x) => x.act !== 'watch') })
+      if (fit.fit === 'obsolete' && fit.why === NO_WAIT) waited = m.text
       if (fit.fit === 'ok') kept.push(stepOf(m))
       else if (fit.fit === 'deferred') kept.push(stepOf(m, fit.after))
       else if (fit.fit === 'blocked' && fit.past) {
@@ -205,11 +212,11 @@ export function offerOf(input: OfferInput): Offer {
       continue
     }
     gone.push(...lost)
-    agents.push({ title: d.title, ...(d.why && { why: d.why }), ...(d.recommended && { recommended: true }), by: 'agent', steps: kept })
+    agents.push({ title: d.title, ...(d.why && { why: d.why }), ...(d.recommended && !slow(kept) && { recommended: true }), by: 'agent', steps: kept })
   }
   // one recommendation: the agent's pick (or the rule that replaced it), else Concierge's own, else the first there is
   const all = [...rules, ...agents]
-  const rec = rules.find((d) => d.recommended) ?? agents.find((d) => d.recommended) ?? picked ?? rules[0] ?? agents[0]
+  const rec = rules.find((d) => d.recommended) ?? agents.find((d) => d.recommended) ?? picked ?? rules[0] ?? agents.find((d) => !slow(d.steps)) ?? agents[0]
   const directions = all.map(({ recommended: _, ...d }): Offered => (d.steps === rec?.steps ? { ...d, recommended: true } : d))
   return {
     epoch: hash(`${input.sig}:${answer?.id ?? ''}`), now: input.now, directions, gone,
