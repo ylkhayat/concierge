@@ -133,7 +133,7 @@ export function PrThread(given: PrThreadProps) {
       { id: 'run', group: 'Next', label: pr.mine ? 'Revise: work through the feedback' : 'Review it', hint: 'Starts an agent run', run: () => act('run', pr.mine ? 'Revise queued' : 'Review queued') },
       ...(pr.mine && (pr.awaiting ?? pr.unresolved) ? [{ id: 'fix', group: 'Next', label: 'Fix the threads', hint: 'Fixes, commits locally and drafts replies; pushes nothing', run: fixThreads }] : []),
       ...(pr.mine && pr.awaiting ? [{ id: 'finalize', group: 'Next', label: 'Finish the last comments', run: runFinalize }] : []),
-      ...(pr.mine && job ? [{ id: 'publish', group: 'Next', label: 'Push and reply', hint: 'Pushes the fixes and posts the replies', confirm: true, run: () => act('publish', 'Publishing: the agent is pushing and replying') }] : []),
+      ...(pr.mine && job ? [{ id: 'smart-publish', group: 'Next', label: 'Smart publish', hint: 'Pushes the fixes and posts the drafted replies', confirm: true, run: () => act('publish', 'Publishing: Concierge pushes the fixes and posts the replies') }] : []),
       ...(!pr.mine && job?.reviewDone ? [
         { id: 'post', group: 'Next', label: 'Post the review', hint: 'Opens the dialog: your note, then the findings as comments', run: () => setSubmit({ event: 'COMMENT' }) },
         { id: 'approve', group: 'Next', label: 'Approve', hint: 'Opens the dialog before anything reaches GitHub', run: () => setSubmit({ event: 'APPROVE' }) },
