@@ -860,8 +860,10 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
           if (!peer) throw new Error(`#${n} isn't one of your open PRs`)
           sendReply(peer, m.brief ?? m.text)
         } else if (to === 'new') {
-          if (!p) throw new Error('a new ticket is handed from a PR')
-          const r = await app.request('/api/handover/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prId: p.id, label: m.text, brief: m.brief ?? m.text }) })
+          // from a stack's or a ticket's run: named after the top PR it holds (new work sits on top of the stack)
+          const from = p ?? held.at(-1)
+          if (!from) throw new Error('a new ticket is handed from a PR, and this run has none')
+          const r = await app.request('/api/handover/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prId: from.id, label: m.text, brief: m.brief ?? m.text }) })
           if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`)
         } else await handOver({ src: p ? `#${p.number}` : key, key: where }, [{ id: to.toUpperCase(), brief: m.brief ?? m.text }])
         st.state = 'done'

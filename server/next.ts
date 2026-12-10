@@ -87,7 +87,7 @@ ticket's outcome line) or a separate block (deck-replies, deck-watch), put it he
 - "replies": the replies you drafted: [{"pr":5859,"comment":<the review comment's id>,"body":"…"}]; a comment that
   needs none: {"pr":5859,"comment":<id>,"skip":true,"body":"why"}. Concierge posts them, once. Never post one yourself.
 - "watches": only a job to start now without asking: [{"run":"<command>","then":"what you do then"}]. Never a check that waits.
-- "handovers": work the user asked you to hand to a ticket's own agent, started now: [{"to":"AB-123","brief":"…"}]
+- "handovers": work the user asked you to hand to a ticket's own agent, started now: [{"to":"AB-123","brief":"…"}] (an existing open ticket only; work for a new ticket is a handover step with to "new" in a direction, so the user chooses it)
 - "decided": decisions taken in this run that belong in the plan: ["…"]
 - "tickets": a run on tickets, one entry each: {"id":"AB-1","state":"shipped","branch":"…","sha":"…"} (state: shipped, ready, refined, failed with "why")
 - "cards": on a run about one PR or one ticket, the two cards its page shows, written from what you read for the
@@ -185,6 +185,14 @@ export function expandResult(message: string, role?: string): string {
   }
   if (s(r.prep, 200)) lines.push(`PREP ${s(r.prep, 200)}`)
   for (const d of arr(r.decided)) if (one(d)) lines.push(`DECISION: ${one(d, 1000)}`)
+  // "new" is no ticket to start a run on: it becomes a direction on the card (a new ticket is made when you choose it).
+  // It was written out as "HANDOVER NEW:", which no reader took, so the run ended with nothing offered
+  const fresh = arr(r.handovers).filter((h) => s(h?.to, 40).toLowerCase() === 'new' && s(h?.brief, 4000))
+  if (fresh.length) {
+    r.handovers = arr(r.handovers).filter((h) => !fresh.includes(h))
+    r.directions = [...arr(r.directions), ...fresh.map((h, i) => ({ title: fresh.length > 1 ? `Hand it to a new ticket (${i + 1})` : 'Hand it to a new ticket', ...(!arr(r.directions).length && !i && { recommended: true }),
+      steps: [{ act: 'handover', need: 'must', to: 'new', text: one(s(h.title, 120) || s(h.brief, 4000).split('\n')[0], 120), brief: s(h.brief, 4000) }] }))]
+  }
   for (const h of arr(r.handovers)) if (s(h?.to, 40) && s(h?.brief, 4000)) lines.push('', `HANDOVER ${s(h.to, 40).toUpperCase()}: ${s(h.brief, 4000).split('\n').map((l) => l.trim()).filter(Boolean).join('\n')}`, '')
   const st = s(r.state, 20).toLowerCase(), why = one(r.why)
   if (role === 'stack' && st) lines.push(st === 'done' ? 'STACK done' : `STACK needs you: ${why || 'see its report'}`)
@@ -192,8 +200,10 @@ export function expandResult(message: string, role?: string): string {
   const blocks: string[] = []
   if (arr(r.replies).length) blocks.push('```deck-replies\n' + JSON.stringify(r.replies) + '\n```')
   if (arr(r.watches).length) blocks.push('```deck-watch\n' + JSON.stringify(r.watches) + '\n```')
-  if (!lines.length && !blocks.length) return message
-  return `${message.slice(0, m.index).trimEnd()}\n\n${[...lines, ...blocks].join('\n')}\n${message.slice(m.index!)}`
+  // the block as changed above (its new directions) is the one read on
+  const rest = fresh.length ? message.slice(m.index!).replace(m[1], () => JSON.stringify(r)) : message.slice(m.index!)
+  if (!lines.length && !blocks.length && !fresh.length) return message
+  return `${message.slice(0, m.index).trimEnd()}\n\n${[...lines, ...blocks].join('\n')}\n${rest}`
 }
 
 /** A final message without its deck-next block: what the feed and the summary show. */

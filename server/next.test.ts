@@ -138,3 +138,11 @@ test('the block with cards still reads as the next moves, and the prose hides it
   assert.equal(proseOf(msg), 'Reviewed #12: two findings in crit.')
   assert.equal(expandResult(msg), msg) // nothing of the cards is written out as a line
 })
+
+test('a handover to "new" in the block becomes a direction on the card, not a line nobody reads', async () => {
+  const { expandResult, nextIn } = await import('./next.ts') as any
+  const out = expandResult('Done.\n\n```deck-next\n{"directions":[],"state":"done","handovers":[{"to":"new","brief":"Build the toggle\\non top of the stack"}]}\n```', 'stack')
+  assert.doesNotMatch(out, /HANDOVER NEW/)
+  assert.match(out, /"act":"handover","need":"must","to":"new","text":"Build the toggle"/)
+  assert.match(out, /STACK done/)
+})
