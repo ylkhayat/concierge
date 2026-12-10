@@ -4,8 +4,8 @@
 // the offer in one of its states (components/Moves.tsx), then the page's own step when it has one (run a review, open
 // the PR). It used to be a working bar and a next card swapping in one slot, at different widths, with their own
 // wording each; the header and the card could say two different things about the same moment.
-import { ListChecks, Square } from 'lucide-react'
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { ChevronUp, ListChecks, Square } from 'lucide-react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Now } from '../../server/contract.ts'
 import { useAct } from '../act.ts'
 import { Btn } from '../design/Btn.tsx'
@@ -26,8 +26,9 @@ export const nowOf = (next: Next, fallback: Now): Now => (next.data?.now?.line ?
  * "Stopping…" from the click until the answer. The run's ledger (its plan, its steps, what runs in the background)
  * opens over the line; it never takes its place.
  */
-export function NowLine({ now, stop, ledger, driver }: {
+export function NowLine({ now, stop, ledger, driver, fold }: {
   now: Now
+  fold?: { open: boolean; toggle: () => void; label: string; yours: boolean } // one column: the Next card folds under this line
   stop?: () => unknown // ends the agent's run
   ledger?: ReactNode // the run's plan and steps
   driver?: string // another page's agent drives this one: said, so a Go or a message from here is understood to go there
@@ -49,6 +50,12 @@ export function NowLine({ now, stop, ledger, driver }: {
       </p>
       {now.since && <time className="shrink-0 font-mono text-micro tabular-nums text-fg-4" dateTime={now.since} title={`Since ${new Date(now.since).toLocaleString('en-GB')}`}>{elapsed(now.since, at)}</time>}
       {canStop && <Btn variant="ghost" size="sm" icon={Square} iconClass="size-3 fill-current" className="shrink-0 hover:text-fail-text" act={stopping}>{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>}
+      {fold && (
+        <button onClick={fold.toggle} aria-expanded={fold.open} title={fold.open ? 'Fold what comes next' : 'Show what comes next'}
+                className={`btn-ghost btn-sm inline-flex max-w-[45%] shrink-0 items-center gap-1 !px-1.5 @[1100px]/thread:hidden ${fold.yours && !fold.open ? 'font-medium text-accent-text' : ''}`}>
+          <span className="truncate">{fold.label}</span><ChevronUp className={`size-3.5 shrink-0 transition-transform duration-200 ${fold.open ? 'rotate-180' : ''}`} />
+        </button>
+      )}
       {ledger && <>
         <button popoverTarget={id} style={{ anchorName: `--${id}` } as CSSProperties} aria-label="The run’s plan and steps" title="The run’s plan and steps" className="btn-ghost btn-sm shrink-0 !px-1.5"><ListChecks className="size-3.5" /></button>
         <div id={id} popover="auto" style={{ positionAnchor: `--${id}`, positionArea: 'top span-left', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
@@ -73,10 +80,17 @@ export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, 
   own?: ReactNode; ownTitle?: string
 }) {
   const now = nowOf(next, fallback), driver = next.data?.driver
+  // one column (the panel is a tab, the chat has the width): the conversation is what the page is for, so the Next card
+  // folds under the Now line and opens on a click. Open, it took a third of the height between the chat and the box,
+  // cut off mid-card. Side by side it is always open (the fold's button and this state do nothing there)
+  const [open, setOpen] = useState(false)
+  useEffect(() => setOpen(false), [next.url])
+  const ways = next.data?.steps?.directions?.length ?? 0
+  const fold = { open, toggle: () => setOpen(!open), yours: !!own || now.who === 'you', label: ownTitle ?? (ways ? `Next · ${ways} ${ways === 1 ? 'way' : 'ways'}` : 'Next') }
   return (
     <section aria-label="Now and next" className="card flex max-h-full min-h-0 flex-col">
-      <NowLine now={now} stop={stop} ledger={ledger} driver={driver && !here?.includes(driver.key) ? driver.label : undefined} />
-      <div className="min-h-0 space-y-2 overflow-y-auto border-t border-line px-3 pb-2.5 pt-2">
+      <NowLine now={now} stop={stop} ledger={ledger} fold={fold} driver={driver && !here?.includes(driver.key) ? driver.label : undefined} />
+      <div className={`min-h-0 space-y-2 overflow-y-auto border-t border-line px-3 pb-2.5 pt-2 @[1100px]/thread:block ${open ? '' : 'hidden'}`}>
         <p className="label text-fg-4">Next</p>
         {next.url && replyUrl
           ? <MovesCard next={next} replyUrl={replyUrl} replanUrl={replanUrl} busy={busy} headed idle={own ? undefined : now.line} hush={!!own} />

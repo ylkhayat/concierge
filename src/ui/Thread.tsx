@@ -138,9 +138,9 @@ export function ThreadLayout<Id extends string>({ header, children, next, compos
           <div className="hidden shrink-0 border-b border-line px-4 @[1100px]/thread:block"><TabBar tabs={tabs} tab={tab} onTab={onTab} /></div>
           <Quotable onAsk={ask} fill={current.fill} key={current.id} once={`${subject ?? ''}:${current.id}`} page={phone}>{pane}</Quotable>
         </section>
-        {/* under the panel: the dock, beside the box. Narrow, between the conversation and the box: at most a third of
-            the height, so the conversation, the box and it all keep a place */}
-        {under && <div className={`order-2 flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? (open ? 'hidden' : '') : 'max-h-[min(36%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}><div className="mt-auto">{under}</div></div>}
+        {/* under the panel: the dock, beside the box. Narrow, between the conversation and the box: one line (its Next card folds,
+            Dock.tsx) until opened, then at most three fifths of the height, scrolling inside */}
+        {under && <div className={`order-2 flex min-h-0 shrink-0 flex-col overflow-y-auto border-t border-line bg-bg-app px-3 pb-3 pt-2 sm:px-4 sm:pb-4 ${phone ? (open ? 'hidden' : '') : 'max-h-[min(60%,560px)]'} @[1100px]/thread:col-start-3 @[1100px]/thread:row-start-2 @[1100px]/thread:max-h-[min(46vh,560px)]`}><div className="mt-auto">{under}</div></div>}
       </div>
     </div>
   )

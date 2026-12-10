@@ -137,7 +137,7 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
                     if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
                     if (sendKey(e)) { e.preventDefault(); fire() } }} maxLength={6000}
                   placeholder={`${placeholder ?? 'Tell the agent what to do next…'}${commands ? '  ( / for actions, @ to link a ticket or PR )' : ''}`}
-                  className="max-h-[240px] w-full resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line transition-all duration-300 placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-accent/50" />
+                  className="max-h-[240px] min-h-10 w-full resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body [field-sizing:content] @[1100px]/thread:min-h-[4.75rem] outline-none ring-1 ring-line transition-all duration-300 placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-accent/50" />
       </div>
       {/* why a send failed: under the box that has your words again */}
       <Why>{send.error ?? routing.error ?? moving.error}</Why>
