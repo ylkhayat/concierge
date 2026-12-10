@@ -63,3 +63,8 @@ test('a ticket\'s view has no PR of its own: merged once every PR of the Work is
   assert.equal(nowOf({ facts: { prs: prs.map((p) => ({ ...p, state: 'merged' as const })), tickets: [] }, offered: 0 }).line, 'Merged')
   assert.equal(nowOf({ facts: { prs: [], tickets: [] }, offered: 0 }).line, 'Nothing waits on you here')
 })
+
+test('what the agent left running is not your move: no "Ready for you" while it waits to be woken', () => {
+  const n = nowOf({ run: { state: 'done' }, facts: { prs: [], tickets: [] }, offered: 2, waits: { what: 'a watch' } })
+  assert.equal(n.who, 'concierge'); assert.equal(n.state, 'running'); assert.equal(n.stop, false)
+})

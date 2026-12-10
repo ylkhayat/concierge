@@ -34,7 +34,8 @@ export function cardMode(v: NextView | undefined, o: { starting?: boolean; busy?
   if (v.pending) return 'unread'
   if (v.replan?.state === 'running' || v.now?.state === 'replanning') return 'replanning'
   // `busy`: the page's own word for it while /next carries no `now`
-  if (v.now ? v.now.who === 'agent' && (v.now.state === 'working' || v.now.state === 'queued') : o.busy) return 'working'
+  // (Concierge running something, the agent to be woken after: the same, nothing to choose until it ends)
+  if (v.now ? (v.now.who === 'agent' && (v.now.state === 'working' || v.now.state === 'queued')) || (v.now.who === 'concierge' && v.now.state === 'running') : o.busy) return 'working'
   return v.steps?.directions?.length ? 'offered' : 'empty'
 }
 
