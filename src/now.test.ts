@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Now, Offered } from '../server/contract.ts'
 import type { Go } from '../server/moves.ts'
-import { cardMode, elapsed, goLive, listed, shortNow, type NextView } from './now.ts'
+import { asksOf, cardMode, elapsed, goLive, listed, shortNow, type NextView } from './now.ts'
 import { saidIn, waiting, withMine, type Mine } from './mine.ts'
 
 const d = (title: string, by: 'agent' | 'concierge' = 'agent'): Offered => ({ title, by, steps: [{ act: 'agent', need: 'must', text: `do ${title}`, id: title }] })
@@ -77,4 +77,11 @@ test('the same words said before don\'t count as this turn having arrived', () =
   assert.equal(waiting([...feed, you('ok')], [mine('ok', 2)]).length, 0)
   assert.equal(saidIn([you('I chose: A.\n\nand  mind the\nflag')], 'and mind the flag'), 1) // sent on with more around it, spacing aside
   assert.equal(saidIn([{ kind: 'result', text: 'ok', at: '' }], 'ok'), 0)
+})
+
+test('what the offer asks of you: its decide steps, each question once', () => {
+  const ask = (text: string, id: string) => ({ act: 'decide' as const, need: 'must' as const, text, options: [{ label: 'Yes' }], id })
+  assert.deepEqual(asksOf(undefined), [])
+  assert.deepEqual(asksOf({ steps: null }), [])
+  assert.deepEqual(asksOf({ steps: offer([{ ...d('A'), steps: [...d('A').steps, ask('Keep the cap at 3?', 'q1')] }, { ...d('B'), steps: [ask('Keep the cap at 3?', 'q2'), ask('Post as comments?', 'q3')] }]) }), ['Keep the cap at 3?', 'Post as comments?'])
 })

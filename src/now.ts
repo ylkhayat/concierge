@@ -46,6 +46,10 @@ export function listed(v: NextView | undefined): Offered[] {
   return [{ title: g.dir, by: 'agent', steps: g.steps.map((x, i) => ({ ...(x.move ?? { act: x.act, text: x.text, need: 'must' as const }), id: `go:${i}` })) }, ...offered]
 }
 
+/** What the offer asks of you: its decide steps' questions, each once (the cards list them as still open). */
+export const asksOf = (v: NextView | undefined): string[] =>
+  [...new Set((v?.steps?.directions ?? []).flatMap((d) => d.steps.filter((x) => x.act === 'decide').map((x) => x.text)))]
+
 /** The Now line in two words, for the header's pill: the same reading, shorter. Undefined: the pill keeps its own. */
 export function shortNow(n: Now | undefined): string | undefined {
   if (!n?.line) return undefined
