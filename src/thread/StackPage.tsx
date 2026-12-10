@@ -319,7 +319,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           {/* each PR's own ways forward, here too: a PR whose next moves fork or run something keeps its own card, so the
               stack's page showed none of them while each PR's page offered two */}
           <div className="mb-2 max-h-[45vh] space-y-2 overflow-auto empty:hidden">
-            {mineHere.filter((p) => !p.closed).map((p) => <PrNext key={p.id} pr={p} onOpen={() => onSelect(p.id)} />)}
+            {mineHere.filter((p) => !p.closed).map((p) => <PrNext key={p.id} pr={p} onOpen={() => onSelect(p.id)} has={driveRun ? driveNext.data?.steps?.directions?.map((d) => d.title) : undefined} />)}
           </div>
           {driveRun && <div className="mb-2 max-h-[45vh] overflow-auto"><MovesCard next={driveNext} replyUrl={`/exec/${driveRun.id}/reply`} busy={driving} hush /></div>}
           <div className="flex items-end gap-2">
@@ -408,9 +408,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
 }
 
 /** One PR's ways forward on its stack's page: the same read and the same card as its own page; nothing when it offers none. */
-function PrNext({ pr, onOpen }: { pr: PrView; onOpen: () => void }) {
-  const path = `/prs/${encodeURIComponent(pr.id)}`, next = useNext(`${path}/next`)
-  if (!next.data?.steps?.directions?.length) return null
+function PrNext({ pr, onOpen, has }: { pr: PrView; onOpen: () => void; has?: string[] }) {
+  const path = `/prs/${encodeURIComponent(pr.id)}`, next = useNext(`${path}/next`), ds = next.data?.steps?.directions ?? []
+  // (all of it already offered by the stack agent's own card under these: said once)
+  if (!ds.length || ds.every((d) => has?.includes(d.title))) return null
   return (
     <section className="card space-y-1.5 px-3 py-2">
       <button onClick={onOpen} title="Open this PR" className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
