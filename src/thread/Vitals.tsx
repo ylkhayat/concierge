@@ -260,7 +260,7 @@ export function topicVital({ target, topic, d, other, member, pair, onChange, on
       {d?.error && <p className="rounded-ctl bg-fail/10 px-2.5 py-1.5 text-small text-fail-text">{d.error}</p>}
       {/* the card as one page, read top to bottom: on a PR it scrolls inside the card's full height, the actions under it */}
       <div className={prId ? '-mx-4 min-h-0 flex-1 overflow-y-auto px-4' : ''}>
-        <CardPage topic={topic} target={target} b={b} prId={prId} explainPath={explainPath} facts={facts} messages={d?.messages ?? []} question={t.question} onSteer={target.startsWith('pr:') ? onSteer : undefined} toast={toast} />
+        <CardPage topic={topic} target={target} b={b} prId={prId} explainPath={explainPath} facts={facts} messages={d?.messages ?? []} question={t.question} onSteer={target.startsWith('pr:') ? onSteer : undefined} onRemarks={onSteer} toast={toast} />
         {perPr && <div className="mt-5">{perPr}</div>}
       </div>
       {d?.steer && (
