@@ -3055,7 +3055,7 @@ app.post('/prs/:id/publish', async (c) => {
   // run here can't push (the gate refuses it), found the fixes not landed and asked again: Publish looped
   // and every PR of a stack: it's pushed together, by Smart publish, never by an agent run on one PR
   // a mark not collected yet (its run's collect missed it, or ran on a machine that was away): taken now, where it ran
-  if (!pendingFor(state.fixes, p.id).length && p.job?.endedAt) { const m = p.job.machine && p.job.machine !== fleet.machine ? machines.get(p.job.machine) : undefined; await collectFixes(p.repo, '', 'publish', m && { name: m.name, base: m.base }) }
+  if (!pendingFor(state.fixes, p.id).length && p.job?.endedAt) { const m = p.job.machine && p.job.machine !== fleet.machine ? machines.get(p.job.machine) : undefined; await collectFixes(p.repo, '', 'publish', m && { name: m.name, base: m.base }, p.mine ? [p.head] : []) }
   // a stack with nothing of Concierge's to land or post (no fix waits, no reply drafted, none behind): what is left is in
   // the agent's own message (replies it wrote out), so its run posts them: the stack's Publish would say "nothing to land"
   // for ever, and Publish, Go and Go again all did that same nothing
@@ -4584,7 +4584,7 @@ serveMachine(() => state.settings.maxJobs, ownUsage, {
     if (j.dir) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', j.dir], { cwd: j.dir }).catch(() => {})
     return `${await jobText(w, b.met)}\n(It ran on ${fleet.machine}.)`
   },
-  'fixes-out': async (b: { repo?: string; since?: string }) => { const dir = config.repos[String(b.repo)]; return dir ? drainFixes(dir, b.since || undefined) : [] },
+  'fixes-out': async (b: { repo?: string; since?: string; heads?: string[] }) => { const dir = config.repos[String(b.repo)]; return dir ? drainFixes(dir, b.since || undefined, Array.isArray(b.heads) ? b.heads.map(String) : []) : [] },
   // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
   api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {
     if (!fleet.mayWrite()) throw new Error('this machine does not run Concierge now')

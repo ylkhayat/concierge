@@ -80,7 +80,32 @@ export async function harvest(dir: string, head: string, sha: string): Promise<H
 }
 
 /** Collect this clone's marks (only those committed since `since`, when given) and delete them: the drop box emptied. */
-export async function drain(dir: string, since?: string): Promise<{ head: string; sha: string; got: Harvest }[]> {
+/**
+ * Commits made for `head` that nobody marked: a local branch or a worktree's HEAD that sits on the PR as it is on
+ * GitHub, ahead of it. An agent that committed and forgot the mark left a fix Publish could not see ("nothing to land",
+ * with seven commits waiting in its worktree), and each go only confirmed that the push had not landed. The furthest
+ * ahead is the fix. ponytail: any such commits count, whoever made them; Publish is still pressed by you, and what was
+ * taken is said on the PR.
+ */
+export async function unmarked(dir: string, head: string): Promise<string | undefined> {
+  const git = gitIn(dir)
+  await git(['fetch', '-q', 'origin', head]).catch(() => {})
+  const tip = await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${head}`]).catch(() => '')
+  if (!tip) return
+  const tips = new Set([
+    ...(await git(['for-each-ref', '--format=%(objectname)', 'refs/heads']).catch(() => '')).split('\n'),
+    ...(await git(['worktree', 'list', '--porcelain']).catch(() => '')).split('\n').filter((l) => l.startsWith('HEAD ')).map((l) => l.slice(5)),
+  ].filter((x) => x && x !== tip))
+  let best: string | undefined, most = 0
+  for (const sha of tips) {
+    if (!(await git(['merge-base', '--is-ancestor', tip, sha]).then(() => true, () => false))) continue
+    const n = Number(await git(['rev-list', '--count', `${tip}..${sha}`]).catch(() => '0'))
+    if (n > most) { most = n; best = sha }
+  }
+  return best
+}
+
+export async function drain(dir: string, since?: string, heads: string[] = []): Promise<{ head: string; sha: string; got: Harvest }[]> {
   const git = gitIn(dir)
   const refs = (await git(['for-each-ref', '--format=%(refname) %(objectname) %(committerdate:iso-strict)', MAILBOX]).catch(() => '')).split('\n').filter(Boolean).map((l) => l.split(' '))
   const out: { head: string; sha: string; got: Harvest }[] = []
@@ -91,6 +116,12 @@ export async function drain(dir: string, since?: string): Promise<{ head: string
     const got = await harvest(dir, ref.slice(MAILBOX.length), sha)
     out.push({ head: ref.slice(MAILBOX.length), sha, got })
     if (!('missing' in got)) await git(['update-ref', '-d', ref, sha]).catch(() => {})
+  }
+  // a PR this run was for, with nothing marked for it: what was committed on top of it and left unmarked
+  for (const head of heads) {
+    if (out.some((x) => x.head === head)) continue
+    const sha = await unmarked(dir, head).catch(() => undefined)
+    if (sha) out.push({ head, sha, got: await harvest(dir, head, sha) })
   }
   return out
 }
