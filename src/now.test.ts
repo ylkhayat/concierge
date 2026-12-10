@@ -18,7 +18,7 @@ test('the Next card is in one state at a time, and a go under way comes before e
   assert.equal(cardMode({ steps: offer([d('A')]), replan: { state: 'running', why: 'new comments' }, now: now('agent', 'working') }), 'replanning')
   assert.equal(cardMode({ steps: offer([d('A')]), now: now('agent', 'working') }), 'working')
   assert.equal(cardMode({ steps: offer([d('A')]), now: now('agent', 'queued') }), 'working')
-  assert.equal(cardMode({ steps: offer([d('A')]), now: now('concierge', 'running') }), 'offered')
+  assert.equal(cardMode({ steps: offer([d('A')]), now: now('concierge', 'running') }), 'working')
   assert.equal(cardMode({ steps: offer([d('A')]), replan: { state: 'due', why: 'ci went red' }, now: now('you', 'ready') }), 'offered')
   assert.equal(cardMode({ steps: offer([d('A')]), go: go(['done', 'failed']), now: now('you', 'ready') }), 'offered') // an ended go: its states sit on the offer's rows
   assert.equal(cardMode({ steps: null, now: now('nobody', 'done') }), 'empty')
