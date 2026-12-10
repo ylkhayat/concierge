@@ -145,3 +145,10 @@ test('a step finds its PR from any run: named, the ticket\'s, the stack\'s top; 
   const [d] = directionsOf([{ title: 'T', steps: [{ act: 'action', action: 'fix-ci', text: 'Fix CI', pr: 21 }, { act: 'publish', text: 'Publish', pr: 20 }] }])
   assert.deepEqual(d.steps.map((m) => m.pr), [21, 20])
 })
+
+test('a direction chosen again tells the agent to finish it or say what stops it', () => {
+  const d: Direction = { title: 'Finish the fix', steps: [{ act: 'agent', need: 'must', text: 'Implement it' }] }
+  assert.match(planGo(d, {}, {}).message!, /Carry these through to done/)
+  assert.doesNotMatch(planGo(d, {}, {}).message!, /time I choose this/)
+  assert.match(planGo(d, {}, {}, '', 2).message!, /3rd time I choose this/)
+})

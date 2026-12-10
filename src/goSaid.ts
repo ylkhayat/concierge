@@ -24,6 +24,7 @@ export function goSaid(text: string): GoSaid | undefined {
     else if (first.startsWith('Not now')) g.not.push(...items(body))
     else if (first.startsWith('These come after your work') || first.startsWith('Once that is done, ask Concierge')) g.later.push(...steps(p))
     else if (first.startsWith("Concierge couldn't run all of it")) g.failed.push(...items(body))
+    else if (first.startsWith('Carry these through to done') || /^This is the \d+\w+ time I choose this/.test(first)) continue // Concierge's own instruction to the agent, not your words
     else g.words.push(p)
   }
   return g
