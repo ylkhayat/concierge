@@ -14,8 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
   && cd /tmp && curl -fsSLO "https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz" \
   && echo "${GIT_SHA256}  git-${GIT_VERSION}.tar.xz" | sha256sum -c - \
   && tar xJf "git-${GIT_VERSION}.tar.xz" && cd "git-${GIT_VERSION}" \
-  && make -j"$(nproc)" prefix=/opt/git NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 NO_OPENSSL=1 USE_LIBPCRE2=1 all \
-  && make prefix=/opt/git NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 NO_OPENSSL=1 USE_LIBPCRE2=1 install
+  && make -j"$(nproc)" prefix=/opt/git NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 NO_RUST=1 NO_OPENSSL=1 USE_LIBPCRE2=1 all \
+  && make prefix=/opt/git NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 NO_RUST=1 NO_OPENSSL=1 USE_LIBPCRE2=1 install
 
 FROM node:26.12.1-bookworm-slim
 
