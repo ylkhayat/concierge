@@ -50,6 +50,9 @@ export function fitOf(m: Move, f: Facts, ctx: { pr?: string; earlier: Move[] }):
   const p = m.act === 'handover' && !target ? undefined : prOf(f, ctx.pr, target), n = p ? `#${p.number}` : ''
   const ended = p && p.state !== 'open' ? `${n} was ${p.state}` : undefined
   if (m.act === 'decide') return { fit: 'ok' } // a question to you stands whatever the PR did
+  // a ticket that is done or cancelled gets no more work: what is left is a new ticket, a follow-up that names it
+  const over = m.act === 'handover' ? f.tickets.find((t) => t.id === (m.to ?? '').toUpperCase() && (t.state === 'done' || t.state === 'cancelled')) : undefined
+  if (over) return past({ ...m, to: 'new', text: `New ticket, a follow-up of ${over.id}: ${m.text}`, brief: `Follow-up of ${over.id} (${over.state}).\n\n${m.brief ?? m.text}` }, `${over.id} is ${over.state} in Linear, so nothing more is handed to it`)
   if (m.act === 'handover') return ended && target ? { fit: 'obsolete', why: `${ended}: nothing to hand over to` } : { fit: 'ok' } // a handover away from an ended PR (a follow-up ticket) still makes sense
   if (ended) return { fit: 'obsolete', why: m.act === 'watch' && m.cond === 'merged' && p!.state === 'merged' ? `${n} was merged already` : ended }
   // planGo: agent work listed before the first job, watch or side quest goes first, and those are asked for again after it
