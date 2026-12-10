@@ -418,6 +418,7 @@ export function MovesCard({ next, replyUrl, replanUrl, busy, headed, idle, hush 
         </>
       ) : mode === 'offered' ? (
         <>
+          {ended && !!cur?.again && <Note icon={RefreshCw} tone="text-wait-text">Chosen {cur.again + 1} times and handed back unfinished each time: its last answer says where it stopped. Going again tells it to finish or say what stops it.</Note>}
           {rows(ds, false)}
           {/* its row stays whatever the open direction (empty for Concierge's own, which carry their Go), so nothing under it moves */}
           <div className="flex min-h-7 items-center justify-end gap-2">

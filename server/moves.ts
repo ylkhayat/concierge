@@ -113,7 +113,7 @@ export function prForStep(m: Pick<Move, 'act' | 'pr' | 'action' | 'text'>, ctx: 
  * watches are among them, the message waits for all of them to end (`waits`), and goes with their results.
  * Agent work listed before a job (fix, then evaluate) goes first: the agent is told to ask for the jobs once done.
  */
-export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words = '') {
+export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Record<number, number>, words = '', again = 0) {
   const kept = d.steps.map((m, i) => ({ m, i })).filter(({ m, i }) => m.need === 'must' || (ticked[i] ?? m.need === 'should'))
   const waitsOn = (m: Move) => m.act === 'job' || m.act === 'watch' || m.act === 'side'
   const firstWait = kept.findIndex(({ m }) => waitsOn(m))
@@ -132,6 +132,10 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
   const lines = [
     `I chose: ${d.title}.`,
     go.length ? `Go ahead with:\n${go.join('\n')}` : '',
+    // the step is the work, to its end: an agent investigated for a minute, handed back "still not implemented" and
+    // offered the same direction again, six times over
+    go.length ? 'Carry these through to done in this turn: make the change and verify it. Hand back when they are done, or when only I can unblock you.' : '',
+    go.length && again ? `This is the ${again + 1}${again === 1 ? 'nd' : again === 2 ? 'rd' : 'th'} time I choose this: each time it came back unfinished and offered again. Do not hand back with it open once more. If something stops you from finishing, say exactly what, as a decide step for me to answer, and don't offer this same direction again.` : '',
     decided.length ? `My decisions:\n${decided.join('\n')}` : '',
     not.length ? `Not now (don't do these):\n${not.join('\n')}` : '',
     later.length ? `These come after your work and are Concierge's to run, never yours: once your part is done, offer them again in your next moves, recommended:\n${later.map(({ m }) => `- ${m.act}: ${m.text}`).join('\n')}` : '',
@@ -144,7 +148,7 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
 
 /** What a go is, step by step, for the card to follow: sent (the agent's), started, running, done, failed. */
 export type GoState = 'sent' | 'started' | 'running' | 'done' | 'failed' | 'held' | 'cancelled'
-export type Go = { id: string; dir: string; at: string; steps: { i: number; act: Act; text: string; state: GoState; watch?: string; run?: string; op?: string; move?: Move; note?: string; log?: string; on?: string }[]; message?: string; results: string[]; woke?: string }
+export type Go = { id: string; dir: string; at: string; again?: number; /* times in a row this same direction was chosen before */ steps: { i: number; act: Act; text: string; state: GoState; watch?: string; run?: string; op?: string; move?: Move; note?: string; log?: string; on?: string }[]; message?: string; results: string[]; woke?: string }
 
 /** The agent's wake once every job, watch and side quest of a go ended: each one's result, then what it was asked to do. */
 export const goWake = (g: Go) => `Everything you asked Concierge to run for "${g.dir}" has ended:\n\n${g.results.join('\n\n')}\n\n${g.message ?? 'Carry on with these results.'}`

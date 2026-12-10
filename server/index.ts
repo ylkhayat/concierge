@@ -818,8 +818,9 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   // run push its branch and open one. Only on someone else's PR is posting the agent's own step. Before, a ticket's or
   // a stack's run with no PR found gave its publish to an agent that may not push: "0 step(s) Concierge runs", four times
   if (p && !p.mine) d = { ...d, steps: d.steps.map((m) => (m.act === 'publish' ? { ...m, act: 'agent' as const } : m)) }
-  const plan = planGo(d, ticked, picks, words), at = new Date().toISOString()
-  const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, steps: [], message: plan.message, results: [] }
+  const was = state.goes?.[key], again = was?.dir === d.title ? (was.again ?? 0) + 1 : 0 // the same direction, chosen again
+  const plan = planGo(d, ticked, picks, words, again), at = new Date().toISOString()
+  const g: Go = { id: randomUUID().slice(0, 8), dir: d.title, at, ...(again && { again }), steps: [], message: plan.message, results: [] }
   const where = key.startsWith('exec:') ? key : `pr:${key}`
   // a new go takes the place of the one before it: what that one still had running (its watches and jobs, its side
   // quests) ends here. Left alive, each woke the agent later with a result of a plan you had moved on from
