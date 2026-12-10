@@ -3,7 +3,7 @@
 // a small model picks and orders the PRs' own steps into a few directions (what first, what together, what after what),
 // and may add a step no PR offered. Each step names the PR steps it came from (shown as chips), and those are what a Go
 // runs, each on its own PR, by the same road as a Go pressed there. The model only arranges; it never writes a command.
-import type { Offered, OfferedStep } from './contract.ts'
+import type { Gone, Offered, OfferedStep } from './contract.ts'
 import type { Go, Move } from './moves.ts'
 
 export type Member = { pr: number; id: string; title: string; directions: Offered[] } // bottom of the stack first
@@ -87,19 +87,39 @@ export const sigOf = (members: Member[]) => members.map((m) => `${m.pr}:${m.dire
 export type StackGoStep = Go['steps'][number] & { waits?: number[]; moves?: { pr: string; m: Move }[]; own?: boolean; went?: Record<string, string> }
 export type StackGo = Omit<Go, 'steps'> & { steps: StackGoStep[]; anchor: string }
 
-/** The moves a step runs, per PR id, from the offers as they are at the press. */
-export function movesOf(members: Member[], use: string[] = []): { pr: string; m: Move }[] {
+/** The moves a step runs, per PR id, from the offers as they are at the press: found by what they say, not where they sat. */
+export function movesOf(members: Member[], from: From[] = []): { pr: string; m: Move }[] {
   const seen = new Set<string>()
-  return use.flatMap((r) => {
-    const x = srcOf(members, r)
-    if (!x) return []
-    const { id: _id, after: _after, why: _why, ...m } = x.s
+  return from.flatMap((f) => {
+    const mem = members.find((x) => x.pr === f.pr), step = mem?.directions.flatMap((d) => d.steps).find((x) => x.text === f.text)
+    if (!mem || !step) return []
+    const { id: _id, after: _after, why: _why, ...m } = step
     // the same move offered by two PRs (both say "fix the failing checks on #10") runs once, where it was first offered
     const same = m.act !== 'agent' && JSON.stringify(m)
     if (same && seen.has(same)) return []
     if (same) seen.add(same)
-    return [{ pr: x.m.id, m: m as Move }]
+    return [{ pr: mem.id, m: m as Move }]
   })
+}
+
+/**
+ * A plan against the PRs' offers as they are now: a step that stands for a PR step no PR offers any more is outdated
+ * (listed with why, never runnable), what waited on it no longer does, and a direction left with nothing is dropped.
+ */
+export function outdated(members: Member[], dirs: Offered[]): { dirs: Offered[]; gone: Gone[] } {
+  const has = (f: From) => !!members.find((m) => m.pr === f.pr)?.directions.some((d) => d.steps.some((s) => s.text === f.text))
+  const gone: Gone[] = [], out: Offered[] = []
+  for (const d of dirs) {
+    const all = d.steps as StackStep[], keep = all.map((s) => !s.from?.length || s.from.every(has))
+    all.forEach((s, i) => { if (!keep[i]) { const f = s.from!.find((x) => !has(x))!; gone.push({ dir: d.title, act: s.act, text: s.text, why: members.some((m) => m.pr === f.pr) ? `outdated: #${f.pr} no longer offers "${f.text.slice(0, 80)}"` : `outdated: #${f.pr} is no longer an open PR of this stack` }) } })
+    if (keep.every(Boolean)) { out.push(d); continue }
+    const at = new Map(all.map((_, i) => i).filter((i) => keep[i]).map((i, n) => [i, n]))
+    const steps = all.filter((_, i) => keep[i]).map((s, n): StackStep => { const waits = (s.waits ?? []).map((j) => at.get(j)).filter((j): j is number => j !== undefined); const { waits: _w, after: _a, ...rest } = s; return { ...rest, id: `stack:${n}`, ...(waits.length && { waits }) } })
+    const order = orderOf(steps)
+    steps.forEach((s, n) => { s.order = order[n]; if (s.waits?.length) s.after = s.waits.map((j) => steps[j].text).join('; ') })
+    if (steps.length) out.push({ ...d, steps })
+  }
+  return { dirs: out, gone }
 }
 
 /**

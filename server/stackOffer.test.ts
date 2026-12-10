@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Offered } from './contract.ts'
-import { build, movesOf, orderOf, plain, promptOf, startable, type Member, type StackGo, type StackStep } from './stackOffer.ts'
+import { build, movesOf, orderOf, outdated, plain, promptOf, startable, type Member, type StackGo, type StackStep } from './stackOffer.ts'
 
 const way = (title: string, steps: [string, string][], by: 'agent' | 'concierge' = 'agent', recommended = false): Offered =>
   ({ title, by, ...(recommended && { recommended }), steps: steps.map(([act, text], i) => ({ act: act as 'agent', need: 'must', text, id: `${title}:${i}` })) })
@@ -27,7 +27,7 @@ test('an arrangement becomes directions: sources as chips, order from what each 
   assert.deepEqual(s[1].from, [{ pr: 11, text: 'Fix CI on #11' }])
   assert.equal(s[0].act, 'action'); assert.equal(s[2].act, 'agent'); assert.equal(s[2].from, undefined)
   assert.equal(s[1].after, 'Fix CI on #10')
-  assert.deepEqual(movesOf(M, s[1].use).map((x) => [x.pr, x.m.text]), [['o/r#11', 'Fix CI on #11']])
+  assert.deepEqual(movesOf(M, s[1].from).map((x) => [x.pr, x.m.text]), [['o/r#11', 'Fix CI on #11']])
 })
 
 test('steps that wait on nothing share an order: they run together', () => {
@@ -47,4 +47,13 @@ test('a go starts what waits on nothing, holds what waits, and never two steps o
   assert.deepEqual(startable(g), { start: [0, 1], fail: [] })
   g.steps[0].state = 'failed'; g.steps[1].state = 'running'
   assert.deepEqual(startable(g), { start: [2], fail: [3] })
+})
+
+test('a PR stops offering a step: the plan keeps the rest and lists that step as outdated', () => {
+  const ds = build(M, { directions: [{ title: 'Fix CI bottom up', recommended: true, steps: [{ text: 'Fix CI on #10', use: ['10:0:0'], after: [] }, { text: 'Fix CI on #11', use: ['11:0:0'], after: [0] }] }] })
+  assert.deepEqual(outdated(M, ds), { dirs: ds, gone: [] })
+  const now = [{ ...M[0], directions: [M[0].directions[1]] }, M[1]] // #10 went green on GitHub: its Fix CI is no longer offered
+  const r = outdated(now, ds), s = r.dirs[0].steps as StackStep[]
+  assert.deepEqual(s.map((x) => [x.text, x.order, x.waits]), [['Fix CI on #11', 1, undefined]])
+  assert.match(r.gone[0].why, /#10 no longer offers/)
 })

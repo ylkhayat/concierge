@@ -80,7 +80,7 @@ import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, repoPath
 import { accountOf, accounts, kindOf, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
-import { build as stackBuild, movesOf as stackMoves, plain as stackPlain, promptOf as stackPrompt, SCHEMA as STACK_SCHEMA, sigOf as stackSig, startable, SYSTEM as STACK_SYSTEM, type Combined, type Member as StackMember, type StackGo, type StackStep } from './stackOffer.ts'
+import { build as stackBuild, movesOf as stackMoves, outdated as stackOutdated, plain as stackPlain, promptOf as stackPrompt, SCHEMA as STACK_SCHEMA, sigOf as stackSig, startable, SYSTEM as STACK_SYSTEM, type Combined, type Member as StackMember, type StackGo, type StackStep } from './stackOffer.ts'
 import type { Offered } from './contract.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
 import { peers as replicaPeers, replicaExtras, replicaStatus } from './replica.ts'
@@ -3110,6 +3110,9 @@ const toldStack = new Set<string>() // `${stack run}:${pr}:${step}` its agent wa
 /** Every 10s, each stack Drive moves or that publishes by itself: start what its plan says may start now. Nothing else decides. */
 function driveTick() {
   if (fleet.elsewhere()) return
+  // Drive (every PR pushed on to ready by itself) is gone: the stack's card offers the moves and you press Go. A PR
+  // still marked from before is let go, so nothing starts by itself
+  if (state.driven && Object.keys(state.driven).length) { state.driven = {}; save() }
   const dv = (state.driven ??= {})
   let moved = false
   for (const id of Object.keys(dv)) if (!state.prs[id] || state.prs[id].closed) { delete dv[id]; moved = true }
@@ -3204,16 +3207,6 @@ setTimeout(() => void auditTick().catch((e) => console.error('audit:', e.message
 setInterval(() => void auditTick().catch((e) => console.error('audit:', e.message)), 5 * 60_000)
 app.get('/audit', (c) => c.json({ findings: auditFind() }))
 setAlignGate(async (chain) => planOf(chain[0]).plan.alignable)
-app.post('/stacks/drive-prs', async (c) => {
-  const { pr: id, on } = await c.req.json<{ pr?: string; on?: boolean }>().catch(() => ({} as { pr?: string; on?: boolean }))
-  const p = id ? pr(id) : undefined
-  if (!p) return c.json({ error: 'Unknown pull request' }, 400)
-  const members = treeChain(p).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x && !x.closed && !!x.mine && !!config.repos[x.repo])
-  state.driven ??= {}
-  for (const m of members) { if (on === false) delete state.driven[m.id]; else state.driven[m.id] = { at: new Date().toISOString(), runs: 0 } }
-  save(); bus.emit('change'); if (on !== false) driveTick()
-  return c.json({ ok: true, count: members.length })
-})
 // Publish: from the bottom of the stack up to the first PR that isn't ready, land their fixes (one push) and then post each
 // ready one's drafted replies. A PR above keeps working meanwhile: its side branch lands with a later Publish
 const publishing = new Set<string>() // stacks landing now: a second Publish (yours or the automatic one) waits for it
@@ -4083,23 +4076,37 @@ async function stackOffers(ps: Pr[]): Promise<StackMember[]> {
     return { pr: m.number, id: m.id, title: m.title, directions: o === ASK ? [] : ((o as Offer).steps?.directions ?? []) as Offered[] }
   }))
 }
+const stackSynced = new Map<string, number>()
+/** Every PR of the stack read again from GitHub (CI, reviews, threads, head, mergeable): the facts its offers are checked against. */
+async function stackSync(p: Pr) {
+  stackSynced.set(driveKey(p), Date.now())
+  await Promise.all(stackMembers(p).map((m) => refreshOne(m.id).catch((e: Error) => console.error('refresh', m.id, e.message))))
+  save(); bus.emit('change')
+}
 async function stackView(p: Pr) {
   const ps = stackMembers(p), key = `stack:${driveKey(p)}`, go = liveGo(key) as StackGo | undefined
+  // looked at: kept in step with GitHub by itself
+  // ponytail: one read per PR every two minutes while the page is open; a webhook per PR if that ever costs too much
+  if (Date.now() - (stackSynced.get(driveKey(p)) ?? 0) > 120_000) void stackSync(p)
   const members = await stackOffers(ps), sig = stackSig(members), had = stackRead.get(key)
   const offering = members.filter((m) => m.directions.length)
   // read together by the small model only when the PRs' offers changed, and only when there is something to arrange
   // (two PRs offering, or one with several ways); one PR with one way is shown as it is
-  let dirs = had?.sig === sig ? had.dirs : stackPlain(members)
+  // the PRs' offers moved under the plan (GitHub changed, an agent answered): the plan stays, each step a PR no longer
+  // offers marked outdated with why, while the model reads the new offers
+  const fresh = stackPlain(members), old = stackOutdated(members, had?.dirs ?? fresh)
+  let dirs = old.dirs.length ? old.dirs : fresh
   const arrange = offering.length > 1 || offering.some((m) => m.directions.length > 1)
   // (not while its plan runs: every step moves the PRs' offers, and the card shows the go, not a new plan)
   const underWay = !!go?.steps.some((x) => x.state === 'running' || x.state === 'held')
   if (had?.sig !== sig && !underWay) {
-    stackRead.set(key, { sig, dirs, reading: arrange })
+    stackRead.set(key, { sig, dirs: arrange ? dirs : fresh, reading: arrange })
+    if (!arrange) dirs = fresh
     if (arrange) void haiku<Combined>(stackPrompt(members), STACK_SCHEMA, STACK_SYSTEM, 0.05, 'haiku', providerFor('small', p.repo)).then(({ out, costUsd, provider, tokens }) => {
       if (costUsd) addSpend(costUsd, provider, tokens)
       const built = stackBuild(members, out)
-      if (stackRead.get(key)?.sig === sig) stackRead.set(key, { sig, dirs: built.length ? built : dirs })
-    }, () => { if (stackRead.get(key)?.sig === sig) stackRead.set(key, { sig, dirs }) }).finally(() => { save(); bus.emit('change') })
+      if (stackRead.get(key)?.sig === sig) stackRead.set(key, { sig, dirs: built.length ? built : fresh })
+    }, () => { if (stackRead.get(key)?.sig === sig) stackRead.set(key, { sig, dirs: fresh }) }).finally(() => { save(); bus.emit('change') })
   }
   const reading = !underWay && !!stackRead.get(key)?.reading
   const running = underWay, done = go?.steps.filter((x) => x.state === 'done').length ?? 0
@@ -4111,11 +4118,17 @@ async function stackView(p: Pr) {
     : working.length ? { who: 'agent', state: 'working', line: `${working.length === 1 ? `#${working[0].number}'s agent is` : `${working.length} agents are`} working`, stop: false, tone: 'run' }
     : { who: 'nobody', state: 'done', line: 'Nothing waits on you here', tone: 'ok' }
   const steps: NextSteps | null = dirs.length ? { steps: [], decisions: [], actions: [], for: 'stack', costUsd: 0, directions: dirs } as unknown as NextSteps : null
-  return { members, key, view: { steps, turn: stepHash(sig + dirs.map((d) => d.title + d.steps.map((m) => m.text).join()).join('|')), gone: [], now, go, ...(reading && { replan: { state: 'running' as const, why: `reading the next moves of ${offering.length} PRs together` } }) } }
+  return { members, key, view: { steps, turn: stepHash(sig + dirs.map((d) => d.title + d.steps.map((m) => m.text).join()).join('|')), gone: old.gone, now, go, ...(reading && { replan: { state: 'running' as const, why: `reading the next moves of ${offering.length} PRs together` } }) } }
 }
 app.get('/stacks/:id/next', async (c) => {
   const p = pr(c.req.param('id'))
   if (!p) return c.json({ error: 'Unknown pull request' }, 404)
+  return c.json((await stackView(p)).view)
+})
+app.post('/stacks/:id/sync', async (c) => {
+  const p = pr(c.req.param('id'))
+  if (!p) return c.json({ error: 'Unknown pull request' }, 404)
+  await stackSync(p)
   return c.json((await stackView(p)).view)
 })
 /** Go with one of the stack's directions: each step runs its PR steps on their own PRs, in the order the plan gives. */
@@ -4129,7 +4142,7 @@ app.post('/stacks/:id/go', async (c) => {
   const kept = d.steps.map((m, i) => ({ m, i })).filter(({ m, i }) => m.need === 'must' || (b.ticked?.[i] ?? true))
   const at = new Map(kept.map(({ i }, n) => [i, n]))
   const g: StackGo = { id: randomUUID().slice(0, 8), dir: d.title, at: new Date().toISOString(), anchor: p.id, results: [], steps: kept.map(({ m, i }) => {
-    const moves = stackMoves(members, m.use)
+    const moves = stackMoves(members, m.from)
     return { i, act: m.act, text: m.text, state: 'held' as const, waits: (m.waits ?? []).map((j) => at.get(j)).filter((j): j is number => j !== undefined), moves, own: !moves.length }
   }) }
   ;(state.goes ??= {})[key] = g as unknown as Go
