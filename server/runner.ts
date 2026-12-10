@@ -714,9 +714,9 @@ export function pump() {
 
 /** A run ended: the fixes it marked go into the ledger. Collected on the machine it ran on (a worker answers
  *  `fixes-out` with patch text), recorded here. Each one said on the PR it is for. Never throws. */
-export async function collectFixes(repo: string, since: string, key: string, on?: { name: string; base: string }) {
+export async function collectFixes(repo: string, since: string, key: string, on?: { name: string; base: string }, heads: string[] = []) {
   try {
-    const got = on ? await call<{ head: string; sha: string; got: Harvest }[]>(on.base, token(), 'POST', '/x/fixes-out', { repo, since }, 180_000) : await drain(config.repos[repo], since)
+    const got = on ? await call<{ head: string; sha: string; got: Harvest }[]>(on.base, token(), 'POST', '/x/fixes-out', { repo, since, heads }, 180_000) : await drain(config.repos[repo], since, heads)
     if (!got.length) return
     state.fixes ??= {}
     for (const g of got) {
@@ -1135,7 +1135,7 @@ export function runAgent(o: {
   // when it ends, the fixes it marked go into the ledger, collected where it ran (fixes.ts): Publish lands from there
   const began = new Date().toISOString()
   const collected = <P extends { on(e: 'close', f: () => void): unknown }>(child: P) => {
-    if (o.repo && config.repos[o.repo]) { const repo = o.repo; child.on('close', () => void collectFixes(repo, began, o.key, m ? { name: m.name, base: m.base } : undefined)) }
+    if (o.repo && config.repos[o.repo]) { const repo = o.repo; child.on('close', () => { const own = state.prs[o.key]; void collectFixes(repo, began, o.key, m ? { name: m.name, base: m.base } : undefined, own?.mine && !own.closed ? [own.head] : []) }) }
     return child
   }
   const start = (args: string[], stdin: boolean) => m
@@ -1369,6 +1369,9 @@ function start(pr: Pr, on?: string) {
   // every turn on your own PR, not only the first: a reply or a go resumed the session with no word of it, and the
   // agent planned "prepare Crit" and waited on a worktree for it with crit turned off
   else if (reviewIn() === 'concierge') asked += NO_CRIT_REVISE
+  // how a change of its reaches the PR, said on every turn: it committed seven commits on a branch of its own, was told
+  // pushing is Concierge's, and nothing had told it how Concierge finds them
+  if (pr.mine) asked += `\n\n(You never push this PR's branch and never post on GitHub: both are Concierge's Publish. Whenever you commit a change for this PR, in the same turn mark it for Publish from the worktree that has the commit: \`git update-ref refs/concierge/fix/${pr.head} HEAD\`. Concierge takes the marked commits when your turn ends and Publish lands them. Then offer a publish step in your next moves.)`
   if (wasPaused) note(pr.id, { at: startedAt, kind: 'event', text: "The plan's window has room again: it continues where it left off." })
   else if (job.continuing) note(pr.id, { at: startedAt, kind: 'event', text: `It continues where it left off${job.continued ? ` (restart ${job.continued} of ${MAX_CONTINUES})` : ''}.` })
   else if (job.shown) note(pr.id, { at: startedAt, kind: 'event', text: 'Started.' })

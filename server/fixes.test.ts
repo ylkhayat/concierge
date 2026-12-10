@@ -127,3 +127,16 @@ test('a mark that vanished (collected, then a restart) is put back from the ledg
   assert.deepEqual(await fixTipIn(work, 'a', lost), { from: 'none', gone: 'the fix commit 123456789 is no longer in the clone' })
   assert.deepEqual(await fixTipIn(work, 'a', []), { from: 'none' }) // nothing marked and nothing held: really none
 })
+
+test('commits left on a branch of the agent\'s own, never marked, are still taken for the PR they sit on', async () => {
+  const { work } = setup()
+  git(work, 'checkout', '-q', '-b', 'my-own-name')
+  commit(work, 'fix1.txt', '1\n'); commit(work, 'fix2.txt', '2\n')
+  assert.deepEqual(await drain(work), []) // nothing marked, no PR named: nothing taken
+  const [d] = await drain(work, undefined, ['a'])
+  assert.equal(d.head, 'a')
+  assert.ok('commits' in d.got && d.got.commits.length === 2)
+  // nothing ahead of the PR: nothing to take
+  git(work, 'push', '-q', 'origin', 'my-own-name:a'); git(work, 'fetch', '-q', 'origin')
+  assert.deepEqual(await drain(work, undefined, ['a']), [])
+})
