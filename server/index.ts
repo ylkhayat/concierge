@@ -35,7 +35,7 @@ import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraff
 import { coalescer, hookLive, listen, targetsOf, type Handler as HookHandler, type Target as HookTarget } from './hooks.ts'
 import { pingHook } from './hookSetup.ts'
 import { assignIssue, commentOnIssue, issueKeys, issueOf, keyFor, myIssues } from './issues.ts'
-import { assignToMe, gql, bucketOf, forgetTickets, handedBack, DONE_DAYS, hasKey, myTickets, postComment, ticketsById, type Bucket, type Ticket } from './linear.ts'
+import { assignToMe, gql, bucketOf, ticketGone, forgetTickets, handedBack, DONE_DAYS, hasKey, myTickets, postComment, ticketsById, type Bucket, type Ticket } from './linear.ts'
 import { execCommand, handoverGroups, POST_REFUSED, gate, prepOf, prepPrompt, repoFor, settledIn, submitPrompt, togetherPrompt, workNote, type Batch, stackOrder, ticketStacks, type Handover, type TicketStack } from './exec.ts'
 import { sentryEnv, sentryRef, textEnv, type Env } from './envOf.ts'
 import { cachedStackTour, makeStackTour, writingStackTour } from './stackTour.ts'
@@ -555,6 +555,9 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
   // ponytail: one run per repo, its tickets in the order handed, so a later one can stack on an earlier one's branch
   for (const [repo, group] of handoverGroups(hs, (id) => repoFor(id, config.exec.repoByPrefix))) {
     const ids = group.map((h) => h.id), names = ids.join(', ')
+    // a ticket deleted in Linear gets no work: said, and nothing started (they were handed to for a day after being deleted)
+    const gone = (await Promise.all(ids.map(async (id) => (!issueOf(id) && await ticketGone(id) ? id : '')))).filter(Boolean)
+    if (gone.length) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: ${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} deleted in Linear. Name a ticket that exists, or hand it to a new one.` }); continue }
     if (!repo) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: no repository is mapped for ${ids[0].split('-')[0]} (Settings › Workflows).` }); continue }
     if (ids.some(ticketBusy)) { note(key, { at: at(), kind: 'event', text: `${names} already ${ids.length === 1 ? 'has' : 'have'} a run going; the handover waits for you there.` }); continue }
     // the same brief to the same ticket from the same place: handed once (an answer read again, a Go pressed again)
@@ -1952,7 +1955,10 @@ async function offList(mine: Ticket[]): Promise<Ticket[]> {
       return []
     })))).flat())
     for (const id of due) refReadAt.set(id, Date.now())
-    for (const t of got) if (!on.has(t.id)) refs[t.id] = t
+    for (const t of got) if (!on.has(t.id) && !t.gone) refs[t.id] = t
+    // deleted in Linear (in its bin, or gone for good): off the list, whatever run still names it
+    const there = new Set(got.filter((t) => !t.gone).map((t) => t.id))
+    for (const id of due) if (!there.has(id) && (got.some((t) => t.id === id) || notFound.has(id))) { delete refs[id]; notFound.add(id) }
   }
   for (const id of refReadAt.keys()) if (!named.has(id)) refReadAt.delete(id)
   return Object.values(refs).filter((t) => !on.has(t.id)).map(({ readAt: _, ...t }) => t)
