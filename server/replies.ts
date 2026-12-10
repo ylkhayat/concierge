@@ -50,8 +50,10 @@ export function recordReplies(ledger: Record<string, Reply>, repo: string, list:
 
 export const draftsFor = (ledger: Record<string, Reply> | undefined, pr: string) => Object.values(ledger ?? {}).filter((r) => r.pr === pr && r.state === 'draft').sort((a, b) => a.at.localeCompare(b.at))
 
-type Send = (method: 'POST', path: string, body: unknown) => Promise<{ html_url?: string }>
-type There = { body?: string; html_url?: string; in_reply_to_id?: number }
+type Send = (method: 'POST' | 'PATCH', path: string, body: unknown) => Promise<{ html_url?: string }>
+type There = { id?: number; body?: string; html_url?: string; in_reply_to_id?: number }
+/** The same reply but for the commits it names: a restack gave the fix a new sha, and the reply was drafted again with it. */
+const sameButShas = (a: string, b: string) => same(a.replace(/\b[0-9a-f]{7,40}\b/g, '#'), b.replace(/\b[0-9a-f]{7,40}\b/g, '#'))
 /** What is on the PR already (its newest review comments and comments): a draft found there was posted, by a call that timed out here or before a restart. */
 export type Seen = (path: string) => Promise<There[]>
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -66,6 +68,16 @@ export async function postReplies(ledger: Record<string, Reply>, pr: { repo: str
   for (const r of drafts) {
     const was = (r.comment ? onThreads.filter((x) => x.in_reply_to_id === r.comment) : onPr).find((x) => same(x.body ?? '', marked(r.body)))
     if (was) { Object.assign(r, { state: 'posted', url: was.html_url, endedAt: new Date().toISOString() }); posted++; each(); continue }
+    // ours is there already and only the commit it cites moved (a restack): that reply is corrected in place, never a
+    // second one under it (reviewers got the same answer twice, minutes apart, with a different sha)
+    const moved = (r.comment ? onThreads.filter((x) => x.in_reply_to_id === r.comment) : onPr).find((x) => x.id && sameButShas(x.body ?? '', marked(r.body)))
+    if (moved) {
+      if (sent++) await sleep(gap)
+      const got = await send('PATCH', `/repos/${pr.repo}/${r.comment ? 'pulls' : 'issues'}/comments/${moved.id}`, { body: marked(r.body) }).then(() => ({ ok: true }), (e: Error) => ({ ok: false, why: e.message }))
+      Object.assign(r, { endedAt: new Date().toISOString() }, got.ok ? { state: 'posted', url: moved.html_url } : { state: 'failed', why: 'why' in got ? got.why : '' })
+      if (got.ok) posted++; else failed++
+      each(); continue
+    }
     if (sent++) await sleep(gap)
     const path = r.comment ? `/repos/${pr.repo}/pulls/${pr.number}/comments/${r.comment}/replies` : `/repos/${pr.repo}/issues/${pr.number}/comments`
     const once = () => send('POST', path, { body: marked(r.body) })
