@@ -20,6 +20,7 @@ import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
 import { Dock } from './Dock.tsx'
+import { StateBadge } from '../design/StateBadge.tsx'
 import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
@@ -246,45 +247,12 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             {mineHere.length > 0 && !landingNow.length && <div className="flex flex-wrap items-center gap-2">
               <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : goal ? 'bg-wait' : 'bg-ok'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
+              {/* the last Publish, as a badge: what it landed or why it failed shows on hover, never as lines of its own */}
+              {pubFailed ? <StateBadge tone="fail" label="publish failed">{`${pubFailed.endedAt ? `${new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ` : ''}${pubFailed.result ?? pubFailed.last ?? 'it stopped without saying why'}`}</StateBadge>
+                : landed && <StateBadge tone="ok" label="published">{`${new Date(landed.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${landed.result ?? ''}`}</StateBadge>}
               {stepBtn}
             </div>}
             {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}
-            {pubFailed && <div className="flex items-start gap-2">
-              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-fail-text" />
-              <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fail-text">Publish failed</span>{pubFailed.endedAt && ` at ${new Date(pubFailed.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}: {pubFailed.result ?? pubFailed.error}</span>
-            </div>}
-            {landed && <div className="flex items-start gap-2">
-              <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-ok-text" />
-              <span className="min-w-0 flex-1 text-fg-2"><span className="font-medium text-fg-1">Published</span> at {new Date(landed.endedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: {landed.result}</span>
-            </div>}
-            {/* each PR that waits on you, with what moves it on right here: the stack's agent works it, or nothing to answer */}
-            {/* the same ask on many PRs: answered once for all of them (each row below still answers its own) */}
-            {settled.length > 1 && <div className="flex w-full flex-wrap items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-wait" />
-              <span className="min-w-48 flex-1 text-fg-1">{settled.length} saw their comments and found nothing to do</span>
-              <ActBtn variant="ghost" size="sm" className="shrink-0" confirm={{ armed: armed === 'read-all', arm: (go) => arm('read-all', go), label: `Confirm: all ${settled.length}` }}
-                      run={() => Promise.allSettled(settled.map((p) => api(`/prs/${enc(p.id)}/read`, {}))).then((rs) => { const bad = rs.filter((r) => r.status === 'rejected').length; if (bad) throw new Error(`${settled.length - bad} cleared; ${bad} failed`) })}
-                      title="None of their comments needs an answer: they stop waiting on you, without a run">Nothing to answer on all {settled.length}</ActBtn>
-              {!driving && <ActBtn variant="outline" size="sm" className="shrink-0" run={() => driveTo(`Work these to ready, bottom first: ${settled.map((p) => `#${p.number} (${p.head})`).join(', ')}. Each was looked at and nothing was done; read each one's open comments and threads again, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent goes through all of them again: fixes what needs fixing and drafts the replies">Fix all {settled.length}</ActBtn>}
-            </div>}
-            {/* one line per reason, not per PR: the same ask on eleven PRs reads once, its PRs as chips, one move for all */}
-            {groupsOf(yours.filter((p) => !(settled.length > 1 && settled.includes(p)))).map(([why, ps]) => { const ci = ps[0].flow.state === 'ci-failed'; return (
-              <div key={why} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
-                <span className={`size-1.5 shrink-0 rounded-full ${ci ? 'bg-fail' : 'bg-wait'}`} />
-                <span className="min-w-48 flex-1 truncate text-fg-1" title={why}>{ci ? `CI fails on ${ps.length === 1 ? 'one PR' : `${ps.length} PRs`}` : ps.length > 1 ? `${ps.length} PRs: ${why}` : `#${ps[0].number}: ${why}`}</span>
-                {ci ? <ActBtn variant="outline" size="sm" className="shrink-0" run={() => api(`/prs/${enc(ps[0].id)}/fix-ci`, { ids: ps.map((p) => p.id) })} title="The stack's agent reads the failing checks, fixes each cause once where it starts, as fixes for Publish; a flaky one it re-runs. Nothing is pushed until Publish">Fix CI{ps.length > 1 ? ` on all ${ps.length}` : ''}</ActBtn>
-                  : <>
-                    {ps.length === 1 && (ps[0].flow.next === 'read' || ps[0].flow.also.includes('read')) && <ActBtn variant="ghost" size="sm" className="shrink-0" run={() => api(`/prs/${enc(ps[0].id)}/read`, {})} title="None of it needs an answer: it stops waiting on you, without a run">Nothing to answer</ActBtn>}
-                    {!driving && <ActBtn variant="outline" size="sm" className="shrink-0" run={() => driveTo(`Work ${ps.length === 1 ? `#${ps[0].number} (${ps[0].head})` : `these, bottom first: ${ps.map((p) => `#${p.number} (${p.head})`).join(', ')}`} to ready: ${why} Read the open comments and threads, fix what needs fixing, and draft a reply for each.`)} title="The stack's agent reads their threads, fixes what needs fixing and drafts the replies">{ps.length > 1 ? `Fix all ${ps.length}` : 'Fix it'}</ActBtn>}
-                  </>}
-                <span className="flex w-full flex-wrap gap-1 pl-3.5">{ps.map((p) => <button key={p.id} onClick={() => onSelect(p.id)} title={p.title} className="btn-ghost btn-sm px-1.5 py-0 font-mono text-micro text-fg-3">#{p.number}</button>)}</span>
-              </div>
-            ) })}
-            {(driving || crossIssues > 0) && <div className="flex flex-wrap items-center gap-2">
-              <Layers className="size-3.5 shrink-0 text-accent-text" />
-              <span className="min-w-48 flex-1 text-fg-2">{driving ? 'One agent is settling what crosses the PRs, bottom first.' : `The Agreement check found ${crossIssues} conflict${crossIssues === 1 ? '' : 's'} between PRs: one agent settles them for the whole stack.`}</span>
-              {driving ? <LoaderCircle className="size-3.5 animate-spin text-run-text" /> : <button onClick={() => void drive()} title={driveRun?.summary ? driveRun.summary.slice(-600) : 'One agent for the whole stack: settles what crosses the PRs, bottom first, restacks and checks again after each'} className="btn-outline btn-sm">Resolve {crossIssues === 1 ? 'it' : 'them'}</button>}
-            </div>}
             {offered.some((a) => a.id !== 'smart-rebase') && <div className="flex flex-wrap items-center gap-1.5">
               <button onClick={() => setMore(!more)} aria-expanded={more} className="text-meta text-fg-3 hover:text-fg-1">{more ? 'Less' : `More actions (${offered.filter((a) => a.id !== 'smart-rebase').length})`}</button>
               {more && offered.filter((a) => a.id !== 'smart-rebase').map((a) => (

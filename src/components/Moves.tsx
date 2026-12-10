@@ -9,6 +9,7 @@ import { api, peek, type ApiError } from '../lib.ts'
 import { queryClient, refresh, useApi } from '../query.ts'
 import { useAct } from '../act.ts'
 import { ActBtn, Btn, Why } from '../design/Btn.tsx'
+import { StateBadge } from '../design/StateBadge.tsx'
 import { Skeleton, SkeletonBox } from '../design/Skeleton.tsx'
 import { cardMode, goLive, listed, type NextView } from '../now.ts'
 import { Pick } from '../ui/Pick.tsx'
@@ -81,7 +82,10 @@ function StepEnd({ m, st, at, retry, out, onOut }: { m: Move; st: Go['steps'][nu
         <ActBtn variant="ghost" size="sm" icon={RotateCcw} iconClass="size-3" className="!px-1.5 !py-0 text-micro text-fg-2" title="Run it again, as it was: its end wakes the agent"
                 run={() => api('/go/retry', { key: retry.key, text: m.text }) as Promise<{ go?: Go }>} onDone={(r) => retry.done(r.go)}>Retry</ActBtn>
       )}
-      <span className={st.state === 'running' || st.state === 'started' ? 'text-run-text' : S.tone}>{brief(st.state, at)}</span>
+      {/* how it stands, on a pill; why, on hover: the row keeps its place and its words whatever happened to it */}
+      <StateBadge tone={st.state === 'failed' ? 'fail' : st.state === 'done' ? 'ok' : st.state === 'running' || st.state === 'started' ? 'run' : 'idle'} label={brief(st.state, at)}>
+        {st.note ? <><span className="block font-medium">{S.label}</span>{st.note}</> : undefined}
+      </StateBadge>
     </>
   )
 }
@@ -179,8 +183,6 @@ export function Moves({ ds, open, onOpen, on, onToggle, picks, onPick, track, pr
                         {waits && !stk && <span className="block truncate text-micro text-fg-3" title={m.after}>after: {m.after}</span>}
                         {!st && !!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
                         {m.why && !st && !stk && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
-                        {/* why it failed is the one line that matters here: whole, on up to two lines */}
-                        {st?.note && <span className={st.state === 'failed' ? 'line-clamp-2 text-micro text-fail-text' : 'block truncate text-micro text-fg-3'} title={st.note}>{st.note}</span>}
                         {out === m.text && st?.log && <JobTail log={st.log} on={st.on} live={st.state === 'running'} />}
                         {m.act === 'decide' && !going && <Pick wrap label={m.text} className="mt-1" value={picks[i]} onChange={(j) => onPick(i, j)}
                           options={(m.options ?? []).map((o, j) => ({ value: j, hint: o.recommended ? 'The agent’s pick' : undefined, label: <>{o.recommended && <Sparkles className="mr-1 inline size-3 align-[-2px] text-accent-text" />}{o.label}</> }))} />}
