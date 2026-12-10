@@ -3,9 +3,10 @@ import { stale } from '../live.ts'
 import { component } from '../work.ts'
 import { type Ticket } from '../linear.ts'
 import { randomUUID } from 'node:crypto'
-import { loadActivity, ticketActivity } from '../runner.ts'
+import { bus, loadActivity, ticketActivity } from '../runner.ts'
+import type { Cards } from '../next.ts'
 import { git } from '../atlas.ts'
-import { ask as askCard, discussionsOf, markSent, reset, say, settled, type Topic } from '../discussions.ts'
+import { ask as askCard, discussionsOf, docsOnly, markSent, movedSince, reset, say, settled, takeCards, type Topic } from '../discussions.ts'
 import { config, save, state, type Pr } from '../store.ts'
 import type { Hono as App } from 'hono'
 import type { TicketView, workOfMember as WorkOfMemberFn } from '../index.ts'
@@ -15,8 +16,9 @@ type WorkOfMember = typeof WorkOfMemberFn
 type Deps = {
   execBoard: { tickets: Ticket[] }; explainedOf: (id: string, max?: number) => Promise<string>; ticketViews: () => TicketView[]; ticketsOf: (p: Pr) => Ticket[]
   workEdges: (k: string) => string[]; workOfMember: WorkOfMember
+  findingsOf?: (p: Pr) => Promise<string[]> // the review's findings on a PR, each in its own words (index.ts ownReview)
 }
-export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember }: Deps) {
+export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember, findingsOf }: Deps) {
   async function lastWord(key: string) {
     const said = (await loadActivity(key)).filter((a) => a.kind === 'result' || a.kind === 'text').map((a) => a.text)
     return said.slice(-2).join('\n\n').slice(-1200) || '(nothing yet)'
@@ -80,7 +82,15 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
       const tickets = ticketsOf(p).slice(0, 3).map((t) => `- ${t.id} ${t.title}\n${t.description.slice(0, 800)}`).join('\n') || '(none)'
       // the change itself, cut: the card is written without tools, so what it says about the code comes from here
       const dir = config.repos[p.repo]
-      const diff = topic === 'understanding' && dir ? await git(dir, 'diff', '-U1', '--no-color', `origin/${p.base}...origin/${p.head}`, '--', '.', ':!*lock*', ':!*.snap').then((t) => t.slice(0, 4000), () => '') : ''
+      // (it was cut at 4000 characters: of a change of any size the card saw its first file, and wrote headlines)
+      const range = `origin/${p.base}...origin/${p.head}`
+      const files = dir ? await git(dir, 'diff', '--name-only', range).then((t) => t.split('\n').filter(Boolean), () => []) : []
+      // documents only (an ADR, docs): the documents themselves, whole, for both cards (what they decide and set aside is in them)
+      const docs = dir && docsOnly(files) ? (await Promise.all(files.slice(0, 6).map((f) => git(dir, 'show', `origin/${p.head}:${f}`).then((t) => `--- ${f}\n${t}`, () => '')))).filter(Boolean).join('\n\n').slice(0, 24_000) : ''
+      const diff = !docs && topic === 'understanding' && dir ? await git(dir, 'diff', '-U1', '--no-color', range, '--', '.', ':!*lock*', ':!*.snap').then((t) => t.slice(0, 16_000), () => '') : ''
+      // what Concierge already knows beside the change: the review's findings, in their own words, and the threads still open
+      const found = (await findingsOf?.(p).catch(() => []) ?? []).slice(0, 12).map((f) => `- ${f.replace(/\s+/g, ' ').slice(0, 500)}`).join('\n')
+      const threads = p.unresolved ? `${p.unresolved} review thread${p.unresolved === 1 ? '' : 's'} open${p.awaiting ? `, ${p.awaiting} waiting on the developer` : ''}.` : ''
       return {
         version: `${p.headSha}:${p.feedbackAt ?? ''}`,
         cwd: config.repos[p.repo],
@@ -88,7 +98,9 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
           + `\nIts diff: git diff origin/${p.base}...origin/${p.head} (git fetch origin first if a branch is missing).`
           + `\n\nThe PR's description:\n${(p.body ?? '').slice(0, 2000) || '(none)'}\n\nThe tickets it names:\n${tickets}\n\nWhat the main agent said last:\n${await lastWord(p.id)}`
           + (topic === 'understanding' ? `\n\nIts explanation (what the Explain view shows: the tour, the business and technical views):\n${await explainedOf(p.id, 3000)}` : '')
-          + (diff ? `\n\nThe diff (cut at 4000 characters):\n${diff}` : ''),
+          + (found ? `\n\nThe review's findings (never reword one):\n${found}` : '') + (threads ? `\n\nStill open on the PR: ${threads}` : '')
+          + (docs ? `\n\nA documents-only change. The changed document${files.length === 1 ? '' : 's'}${docs.length >= 24_000 ? ' (cut at 24000 characters)' : ''}:\n${docs}` : '')
+          + (diff ? `\n\nThe diff${diff.length >= 16_000 ? ' (cut at 16000 characters)' : ''}:\n${diff}` : ''),
       }
     }
     const id = target.slice(7)
@@ -112,7 +124,21 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
   app.get('/discussions', (c) => {
     const target = String(c.req.query('target')); live(target, c.req.query('member'))
     const v = versionOf(target), d = discussionsOf(target)
-    return c.json(Object.fromEntries(Object.entries(d).map(([k, x]) => [k, { ...x, stale: !!x.brief && !!v && x.brief.version !== v }])))
+    return c.json(Object.fromEntries(Object.entries(d).map(([k, x]) => { const stale = !!x.brief && !!v && x.brief.version !== v; return [k, { ...x, stale, ...(stale && { staleWhy: movedSince(x.brief!.version, v!) }) }] })))
+  })
+  // an agent is on it (running or queued): the card it writes comes with its answer, so the blind call waits for it
+  const agentRun = (target: string): boolean => {
+    if (target.startsWith('work:')) return workMembers(target).some(agentRun)
+    if (target.startsWith('pr:')) { const j = state.prs[target.slice(3)]?.job; return j?.state === 'running' || j?.state === 'queued' }
+    if (target.startsWith('ticket:')) { const t = ticketViews().find((x) => x.id === target.slice(7)); return !!t && (t.busy || !!t.queued) }
+    return false
+  }
+  // a run ended with its block (runner.ts): the cards in it are its target's, at the version the work is at now. A
+  // ticket's are its Work's too once it has other parts, since that is the card its page reads
+  bus.on('cards', (target: string, cards: Cards) => {
+    const targets = [target]
+    if (target.startsWith('ticket:')) { const { w, members } = workOfMember(target); if (members.length > 1) targets.push(`work:${w.id}`) }
+    for (const t of targets) { const v = versionOf(t); if (v !== undefined) takeCards(t, cards, v) }
   })
   app.post('/discussions/say', async (c) => {
     const { target, topic, text } = await c.req.json<{ target: string; topic: Topic; text: string }>()
@@ -174,7 +200,7 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     live(target, member)
     try {
       const { context, cwd, version } = await discussionContext(target, topic)
-      askCard(target, topic, (text ?? '').trim().slice(0, 4000), { context, cwd, version, shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
+      askCard(target, topic, (text ?? '').trim().slice(0, 4000), { context, cwd, version, agentRun: agentRun(target), shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
       return c.json(discussionsOf(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
@@ -185,10 +211,10 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     const { target, fresh, member } = await c.req.json<{ target: string; fresh?: boolean; member?: string }>()
     live(target, member)
     try {
-      if (fresh) { reset(target, 'intent'); reset(target, 'understanding') }
+      if (fresh) { const v = versionOf(target); reset(target, 'intent', v); reset(target, 'understanding', v) }
       for (const topic of ['understanding', 'intent'] as const) {
         const { context, cwd, version } = await discussionContext(target, topic)
-        askCard(target, topic, '', { context, cwd, version, shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
+        askCard(target, topic, '', { context, cwd, version, agentRun: agentRun(target), shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
       }
       return c.json(discussionsOf(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }

@@ -9,7 +9,7 @@ import { keptBody, missing } from './method.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent } from './providers.ts'
-import { haiku, QUIET } from './next.ts'
+import { haiku, QUIET, type Cards, type IntentCard, type UnderstandingCard } from './next.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 // kept, and every open page showing it reads it again (live.ts)
@@ -35,11 +35,14 @@ export type Discussion = {
   perPr?: PerPr[] // and what it settled for each of them
   brief?: Brief // the card: what it knows, written once per version of the work, answered from
   stale?: boolean // computed when read: the work moved on since the card was written
+  staleWhy?: 'push' | 'comments' | 'change' // and what moved, where it can be told (a PR's head, or only its feedback)
   phase?: 'refreshing' | 'answering' | 'reading' // while busy: writing the card, answering from it, or reading the code
 }
 /** A card's knowledge of the work at one version (a PR's head and its feedback): a few words, three lines for the
  *  hover, and the full page. Questions are answered from it; a newer version writes it again first. */
-export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
+// by 'agent': written by the run that read the code (its block's cards, next.ts), with `card` as it gave it; the
+// older fields are filled from it, so a reader that knows only those still reads the same card
+export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; by?: 'agent'; card?: UnderstandingCard | IntentCard; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
 /** The card as a picture: Understanding's path through the code (before → after over it), Intent's decision as a fork. */
 export type Diagram =
   | { kind: 'path'; before: string; after: string; steps: { label: string; file: string; detail: string }[] }
@@ -119,19 +122,19 @@ export function adopt(target: string, from: string[]) {
 const LINE = 'The line between the two cards: a sentence that would stay true with different code is Intent; one that describes the code is Understanding.'
 const CARD: Record<Topic, string> = {
   intent: `You write the Intent card of a code change, for its developer: WHY it was built this way, and whether it is what was meant. ${LINE}
-status: 2 to 5 words on where the intent stands ("Decided: no fallback", "2 decisions open").
-short: at most 3 short plain lines, the gist a developer reads on hover.
-long: markdown, at most 70 words, these bold-labelled parts, each one short line (each part is read alone, as one slide): **Problem** (what asked for it: ticket, review, incident), **Decision** (what was chosen), **Set aside** (alternatives and why), **Constraints** (the stack's direction, what reviewers agreed), **Open** (decisions nobody made yet, or "none").
+status: a fact in 2 to 6 words on where the intent stands, never a headline ("Decided; 2 points open", "Approach chosen over a rewrite").
+short: at most 3 plain lines, the gist a developer reads on hover.
+long: markdown, about 200 words in all, these bold-labelled parts, each one full plain sentence (each part is read alone): **Problem** (what asked for it: ticket, review, incident), **Decision** (what was chosen and why), **Set aside** (the alternatives the material names and why not; never invent one), **Constraints** (the stack's direction, what reviewers agreed), **Open** (decisions nobody made yet, the review's findings and the threads still open when the material lists them, or "none").
 Only what the material says; never retell what the code does.
-For the card's picture, a fork: problem (at most 8 words), chosen (label at most 5 words, why one short sentence), setAside (0 to 2 alternatives, each label and why it was set aside, one short sentence), open (0 to 2 decisions nobody made, at most 8 words each). Nothing in the material for a part: leave it empty.
-Be brief everywhere: the card is read at a glance, and it is written while the developer waits.`,
+For the card's picture, a fork: problem (one sentence), chosen (label a few words, why one sentence), setAside (0 to 3 alternatives, each label and why it was set aside, one sentence), open (0 to 3 things still open, one sentence each). Nothing in the material for a part: leave it empty.
+Say the concrete thing (a name, a number, a format) wherever the material has one: a sentence that would fit any change says nothing.`,
   understanding: `You write the Understanding card of a code change, for its developer: WHAT the change does now. ${LINE}
-status: 2 to 5 words on what it does ("Calls read one envelope").
-short: at most 3 short plain lines, the gist a developer reads on hover.
-long: markdown, at most 70 words, these bold-labelled parts, each one short line (each part is read alone, as one slide): **Before → after** (behaviour), **The path** (entry point → data → side effects, naming the files), **Check this** (the one part to verify before trusting it), **Edges** (failure modes, what it doesn't cover).
+status: a fact in 2 to 6 words on what it does, never a headline ("3 behaviours change, tests cover 2", "4 decisions, 1 unclear").
+short: at most 3 plain lines, the gist a developer reads on hover.
+long: markdown, about 200 words in all, these bold-labelled parts, each one full plain sentence or a short list of them (each part is read alone): **Before → after** (behaviour), **The path** (what the change does, in the order to read it, naming the files; for a change to code: entry point → data → side effects; for a documents-only change (an ADR, docs): its decisions, each with its consequence), **Check this** (the one part to verify before trusting it; a finding of the review when the material lists one, in its own words), **Edges** (failure modes, what it doesn't cover).
 Never retell why it was decided.
-For the card's picture, a path: before and after (the behaviour, at most 8 words each), steps (the path in order, 3 to 4, each label at most 4 words naming the function or piece, file its repo path or empty, detail at most 12 words on what happens there).
-Be brief everywhere: the card is read at a glance, and it is written while the developer waits.`,
+For the card's picture, a path: before and after (the behaviour, one sentence each), steps (in the order to read them, 3 to 5, each label a few words naming the function, piece or decision, file its repo path or empty, detail one full sentence on what happens there, with a concrete name, number or format in it).
+Say the concrete thing wherever the material has one: a sentence that would fit any change says nothing.`,
 }
 const str = { type: 'string' }, why = { type: 'object', additionalProperties: false, required: ['label', 'why'], properties: { label: str, why: str } }
 // status and short first: they are what the tile shows, and they come in first as the card is written
@@ -148,6 +151,71 @@ export function diagramOf(topic: Topic, o: CardOut): Diagram | undefined {
   if (topic === 'understanding') return o.steps?.length ? { kind: 'path', before: o.before ?? '', after: o.after ?? '', steps: o.steps.slice(0, 5) } : undefined
   return o.chosen?.label ? { kind: 'fork', problem: o.problem ?? '', chosen: o.chosen, setAside: (o.setAside ?? []).slice(0, 3), open: (o.open ?? []).slice(0, 3) } : undefined
 }
+
+const lead = (text: string) => { const w = text.replace(/[.:;,]+$/, '').split(' '); return w.slice(0, 5).join(' ').replace(/[.:;,]+$/, '') + (w.length > 5 ? '…' : '') }
+const where = (p: { file?: string; lines?: string }) => (p.file ? ` (${p.file}${p.lines ? `:${p.lines}` : ''})` : '')
+/**
+ * An agent's card as the card the pages read: `card` is what it wrote; status, short, long and the picture are filled
+ * from it, in the shapes their readers already take (the tile, the hover, the bold-labelled parts, the answers given
+ * from `long`), so nothing has to know a card's author to show it.
+ */
+export function briefFromCard(topic: Topic, card: UnderstandingCard | IntentCard, version: string, now: string): Brief {
+  const base = { version, at: now, by: 'agent' as const, card, status: card.status }
+  if (topic === 'understanding') {
+    const c = card as UnderstandingCard
+    return {
+      ...base, short: c.points.slice(0, 2).map((p) => p.text).join('\n'),
+      long: [
+        `**Before → after** ${c.points[0].text}`,
+        `**The path**\n${c.points.map((p, i) => `${i + 1}. ${p.text}${where(p)}${p.example ? ` For example: ${p.example}` : ''}`).join('\n')}`,
+        ...(c.changed ? [`**Since the last version** ${c.changed}`] : []),
+        ...(c.edges.length ? [`**Edges** ${c.edges.join(' ')}`] : []),
+      ].join('\n'),
+      diagram: { kind: 'path', before: '', after: c.points[0].text, steps: c.points.map((p) => ({ label: lead(p.text), file: p.file ?? '', detail: p.text })) },
+    }
+  }
+  const c = card as IntentCard, chosen = c.chosen.label ? `${c.chosen.label}${c.chosen.why ? `: ${c.chosen.why}` : ''}` : ''
+  return {
+    ...base, short: [c.problem, chosen].filter(Boolean).join('\n'),
+    long: [
+      ...(c.problem ? [`**Problem** ${c.problem}`] : []),
+      ...(chosen ? [`**Decision** ${chosen}`] : []),
+      ...(c.setAside.length ? [`**Set aside** ${c.setAside.map((x) => `${x.label}${x.why ? ` (${x.why})` : ''}`).join('; ')}`] : []),
+      `**Open** ${c.watch.join(' ') || 'none'}`,
+      ...(c.sources.length ? [`**Sources** ${c.sources.join('; ')}`] : []),
+    ].join('\n'),
+    ...(c.chosen.label && { diagram: { kind: 'fork' as const, problem: c.problem, chosen: c.chosen, setAside: c.setAside, open: c.watch } }),
+  }
+}
+/**
+ * A run on `target` ended with its block: the cards it wrote become the target's, for the version the work is at now.
+ * One it left out stays, and (an agent's own) is counted as written for this version too: leaving it out is its word
+ * that nothing about it changed, and a run's end alone must not send the card back to the blind call.
+ */
+export function takeCards(target: string, cards: Cards, version: string, now = new Date().toISOString()) {
+  for (const topic of ['intent', 'understanding'] as const) {
+    const card = cards[topic], k = keyOf(target, topic), d = all()[k] ?? discussionsOf(target)[topic]
+    if (card) {
+      d.brief = briefFromCard(topic, card, version, now)
+      Object.assign(d, { status: d.brief.status, summary: d.brief.short, stage: d.stage === 'new' ? 'open' : d.stage })
+      // a blind call still writing it: its answer is dropped when it comes (ask's put), and the tile is free now
+      if (d.busy && d.phase === 'refreshing') Object.assign(d, { busy: false, phase: undefined, draft: undefined })
+      all()[k] = d
+    } else if (d.brief?.by === 'agent') d.brief.version = version
+  }
+  save()
+}
+
+/** What moved between the version a card was written for and now: a PR's head (a push), or only its feedback. */
+export function movedSince(was: string, now: string): 'push' | 'comments' | 'change' {
+  const a = was.split(':'), b = now.split(':')
+  if (was.includes(',') || now.includes(',') || !/^[0-9a-f]{7,40}$/.test(a[0]) || !/^[0-9a-f]{7,40}$/.test(b[0])) return 'change' // several PRs, or a ticket's run
+  return a[0] !== b[0] ? 'push' : 'comments'
+}
+const DOC = /\.(mdx?|txt|rst|adoc)$/i
+/** A change that is documents only (an ADR, docs): its card is about what they decide, so they are read whole. */
+export const docsOnly = (files: string[]) => files.length > 0 && files.every((f) => DOC.test(f))
+
 const ANSWER = { type: 'object', additionalProperties: false, required: ['fromCard', 'answer'], properties: { fromCard: { type: 'boolean' }, answer: { type: 'string' } } }
 const ANSWER_SYSTEM = 'You answer a developer\'s question from one card about a code change, and only from it. fromCard: true when the card holds the answer; then answer in at most 40 words of plain markdown, direct, no preamble. When the card does not hold it (it needs the code itself, or something the card never says), fromCard false and answer empty. Return only the structured output.'
 /** One string field of a JSON object still being written: what it says so far, or undefined before it starts. */
@@ -165,11 +233,13 @@ const repoOf = (target: string) => /^(?:pr|stack):([^#]+)#/.exec(target)?.[1]
  * answered from it. A question it can't answer goes to the discussion agent that reads the code (say), whose answer is
  * added to the card so the next one like it is cheap.
  */
-export function ask(target: string, topic: Topic, text: string, ctx: { context: string; version: string; cwd?: string; shared?: string; prs?: { repo: string; number: number }[] }) {
+export function ask(target: string, topic: Topic, text: string, ctx: { context: string; version: string; cwd?: string; shared?: string; prs?: { repo: string; number: number }[]; agentRun?: boolean }) {
   const k = keyOf(target, topic)
   const d = all()[k] ?? discussionsOf(target)[topic]
   if (d.busy) { if (text) { d.messages.push({ who: 'you', text, at: new Date().toISOString() }); (d.queued ??= []).push(text) } all()[k] = d; save(); return }
-  const stale = !d.brief || d.brief.version !== ctx.version
+  // the work moved on and an agent is on it (running or queued): its card comes with its answer, written from the code.
+  // Until then the card it has stays, and answers; the blind call is for a target no run is on
+  const stale = !d.brief || (d.brief.version !== ctx.version && !ctx.agentRun)
   if (!text && !stale) return
   if (text) d.messages.push({ who: 'you', text, at: new Date().toISOString() })
   Object.assign(d, { busy: true, error: undefined, phase: stale ? 'refreshing' : 'answering', stage: d.stage === 'new' ? 'open' : d.stage })
@@ -196,13 +266,14 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         const t0 = Date.now(), marks: Record<string, number> = {}; let first: number | undefined, done = false
         const put = (out: CardOut) => {
           done = true; d.draft = undefined
+          if (d.brief?.by === 'agent' && d.brief.version === ctx.version) return // an agent wrote it meanwhile, from the code: that one stays
           d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { ...marks, first, shown: Date.now() - t0, total: 0 } }
           Object.assign(d, { status: out.status, summary: out.short, phase: text ? 'answering' : d.phase })
         }
         const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft, true)
           .catch(() => haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, false, undefined, true))
         if (!done) put(out)
-        if (d.brief?.took) d.brief.took.total = Date.now() - t0
+        if (d.brief?.took && d.brief.by !== 'agent') d.brief.took.total = Date.now() - t0
         d.costUsd += costUsd
         save()
       }
@@ -310,6 +381,11 @@ export function markSent(target: string, topic: Topic, number?: number) {
 }
 
 /** Start the discussion over: its messages, summary and session go. */
-export function reset(target: string, topic: Topic) {
-  delete all()[keyOf(target, topic)]; save()
+// (keep: the version the work is at. A card an agent wrote for it stays: the blind call that follows a Start over
+// knows less than the run that read the code did)
+export function reset(target: string, topic: Topic, keep?: string) {
+  const k = keyOf(target, topic), b = all()[k]?.brief
+  delete all()[k]
+  if (b?.by === 'agent' && b.version === keep) all()[k] = { ...discussionsOf(target)[topic], stage: 'open', status: b.status, summary: b.short, brief: b }
+  save()
 }
