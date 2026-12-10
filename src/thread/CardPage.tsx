@@ -18,6 +18,7 @@ import { api, enc } from '../lib.ts'
 import { keepSame, useApi } from '../query.ts'
 import { Md } from '../components/Md.tsx'
 import { Glossary, Termed } from './Termed.tsx'
+import { Noted, Remarks } from './Remarks.tsx'
 
 type Explained = { overlay?: Overlay; stale?: boolean; task?: { state: string } }
 type Msg = { who: string; text: string; at: string }
@@ -74,7 +75,7 @@ function Chapter({ n, title, last, children }: { n: number; title: string; last?
   )
 }
 /** The answer itself: the one line to read. */
-const Answer = ({ children }: { children: ReactNode }) => <p className="text-body leading-relaxed text-fg-1">{children}</p>
+const Answer = ({ children }: { children: ReactNode }) => <Noted><p className="text-body leading-relaxed text-fg-1">{children}</p></Noted>
 /** What supports it: quieter, under it. */
 const Aside = ({ label, children }: { label?: string; children: ReactNode }) => <p className="text-small leading-snug text-fg-3">{label && <span className="text-fg-2">{label} </span>}{children}</p>
 /** Anything more: one click, opened in place. */
@@ -211,7 +212,7 @@ function UnderstandingStory({ b, deep, facts, prId }: { b?: Brief; deep?: Deep; 
           <ol className="space-y-1.5">
             {p.steps.map((s, i) => (
               <li key={i} title={s.file || undefined} className="text-body leading-relaxed text-fg-1">
-                <span className="mr-1.5 tabular-nums text-fg-4">{i + 1}.</span><span className="font-medium">{s.label}.</span> <span className="text-fg-2">{s.detail}</span>
+                <Noted><span className="mr-1.5 tabular-nums text-fg-4">{i + 1}.</span><span className="font-medium">{s.label}.</span> <span className="text-fg-2">{s.detail}</span></Noted>
               </li>
             ))}
           </ol>
@@ -290,18 +291,21 @@ function LastAnswer({ messages, since }: { messages: Msg[]; since?: string }) {
   )
 }
 
-export function CardPage({ topic, b, prId, explainPath, messages, question, onSteer, toast, facts }: {
+export function CardPage({ topic, target, onRemarks, b, prId, explainPath, messages, question, onSteer, toast, facts }: {
   topic: Topic; target: string; b?: Brief; prId?: string; explainPath?: string; messages: Msg[]; question: string; facts?: CardFacts
   onSteer?: (text: string) => Promise<unknown>; toast: Toast
+  onRemarks?: (text: string) => Promise<unknown> // your remarks on the card's lines, sent together to the work's agent
 }) {
   const deep = useDeep(prId, explainPath)
   if (!b) return <p className="text-small text-fg-3">{question}</p>
   return (
     <Glossary.Provider value={deep?.o?.levels?.glossary ?? []}>
-      <div className="max-w-[680px] space-y-6">
+      <div className="max-w-[712px] space-y-6 pr-8">
+        <Remarks id={`${target}:${topic}`} card={topic === 'intent' ? 'Intent' : 'Understanding'} onSend={onRemarks} toast={toast}>
         <LastAnswer messages={messages} since={b.at} />
         {topic === 'intent' ? <IntentStory b={b} deep={deep} facts={facts} onSteer={onSteer} toast={toast} /> : <UnderstandingStory b={b} deep={deep} facts={facts} prId={prId} />}
         {deep?.stale && deep.o && <p className="text-micro text-fg-4">The detail was written for an earlier push.</p>}
+        </Remarks>
       </div>
     </Glossary.Provider>
   )
