@@ -87,12 +87,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // branch, none waiting for another; one still running gets its next step as it ends. Publish lands the ready ones from the
   // bottom up and posts their replies
   const mineHere = members.filter((p) => p.mine)
-  // Drive as the server last answered it, until the list says the same: the click shows in its own answer. It used
-  // to spin for a fixed 1.5 s whatever the server had said, then show the old state until the list caught up
-  const listDriven = mineHere.some((p) => p.driven)
-  const [driveSaid, setDriveSaid] = useState<boolean>()
-  useEffect(() => setDriveSaid(undefined), [listDriven])
-  const drivenOn = driveSaid ?? listDriven
   // the server's pipeline (server/pipeline.ts) says where each PR stands and what the stack may do next: the page only
   // shows it, so the two can never disagree. The count is only the PRs pushed toward ready that still have a way to go
   const plan = members.find((p) => p.plan)?.plan
@@ -111,11 +105,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const readyN = plan?.land?.fixes ?? 0
   const landIds = plan?.land?.ids ?? []
   const askers = [...new Set(members.filter((p) => landIds.includes(p.id)).flatMap((p) => p.reviewers ?? []))]
-  // pending until the server answers, then what it answered (driveSaid)
-  const driveOn = useAct((): Promise<{ count: number }> => api('/stacks/drive-prs', { pr: anchor.id, on: true }), { apply: (r) => { if (r.count) setDriveSaid(true) }, onDone: (r) => toast(`Driving ${r.count} PRs to ready, side by side`, 'ok', { quiet: r.count > 0 }) })
-  const driveOff = useAct(() => api('/stacks/drive-prs', { pr: anchor.id, on: false }), { apply: () => setDriveSaid(false), onDone: () => toast('Stopped driving: what runs now finishes') })
+  // read every PR again from GitHub now (the server does it by itself every two minutes while this page is open)
+  const syncing = useAct(() => api(`/stacks/${enc(anchor.id)}/sync`, {}), { onDone: () => stackNext.refetch() })
   // the PRs only you can move on, each with where to answer it
-  const yours = mineHere.filter((p) => (!drivenOn || p.driven) && p.lane === 'yours')
+  const yours = mineHere.filter((p) => p.lane === 'yours')
   // what runs in the stack now, said above every side tab: is it safe to click, or is another PR still being worked
   const work = [...(driving ? ['the stack agent'] : []), ...members.flatMap((p) => [
     ...(p.job && (p.job.state === 'running' || p.job.state === 'queued') ? [`#${p.number} ${p.job.kind}${p.job.state === 'queued' ? ' (queued)' : ''}`] : []),
@@ -148,22 +141,15 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const landed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'done' && o.result?.startsWith('landed') && o.endedAt && Date.now() - Date.parse(o.endedAt) < 15 * 60_000)
   // a Publish that failed: said on the card (it fails in the background, after the click), until the next one starts
   const pubFailed = landingNow.length ? undefined : members.map((p) => p.op).find((o) => (o?.action === 'publish' || o?.action === 'smart-rebase') && o.state === 'failed' && Date.now() - Date.parse(o.endedAt ?? o.at) < 60 * 60_000)
-  const step = { why: landingNow.length ? `Landing ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'}` : drivenOn
-    ? (goal && !(tally.busy + tally.todo) ? `Nothing running: ${[tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready to publish`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished)` : ''}.` : goal ? `Driving ${goal} PR${goal === 1 ? '' : 's'} to ready: ${[tally.busy && `${tally.busy} working`, tally.todo && `${tally.todo} up next`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready`].filter(Boolean).join(', ')}${tally.done ? ` (${tally.done} finished, not counted)` : ''}.` : `Every driven PR is finished${tally.done ? ` (${tally.done})` : ''}: nothing waits on you or an agent.`)
-    : `${goal} of your ${mineHere.length} PRs have work left. Drive takes each to ready by itself, side by side, and stops only where you're needed.` }
-  // one primary button at a time: Publish when something is ready, else Drive. Stop is a quiet link; the two switches sit
-  // on their own line (stepOpts), never beside the button
-  // spinning only while an agent works or is about to: PRs waiting on you aren't progress, and a spinner there reads as "not yet"
-  const spinning = drivenOn && tally.busy + tally.todo > 0
+  const step = { why: landingNow.length ? `Landing ${landingNow.length} PR${landingNow.length === 1 ? '' : 's'}` : goal ? `${goal} of your ${mineHere.length} PRs have work left: ${[tally.busy && `${tally.busy} working`, tally.yours && `${tally.yours} wait on you`, tally.ready && `${tally.ready} ready to publish`, tally.todo && `${tally.todo} not started`].filter(Boolean).join(', ')}.` : 'Nothing left to do on your PRs here.' }
+  // one primary button: Publish when something is ready. Nothing starts by itself: the card above offers the moves
+  const spinning = tally.busy > 0
   const stepBtn = mineHere.length > 0 && (
     <span className="inline-flex flex-wrap items-center gap-2">
-      {readyN > 0 && !landingNow.length
-        ? <Btn variant="primary" size="sm" className="shrink-0" icon={Send} act={publishing} armed={armed === 'publish'} onClick={() => arm('publish', () => void publishing.run())} title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'} (seconds); a PR that conflicts is rebased with the agent and pushed at the end. Then the drafted replies post`}>
-            {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <>Smart publish · {readyN}</>}
-          </Btn>
-        : !drivenOn && <Btn variant="primary" size="sm" className="shrink-0" icon={ArrowRight} act={driveOn} title={step.why}>Drive to ready</Btn>}
-      {drivenOn && <Btn variant="bare" act={driveOff} title={spinning ? 'Stop starting new runs; what runs now finishes' : tally.yours ? 'No agent is working: the rest waits on you (the rows below). Still watching: a new reviewer comment starts that PR again' : 'Every driven PR is finished. Still watching: a new reviewer comment starts that PR again'} className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3 hover:text-fg-1">
-          {spinning ? <LoaderCircle className="size-3 animate-spin text-run-text" /> : <Tick className="size-3 text-ok-text" />}{spinning ? 'Driving' : tally.yours ? 'Paused on you' : 'Watching'} · Stop</Btn>}
+      {readyN > 0 && !landingNow.length && <Btn variant="primary" size="sm" className="shrink-0" icon={Send} act={publishing} armed={armed === 'publish'} onClick={() => arm('publish', () => void publishing.run())} title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'}, then post their replies`}>
+        {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <>Smart publish · {readyN}</>}
+      </Btn>}
+      <Btn variant="bare" icon={RefreshCw} act={syncing} title="Read every PR of the stack again from GitHub now: checks, reviews, comments, conflicts. Moves that no longer apply are marked outdated">Sync with GitHub</Btn>
     </span>
   )
   const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (
@@ -261,7 +247,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           <div className="card max-h-[40vh] space-y-2 overflow-y-auto px-3.5 py-2.5 text-small">
             {landingNow.length > 0 && <Landing prs={landingNow} />}
             {mineHere.length > 0 && !landingNow.length && <div className="flex flex-wrap items-center gap-2">
-              <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : drivenOn ? 'bg-ok' : 'bg-wait'}`} />
+              <span className={`size-1.5 shrink-0 rounded-full ${landingNow.length || spinning ? 'bg-run animate-pulse' : goal ? 'bg-wait' : 'bg-ok'}`} />
               <span className="min-w-48 flex-1 text-fg-1">{step.why}</span>
               {stepBtn}
             </div>}
