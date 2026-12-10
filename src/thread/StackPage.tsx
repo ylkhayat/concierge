@@ -105,8 +105,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const readyN = plan?.land?.fixes ?? 0
   const landIds = plan?.land?.ids ?? []
   const askers = [...new Set(members.filter((p) => landIds.includes(p.id)).flatMap((p) => p.reviewers ?? []))]
-  // read every PR again from GitHub now (the server does it by itself every two minutes while this page is open)
-  const syncing = useAct(() => api(`/stacks/${enc(anchor.id)}/sync`, {}), { onDone: () => stackNext.refetch() })
   // the PRs only you can move on, each with where to answer it
   const yours = mineHere.filter((p) => p.lane === 'yours')
   // what runs in the stack now, said above every side tab: is it safe to click, or is another PR still being worked
@@ -149,7 +147,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
       {readyN > 0 && !landingNow.length && <Btn variant="primary" size="sm" className="shrink-0" icon={Send} act={publishing} armed={armed === 'publish'} onClick={() => arm('publish', () => void publishing.run())} title={`Land the fixes and restack the ${readyN} PR${readyN === 1 ? '' : 's'}, then post their replies`}>
         {armed === 'publish' ? <ArmLabel>{`Confirm: smart publish ${readyN}`}</ArmLabel> : <>Smart publish · {readyN}</>}
       </Btn>}
-      <Btn variant="bare" icon={RefreshCw} act={syncing} title="Read every PR of the stack again from GitHub now: checks, reviews, comments, conflicts. Moves that no longer apply are marked outdated">Sync with GitHub</Btn>
     </span>
   )
   const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (

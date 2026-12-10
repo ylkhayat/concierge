@@ -4076,18 +4076,9 @@ async function stackOffers(ps: Pr[]): Promise<StackMember[]> {
     return { pr: m.number, id: m.id, title: m.title, directions: o === ASK ? [] : ((o as Offer).steps?.directions ?? []) as Offered[] }
   }))
 }
-const stackSynced = new Map<string, number>()
-/** Every PR of the stack read again from GitHub (CI, reviews, threads, head, mergeable): the facts its offers are checked against. */
-async function stackSync(p: Pr) {
-  stackSynced.set(driveKey(p), Date.now())
-  await Promise.all(stackMembers(p).map((m) => refreshOne(m.id).catch((e: Error) => console.error('refresh', m.id, e.message))))
-  save(); bus.emit('change')
-}
 async function stackView(p: Pr) {
   const ps = stackMembers(p), key = `stack:${driveKey(p)}`, go = liveGo(key) as StackGo | undefined
-  // looked at: kept in step with GitHub by itself
-  // ponytail: one read per PR every two minutes while the page is open; a webhook per PR if that ever costs too much
-  if (Date.now() - (stackSynced.get(driveKey(p)) ?? 0) > 120_000) void stackSync(p)
+  // read from the PRs as the app's own sync last brought them from GitHub: nothing is fetched here
   const members = await stackOffers(ps), sig = stackSig(members), had = stackRead.get(key)
   const offering = members.filter((m) => m.directions.length)
   // read together by the small model only when the PRs' offers changed, and only when there is something to arrange
@@ -4123,12 +4114,6 @@ async function stackView(p: Pr) {
 app.get('/stacks/:id/next', async (c) => {
   const p = pr(c.req.param('id'))
   if (!p) return c.json({ error: 'Unknown pull request' }, 404)
-  return c.json((await stackView(p)).view)
-})
-app.post('/stacks/:id/sync', async (c) => {
-  const p = pr(c.req.param('id'))
-  if (!p) return c.json({ error: 'Unknown pull request' }, 404)
-  await stackSync(p)
   return c.json((await stackView(p)).view)
 })
 /** Go with one of the stack's directions: each step runs its PR steps on their own PRs, in the order the plan gives. */
