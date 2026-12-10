@@ -84,7 +84,7 @@ export async function applyInMemory(repo: string, base: string, fix: Pick<Fix, '
 }
 
 /** Land: fixes on each PR, every PR above one that moved restacked onto it, one atomic push. Says what each step took. */
-export async function landInMemory(repo: string, chain: { number: number; head: string }[], fixes: Fix[][], say: (s: string) => void) {
+export async function landInMemory(repo: string, chain: { number: number; head: string; at?: { from: string; to: string } }[], fixes: Fix[][], say: (s: string) => void) {
   const t0 = Date.now(), secs = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)}s`
   await must(repo, ['fetch', '-q', 'origin', ...new Set(chain.map((p) => p.head))])
   const old = await Promise.all(chain.map((p) => must(repo, ['rev-parse', `refs/remotes/origin/${p.head}`])))
@@ -92,14 +92,16 @@ export async function landInMemory(repo: string, chain: { number: number; head: 
   const t1 = Date.now(), fresh: string[] = [], outcomes: Outcome[] = []
   let stuck: { number: number; why: string } | undefined
   const contains = (a: string, b: string) => run(repo, ['merge-base', '--is-ancestor', a, b]).then((r) => r.code === 0)
+  // a PR rebased here and held (its rebase came before this Publish in a plan): built from the rebased commit, pushed over GitHub's
+  const at = old.map((o, i) => (chain[i].at?.from === o ? chain[i].at!.to : o))
   for (const [i, p] of chain.entries()) {
-    let cur = old[i]
-    if (i > 0 && !(await contains(fresh[i - 1], old[i]))) {
+    let cur = at[i]
+    if (i > 0 && !(await contains(fresh[i - 1], at[i]))) {
       // where this PR's own commits start: the old tip below when it moved in this run; else the head below it last had
       // (--fork-point, the clone's reflog), so the old copies of the commits below aren't replayed onto their new copies
-      const from = fresh[i - 1] !== old[i - 1] ? old[i - 1]
-        : (await run(repo, ['merge-base', '--fork-point', `refs/remotes/origin/${chain[i - 1].head}`, old[i]])).out.trim() || await must(repo, ['merge-base', old[i], fresh[i - 1]])
-      const moved = await replay(repo, fresh[i - 1], from, old[i], `${chain[0].number}-${i}`)
+      const from = fresh[i - 1] !== at[i - 1] ? at[i - 1]
+        : (await run(repo, ['merge-base', '--fork-point', `refs/remotes/origin/${chain[i - 1].head}`, at[i]])).out.trim() || await must(repo, ['merge-base', at[i], fresh[i - 1]])
+      const moved = await replay(repo, fresh[i - 1], from, at[i], `${chain[0].number}-${i}`)
       // conflicts: it stays where it is (on the old #below), its fixes still land, and the ones above follow it
       if (!moved) stuck ??= { number: p.number, why: `#${p.number} conflicts with #${chain[i - 1].number}, so it stays on the old #${chain[i - 1].number}: the rebase takes it from there` }
       else cur = moved

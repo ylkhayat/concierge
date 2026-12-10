@@ -25,7 +25,7 @@ const MINE = new Set(['straighten-stack', 'smart-rebase', 'finalize', 'rerun-ci'
 const CLONE = new Set(['link-stack', 'straighten-stack', 'smart-rebase', 'review-stack', 'crit-restart'])
 /** Why a registry action has nothing to do on this PR as it is (undefined: it has). Mirrors each DEFS `applies`, as facts. */
 const SPENT: Record<string, (p: PrFact, n: string) => string | undefined> = {
-  'smart-rebase': (p, n) => (p.behind || p.mergeable === 'CONFLICTING' || p.stacked ? undefined : `${n} is up to date with its base`),
+  'smart-rebase': (p, n) => (p.rebased ? `${n} is rebased here already: Publish pushes it` : p.behind || p.mergeable === 'CONFLICTING' || p.stacked ? undefined : `${n} is up to date with its base`),
   'fix-ci': (p, n) => (p.ci === 'red' ? undefined : p.ci === 'pending' ? `CI is running on ${n}: nothing to fix until it ends` : p.ci === 'green' ? `CI is green on ${n}` : `no check failed on ${n}`),
   'rerun-ci': (p, n) => (p.ci === 'red' ? undefined : p.ci === 'pending' ? `CI is already running on ${n}` : `no check failed on ${n}`),
   ready: (p, n) => (p.draft ? undefined : `${n} isn't a draft`),
@@ -117,7 +117,7 @@ export function rulesOf(f: Facts, ctx: { pr?: string }): Offered[] {
   // only the first such build gets the ADR wording. Ceiling: a Work whose builds are stacked on something else as well.
   const offAdr = adrMerged ? prs.find((p) => !p.adr && !p.baseIsDefault && (p.behind || p.mergeable === 'CONFLICTING')) : undefined
   // a stack is rebased as one (smart-rebase takes the whole chain): its PRs that need it are one direction, not one each
-  const needs = (p: PrFact) => p.mergeable === 'CONFLICTING' || p.behind
+  const needs = (p: PrFact) => !p.rebased && (p.mergeable === 'CONFLICTING' || p.behind)
   const stackDone = new Set<string>()
   for (const p of prs) if (needs(p)) {
     const n = `#${p.number}`, conflict = p.mergeable === 'CONFLICTING'
@@ -144,8 +144,8 @@ export function rulesOf(f: Facts, ctx: { pr?: string }): Offered[] {
     out.push(one(`Fix CI on ${n}`, `${p.ciFailing?.length ? `Failing on ${n}: ${p.ciFailing.join(', ')}` : `CI is red on ${n}`}${more.length ? `. ${n} is the lowest red PR of its stack: ${more.join(', ')} above it ${more.length === 1 ? 'is' : 'are'} read again once it is green` : ''}`,
       { act: 'action', action: 'fix-ci', pr: p.number, text: `Fix the failing checks on ${n}` }))
   }
-  for (const p of prs) if ((p.fixes || p.drafts) && p.mergeable !== 'CONFLICTING') {
-    const what = [p.fixes ? `push ${plural(p.fixes, 'fix', 'fixes')}` : '', p.drafts ? `post ${plural(p.drafts, 'reply', 'replies')}` : ''].filter(Boolean).join(' and ')
+  for (const p of prs) if ((p.fixes || p.drafts || p.rebased) && (p.rebased || p.mergeable !== 'CONFLICTING')) {
+    const what = [p.rebased ? 'push its rebase' : '', p.fixes ? `push ${plural(p.fixes, 'fix', 'fixes')}` : '', p.drafts ? `post ${plural(p.drafts, 'reply', 'replies')}` : ''].filter(Boolean).join(' and ')
     out.push(one(`Publish: ${what} on #${p.number}`, 'They are ready and held until you publish', { act: 'publish', force: false, pr: p.number, text: `Publish #${p.number}: ${what}` }))
   }
   for (const p of prs) if (p.draft && p.review === 'approved') out.push(one(`Mark #${p.number} ready`, `#${p.number} is approved and still a draft`, { act: 'action', action: 'ready', pr: p.number, text: `Mark #${p.number} ready for review` }))

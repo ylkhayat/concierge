@@ -8,6 +8,7 @@ export type Act = 'agent' | 'job' | 'watch' | 'side' | 'handover' | 'publish' | 
 export type Need = 'must' | 'should' | 'could'
 export type Move = {
   act: Act; need: Need; text: string; why?: string
+  hold?: boolean // action smart-rebase: made here and not pushed (a Publish follows in the same plan and pushes it)
   force?: boolean // publish: the branch was rebased, so it lands by a force-push with lease (Concierge's, once you confirm)
   run?: string; at?: string; on?: string; for?: number // job: the command, its git ref, where (vpn or a machine), minutes
   needs?: string[] // job: the conditions it runs under ("VPN", "OpenAI key in apps/ai-core/.env"), what the agent found missing in its session

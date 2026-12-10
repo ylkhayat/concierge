@@ -16,7 +16,7 @@ import { onceIn } from './effects.ts'
 import { BOOT, HOOKS_DIR } from './gate.ts'
 import { canReplay, landInMemory, type Outcome } from './land.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
-import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend } from './store.ts'
+import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend, heldRebase } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
 import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
@@ -126,7 +126,7 @@ type Def = {
   applies: (p: Pr) => boolean
   scopes: Scope[]
   // one call per target; a stack-wide action gets the whole chain at once. `mirror`: extra feeds to report into
-  go: (targets: Pr[], scope: Scope, mirror: string[]) => Promise<unknown> | unknown
+  go: (targets: Pr[], scope: Scope, mirror: string[], hold?: boolean) => Promise<unknown> | unknown
 }
 
 const DEFS: Def[] = [
@@ -154,7 +154,7 @@ const DEFS: Def[] = [
     hint: 'Rebase onto the latest base, cascading up the stack. Conflicts go to the agent to resolve. Force-pushes with lease; your local checkouts are left alone.',
     confirm: 'Smart rebase {n}: rebase onto the latest base and force-push (with lease). Continue?',
     applies: (p) => !!p.mine && checkedOut(p.repo) && !busy(p),
-    go: (targets, scope, mirror) => {
+    go: (targets, scope, mirror, hold) => {
       // a stack rebases as one cascade; "all" makes one cascade per stack you own plus each lone PR
       const chains = new Map<string, Pr[]>()
       for (const p of targets) {
@@ -166,7 +166,7 @@ const DEFS: Def[] = [
       // a stack moves only when none of its agents is working: one mid-run would build on a branch that just moved
       const working = [...chains.values()].filter((c) => c.length > 1).flatMap((c) => c.filter((x) => x.job?.state === 'running' || x.job?.state === 'queued'))
       if (working.length) throw new Error(`${working.map((x) => `#${x.number}`).join(', ')} ${working.length === 1 ? 'is' : 'are'} still working: land once ${working.length === 1 ? 'it finishes' : 'they finish'}`)
-      for (const chain of chains.values()) void smartRebase(chain, mirror)
+      for (const chain of chains.values()) void smartRebase(chain, mirror, !hold)
     },
   },
   {
@@ -275,7 +275,8 @@ export const actionsFor = (p: Pr) => DEFS.map(({ id, group, label, hint, confirm
 })
 
 /** Run an action. `mirror`: feeds that also get its steps (an Exec ticket's run, when started from the ticket). */
-export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[] = []) {
+// hold: a rebase that a Publish follows in the same plan stays here, unpushed (the push would move the PRs under the plan's other steps)
+export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[] = [], hold = false) {
   // the automatic alignment after a push (alignStacks) isn't a listed action: trying it again runs it now, same heads or not
   if (id === 'align-stack') {
     const stack = myStack(p)
@@ -292,7 +293,7 @@ export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[
   // a scope it doesn't take: the nearest it does (link-stack is for the stack, run from its top PR), never a refusal
   if (!d.scopes.includes(scope)) {
     const top = scope !== 'this' && p.stack?.length ? tracked(p.stack.at(-1)!) : undefined
-    return runAction(top && !top.closed ? top : p, id, d.scopes.includes('stack') ? 'stack' : 'this', mirror)
+    return runAction(top && !top.closed ? top : p, id, d.scopes.includes('stack') ? 'stack' : 'this', mirror, hold)
   }
   const missing = missingFor(commandOf(id, p))
   if (missing.length) throw new Error(missingError(missing))
@@ -306,7 +307,7 @@ export async function runAction(p: Pr, id: string, scope: Scope, mirror: string[
     const why = !p.mine ? 'not your PR' : !checkedOut(p.repo) ? `no checkout of ${p.repo} on this machine` : busy(p) ? `#${p.number} is busy (${ops.get(p.id)?.state === 'running' ? ops.get(p.id)!.label : 'its agent is working'})` : 'nothing to do here'
     throw new Error(`${d.label}: ${why}`)
   }
-  await d.go(list, scope, mirror)
+  await d.go(list, scope, mirror, hold)
   // remember how it was run, so a failure can offer the same run again
   for (const t of list) { const o = ops.get(t.id); if (o?.action === id) o.scope = scope }
   bus.emit('change')
@@ -418,7 +419,7 @@ async function pooled<T>(repo: string, chain: { head: string }[], fn: (dir: stri
 }
 
 /** Rebase (and, in a stack, land) a chain: the op it ended with, once every branch moved or nothing did. */
-export function smartRebase(chain: Pr[], mirror: string[] = []) {
+export function smartRebase(chain: Pr[], mirror: string[] = [], push = true) {
   const top = chain.at(-1)!
   const label = chain.length > 1 ? `Smart rebase (stack of ${chain.length})` : 'Smart rebase'
   const repo = config.repos[top.repo]
@@ -432,7 +433,7 @@ export function smartRebase(chain: Pr[], mirror: string[] = []) {
   }, log, (i, s) => {
     const o = ops.get(chain[i].id)
     if (o?.state === 'running' && o.phase !== s) { o.phase = s; soon() }
-  })), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
+  }, false, push)), [...others.map((p) => p.id), ...mirror]).then((op) => { // in a stack, even one PR lands its side branch
     for (const p of others) ops.set(p.id, { ...op })
     save(); bus.emit('change')
     return op
@@ -458,11 +459,11 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
   let dir = ''
   const fixes = chain.map((p) => pendingFor(state.fixes, p.id))
   const outcomes: Outcome[] = []
-  const shape = chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false }))
+  const shape = chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false, at: heldRebase(x) }))
   return track(top, 'publish', label, async (log) => {
     const say = (text: string) => log({ kind: 'text', text })
     // nothing to do: said at once, no fetch, no worktree
-    if (!fixes.some((f) => f.length) && !chain.some((p) => p.behindBase)) return 'nothing to land: no fix waits and every PR sits on the one below'
+    if (!fixes.some((f) => f.length) && !chain.some((p) => p.behindBase || heldRebase(p))) return 'nothing to land: no fix waits and every PR sits on the one below'
     let r: string | undefined
     // in git's object store when this git can (seconds). A restack conflict stops the land at that PR: never an agent
     if (await canReplay()) {
@@ -653,7 +654,7 @@ async function syncGhStack(repo: string, chain: { base: string; head: string }[]
  * next one onto the new tip below it (only its own commits move), then push every moved branch atomically with lease.
  */
 // phase: where each PR of the chain is (queued, rebasing, resolving, rebased, pushing, landed), for the page
-export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, phase: (i: number, s: string) => void = () => {}, keepBottom = false) {
+export async function rebaseChain(repo: string, dir: string, chain: { number: number; base: string; head: string }[], onConflict: (n: number) => Promise<void>, log: Log = () => {}, phase: (i: number, s: string) => void = () => {}, keepBottom = false, push = true) {
   const all = (s: string) => chain.forEach((_, i) => phase(i, s))
   all('queued')
   const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
@@ -717,7 +718,14 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
       log({ kind: 'text', text: `#${p.number} ${fresh[i] === old[i] ? 'already on its base' : `rebased onto ${i === 0 ? `origin/${p.base}` : `#${chain[i - 1].number}`}`}` })
     }
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
-    if (moved.length) {
+    if (moved.length && !push) {
+      // held: the rebased commits stay in the clone under a ref of their own, and Publish pushes them (landStack starts from them)
+      for (const m of moved) {
+        await git(['update-ref', `refs/concierge/rebased/${m.p.number}`, m.to])
+        for (const x of Object.values(state.prs)) if (config.repos[x.repo] === repo && x.number === m.p.number) x.rebased = { from: m.from, to: m.to }
+      }
+      save()
+    } else if (moved.length) {
       all('pushing')
       await git(['push', '-q', '--atomic', 'origin',
         ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
@@ -729,6 +737,7 @@ export async function rebaseChain(repo: string, dir: string, chain: { number: nu
     await syncLocal(repo, chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })), git, log)
     await syncGhStack(repo, chain, fresh, git, log)
     // where each branch was: a port you'd rather not keep goes back with git push --force-with-lease origin <old>:<branch>
+    if (moved.length && !push) return `rebased here, not pushed yet: ${moved.map((m) => `#${m.p.number}`).join(', ')}. Publish pushes ${moved.length === 1 ? 'it' : 'them'}`
     return moved.length ? `rebased and pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}` : 'already up to date'
   } finally {
     if (!inPool(dir)) await git(['worktree', 'remove', '--force', dir]).catch(() => {})

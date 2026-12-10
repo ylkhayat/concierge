@@ -105,7 +105,7 @@ import { suggestCompliance } from './complianceScan.ts'
 import { allowed as allowedLogins, refuse, whoFrom } from './access.ts'
 import { decisionsFrom, linearTeams, prdNoteFor } from './plans.ts'
 import { brokenSkillLinks, checkedOut, markClones, notHere, reviewIn, critInstalled, checks, cloneRepo, findRepos, cloneState, ensureClones, installSourceSkills, skillSources, missingError, missingFor, whenMissingChanges, skillExists, skillFile, skillsNeeded, sourceSkills, suggestions, validate } from './setup.ts'
-import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, type Settings, STATE_DIR, addSpend, today, snapshotNow } from './store.ts'
+import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, type Settings, STATE_DIR, addSpend, today, snapshotNow, heldRebase } from './store.ts'
 import { planFor } from './router.ts'
 import { CONFIG_DIR, setting } from './paths.ts'
 import { githubLoginState, startGithubLogin } from './githubLogin.ts'
@@ -886,7 +886,9 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
         const post = (path: string, body: object) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         const r = m.act === 'publish'
           ? await (t.scope === 'stack' ? post('/api/stacks/publish', { pr: on.id }) : post(`/api/prs/${encodeURIComponent(on.id)}/publish`, {}))
-          : await post(`/api/prs/${encodeURIComponent(on.id)}/actions`, { action: m.action, scope: t.scope })
+          : await post(`/api/prs/${encodeURIComponent(on.id)}/actions`, { action: m.action, scope: t.scope,
+              // a rebase that a Publish follows in this plan stays here, unpushed: Publish pushes it with the rest in one push
+              hold: m.action === 'smart-rebase' && (!!m.hold || plan.side.slice(plan.side.indexOf(m) + 1).some((x) => x.act === 'publish')) })
         const j = await r.json().catch(() => ({})) as { error?: string; landing?: number[]; posting?: number[] }
         // pushed already and nothing else to post is fine; anything else refused is a failure
         if (!r.ok && !(st.note && /nothing is ready|nothing to publish/i.test(j.error ?? ''))) throw new Error(j.error ?? `HTTP ${r.status}`)
@@ -3098,7 +3100,7 @@ app.post('/prs/:id/publish', async (c) => {
   // the agent's own message (replies it wrote out), so its run posts them: the stack's Publish would say "nothing to land"
   // for ever, and Publish, Go and Go again all did that same nothing
   const chainIds = (p.stack ?? []).map((x) => `${x.repo}#${x.number}`)
-  const nothing = p.stack && p.stack.length > 1 && !chainIds.some((id) => pendingFor(state.fixes, id).length || draftsFor(state.replies, id).length || state.prs[id]?.behindBase)
+  const nothing = p.stack && p.stack.length > 1 && !chainIds.some((id) => pendingFor(state.fixes, id).length || draftsFor(state.replies, id).length || state.prs[id]?.behindBase || (state.prs[id] && heldRebase(state.prs[id])))
   if (!nothing && ((p.stack && p.stack.length > 1) || pendingFor(state.fixes, p.id).length || draftsFor(state.replies, p.id).length)) { const r = await publishStack(p); return 'error' in r ? c.json(r, 409) : c.json({ ok: true, ...r }) }
   // any finished run of yours may be published: a follow-up (a Fix CI, a reply) that committed never sets reviewDone
   if (!p.job?.reviewDone && p.job?.state !== 'done') return c.json({ error: 'run revise before publishing' }, 400)
@@ -3137,7 +3139,7 @@ function planOf(p: Pr, byId: Map<string, PrView> = new Map(baseViews().map((v) =
   const chain = tree.length || p.closed ? tree : [p]
   const members: Member[] = chain.map((x) => {
     const v = byId.get(x.id), op = ops.get(x.id)
-    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x) ?? (posting.has(x.id) ? 'publish' : undefined), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0 || draftsFor(state.replies, x.id).length > 0, behind: !!x.behindBase,
+    return { id: x.id, number: x.number, mine: !!x.mine, driven: !!state.driven?.[x.id], lock: lockOf(x) ?? (posting.has(x.id) ? 'publish' : undefined), step: v ? driveStep(x, v) : 'busy', fixes: pendingFor(state.fixes, x.id).length > 0 || draftsFor(state.replies, x.id).length > 0 || !!heldRebase(x), behind: !!x.behindBase,
       landFailed: (op?.action === 'publish' || op?.action === 'smart-rebase') && op.state === 'failed' && !op.interrupted }
   })
   return { chain, plan: pipelinePlan(members) }
@@ -4243,7 +4245,10 @@ async function stackAdvance() {
       }
       for (const n of start.filter((x) => !g.steps[x].own)) {
         const st = g.steps[n], by = new Map<string, NonNullable<typeof st.moves>[number]['m'][]>()
-        for (const x of st.moves ?? []) by.set(x.pr, [...(by.get(x.pr) ?? []), x.m])
+        // a rebase with a Publish still to come in the plan is made here and not pushed: pushing it moved every PR's head,
+        // and the plan's other steps (made for the PRs as they were) no longer applied
+        const hold = g.steps.some((x, j) => j !== n && x.state === 'held' && x.moves?.some((y) => y.m.act === 'publish'))
+        for (const x of st.moves ?? []) by.set(x.pr, [...(by.get(x.pr) ?? []), x.m.act === 'action' && x.m.action === 'smart-rebase' && hold ? { ...x.m, hold: true } : x.m])
         st.went = {}; st.state = 'running'; changed = true
         for (const [id, moves] of by) {
           if (id.startsWith('exec:')) { // the stack's own agent's step: a go on its run
@@ -4256,7 +4261,14 @@ async function stackAdvance() {
           if (!p || !d) { Object.assign(st, { state: 'failed', note: `#${id.split('#')[1]} is no longer open` }); break }
           const k = driverKey(d)
           try { st.went[k] = (await goWith(k, p.repo, d.kind === 'pr' ? d.p : undefined, { title: g.dir, steps: moves.map((m) => ({ ...m, need: 'must' as const })) }, {}, {}, '')).id }
-          catch (e) { Object.assign(st, { state: 'failed', note: (e as Error).message.slice(0, 300) }); break }
+          catch (e) {
+            const why = (e as Error).message
+            // a stack publishes as one: the step before is still pushing (wait for it), or it took this step's part with it
+            if (/(landing|publishing) already/i.test(why)) Object.assign(st, { state: 'held', went: undefined })
+            else if (/nothing is ready|nothing to (publish|land)/i.test(why)) continue
+            else Object.assign(st, { state: 'failed', note: why.slice(0, 300) })
+            break
+          }
         }
       }
       if (changed) { save(); bus.emit('change') }
@@ -4521,9 +4533,9 @@ app.get('/prs/:id/actions', (c) => {
 })
 app.post('/prs/:id/actions', async (c) => {
   const p = pr(c.req.param('id'))
-  const { action, scope } = await c.req.json<{ action: string; scope: Scope }>()
+  const { action, scope, hold } = await c.req.json<{ action: string; scope: Scope; hold?: boolean }>()
   if (!p) return c.json({ error: 'unknown PR' }, 404)
-  return runAction(p, action, scope).then((r) => c.json(r), (e: Error) => c.json({ error: e.message }, 400))
+  return runAction(p, action, scope, [], !!hold).then((r) => c.json(r), (e: Error) => c.json({ error: e.message }, 400))
 })
 
 app.post('/prs/:id/cancel', (c) => {
