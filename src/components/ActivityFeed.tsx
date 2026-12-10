@@ -104,6 +104,13 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
             </LaneTurn>
           )
           // three voices, three places: the agent on the left, you on the right, the outside world across the middle
+          const handed = a.kind === 'event' || a.kind === 'you' ? HANDED.exec(a.text) : null
+          if (handed) {
+            const [first, ...more] = a.text.split('\n'), to = handed[1].split(', ')[0]
+            const self = { key: here, label: places?.find((m) => m.key === here)?.label ?? 'here' }
+            // (a PR is named by number only here: it opens from the list, the card just says where the work went)
+            return <HandoverCard key={k} at={a.at} body={[first.slice(handed[0].length).replace(/^[:\s]+/, ''), more.join('\n').trim()].filter(Boolean).join('\n\n')} src={self} dst={{ key: to.startsWith('#') ? undefined : `ticket:${to}`, label: handed[1] }} />
+          }
           const ho = a.kind === 'you' ? HANDOVER.exec(a.text) : null
           if (ho) { const to = a.partKey ?? here; return <HandoverCard key={k} at={a.at} body={a.text.split('\n').slice(1).join('\n').trim()} src={placeOf(ho[1], to, places)} dst={to ? { key: to, label: places?.find((m) => m.key === to)?.label ?? (to.startsWith('pr:') ? `#${to.split('#').pop()}` : to.replace(/^ticket:/, '')) } : { label: 'here' }} /> }
           // what you said: a row like the rest, its badge in the accent
@@ -320,7 +327,10 @@ function shapeOf(a: Activity): { text: string; items?: { label: string; detail?:
 
 /** What the conversation needs: what it says, what you said, outcomes, errors, its plan, and what came from outside or
  *  went wrong. The rest (its steps, system notes) folds away until you want it. */
+/** Concierge's own word that work was handed on (to a ticket's run, a new ticket, another PR's agent): every handover says it, so every one shows the same card. */
+const HANDED = /^Handed over to ((?:[A-Z][A-Z0-9]*-\d+|#\d+)(?:, [A-Z][A-Z0-9]*-\d+)*)/
 const matters = (a: Activity) => a.kind === 'text' || a.kind === 'result' || a.kind === 'error' || a.kind === 'you' || a.kind === 'denied'
+  || (a.kind === 'event' && HANDED.test(a.text))
   || (a.kind === 'event' && (!!a.who || !!a.plan || /\b(stuck|stopped|couldn't|can't|didn't|failed|no output)\b/i.test(a.text)))
 /** "Worked 47s · 14 steps · git, gh, Read": what the agent did between two things it said, one quiet line that opens
  *  to every step (each with its time to the second). Open from the start under Everything. */
