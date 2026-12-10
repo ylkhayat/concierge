@@ -134,8 +134,8 @@ export function planGo(d: Direction, ticked: Record<number, boolean>, picks: Rec
     go.length ? `Go ahead with:\n${go.join('\n')}` : '',
     decided.length ? `My decisions:\n${decided.join('\n')}` : '',
     not.length ? `Not now (don't do these):\n${not.join('\n')}` : '',
-    later.length ? `These come after your work and are Concierge's to run, never yours: once your part is done, offer them again in your next moves, recommended: ${later.map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
-    agentFirst ? `Once that is done, ask Concierge for these as job, watch or side steps in your next moves, recommended: ${kept.filter(({ m }) => waitsOn(m)).map(({ m }) => JSON.stringify(m)).join(', ')}` : '',
+    later.length ? `These come after your work and are Concierge's to run, never yours: once your part is done, offer them again in your next moves, recommended:\n${later.map(({ m }) => `- ${m.act}: ${m.text}`).join('\n')}` : '',
+    agentFirst ? `Once that is done, ask Concierge for these as job, watch or side steps in your next moves, recommended: ${kept.filter(({ m }) => waitsOn(m)).map(({ m }) => { const { id: _i, after: _a, ...step } = m as Move & { id?: string; after?: string }; return JSON.stringify(step) }).join(', ')}` : '',
     words.trim(),
   ].filter(Boolean)
   const hasAgent = kept.some(({ m }) => m.act === 'agent' || m.act === 'decide') || !!words.trim() || agentFirst

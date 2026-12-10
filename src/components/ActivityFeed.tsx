@@ -4,6 +4,7 @@ import {
   ChevronRight, type LucideIcon,
   ArrowRight, GitPullRequest, Ticket,
 } from 'lucide-react'
+import { goSaid, type GoSaid } from '../goSaid.ts'
 import { useOnce } from '../once.ts'
 import { hrefOf, linkTo } from '../links.ts'
 import { memo, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -378,12 +379,41 @@ function Woke({ a }: { a: Activity }) {
     </li>
   )
 }
+/** A go's parts, one labelled list each: what was chosen reads as a plan, not as the message the agent was sent. */
+function GoPart({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="mt-2 first:mt-0"><div className="text-micro font-semibold uppercase tracking-wide text-fg-3">{label}</div><ul className="mt-0.5 space-y-0.5">{children}</ul></div>
+}
+function GoSaidBubble({ g }: { g: GoSaid }) {
+  const row = 'flex gap-2 text-small leading-relaxed'
+  const dot = <span className="mt-[0.55em] size-1 shrink-0 rounded-full bg-fg-4" />
+  return (
+    <div className="max-w-[85%] rounded-card rounded-br-chip bg-accent-soft px-3.5 py-2.5 text-fg-1">
+      <div className="text-micro font-semibold uppercase tracking-wide text-accent-text">You chose</div>
+      <div className="text-body font-medium leading-snug">{g.title}</div>
+      {(g.does.length > 0 || g.decided.length > 0 || g.not.length > 0 || g.later.length > 0 || g.failed.length > 0) && <div className="mt-2 border-t border-line pt-2">
+        {g.does.length > 0 && <GoPart label="The agent does">{g.does.map((t, i) => <li key={i} className={row}>{dot}<span className="min-w-0 break-words">{t}</span></li>)}</GoPart>}
+        {g.decided.length > 0 && <GoPart label="You decided">{g.decided.map((d, i) => <li key={i} className={row}>{dot}<span className="min-w-0 break-words"><span className="text-fg-3">{d.q}</span>{d.a && <> <span className="font-medium">{d.a}</span></>}</span></li>)}</GoPart>}
+        {g.later.length > 0 && <GoPart label="Then Concierge">{g.later.map((m, i) => <li key={i} className={row}>{dot}<span className="min-w-0 break-words">{m.text}{m.kind && <span className="ml-1.5 font-mono text-micro text-fg-3">{m.kind}</span>}</span></li>)}</GoPart>}
+        {g.not.length > 0 && <GoPart label="Not now">{g.not.map((t, i) => <li key={i} className={`${row} text-fg-3`}>{dot}<span className="min-w-0 break-words">{t}</span></li>)}</GoPart>}
+        {g.failed.length > 0 && <GoPart label="Concierge couldn't run">{g.failed.map((t, i) => <li key={i} className={`${row} text-fail-text`}>{dot}<span className="min-w-0 break-words">{t}</span></li>)}</GoPart>}
+      </div>}
+      {g.words.map((w, i) => <p key={i} className="mt-2 whitespace-pre-wrap break-words text-body leading-relaxed">{w}</p>)}
+    </div>
+  )
+}
 function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
+  const go = goSaid(a.text), g = clamp ? undefined : go
+  if (g) return (
+    <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
+      <GoSaidBubble g={g} />
+      <time className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
+    </li>
+  )
   return (
     <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
       {/* the clamp on the text, not the bubble: on the bubble the next line shows through its padding */}
       <p className="max-w-[85%] rounded-card rounded-br-chip bg-accent-soft px-3.5 py-2 text-body leading-relaxed text-fg-1">
-        <span className={`block whitespace-pre-wrap break-words ${clamp ? 'line-clamp-3' : ''}`}>{a.text}</span>
+        <span className={`block whitespace-pre-wrap break-words ${clamp ? 'line-clamp-3' : ''}`}>{go ? `You chose: ${go.title}` : a.text}</span>
       </p>
       <time className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
     </li>
