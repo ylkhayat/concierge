@@ -3938,7 +3938,16 @@ app.post('/handover/new', async (c) => {
       if (org?.tracker === 'linear') {
         const prefix = Object.entries(config.exec.repoByPrefix).find(([, r]) => r === repo)?.[0]
         if (!prefix) return c.json({ error: `No Linear team works in ${repo}: give it one under Settings › Workspaces` }, 400)
-        const team = (await linearTeams()).find((t) => t.key === prefix)
+        // the ticket this PR is for (named in its title or branch): the new one is its follow-up, and takes after it
+        // (its team, project, milestone, priority and labels), with the two linked as related. It was made bare, in the
+        // first team mapped to the repo, with nothing saying where it came from but a line of text
+        type Main = { id: string; identifier: string; priority: number; team: { id: string; key: string }; project?: { id: string }; projectMilestone?: { id: string }; labels: { nodes: { id: string; name: string }[] } }
+        let main: Main | undefined
+        for (const tid of [...new Set(`${p.title} ${p.head}`.toUpperCase().match(TICKET_ID) ?? [])].filter((x) => !issueOf(x)).slice(0, 3)) {
+          main = await gql<{ issue: Main }>('query($id: String!) { issue(id: $id) { id identifier priority team { id key } project { id } projectMilestone { id } labels { nodes { id name } } } }', { id: tid }).then((x) => x.issue, () => undefined)
+          if (main) break
+        }
+        const team = main?.team ?? (await linearTeams()).find((t) => t.key === prefix)
         if (!team) return c.json({ error: `Linear has no team ${prefix} your key can see` }, 400)
         // and by what Linear itself has: a ticket handed over from this PR in the last day (made before this rule, or
         // on a state that was lost) is the one. Unreadable: go on and make it
@@ -3951,9 +3960,16 @@ app.post('/handover/new', async (c) => {
           return c.json({ id: seen.identifier, started: false, again: true })
         }
         const me = await gql<{ viewer: { id: string } }>('{ viewer { id } }')
-        const r = await gql<{ issueCreate: { issue: { identifier: string } } }>('mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { identifier } } }',
-          { i: { teamId: team.id, title, description: body, assigneeId: me.viewer.id } })
-        id = r.issueCreate.issue.identifier
+        const make = (i: Record<string, unknown>) => gql<{ issueCreate: { issue: { id: string; identifier: string } } }>('mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { id identifier } } }', { i }).then((x) => x.issueCreate.issue)
+        const plain = { teamId: team.id, title, description: main ? `Follow-up of ${main.identifier}.\n\n${body}` : body, assigneeId: me.viewer.id }
+        // (labels that say where a ticket stands in its own life, like Refinement, are not the follow-up's)
+        const labelIds = (main?.labels.nodes ?? []).filter((l) => !/refine|triage|blocked|needs/i.test(l.name)).map((l) => l.id)
+        const like = main && { ...plain, priority: main.priority, ...(main.project && { projectId: main.project.id }), ...(main.projectMilestone && { projectMilestoneId: main.projectMilestone.id }), ...(labelIds.length && { labelIds }) }
+        // Linear refusing what it inherits (a milestone of another project, a retired label) must not lose the ticket: then bare
+        const made = like ? await make(like).catch((e: Error) => { logged(p.id, `The new ticket couldn't take after ${main!.identifier} (${e.message.split('\n')[0].slice(0, 160)}): made without its project and labels`); return make(plain) }) : await make(plain)
+        id = made.identifier
+        if (main) await gql('mutation($i: IssueRelationCreateInput!) { issueRelationCreate(input: $i) { success } }', { i: { issueId: made.id, relatedIssueId: main.id, type: 'related' } })
+          .catch((e: Error) => logged(p.id, `${id} was made, but couldn't be linked to ${main!.identifier} as related (${e.message.split('\n')[0].slice(0, 160)})`))
       } else {
         const key = [...issueKeys].find(([, r]) => r === repo)?.[0] ?? keyFor(repo, (k) => k in config.exec.repoByPrefix)
         const r = await ghSend<{ number: number }>('POST', `/repos/${repo}/issues`, { title, body, assignees: [await getMe()] })
