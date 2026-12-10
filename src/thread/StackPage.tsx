@@ -19,6 +19,7 @@ import { StatusBadge } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
 import type { StackView } from '../desk.ts'
 import { useStackNext } from './StackNext.tsx'
+import { Dock } from './Dock.tsx'
 import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
@@ -189,6 +190,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   const say = () => { if (words.trim() && to.length) void saying.run(words.trim()) }
   // the stack agent's next moves: the same read and the same card as a PR's or a ticket's
   const driveNext = useNext(driveRun ? `/exec/${driveRun.id}/next` : undefined)
+  // every PR's next moves read together into one offer (server/stackOffer.ts): one card, one Go, as on a single PR
+  const stackNext = useNext(anchor ? `/stacks/${encodeURIComponent(anchor.id)}/next` : undefined)
   const MARK = '\n\n(To the whole stack'
   const talks = new Map<string, { words: string; at: string; to: PrView[] }>()
   for (const p of members) {
@@ -213,7 +216,8 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         </>}
         actions={onGitHub?.url && <a href={onGitHub.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm inline-flex shrink-0 items-center gap-1 whitespace-nowrap" title="This stack on GitHub">GitHub<ArrowUpRight className="size-3.5" /></a>}
         />}
-      next={stackAsk ? (
+      next={anchor && <Dock next={stackNext} fallback={{ who: 'nobody', state: 'done', line: 'Reading the stack…', tone: 'idle' }} replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
+        own={(() => { const own = stackAsk ? (
           <div className="card px-3.5 py-2.5 text-small">
             <p className="text-fg-1"><span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />The stack agent asks: {stackAsk}</p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -312,15 +316,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
             </button>)}
           </div>
-        ) : undefined}
+        ) : undefined; return own && <div className="[&_.card]:bg-transparent [&_.card]:px-0 [&_.card]:shadow-none">{own}</div> })()} />}
       composer={members.length > 0 && (
         <Composer>
           {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
-          {/* each PR's own ways forward, here too: a PR whose next moves fork or run something keeps its own card, so the
-              stack's page showed none of them while each PR's page offered two */}
-          <div className="mb-2 max-h-[45vh] space-y-2 overflow-auto empty:hidden">
-            {mineHere.filter((p) => !p.closed).map((p) => <PrNext key={p.id} pr={p} onOpen={() => onSelect(p.id)} has={driveRun ? driveNext.data?.steps?.directions?.map((d) => d.title) : undefined} />)}
-          </div>
           {driveRun && <div className="mb-2 max-h-[45vh] overflow-auto"><MovesCard next={driveNext} replyUrl={`/exec/${driveRun.id}/reply`} busy={driving} hush /></div>}
           <div className="flex items-end gap-2">
             <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); say() } }}
@@ -404,23 +403,6 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         </div>
       ))}
     </ThreadLayout>
-  )
-}
-
-/** One PR's ways forward on its stack's page: the same read and the same card as its own page; nothing when it offers none. */
-function PrNext({ pr, onOpen, has }: { pr: PrView; onOpen: () => void; has?: string[] }) {
-  const path = `/prs/${encodeURIComponent(pr.id)}`, next = useNext(`${path}/next`), ds = next.data?.steps?.directions ?? []
-  // (all of it already offered by the stack agent's own card under these: said once)
-  if (!ds.length || ds.every((d) => has?.includes(d.title))) return null
-  return (
-    <section className="card space-y-1.5 px-3 py-2">
-      <button onClick={onOpen} title="Open this PR" className="btn-ghost flex w-full items-center gap-2 p-0 text-left text-small font-normal">
-        <span className="shrink-0 font-mono font-semibold text-fg-2">#{pr.number}</span>
-        <span className="min-w-0 flex-1 truncate text-fg-1">{next.data?.now?.line ?? plain(pr.title)}</span>
-        <ArrowRight className="size-3.5 shrink-0 text-fg-4" />
-      </button>
-      <MovesCard next={next} replyUrl={`${path}/reply`} replanUrl={`${path}/replan`} hush />
-    </section>
   )
 }
 

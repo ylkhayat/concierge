@@ -4,6 +4,7 @@ import { toast } from '../toast.ts'
 import { ArmLabel, useArm } from '../arm.tsx'
 import type { Act, Direction, Go, Move, Need } from '../../server/moves.ts'
 import type { Gone, Offered, OfferedStep } from '../../server/contract.ts'
+import type { StackStep } from '../../server/stackOffer.ts'
 import { api, peek, type ApiError } from '../lib.ts'
 import { queryClient, refresh, useApi } from '../query.ts'
 import { useAct } from '../act.ts'
@@ -162,11 +163,14 @@ export function Moves({ ds, open, onOpen, on, onToggle, picks, onPick, track, pr
                         <span className={`block text-small leading-snug ${ended ? 'text-fg-3' : kept || st ? 'text-fg-1' : 'text-fg-3'}`}>{m.text}</span>
                         {/* in words: its kind, how needed (until it goes), where */}
                         <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-4">
+                          {/* a stack's plan: its place in the run (the same number runs together), and the PR steps it stands for */}
+                          {(m as StackStep).order !== undefined && <span className="font-mono tabular-nums text-fg-3" title="Its place in the run: steps with the same number run at the same time">{(m as StackStep).order}</span>}{(m as StackStep).order !== undefined && <span aria-hidden>·</span>}
                           <span className={ended ? '' : A.text}>{A.label}</span>
                           {!st && <><span aria-hidden>·</span><span className={NEED_TONE[m.need]}>{m.need}</span></>}
                           {info && <><span aria-hidden>·</span><span className="truncate font-mono">{info}</span></>}
                         </span>
                         {waits && <span className="block truncate text-micro text-fg-3" title={m.after}>after: {m.after}</span>}
+                        {!!(m as StackStep).from?.length && <span className="mt-0.5 flex flex-wrap gap-1">{(m as StackStep).from!.map((f, k) => <span key={k} className="rounded-full bg-fill px-1.5 font-mono text-micro text-fg-2" title={`From #${f.pr}: ${f.text}`}>#{f.pr}</span>)}</span>}
                         {!st && !!m.needs?.length && <span className="mt-0.5 flex flex-wrap gap-1">{m.needs.map((n) => <span key={n} className="rounded-full bg-wait/10 px-1.5 text-micro text-wait-text" title="A condition the agent found it needs">{n}</span>)}</span>}
                         {m.why && !st && <span className="block truncate text-micro text-fg-3" title={m.why}>{m.why}</span>}
                         {/* why it failed is the one line that matters here: whole, on up to two lines */}
