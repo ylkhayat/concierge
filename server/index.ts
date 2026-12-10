@@ -3694,8 +3694,15 @@ function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const view = offerOf({ facts, sig, pr: pk, answer: o.steps?.directions?.length ? { id: o.turn ?? '', directions: o.steps.directions } : undefined, go, now: idle })
   if (p?.closed) view.directions.length = 0 // a merged or closed PR offers nothing, its Work's other PRs' rebases included
   const asks = view.directions.flatMap((d) => d.steps).find((m) => m.act === 'decide' && m.blocking)?.text
-  const op = p ? ops.get(p.id) : undefined
-  const held = Object.values(state.watches ?? {}).find((w) => w.key === key)
+  // a Publish under way counts as Concierge running until its last reply is posted: the push's own op ends first, and
+  // the replies then go out one by one. The card offered "Publish: … post 5 replies", then 2, then none, each with a Go
+  const left = p ? draftsFor(state.replies, p.id).length : 0
+  const pub = !!p && (posting.has(p.id) || publishing.has(driveKey(p)))
+  const op = p ? (pub && ops.get(p.id)?.state !== 'running' ? { action: 'publish', label: `Publish${left ? `, ${left} ${left === 1 ? 'reply' : 'replies'} still to post` : ''}`, state: 'running' as const, at: '' } : ops.get(p.id)) : undefined
+  if (op?.state === 'running') view.directions = view.directions.filter((d) => d.by !== 'concierge')
+  // (what the agent left running waits behind anything Concierge itself offers: a watch for "the push landed" must not
+  // lock the Publish that lands it)
+  const held = view.directions.some((d) => d.by === 'concierge') ? undefined : Object.values(state.watches ?? {}).find((w) => w.key === key)
   const now = nowOf({
     run: holder ? { state: holder.state as 'running', phase: (holder as { phase?: string }).phase, since: holder.startedAt, error: holder.error } : { state: 'none' },
     go, op: op && { label: op.label, state: op.state, error: op.error }, waits: held && { what: held.job ? `the job "${held.job.cmd.slice(0, 60)}"` : 'a watch', since: held.at }, facts, pr: pk, asks, offered: view.directions.length, replan: replanOf(at),
