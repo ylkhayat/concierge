@@ -114,8 +114,14 @@ export async function myTickets(now = Date.now()): Promise<Ticket[]> {
   }
 }
 
-/** Is this ticket deleted in Linear (in its bin, or not there at all)? Asked before work is handed to it. */
-export const ticketGone = (id: string) => ticketsById([id]).then((ts) => !ts.length || !!ts[0].gone, () => false) // Linear unreachable: not known to be gone
+/**
+ * Is this ticket over in Linear: deleted (in its bin, or not there at all), cancelled or done? Asked before work is
+ * handed to it: a ticket that is over gets none, the work is a follow-up ticket's. Linear unreachable: not known to be.
+ */
+export const ticketEnded = (id: string): Promise<'deleted' | 'cancelled' | 'done' | undefined> => ticketsById([id]).then((ts) => {
+  const t = ts[0]
+  return !t || t.gone ? 'deleted' : t.stateType === 'completed' ? 'done' : t.closed ? 'cancelled' : undefined
+}, () => undefined)
 
 /** Tickets by id, whoever has them and whatever their state; one deleted or out of reach is left out. */
 export async function ticketsById(ids: string[]): Promise<Ticket[]> {

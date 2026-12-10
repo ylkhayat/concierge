@@ -177,3 +177,11 @@ test('nobody waits: a wait for a review is dropped with what came after it, and 
   const j = offer(facts(pr({ ci: 'green' })), [dir('Eval', [step('job', 'Eval', { run: 'x', for: 40 })], true), dir('Quick', [step('job', 'Lint', { run: 'y', for: 2 })])])
   assert.deepEqual(j.directions.map((d) => [d.title, !!d.recommended]), [['Eval', false], ['Quick', true]])
 })
+
+test('a handover to a ticket that is done or cancelled becomes a new follow-up ticket that names it', () => {
+  const f: Facts = { prs: [pr()], tickets: [{ key: 'ticket:AB-1', id: 'AB-1', title: 't', state: 'cancelled' }] }
+  const o = offer(f, [dir('Hand it on', [step('handover', 'Tidy the prompts', { to: 'ab-1', brief: 'Drop the old wording' })])])
+  const s = o.directions.flatMap((d) => d.steps).find((x) => x.act === 'handover')!
+  assert.equal(s.to, 'new'); assert.match(s.brief!, /^Follow-up of AB-1 \(cancelled\)/)
+  assert.match(s.text, /follow-up of AB-1/)
+})

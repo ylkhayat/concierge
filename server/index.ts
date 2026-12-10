@@ -35,7 +35,7 @@ import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraff
 import { coalescer, hookLive, listen, targetsOf, type Handler as HookHandler, type Target as HookTarget } from './hooks.ts'
 import { pingHook } from './hookSetup.ts'
 import { assignIssue, commentOnIssue, issueKeys, issueOf, keyFor, myIssues } from './issues.ts'
-import { assignToMe, gql, bucketOf, ticketGone, forgetTickets, handedBack, DONE_DAYS, hasKey, myTickets, postComment, ticketsById, type Bucket, type Ticket } from './linear.ts'
+import { assignToMe, gql, bucketOf, ticketEnded, forgetTickets, handedBack, DONE_DAYS, hasKey, myTickets, postComment, ticketsById, type Bucket, type Ticket } from './linear.ts'
 import { execCommand, handoverGroups, POST_REFUSED, gate, prepOf, prepPrompt, repoFor, settledIn, submitPrompt, togetherPrompt, workNote, type Batch, stackOrder, ticketStacks, type Handover, type TicketStack } from './exec.ts'
 import { sentryEnv, sentryRef, textEnv, type Env } from './envOf.ts'
 import { cachedStackTour, makeStackTour, writingStackTour } from './stackTour.ts'
@@ -555,9 +555,10 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
   // ponytail: one run per repo, its tickets in the order handed, so a later one can stack on an earlier one's branch
   for (const [repo, group] of handoverGroups(hs, (id) => repoFor(id, config.exec.repoByPrefix))) {
     const ids = group.map((h) => h.id), names = ids.join(', ')
-    // a ticket deleted in Linear gets no work: said, and nothing started (they were handed to for a day after being deleted)
-    const gone = (await Promise.all(ids.map(async (id) => (!issueOf(id) && await ticketGone(id) ? id : '')))).filter(Boolean)
-    if (gone.length) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: ${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} deleted in Linear. Name a ticket that exists, or hand it to a new one.` }); continue }
+    // a ticket that is over in Linear (deleted, cancelled, done) gets no work: said, nothing started. What is left is
+    // a follow-up: a new ticket that names the old one
+    const over = (await Promise.all(ids.map(async (id) => ({ id, why: issueOf(id) ? undefined : await ticketEnded(id) })))).filter((x) => x.why)
+    if (over.length) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: ${over.map((x) => `${x.id} is ${x.why}`).join(', ')} in Linear. Hand it to a new ticket instead, as a follow-up of ${over.map((x) => x.id).join(', ')} (to: "new", its brief starting "Follow-up of ${over[0].id}").` }); continue }
     if (!repo) { note(key, { at: at(), kind: 'error', text: `Not handed over to ${names}: no repository is mapped for ${ids[0].split('-')[0]} (Settings › Workflows).` }); continue }
     if (ids.some(ticketBusy)) { note(key, { at: at(), kind: 'event', text: `${names} already ${ids.length === 1 ? 'has' : 'have'} a run going; the handover waits for you there.` }); continue }
     // the same brief to the same ticket from the same place: handed once (an answer read again, a Go pressed again)
@@ -1960,6 +1961,12 @@ async function offList(mine: Ticket[]): Promise<Ticket[]> {
     const there = new Set(got.filter((t) => !t.gone).map((t) => t.id))
     for (const id of due) if (!there.has(id) && (got.some((t) => t.id === id) || notFound.has(id))) { delete refs[id]; notFound.add(id) }
   }
+  // a run that stopped (cancelled, failed, interrupted) on tickets that are all over since (deleted, cancelled, done)
+  // has nothing to run again: it is cleared, so "Stopped · Run again" never offers work on a ticket that isn't there
+  const overNow = (id: string) => notFound.has(id) || !!(refs[id] ?? mine.find((t) => t.id === id))?.closed
+  let cleared = 0
+  for (const r of Object.values(state.execs)) if (['cancelled', 'failed', 'interrupted'].includes(r.state) && r.ids.length && r.ids.every((id) => !issueOf(id) && overNow(id))) { delete state.execs[r.id]; cleared++ }
+  if (cleared) { save(); bus.emit('exec') }
   for (const id of refReadAt.keys()) if (!named.has(id)) refReadAt.delete(id)
   return Object.values(refs).filter((t) => !on.has(t.id)).map(({ readAt: _, ...t }) => t)
 }
@@ -3892,7 +3899,10 @@ app.post('/handover/new', async (c) => {
   // a ticket this PR's handover made in the last day is the one: never a second for it. An agent offered "hand over to a
   // new ticket" again in each answer, reworded, and four Go's made four tickets for one piece of work. What differs goes
   // to that ticket as words; a really separate ticket is yours to make
-  const made = !id ? (p.madeTickets ?? []).filter((t) => Date.now() - Date.parse(t.at) < 86_400_000).at(-1) : undefined
+  let made = !id ? (p.madeTickets ?? []).filter((t) => Date.now() - Date.parse(t.at) < 86_400_000).at(-1) : undefined
+  // the one it made is over since (you deleted or cancelled it, or it is done): not that one again, a new ticket
+  if (made && await ticketEnded(made.id)) made = undefined
+  if (id && !issueOf(id)) { const why = await ticketEnded(id); if (why) return c.json({ error: `${id} is ${why} in Linear: hand it to a new ticket, as a follow-up of ${id}` }, 400) }
   if (made) {
     const busy = ticketBusy(made.id)
     logged(p.id, `Not a new ticket: this PR's handover already made ${made.id} ("${made.title.slice(0, 80)}"). ${busy ? 'Its run is going, so nothing new was started' : 'The brief went to it'}`)
