@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { areaOf, placeByHand } from './pop.ts'
+
+const win = { width: 1000, height: 600 }, size = { width: 200, height: 100 }
+test('a floating part goes under its control, from its leading edge', () => {
+  assert.deepEqual(placeByHand({ left: 100, top: 50, width: 80, height: 30 }, size, win), { side: 'bottom', left: 100, top: 86 })
+  assert.equal(areaOf(), 'bottom span-right')
+  assert.equal(areaOf({ side: 'top', align: 'end' }), 'top span-left')
+})
+test('with no room under it, it opens above; with no room either way it stays where it was asked', () => {
+  assert.equal(placeByHand({ left: 100, top: 540, width: 80, height: 30 }, size, win).side, 'top')
+  assert.equal(placeByHand({ left: 100, top: 540, width: 80, height: 30 }, size, win).top, 434)
+  assert.equal(placeByHand({ left: 100, top: 50, width: 80, height: 30 }, { width: 200, height: 900 }, win).side, 'bottom')
+})
+test('it never leaves the window', () => {
+  const at = placeByHand({ left: 950, top: 50, width: 40, height: 30 }, size, win)
+  assert.equal(at.left, 794) // pulled back in, a gap from the edge
+  assert.equal(placeByHand({ left: 950, top: 50, width: 40, height: 30 }, size, win, { align: 'end' }).left, 790)
+  assert.equal(placeByHand({ left: -40, top: 50, width: 80, height: 30 }, size, win, { align: 'center' }).left, 6)
+})
+test('beside it: to the right, or to the left when the right has no room', () => {
+  assert.deepEqual(placeByHand({ left: 100, top: 200, width: 80, height: 30 }, size, win, { side: 'right', align: 'center' }), { side: 'right', left: 186, top: 165 })
+  assert.equal(placeByHand({ left: 850, top: 200, width: 80, height: 30 }, size, win, { side: 'right' }).side, 'left')
+})

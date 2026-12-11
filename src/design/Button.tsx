@@ -1,0 +1,100 @@
+// The button, with what its click did on it. Four moments, one size: idle; pending (the spinner in the icon's place, or
+// over the label, which stays there unseen so the width holds); done (a check, briefly); failed (the reason on one
+// line beside it). Given an `act` (src/act.ts) it reads all of that from it and runs it on click.
+//
+// Which one: `primary` is the one thing to do on a surface (one per view); `quiet` the rest; `outline` a secondary
+// action in a row of settings; `ghost` inside dense rows; `bare` has no look at all (a link in a line, a row that
+// acts) and keeps the states. `tone="danger"` for what removes or stops something. Three sizes. With an icon and no
+// words it is a square of the same height, and `label` is required: it names the button to a screen reader and shows
+// as its tooltip, on hover and on focus. A press shows by colour and nothing shrinks.
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+import { Check, type LucideIcon } from 'lucide-react'
+import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
+import { useAct, type Act } from '../act.ts'
+import { Spinner } from './Spinner.tsx'
+import { Tip } from './Tip.tsx'
+import type { Side } from './pop.ts'
+
+type Common = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
+  ref?: Ref<HTMLButtonElement>
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  act?: Act<any, any>
+  busy?: boolean; done?: boolean; error?: string
+  /** bare: no recipe and no layout, the caller's own (a link in a line of text, a chip that acts, a row of a menu); the states are the same */
+  variant: 'primary' | 'quiet' | 'outline' | 'ghost' | 'bare'
+  size?: 'sm' | 'md' | 'lg'
+  /** danger: it removes or stops something */
+  tone?: 'danger'
+  iconClass?: string
+  /** Armed for a second click (Confirm): the wash drains across it. The caller changes the label. */
+  armed?: boolean
+  /** Where the reason shows when it failed: beside the button (default), or nowhere because the caller shows `<Why>` itself. */
+  why?: 'beside' | 'none'
+  /** which side the label's tooltip opens on (icon-only), or a tooltip's of its own (`tip`) */
+  tipSide?: Side
+  /** a line about the button, on hover and focus: why it is off, what it will do. Not its name. */
+  tip?: ReactNode
+  /** the shortcut that presses it, shown in its tooltip */
+  keys?: string
+}
+/** With words: the words name it. */
+type Worded = Common & { children: ReactNode; icon?: LucideIcon; label?: string }
+/** An icon alone: `label` names it (aria-label) and is its tooltip. */
+type IconOnly = Common & { children?: undefined; icon: LucideIcon; label: string }
+export type ButtonProps = Worded | IconOnly
+/** What the older `Btn` took: the same, with nothing required of an icon-only one (its callers pass aria-label). */
+type Loose = Common & { children?: ReactNode; icon?: LucideIcon; label?: string }
+
+// whole names: Tailwind only ships the classes it can read in the source
+const LOOK = { primary: 'btn-primary', quiet: 'btn-quiet', outline: 'btn-outline', ghost: 'btn-ghost', bare: '' }
+const SIZE = { sm: 'btn-sm', md: '', lg: 'btn-lg' }
+
+/** A failure's reason, on one line, in the fail tone: under or beside the control it belongs to. */
+export const Why = ({ children, className = '' }: { children?: string; className?: string }) =>
+  children ? <span role="alert" title={children} className={`block min-w-0 truncate text-meta font-normal text-fail-text ${className}`}>{children}</span> : null
+
+function Any({ act, busy, done, error, variant, size = 'md', tone, icon: Icon, iconClass = '', armed, why = 'beside', label, tip, tipSide, keys, className = '', children, onClick, type = 'button', ...rest }: Loose) {
+  const b = busy ?? act?.pending ?? false, d = !b && (done ?? act?.done ?? false), err = error ?? act?.error
+  // the icon's size is the spinner's and the check's too: the caller's (a size-* in iconClass) or the button size's own
+  const isz = iconClass.match(/(?:^|\s)(size-\S+)/)?.[1] ?? (size === 'lg' ? 'size-4' : 'size-3.5')
+  const alone = !children && !!Icon // an icon and no words: a square
+  const over = (b || d) && !Icon // no icon to swap: the mark goes over the label
+  // already placed by its caller (absolute in a corner): left as it is; otherwise it anchors its own overlay
+  const placed = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/.test(className)
+  const mark = b ? <Spinner className={isz} /> : d ? <Check aria-hidden className={`${isz} shrink-0`} /> : Icon ? <Icon aria-hidden className={`${isz} shrink-0 ${iconClass.replace(isz, '')}`} /> : null
+  const button = (
+    <button type={type} aria-label={label} {...rest} data-act={act || busy !== undefined ? (b ? 'pending' : d ? 'done' : err ? 'failed' : 'idle') : undefined} aria-busy={b || undefined}
+      // not `disabled` while pending: that look (40%) reads as "can't", and it would drop the focus a keyboard user has on it
+      onClick={(e) => { if (b) { e.preventDefault(); return } if (onClick) onClick(e); else void act?.run() }}
+      className={`${variant === 'bare' ? '' : `${LOOK[variant]} ${SIZE[size]} ${alone ? 'btn-icon' : ''} inline-flex items-center justify-center gap-1.5`} ${tone === 'danger' ? 'btn-danger' : ''} ${placed ? '' : 'relative'} ${armed ? armedCls : ''} ${b ? 'cursor-default' : ''} ${className}`}>
+      {armed && <ArmBar on={variant === 'primary' ? 'color' : 'plain'} />}
+      {!over && mark}
+      {over ? <><span className="invisible contents">{children}</span><span aria-hidden className="absolute inset-0 grid place-items-center">{b ? <Spinner className={isz} /> : <Check className={isz} />}</span></> : children}
+    </button>
+  )
+  const said = tip ?? (alone ? label : undefined)
+  return (
+    <>
+      {said || keys ? <Tip text={said ?? label} keys={keys} labels={!tip} side={tipSide}>{button}</Tip> : button}
+      {why === 'beside' && <Why>{err}</Why>}
+    </>
+  )
+}
+
+/** The button. An icon-only one must say what it is (`label`). */
+export const Button = Any as (p: ButtonProps) => ReactNode
+/** The button under its older name: every `<Btn>` in the app is this one. */
+export const Btn = Any
+
+/**
+ * A button with a write of its own: a row's action in a list, where each row needs its own pending, tick and reason
+ * (a hook can't be called per row; this component is the row's). `confirm` asks twice, the arm pattern (arm.tsx): the
+ * first click arms it with `label`, the second runs.
+ */
+export function ActBtn<T>({ run, onDone, confirm, children, ...rest }: Omit<Loose, 'act' | 'armed' | 'onClick' | 'busy' | 'done' | 'error'> & {
+  run: () => Promise<T>; onDone?: (v: T) => void
+  confirm?: { armed: boolean; arm: (go: () => void) => void; label: string }
+}) {
+  const act = useAct(run, { onDone })
+  return <Btn {...rest} act={act} armed={confirm?.armed} onClick={confirm ? () => confirm.arm(() => void act.run()) : undefined}>{confirm?.armed ? <ArmLabel>{confirm.label}</ArmLabel> : children}</Btn>
+}

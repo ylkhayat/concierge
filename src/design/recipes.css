@@ -43,6 +43,21 @@
 }
 @utility btn-sm { padding: 0.25rem 0.625rem; }
 @utility btn-lg { padding: 0.5rem 1rem; font-size: var(--text-body); }
+/* an icon and no words (Button with `label`): a square as tall as its worded neighbours (a line plus the size's own
+   padding), so a row of buttons is one height whatever each holds */
+@utility btn-icon {
+  padding: 0; width: calc(1lh + 0.75rem); height: calc(1lh + 0.75rem);
+  &.btn-sm { width: calc(1lh + 0.5rem); height: calc(1lh + 0.5rem); }
+  &.btn-lg { width: calc(1lh + 1rem); height: calc(1lh + 1rem); }
+}
+/* it removes or stops something: the fail tone on any of the four looks */
+@utility btn-danger {
+  &:not(.btn-primary) { color: var(--st-fail-text); }
+  &:not(.btn-primary):hover:not(:disabled) { color: var(--st-fail-text); background: color-mix(in oklch, var(--st-fail) 12%, transparent); }
+  &.btn-outline { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--st-fail) 45%, transparent); }
+  &.btn-primary { background: var(--st-fail-text); color: var(--bg-app); }
+  &.btn-primary:hover:not(:disabled) { background: color-mix(in oklch, var(--st-fail-text) 88%, var(--fg-1)); }
+}
 
 /* a turn of the chat that belongs to Intent or Understanding: a plain message with a thin rail of its lane's colour
    (--lane) and its name over it. It fades in only the first time it is shown (lane-new, given by useOnce): the
@@ -51,8 +66,9 @@
   padding: 0.125rem 0 0.125rem 0.75rem; box-shadow: inset 2px 0 0 color-mix(in oklch, var(--lane) 70%, transparent);
 }
 @utility lane-new { animation: detail-in 320ms var(--ease-out); }
-@utility lane-intent { --lane: var(--vital-intent); }
-@utility lane-understanding { --lane: var(--vital-understanding); }
+@utility lane-ship { --lane: var(--vital-ship); --lane-text: var(--vital-ship-text); }
+@utility lane-intent { --lane: var(--vital-intent); --lane-text: var(--vital-intent-text); }
+@utility lane-understanding { --lane: var(--vital-understanding); --lane-text: var(--vital-understanding-text); }
 
 /* a vital: a quiet card in the surface's own colour, its edge a hairline, with a faint tint of its colour (--lane)
    across it: still at rest, drifting only while something works on it (vital-busy: motion means work). One not assessed yet is dimmer
@@ -94,13 +110,100 @@
 @utility next-note { display: flex; align-items: center; gap: 0.375rem; min-height: 1.75rem; font-size: var(--text-small); line-height: 1.35; }
 @utility next-locked { opacity: 0.5; filter: saturate(0.5); pointer-events: none; user-select: none; }
 
-/* a button whose click is with the server (lib.ts marks it): a spinner over its label, the label kept for its width,
-   so nothing beside it moves; no second click meanwhile */
+/* the one spinner (Spinner.tsx): a ring with a gap, turning. Its size is the caller's (size-3.5, size-4…) */
+@utility spinner {
+  display: inline-block; flex-shrink: 0; border-radius: 9999px; border: 1.5px solid currentColor; border-top-color: transparent;
+  animation: busy-spin 0.7s linear infinite;
+}
+/* a button whose click is with the server (lib.ts marks it): the same ring over its label, the label kept for its
+   width, so nothing beside it moves; no second click meanwhile */
 [data-busy] { pointer-events: none; -webkit-text-fill-color: transparent; }
 [data-busy='rel'] { position: relative; }
 [data-busy] > * { visibility: hidden; }
 [data-busy]::after {
   content: ''; position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; border-radius: 9999px;
-  border: 2px solid currentColor; border-top-color: transparent; opacity: 0.8; animation: busy-spin 0.6s linear infinite;
+  border: 1.5px solid currentColor; border-top-color: transparent; opacity: 0.8; animation: busy-spin 0.7s linear infinite;
 }
 @keyframes busy-spin { to { rotate: 360deg; } }
+
+/* --- the kit's floating parts (pop.ts places them; index.css fades every [popover] in and out) -------------------- */
+/* any popover of the kit: no browser frame, a gap from its control */
+@utility pop { margin: 6px; border: 0; padding: 0; overflow: visible; color: var(--fg-2); }
+/* a tooltip (Tip.tsx): the page's ink as its ground, so it reads as a label and not as one more card */
+@utility tip {
+  max-width: min(280px, 90vw); border-radius: var(--radius-chip); padding: 0.25rem 0.5rem; background: var(--fg-1); color: var(--bg-app);
+  font-size: var(--text-meta); font-weight: 500; line-height: 1.35; text-align: left; white-space: normal;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+/* a hover card and a menu: a raised panel */
+@utility hover-card {
+  width: 20rem; max-width: 90vw; overflow: hidden; border-radius: var(--radius-ctl); background: var(--surface-2); box-shadow: var(--e3);
+  font-size: var(--text-meta); font-weight: 400; text-align: left; white-space: normal;
+}
+@utility menu-pop {
+  max-width: min(22rem, 92vw); max-height: min(24rem, 70vh); overflow-y: auto; border-radius: var(--radius-ctl); padding: 0.25rem;
+  background: var(--surface-2); box-shadow: var(--e2);
+}
+/* a row of a menu or a list of options: the whole row is the target, the keyboard's place shows as the hover does */
+@utility menu-item {
+  display: flex; width: 100%; align-items: center; gap: 0.5rem; border-radius: var(--radius-chip); padding: 0.375rem 0.5rem;
+  font-size: var(--text-small); color: var(--fg-2); text-align: left; outline: none; cursor: default;
+  &:hover:not([aria-disabled='true']), &:focus-visible { background: var(--surface-hover); color: var(--fg-1); }
+  &:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 55%, transparent); }
+  &[aria-disabled='true'] { opacity: 0.4; }
+  &[aria-selected='true'], &[aria-checked='true'] { color: var(--fg-1); font-weight: 500; }
+}
+@utility menu-danger { color: var(--st-fail-text); &:hover:not([aria-disabled='true']), &:focus-visible { color: var(--st-fail-text); background: color-mix(in oklch, var(--st-fail) 10%, transparent); } }
+
+/* --- Dialog and Sheet (Dialog.tsx): the browser's modal <dialog>, given a shape, an entrance and an exit ----------- */
+dialog.modal {
+  margin: auto; padding: 0; border: 0; overflow: hidden; color: var(--fg-1); background: var(--surface-1); box-shadow: var(--e3);
+  border-radius: var(--radius-panel); width: min(32rem, calc(100vw - 2rem)); max-width: none; max-height: min(44rem, calc(100dvh - 3rem));
+  flex-direction: column; outline: none;
+  transition: opacity var(--dur) var(--ease-out), translate var(--dur) var(--ease-out), scale var(--dur) var(--ease-out), display var(--dur) allow-discrete, overlay var(--dur) allow-discrete;
+}
+dialog.modal[open] { display: flex; }
+dialog.modal[data-size='sm'] { width: min(24rem, calc(100vw - 2rem)); }
+dialog.modal[data-size='lg'] { width: min(46rem, calc(100vw - 2rem)); }
+dialog.modal:not([open]) { opacity: 0; translate: 0 6px; scale: 0.98; transition-duration: var(--dur-fast); transition-timing-function: var(--ease-in); }
+@starting-style { dialog.modal[open] { opacity: 0; translate: 0 6px; scale: 0.98; } }
+dialog.modal::backdrop { background: oklch(0.15 0.02 265 / 0.45); transition: opacity var(--dur), display var(--dur) allow-discrete, overlay var(--dur) allow-discrete; }
+dialog.modal:not([open])::backdrop { opacity: 0; }
+@starting-style { dialog.modal[open]::backdrop { opacity: 0; } }
+/* a sheet from the bottom: the page's width on a phone, a column in the middle on anything wider */
+dialog.modal[data-edge='bottom'] {
+  margin: auto auto 0; width: min(40rem, 100vw); max-height: 90dvh; border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  padding-bottom: env(safe-area-inset-bottom); transition-duration: var(--dur-slow); scale: none;
+}
+dialog.modal[data-edge='bottom']:not([open]) { opacity: 1; translate: 0 100%; scale: none; transition-duration: var(--dur); }
+@starting-style { dialog.modal[data-edge='bottom'][open] { opacity: 1; translate: 0 100%; scale: none; } }
+dialog.modal[data-dragging] { transition: none; }
+/* a sheet from the right: a panel the height of the window */
+dialog.modal[data-edge='right'] {
+  margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(28rem, calc(100vw - 2.5rem)); border-radius: var(--radius-panel) 0 0 var(--radius-panel); scale: none;
+}
+dialog.modal[data-edge='right'][data-size='lg'] { width: min(40rem, calc(100vw - 2.5rem)); }
+dialog.modal[data-edge='right']:not([open]) { opacity: 0; translate: 24px 0; scale: none; }
+@starting-style { dialog.modal[data-edge='right'][open] { opacity: 0; translate: 24px 0; scale: none; } }
+
+/* --- Confirm (Confirm.tsx): an armed button's wash, draining for as long as it stays armed (confirm.ts ARM_MS); armed
+   from the keyboard it waits, so the wash stands still (arm-held) -------------------------------------------------- */
+@utility arm-drain {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none; transform-origin: right; background: currentColor; opacity: 0.14;
+  animation: arm 3s linear forwards;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@utility arm-held { animation: none; }
+
+/* --- Reveal: a control that shows only when its row is pointed at ALSO shows when the keyboard is in the row, when it
+   has the focus itself, when what it opened is open, and always where there is no pointer to hover with. Put
+   `reveal-host` on the row and `reveal` on what appears. It keeps its place while unseen (opacity, never display), so
+   nothing moves when it shows, and the keyboard can reach it. ------------------------------------------------------- */
+@utility reveal {
+  opacity: 0; transition: opacity var(--dur-fast);
+  &:focus-visible, &:focus-within, &[aria-expanded='true'], &:has([aria-expanded='true']) { opacity: 1; }
+  @media (hover: none) { opacity: 1; }
+}
+@utility reveal-host {
+  &:hover .reveal, &:focus-within .reveal, &:has([aria-expanded='true']) .reveal { opacity: 1; }
+}
