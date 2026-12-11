@@ -1,5 +1,7 @@
 // A workspace's planning rules (server: planRules.ts), shown in Settings → Planning and in a plan's Change panel.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useAct } from '../act.ts'
+import { Btn, Why } from '../design/Button.tsx'
 import { api } from '../lib.ts'
 import { Pick } from '../ui/Pick.tsx'
 
@@ -13,11 +15,16 @@ type PlanRules = { status: 'auto' | 'backlog' | 'triage' | 'unstarted'; prioriti
 export function PlanningRules({ owner, toast, onChange }: { owner: string; toast: Toast; onChange?: () => void }) {
   const [r, setR] = useState<PlanRules>()
   useEffect(() => { api(`/plan-rules?owner=${encodeURIComponent(owner)}`).then(setR, () => {}) }, [owner])
+  // a change shows at once and is kept when the server says so; when it refuses, the rules go back and the reason is said
+  // under them. (A second change while one is under way is not started: its picker answers when the first is done.)
+  const before = useRef<PlanRules>(undefined)
+  const keep = useAct((patch: Partial<PlanRules>) => api('/plan-rules', { owner, rules: patch }) as Promise<PlanRules>, { apply: (x) => { setR(x); onChange?.() }, onError: () => setR(before.current) })
   if (!r) return null
   const save = (patch: Partial<PlanRules>, said: string) => {
+    if (keep.pending) return
+    before.current = r
     setR({ ...r, ...patch })
-    api('/plan-rules', { owner, rules: patch }).then((x: PlanRules) => { setR(x); onChange?.() }, (e: Error) => { setR(r); toast(e.message, 'error') })
-    toast(said)
+    void keep.elsewhere(toast, said)(patch)
   }
   const pick = (x: 1 | 2 | 3 | 4) => {
     const next = (r.priorities.includes(x) ? r.priorities.filter((y) => y !== x) : [...r.priorities, x].sort()) as PlanRules['priorities']
@@ -34,8 +41,8 @@ export function PlanningRules({ owner, toast, onChange }: { owner: string; toast
       <div>{head('Priorities it may set', 'others move to the nearest')}
         <span className="flex flex-wrap gap-1">
           {([1, 2, 3, 4] as const).map((x) => (
-            <button key={x} onClick={() => pick(x)} aria-pressed={r.priorities.includes(x)}
-                    className={`rounded-full px-2.5 py-0.5 text-small transition-colors ${r.priorities.includes(x) ? 'bg-accent-soft font-medium text-accent-text' : 'bg-fill text-fg-3 hover:text-fg-1'}`}>{PRIORITY[x]}</button>
+            <Btn variant="bare" key={x} onClick={() => pick(x)} aria-pressed={r.priorities.includes(x)} why="none"
+                 className={`rounded-full px-2.5 py-0.5 text-small transition-colors ${r.priorities.includes(x) ? 'bg-accent-soft font-medium text-accent-text' : 'bg-fill text-fg-3 hover:text-fg-1'}`}>{PRIORITY[x]}</Btn>
           ))}
         </span></div>
       <div>{head('Ticket names', 'plain words, no names')}
@@ -44,6 +51,7 @@ export function PlanningRules({ owner, toast, onChange }: { owner: string; toast
       <div>{head('Estimates')}
         <Pick label="Estimates" value={r.estimates ? 'on' : 'off'} options={[{ value: 'on', label: 'In points' }, { value: 'off', label: 'None' }]}
                onChange={(v) => save({ estimates: v === 'on' }, v === 'on' ? 'The planner estimates tickets' : 'No estimates')} /></div>
+      <Why>{keep.error}</Why>
     </div>
   )
 }

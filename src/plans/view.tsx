@@ -1,0 +1,225 @@
+// One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
+// it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
+// live stream keeps fresh.
+import { Check, ExternalLink, Flag, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { applyAll } from '../../server/planOps.ts'
+import type { Op, Plan } from '../../server/plans.ts'
+import { type Compliance } from '../../server/readiness.ts'
+import { useAct } from '../act.ts'
+import { PlanStream, type ColorBy, type Move } from '../components/PlanStream.tsx'
+import { PlanningRules } from '../components/PlanningRules.tsx'
+import { inSettings } from '../copy.ts'
+import { Btn, Button } from '../design/Button.tsx'
+import { Confirm } from '../design/Confirm.tsx'
+import { Spinner } from '../design/Spinner.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { api } from '../lib.ts'
+import { explore, refineOf } from '../planLook.tsx'
+import { planStream } from '../planStream.ts'
+import { refresh, remember, useApi } from '../query.ts'
+import { useQueued } from './acts.ts'
+import { PlanBar, StageBar, stagesOf, type Stage } from './bar.tsx'
+import { Chat } from './chat.tsx'
+import { History, usePaced } from './history.tsx'
+import { Inspector } from './inspector.tsx'
+import { PrdPanel } from './prd.tsx'
+import { Plays, Readiness, RulesBar, withObligations } from './readiness.tsx'
+import { ScenarioBar, VisionCard } from './scenario.tsx'
+import { Chips, DAY, forecast, InlineList, type Level, type Org, type SetPlan, type Toast } from './shared.tsx'
+
+/** At least xl wide (the conversation's side columns show): read again as the window changes. */
+function useWide() {
+  const q = '(min-width: 1280px)'
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
+  useEffect(() => { const m = matchMedia(q), f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  return on
+}
+
+// the conversation's height under the board, as you dragged it (this browser only); none: its default share
+const DOCK_KEY = 'concierge:plan-dock'
+const savedDock = () => { try { const v = Number(localStorage.getItem(DOCK_KEY)); return v > 0 ? v : undefined } catch { return undefined } }
+const keepDock = (v?: number) => { try { if (v) localStorage.setItem(DOCK_KEY, String(Math.round(v))); else localStorage.removeItem(DOCK_KEY) } catch { /* not kept */ } }
+
+/** Press the header's Create button from elsewhere: it takes the focus first, so leaving it disarms it again. */
+function pressCreate() {
+  const b = document.getElementById('plan-create')
+  b?.focus(); b?.click()
+}
+
+export function PlanView({ id, toast }: { id: string; toast: Toast }) {
+  const path = `/plans/${id}`
+  // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
+  // it creates its tickets), and this read is made again then (query.ts staleNow)
+  const q = useApi<Plan>(path)
+  const p = q.data
+  const [selected, setSelected] = useState<string>()
+  const skills = useApi<{ name: string }[]>('/skills', { staleTime: 5 * 60_000 })
+  const [teamsOn, setTeamsOn] = useState(false)
+  const teams = useApi<{ teams: { id: string; key: string; name: string }[] }>(teamsOn || p?.team ? '/plans/teams' : undefined, { staleTime: 10 * 60_000 })
+  const [cfg, setCfg] = useState<'open' | 'skill' | 'team'>()
+  // the writes: each one through useAct (src/act.ts), the new plan put in the cache from its answer. What can come faster than
+  // the server answers (a move on the board, a stepper clicked again) is queued so none is lost (acts.ts)
+  const fail = (e: Error) => toast(e.message, 'error')
+  const concat = (a: Op[], b: Op[]) => [...a, ...b]
+  const sendOps = useQueued<Op[]>(id, '/edit', (ops) => ({ ops }), concat, fail)
+  const sendTried = useQueued<Op[]>(id, '/scenario', (ops) => ({ ops }), (_, next) => next, fail)
+  const sendMore = useQueued<Op[]>(id, '/scenario/add', (ops) => ({ ops }), concat, fail)
+  const orgSet = useRef(false)
+  const sendFields = useQueued<Parameters<SetPlan>[0]>(id, '', (v) => v, (a, b) => ({ ...a, ...b }), fail, () => { refresh('/plans'); if (orgSet.current) { orgSet.current = false; refresh(`${path}/checks`) } })
+  const say = useAct((text: string) => api(`${path}/say`, { text }) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  const back = useAct((undo: boolean) => api(`${path}/${undo ? 'undo' : 'redo'}`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  // how much of the plan you see: every stream as one line (overview), its tickets as pebbles (streams), or listed by
+  // name (tickets); any single stream opens and closes on its own
+  // the default: every ticket listed by name ('all' keeps it so as the draft adds epics)
+  const [compact, setCompact] = useState(false), [open, setOpen] = useState<Set<string> | 'all'>('all'), [legend, setLegend] = useState(false), [prdOn, setPrdOn] = useState(false)
+  const [colorBy, setColorBy] = useState<ColorBy>('epic')
+  // the board and the conversation share the height: drag the line between them (double-click: back to the default)
+  const [dock, setDock] = useState<number | undefined>(savedDock)
+  // wide: the conversation has the agent's notes and what to do beside it (the angles move there from the board)
+  const wide = useWide()
+  const split = useRef<HTMLDivElement>(null)
+  const dragDock = (e: React.PointerEvent) => {
+    e.preventDefault()
+    const box = split.current?.getBoundingClientRect()
+    if (!box) return
+    let last = dock
+    const move = (m: PointerEvent) => { last = Math.round(Math.min(Math.max(box.bottom - m.clientY, 180), box.height - 160)); setDock(last) }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); keepDock(last) }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  }
+  // its organization and the compliance profile its plans are checked against (its own, the shared one, or off)
+  const checks = useApi<{ org?: string; tracker?: 'linear' | 'github'; repo?: string; profile: Compliance }>(`/plans/${id}/checks`, { staleTime: 60_000 })
+  // where the tickets go: the organization's tracker (orgs.ts); GitHub issues in its repository, or Linear
+  const gh = checks.data?.tracker === 'github', where = gh ? 'GitHub' : 'Linear'
+  const orgsQ = useApi<Org[]>('/orgs', { staleTime: 10 * 60_000 })
+  const profile = checks.data?.profile
+  // the draft as the board shows it: the planner's changes one at a time as they come in (yours at once), so each is seen
+  const [paced, replayFrom] = usePaced(p?.scenario?.ops, p?.id)
+  // a link can open it at a level (?detail=overview or tickets)
+  const wanted = useRef(new URLSearchParams(location.search).get('detail'))
+  useEffect(() => {
+    if (!p?.nodes.length || !wanted.current) return
+    const l = wanted.current; wanted.current = null
+    if (l === 'overview') { setCompact(true); setOpen(new Set()) }
+    if (l === 'streams') setOpen(new Set())
+    if (l === 'tickets') setOpen('all')
+  }, [p?.nodes.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!p) return <div className="flex flex-1 items-center justify-center"><Spinner size="lg" className="text-fg-4" /></div>
+  const ops = sendOps
+  // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
+  const tried = p.scenario?.ops ?? []
+  const whatIf = tried.length ? applyAll(p, tried) : p
+  const setTried = (next: Op[]) => {
+    remember(path, { ...p, scenario: next.length ? { ops: next, at: new Date().toISOString() } : undefined })
+    sendTried(next)
+  }
+  // yours, added on the server to what is there (the planner's changes may be coming in meanwhile)
+  const addTried = (more: Op[]) => {
+    remember(path, { ...p, scenario: { ops: [...tried, ...more], at: new Date().toISOString() } })
+    sendMore(more)
+  }
+  const move = (m: Move) => addTried([m])
+  const shown = paced.length < tried.length ? applyAll(p, paced) : whatIf
+  const fresh = paced.length < tried.length || paced.length === tried.length ? paced.at(-1) : undefined
+  // what the board draws, with the obligations its workspace's profile adds to what isn't explored yet
+  const board = withObligations(shown, profile)
+  const set: SetPlan = (v) => { if ('org' in v) orgSet.current = true; sendFields(v) }
+  // said from where no button shows it (a stage, a play, an angle): the reason also as a toast
+  const sayTo = say.elsewhere(toast)
+  const items = p.nodes.filter((n) => n.kind !== 'goal'), made = p.nodes.filter((n) => n.created).length
+  const teamName = teams.data?.teams.find((t) => t.id === p.team)?.name
+  // the fit: what the appetite holds, and whether the work left lands within it
+  const people = p.people ?? Math.max(1, p.project?.members ?? 1), pace = p.pace ?? 5
+  const f = forecast(whatIf.nodes, people, pace, Date.now(), whatIf.links)
+  const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
+  const fits = appetiteEnd ? f.at <= appetiteEnd : undefined
+  const refining = whatIf.nodes.filter((n) => n.kind === 'ticket' && refineOf(n)).length
+  const streamIds = planStream(p.nodes, p.links, people, pace).streams.map((x) => x.id)
+  const openSet = open === 'all' ? new Set(planStream(shown.nodes, shown.links, people, pace).streams.map((x) => x.id)) : open
+  const level: Level | undefined = compact ? 'overview' : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x))) ? 'tickets' : open.size === 0 ? 'streams' : undefined
+  const setLevel = (l: Level) => { setCompact(l === 'overview'); setOpen(l === 'tickets' ? 'all' : new Set()) }
+  const toggle = (sid: string) => setOpen((o) => { const n = new Set(o === 'all' ? openSet : o); if (!n.delete(sid)) n.add(sid); return n })
+  const stages = stagesOf(p, fits, gh), stage = stages.find((s) => !s.done)
+  const step = (s: Stage) => {
+    // creating asks twice, on the header's own button: this step presses it (it then waits for the second press)
+    if (s.id === 'linear') return gh || p.team ? pressCreate() : (setTeamsOn(true), setCfg('team'))
+    if (s.ask && !p.busy) void sayTo(s.ask)
+  }
+  const settings = (
+    <div className="border-b border-line px-4 py-2 text-meta text-fg-3">
+      <Button variant="bare" onClick={() => setCfg(cfg ? undefined : 'open')} className="flex w-full items-center gap-1.5 text-left hover:text-fg-1">
+        <span className="min-w-0 flex-1 truncate">{checks.data?.org && <>{checks.data.org}{profile?.off ? ' (compliance off)' : ''} · </>}<span className="capitalize">{p.method}</span> · {p.skill || 'Your planning skill'} · {gh ? `issues in ${checks.data?.repo ?? 'its repository'}` : p.project ? p.project.name : teamName ?? 'no Linear team yet'}</span>
+        <span className="text-accent-text">{cfg ? 'Done' : 'Change'}</span>
+      </Button>
+      {cfg && (
+        <div className="space-y-2.5 pb-1 pt-2.5">
+          {(orgsQ.data?.length ?? 0) > 1 && <Chips label="Organization" value={checks.data?.org ?? ''} options={(orgsQ.data ?? []).map((o): [string, string] => [o.owner, o.personal ? `${o.owner} (you)` : o.owner])} onChange={(o) => void set({ org: o })} />}
+          <Chips label="Method" value={p.method} options={[['agile', 'Agile: epics of thin slices'], ['waterfall', 'Waterfall: phases in order']]} onChange={(m) => void set({ method: m })} />
+          <div><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Planning skill</p>
+            <InlineList value={p.skill ?? ''} options={[{ value: '', label: 'The one in Settings', hint: inSettings('skills', 'What each feature runs') }, ...(skills.data ?? []).map((x) => ({ value: x.name, label: x.name }))]} onPick={(v) => void set({ skill: v })} /></div>
+          {!p.project && !gh && <div onFocus={() => setTeamsOn(true)} onMouseEnter={() => setTeamsOn(true)}><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Linear team</p>
+            <InlineList value={p.team} empty={teams.isLoading || !teams.data ? 'Reading your Linear teams…' : 'No teams'} options={(teams.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.key }))} onPick={(v) => { void set({ team: v }); if (cfg === 'team') setCfg(undefined) }} /></div>}
+          {!gh && checks.data?.org && <div className="border-t border-line pt-2.5"><PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} /></div>}
+        </div>
+      )}
+    </div>
+  )
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
+        <input defaultValue={p.title} key={p.id} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })} aria-label="Plan name"
+               className="-mx-1 min-w-35 flex-1 rounded-chip bg-transparent px-1 text-title font-semibold tracking-tight text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50" />
+        <History p={p} onBack={back.elsewhere(toast)} />
+        <StageBar stages={stages} onStep={step} />
+        {p.creating ? <span className="inline-flex items-center gap-1.5 text-small text-run-text"><Spinner size="sm" />Creating {made}/{p.nodes.length}…</span>
+          : made === p.nodes.length && made > 0 ? (gh && !p.ghProject
+            ? <Btn variant="bare" icon={Flag} act={addToProject} disabled={p.busy} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40">Add to a GitHub project</Btn>
+            : p.ghProject ? <a href={p.ghProject.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small font-medium text-ok-text hover:underline"><Check className="size-4" />In its GitHub project<ExternalLink className="size-3" /></a>
+            : <span className="inline-flex items-center gap-1 text-small font-medium text-ok-text"><Check className="size-4" />{gh ? 'On GitHub' : 'In Linear'}</span>)
+          : gh || p.team
+            // asks twice (Confirm), then creates; the reason it failed is beside the button
+            ? <Confirm id="plan-create" variant="bare" icon={Flag} disabled={!items.length || p.busy} tip={gh ? `As issues in ${checks.data?.repo ?? 'its repository'}` : undefined}
+                       confirm={`Confirm: ${p.nodes.length - made} ${gh ? 'on GitHub' : 'in Linear'}`} run={() => api(`${path}/create`, {}) as Promise<Plan>} onDone={(r) => remember(path, r)}
+                       className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40">{made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`}</Confirm>
+            : <Btn variant="bare" icon={Flag} disabled={!items.length || p.busy} tip={!p.project ? 'Pick the Linear team first' : undefined} onClick={() => { setTeamsOn(true); setCfg('team') }}
+                   className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40">{made ? `Create the other ${p.nodes.length - made}` : `Create in ${where}`}</Btn>}
+      </header>
+      {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
+      <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-[1.2] flex-col overflow-hidden bg-surface-2/40 max-lg:overflow-y-auto max-lg:border-b max-lg:border-line lg:flex-1">
+          {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} say={sayTo} refining={refining} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
+                                     status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
+                                                onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
+                                     tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={addTried} onAsk={(t) => void sayTo(t)} colorBy={colorBy} onColorBy={setColorBy} />} />}
+          {!p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
+          {tried.length > 0 && <ScenarioBar p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
+          {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
+          <div className="relative min-h-0 flex-1 max-lg:h-85 max-lg:flex-none">
+            {/* the plan, or the draft on top of it: a first draft (nothing applied yet) is drawn too, not only once applied */}
+            {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                <Sparkles className="size-7 text-accent-text" />
+                <p className="text-body font-semibold text-fg-1">{p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}</p>
+                <p className="max-w-sm text-small text-fg-3">Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the time it is worth marked.</p>
+              </div>
+            ) : <PlanStream p={board} noGaps={wide} base={tried.length ? p : undefined} draft={paced} fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined} onMove={p.creating ? undefined : move} colorBy={colorBy} people={people} pace={pace} selected={selected} onSelect={setSelected} onExplore={(g) => !p.busy && void sayTo(explore(g))} compact={compact} open={compact ? new Set() : openSet} onToggle={toggle} legend={legend} />}
+            {selected && <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />}
+          </div>
+        </section>
+        <Tip text="Drag to resize · double-click to reset">
+          <div role="separator" aria-orientation="horizontal" aria-label="Resize the board and the conversation" onPointerDown={dragDock} onDoubleClick={() => { setDock(undefined); keepDock() }}
+               className="group relative hidden h-px shrink-0 cursor-row-resize bg-line lg:block">
+            <span className="absolute inset-x-0 -bottom-1.5 -top-1.5 group-hover:bg-accent/20" />
+          </div>
+        </Tip>
+        <section aria-label="Chat" style={dock ? ({ '--dock': `${dock}px` } as React.CSSProperties) : undefined}
+                 className={`flex min-h-0 flex-1 flex-col bg-surface-1/60 lg:flex-none ${dock ? 'lg:h-[var(--dock)]' : 'lg:h-[clamp(260px,34%,460px)]'}`}>
+          {p.vision && <VisionCard p={p} set={set} toast={toast} />}
+          <Chat p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
+        </section>
+      </div>
+    </div>
+  )
+}
