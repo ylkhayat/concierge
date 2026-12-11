@@ -1,0 +1,112 @@
+import { Check, ExternalLink, RefreshCw } from 'lucide-react'
+import type { ReactNode } from 'react'
+import type { Plan } from '../../server/plans.ts'
+import { ActBtn, Button } from '../design/Button.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { api } from '../lib.ts'
+import { remember } from '../query.ts'
+import { PickPill } from '../ui/Pick.tsx'
+import { Tabs } from '../components/Tabs.tsx'
+import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
+
+// --- where the plan stands: brief, shape, slice, fit, Linear -----------------------------------------------------------
+export type Stage = { id: string; label: string; done: boolean; ask?: string; hint: string }
+export function stagesOf(p: Plan, fits: boolean | undefined, github = false): Stage[] {
+  const heads = p.nodes.filter((n) => n.kind === 'epic' || n.kind === 'milestone'), tickets = p.nodes.filter((n) => n.kind === 'ticket')
+  const sliced = !!tickets.length && heads.every((h) => tickets.some((t) => t.parent === h.id))
+  const estimated = tickets.length > 0 && tickets.filter((t) => t.estimate).length / tickets.length >= 0.8
+  const items = p.nodes.filter((n) => n.kind !== 'goal')
+  return [
+    { id: 'brief', label: 'Brief', done: !!(p.brief.trim() || p.project?.vision), hint: 'What the project is for, who it serves, by when' },
+    { id: 'shape', label: 'Shape', done: heads.length > 0, ask: p.method === 'waterfall' ? 'Shape this into phases, in order' : 'Shape this into epics: outcomes a user would notice', hint: p.method === 'waterfall' ? 'Phases in order' : 'Epics: outcomes a user would notice' },
+    { id: 'slice', label: 'Slice', done: sliced, ask: 'Slice every epic into thin tickets, each a few days at most, with acceptance criteria', hint: 'Thin tickets under each epic' },
+    { id: 'fit', label: 'Fit', done: fits === undefined ? estimated : fits && estimated, ask: p.appetite ? `Estimate every ticket and fit the plan to the ${p.appetite.weeks}-week appetite: move what doesn't fit under Later` : 'Estimate every ticket in points', hint: p.appetite ? `Within the ${p.appetite.weeks}-week appetite` : 'Estimated, and within the time it is worth' },
+    { id: 'linear', label: github ? 'GitHub' : 'Linear', done: items.length > 0 && items.every((n) => n.created), hint: github ? 'Created as GitHub issues' : 'Created in Linear' },
+  ]
+}
+export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stage) => void }) {
+  const current = stages.findIndex((s) => !s.done)
+  return (
+    // a phone: the steps by number, only the current one named (their names are the buttons' titles and labels)
+    <ol aria-label="Where the plan stands" className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+      {stages.map((s, i) => (
+        <li key={s.id} className="flex items-center gap-1">
+          {i > 0 && <span aria-hidden className={`h-px w-4 max-sm:w-2 ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`} />}
+          <Button variant="bare" onClick={() => onStep(s)} tip={s.hint} aria-label={s.label} aria-current={i === current ? 'step' : undefined}
+                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium transition-colors ${i === current ? 'bg-accent text-on-accent shadow-[0_6px_16px_-8px_var(--accent)]' : s.done ? 'text-accent-text hover:bg-accent-soft' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}>
+            <span className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-white/25' : s.done ? 'bg-accent-soft' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check className="size-3" /> : i + 1}</span>
+            <span className={i === current ? '' : 'max-sm:hidden'}>{s.label}</span>
+          </Button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** The plan's one bar: where it stands and the verdict, how much of it to show, and the three numbers the forecast
+ *  rests on (people, pace, appetite), all in reach. */
+export function PlanBar({ p, set, say, refining, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools }: { p: Plan; set: SetPlan; say: (t: string) => unknown; refining: number; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
+  const pr = p.project
+  const people = p.people ?? Math.max(1, pr?.members ?? 1), pace = p.pace ?? 5
+  const f = forecast(p.nodes, people, pace, Date.now(), p.links)
+  const target = Date.parse(pr?.targetDate ?? '') || undefined
+  const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
+  // how far over, in days (exact: a day over is over), said in weeks once it is more than one
+  const late = target ? Math.ceil((f.at - target) / DAY) : undefined
+  const over = appetiteEnd ? Math.ceil((f.at - appetiteEnd) / DAY) : undefined
+  const span = (d: number) => (d >= 10 ? ((w) => `${w} week${w === 1 ? "" : "s"}`)(Math.round(d / 7)) : `${d} day${d === 1 ? '' : 's'}`)
+  const bad = (over ?? late ?? 0) > 0, known = over !== undefined || late !== undefined
+  const verdict = over !== undefined ? (over > 0 ? `${span(over)} over the ${p.appetite!.weeks}-week appetite` : `Fits the ${p.appetite!.weeks}-week appetite`)
+    : late !== undefined ? (late > 0 ? `${span(late)} late` : 'On track') : `About ${Math.ceil(f.weeks)} week${Math.ceil(f.weeks) === 1 ? '' : 's'} of work left`
+  const pct = f.total ? Math.round((100 * f.done) / f.total) : 0
+  const stepper = (v: number, on: (n: number) => void, label: string, unit: string) => (
+    <span className="inline-flex items-center gap-1.5 text-fg-3">{label}
+      <span className="inline-flex items-center rounded-ctl bg-fill">
+        <Button variant="bare" onClick={() => on(Math.max(1, v - 1))} aria-label={`Fewer ${unit}`} className="rounded-l-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">−</Button>
+        <b className="min-w-5 text-center font-semibold tabular-nums text-fg-1">{v}</b>
+        <Button variant="bare" onClick={() => on(v + 1)} aria-label={`More ${unit}`} className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</Button>
+      </span>
+    </span>
+  )
+  return (
+    <div className="relative z-20 space-y-1.5 border-b border-line px-4 py-2 text-small">
+      {/* where it stands, and how ready (compliance, resources, risks) */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${!known ? 'bg-fill text-fg-1' : bad ? 'bg-fail/10 text-fail-text' : 'bg-ok/10 text-ok-text'}`}>
+          <span className={`size-1.5 rounded-full ${!known ? 'bg-fg-3' : bad ? 'bg-fail' : 'bg-ok'}`} />{verdict}
+        </span>
+        <span className="inline-flex items-center gap-2 text-fg-2">
+          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-fill-strong"><span className="block h-full rounded-full bg-ok transition-[width] duration-500" style={{ width: `${pct}%` }} /></span>
+          <span><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total}</span>
+        </span>
+        <span className="text-fg-3"><b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
+        {refining > 0 && <span className="rounded-full bg-wait/10 px-2 py-0.5 text-meta font-medium text-wait-text">{refining} to refine</span>}
+        {status && <span className="ml-auto">{status}</span>}
+        {pr && (
+          <span className="ml-auto inline-flex items-center gap-2 text-meta text-fg-3">
+            <Tip text={pr.lead ? 'You lead it: the plan may propose a new vision, applied when you accept it' : `Led by ${pr.leadName ?? 'someone else'}: the plan only adds tickets to it`}><a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-fg-2 hover:text-fg-1">{pr.lead ? 'You lead it' : 'Adds tickets only'}<ExternalLink className="size-3" /></a></Tip>
+            <ActBtn variant="bare" icon={RefreshCw} iconClass="size-3" run={() => api(`/plans/${p.id}/sync`, {}) as Promise<Plan>} onDone={(r) => remember(`/plans/${p.id}`, r)} tip={`Synced ${new Date(pr.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`} className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 font-medium text-fg-2 hover:bg-hover disabled:opacity-50">Sync</ActBtn>
+          </span>
+        )}
+      </div>
+      {/* how much to show, and what the forecast rests on */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Tabs size="sm" as="tab" label="How much to show" value={level ?? 'streams'} onChange={onLevel}
+              options={[{ id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' }, { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' }, { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' }]} />
+        {stepper(people, (n) => void set({ people: n }), 'People', 'people')}
+        {stepper(pace, (n) => void set({ pace: n }), 'Pace (pt/wk)', 'points a week')}
+        {/* appetite: a stepper like People and Pace, a week a step; below one week it has none */}
+        <Tip text="How much time the work is worth: the plan fits its scope into it"><span className="inline-flex items-center gap-1.5 text-fg-3">Appetite
+          <span className="inline-flex items-center rounded-ctl bg-fill">
+            <Button variant="bare" onClick={() => void set({ appetite: Math.max(0, (p.appetite?.weeks ?? 0) - 1) || null })} disabled={!p.appetite} aria-label="Less time" className="rounded-l-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1 disabled:opacity-40">−</Button>
+            <b className="min-w-12 text-center font-semibold tabular-nums text-fg-1">{p.appetite ? `${p.appetite.weeks} wk` : 'None'}</b>
+            <Button variant="bare" onClick={() => void set({ appetite: (p.appetite?.weeks ?? 0) + 1 })} aria-label="More time" className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</Button>
+          </span>
+        </span></Tip>
+        <Tip text="What the marks on the map mean"><PickPill on={legend} onClick={onLegend}>Key</PickPill></Tip>
+        <Tip text="The agreement: what product and engineering agreed (it wins), and the engineering decisions since"><PickPill on={prdOn} onClick={onPrd}>PRD</PickPill></Tip>
+        {tools && <span className="ml-auto">{tools}</span>}
+      </div>
+    </div>
+  )
+}

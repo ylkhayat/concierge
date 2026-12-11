@@ -12,6 +12,8 @@
 // was, with a line to where it is. The critical path (what sets the end date) is underlined.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LATER, type Because, type Gap, type Op, type Plan } from '../../server/planOps.ts'
+import { ChevronRight } from 'lucide-react'
+import { Btn } from '../design/Button.tsx'
 import { areaOf, initials } from '../planLook.tsx'
 import { planStream, ranksOf, sizeFor, type Slot } from '../planStream.ts'
 
@@ -225,15 +227,15 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
                 <path d={d} fill="none" stroke={col(h, anyOpen ? 0.14 : 0.2)} strokeWidth={anyOpen ? Math.min(t, 5) : t} strokeLinecap="round" pathLength={1}
                       style={drawn ? undefined : { strokeDasharray: 1, animation: `stream-draw 1100ms var(--ease-out) ${i * 90}ms both` }} />
                 {/* open or close its tickets */}
-                <g role="button" tabIndex={0} aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the tickets of ${st.title}`} className="cursor-pointer outline-none" onClick={() => onToggle?.(st.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle?.(st.id) } }}>
-                  <rect x={(listing ? 8 : x0) - 4} y={(listing ? cy - 9 : cy - t / 2 - 21)} width={18} height={18} rx={5} className="fill-transparent hover:fill-[var(--surface-hover)]" />
-                  <path d="M -2.5 -4 L 2.5 0 L -2.5 4" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="text-fg-3"
-                        style={{ transform: `translate(${(listing ? 8 : x0) + 5}px, ${listing ? cy : cy - t / 2 - 12}px) rotate(${isOpen ? 90 : 0}deg)`, transition: 'transform 200ms var(--ease-snappy)' }} />
-                </g>
+                <foreignObject x={(listing ? 8 : x0) - 4} y={listing ? cy - 9 : cy - t / 2 - 21} width={18} height={18}>
+                  <Btn variant="bare" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the tickets of ${st.title}`} onClick={() => onToggle?.(st.id)} className="grid size-4.5 place-items-center rounded-chip hover:bg-hover">
+                    <ChevronRight className={`size-3.5 text-fg-3 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} />
+                  </Btn>
+                </foreignObject>
                 {listing ? (
                   <foreignObject x={30} y={cy - 10} width={Math.max(0, GUTTER - 14)} height={20}>
-                    <button onClick={() => (st.node ? onSelect(st.node.id) : onToggle?.(st.id))} title={`${st.title}\n${st.slots.length} ticket${st.slots.length === 1 ? '' : 's'} · ${st.points} pt · ~${fmt(st.end)}`}
-                            className="block w-full truncate text-left text-small font-semibold leading-5 text-fg-1 hover:underline">{labelOf(st.node) ?? st.title}</button>
+                    <Btn variant="bare" onClick={() => (st.node ? onSelect(st.node.id) : onToggle?.(st.id))} tip={`${st.title} · ${st.slots.length} ticket${st.slots.length === 1 ? '' : 's'} · ${st.points} pt · ~${fmt(st.end)}`}
+                            className="block w-full truncate text-left text-small font-semibold leading-5 text-fg-1 hover:underline">{labelOf(st.node) ?? st.title}</Btn>
                   </foreignObject>
                 ) : (
                 <text x={x0 + 18} y={cy - t / 2 - 8} fontSize={12} fontWeight={600} className="fill-fg-1" style={{ cursor: 'pointer' }} onClick={() => (st.node ? onSelect(st.node.id) : onToggle?.(st.id))}>
@@ -254,12 +256,9 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
                   const id = n?.created?.identifier, state = sl.done ? 'Done' : sl.started ? (n?.state?.name ?? 'In progress') : sl.refine ? 'Needs refining' : n?.state?.name
                   const meta = [`${sl.sized ? '' : '~'}${sl.points} pt`, sl.who, state].filter(Boolean).join(' · ')
                   return (
-                    <g key={sl.id} className="cursor-pointer" onClick={() => onSelect(sl.id)} onMouseEnter={() => setHover({ slot: sl, x: bx + bw / 2, y: ry - 8 })} onMouseLeave={() => setHover(undefined)}
-                       // reachable without a pointer: Tab lands on a ticket (its card shows), Enter opens it
-                       tabIndex={0} role="button" aria-label={`${id ? `${id} ` : ''}${n?.title ?? sl.id}: ${meta}`} onFocus={() => setHover({ slot: sl, x: bx + bw / 2, y: ry - 8 })} onBlur={() => setHover(undefined)}
-                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(sl.id) } }}
+                    <g key={sl.id} onMouseEnter={() => setHover({ slot: sl, x: bx + bw / 2, y: ry - 8 })} onMouseLeave={() => setHover(undefined)}
                        style={{ animation: `fade-in 260ms ${Math.min(j, 12) * 22}ms both` }}>
-                      <rect x={4} y={ry - ROW / 2 + 1} width={Math.max(0, w - 12)} height={ROW - 2} rx={6} fill={lit ? 'var(--surface-hover)' : 'transparent'} />
+                      <rect x={4} y={ry - ROW / 2 + 1} width={Math.max(0, w - 12)} height={ROW - 2} rx={6} fill={lit ? 'var(--surface-hover)' : 'transparent'} className="cursor-pointer" onClick={() => onSelect(sl.id)} />
                       {/* its name, in the column: whole up to the column's width, its id before it */}
                       <foreignObject x={40} y={ry - ROW / 2} width={Math.max(0, GUTTER - 24)} height={ROW} pointerEvents="none">
                         <div className={`flex h-full items-center gap-1.5 text-meta ${sl.done ? 'text-fg-3 line-through' : 'text-fg-1'}`}>
@@ -273,6 +272,10 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
                       {critical.has(sl.id) && !sl.done && <rect x={bx + 2} y={ry + 9} width={Math.max(2, bw - 4)} height={2} rx={1} fill="var(--accent)" pointerEvents="none" />}
                       {/* after its bar: its size, who has it, where it stands */}
                       <text x={bx + bw + 8} y={ry + 3.5} fontSize={10.5} pointerEvents="none" className={sl.refine ? 'fill-wait-text' : 'fill-fg-3'}>{meta}</text>
+                      {/* reachable without a pointer: Tab lands on the name (its card shows), Enter opens it; a real button over the name's column */}
+                      <foreignObject x={40} y={ry - ROW / 2} width={Math.max(0, GUTTER - 24)} height={ROW}>
+                        <Btn variant="bare" aria-label={`${id ? `${id} ` : ''}${n?.title ?? sl.id}: ${meta}`} onClick={() => onSelect(sl.id)} onFocus={() => setHover({ slot: sl, x: bx + bw / 2, y: ry - 8 })} onBlur={() => setHover(undefined)} className="block size-full rounded-chip focus-visible:ring-2 focus-visible:ring-accent/50" />
+                      </foreignObject>
                     </g>
                   )
                 })}
@@ -316,13 +319,13 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
                 {!sizing && slotW >= 72 && ph >= 22 && (
                   <foreignObject pointerEvents="none" style={{ x: left + 6, y: cy - ph / 2, width: Math.max(0, width - 12), height: ph, transition: glide } as React.CSSProperties}>
                     <div className="flex h-full items-center gap-1.5 overflow-hidden">
-                      <span className={`shrink-0 text-[9.5px] font-semibold tabular-nums ${sl.done ? 'text-[var(--on-accent)]' : 'text-fg-2'}`}>{sl.sized ? '' : '~'}{pts}</span>
-                      <span className={`${ph >= 40 ? 'line-clamp-3' : 'line-clamp-2'} min-w-0 flex-1 break-words text-micro font-medium leading-[12px] ${sl.done ? 'text-[var(--on-accent)] line-through' : 'text-fg-1'}`}>{name(sl.id)}</span>
+                      <span className={`shrink-0 text-micro font-semibold tabular-nums ${sl.done ? 'text-on-accent' : 'text-fg-2'}`}>{sl.sized ? '' : '~'}{pts}</span>
+                      <span className={`${ph >= 40 ? 'line-clamp-3' : 'line-clamp-2'} min-w-0 flex-1 break-words text-micro font-medium leading-3 ${sl.done ? 'text-on-accent line-through' : 'text-fg-1'}`}>{name(sl.id)}</span>
                     </div>
                   </foreignObject>
                 )}
                 {/* its size alone, on a pebble too short for its name (and while it is being resized) */}
-                {((slotW >= 22 && slotW < 72 && ph >= 12) || sizing) && <text y={3.5} textAnchor="middle" fontSize={9.5} fontWeight={600} pointerEvents="none" className={sl.done ? 'fill-[var(--on-accent)]' : 'fill-fg-1'}
+                {((slotW >= 22 && slotW < 72 && ph >= 12) || sizing) && <text y={3.5} textAnchor="middle" fontSize={9.5} fontWeight={600} pointerEvents="none" className={sl.done ? 'fill-on-accent' : 'fill-fg-1'}
                       style={{ transform: `translate(${left + width / 2}px, ${cy}px)`, transition: sizing ? 'none' : 'transform 500ms var(--ease-snappy)' }}>{sl.sized || sizing ? '' : '~'}{pts}</text>}
                 {/* who picked it up */}
                 {sl.who && (
@@ -380,24 +383,24 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
         <div className="mx-4 mt-1 flex shrink-0 items-center gap-1.5 overflow-x-auto py-1">
           <span className="label shrink-0 whitespace-nowrap text-fg-4">Not explored</span>
           {gaps.map((g) => { const a = areaOf(g), I = a.icon; return (
-            <button key={g.id} onClick={() => onExplore?.(g)} title={`${a.label}: ${g.why}`}
-                    className="group/gap inline-flex max-w-[280px] shrink-0 items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-meta text-fg-2 transition-colors hover:bg-hover hover:text-fg-1"
+            <Btn variant="bare" key={g.id} onClick={() => onExplore?.(g)} tip={`${a.label}: ${g.why}`}
+                    className="group/gap inline-flex max-w-70 shrink-0 items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-meta text-fg-2 transition-colors hover:bg-hover hover:text-fg-1"
                     style={{ borderColor: `oklch(0.7 0.13 ${a.hue} / 0.6)` }}>
               <I className="size-3 shrink-0" style={{ color: `oklch(0.7 0.13 ${a.hue})` }} /><span className="truncate">{g.title}</span>
               <span className="shrink-0 text-accent-text opacity-0 transition-opacity group-hover/gap:opacity-100">+</span>
-            </button>
+            </Btn>
           ) })}
         </div>
       )}
       {onMove && (
-        <div ref={laterRef} className={`mx-4 mb-3 mt-1 flex min-h-[38px] shrink-0 items-center gap-3 overflow-x-auto rounded-card border border-dashed px-3 py-1.5 transition-colors ${drag?.moved ? (drag.overLater ? 'border-fail bg-fail/10' : 'border-fg-4 bg-hover/40') : 'border-line-strong'}`}>
+        <div ref={laterRef} className={`mx-4 mb-3 mt-1 flex min-h-9.5 shrink-0 items-center gap-3 overflow-x-auto rounded-card border border-dashed px-3 py-1.5 transition-colors ${drag?.moved ? (drag.overLater ? 'border-fail bg-fail/10' : 'border-fg-4 bg-hover/40') : 'border-line-strong'}`}>
           <p className="label shrink-0 whitespace-nowrap text-fg-4">Later · cut from this plan {cutNodes.length > 0 && <span className="normal-case tracking-normal text-fg-4">· {cutNodes.length}</span>}</p>
           {cutNodes.length ? (
             <div className="flex gap-1.5">
               {cutNodes.map((n) => (
-                <span key={n.id} className="group/c inline-flex max-w-[260px] shrink-0 items-center gap-1 rounded-full bg-fill py-0.5 pl-2.5 pr-1 text-meta text-fg-2">
-                  <button onClick={() => onSelect(n.id)} className="truncate hover:text-fg-1">{n.created?.identifier ? `${n.created.identifier} ` : ''}{n.title}</button>
-                  <button onClick={() => onMove({ op: 'move', id: n.id, cut: false })} title="Bring it back" className="rounded-full px-1.5 py-0.5 text-micro font-medium text-accent-text hover:bg-accent-soft">Restore</button>
+                <span key={n.id} className="group/c inline-flex max-w-65 shrink-0 items-center gap-1 rounded-full bg-fill py-0.5 pl-2.5 pr-1 text-meta text-fg-2">
+                  <Btn variant="bare" onClick={() => onSelect(n.id)} className="truncate hover:text-fg-1">{n.created?.identifier ? `${n.created.identifier} ` : ''}{n.title}</Btn>
+                  <Btn variant="bare" onClick={() => onMove({ op: 'move', id: n.id, cut: false })} tip="Bring it back" className="rounded-full px-1.5 py-0.5 text-micro font-medium text-accent-text hover:bg-accent-soft">Restore</Btn>
                 </span>
               ))}
             </div>
@@ -405,7 +408,7 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
         </div>
       )}
       {hover && !drag?.moved && (
-        <div className="pointer-events-none absolute z-10 w-[240px] -translate-x-1/2 -translate-y-full rounded-ctl bg-surface-1 px-3 py-2 text-small shadow-[var(--e3)] ring-1 ring-line" style={{ left: Math.min(Math.max(hover.x, 130), w - 130), top: hover.y - 8 }}>
+        <div className="pointer-events-none absolute z-10 w-60 -translate-x-1/2 -translate-y-full rounded-ctl bg-surface-1 px-3 py-2 text-small shadow-e3 ring-1 ring-line" style={{ left: Math.min(Math.max(hover.x, 130), w - 130), top: hover.y - 8 }}>
           <p className="font-medium leading-snug text-fg-1">{title(hover.slot.id)}</p>
           {hover.slot.refine && <p className="mt-0.5 text-meta font-medium text-wait-text">Needs refining: {hover.slot.refine}</p>}
           {hover.slot.who && <p className="mt-0.5 text-meta text-fg-2">Picked up by {hover.slot.who}</p>}
@@ -430,7 +433,7 @@ function ColorKey({ p, colorBy }: { p: Plan; colorBy: ColorBy }) {
     : [...new Set(tickets.map((n) => n.assignee).filter((x): x is string => !!x))].slice(0, 8).map((who): [string, number] => [who, nameHue(who)])
   const unset = colorBy === 'moscow' ? tickets.filter((n) => !n.moscow).length : 0
   return (
-    <div className="pointer-events-none absolute right-3 top-2 z-[2] flex max-w-[60%] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-ctl bg-surface-1/85 px-2.5 py-1 text-micro text-fg-3 shadow-e1 backdrop-blur-sm">
+    <div className="pointer-events-none absolute right-3 top-2 z-2 flex max-w-3/5 flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-ctl bg-surface-1/85 px-2.5 py-1 text-micro text-fg-3 shadow-e1 backdrop-blur-sm">
       {items.length ? items.map(([label, hue]) => <span key={label} className="inline-flex items-center gap-1">{dot(hue)}{label}</span>) : <span>No one has picked any up yet</span>}
       {colorBy === 'moscow' && unset === tickets.length && tickets.length > 0 && <span className="text-wait-text">none set yet: ask the planner to prioritise</span>}
     </div>
@@ -441,13 +444,13 @@ function ColorKey({ p, colorBy }: { p: Plan; colorBy: ColorBy }) {
 function Legend() {
   const item = 'inline-flex items-center gap-1.5'
   return (
-    <div className="sticky left-0 top-0 z-[1] flex flex-wrap items-center gap-x-4 gap-y-1 bg-surface-2/80 px-6 pb-1 pt-3 text-meta text-fg-3 backdrop-blur-sm">
+    <div className="sticky left-0 top-0 z-1 flex flex-wrap items-center gap-x-4 gap-y-1 bg-surface-2/80 px-6 pb-1 pt-3 text-meta text-fg-3 backdrop-blur-sm">
       <span className={item}><span className="h-2.5 w-5 rounded-full bg-[oklch(0.72_0.12_200)]" />Done</span>
       <span className={item}><span className="h-2.5 w-5 animate-pulse rounded-full bg-[oklch(0.72_0.12_200/0.6)] ring-2 ring-[oklch(0.72_0.12_200)]" />In progress</span>
       <span className={item}><span className="h-2.5 w-5 rounded-full bg-[oklch(0.72_0.12_200/0.6)]" />To do</span>
       <span className={item}><span className="h-2.5 w-5 rounded-full border border-dashed border-[oklch(0.72_0.12_200)] bg-[repeating-linear-gradient(45deg,oklch(0.72_0.12_200/0.8)_0_2px,transparent_2px_5px)]" />Needs refining</span>
       <span className={item}><span className="h-2.5 w-5 rounded-full border border-dashed border-fg-4 opacity-60" />Past the appetite</span>
-      <span className={item}><span className="flex size-4 items-center justify-center rounded-full bg-surface-1 text-[8px] font-bold text-fg-1 ring-1 ring-fg-3">AB</span>Picked up</span>
+      <span className={item}><span className="flex size-4 items-center justify-center rounded-full bg-surface-1 text-micro font-bold text-fg-1 ring-1 ring-fg-3">AB</span>Picked up</span>
       <span className={item}><span className="text-fg-2">~3</span>points, ~ guessed</span>
       <span className={item}><span className="h-0.5 w-5 rounded-full bg-accent" />Critical path</span>
       <span className={item}><span className="h-2.5 w-5 rounded-full border border-dashed border-fg-3" />Where it was</span>

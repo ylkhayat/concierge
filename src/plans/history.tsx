@@ -1,0 +1,96 @@
+// The draft's history: a reply's changes as chips under it (Replay, Discard), undo and redo, and the pace the board plays new changes at.
+import { Redo2, Undo2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { applyAll } from '../../server/planOps.ts'
+import type { Op, Plan } from '../../server/plans.ts'
+import { useAct } from '../act.ts'
+import { Btn, Button } from '../design/Button.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { api } from '../lib.ts'
+import { refresh, remember, useApi } from '../query.ts'
+
+/**
+ * The draft's changes as the board shows them: what is there when it opens at once, then each new one of the planner's
+ * about a third of a second after the last (yours at once). replayFrom(i) plays them again from the i-th.
+ */
+export function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => void] {
+  const [n, setN] = useState(ops.length)
+  // what the draft holds when a plan opens (or the page loads) is shown at once: only what arrives while you watch is
+  // played. Before, the page drew before the plan came, so every change in it (172 of them) played again on each load
+  const shown = useRef<string | undefined>(undefined)
+  if (key && shown.current !== key) { shown.current = key; if (n !== ops.length) setN(ops.length) } // key: the plan, once it is loaded
+  useEffect(() => {
+    if (n > ops.length) { setN(ops.length); return }
+    if (n === ops.length) return
+    const t = setTimeout(() => setN(n + 1), ops[n]?.turn ? 320 : 0)
+    return () => clearTimeout(t)
+  }, [n, ops])
+  return [ops.slice(0, n), (i) => i >= 0 && setN(i)]
+}
+
+export function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: string; onSelect?: (id: string) => void; onReplay?: (from: number) => void }) {
+  const p = useApi<Plan>(`/plans/${id}`).data
+  // Discard writes the draft without this reply's changes; the board shows it at once, and is put back when it failed
+  const drop = useAct((rest: Op[]) => api(`/plans/${id}/scenario`, { ops: rest }) as Promise<Plan>, { apply: (r) => remember(`/plans/${id}`, r), onError: () => refresh(`/plans/${id}`) })
+  const all = p?.scenario?.ops ?? [], ops = all.filter((o) => o.turn === turn)
+  if (!p || !ops.length) return null
+  const whatIf = applyAll(p, all)
+  const name = (x: string) => whatIf.nodes.find((n) => n.id === x)?.title ?? p.nodes.find((n) => n.id === x)?.title ?? x
+  const verb = (o: Op) => o.op === 'add' ? '+' : o.op === 'remove' ? '−' : o.op === 'move' ? (o.cut ? '✂' : '↔') : o.op === 'link' ? '→' : '✎'
+  const ids = new Map<string, Op>(); for (const o of ops) { const x = 'id' in o ? o.id : 'to' in o ? o.to : ''; if (x) ids.set(x, o) }
+  const discard = () => { const rest = all.filter((o) => o.turn !== turn); remember(`/plans/${id}`, { ...p, scenario: rest.length ? { ...p.scenario!, ops: rest } : undefined }); void drop.run(rest) }
+  const btn = 'rounded-full px-1.5 py-0.5 text-meta text-fg-3 hover:bg-hover'
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1">
+      {[...ids].slice(0, 12).map(([x, o]) => (
+        <Button variant="bare" key={x} onClick={() => onSelect?.(x)} tip={o.because?.map((b) => `${b.source}: ${b.text}`).join(' · ') || undefined}
+                className="inline-flex max-w-60 items-center gap-1 rounded-full bg-accent-soft/70 px-2 py-0.5 text-meta text-fg-1 ring-1 ring-accent/20 transition-colors hover:bg-accent-soft">
+          <span className="font-mono text-accent-text">{verb(o)}</span><span className="truncate">{name(x)}</span>{o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-accent" /> : null}
+        </Button>
+      ))}
+      {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}
+      {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
+      {ops.filter((o): o is Extract<Op, { op: 'linear-write' }> => o.op === 'linear-write').map((o, i) => (
+        <Tip key={`w${i}`} text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`} focusable
+              className="inline-flex max-w-65 items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 ring-1 ring-line">
+          <span className="font-mono text-fg-3">Linear</span><span className="truncate">{o.why ?? o.mutation}</span>
+        </Tip>
+      ))}
+      {ops.some((o) => o.op === 'prd') && (
+        <Tip text="The PRD's Product part, rewritten: written when you apply the draft" focusable className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 ring-1 ring-line">
+          <span className="font-mono text-fg-3">PRD</span><span className="truncate">Product's part</span>
+        </Tip>
+      )}
+      {!p.busy && <>
+        <Button variant="bare" onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} tip="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</Button>
+        <Btn variant="bare" act={drop} onClick={discard} tip="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</Btn>
+      </>}
+    </div>
+  )
+}
+
+/** Undo and redo on the board: every edit, scenario move and planner turn is a step; ⌘Z and ⇧⌘Z (or ⌘Y) outside a text box. */
+export function History({ p, onBack }: { p: Plan; onBack: (undo: boolean) => unknown }) {
+  const now = useRef({ p, onBack }); now.current = { p, onBack }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, [contenteditable="true"]')) return
+      const k = e.key.toLowerCase(), undo = k === 'z' && !e.shiftKey, redo = (k === 'z' && e.shiftKey) || k === 'y'
+      if (!undo && !redo) return
+      e.preventDefault()
+      const { p: x } = now.current
+      if (!x.busy && !x.creating && (undo ? x.undo : x.redo)) now.current.onBack(undo)
+    }
+    addEventListener('keydown', key); return () => removeEventListener('keydown', key)
+  }, [])
+  const off = p.busy || p.creating
+  const btn = 'rounded-ctl p-1.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1 disabled:pointer-events-none disabled:opacity-30'
+  return (
+    <span className="inline-flex items-center">
+      <Button variant="bare" disabled={off || !p.undo} onClick={() => onBack(true)} tip={`Undo (⌘Z)${p.undo ? ` · ${p.undo} step${p.undo === 1 ? '' : 's'}` : ''}`} aria-label="Undo" className={btn}><Undo2 className="size-4" /></Button>
+      <Button variant="bare" disabled={off || !p.redo} onClick={() => onBack(false)} tip="Redo (⇧⌘Z)" aria-label="Redo" className={btn}><Redo2 className="size-4" /></Button>
+    </span>
+  )
+}
