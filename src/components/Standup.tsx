@@ -7,6 +7,7 @@ import { api, param, setParam, type TicketView } from '../lib.ts'
 import { PRIORITY } from './ExecList.tsx'
 import { StandupFlow, type Lane } from './StandupFlow.tsx'
 import { Pick } from '../ui/Pick.tsx'
+import { Button } from '../design/Button.tsx'
 
 // days as YYYY-MM-DD in your own time zone: "did" counts from the start of one of them
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -166,7 +167,7 @@ export function Own({ title, own = [], onOwn, placeholder }: { title: string; ow
       {own.map((x, i) => (
         <p key={i} className="group mt-1 flex items-baseline gap-2 text-small text-fg-1">
           <span className="min-w-0 flex-1">{x}</span>
-          <button onClick={() => onOwn(own.filter((_, j) => j !== i))} aria-label={`Remove: ${x}`} title="Remove" className="-my-1 shrink-0 rounded-chip p-1 text-fg-4 transition-colors hover:bg-hover hover:text-fg-1"><X className="size-3.5" /></button>
+          <Button variant="bare" onClick={() => onOwn(own.filter((_, j) => j !== i))} aria-label={`Remove: ${x}`} title="Remove" className="-my-1 shrink-0 rounded-chip p-1 text-fg-4 transition-colors hover:bg-hover hover:text-fg-1"><X className="size-3.5" /></Button>
         </p>
       ))}
       <div className="mt-1.5 flex items-center gap-2">
@@ -186,7 +187,7 @@ function TeamPills({ teams, picked, count, onToggle, onClear }: { teams: string[
       <Pick label="Teams" multi value={picked} onChange={(_, t) => onToggle(t)}
             options={teams.map((t) => ({ value: t, hint: picked.includes(t) ? `Leave ${t} out` : `Only ${picked.length ? 'these teams' : t}`,
               label: <>{t}<span className="ml-1.5 tabular-nums text-micro text-fg-3">{count(t)}</span></> }))} />
-      {picked.length > 0 && <button onClick={onClear} className="ml-1 text-meta font-medium text-fg-3 transition-colors hover:text-fg-2">Clear</button>}
+      {picked.length > 0 && <Button variant="bare" onClick={onClear} className="ml-1 text-meta font-medium text-fg-3 transition-colors hover:text-fg-2">Clear</Button>}
     </div>
   )
 }
@@ -207,9 +208,9 @@ function Calendar({ from, onPick, busy }: { from: string; onPick: (k: string) =>
   return (
     <section className="card p-3">
       <div className="flex items-center justify-between px-1">
-        <button onClick={() => shift(-1)} aria-label="Previous month" className="rounded-chip p-1 text-fg-3 hov hover:text-fg-1"><ChevronLeft className="size-4" /></button>
+        <Button variant="bare" onClick={() => shift(-1)} aria-label="Previous month" className="rounded-chip p-1 text-fg-3 hov hover:text-fg-1"><ChevronLeft className="size-4" /></Button>
         <span className="text-small font-semibold">{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</span>
-        <button onClick={() => shift(1)} disabled={key(month) >= now.slice(0, 8) + '01'} aria-label="Next month" className="rounded-chip p-1 text-fg-3 hov hover:text-fg-1 disabled:opacity-30"><ChevronRight className="size-4" /></button>
+        <Button variant="bare" onClick={() => shift(1)} disabled={key(month) >= now.slice(0, 8) + '01'} aria-label="Next month" className="rounded-chip p-1 text-fg-3 hov hover:text-fg-1 disabled:opacity-30"><ChevronRight className="size-4" /></Button>
       </div>
       <div className="mt-2 grid grid-cols-7 gap-y-0.5 text-center">
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className={`pb-1 text-micro font-semibold ${i > 4 ? 'text-fg-4' : 'text-fg-3'}`}>{d}</span>)}
@@ -221,19 +222,19 @@ function Calendar({ from, onPick, busy }: { from: string; onPick: (k: string) =>
           const band = on ? `${start || d.getDay() === 1 ? 'rounded-l-ctl' : ''} ${end || sun ? 'rounded-r-ctl' : ''} ${sat || sun ? 'bg-wait/10' : 'bg-accent/10'}` : ''
           return (
             <span key={k} className={`relative py-0.5 ${band}`}>
-              <button onClick={() => onPick(k)} disabled={future} title={`${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${n ? ` · ${n} thing${n === 1 ? '' : 's'} done` : ''}`}
+              <Button variant="bare" onClick={() => onPick(k)} disabled={future} title={`${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${n ? ` · ${n} thing${n === 1 ? '' : 's'} done` : ''}`}
                       className={`mx-auto flex size-7 flex-col items-center justify-center rounded-ctl text-small tabular-nums transition-colors disabled:cursor-default disabled:opacity-30
                         ${start ? 'bg-accent font-semibold text-on-accent' : end ? 'font-semibold text-accent-text ring-1 ring-accent/50' : sat || sun ? 'text-fg-3 hov ' : 'text-fg-2 hov '}`}>
                 {d.getDate()}
                 <span className={`mt-px h-1 w-1 rounded-full ${n ? (n > 6 ? 'bg-accent' : n > 2 ? 'bg-accent/40' : 'bg-accent/40') : 'bg-transparent'} ${start ? 'bg-white/80' : ''}`} />
-              </button>
+              </Button>
             </span>
           )
         })}
       </div>
       <p className="mt-2.5 px-1 text-meta leading-snug text-fg-3">
         Since {dayOf(from).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}: {span} day{span === 1 ? '' : 's'}{weekend ? ', the weekend included' : ''}.
-        {from !== lastWorkday() && <button onClick={() => onPick(lastWorkday())} className="ml-1 font-medium text-accent-text hover:underline">Last workday</button>}
+        {from !== lastWorkday() && <Button variant="bare" onClick={() => onPick(lastWorkday())} className="ml-1 font-medium text-accent-text hover:underline">Last workday</Button>}
       </p>
     </section>
   )
@@ -252,10 +253,10 @@ export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles,
         <h2 className="text-small font-semibold text-fg-3">Written summary</h2>
         {w && <button onClick={onCopy} title="Copy the written summary" className="btn-ghost btn-sm inline-flex items-center gap-1"><Copy className="size-3.5" />Copy the summary</button>}
         {w && <span className="text-meta text-fg-3">{new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {ago(w.at, Date.now())} · from {w.tickets} ticket{w.tickets === 1 ? '' : 's'}</span>}
-        <button onClick={onWrite} disabled={writing || empty} title="Write it now from the facts as they are (a small model call)"
+        <Button variant="bare" onClick={onWrite} disabled={writing || empty} title="Write it now from the facts as they are (a small model call)"
                 className={`${btn} ml-auto ${w && !w.stale ? 'text-fg-2 ring-1 ring-line-strong hover:text-fg-1' : 'bg-accent text-on-accent hover:bg-accent'}`}>
           {writing ? <LoaderCircle className="size-3.5 animate-spin" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}{w ? 'Rewrite' : 'Write it'}
-        </button>
+        </Button>
       </div>
       {w?.stale && <p className="mt-2 rounded-ctl bg-wait/10 px-2.5 py-1.5 text-small text-wait-text">The facts moved on since it was written (a merge, a review, another day picked). Rewrite to bring it up to date.</p>}
       {w ? (
@@ -286,8 +287,8 @@ function TicketId({ id, title, onOpen }: { id: string; title?: string; onOpen: (
   const show = (on: boolean) => { try { if (on) card.current?.showPopover(); else card.current?.hidePopover() } catch { /* already so */ } }
   return (
     <>
-      <button onClick={() => onOpen(id)} onMouseEnter={() => show(true)} onMouseLeave={() => show(false)} onFocus={() => show(true)} onBlur={() => show(false)}
-              style={{ anchorName: name } as CSSProperties} className="font-mono text-small font-semibold text-fg-1 hover:text-accent-text">{id}</button>
+      <Button variant="bare" onClick={() => onOpen(id)} onMouseEnter={() => show(true)} onMouseLeave={() => show(false)} onFocus={() => show(true)} onBlur={() => show(false)}
+              style={{ anchorName: name } as CSSProperties} className="font-mono text-small font-semibold text-fg-1 hover:text-accent-text">{id}</Button>
       {title && (
         <span ref={card} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'top span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
               className="pointer-events-none m-0 mb-1.5 max-w-[340px] rounded-ctl border-0 bg-surface-2 px-3 py-2 text-left shadow-e2 ring-1 ring-line-strong">
