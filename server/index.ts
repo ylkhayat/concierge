@@ -57,8 +57,7 @@ import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
 import { collectFixes, reharvestPending, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
 import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
-import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
-import { STORY_RULE } from './levels.ts'
+import { loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { git } from './atlas.ts'
 import { onceIn } from './effects.ts'
 import { audit, type Facts as AuditFacts } from './audit.ts'
@@ -3102,46 +3101,6 @@ app.post('/prs/:id/explain-follow', async (c) => {
   save(); bus.emit('change')
   return c.json({ ok: true })
 })
-// a card on the Understanding or Intent board, said as a short user story (who, when, what now, so that), on its first
-// click: from the PR's explanation, by the small model, kept by PR head and card
-// ponytail: kept in memory only, written again after a restart (a cent or so each)
-const stories = new Map<string, Promise<string>>()
-const STORY_SCHEMA = { type: 'object', additionalProperties: false, required: ['story'], properties: { story: { type: 'string' } } }
-app.post('/prs/:id/story', async (c) => {
-  const p = pr(c.req.param('id'))
-  const o = p && loadOverlay(p)
-  if (!p || !o) return c.json({ error: 'not explained yet' }, 404)
-  const { board, card } = await c.req.json<{ board: 'understanding' | 'intent'; card: { id: string; title: string; line?: string; before?: string; why?: string } }>()
-  const key = `v3:${p.id}@${o.headSha}:${board}:${card.id}` // v3: a real example, not a user story
-  if (!stories.has(key)) stories.set(key, callClaude<{ story: string }>(JSON.stringify({ pr: o.business, story: o.tour?.story && { push: o.tour.story.push, solution: o.tour.story.solution }, card }), tmpdir(), undefined, () => {}, STORY_SCHEMA, 0.1,
-    `You add context to one card of a pull request's ${board === 'intent' ? 'Intent board (how the problem was fixed)' : 'Understanding board (what the solution is)'}: ${STORY_RULE}`,
-    'haiku', p.repo).then((r) => { addSpend(r.cost, r.provider, r.tokens); return r.result.story }).catch((e) => { stories.delete(key); throw e }))
-  try { return c.json({ story: await stories.get(key)! }) } catch (e) { return c.json({ error: (e as Error).message.split('\n')[0] }, 502) }
-})
-
-// a board's cards in context, all at once, when it opens: for an explanation written before the cards came with their
-// sentence (or a card the pass left without one), so a click finds it ready instead of asking then
-const batches = new Map<string, Promise<Record<string, string>>>()
-const STORIES_SCHEMA = { type: 'object', additionalProperties: false, required: ['cards'], properties: { cards: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'story'], properties: { id: { type: 'string' }, story: { type: 'string' } } } } } }
-app.post('/prs/:id/stories', async (c) => {
-  const p = pr(c.req.param('id'))
-  const o = p && loadOverlay(p)
-  if (!p || !o) return c.json({ error: 'not explained yet' }, 404)
-  const { board, cards } = await c.req.json<{ board: 'understanding' | 'intent'; cards: { id: string; title: string; line?: string; before?: string; why?: string }[] }>()
-  const list = (cards ?? []).slice(0, 80)
-  const key = `v3:${p.id}@${o.headSha}:${board}:${list.map((x) => x.id).sort().join(',')}`
-  if (!batches.has(key)) batches.set(key, callClaude<{ cards: { id: string; story: string }[] }>(JSON.stringify({ pr: o.business, story: o.tour?.story && { push: o.tour.story.push, solution: o.tour.story.solution }, cards: list }), tmpdir(), undefined, () => {}, STORIES_SCHEMA, 0.3,
-    `You add context to each card of a pull request's ${board === 'intent' ? 'Intent board (how the problem was fixed)' : 'Understanding board (what the solution is)'}. For every card given, by its id: ${STORY_RULE}`,
-    'haiku', p.repo).then((r) => {
-      addSpend(r.cost, r.provider, r.tokens)
-      const out = Object.fromEntries(r.result.cards.filter((x) => list.some((k) => k.id === x.id)).map((x) => [x.id, x.story]))
-      // a click on one of them later is answered from here
-      for (const k of list) if (out[k.id]) stories.set(`v3:${p.id}@${o.headSha}:${board}:${k.id}`, Promise.resolve(out[k.id]))
-      return out
-    }).catch((e) => { batches.delete(key); throw e }))
-  try { return c.json({ stories: await batches.get(key)! }) } catch (e) { return c.json({ error: (e as Error).message.split('\n')[0] }, 502) }
-})
-
 app.post('/prs/:id/explain', async (c) => {
   const p = pr(c.req.param('id'))
   if (!p) return c.json({ error: 'unknown PR' }, 404)

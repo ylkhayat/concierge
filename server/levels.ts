@@ -23,7 +23,7 @@ export type Review = {
 }
 export type Term = { term: string; means: string }
 
-/** A card's "In context": a real example of it, written with the card (server/index.ts /story writes one for a card without). */
+/** A card's "In context": a real example of it, written with the card. */
 export const STORY_RULE = 'ONE concrete example of this card, at most 35 words: a real case from the change (an input, a test case, a request, a value) and what happens to it now, and before if that changed. E.g. "streichen" (delete or cancel?): before, it failed the run; now it is a known limit and never fails it. Use only what you know of the change; never invent a person or a scenario it does not contain.'
 export type Levels = { v?: number; nodes: LevelNode[]; links: [string, string][]; glossary?: Term[]; review?: Review } // links: cause → effect, across dimensions
 

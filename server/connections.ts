@@ -309,21 +309,6 @@ export function finishLogin(name: string, redirect: string, account = 'claude') 
 
 export const loginState = (name: string, account = 'claude') => { const l = logins.get(`${account}|${name}`); return l ? { done: !!l.done, ok: !!l.ok } : undefined }
 
-/** Undo a key-based fix: the connector, its stored key, its allowed tools, and re-applying it at start. */
-export async function removeFix(fix: Fix) {
-  const f = FIXES[fix]
-  await run('claude', ['mcp', 'remove', '--scope', 'user', f.name], { timeout: 60_000, cwd: '/tmp' }).catch(() => {})
-  if (fix === 'sentry-token') saveSecrets({ sentryToken: undefined, sentryHost: undefined })
-  const keep = (t: string) => t !== f.tools && !t.startsWith(`${f.tools}__`)
-  saveConfig({ exec: {
-    allowedTools: config.exec.allowedTools.filter(keep),
-    actions: config.exec.actions.map((a) => (a.allowedTools ? { ...a, allowedTools: a.allowedTools.filter(keep) } : a)),
-  } })
-  state.connected = (state.connected ?? []).filter((x) => x !== fix)
-  save()
-  cache = undefined
-}
-
 /**
  * After a browser login: the connector's tools (mcp__plugin_<plugin>_<server>__…) are allowed wherever the same
  * service's tools were (claude.ai's, a key-based one's), so the agents can use it at once.
