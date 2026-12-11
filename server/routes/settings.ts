@@ -14,6 +14,8 @@ import { config, save, state, type Settings } from '../store.ts'
 import { setting } from '../paths.ts'
 import { setCompliance } from '../orgs.ts'
 import type { Hono as App } from 'hono'
+import { bodyOf } from './validate.ts'
+import { AccessBody, ConfigBody, SettingsBody } from '../../shared/api.ts'
 
 // what these routes use that lives in index.ts
 type Deps = Pick<typeof import('../index.ts'), 'doPoll' | 'pollTickets' | 'allowClone' | 'alignLater' | 'setupView' | 'healthView'>
@@ -23,7 +25,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
   // the compliance profile, filled for you: from Linear and your code, as suggestions to take (complianceScan.ts)
   app.get('/access', (c) => c.json({ logins: allowedLogins(), you: whoFrom((n) => c.req.header(n)).login, proxied: whoFrom((n) => c.req.header(n)).proxied, fromEnv: (setting('ALLOW') ?? '').split(',').map((x) => x.trim()).filter(Boolean) }))
   app.post('/access', async (c) => {
-    const { logins } = await c.req.json<{ logins: string[] }>()
+    const a = await bodyOf(c, AccessBody); if (!a.ok) return a.res
+    const { logins } = a.body
     if (!Array.isArray(logins) || logins.some((l) => typeof l !== 'string' || !/^[^\s@]+@[^\s@]+$|^[\w.-]+@github$|^[\w.-]+$/.test(l) || l.length > 120)) return c.json({ error: 'A login is an email, as Tailscale shows it' }, 400)
     const you = whoFrom((n) => c.req.header(n)).login
     if (you && !logins.includes(you)) return c.json({ error: 'Keep yourself on the list: you would lose access from here' }, 400)
@@ -31,7 +34,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
     return c.json({ logins: allowedLogins(), you })
   })
   app.post('/config', async (c) => {
-    const b = await c.req.json() as { visuals?: { orgs?: Record<string, string>; repos?: Record<string, string> }; mergeOnGreen?: string[]; reviewIn?: 'crit' | 'concierge'; repos?: Record<string, string>; repoAccounts?: Record<string, string>; review?: string; revise?: string; stack?: string; workspaces?: Workspace[]; linearDesktop?: boolean; terminal?: string; explainBudgetUsd?: number; exec?: Partial<typeof config.exec>; compliance?: Compliance; orgCompliance?: { owner: string; compliance: Compliance | null }; skills?: Record<string, string>; skillSource?: string; skillSources?: string[] }
+    const checked = await bodyOf(c, ConfigBody); if (!checked.ok) return checked.res
+    const b = checked.body as { visuals?: { orgs?: Record<string, string>; repos?: Record<string, string> }; mergeOnGreen?: string[]; reviewIn?: 'crit' | 'concierge'; repos?: Record<string, string>; repoAccounts?: Record<string, string>; review?: string; revise?: string; stack?: string; workspaces?: Workspace[]; linearDesktop?: boolean; terminal?: string; explainBudgetUsd?: number; exec?: Partial<typeof config.exec>; compliance?: Compliance; orgCompliance?: { owner: string; compliance: Compliance | null }; skills?: Record<string, string>; skillSource?: string; skillSources?: string[] }
     const errors: string[] = []
     if (b.repos) {
       if (!Object.keys(b.repos).length) errors.push('Pick at least one repository')
@@ -119,7 +123,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
     return c.json(await setupView())
   })
   app.post('/settings', async (c) => {
-    const b = (await c.req.json()) as Partial<Settings>
+    const checked = await bodyOf(c, SettingsBody); if (!checked.ok) return checked.res
+    const b = checked.body as Partial<Settings>
     const before = JSON.stringify(state.settings)
     if (b.timezone !== undefined) {
       try { new Intl.DateTimeFormat('en', { timeZone: b.timezone }) } catch { return c.json({ error: 'Unknown time zone' }, 400) }
