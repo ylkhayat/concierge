@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent } from './providers.ts'
 import { haiku, QUIET, type Cards, type IntentCard, type UnderstandingCard } from './next.ts'
-import { save as persist, state } from './store.ts'
+import { addSpend, save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 import { cardOf, linesOf, placeOld, type Card, type Remark } from './card.ts'
 // One target's cards changed: only the pages showing that target read them again (live.ts). It said '/discussions',
@@ -456,6 +456,38 @@ export function remark(target: string, topic: Topic, line: string, text: string,
   if (!words) delete d.remarks![line]
   else if (had?.text !== words) (d.remarks ??= {})[line] = { text: words, on: on.replace(/\s+/g, ' ').trim().slice(0, 400) || had?.on || '', at: now }
   save(target)
+}
+const REMARK_SYSTEM = `You answer a reader's short remark on one line of a card that explains a piece of work (a pull request or a ticket).
+Answer in one or two short sentences, plain words, no preamble, no praise, no repeating the remark. Say what is so; when you cannot tell from the card, say what would settle it.
+"steer": only when the remark means the work itself should change (something to fix, add, drop or check in the code or the plan), one imperative sentence the work's agent can act on as it stands, naming the file or the thing. Otherwise leave it out. A question, an agreement or a note is not a steer.`
+const REMARK_SCHEMA = { type: 'object', properties: { answer: { type: 'string' }, steer: { type: 'string' } }, required: ['answer'], additionalProperties: false }
+/**
+ * Your words on a line, answered there: a short exchange kept with the line, answered by the small model from the card
+ * (cents, seconds, no agent run). An answer that means the work should change carries a steer, and the steer is offered
+ * as a step of the PR's or ticket's plan (steersOf) until its agent has run.
+ */
+export function remarkSay(target: string, topic: Topic, line: string, text: string, on = '', now = new Date().toISOString()): Promise<void> {
+  const words = text.trim().slice(0, 600)
+  if (!words) return Promise.resolve()
+  const d = stored(target, topic), had = d.remarks?.[line]
+  const r: Remark = (d.remarks ??= {})[line] = { ...had, text: words, on: on.replace(/\s+/g, ' ').trim().slice(0, 400) || had?.on || '', at: now, sentAt: now, busy: true,
+    said: [...(had?.said ?? (had?.text ? [{ by: 'you' as const, text: had.text, at: had.at }] : [])), { by: 'you' as const, text: words, at: now }].slice(-12) }
+  save(target)
+  const card = d.brief ? linesOf(cardOf(topic, d.brief)).map((l) => `- ${l.text}`).join('\n') : '(no card written yet)'
+  const prompt = `The ${topic === 'intent' ? 'Intent (how it was done and why)' : 'Understanding (what the change is)'} card:\n${card}\n\nThe line the remark is on:\n"${r.on}"\n\nThe exchange on this line so far:\n${r.said!.map((t) => `${t.by === 'you' ? 'Reader' : 'You'}: ${t.text}`).join('\n')}\n\nAnswer the reader's last remark.`
+  return haiku<{ answer: string; steer?: string }>(prompt, REMARK_SCHEMA, REMARK_SYSTEM, 0.03).then(({ out, costUsd, provider, tokens }) => {
+    if (costUsd) addSpend(costUsd, provider, tokens)
+    const at = new Date().toISOString(), steer = out.steer?.replace(/\s+/g, ' ').trim().slice(0, 300)
+    r.said = [...r.said!, { by: 'agent' as const, text: String(out.answer ?? '').trim().slice(0, 500) || 'Noted.', at }].slice(-12)
+    if (steer) r.steer = { text: steer, at }
+  }, (e: Error) => { r.said = [...r.said!, { by: 'agent' as const, text: `Not answered: ${String(e.message).split('\n')[0].slice(0, 160)}`, at: new Date().toISOString() }] })
+    .finally(() => { delete r.busy; save(target) })
+}
+/** The steers remarks put into the plan on these targets, newest first: each with the line it came from. */
+export function steersOf(targets: string[], since = ''): { text: string; at: string; on: string }[] {
+  const out: { text: string; at: string; on: string }[] = []
+  for (const t of targets) for (const topic of ['intent', 'understanding'] as const) for (const r of Object.values(all()[keyOf(t, topic)]?.remarks ?? {})) if (r.steer && r.steer.at > since) out.push({ ...r.steer, on: r.on })
+  return out.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 3)
 }
 /** The remarks a browser kept before they were stored here (by the line's own words), taken once onto the card's lines. */
 export function takeOldRemarks(target: string, topic: Topic, old: Record<string, string>, now = new Date().toISOString()) {

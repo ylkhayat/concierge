@@ -76,7 +76,7 @@ import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, fill, makeClones, CLONES, saveConfig, userConfig, workspaces } from './config.ts'
 import { accountOf, accounts, kindOf, available, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, readOpenaiAuth, startOpenaiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
-import { adopt as adoptCards } from './discussions.ts'
+import { adopt as adoptCards, steersOf } from './discussions.ts'
 import { build as stackBuild, movesOf as stackMoves, outdated as stackOutdated, plain as stackPlain, promptOf as stackPrompt, SCHEMA as STACK_SCHEMA, sigOf as stackSig, startable, SYSTEM as STACK_SYSTEM, type Combined, type Member as StackMember, type StackGo, type StackStep } from './stackOffer.ts'
 import type { Offered } from './contract.ts'
 import { domainOf, writeDomain, writingDomain } from './domain.ts'
@@ -3337,7 +3337,27 @@ function afterStack(d: Driver, o: Offer | typeof ASK): Offer | typeof ASK {
     now: kept.length ? { who: 'you', state: 'ready', line: `Ready for you: ${kept.length} ${kept.length === 1 ? 'way' : 'ways'} forward`, tone: 'wait' } : { who: 'nobody', state: 'done', line: "Nothing waits on you here: the stack's agent took it from there", tone: 'ok' },
   }
 }
-const driverOffer = (d: Driver, pay: boolean) => driverOfferRaw(d, pay).then((o) => afterStack(d, o))
+/**
+ * What your remarks on the cards put into the plan (an answer there said the work should change): one step each, for
+ * this work's agent, offered until that agent has run again (it was told, or the work moved on).
+ */
+function steered(d: Driver, o: Offer | typeof ASK): Offer | typeof ASK {
+  if (o === ASK || isLive(d)) return o
+  const ps = d.kind === 'pr' ? [d.p] : (d.run.prs ?? []).map((x) => state.prs[`${x.repo}#${x.number}`]).filter((x): x is Pr => !!x)
+  const keys = [...ps.map((x) => `pr:${x.id}`), ...(d.kind === 'run' ? d.run.ids.map((id) => `ticket:${id}`) : [])]
+  const targets = [...new Set([...keys, ...keys.map((k) => state.workOf?.[k]).filter(Boolean).map((id) => `work:${id}`), ...ps.filter((x) => x.stack?.length).map((x) => `stack:${x.repo}#${x.stack![0].number}`)])]
+  const steers = steersOf(targets, holderOf(d)?.endedAt ?? '')
+  if (!steers.length) return o
+  const had = ((o.steps as { directions?: Offered[] } | null)?.directions ?? [])
+  const mine: Offered[] = steers.filter((x) => !had.some((h) => h.steps.some((m) => m.text === x.text))).map((x) => ({
+    title: `From your remark: ${x.text.length > 70 ? `${x.text.slice(0, 69)}…` : x.text}`, why: `You remarked on "${x.on.slice(0, 120)}", and the answer was that the work should change`,
+    by: 'concierge' as const, steps: [{ id: `steer-${stepHash(x.text)}`, act: 'agent' as const, need: 'must' as const, text: x.text }] }))
+  if (!mine.length) return o
+  const ds = [...mine, ...had]
+  return { ...o, steps: { ...(o.steps ?? { steps: [], decisions: [], actions: [], costUsd: 0 }), directions: ds } as unknown as NextSteps,
+    now: { who: 'you', state: 'ready', line: `Ready for you: ${ds.length} ${ds.length === 1 ? 'way' : 'ways'} forward`, tone: 'wait' } }
+}
+const driverOffer = (d: Driver, pay: boolean) => driverOfferRaw(d, pay).then((o) => steered(d, afterStack(d, o)))
 /** Words typed on a member that another one drives: shown where they were typed, with where they went. */
 function sentOn(feed: string, msg: string, d: Driver) {
   const at = new Date().toISOString()

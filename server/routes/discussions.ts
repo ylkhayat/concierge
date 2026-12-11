@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { bus, loadActivity, ticketActivity } from '../runner.ts'
 import type { Cards } from '../next.ts'
 import { git } from '../atlas.ts'
-import { ask as askCard, discussionsOf, docsOnly, markSent, remark, remarksSent, reset, say, settled, takeCards, takeOldRemarks, viewOf, type Topic } from '../discussions.ts'
+import { ask as askCard, discussionsOf, docsOnly, markSent, remark, remarkSay, remarksSent, reset, say, settled, takeCards, takeOldRemarks, viewOf, type Topic } from '../discussions.ts'
 import { config, save, state, type Pr } from '../store.ts'
 import type { Hono as App } from 'hono'
 import type { TicketView, workOfMember as WorkOfMemberFn } from '../index.ts'
@@ -137,6 +137,13 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     const { target, topic, line, text, on } = await c.req.json<{ target: string; topic: Topic; line: string; text?: string; on?: string }>()
     if (!target || !topicOk(topic) || typeof line !== 'string' || !line || line.length > 80) return c.json({ error: 'A remark is on a line of a card' }, 400)
     remark(target, topic, line, String(text ?? ''), String(on ?? ''))
+    return c.json(view(target))
+  })
+  // said and sent in one: your words on the line, answered there in a line or two (the small model, from the card)
+  app.post('/discussions/remark/say', async (c) => {
+    const { target, topic, line, text, on } = await c.req.json<{ target: string; topic: Topic; line: string; text?: string; on?: string }>()
+    if (!target || !topicOk(topic) || typeof line !== 'string' || !line || line.length > 80 || !String(text ?? '').trim()) return c.json({ error: 'A remark is words on a line of a card' }, 400)
+    void remarkSay(target, topic, line, String(text), String(on ?? '')).then(() => bus.emit('change'))
     return c.json(view(target))
   })
   // a browser's remarks from before this, sent once: placed on the lines that say the same words
