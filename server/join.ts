@@ -14,6 +14,7 @@
 // machine (Settings → Accounts signs it in).
 import { randomInt, randomUUID } from 'node:crypto'
 import { request } from 'node:http'
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { alert, seeAlerts } from './alerts.ts'
@@ -55,6 +56,35 @@ export function hello() {
 
 type Join = { id: string; name: string; ip: string; login?: string; code: string; at: number; state: 'waiting' | 'approved' | 'denied'; rekey?: boolean }
 const joins = new Map<string, Join>()
+// The asks are kept in a small file beside the state (this machine's own: never replicated, mode 0600), so a restart
+// (an update swaps the container) doesn't lose an ask the asking machine is waiting on, or one you haven't answered. It
+// holds what the Map holds: names, addresses, codes, who decided: no key (a setup is made when it is asked for).
+const LIVE_MS = 30 * 60_000
+const FILE = join(STATE_DIR, 'joins.json')
+function save() {
+  try {
+    const live = [...joins.values()].filter((j) => Date.now() - j.at < LIVE_MS)
+    mkdirSync(STATE_DIR, { recursive: true })
+    const tmp = `${FILE}.${process.pid}.tmp`
+    writeFileSync(tmp, JSON.stringify(live), { mode: 0o600 }); chmodSync(tmp, 0o600); renameSync(tmp, FILE)
+  } catch (e) { console.warn(`join: couldn't keep the asks across a restart: ${(e as Error).message}`) }
+}
+const valid = (j: any): j is Join => !!j && typeof j.id === 'string' && NAME.test(j.name ?? '') && typeof j.ip === 'string' && typeof j.code === 'string' && typeof j.at === 'number' && ['waiting', 'approved', 'denied'].includes(j.state)
+/** Tell you again of the asks still waiting, once this machine knows it is the one that runs Concierge. */
+function reraise() {
+  for (const j of joins.values()) if (j.state === 'waiting' && Date.now() - j.at < LIVE_MS) alert({ kind: 'system', id: `join-${j.id}`, label: j.rekey ? 'A machine asks for the key' : 'A machine asks to join', title: `${j.name} ${j.rekey ? 'asks for the machine key' : 'asks to join'}` },
+    `${j.name} (${j.login ?? `from ${j.ip}`}) asks ${j.rekey ? 'for the machine key' : 'to join'}. Approve it in Settings → Machines if its screen shows ${j.code}.`, 'warn', true)
+}
+/** Take back the asks a restart interrupted (a file that is missing, damaged or old gives none). */
+export function restoreJoins(alertAfterMs = 20_000) {
+  joins.clear()
+  let list: unknown
+  try { list = JSON.parse(readFileSync(FILE, 'utf8')) } catch { return }
+  if (!Array.isArray(list)) return
+  for (const j of list) if (valid(j) && Date.now() - j.at < LIVE_MS) joins.set(j.id, { id: j.id, name: j.name, ip: j.ip, login: typeof j.login === 'string' ? j.login : undefined, code: j.code, at: j.at, state: j.state, ...(j.rekey && { rekey: true }) })
+  // not at once: until this machine's standby has been heard, it can't tell whether it is the one that runs Concierge
+  if (alertAfterMs >= 0) setTimeout(() => { if (!fleet.elsewhere()) reraise() }, alertAfterMs).unref()
+}
 const NAME = /^[a-z0-9][a-z0-9-]{0,30}$/
 
 async function roles() {
@@ -95,7 +125,7 @@ export async function ask(body: { name?: string; rekey?: boolean }, ip: string) 
   const who = await whoIs(ip)
   const owner = who.link && !who.mine ? await tailnetOwner() : undefined // only you on the tailnet: only you could tag it
   const j: Join = { id: randomUUID(), name, ip, login: who.login, code: String(randomInt(1000, 10000)), at: Date.now(), state: who.mine || owner ? 'approved' : 'waiting' }
-  joins.set(j.id, j)
+  joins.set(j.id, j); save()
   if (who.mine) console.log(`join: ${name} (${who.login}) joins: the same Tailscale login`)
   else if (owner) console.log(`join: ${name} joins: a Concierge link on ${owner}'s tailnet, which nobody else is on`)
   else {
@@ -117,7 +147,7 @@ async function rekey(name: string, taken: Record<string, string>, ip: string) {
   const who = await whoIs(ip)
   const itself = who.link && who.node === `concierge-${name}` && !!(await tailnetOwner())
   const j: Join = { id: randomUUID(), name, ip, login: who.login, code: String(randomInt(1000, 10000)), at: Date.now(), state: who.mine || itself ? 'approved' : 'waiting', rekey: true }
-  joins.set(j.id, j)
+  joins.set(j.id, j); save()
   if (j.state === 'approved') console.log(`join: ${name} gets the current machine key (${who.mine ? 'your login' : `its link, ${who.node}`})`)
   else alert({ kind: 'system', id: `join-${j.id}`, label: 'A machine asks for the key', title: `${name} asks for the machine key` },
     `${name} (${who.login ?? who.node ?? `from ${ip}`}) lost the machine key and asks for it. Approve it in Settings → Machines if its log shows ${j.code}.`, 'warn', true)
@@ -147,9 +177,10 @@ export const waiting = () => [...joins.values()].filter((j) => j.state === 'wait
 export function decide(id: string, approve: boolean) {
   const j = joins.get(id)
   if (!j || j.state !== 'waiting') throw new Error('no such ask')
-  j.state = approve ? 'approved' : 'denied'
+  j.state = approve ? 'approved' : 'denied'; save()
   for (const f of decided.get(id) ?? []) f()
   seeAlerts([`system:join-${id}`])
   console.log(`join: ${j.name} ${approve ? 'approved' : 'denied'}`)
   return j
 }
+restoreJoins()
