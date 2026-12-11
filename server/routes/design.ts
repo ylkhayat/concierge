@@ -71,7 +71,25 @@ export function designRoutes(app: App, { execBoard, ticketsOf }: Deps) {
   }
   every('visuals', () => visualsTick(), 120_000)
   setTimeout(() => void visualsTick(), 15_000).unref()
-  bus.on('visuals', () => stale('/visuals'))
+  // the page doesn't poll: a capture, a setup or a chat starting, changing machine or ending says so here. 'visuals' is said at an
+  // end (with the PR's id, or the repository's); the beginnings and the queue's turns are found in what the tasks look like now
+  bus.on('visuals', (id: string) => stale('/visuals', `/prs/${encodeURIComponent(id)}/visuals`))
+  const tasksNow = () => [
+    ...Object.values(state.prs).map((p) => [`/prs/${encodeURIComponent(p.id)}/visuals`, p.visuals?.state, p.visuals?.machine] as const),
+    ...Object.entries(state.visualsSetup ?? {}).map(([r, t]) => [`/visuals/repos/${r}`, t?.state, t?.machine] as const),
+    ...Object.entries(state.designChats ?? {}).map(([k, t]) => [`/visuals/chat/${k.replace(':', '/')}`, t?.state, t?.machine] as const),
+  ]
+  let seen = new Map(tasksNow().map(([path, st, m]) => [path, `${st}|${m}`]))
+  let soon: ReturnType<typeof setTimeout> | undefined
+  bus.on('change', () => {
+    soon ??= setTimeout(() => {
+      soon = undefined
+      const now = new Map(tasksNow().map(([path, st, m]) => [path, `${st}|${m}`])), moved: string[] = []
+      for (const [path, sig] of now) if (seen.get(path) !== sig) moved.push(path)
+      seen = now
+      if (moved.length) stale('/visuals', ...moved.filter((x) => x.startsWith('/prs/')))
+    }, 300)
+  })
 
   /** Design's list: the PRs that change what people see (or that you turned on) and the tickets marked design. */
   app.get('/visuals', async (c) => c.json(await shared('/visuals', 15_000, visualsList)))

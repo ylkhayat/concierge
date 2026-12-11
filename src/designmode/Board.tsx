@@ -1,11 +1,12 @@
 // The blueprint board: every screen in small, the live pages kept as HTML, a screen opened large.
-import { ArrowLeft, ChevronRight, Pin, Search, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronRight, Pin, Search, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Mark, Part, Shot, VisualSet } from '../../server/visuals.ts'
 import { api, useIsDark } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { bare, byApp, focusOn, layout, partAt } from '../board.ts'
 import { Btn, Button } from '../design/Button.tsx'
+import { SkeletonBox } from '../design/Skeleton.tsx'
 import { shotUrl, KindChip } from './common.tsx'
 
 /** Where a mark sits on its image, as the style of a box over it. */
@@ -105,7 +106,7 @@ export function Spotlight({ lit, W, H, scale, on }: { lit: Lit[]; W: number; H: 
   const mask = `s${useId().replace(/\W/g, '')}`
   const g = Math.min(1, Math.max(0.3, scale * 2.2)) // the glow's size: small on a miniature, full on a large screen
   return (
-    <div aria-hidden className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ease-[var(--ease-out)] ${on ? 'opacity-100' : 'opacity-0'}`}>
+    <div aria-hidden className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ease-out ${on ? 'opacity-100' : 'opacity-0'}`}>
       {lit.length > 0 && <>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
           <mask id={mask}><rect width={W} height={H} fill="white" />{lit.map((b, i) => <rect key={i} x={(b.x / 100) * W} y={(b.y / 100) * H} width={(b.w / 100) * W} height={(b.h / 100) * H} rx={b.r} fill="black" />)}</mask>
@@ -331,14 +332,16 @@ export function BookRenderer({ base, slug, sha, book, jobs, onDone }: { base: st
 }
 
 /** A page while it loads: the shape of a screen (its rail, its title, a few blocks), softly pulsing, never a picture of it. */
+const at = (left: number, top: number, width: number, height: number) => ({ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` })
+const Bar = ({ box, delay }: { box: number[]; delay?: number }) => <span className="absolute" style={at(box[0], box[1], box[2], box[3])}><SkeletonBox className="size-full" delay={delay} /></span>
 export const PageSkeleton = () => (
-  <span aria-hidden className="absolute inset-0 animate-pulse bg-surface-1">
-    <span className="absolute inset-y-0 left-0 w-[16%] bg-fill" />
-    <span className="absolute left-[22%] top-[9%] h-[5%] w-[28%] rounded-[2px] bg-fill-strong" />
-    <span className="absolute left-[22%] top-[22%] h-[26%] w-[34%] rounded-[2px] bg-fill" />
-    <span className="absolute left-[60%] top-[22%] h-[26%] w-[34%] rounded-[2px] bg-fill" />
-    <span className="absolute left-[22%] top-[56%] h-[4%] w-[52%] rounded-[2px] bg-fill" />
-    <span className="absolute left-[22%] top-[64%] h-[4%] w-[40%] rounded-[2px] bg-fill" />
+  <span aria-hidden className="absolute inset-0 bg-surface-1">
+    <Bar box={[0, 0, 16, 100]} />
+    <Bar box={[22, 9, 28, 5]} />
+    <Bar box={[22, 22, 34, 26]} delay={90} />
+    <Bar box={[60, 22, 34, 26]} delay={180} />
+    <Bar box={[22, 56, 52, 4]} delay={270} />
+    <Bar box={[22, 64, 40, 4]} delay={360} />
   </span>
 )
 
@@ -374,17 +377,18 @@ export const Mini = memo(function Mini({ src, live, waiting, shot, mode, step, c
   // the lit component, on the page's own element when the page is there
   const moved = useLayoutTick(page, ready && shown.length > 0)
   const lit = useMemo(() => (shown.length ? snap(ready ? page.current?.contentDocument : undefined, shown, W, H) : []), [shown.map((m) => `${m.x},${m.y}`).join(), ready, W, H, moved]) // eslint-disable-line react-hooks/exhaustive-deps
-  const at = (e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
+  const pointAt = (e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
     const r = e.currentTarget.getBoundingClientRect()
     return partAt(marks, ((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100)
   }
   return (
-    <figure className={`transition-opacity duration-500 ease-[var(--ease-out)] [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${mode === 'dim' ? 'opacity-30' : ''}`}>
-      <div ref={frame} style={live !== undefined || waiting ? { aspectRatio: `${W} / ${H}` } : undefined} title={shot.note}
-           className={`group/mini relative cursor-zoom-in overflow-hidden rounded-[3px] bg-surface-1 text-fg-2 shadow-[0_1px_2px_rgb(0_0_0/0.18)] ring-1 transition-[box-shadow,transform] duration-300 ease-[var(--ease-out)] hover:-translate-y-px ${litPart ? 'ring-accent/60' : 'ring-line-strong hover:ring-fg-4'}`}
-           onMouseMove={(e) => onHover(at(e), 1000)} onMouseLeave={() => onHover(undefined, 0)} onClick={(e) => onOpen(shot, e.currentTarget.getBoundingClientRect())}
-           // a screen on the board opens from the keyboard too
-           role="button" tabIndex={0} aria-label={`Open ${shot.name}`} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(shot, e.currentTarget.getBoundingClientRect()) } }}>
+    <figure className={`transition-opacity duration-500 ease-out [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${mode === 'dim' ? 'opacity-30' : ''}`}>
+      <div ref={frame} style={live !== undefined || waiting ? { aspectRatio: `${W} / ${H}` } : undefined}
+           className={`group/mini relative overflow-hidden rounded-chip bg-surface-1 text-fg-2 shadow-e1 ring-1 transition-[box-shadow,transform] duration-300 ease-out hover:-translate-y-px ${litPart ? 'ring-accent/60' : 'ring-line-strong hover:ring-fg-4'}`}>
+        {/* a screen on the board is a button (the pointer's place and a key press both open it); the page under it takes no pointer */}
+        <Btn variant="bare" label={`Open ${shot.name}${shot.note ? `: ${shot.note}` : ''}`} onMouseMove={(e) => onHover(pointAt(e), 1000)} onMouseLeave={() => onHover(undefined, 0)}
+             onClick={(e) => onOpen(shot, frame.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect())}
+             className="absolute inset-0 z-10 cursor-zoom-in rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-accent" />
         {live !== undefined || waiting ? (!ready && <PageSkeleton />) : <img src={src} alt={shot.name} loading="lazy" decoding="async" draggable={false} className="block w-full select-none" />}
         {live && near && (
           <iframe ref={page} src={live} title={shot.name} tabIndex={-1} aria-hidden loading="lazy" sandbox="allow-same-origin" onLoad={() => setReady(true)}
@@ -467,14 +471,14 @@ export function Focus({ pr, sha, shot, origin, live, target, lit: litPart, onPar
     <div ref={box} role="dialog" aria-modal="true" aria-label="A screen, opened" tabIndex={-1} className="absolute inset-0 z-30 flex animate-[fade-in_240ms_var(--ease-out)_both] flex-col bg-surface-1/90 outline-none backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <header className="flex items-center gap-3 px-5 pb-2 pt-3.5">
         <span className="min-w-0 flex-1 truncate text-small"><b className="font-semibold text-fg-1">{shot.domain}</b><span className="text-fg-3"> · {shot.variant}</span>{shot.note && <span className="text-fg-4"> · {shot.note}</span>}</span>
-        {aim && <button onClick={() => onPart('')} className="btn-ghost btn-sm inline-flex items-center gap-1.5"><ZoomOut className="size-3.5" />Whole screen</button>}
-        {onStep && <span className="flex gap-1"><button onClick={() => onStep(-1)} aria-label="The step before" className="btn-ghost btn-sm"><ChevronRight className="size-3.5 rotate-180" /></button><button onClick={() => onStep(1)} aria-label="The next step" className="btn-ghost btn-sm"><ChevronRight className="size-3.5" /></button></span>}
-        <button onClick={onClose} aria-label="Back to the map" className="btn-ghost btn-sm inline-flex items-center gap-1.5"><X className="size-3.5" />Back to the map</button>
+        {aim && <Btn variant="ghost" size="sm" icon={ZoomOut} onClick={() => onPart('')}>Whole screen</Btn>}
+        {onStep && <span className="flex gap-1"><Btn variant="ghost" size="sm" icon={ChevronRight} iconClass="rotate-180" label="The step before" onClick={() => onStep(-1)} /><Btn variant="ghost" size="sm" icon={ChevronRight} label="The next step" onClick={() => onStep(1)} /></span>}
+        <Btn variant="ghost" size="sm" icon={X} onClick={onClose}>Back to the map</Btn>
       </header>
       <div ref={area} className="flex min-h-0 flex-1 items-center justify-center px-3 pb-3 sm:px-5 sm:pb-5" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
         <div ref={stage} style={{ aspectRatio: `${W} / ${H}`, width: fit, transform: from, transformOrigin: '0 0', transition: from ? 'none' : 'transform 420ms var(--ease-out)' }}
-             className="relative max-h-full max-w-full shrink-0 overflow-hidden rounded-[4px] bg-surface-1 shadow-e3 ring-1 ring-line-strong">
-          <div className="absolute inset-0 origin-top-left transition-transform duration-700 ease-[var(--ease-out)]" style={{ transform: `translate(${t.tx}%, ${t.ty}%) scale(${t.s})` }}
+             className="relative max-h-full max-w-full shrink-0 overflow-hidden rounded-chip bg-surface-1 shadow-e3 ring-1 ring-line-strong">
+          <div className="absolute inset-0 origin-top-left transition-transform duration-700 ease-out" style={{ transform: `translate(${t.tx}%, ${t.ty}%) scale(${t.s})` }}
                onTransitionEnd={(e) => { if (e.target === e.currentTarget) setSettled(t.s) }}>
             {live ? (!ready && <PageSkeleton />) : <img src={shotUrl(pr, sha, (shot.after ?? shot.before)!)} alt={shot.name} className="absolute inset-0 size-full object-cover object-top" />}
             {live && (
@@ -489,7 +493,7 @@ export function Focus({ pr, sha, shot, origin, live, target, lit: litPart, onPar
               <Btn variant="bare" key={i} type="button" style={boxOf(m)} onMouseEnter={() => over(m)} onMouseLeave={() => over(undefined)} onClick={() => onPart(m.part!)} aria-label={m.part} className="absolute" />
             ))}
           </div>
-          {hoverMark && <span className="pointer-events-none absolute left-3 top-3 animate-[fade-in_200ms_var(--ease-out)_both] rounded-[3px] bg-surface-2/95 px-2 py-1 text-micro font-medium text-fg-1 shadow-e2 ring-1 ring-line">{bare(hoverMark.part ?? '')}</span>}
+          {hoverMark && <span className="pointer-events-none absolute left-3 top-3 animate-[fade-in_200ms_var(--ease-out)_both] rounded-chip bg-surface-2/95 px-2 py-1 text-micro font-medium text-fg-1 shadow-e2 ring-1 ring-line">{bare(hoverMark.part ?? '')}</span>}
         </div>
       </div>
     </div>
@@ -567,10 +571,10 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
   const step = (d: number) => setOpen((o) => { if (!o) return o; const i = flat.indexOf(o.shot); const n = flat[(i + d + flat.length) % flat.length]; return { shot: n } })
 
   return (
-    <div className="relative flex overflow-hidden rounded-[6px] bg-surface-1 ring-1 ring-line" style={{ height: fill ? 'max(24rem, calc(100dvh / var(--z, 1) - 11rem))' : 'clamp(24rem, calc(100dvh / var(--z, 1) - 17.5rem), 64rem)' }}>
+    <div className="relative flex overflow-hidden rounded-chip bg-surface-1 ring-1 ring-line" style={{ height: fill ? 'max(24rem, calc(100dvh / var(--z, 1) - 11rem))' : 'clamp(24rem, calc(100dvh / var(--z, 1) - 17.5rem), 64rem)' }}>
       {/* a phone or a tablet has no room for the list beside the board: the board alone (Components lists them, a tab away) */}
-      <aside aria-label="Components" className="flex w-56 shrink-0 flex-col border-r border-line max-lg:hidden">
-        <label className="m-2 flex items-center gap-1.5 rounded-[4px] bg-fill px-2 py-1"><Search className="size-3.5 shrink-0 text-fg-4" />
+      <aside aria-label="Components" inert={!!open} className="flex w-56 shrink-0 flex-col border-r border-line max-lg:hidden">
+        <label className="m-2 flex items-center gap-1.5 rounded-chip bg-fill px-2 py-1"><Search className="size-3.5 shrink-0 text-fg-4" />
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`${names.length} components`} aria-label="Find a component" className="w-full bg-transparent text-small outline-none placeholder:text-fg-4" /></label>
         <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" onMouseLeave={() => onHover(undefined, 0)}>
           {lists.map((g) => {
@@ -587,7 +591,7 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
                   const on = hot === n, count = usage.get(n)?.length ?? 0
                   return (
                     <Button variant="bare" key={n} onMouseEnter={() => onHover(n, 0)} onFocus={() => onHover(n, 0)} onBlur={() => onHover(undefined, 0)} onClick={() => pick(n)} aria-pressed={pinned === n}
-                            className={`flex w-full items-center gap-2 rounded-[3px] px-2 py-[3px] text-left text-small transition-colors duration-300 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}>
+                            className={`flex w-full items-center gap-2 rounded-chip px-2 py-0.75 text-left text-small transition-colors duration-300 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}>
                       <span className={`w-5 shrink-0 text-right tabular-nums text-micro ${on ? 'text-accent-text' : 'text-fg-4'}`}>{numbers.get(n) ?? ''}</span>
                       <span className="min-w-0 flex-1 truncate">{bare(n)}</span>
                       {pinned === n ? <Pin className="size-3 shrink-0" /> : <span className={`shrink-0 tabular-nums text-micro ${count ? 'text-fg-4' : 'text-fg-4/50'}`}>{count || '–'}</span>}
@@ -602,13 +606,13 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
       </aside>
 
       <div className="relative min-w-0 flex-1">
-        <div className="absolute right-3 top-2.5 z-20 flex items-center gap-1.5 rounded-[4px] bg-surface-2/90 px-2 py-1 shadow-e1 ring-1 ring-line backdrop-blur">
-          <button onClick={() => zoomTo(zoom - 40)} aria-label="Smaller" className="btn-ghost btn-sm px-1.5"><ZoomOut className="size-3.5" /></button>
+        <div inert={!!open} className="absolute right-3 top-2.5 z-20 flex items-center gap-1.5 rounded-chip bg-surface-2/90 px-2 py-1 shadow-e1 ring-1 ring-line backdrop-blur">
+          <Btn variant="ghost" size="sm" icon={ZoomOut} label="Smaller" onClick={() => zoomTo(zoom - 40)} />
           <input type="range" min={120} max={440} step={20} value={zoom} onChange={(e) => zoomTo(Number(e.target.value))} aria-label="Size of the screens" className="w-20 accent-current text-accent" />
-          <button onClick={() => zoomTo(zoom + 40)} aria-label="Larger" className="btn-ghost btn-sm px-1.5"><ZoomIn className="size-3.5" /></button>
+          <Btn variant="ghost" size="sm" icon={ZoomIn} label="Larger" onClick={() => zoomTo(zoom + 40)} />
         </div>
         {/* the board: a faint grid, moving with the screens */}
-        <div className="size-full overflow-auto px-6 pb-8 pt-5" style={{ backgroundImage: 'linear-gradient(color-mix(in oklch, var(--line) 45%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklch, var(--line) 45%, transparent) 1px, transparent 1px)', backgroundSize: '40px 40px', backgroundAttachment: 'local' }}>
+        <div inert={!!open} className="size-full overflow-auto px-6 pb-8 pt-5" style={{ backgroundImage: 'linear-gradient(color-mix(in oklch, var(--line) 45%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklch, var(--line) 45%, transparent) 1px, transparent 1px)', backgroundSize: '40px 40px', backgroundAttachment: 'local' }}>
           <div className="w-max space-y-8" style={{ '--cell': zoom } as CSSProperties}>
             {groups.map((g) => (
               <section key={g.app ?? ''} className="space-y-2.5">
@@ -621,7 +625,7 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
                 {g.domains.map((d) => {
                   const lit = !hot || d.screens.some((x) => has.get(x)?.has(hot))
                   return (
-                    <div key={d.name} className={`grid items-start gap-x-3.5 rounded-[4px] bg-fill/35 px-3 py-3 ring-1 ring-line/60 transition-opacity duration-500 ${lit ? '' : 'opacity-50'}`}
+                    <div key={d.name} className={`grid items-start gap-x-3.5 rounded-chip bg-fill/35 px-3 py-3 ring-1 ring-line/60 transition-opacity duration-500 ${lit ? '' : 'opacity-50'}`}
                          style={{ gridTemplateColumns: `7.5rem repeat(${cols}, ${zoom}px)` }}>
                       <div className="sticky left-0 z-10 self-stretch pr-2 pt-0.5">
                         <p className="text-small font-semibold text-fg-1">{d.name}</p>
@@ -637,7 +641,7 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
         </div>
 
         {/* where the lit component is used: eases in, and out with the last one */}
-        <div role="status" className={`pointer-events-none absolute bottom-3 right-3 z-20 w-72 rounded-[6px] bg-surface-2/95 p-3 shadow-e3 ring-1 ring-line backdrop-blur transition-[opacity,transform] duration-300 ease-[var(--ease-out)] ${hot && !open ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'}`}>
+        <div role="status" className={`pointer-events-none absolute bottom-3 right-3 z-20 w-72 rounded-chip bg-surface-2/95 p-3 shadow-e3 ring-1 ring-line backdrop-blur transition-[opacity,transform] duration-300 ease-out ${hot && !open ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'}`}>
           {shownCard && <>
             <div className="flex items-center gap-2">
               <span className="text-micro tabular-nums text-accent-text">{numbers.get(shownCard) ?? ''}</span>
@@ -645,7 +649,7 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
               {part && <KindChip kind={part.kind} />}
             </div>
             {part?.file && <p className="mt-1 truncate font-mono text-micro text-fg-4" title={part.file}>{part.file}</p>}
-            {story && <img src={shotUrl(pr, set.sha, story.after!)} alt="" className="mt-2 max-h-20 w-full rounded-[3px] bg-fill object-contain ring-1 ring-line" />}
+            {story && <img src={shotUrl(pr, set.sha, story.after!)} alt="" className="mt-2 max-h-20 w-full rounded-chip bg-fill object-contain ring-1 ring-line" />}
             <p className="mt-2 text-meta text-fg-2">{used.length ? `On ${used.length} of ${screens.length} screens, in ${domainsOf(used).length} domain${domainsOf(used).length === 1 ? '' : 's'}` : 'On no screen of the map: only in its own stories'}</p>
             <ul className="mt-1 space-y-0.5">
               {domainsOf(used).slice(0, 6).map((d) => <li key={d} className="flex gap-1.5 text-micro"><span className="shrink-0 font-medium text-fg-2">{d}</span><span className="truncate text-fg-3">{used.filter((x) => x.domain === d).map((x) => x.variant).join(', ')}</span></li>)}

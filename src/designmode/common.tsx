@@ -1,10 +1,8 @@
 // What the Design parts share: the shapes the server answers, a few words about a capture's standing, the narrow-window hook.
-import { Component } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { SkeletonBox } from '../design/Skeleton.tsx'
 import type { Kind, VisualSet, VisualsMode, UiCheck } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
-import { api } from '../lib.ts'
-import { layout } from '../board.ts'
 
 export type Toast = (msg: string, tone?: 'ok' | 'error') => void
 export type Override = 'on' | 'off' | undefined
@@ -48,3 +46,19 @@ export function useNarrow() {
 export const KIND_LABEL: Record<Kind, string> = { component: 'Component', layout: 'Layout', screen: 'Screen' }
 export const KindChip = ({ kind }: { kind: Kind }) => <span className="rounded-full bg-fill px-1.5 py-px text-micro font-medium text-fg-2">{KIND_LABEL[kind]}</span>
 export const away = (d: number) => (d <= 1 ? 'uses it directly' : `${d} imports away`)
+
+/** A page being read: the shape of what lands (its header card, then the block under it), at their heights, so it lands on it. */
+export const PageLoading = ({ fill }: { fill?: boolean }) => (
+  <div aria-busy="true" aria-label="Loading" className="space-y-3 p-4">
+    <SkeletonBox className="h-22 rounded-card" />
+    <SkeletonBox className={fill ? 'h-[calc(100dvh/var(--z,1)-11rem)] min-h-96 rounded-chip' : 'h-72 rounded-card'} delay={90} />
+  </div>
+)
+/** The list's rows being read: each at the height a row of it has (a PR's three lines, a project's two). */
+export const NavLoading = ({ rows, tall = true }: { rows: number; tall?: boolean }) => (
+  <div aria-busy="true" aria-label="Loading the list" className="space-y-1 px-1">
+    {Array.from({ length: rows }, (_, i) => <SkeletonBox key={i} className={`rounded-ctl ${tall ? 'h-15.5' : 'h-13'}`} delay={i * 90} />)}
+  </div>
+)
+/** The body of a view being read, under a header that is already there. */
+export const BodyLoading = () => <SkeletonBox className="h-72 rounded-card" />
