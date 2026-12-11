@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Check, CheckCheck, ChevronLeft, ChevronRight, Clock, GitPullRequest, LoaderCircle, MessagesSquare, Play, Send, Sparkles, Upload, Wand } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Check, CheckCheck, ChevronLeft, ChevronRight, Clock, GitPullRequest, MessagesSquare, Play, Send, Sparkles, Upload, Wand } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import type { Overlay } from '../../server/explain.ts'
 import type { NextSteps } from '../../server/next.ts'
@@ -10,6 +10,7 @@ import { useArm } from '../arm.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { statusMeta } from './StatusBadge.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 // put off for this session: they go to the back of the line
 const later: string[] = (() => { try { return JSON.parse(sessionStorage.getItem('focus-later') ?? '[]') } catch { return [] } })()
@@ -158,7 +159,7 @@ export function Answer({ pr, done, toast }: { pr: PrView; done: (m: string) => v
       setPicks(Object.fromEntries((r.steps?.decisions ?? []).map((d, i) => [i, d.options.findIndex((o) => o.recommended)]).filter(([, j]) => j >= 0)))
     }, () => setSteps(null))
   }, [pr.id, pr.job?.endedAt])
-  if (steps === undefined) return <p className="flex items-center justify-center gap-2 py-3 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading what the agent asks…</p>
+  if (steps === undefined) return <p className="flex items-center justify-center gap-2 py-3 text-body text-fg-3"><Spinner size="md" />Reading what the agent asks…</p>
   if (!steps) return <p className="text-body text-fg-3">Its question couldn't be read here; open the full PR.</p>
   const open = steps.decisions.filter((d, i) => d.blocking && picks[i] === undefined)
   const send = (extra: string, label: string) => {
@@ -181,11 +182,11 @@ export function Answer({ pr, done, toast }: { pr: PrView; done: (m: string) => v
       ))}
       {publish ? (
         <Button variant="bare" disabled={sending || open.length > 0} onClick={() => arm('publish', () => send(publish.reply, publish.label))} className={green}>
-          {sending ? <LoaderCircle className="size-5 animate-spin" /> : <Upload className="size-5" />}{armed === 'publish' ? `Tap again: ${publish.label.toLowerCase()}` : publish.label}
+          {sending ? <Spinner size="lg" /> : <Upload className="size-5" />}{armed === 'publish' ? `Tap again: ${publish.label.toLowerCase()}` : publish.label}
         </Button>
       ) : (
         <Button variant="bare" disabled={sending || open.length > 0 || (!Object.keys(picks).length && !goOn)} onClick={() => send(goOn?.reply ?? '', goOn?.label ?? 'My answers')} className={violet}>
-          {sending ? <LoaderCircle className="size-5 animate-spin" /> : <Send className="size-5" />}{goOn ? goOn.label : steps.decisions.length > 1 ? 'Send my answers' : 'Send my answer'}
+          {sending ? <Spinner size="lg" /> : <Send className="size-5" />}{goOn ? goOn.label : steps.decisions.length > 1 ? 'Send my answers' : 'Send my answer'}
         </Button>
       )}
       {publish && goOn && <Button variant="outline" disabled={sending || open.length > 0} onClick={() => send(goOn.reply, goOn.label)} className="shrink-0">{goOn.label}</Button>}

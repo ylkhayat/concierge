@@ -24,6 +24,7 @@ import { pending, shapeKey, useSettled } from '../settle.ts'
 import { move, noStacks, oneStack, shapeOf, shift, stacksOf, type Shape } from '../stackEdit.ts'
 import { inSettings } from '../copy.ts'
 import { PHASES } from '../phases.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 export type Group = { id: string; title: string; hint: string; icon: LucideIcon; tone: string; card: string; match: (t: TicketView) => boolean; dot?: string; badge?: string }
 
@@ -462,16 +463,16 @@ export function RunBar({ tickets, picked, onPick, onRun, missing = [] }: { missi
                     className="mb-2 w-full resize-y rounded-ctl bg-surface-1 px-2.5 py-1.5 text-small ring-1 ring-line-strong outline-none placeholder:text-fg-3 focus:ring-accent" />
           <div className={`flex items-center gap-2 ${missing.length ? 'pointer-events-none opacity-40' : ''}`}>
             {picked.length === 1
-              ? <button onClick={() => run()} disabled={!!busy} className={primaryCls}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4 fill-current" />}Run {picked[0]}</button>
+              ? <button onClick={() => run()} disabled={!!busy} className={primaryCls}>{busy ? <Spinner size="md" /> : <Play className="size-4 fill-current" />}Run {picked[0]}</button>
               : shown && !shown.error
-                ? <button onClick={() => run(shape ? stacksOf(shape) : shown.stacks)} disabled={!!busy} className={primaryCls}>{busy === 'run' ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4 fill-current" />}Run the plan</button>
-                : <button onClick={makePlan} disabled={!!busy} className={primaryCls}>{busy === 'plan' ? <><LoaderCircle className="size-4 animate-spin" />Planning…</> : <><Layers className="size-4" />Plan {picked.length} tickets</>}</button>}
+                ? <button onClick={() => run(shape ? stacksOf(shape) : shown.stacks)} disabled={!!busy} className={primaryCls}>{busy === 'run' ? <Spinner size="md" /> : <Play className="size-4 fill-current" />}Run the plan</button>
+                : <button onClick={makePlan} disabled={!!busy} className={primaryCls}>{busy === 'plan' ? <><Spinner size="md" />Planning…</> : <><Layers className="size-4" />Plan {picked.length} tickets</>}</button>}
             <button onClick={() => { onPick([]); setPlan(undefined) }} className="btn-ghost">Clear</button>
           </div>
           {picked.length > 1 && (
             <button onClick={() => arm('one', shipOne)} disabled={!!busy || !oneRepo} title={oneRepo ? `One agent works them together as one piece of work (one shared memory, shown as one group), deciding on its own (no questions), into one pull request: merged once its checks pass if its repository allows (${inSettings('repos')})` : 'One PR is one repository: pick tickets of one repository'}
                     className={`relative isolate mt-2 flex w-full items-center justify-center gap-1.5 overflow-hidden ${quiet} disabled:opacity-40`}>
-              {busy === 'one' ? <LoaderCircle className="size-3.5 animate-spin" /> : <GitMerge className="size-3.5" />}{armed === 'one' ? <><ArmLabel>{`Confirm: ${picked.length} as one PR, no questions, merged when green if allowed`}</ArmLabel><ArmBar on="plain" /></> : `Ship ${picked.length} as one PR`}
+              {busy === 'one' ? <Spinner size="sm" /> : <GitMerge className="size-3.5" />}{armed === 'one' ? <><ArmLabel>{`Confirm: ${picked.length} as one PR, no questions, merged when green if allowed`}</ArmLabel><ArmBar on="plain" /></> : `Ship ${picked.length} as one PR`}
             </button>
           )}
           {picked.length > 1 && !shown && <p className="mt-1.5 text-center text-meta text-fg-3">See which build on each other before anything runs.</p>}

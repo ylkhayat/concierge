@@ -25,6 +25,7 @@ import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
 import { useRole } from '../role.ts'
 import { DomainView } from './DomainView.tsx'
 import { useToolCommands, type Command } from '../ui/Slash.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 // the next step's headline, by what the ticket waits on
 const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> = {
@@ -142,7 +143,7 @@ export function TicketThread(given: TicketThreadProps) {
       {siblings && <p className="rounded-ctl bg-hover px-3 py-2 text-small text-fg-3">One run works {siblings.join(' → ')} together, so their activity is the same. A reply here goes to that run too.</p>}
       {run || all.length
         ? <ActivityFeed after={movesUnder(all)} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
-        : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
+        : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><Spinner size="md" />Loading the activity…</p>
         : <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>}
     </ThreadLayout>
   )

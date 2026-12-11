@@ -16,6 +16,7 @@ import type { Facts, Mark, Overlay, Skeleton, System } from '../../server/explai
 import { useApi, explainPath, keepSame } from '../query.ts'
 import { param, setParam, api, enc, flowControls, isTyping, useIsDark, type PrView, calm } from '../lib.ts'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type NodeInfo = { summary: string; responsibilities: string[]; businessRole?: string }
 type Data = { task?: PrView['explain']; overlay?: Overlay; skeleton?: Skeleton; nodes: Record<string, NodeInfo>; stale: boolean }
@@ -783,7 +784,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
 
         {(busy || d!.stale) && (
           <div className="flex shrink-0 items-center gap-2 border-b border-accent/15 bg-accent/5 px-3 py-1.5 text-small text-accent-text">
-            {busy ? <><LoaderCircle className="size-3.5 shrink-0 animate-spin" /><span className="truncate">{readableStep(task?.step)}… showing iteration #{o.iteration} meanwhile</span></>
+            {busy ? <><Spinner size="sm" /><span className="truncate">{readableStep(task?.step)}… showing iteration #{o.iteration} meanwhile</span></>
               : <><RefreshCw className="size-3.5" />This map is for an older push.<Button variant="bare" onClick={() => run()} className="font-semibold underline-offset-2 hover:underline">Update it</Button></>}
           </div>
         )}

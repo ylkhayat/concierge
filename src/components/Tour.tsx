@@ -8,6 +8,7 @@ import type { StackTour } from '../../server/stackTour.ts'
 import { api, enc, isTyping, param, setParam, type PrView, smooth } from '../lib.ts'
 import { Md } from './Md.tsx'
 import { Btn, Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Step = { key: string; title: string; kicker: string } & (
   | { type: 'overview' } | { type: 'why' } | { type: 'solution' } | { type: 'contrast' } | { type: 'answers' }
@@ -116,7 +117,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         <h3 className="text-reading font-semibold">A guided tour of this PR</h3>
         <p className="max-w-md text-body text-fg-3">Step by step through what it brings, in the order that makes it easy to follow, with what to check and the diff right there, and anything that does not belong flagged. This explanation has no tour yet.</p>
         <button onClick={onExplain} disabled={busy} className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:opacity-50">
-          {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{busy ? 'Explaining…' : 'Explain again, with the tour'}
+          {busy ? <Spinner size="md" /> : <Sparkles className="size-4" />}{busy ? 'Explaining…' : 'Explain again, with the tour'}
         </button>
       </div>
     )
@@ -363,7 +364,7 @@ function FileCard({ pr, path, status, t, flag }: { pr: PrView; path: string; sta
       </Button>
       {open && (
         <div className="border-t border-line ">
-          {diff === undefined ? <p className="flex items-center gap-2 px-4 py-3 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Loading the diff…</p> : <Diff text={diff} />}
+          {diff === undefined ? <p className="flex items-center gap-2 px-4 py-3 text-small text-fg-3"><Spinner size="sm" />Loading the diff…</p> : <Diff text={diff} />}
           <a href={`https://github.com/${pr.repo}/blob/${pr.headSha}/${path}`} target="_blank" rel="noreferrer" className="flex items-center justify-end gap-1 px-4 py-2 text-meta text-fg-3 hover:text-fg-2">Open on GitHub<ArrowUpRight className="size-3" /></a>
         </div>
       )}
@@ -499,7 +500,7 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
       </nav>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {t === undefined ? <p className="flex items-center gap-2 p-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading…</p>
+        {t === undefined ? <p className="flex items-center gap-2 p-6 text-body text-fg-3"><Spinner size="md" />Loading…</p>
           : !t ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
               <span className="flex size-14 items-center justify-center rounded-card bg-accent/10"><Layers className="size-7 text-accent" /></span>
@@ -517,7 +518,7 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                 )
               })()}
               <button onClick={write} disabled={writing} className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:opacity-50">
-                {writing ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{writing ? 'Writing…' : 'Write the stack tour'}
+                {writing ? <Spinner size="md" /> : <Sparkles className="size-4" />}{writing ? 'Writing…' : 'Write the stack tour'}
               </button>
             </div>
           ) : (

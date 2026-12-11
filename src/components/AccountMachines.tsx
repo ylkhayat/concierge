@@ -1,8 +1,9 @@
-import { KeyRound, LoaderCircle, Monitor, RotateCcw } from 'lucide-react'
+import { KeyRound, Monitor, RotateCcw } from 'lucide-react'
 import { Group } from '../ui/settings.tsx'
 import { useEffect, useState } from 'react'
 import { api } from '../lib.ts'
 import { SignInSteps, useMachineSignIn } from './MachineSignIn.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 const btn = 'inline-flex items-center gap-1.5 btn-primary'
 
@@ -37,7 +38,7 @@ const LINE: Record<State, string> = {
 export function AccountMachines({ account, label, m, again, toast }: { account: string; label: string; m?: Machines; again: () => void; toast: (msg: string, tone?: 'ok' | 'error') => void }) {
   const signIn = useMachineSignIn(account, again)
   const [pasting, setPasting] = useState<string>()
-  if (!m) return <p className="mt-3 flex items-center gap-1.5 text-meta text-fg-4"><LoaderCircle className="size-3 animate-spin" />Asking each machine…</p>
+  if (!m) return <p className="mt-3 flex items-center gap-1.5 text-meta text-fg-4"><Spinner size="xs" />Asking each machine…</p>
   const path = `/accounts/${encodeURIComponent(account)}/token`
   const everywhere = !!m.key?.everywhere
   const setKeyEverywhere = (on: boolean) => api(path, { everywhere: on }).then(() => { again(); toast(on ? `${label} now uses one key on every machine` : `${label} signs in on each machine again`) }, (e: Error) => toast(e.message, 'error'))

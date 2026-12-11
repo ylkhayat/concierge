@@ -2,7 +2,7 @@
 // (why it was built this way) and Understanding (what it does). Each is a tile that names itself and says, in one line,
 // where it stands; a click opens its card under the row. An Intent or Understanding tile is in one of five states (not
 // written, being written, ready, out of date, failed: cards.ts), each said on the tile and nowhere else.
-import { AlertCircle, ArrowLeft, CheckCircle2, Copy, Compass, History, LoaderCircle, RotateCcw, Send, Sparkles } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Copy, Compass, History, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Action, CardView as D, Topic } from '../../server/discussions.ts'
@@ -17,6 +17,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { usePhone } from '../components/NextPanel.tsx'
 import { TOPIC, type Discussions, type View } from './Discussion.tsx'
 import type { Tone } from '../ui/Thread.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -156,7 +157,7 @@ const HOLDS: Record<Topic, string> = {
 function Mark({ tile }: { tile: Tile }) {
   // its word shows where the tile has room for it; on a narrow tile the sign alone, and the word on hover and to a screen reader
   const word = tile.mark && <span className="hidden @[250px]/tile:inline">{tile.mark}</span>
-  if (tile.state === 'writing') return <><LoaderCircle className="size-3 animate-spin" />{word}</>
+  if (tile.state === 'writing') return <><Spinner size="xs" />{word}</>
   if (tile.state === 'failed') return <span className="inline-flex items-center gap-1 text-fail-text"><AlertCircle className="size-3" />{word}</span>
   return <span className="inline-flex items-center gap-1 text-wait-text"><History className="size-3" />{word}</span>
 }

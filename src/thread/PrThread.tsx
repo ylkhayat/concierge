@@ -3,7 +3,7 @@
 import { Overview } from './Overview.tsx'
 import { useStackNext } from './StackNext.tsx'
 import { queuedText } from '../time.ts'
-import { ArrowLeft, LoaderCircle, Layers } from 'lucide-react'
+import { ArrowLeft, Layers } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FlowAction } from '../../server/flow.ts'
 import type { Now, OfferedStep } from '../../server/contract.ts'
@@ -25,6 +25,7 @@ import { lastUpdate, ShippingVital, useLaneActions, Vitals } from './Vitals.tsx'
 import { useToolCommands, type Command } from '../ui/Slash.tsx'
 import { useRole, type Role } from '../role.ts'
 import { DomainView } from './DomainView.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 const Explain = lazy(() => import('../components/Explain.tsx'))
 
@@ -212,7 +213,7 @@ export function PrThread(given: PrThreadProps) {
                     topics={{ target, member: `pr:${pr.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, facts: whole ? undefined : { awaiting: pr.mine ? pr.awaiting : undefined, url: pr.url, asks: asksOf(nextQ.data) }, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
         </>)}
         pane={shown === 'overview' ? <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setPane(t === 'stack' && !stackNext ? 'overview' : t)} /> : shown === 'stack' && stackNext ? <div className="flex h-full min-h-0 flex-col p-4">{stackNext}</div> : shown === 'explain' ? (
-            <Suspense fallback={<div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-4" /></div>}>
+            <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner size="lg" className="text-fg-4" /></div>}>
               <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setPane('turns') : undefined} />
             </Suspense>
           ) : shown === 'ticket' && props.ticket ? <div className="space-y-3 p-5"><p className="text-body font-semibold text-fg-1">{props.ticket.title}</p>{props.ticket.description.trim() ? <Md text={props.ticket.description} /> : <p className="text-small text-fg-3">No description.</p>}</div>
@@ -226,7 +227,7 @@ export function PrThread(given: PrThreadProps) {
         </div>
         {count > 0
           ? <ActivityFeed after={movesUnder(all)} here={`pr:${pr.id}`} places={work?.members} feed={all} live={live || Object.values(talks.d ?? {}).some((x) => x.busy)} since={live ? job?.startedAt : undefined} queued={pr.status === 'queued' ? queuedText(pr.queued) : undefined} bg={{ base: `/prs/${enc(pr.id)}`, count: pr.background }} toast={toast} />
-          : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin" />Loading the activity…</p>
+          : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><Spinner size="md" />Loading the activity…</p>
           : <p className="py-6 text-center text-body text-fg-3">{pr.mine ? 'Nothing has run on this PR yet.' : 'No agent has looked at this PR yet.'}</p>}
       </ThreadLayout>
       {submit && <SubmitDialog pr={pr} event={submit.event} drop={submit.drop} onClose={() => setSubmit(undefined)} toast={toast} />}

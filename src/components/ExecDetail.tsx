@@ -29,6 +29,7 @@ import { shortNow } from '../now.ts'
 import type { Linked } from '../../server/index.ts'
 import { inSettings } from '../copy.ts'
 import { PHASES } from '../phases.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 const STEPS = PHASES.map((p) => p.id)
 const STEP_LABEL: Record<string, string> = Object.fromEntries(PHASES.map((p) => [p.id, p.step]))
@@ -245,7 +246,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
         </PanelSection>}
         {/* what the run was planned to use: its skills (and why), the environment it reads, the steps */}
         {(run?.planning || run?.plan) && (
-          run.planning ? <p className="flex items-center gap-1.5 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin text-accent" />Picking the skills and setup that fit {t.id}…</p> : run.plan && (
+          run.planning ? <p className="flex items-center gap-1.5 text-small text-fg-3"><Spinner size="sm" className="text-accent" />Picking the skills and setup that fit {t.id}…</p> : run.plan && (
             <details className="group/plan rounded-ctl px-2.5 py-1.5 ring-1 ring-line [&[open]]:pb-2.5">
               <summary className="flex cursor-pointer list-none items-center gap-1.5 text-small text-fg-3 hover:text-fg-1">
                 <ListChecks className="size-3.5 shrink-0 text-accent" /><span className="font-medium">Plan</span>

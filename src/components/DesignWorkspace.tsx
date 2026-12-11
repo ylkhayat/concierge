@@ -1,7 +1,7 @@
 // Design: what the pull requests look like, before and after, without opening them. Built like Plans: the list on the
 // left (the PRs that change what people see, and the tickets marked design), and the open one beside it: its screens,
 // before and after, and a conversation with the agent that captured them ("also at phone width": it captures again).
-import { ArrowLeft, ArrowUp, Check, ChevronRight, Component, SwatchBook, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, LoaderCircle, MessageSquare, Palette, Pin, Search, Square, Camera, Tag, Wand, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, ArrowUp, Check, ChevronRight, Component, SwatchBook, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, MessageSquare, Palette, Pin, Search, Square, Camera, Tag, Wand, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Part, Shot, VisualSet, VisualsMode, UiCheck } from '../../server/visuals.ts'
@@ -19,6 +19,7 @@ import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { inSettings } from '../copy.ts'
 import { Btn, Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Toast = (msg: string, tone?: 'ok' | 'error') => void
 type Override = 'on' | 'off' | undefined
@@ -113,7 +114,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
                 {p.latest?.thumb ? <img src={shotUrl(p.id, p.latest.sha, p.latest.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Images className="size-4 text-fg-4" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 text-small font-medium text-fg-1">{busy(p.task) && <LoaderCircle className="size-3 shrink-0 animate-spin text-run-text" />}<span className="truncate">{p.title}</span></span>
+                <span className="flex items-center gap-1 text-small font-medium text-fg-1">{busy(p.task) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{p.title}</span></span>
                 <span className="block truncate text-micro text-fg-3">{p.repo.split('/')[1]}#{p.number}</span>
                 <span className={`block truncate text-micro ${TONE[s.tone]}`}>{s.text}</span>
               </span>
@@ -127,7 +128,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
               {r.baseline?.thumb ? <img src={shotUrl(baselineKey(r.repo), r.baseline.sha, r.baseline.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <LayoutTemplate className="size-4 text-fg-4" />}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-small font-medium text-fg-1">{busy(r.task) && <LoaderCircle className="size-3 shrink-0 animate-spin text-run-text" />}<span className="truncate">{r.repo.split('/')[1]}</span></span>
+              <span className="flex items-center gap-1 text-small font-medium text-fg-1">{busy(r.task) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{r.repo.split('/')[1]}</span></span>
               <span className={`block truncate text-micro ${r.baseline ? 'text-fg-3' : 'text-wait-text'}`}>{r.baseline?.screens ? `${r.baseline.screens} screens in ${r.baseline.domains} domains` : busy(r.task) ? (r.baseline ? 'Making its blueprint…' : 'Setting its Storybook up…') : r.baseline ? 'Stories, no blueprint yet' : 'No Storybook yet'}</span>
             </span>
           </Button>
@@ -276,7 +277,7 @@ function MapOnboarding({ name, has, task, said, onStart, onStop, onComponents, o
         {steps.map((x, i) => (
           <li key={i} className="flex items-center gap-2.5 text-small">
             <span className={`flex size-5 shrink-0 items-center justify-center rounded-full text-micro font-semibold ${x.done ? 'bg-ok/15 text-ok-text' : x.now ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-3'}`}>
-              {x.done ? <Check className="size-3" strokeWidth={3} /> : x.now ? <LoaderCircle className="size-3 animate-spin" /> : i + 1}
+              {x.done ? <Check className="size-3" strokeWidth={3} /> : x.now ? <Spinner size="xs" /> : i + 1}
             </span>
             <span className={x.done ? 'text-fg-3' : x.now ? 'font-medium text-fg-1' : 'text-fg-2'}>{x.text}</span>
           </li>
@@ -1588,9 +1589,9 @@ function DraftChat({ draft, task, onSay, onConfirm, onDiscard }: { draft?: Token
         {turns.map((t, i) => (
           <div key={i} className={t.who === 'you' ? 'ml-8 rounded-card rounded-br-chip bg-accent/12 px-3 py-2 text-small text-fg-1' : 'mr-8 px-1 text-small text-fg-2'}>{t.text}</div>
         ))}
-        {draft?.busy && <p className="inline-flex items-center gap-1.5 px-1 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Drafting…</p>}
+        {draft?.busy && <p className="inline-flex items-center gap-1.5 px-1 text-small text-fg-3"><Spinner size="sm" />Drafting…</p>}
         {draft?.error && <p className="px-1 text-small text-wait-text">{draft.error}</p>}
-        {busy(task) && <p className="inline-flex items-center gap-1.5 px-1 text-small text-run-text"><LoaderCircle className="size-3.5 animate-spin" />{task?.state === 'queued' ? 'The PR waits for a machine with its checkout' : 'Making the PR…'}</p>}
+        {busy(task) && <p className="inline-flex items-center gap-1.5 px-1 text-small text-run-text"><Spinner size="sm" />{task?.state === 'queued' ? 'The PR waits for a machine with its checkout' : 'Making the PR…'}</p>}
         {!busy(task) && task?.prUrl && draft?.sent && <a href={task.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-1 text-small text-accent-text hover:underline"><ExternalLink className="size-3.5" />Open the PR</a>}
         <div ref={end} />
       </div>

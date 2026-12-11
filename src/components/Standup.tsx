@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { asHtml, asText, forTeams, linkWritten, standupDay, workdayBefore, type Blocker, type Did, type Next, type Notes, type Standup as StandupT } from '../../server/standup.ts'
 import type { Written } from '../../server/store.ts'
@@ -8,6 +8,7 @@ import { PRIORITY } from './ExecList.tsx'
 import { StandupFlow, type Lane } from './StandupFlow.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 // days as YYYY-MM-DD in your own time zone: "did" counts from the start of one of them
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -99,7 +100,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
           </button>
         </header>
         {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
-        {!s ? <div className="flex justify-center py-20"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div> : (
+        {!s ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : (
           <div className="mt-5 grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-8">
             <div className="flex min-h-0 flex-col gap-3">
               <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket} />
@@ -255,7 +256,7 @@ export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles,
         {w && <span className="text-meta text-fg-3">{new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {ago(w.at, Date.now())} · from {w.tickets} ticket{w.tickets === 1 ? '' : 's'}</span>}
         <Button variant="bare" onClick={onWrite} disabled={writing || empty} title="Write it now from the facts as they are (a small model call)"
                 className={`${btn} ml-auto ${w && !w.stale ? 'text-fg-2 ring-1 ring-line-strong hover:text-fg-1' : 'bg-accent text-on-accent hover:bg-accent'}`}>
-          {writing ? <LoaderCircle className="size-3.5 animate-spin" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}{w ? 'Rewrite' : 'Write it'}
+          {writing ? <Spinner size="sm" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}{w ? 'Rewrite' : 'Write it'}
         </Button>
       </div>
       {w?.stale && <p className="mt-2 rounded-ctl bg-wait/10 px-2.5 py-1.5 text-small text-wait-text">The facts moved on since it was written (a merge, a review, another day picked). Rewrite to bring it up to date.</p>}

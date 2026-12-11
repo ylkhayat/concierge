@@ -2,7 +2,7 @@
 // the right one map of the project (PlanStream): where it stands, what is done, going on, still to refine, and the
 // angles not explored yet, faint, one click from the planner. Not another Linear: the tickets themselves live there.
 import { GithubSignIn } from './MachinesSettings.tsx'
-import { ArrowRight, ArrowUp, Check, CheckCircle2, Zap, ExternalLink, Flag, GitBranch, LoaderCircle, Plus, RefreshCw, Redo2, Send, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, Check, CheckCircle2, Zap, ExternalLink, Flag, GitBranch, Plus, RefreshCw, Redo2, Send, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Kind, Op, Plan, PlanNode } from '../../server/plans.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
@@ -27,6 +27,7 @@ import { inSettings } from '../copy.ts'
 import { Settled } from '../ui/Settled.tsx'
 import { PlanningRules } from './PlanningRules.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 // a change to a plan's own fields (its appetite in weeks; none: null)
@@ -297,7 +298,7 @@ function Chat({ p, toast, stage, settings, onSelect, onReplay, angles, onExplore
           <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder}
                     onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); if (asks.length) answer(); else send(text) } }}
                     className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <Button variant="bare" onClick={() => (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40">{p.busy ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}</Button>
+          <Button variant="bare" onClick={() => (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40">{p.busy ? <Spinner size="md" /> : <ArrowUp className="size-4" />}</Button>
         </div>
       </div>
         </div>
@@ -677,7 +678,7 @@ function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh }: { p: Plan; w
         <span className="ml-auto inline-flex items-center gap-1.5">
           <Button variant="bare" onClick={() => void onSet([])} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text">Discard</Button>
           <button disabled={busy || p.busy} title={p.busy ? 'It is still drafting' : undefined} onClick={() => (i.writes.length ? arm('apply', apply) : apply())} className="btn-primary btn-sm relative inline-flex items-center gap-1.5 overflow-hidden">
-            {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            {busy ? <Spinner size="sm" /> : <Check className="size-3.5" />}
             {armed === 'apply' ? <><ArmLabel>{`Confirm: write ${i.writes.length} to Linear`}</ArmLabel><ArmBar on="color" /></> : 'Apply to the plan'}
           </button>
         </span>
@@ -762,7 +763,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
     if (l === 'streams') setOpen(new Set())
     if (l === 'tickets') setOpen('all')
   }, [p?.nodes.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!p) return <div className="flex flex-1 items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-4" /></div>
+  if (!p) return <div className="flex flex-1 items-center justify-center"><Spinner size="lg" className="text-fg-4" /></div>
   const ops = (o: Op[]) => api(`${path}/edit`, { ops: o }).then((r: Plan) => remember(path, r), (e: Error) => toast(e.message, 'error'))
   // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
   const tried = p.scenario?.ops ?? []
@@ -829,7 +830,7 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
                className="-mx-1 min-w-[140px] flex-1 rounded-chip bg-transparent px-1 text-title font-semibold tracking-tight text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50" />
         <History p={p} onBack={back} />
         <StageBar stages={stages} onStep={step} />
-        {p.creating ? <span className="inline-flex items-center gap-1.5 text-small text-run-text"><LoaderCircle className="size-3.5 animate-spin" />Creating {made}/{p.nodes.length}…</span>
+        {p.creating ? <span className="inline-flex items-center gap-1.5 text-small text-run-text"><Spinner size="sm" />Creating {made}/{p.nodes.length}…</span>
           : made === p.nodes.length && made > 0 ? (gh && !p.ghProject
             ? <Button variant="bare" onClick={() => void api(`${path}/github-project`, {}).then((r: Plan) => remember(path, r), (e: Error) => toast(e.message, 'error'))} disabled={p.busy}
                       className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40"><Flag className="size-3.5" />Add to a GitHub project</Button>
@@ -943,7 +944,7 @@ function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegen
         {pr && (
           <span className="ml-auto inline-flex items-center gap-2 text-meta text-fg-3">
             <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-fg-2 hover:text-fg-1" title={pr.lead ? 'You lead it: the plan may propose a new vision, applied when you accept it' : `Led by ${pr.leadName ?? 'someone else'}: the plan only adds tickets to it`}>{pr.lead ? 'You lead it' : 'Adds tickets only'}<ExternalLink className="size-3" /></a>
-            <Button variant="bare" onClick={sync} disabled={syncing} title={`Synced ${new Date(pr.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`} className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 font-medium text-fg-2 hover:bg-hover disabled:opacity-50">{syncing ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}Sync</Button>
+            <Button variant="bare" onClick={sync} disabled={syncing} title={`Synced ${new Date(pr.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`} className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 font-medium text-fg-2 hover:bg-hover disabled:opacity-50">{syncing ? <Spinner size="xs" /> : <RefreshCw className="size-3" />}Sync</Button>
           </span>
         )}
       </div>
@@ -1025,7 +1026,7 @@ function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast: Toast
             <div className="flex flex-wrap items-center gap-3">
               <Tabs label="Method" value={method} onChange={setMethod} options={[{ id: 'agile', label: 'Agile' }, { id: 'waterfall', label: 'Waterfall' }]} />
               <button onClick={pitch} disabled={!!busy || !brief.trim()} className="ml-auto inline-flex items-center gap-2 btn-primary btn-lg shadow-[0_8px_24px_-10px_var(--accent)] transition-transform disabled:opacity-40 disabled:shadow-none">
-                {busy === 'new' ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}Break it down
+                {busy === 'new' ? <Spinner size="md" /> : <Sparkles className="size-4" />}Break it down
               </button>
             </div>
           </div>
@@ -1091,7 +1092,7 @@ function ProjectList({ busy, onPlan }: { busy?: string; onPlan: (x: LinearProjec
                   <textarea value={ask} onChange={(e) => setAsk(e.target.value)} rows={3} placeholder="What to add (optional): leave empty and it finds what is missing to reach the vision"
                             className="w-full resize-none rounded-ctl bg-surface-1 px-2.5 py-1.5 text-small text-fg-1 outline-none ring-1 ring-line placeholder:text-fg-4 focus:ring-accent/40" />
                   <button onClick={() => onPlan(x, ask, q.data?.source ?? 'linear', o?.owner)} disabled={!!busy} className="inline-flex w-full items-center justify-center gap-1.5 btn-primary disabled:opacity-50">
-                    {busy === x.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}{q.data?.source === 'github' ? 'Plan for it' : `Plan into ${x.mine ? 'your project' : 'it: tickets only'}`}
+                    {busy === x.id ? <Spinner size="sm" /> : <ArrowRight className="size-3.5" />}{q.data?.source === 'github' ? 'Plan for it' : `Plan into ${x.mine ? 'your project' : 'it: tickets only'}`}
                   </button>
                 </div>
               )}
@@ -1121,7 +1122,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
         <Button variant="bare" onClick={() => setOpen('new')} className={`flex items-center gap-2 rounded-ctl px-2.5 py-2 text-small font-medium ${current === 'new' ? 'sel' : 'text-accent-text hover:bg-hover'}`}><Plus className="size-4" />New plan</Button>
         {plans.map((x) => (
           <Button variant="bare" key={x.id} onClick={() => setOpen(x.id)} className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}>
-            <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <LoaderCircle className="size-3 animate-spin text-run-text" />}<span className="truncate">{x.title}</span></span>
+            <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
             <span className="block text-micro text-fg-3">{x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}</span>
           </Button>
         ))}

@@ -1,4 +1,4 @@
-import { Check, Circle, LoaderCircle, Square } from 'lucide-react'
+import { Check, Circle, Square } from 'lucide-react'
 import { useContext } from 'react'
 import { useAct } from '../act.ts'
 import { Btn } from '../design/Btn.tsx'
@@ -7,6 +7,7 @@ import { StopAbove } from '../ui/Thread.tsx'
 import { BgNow, turnOver } from './Background.tsx'
 import { brief } from '../../server/brief.ts'
 import { plain } from './ActivityFeed.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 /** What the agent is doing right now: its latest step in this run (a tool, or what it said), newest last. */
 function doing(feed: Activity[]) {
@@ -28,7 +29,7 @@ export function Working({ why, feed, onStop, bg, toast }: { why?: string; feed: 
   const done = plan?.filter((t) => t.state === 'completed').length ?? 0
   return (
     <div className="space-y-2.5">
-      {why && <p className="flex items-center gap-2 text-body text-fg-2"><LoaderCircle className="size-4 shrink-0 animate-spin text-run-text" />{why}</p>}
+      {why && <p className="flex items-center gap-2 text-body text-fg-2"><Spinner size="md" className="text-run-text" />{why}</p>}
       {bg && <BgNow base={bg.base} count={bg.count} parked={parked} open toast={toast} />}
       {plan ? (
         <div>
@@ -38,7 +39,7 @@ export function Working({ why, feed, onStop, bg, toast }: { why?: string; feed: 
             {plan.map((t, i) => (
               <li key={i} className={`flex items-start gap-2 text-small ${t.state === 'completed' ? 'text-fg-4' : t.state === 'in_progress' ? 'font-medium text-fg-1' : 'text-fg-3'}`}>
                 <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center">
-                  {t.state === 'completed' ? <Check className="size-3.5 text-ok-text" strokeWidth={3} /> : t.state === 'in_progress' ? <LoaderCircle className="size-3.5 animate-spin text-run-text" /> : <Circle className="size-3 text-fg-4" />}
+                  {t.state === 'completed' ? <Check className="size-3.5 text-ok-text" strokeWidth={3} /> : t.state === 'in_progress' ? <Spinner size="sm" className="text-run-text" /> : <Circle className="size-3 text-fg-4" />}
                 </span>
                 <span className="min-w-0">{t.text}</span>
               </li>

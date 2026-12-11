@@ -1,7 +1,7 @@
 // The Skills workspace: your skills and the company's, how much each is used and how well it works, what is trending,
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
-import { ArrowDownRight, ArrowUpRight, Copy, LoaderCircle, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
 import { api } from '../lib.ts'
@@ -10,6 +10,7 @@ import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 type Owner = Role | 'shared'
 
 type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
@@ -265,7 +266,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line px-4 py-1.5 label text-fg-4"><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-          {!v ? <p className="flex items-center gap-2 p-4 text-small text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading the runs…</p> : rows.map((r) => (
+          {!v ? <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
             <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 px-4 py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
               <span className="flex min-w-0 items-center gap-1.5">
@@ -355,7 +356,7 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
       <div className="card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1"><p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p><p className="text-small text-fg-3">A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few cents.</p></div>
-          <button onClick={suggest} disabled={asking} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-60">{asking ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</button>
+          <button onClick={suggest} disabled={asking} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-60">{asking ? <Spinner size="sm" /> : <Sparkles className="size-3.5" />}{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</button>
         </div>
         {ai && <div className="mt-3 space-y-3 border-t border-line pt-3">
           <p className="text-meta text-fg-4">Written {ago(ai.at)} over {ai.days} days · from {ai.from} of your messages · ${ai.costUsd.toFixed(3)}</p>
@@ -423,7 +424,7 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
     <div className="card p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1"><p className="text-body font-medium text-fg-1">What to change</p><p className="text-small text-fg-3">A model reads the skill, how its runs went and what you told the agents in them: edits for the goal, and how to spend fewer tokens.</p></div>
-        <button onClick={improve} disabled={asking || !mine} title={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-60">{asking ? <LoaderCircle className="size-3.5 animate-spin" /> : <Wand className="size-3.5" />}{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</button>
+        <button onClick={improve} disabled={asking || !mine} title={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-60">{asking ? <Spinner size="sm" /> : <Wand className="size-3.5" />}{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</button>
       </div>
       {imp && <div className="mt-3 space-y-3 border-t border-line pt-3">
         <p className="text-small text-fg-1"><b className="font-semibold">{imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.</b> {imp.why}</p>

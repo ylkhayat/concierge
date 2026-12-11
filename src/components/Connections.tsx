@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, LoaderCircle, PlugZap, MessagesSquare } from 'lucide-react'
+import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, PlugZap, MessagesSquare } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Connection } from '../../server/connections.ts'
 import { api } from '../lib.ts'
@@ -7,6 +7,7 @@ import { ConnectCard } from './ConnectCard.tsx'
 import { SignInSteps, useMachineSignIn } from './MachineSignIn.tsx'
 import { Tabs } from './Tabs.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -453,7 +454,7 @@ function Login({ name, account, toast, onDone }: { name: string; account?: strin
   const elsewhere = location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'
   return (
     <span className="flex w-full basis-full flex-col gap-1.5 rounded-ctl bg-accent/5 p-2.5 text-meta text-fg-2 ring-1 ring-accent/20 ">
-      <span className="flex items-center gap-1.5"><LoaderCircle className="size-3.5 shrink-0 animate-spin text-accent" />{state === 'starting' ? 'Opening the sign-in…' : <>1. Approve <b>{name}</b> in the tab that opened.</>}</span>
+      <span className="flex items-center gap-1.5"><Spinner size="sm" className="text-accent" />{state === 'starting' ? 'Opening the sign-in…' : <>1. Approve <b>{name}</b> in the tab that opened.</>}</span>
       {state === 'waiting' && elsewhere && (
         <>
           <span>2. It then goes to a page at <code className="font-mono">http://localhost:…/callback</code> that won&apos;t load: that address is meant for the machine running Concierge. Copy the whole address from that tab and paste it here:</span>
@@ -506,7 +507,7 @@ export function ClaudeAccount({ toast }: { toast: Toast }) {
       {!a.usingLogin && !waiting && <Button variant="bare" onClick={start} className="rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10">Sign in with claude.ai</Button>}
       {waiting && (
         <span className="flex items-center gap-1.5 text-meta text-fg-3">
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin" />Approve in the new tab, then paste the code it shows:
+          <Spinner size="sm" />Approve in the new tab, then paste the code it shows:
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" className="w-56 rounded-chip bg-surface-1 px-1.5 py-0.5 font-mono text-meta ring-1 ring-line-strong" />
           <Button variant="bare" onClick={finish} disabled={!code.trim()} className="rounded-chip px-1.5 py-0.5 font-medium text-accent-text ring-1 ring-accent/30 disabled:opacity-40">Finish</Button>
         </span>
@@ -537,7 +538,7 @@ function Azure({ toast }: { toast: Toast }) {
     <div className="space-y-1.5 text-small text-fg-3">
       <p>Open <a href={got.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">{got.url.replace('https://', '')}<ExternalLink className="ml-0.5 inline size-3" /></a> and enter this code:</p>
       <Button variant="bare" onClick={() => navigator.clipboard?.writeText(got.code).then(() => toast('Code copied'))} className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1 font-mono text-reading font-semibold tracking-wider hover:bg-active">{got.code}<Copy className="size-3 text-fg-3" /></Button>
-      <p className="flex items-center gap-1.5"><LoaderCircle className="size-3.5 animate-spin" />Waiting for you to approve…</p>
+      <p className="flex items-center gap-1.5"><Spinner size="sm" />Waiting for you to approve…</p>
     </div>
   )
   return (
@@ -547,7 +548,7 @@ function Azure({ toast }: { toast: Toast }) {
         <span className="block truncate text-small font-medium text-fg-1">{st.signedIn ? st.user : 'Not signed in'}</span>
         {st.signedIn && st.subscription && <span className="block truncate text-meta text-fg-3">{st.subscription}</span>}
       </span>
-      <Button variant="bare" onClick={start} disabled={busy} className={st.signedIn ? chip : btn}>{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}{st.signedIn ? 'Sign in again' : 'Sign in to Azure'}</Button>
+      <Button variant="bare" onClick={start} disabled={busy} className={st.signedIn ? chip : btn}>{busy ? <Spinner size="sm" /> : <PlugZap className="size-3.5" />}{st.signedIn ? 'Sign in again' : 'Sign in to Azure'}</Button>
     </div>
   )
 }
