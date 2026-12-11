@@ -6,7 +6,7 @@
 // (They were kept in one browser's localStorage, by the line's own words: a rewrite orphaned them. What a browser still
 // holds is sent to the server once, and left where it is.)
 import { Check, MessageSquare, MessageSquarePlus, Send, X } from 'lucide-react'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Remark } from '../../server/card.ts'
 import type { Topic } from '../../server/discussions.ts'
 import { useAct } from '../act.ts'
@@ -100,7 +100,15 @@ export function Noted({ id, children }: { id: string; children: ReactNode }) {
   const c = useContext(RemarksCtx), ref = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null)
   const saved = c?.notes[id], isOpen = !!c && c.open === id
   const [draft, setDraft] = useState('')
-  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined), wrap = useRef<HTMLDivElement>(null), resting = useRef(false)
+  // where the exchange opens: in the empty space right of the story when the page has it (nothing read is covered), else under the line
+  const [beside, setBeside] = useState(false)
+  useLayoutEffect(() => {
+    if (!isOpen || !wrap.current) return
+    let edge = window.innerWidth
+    for (let el = wrap.current.parentElement; el; el = el.parentElement) if (getComputedStyle(el).overflowX !== 'visible') { edge = Math.min(edge, el.getBoundingClientRect().right); break }
+    setBeside(wrap.current.getBoundingClientRect().right + 40 + 320 + 12 <= edge)
+  }, [isOpen])
   const see = c?.see
   useEffect(() => { see?.(id, true); return () => see?.(id, false) }, [id, see])
   useEffect(() => () => clearTimeout(rest.current), [])
@@ -112,17 +120,23 @@ export function Noted({ id, children }: { id: string; children: ReactNode }) {
   if (!c) return <>{children}</>
   const has = said.length > 0, steer = saved?.steer
   // resting on the line opens it (a pass over it on the way elsewhere does not); leaving folds it unless words are being typed
-  const enter = () => { clearTimeout(rest.current); if (!isOpen) rest.current = setTimeout(() => c.setOpen(id), 280) }
-  const leave = () => { clearTimeout(rest.current); if (isOpen && !draft.trim() && !send.pending) rest.current = setTimeout(() => c.setOpen(undefined), 350) }
+  // (a move counts as well as an entry: the pointer may already be on the line when it is drawn, or when its exchange was folded)
+  const enter = () => {
+    if (isOpen) { clearTimeout(rest.current); return }
+    if (resting.current) return
+    clearTimeout(rest.current); resting.current = true
+    rest.current = setTimeout(() => { resting.current = false; c.setOpen(id) }, 280)
+  }
+  const leave = () => { clearTimeout(rest.current); resting.current = false; if (isOpen && !draft.trim() && !send.pending) rest.current = setTimeout(() => c.setOpen(undefined), 350) }
   return (
-    <div className="group/noted relative" onMouseEnter={enter} onMouseLeave={leave}>
+    <div ref={wrap} className="group/noted relative" onMouseEnter={enter} onMouseMove={enter} onMouseLeave={leave}>
       <div ref={ref}>{children}</div>
       <button onClick={() => c.setOpen(isOpen ? undefined : id)} aria-expanded={isOpen} aria-label={has ? 'Your remarks on this line' : 'Leave a remark on this line'}
               className={`btn-ghost absolute -right-8 top-0.5 grid size-6 place-items-center !p-0 transition-[opacity,background-color,color] duration-150 focus-visible:opacity-100 ${steer ? 'text-accent-text opacity-100' : has ? 'text-fg-3 opacity-100' : isOpen ? 'text-fg-2 opacity-100' : 'text-fg-4 opacity-0 hover:text-fg-2 group-hover/noted:opacity-100'}`}>
         {steer ? <Check className="size-3.5" /> : has ? <MessageSquare className="size-3.5" /> : <MessageSquarePlus className="size-3.5" />}
       </button>
       {isOpen && (
-        <div className="absolute -right-8 top-8 z-20 w-80 max-w-[80vw] overflow-hidden rounded-ctl bg-surface-2/95 shadow-e3 ring-1 ring-line backdrop-blur animate-[detail-in_200ms_var(--ease-snappy)]">
+        <div className={`absolute z-20 w-80 max-w-[80vw] overflow-hidden rounded-ctl bg-surface-2/95 shadow-e3 ring-1 ring-line backdrop-blur animate-[detail-in_200ms_var(--ease-snappy)] ${beside ? 'left-full top-0 ml-10' : '-right-8 top-8'}`}>
           {has && (
             <div className="max-h-56 space-y-1.5 overflow-y-auto px-2.5 pt-2.5">
               {said.map((t, i) => (
