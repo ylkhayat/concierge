@@ -20,10 +20,10 @@ export const TOPIC: Record<Topic, { label: string; icon: LucideIcon; question: s
 export function useDiscussions(target: string | undefined, member?: string) {
   // a Work's cards are read with the page's own part, so the server reads the Work's parts as they are linked now
   const path = target ? `/discussions?target=${encodeURIComponent(target)}${member && target.startsWith('work:') ? `&member=${encodeURIComponent(member)}` : ''}` : undefined
-  // cached per target (the main chat's turns and both cards share it). Nothing is read on a timer at rest (it was, every
-  // minute, for every target on screen): only while a card is being written or is answering, a slow read covers a
-  // message the stream dropped, so a tile can't stay "writing" after the card is there
-  const q = useApi<Discussions>(path, { refetchInterval: (x) => (Object.values(x.state.data ?? {}).some((d) => d.busy) ? 5000 : false) })
+  // cached per target (the main chat's turns and both cards share it). Never read on a timer: the server names this
+  // target on every change of a card, its first words as they come included (discussions.ts `told`), and a stream that
+  // dropped is read again in full when it reconnects (live.ts), so a tile can't stay "writing" after the card is there
+  const q = useApi<Discussions>(path)
   return { d: q.data, set: (v: Discussions | undefined) => { if (path) remember(path, v) }, read: () => q.refetch() }
 }
 
