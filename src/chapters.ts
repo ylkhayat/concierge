@@ -24,7 +24,23 @@ export function chaptersOf(feed: Activity[]): Chapter[] {
  */
 export function once(feed: Activity[]): Activity[] {
   const results = new Set(feed.filter((a) => a.kind === 'result').map((a) => a.text.trim()))
-  return results.size ? feed.filter((a) => a.kind !== 'text' || !results.has(a.text.trim())) : feed
+  // the same hand-over said again (feeds written before the server said it once): shown the first time
+  const handed = new Set<string>()
+  const again = (a: Activity) => { if (a.kind !== 'event' || !a.text.startsWith('Handed over to ')) return false; if (handed.has(a.text)) return true; handed.add(a.text); return false }
+  return feed.filter((a) => !again(a) && (a.kind !== 'text' || !results.has(a.text.trim())))
+}
+/** How long the agent worked across these lines: the time between them, without the stretches nothing happened in.
+ *  A step may run long (two hours at most is believed); a note is followed by more within minutes or the work had
+ *  stopped. Notes days apart once read "Worked 324h 53m". `until`: when the next thing was said, or now. */
+export function workedMs(items: Pick<Activity, 'at' | 'kind'>[], until?: number): number {
+  let ms = 0
+  for (let i = 0; i < items.length; i++) {
+    const next = i + 1 < items.length ? Date.parse(items[i + 1].at) : until
+    if (next === undefined) break
+    const gap = next - Date.parse(items[i].at)
+    if (gap > 0 && gap <= (items[i].kind === 'tool' ? 2 * 3_600_000 : 5 * 60_000)) ms += gap
+  }
+  return ms
 }
 /** A handover the server sent an agent on another's behalf: not your words, though it travels the same way. */
 export const HANDOVER = /^Hand(?:ed )?over from (?:the agent on )?(.+?)(?::|\s\(|$)/

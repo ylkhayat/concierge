@@ -29,7 +29,8 @@ export function HandedPanel({ h, onOpen }: { h: Handed; onOpen: (p: { repo: stri
         ))}
         {h.to.length > 1 && ' (its stack)'}{' '}
         <span className="text-fg-3">{ago(h.at)}, {h.why === 'opened' ? 'when its run opened it' : h.why === 'pr-agent' ? 'once its agent worked on it' : 'as it has pull requests'}.</span>{' '}
-        Its agent owns the next steps now; this ticket’s own were written before that, so they are no longer offered.
+        {main.prState === 'open' ? 'Its agent owns the next steps now; this ticket’s own were written before that, so they are no longer offered.'
+          : `It is ${main.prState}, so nothing waits there: new words here start a new pull request.`}
       </p>
       <button type="button" onClick={() => onOpen(main)} className={`${primary} w-full justify-center py-2.5`}>
         {main.prState === 'merged' ? <GitMerge className="size-4" /> : <GitPullRequest className="size-4" />}Open #{main.number}{main.prState === 'open' ? ' and its agent' : ''}
@@ -51,7 +52,7 @@ export function HandedPanel({ h, onOpen }: { h: Handed; onOpen: (p: { repo: stri
       {!!h.carry?.length && (
         <details className="rounded-ctl px-2.5 py-1.5 text-small ring-1 ring-line">
           <summary className="cursor-pointer list-none text-fg-3 hover:text-fg-1">
-            {h.carry.length} step{h.carry.length === 1 ? '' : 's'} left open here {h.carriedAt ? `went to #${h.main}’s agent ${ago(h.carriedAt)}` : `go to #${h.main}’s agent with the next word it gets`}
+            {h.carry.length} step{h.carry.length === 1 ? '' : 's'} left open here {h.carriedAt ? `went to #${h.main}’s agent ${ago(h.carriedAt)}` : main.prState === 'open' ? `go to #${h.main}’s agent with the next word it gets` : 'when it ended'}
           </summary>
           <ul className="mt-1.5 space-y-0.5 text-meta text-fg-3">{h.carry.map((l, i) => <li key={i}>{l.replace(/^- /, '')}</li>)}</ul>
         </details>

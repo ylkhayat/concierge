@@ -127,6 +127,7 @@ export type StackRef = { repo: string; number: number; title: string; url: strin
 /** One exec run: one or more tickets, worked (and stacked) in order by the exec command. */
 export type ExecRun = {
   id: string
+  handedSaid?: string[] // the hand-over lines already in its feed (index.ts settleHandover): each said once
   as?: import('./roles.ts').Role // the role it was started in (roles.ts)
   ids: string[]
   plan?: import('./router.ts').Plan // the skills, environment and steps picked for it before it started (router.ts)

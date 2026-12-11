@@ -13,7 +13,7 @@ import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { LANE } from './NextSteps.tsx'
 import { BgNow, turnOver } from './Background.tsx'
-import { chaptersOf, HANDOVER, handoverSplit, once, quietWaits, type Chapter } from '../chapters.ts'
+import { chaptersOf, HANDOVER, handoverSplit, once, quietWaits, workedMs, type Chapter } from '../chapters.ts'
 import { clock, stamp, when } from '../time.ts'
 
 const TOOL_ICON: Record<string, LucideIcon> = {
@@ -109,7 +109,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
             const [first, ...more] = a.text.split('\n'), to = handed[1].split(', ')[0]
             const self = { key: here, label: places?.find((m) => m.key === here)?.label ?? 'here' }
             // (a PR is named by number only here: it opens from the list, the card just says where the work went)
-            return <HandoverCard key={k} at={a.at} body={[first.slice(handed[0].length).replace(/^[:\s]+/, ''), more.join('\n').trim()].filter(Boolean).join('\n\n')} src={self} dst={{ key: to.startsWith('#') ? undefined : `ticket:${to}`, label: handed[1] }} />
+            return <HandoverCard key={k} at={a.at} body={[first.slice(handed[0].length).replace(/^[.:\s]+/, ''), more.join('\n').trim()].filter(Boolean).join('\n\n')} src={self} dst={{ key: to.startsWith('#') ? undefined : `ticket:${to}`, label: handed[1] }} />
           }
           const ho = a.kind === 'you' ? HANDOVER.exec(a.text) : null
           if (ho) { const to = a.partKey ?? here; return <HandoverCard key={k} at={a.at} body={a.text.split('\n').slice(1).join('\n').trim()} src={placeOf(ho[1], to, places)} dst={to ? { key: to, label: places?.find((m) => m.key === to)?.label ?? (to.startsWith('pr:') ? `#${to.split('#').pop()}` : to.replace(/^ticket:/, '')) } : { label: 'here' }} /> }
@@ -342,7 +342,7 @@ function Worked({ items, until, open: start, live, render }: { items: Activity[]
   for (const a of items.filter((x) => x.kind === 'tool')) { const n = /^in the background\b/.test(a.text) && a.tool !== 'Bash' ? 'helpers' : a.tool === 'Bash' ? a.text.replace(/^in the background: /, '').trim().split(/\s+/)[0].replace(/^.*\//, '') : a.tool ?? 'tool'; count.set(n, (count.get(n) ?? 0) + 1) }
   const names = [...count].sort((x, y) => y[1] - x[1]).map(([n]) => n)
   const steps = items.filter((a) => a.kind === 'tool').length, notes = items.length - steps
-  const ms = (until ? Date.parse(until) : live ? Date.now() : Date.parse(items.at(-1)!.at)) - Date.parse(items[0].at)
+  const ms = live && !until ? Date.now() - Date.parse(items[0].at) : workedMs(items, until ? Date.parse(until) : undefined)
   const warn = items.some((a) => a.kind === 'denied' || a.kind === 'error')
   return (
     <li className="list-none">
