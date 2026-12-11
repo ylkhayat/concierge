@@ -9,7 +9,7 @@ import type { BgTask } from '../../server/background.ts'
 import { useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { api } from '../lib.ts'
-import { useArm } from '../arm.tsx'
+import { StopBtn } from './Background.tsx'
 
 type Watch = { id?: string; check: string; then: string; until: string; at?: string; run?: string; log?: string; on?: string; error?: string }
 type Run = { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches?: Watch[]; parent?: string; role?: string; helpers?: number }
@@ -115,7 +115,6 @@ function refOf(r: Run): { ref: string; title: string } {
  *  read every 2s while the panel is open; a running one can be stopped (armed). */
 function Missions({ r, toast }: { r: Run; toast: Toast }) {
   const [tasks, setTasks] = useState<Task[]>()
-  const { armed, arm } = useArm()
   useEffect(() => {
     let on = true
     const get = () => api(`${baseOf(r)}/background`).then((v: { tasks: Task[] }) => on && setTasks(v.tasks), () => on && setTasks([]))
@@ -123,7 +122,6 @@ function Missions({ r, toast }: { r: Run; toast: Toast }) {
     const t = setInterval(get, 2000)
     return () => { on = false; clearInterval(t) }
   }, [r.key])
-  const stop = (t: Task) => api(`${baseOf(r)}/background/stop`, { task: t.id }).then((x: { stopped: number }) => toast(x.stopped ? 'Stopped it' : 'Nothing was running'), (e: Error) => toast(e.message, 'error'))
   const list = (tasks ?? []).filter((t) => !t.parent).sort((a, b) => Number(b.alive) - Number(a.alive) || b.at.localeCompare(a.at))
   if (!tasks) return <p className="font-mono text-micro text-fg-3">reading…</p>
   if (!list.length) return <p className="text-meta text-fg-3">Nothing in the background.</p>
@@ -133,7 +131,7 @@ function Missions({ r, toast }: { r: Run; toast: Toast }) {
         <div key={t.id} className="flex min-w-0 flex-col overflow-hidden rounded-ctl border border-term-line bg-term-bg">
           <TermBlock cmd={t.cmd} live={t.alive} meta={t.alive ? `${t.cpu}% · ${t.mb} MB` : t.stoppedAt ? `stopped ${ago(t.stoppedAt)}` : t.endedAt ? `ended ${ago(t.endedAt)}` : 'ended'}
                      text={t.tail ?? (t.kind === 'agent' ? t.summary ?? 'a helper: its words are on its run' : t.output ? '' : 'its output isn\'t written anywhere Concierge can read')} tall />
-          {t.alive && <button onClick={() => arm(t.id, () => void stop(t))} className={`btn-ghost btn-sm m-1.5 mt-0 self-end font-mono text-micro text-term-dim hover:text-term-err ${armed === t.id ? '!text-term-err' : ''}`}>{armed === t.id ? 'confirm stop' : 'stop'}</button>}
+          {t.alive && <StopBtn base={baseOf(r)} body={{ task: t.id }} what="it" toast={toast} k={t.id} label="Stop" labelArmed="confirm stop" className="btn-ghost btn-sm m-1.5 mt-0 self-end font-mono text-micro text-term-dim hover:text-term-err">stop</StopBtn>}
         </div>
       ))}
     </div>

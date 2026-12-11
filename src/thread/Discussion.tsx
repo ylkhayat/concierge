@@ -5,6 +5,7 @@ import { Compass, Target, type LucideIcon } from 'lucide-react'
 import type { CardView as D, Topic } from '../../server/discussions.ts'
 import { api, type Activity } from '../lib.ts'
 import { remember, useApi } from '../query.ts'
+import { ActBtn } from '../design/Btn.tsx'
 import { useMemo } from 'react'
 
 export type { Topic }
@@ -61,14 +62,15 @@ export const useWork = (member: string) => useApi<WorkView>(`/works?member=${enc
 export function WorkStrip({ work, here, onOpen, toast }: { work?: WorkView; here: string; onOpen: (key: string) => void; toast: Toast }) {
   if (!work || work.members.length < 2) return null
   const pair = (k: string) => work.links.find(([a, b]) => a === k || b === k)
-  const unlink = (k: string) => { const p = pair(k)!; api('/works/unlink', { a: p[0] === k ? p[1] : p[0], b: k }).then(() => toast(`Unlinked ${k.replace(/^\w+:/, '')}: it keeps a copy of what was said`), (e: Error) => toast(e.message, 'error')) }
   return (
     <div className="flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-x-auto whitespace-nowrap text-meta [scrollbar-width:none]" aria-label="This work's parts" title="One work: these share one memory, one pair of cards and one chat">
       <span className="mr-1 shrink-0 text-fg-4">Work</span>
       {work.members.map((m) => (
         <span key={m.key} className={`group/m inline-flex shrink-0 items-center rounded-full pl-1.5 ${m.key === here ? 'bg-accent-soft pr-1.5 text-fg-1' : 'pr-0.5 text-fg-3 hover:bg-hover hover:text-fg-1'}`}>
           <button type="button" onClick={() => m.key !== here && onOpen(m.key)} title={`${m.label} ${m.title}`} className={`font-mono ${m.kind === 'ticket' ? 'text-accent-text' : ''}`}>{m.label}</button>
-          {m.key !== here && pair(m.key) && <button type="button" onClick={() => unlink(m.key)} title="Unlink: it leaves this work, with a copy of what was said" className="rounded-full px-1 text-fg-4 opacity-0 transition-opacity hover:text-fail-text group-hover/m:opacity-100">×</button>}
+          {m.key !== here && pair(m.key) && <ActBtn variant="bare" why="none" label={`Unlink ${m.label}`} tip="Unlink: it leaves this work, with a copy of what was said" className="rounded-full px-1 text-fg-4 opacity-0 transition-opacity hover:text-fail-text focus-visible:opacity-100 group-hover/m:opacity-100 group-focus-within/m:opacity-100"
+          run={() => { const p = pair(m.key)!; return api('/works/unlink', { a: p[0] === m.key ? p[1] : p[0], b: m.key }).catch((e: Error) => { toast(e.message, 'error'); throw e }) }}
+          onDone={() => toast(`Unlinked ${m.key.replace(/^\w+:/, '')}: it keeps a copy of what was said`)}>×</ActBtn>}
         </span>
       ))}
     </div>

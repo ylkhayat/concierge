@@ -10,7 +10,7 @@ import type { NextSteps as Steps } from '../../server/next.ts'
 import { composeChecklist, type Step } from '../../server/reply.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
-import { Btn } from '../design/Btn.tsx'
+import { ActBtn, Btn } from '../design/Btn.tsx'
 import { api, type PrView } from '../lib.ts'
 import { refresh } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
@@ -190,7 +190,6 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
   // the stack realigned in one go, by Concierge rather than an agent per PR: each PR rebased on the one below it and
   // force-pushed with lease (Smart rebase on the stack). After the pushes have landed; asks for a second click
   const restackable = acts.data?.find((a) => a.id === 'smart-rebase')?.counts.stack ?? 0
-  const restack = () => arm('restack', () => void api(`/prs/${enc(anchor!.id)}/actions`, { action: 'smart-rebase', scope: 'stack' }).then((r: { count: number }) => toast(`Restacking ${r.count} PRs: each on the one below, pushed with lease`), (e: Error) => toast(e.message, 'error')))
   // a conflict still standing: its card keeps one side in a click, or Answer hands it to the agent with your picks
   // a conflict's sides as buttons: each side in its agent's words (a decision: the question and the option chosen now)
   const sideLabel = (id: string) => {
@@ -268,7 +267,9 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
         </section>
       ))}
       {showPlan && <PlanView p={p!} chosen={chosen} choose={choose} stepOn={stepOn} toggle={toggle} prsOf={prsOf}
-        restack={restackable > 1 ? <button onClick={restack} title="Rebase each PR of the stack on the one below it, with the fixes its agent left on its side branch, and push it with lease, in one go. Waits until no agent in the stack is working" className={`relative ml-auto inline-flex items-center gap-1 btn-outline btn-sm ${armed === 'restack' ? 'isolate overflow-hidden' : ''}`}>{armed === 'restack' ? <ArmLabel>{`Confirm: restack ${restackable} PRs`}</ArmLabel> : <><Layers className="size-3.5" />Land and restack {restackable}</>}{armed === 'restack' && <ArmBar on="plain" />}</button> : null} />}
+        restack={restackable > 1 ? <ActBtn variant="outline" size="sm" icon={Layers} className="ml-auto" tip="Rebase each PR of the stack on the one below it, with the fixes its agent left on its side branch, and push it with lease, in one go. Waits until no agent in the stack is working"
+          run={() => api(`/prs/${enc(anchor!.id)}/actions`, { action: 'smart-rebase', scope: 'stack' }) as Promise<{ count: number }>} onDone={(r) => toast(`Restacking ${r.count} PRs: each on the one below, pushed with lease`)}
+          confirm={{ armed: armed === 'restack', arm: (go) => arm('restack', go), label: `Confirm: restack ${restackable} PRs` }}>Land and restack {restackable}</ActBtn> : null} />}
       {!showPlan && plan.isFetching && !raw && <p className="flex items-center gap-2 px-1 py-3 text-small text-fg-3"><Spinner size="md" />Reading the {all.length} items of {waiting.length} PRs together…</p>}
       {!showPlan && plan.isError && !raw && <p className="px-1 text-meta text-wait-text">Couldn’t boil them down ({(plan.error as Error).message}): here is every item as the agents wrote it.</p>}
       {(raw || (!showPlan && !plan.isFetching)) && waiting.map((m) => (

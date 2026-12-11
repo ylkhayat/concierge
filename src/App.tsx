@@ -57,6 +57,8 @@ import { shortcuts } from './shortcuts.ts'
 import { Caught } from './ui/Caught.tsx'
 import { Settled } from './ui/Settled.tsx'
 import { Spinner } from './design/Spinner.tsx'
+import { Btn } from './design/Btn.tsx'
+import { useAct } from './act.ts'
 import { Meter as Bar } from './design/Meter.tsx'
 
 const readHash = () => decodeURIComponent(location.hash.slice(1)) || undefined
@@ -111,7 +113,9 @@ export function App() {
   const [pickedPrs, setPickedPrs] = useState<string[]>([]) // Review's picks, for a planned batch of reviews
   const [query, setQueryState] = useState(() => param('q') ?? '')
   const setQuery = (q: string) => { setQueryState(q); setParam('q', q) }
-  const [refreshing, setRefreshing] = useState(false)
+  // Refresh and the `r` shortcut: one run at a time each; a failure is said in a toast (the controls are small)
+  const poll = useAct((exec: boolean) => api(exec ? '/exec/poll' : '/poll', {}))
+  const resume = useAct((id: string) => api(`/prs/${enc(id)}/resume-terminal`, {}))
   // Design's view (its map, its components, its tokens), from the address
   const [designView, setDesignView] = useState<DesignView>(() => designViewOf(location.pathname))
   // the one live connection: what it says lands in the cache (live.ts), and each part of the page reads its own share
@@ -300,14 +304,14 @@ export function App() {
         if (e.key === 'h') { if (open?.url) window.open(open.url, '_blank') } else if (e.key === 'c') { if (role === 'developer') goCodebase() } else if (to) setMode(to.mode, to.design)
       }
       else if (e.key === 'g') chord.current = Date.now()
-      else if (open?.job && e.key === 'r') api(`/prs/${enc(open.id)}/resume-terminal`, {}).then(() => toast('Opened the session in Terminal'))
+      else if (open?.job && e.key === 'r') void resume.elsewhere(toast, 'Opened the session in Terminal')(open.id)
       else if (e.key === 'Escape' && !document.querySelector(':popover-open')) select(undefined)
       else return
       e.preventDefault()
   })
   useEffect(() => { addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey) }, [onKey])
 
-  const refresh = () => { setRefreshing(true); api('/poll', {}).finally(() => setRefreshing(false)) }
+  const refresh = () => void poll.elsewhere(toast)(false)
 
   // the gear opens Settings where you last were in it; the first time, on How it works
   const openSettings = () => { let last: string | null = null; try { last = localStorage.getItem('settings:last') } catch { /* none kept */ } setSettingsOpen((last as SettingsTab) || 'overview') }
@@ -327,9 +331,8 @@ export function App() {
     </span>
   )
   const refreshBtn = (
-    <button onClick={mode === 'exec' ? () => { setRefreshing(true); api('/exec/poll', {}).finally(() => setRefreshing(false)) } : refresh} title={mode === 'exec' ? 'Refresh from Linear' : 'Refresh from GitHub'} aria-label="Refresh" className="group rounded-chip p-1 transition-colors hover:bg-hover hover:text-fg-1">
-      <RefreshCw className={`size-3.5 transition-transform duration-500 ${refreshing ? 'animate-spin' : 'group-hover:rotate-90'}`} />
-    </button>
+    <Btn variant="bare" why="none" icon={RefreshCw} label={mode === 'exec' ? 'Refresh from Linear' : 'Refresh from GitHub'} act={poll} onClick={() => void poll.elsewhere(toast)(mode === 'exec')}
+         iconClass={poll.pending ? '' : 'transition-transform duration-500 group-hover:rotate-90'} className="group rounded-chip p-1 transition-colors hover:bg-hover hover:text-fg-1" />
   )
 
   // the two workspaces: Review reads and judges (list + detail), Exec ships (board + console)
@@ -474,7 +477,7 @@ export function App() {
         {recentPrs.map((id) => (
           <Activity key={id} mode={!codebaseRepo && !stackPage && id === pr?.id ? 'visible' : 'hidden'}>
           <Detail>
-            <PrPageLive id={id} selected={selected} onBack={() => select(undefined)} toast={toast} onSelect={select} onOpenLinked={(l) => (l.kind === 'ticket' ? goTicket(l.id) : select(l.id))} refreshing={refreshing} onSync={refresh} />
+            <PrPageLive id={id} selected={selected} onBack={() => select(undefined)} toast={toast} onSelect={select} onOpenLinked={(l) => (l.kind === 'ticket' ? goTicket(l.id) : select(l.id))} refreshing={poll.pending} onSync={refresh} />
           </Detail>
           </Activity>
         ))}

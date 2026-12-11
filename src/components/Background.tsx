@@ -4,11 +4,27 @@ import type { BgTask } from '../../server/background.ts'
 import { ago, api, type Activity } from '../lib.ts'
 import { brief } from '../../server/brief.ts'
 
-import { useArm, ArmLabel } from '../arm.tsx'
+import { useArm } from '../arm.tsx'
+import { ActBtn } from '../design/Btn.tsx'
 
+const stopCls = 'shrink-0 rounded-chip px-1.5 py-0.5 text-meta font-medium text-fg-3 ring-1 ring-line hover:text-fail-text'
 type Task = BgTask & { alive: boolean; outlived: boolean; pids: number[]; cpu: number; mb: number; tail?: string }
 type View = { tasks: Task[]; procs: { pid: number; cmd: string; cpu: number; mb: number }[] }
 const KIND = { shell: { icon: TerminalSquare, label: 'Background shell' }, agent: { icon: Bot, label: 'Background subagent' }, detached: { icon: Layers, label: 'Detached command' } }
+
+type Say = (m: string, tone?: 'ok' | 'error') => void
+/** One Stop: it has its own pending and its reason beside it (a failed stop used to say nothing but a toast), and asks twice (arm). */
+export function StopBtn({ base, body, what, toast, k, label, labelArmed, icon, iconClass, className, children }: {
+  base: string; body: { task?: string; pid?: number }; what: string; toast?: Say; k: string; label: string; labelArmed: string; icon?: typeof Square; iconClass?: string; className: string; children?: string
+}) {
+  const { armed, arm } = useArm()
+  return (
+    <ActBtn variant="bare" label={label} icon={icon} iconClass={iconClass} className={className}
+            run={() => api(`${base}/background/stop`, body) as Promise<{ stopped: number }>}
+            onDone={(r) => toast?.(r.stopped ? `Stopped ${what}` : `${what}: nothing was running`)}
+            confirm={{ armed: armed === k, arm: (go) => arm(k, go), label: labelArmed }}>{children}</ActBtn>
+  )
+}
 
 /** What a run started in the background: read every few seconds while there is any, so it stays live. */
 export function useBackground(base: string, count: number, live: boolean) {
@@ -30,9 +46,6 @@ export function useBackground(base: string, count: number, live: boolean) {
 
 /** The list itself (the chip's popover, and the phone's sheet). */
 export function List({ v, base, toast }: { v: View; base: string; toast: (m: string, tone?: 'ok' | 'error') => void }) {
-  const { armed, arm } = useArm()
-  const stop = (body: { task?: string; pid?: number }, what: string) => api(`${base}/background/stop`, body).then(
-    (r: { stopped: number }) => toast(r.stopped ? `Stopped ${what}` : `${what}: nothing was running`), (e: Error) => toast(e.message, 'error'))
   const now = Date.now()
   return (
     // p-px: a scrolling box clips at its edges, and the cards' 1px ring sits just outside them
@@ -57,9 +70,7 @@ export function List({ v, base, toast }: { v: View; base: string; toast: (m: str
             <div className="flex items-center gap-3 text-meta text-fg-3">
               {t.checkedAt && <span>the agent checked it {ago(t.checkedAt, now)}</span>}
               {t.alive && t.kind !== 'agent' && (
-                <button onClick={() => arm(t.id, () => stop({ task: t.id }, 'it'))} className="ml-auto inline-flex items-center gap-1 rounded-ctl px-2 py-1 font-medium text-fg-2 ring-1 ring-line-strong hover:text-fail-text">
-                  <Square className="size-3 fill-current" />{armed === t.id ? <ArmLabel>Confirm stop</ArmLabel> : 'Stop'}
-                </button>
+                <StopBtn base={base} body={{ task: t.id }} what="it" toast={toast} k={t.id} label="Stop" labelArmed="Confirm stop" icon={Square} iconClass="size-3 fill-current" className="ml-auto inline-flex items-center gap-1 rounded-ctl px-2 py-1 font-medium text-fg-2 ring-1 ring-line-strong hover:text-fail-text">Stop</StopBtn>
               )}
             </div>
           </div>
@@ -73,9 +84,7 @@ export function List({ v, base, toast }: { v: View; base: string; toast: (m: str
               <li key={p.pid} className="flex items-start gap-2 text-meta">
                 <code className="min-w-0 flex-1 break-all font-mono text-fg-2 ">{p.cmd}</code>
                 <span className="shrink-0 font-mono text-fg-3">{p.cpu}% · {p.mb} MB</span>
-                <button onClick={() => arm(`p${p.pid}`, () => stop({ pid: p.pid }, `process ${p.pid}`))} aria-label="Stop" className="shrink-0 text-fg-3 hover:text-fail-text">
-                  {armed === `p${p.pid}` ? <span className="font-semibold">stop?</span> : <Square className="size-3 fill-current" />}
-                </button>
+                <StopBtn base={base} body={{ pid: p.pid }} what={`process ${p.pid}`} toast={toast} k={`p${p.pid}`} label="Stop" labelArmed="stop?" icon={Square} iconClass="size-3 fill-current" className="shrink-0 text-fg-3 hover:text-fail-text" />
               </li>
             ))}
           </ul>
@@ -99,16 +108,10 @@ export function turnOver(feed: Activity[]) {
 export function BgNow({ base, count, parked, open: start = false, toast }: { base: string; count: number; parked?: boolean; open?: boolean; toast?: (m: string, tone?: 'ok' | 'error') => void }) {
   const v = useBackground(base, Math.max(count, 1), true)
   const [open, setOpen] = useState(start)
-  const { armed, arm } = useArm()
   const running = (v?.tasks ?? []).filter((t) => t.alive)
   // what else runs under the agent (tests or an eval it started some other way): what it may well be waiting on
   const procs = (v?.procs ?? []).filter((p) => !/^(?:\S*\/)?(?:bash|sh|zsh|sleep|tail|cat|grep)\b/.test(brief(p.cmd)))
   if (!running.length && !procs.length) return null
-  const stop = (body: { task?: string; pid?: number }, what: string) => api(`${base}/background/stop`, body).then(
-    (r: { stopped: number }) => toast?.(r.stopped ? `Stopped ${what}` : `${what}: nothing was running`), (e: Error) => toast?.(e.message, 'error'))
-  const stopBtn = (key: string, go: () => void) => (
-    <button onClick={() => arm(key, go)} className="shrink-0 rounded-chip px-1.5 py-0.5 text-meta font-medium text-fg-3 ring-1 ring-line hover:text-fail-text">{armed === key ? <ArmLabel>Stop?</ArmLabel> : 'Stop'}</button>
-  )
   const now = Date.now()
   const name = (t: Task) => (t.kind === 'agent' ? t.cmd : brief(t.cmd))
   return (
@@ -129,7 +132,7 @@ export function BgNow({ base, count, parked, open: start = false, toast }: { bas
                 {t.kind === 'agent' ? <Bot className="size-3.5 shrink-0 text-fg-4" /> : <TerminalSquare className="size-3.5 shrink-0 text-fg-4" />}
                 <span className={`min-w-0 flex-1 truncate ${t.kind === 'agent' ? 'text-fg-1' : 'font-mono text-meta text-fg-1'}`} title={t.cmd}>{name(t)}</span>
                 <span className="shrink-0 text-meta tabular-nums text-fg-4">for {ago(t.at, now).replace(/ ago$/, '')}</span>
-                {t.kind !== 'agent' && stopBtn(t.id, () => stop({ task: t.id }, 'it'))}
+                {t.kind !== 'agent' && <StopBtn base={base} body={{ task: t.id }} what="it" toast={toast} k={t.id} label="Stop" labelArmed="Stop?" className={stopCls}>Stop</StopBtn>}
               </p>
               {t.tail ? <pre className="mt-1 max-h-28 overflow-auto rounded-ctl bg-zinc-950 px-2 py-1.5 font-mono text-micro leading-snug text-zinc-200">{t.tail.split('\n').slice(-6).join('\n')}</pre>
                 : <p className="mt-0.5 pl-5.5 text-meta text-fg-4">{t.kind === 'agent' ? 'A subagent: it reports back when done.' : 'No output yet.'}</p>}
@@ -140,7 +143,7 @@ export function BgNow({ base, count, parked, open: start = false, toast }: { bas
               <Cpu className="size-3.5 shrink-0 text-fg-4" />
               <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-1" title={p.cmd}>{brief(p.cmd)}</span>
               <span className="shrink-0 font-mono text-micro text-fg-4">{p.cpu}% · {p.mb} MB</span>
-              {stopBtn(`p${p.pid}`, () => stop({ pid: p.pid }, `process ${p.pid}`))}
+              <StopBtn base={base} body={{ pid: p.pid }} what={`process ${p.pid}`} toast={toast} k={`p${p.pid}`} label="Stop" labelArmed="Stop?" className={stopCls}>Stop</StopBtn>
             </li>
           ))}
         </ul>

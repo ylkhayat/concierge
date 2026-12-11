@@ -6,6 +6,7 @@ import { api, enc, type PrView, type TicketView } from '../lib.ts'
 import { statusMeta } from './StatusBadge.tsx'
 import { Tour } from './Tour.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { useAct } from '../act.ts'
 
 /** A PR whose explanation is there to read (done, for its current push or an earlier one). */
 const readable = (p: PrView) => !p.closed && !!p.explain && p.explain.state === 'done'
@@ -84,7 +85,8 @@ function Reader({ pr, prs, next, onSelect, toast }: { pr: PrView; prs: PrView[];
     api(`/prs/${enc(pr.id)}/explain`).then((d: { overlay?: Overlay }) => setO(d.overlay ?? null), () => setO(null))
   }, [pr.id, pr.explain?.endedAt])
   const busy = pr.explain?.state === 'running' || pr.explain?.state === 'queued'
-  const explain = () => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining the latest push'), (e: Error) => toast(e.message, 'error'))
+  const explainAct = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}))
+  const explain = () => void explainAct.elsewhere(toast, 'Explaining the latest push')()
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex shrink-0 items-center gap-2 border-b border-line px-2 py-2 ">
