@@ -65,11 +65,35 @@ export const ask = <T>(what: string, input: unknown, only?: string) => Promise.a
 export type Machine = { name: string; base: string; status?: WorkerStatus; seen: number }
 export const machines = new Map<string, Machine>()
 
+// --- placing on change, not on a timer: what waits for room is placed the moment a machine has more of it
+let roomGrew: (() => void) | undefined
+/** Called when a machine has more room than it had (one came, or one of its runs ended): the queue is placed again (runner.ts pump). */
+export const onRoom = (f: () => void) => { roomGrew = f }
+const roomOf = (m?: Machine) => (m?.status ? m.status.slots - m.status.running : 0)
+/** A machine answered a run with "full": it has no room, as of now. With what it said of itself when it said so; without, its room is taken as none until it is asked again. */
+export function markFull(name: string, status?: WorkerStatus) {
+  const m = machines.get(name)
+  if (!m?.status) return
+  m.status = status ? { ...m.status, ...status } : { ...m.status, running: Math.max(m.status.running, m.status.slots) }
+}
+/** Ask one machine how it stands now (a run of ours just ended there: its room is known at once, not at the next round). */
+export async function lookAt(name: string) {
+  const m = machines.get(name)
+  if (!m) return
+  const status = await call<WorkerStatus>(m.base, token(), 'GET', '/status', undefined, 5000).catch(() => undefined)
+  const now = machines.get(name)
+  if (!status || !now || now.base !== m.base) return // gone or silent: the round every 15s says so
+  const before = roomOf(now)
+  machines.set(name, { ...now, status, seen: Date.now() })
+  if (roomOf(machines.get(name)) > before) roomGrew?.()
+}
+
 async function refresh() {
   // only the control plane sends work out; every other machine is a worker itself
   if (!fleet.machine || fleet.elsewhere()) { machines.clear(); return }
   const dir = join(STATE_DIR, 'hosts')
   const names = new Set<string>()
+  let more = false
   // every machine asked at once, not one after another: a machine that is off (asleep, a laptop away) made each round
   // wait its whole 5s timeout before the next was asked, so the round took 5-10s every 15s. One that didn't answer is
   // asked again after a minute, not every round
@@ -88,10 +112,12 @@ async function refresh() {
     if (!!status !== !!was?.status) console.log(`machines: ${name} ${status ? `answers at ${b.worker} (${status.slots} slots)` : `doesn't answer at ${b.worker}`}`)
     if (status && !was?.status) cameBack?.(name, !looked)
     machines.set(name, { name, base: b.worker, status, seen: status ? Date.now() : was?.seen ?? 0 })
+    if (roomOf(machines.get(name)) > roomOf(was)) more = true
     critElsewhere(name, status?.crit)
   }))
   for (const n of machines.keys()) if (!names.has(n)) { machines.delete(n); critElsewhere(n) }
   looked = true
+  if (more) roomGrew?.()
 }
 const silentAt = new Map<string, number>() // when a machine last didn't answer
 let looked = false // the first look after a start: every machine is "new" then, not back

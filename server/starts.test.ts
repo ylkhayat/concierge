@@ -104,3 +104,29 @@ test('a ticket run starts at once and is planned beside: the plan that comes in 
   assert.ok(told.includes(planNote(plan).trim().slice(0, 60)), told.slice(0, 300))
   assert.ok(!run.planning)
 })
+
+test('a run sent to a machine that turns out full is placed again at once, here: no minute waited, nothing counted against it', async () => {
+  await until(() => runner.running() === 0)
+  const { createServer } = await import('node:http')
+  const { machines } = await import('./machines.ts')
+  const asked: string[] = []
+  // a machine that looked empty when it was last asked, and is full when the run arrives: it says so as a code, with how it stands
+  const now = { name: 'win', slots: 1, running: 1, freeMb: 9000, takes: ['review'] }
+  const win = createServer((req, res) => { asked.push(`${req.method} ${req.url}`); res.writeHead(req.url === '/run' ? 409 : 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(req.url === '/run' ? { error: 'win is full', code: 'busy', status: now } : now)) })
+  await new Promise<void>((ok) => win.listen(0, '127.0.0.1', ok))
+  machines.set('win', { name: 'win', base: `http://127.0.0.1:${(win.address() as import('node:net').AddressInfo).port}`, seen: Date.now(), status: { ...now, slots: 50, running: 0 } })
+  Object.assign(process.env, { STUB_WORK_MS: '200' })
+  const id = `bench/repo#${++n}`
+  const pr = (state.prs[id] = { id, repo: 'bench/repo', number: n, title: 'A pull request', url: `https://github.com/bench/repo/pull/${n}`, head: `b${n}`, base: 'main', headSha: 'a'.repeat(40), mine: false, closed: false } as never) as import('./store.ts').Pr
+  const t0 = Date.now()
+  runner.enqueue(pr)
+  const started = await until(() => lines().find((l) => !l.small && l.for === id && l.what === 'start'))
+  assert.deepEqual(asked.filter((a) => a === 'POST /run'), ['POST /run']) // sent there once
+  assert.ok(started.t - t0 < 2000, `placed again ${started.t - t0} ms after it was asked for (it waited a fixed minute before)`)
+  await until(() => pr.job!.state === 'done')
+  assert.ok(!pr.job!.continued && !pr.job!.notBefore) // not a failure of the run's
+  assert.equal(machines.get('win')!.status!.running, 1) // and the machine's room is known from its answer
+  const kept = starts().starts.filter((s) => s.key === id)
+  assert.deepEqual(kept.map((s) => s.ended ?? 'started').sort(), ['busy', 'started']) // both goes are in the measure
+  machines.clear(); win.close()
+})

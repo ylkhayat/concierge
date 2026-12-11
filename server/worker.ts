@@ -82,7 +82,9 @@ export function serveWorker(o: { port: number; host: string; token: () => string
         const s = await body(req) as Spawn & { id: string; label?: string }
         if (!s.id || !Array.isArray(s.args) || typeof s.cwd !== 'string') return send(400, { error: 'bad run' })
         const st = o.status()
-        if (st.running >= st.slots) return send(409, { error: `${st.name} is full` })
+        // full: said as a code (and with how things stand here now), so the control plane places the run elsewhere at
+        // once and knows this machine's room without asking again. An older control plane reads the sentence, as before
+        if (st.running >= st.slots) return send(409, { error: `${st.name} is full`, code: 'busy', status: st })
         const asked = Date.now()
         const child = o.start(s)
         hosted.set(s.id, { label: s.label ?? s.id, child })
@@ -183,10 +185,12 @@ export function remoteAgent(machine: string, base: string, token: string, s: Spa
     kill: (signal: NodeJS.Signals | number = 'SIGTERM') => { if (!ended) void call(base, token, 'POST', `/run/${id}/kill`, { signal }).catch(() => req.destroy()); return true },
     busy: () => call<{ busy: boolean }>(base, token, 'GET', `/run/${id}/busy`).then((r) => r.busy, () => true),
   }) as unknown as AgentProcess & { machine: string; remoteId: string; busy: () => Promise<boolean> }
-  const finish = (code: number | null, signal: string | null, err?: string) => {
+  // how it failed, as a code beside the sentence (outcome.ts goes by the code): 'busy' the machine had no room and
+  // nothing started, 'lost' the connection to it dropped
+  const finish = (code: number | null, signal: string | null, err?: string, why?: 'busy' | 'lost', status?: WorkerStatus) => {
     if (ended) return
     ended = true
-    if (err) proc.emit('error', new Error(err))
+    if (err) proc.emit('error', Object.assign(new Error(err), { code: why ?? 'lost', ...(status && { status }) }))
     stdout.end(); stderr.end()
     setImmediate(() => proc.emit('close', code, signal))
   }
@@ -195,10 +199,13 @@ export function remoteAgent(machine: string, base: string, token: string, s: Spa
       let s2 = ''
       res.on('data', (c) => { s2 += c })
       res.on('end', () => {
-        let why = `HTTP ${res.statusCode}`; try { why = JSON.parse(s2).error ?? why } catch { /* plain */ }
+        let why = `HTTP ${res.statusCode}`, status: WorkerStatus | undefined
+        try { const b = JSON.parse(s2); why = b.error ?? why; if (b.status && typeof b.status.slots === 'number') status = b.status } catch { /* plain */ }
         // 409: the machine had filled up since it was chosen. Nothing started and nothing was lost: said as that, so
-        // the run is placed again, not counted as a dropped connection (three of those end it)
-        finish(null, null, res.statusCode === 409 ? `${NO_ROOM}: ${why}` : `lost the connection to ${machine}: ${why}`)
+        // the run is placed again at once, not counted as a dropped connection (three of those end it). An older
+        // worker sends no code: its 409 never meant anything else
+        const busy = res.statusCode === 409
+        finish(null, null, busy ? `${NO_ROOM}: ${why}` : `lost the connection to ${machine}: ${why}`, busy ? 'busy' : 'lost', status)
       })
       return
     }

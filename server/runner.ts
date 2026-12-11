@@ -34,13 +34,13 @@ import { fleet } from './fleet.ts'
 import { mine, readLines } from './perMachine.ts'
 import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
-import { heldWhy, machines, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
+import { heldWhy, lookAt, machines, markFull, onRoom, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
 import { recordReplies, repliesIn, skippedOf } from './replies.ts'
 import { WATCH_NOTE, watchesIn, withoutWatch } from './watch.ts'
 import { markNotWaiting } from './judge.ts'
-import { whyEnded } from './outcome.ts'
+import { retryDelay, whyEnded } from './outcome.ts'
 import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
 import { sharedNow } from './sharedEnv.ts'
@@ -544,8 +544,10 @@ const pausedNote = (provider: ProviderId = 'claude') => provider !== 'claude' ? 
 const SHUT_OUT_MS = 15 * 60_000
 /** A ticket run's id: 64 random bits, and never one in use (eight hex characters collided once a few thousand runs were kept, and the newer run silently took the older one's place). */
 const runId = () => { let id: string; do id = randomUUID().replace(/-/g, '').slice(0, 16); while (state.execs[id]); return id }
-const NET_NOTE = "It lost its connection to the AI (the network dropped, or a reply never came): it continues where it left off in a minute."
-const soon = () => { setTimeout(() => pump(), 61_000).unref(); return new Date(Date.now() + 60_000).toISOString() }
+// a run that lost its connection goes on after a wait that grows with each time in a row (outcome.ts retryDelay), and
+// the queue is looked at again the moment that wait is over
+const netNote = (ms: number) => `It lost its connection to the AI (the network dropped, or a reply never came): it continues where it left off in ${ms < 50_000 ? `${Math.max(1, Math.round(ms / 1000))} seconds` : 'a minute or two'}.`
+const later = (ms: number) => { setTimeout(() => pump(), ms + 250).unref(); return new Date(Date.now() + ms).toISOString() }
 const waited = (t: { notBefore?: string }) => !t.notBefore || t.notBefore <= new Date().toISOString()
 function startOver(t: { sessionId: string; provider?: ProviderId; resumed?: boolean; resume?: string; costBefore?: number; sessionCostBefore?: number }, key: string) {
   note(key, { at: new Date().toISOString(), kind: 'event', text: `${t.provider ?? 'claude'} couldn't sign in or be paid: it starts over${(config.providers?.fallback ?? []).length ? ' on the next provider that can take it' : ' once it can run again'}.` })
@@ -887,7 +889,8 @@ const CRIT_URL =/(?:crit daemon at|[Cc]rit is (?:open |up )?at) \*{0,2}https?:\/
 
 // --- one agent run, whatever it is for: spawn it, log and read its stream, end it after its result, say how it ended ---
 
-type Ended = { code: number | null; signal: NodeJS.Signals | null; resulted: boolean; turns: number; stderr: string; cancelled: boolean; hung?: boolean }
+type Ended = { code: number | null; signal: NodeJS.Signals | null; resulted: boolean; turns: number; stderr: string; cancelled: boolean; hung?: boolean
+  why?: string } // why: the code its failure carried, when it had one (worker.ts: 'busy', 'lost'), read by outcome.ts before any wording
 const STALL_MS = 15 * 60_000 // no output at all for this long: said in the feed and alerted, once per silence
 // silent this long mid-turn with nothing running under it: it waits on a model reply that never comes (a dropped
 // connection). Stopped and continued in the same session, like a network drop (at most MAX_CONTINUES in a row)
@@ -1252,16 +1255,27 @@ export function runAgent(o: {
     children.delete(o.key)
     runningOn.delete(o.key)
     resultIn.delete(o.key)
-    if (timed) times.ended(o.key, signal ? `signal ${signal}` : code === null ? 'never started' : `exit ${code}`)
+    if (timed) times.ended(o.key, failed ?? (signal ? `signal ${signal}` : code === null ? 'never started' : `exit ${code}`))
+    // a run of ours ended on another machine: how much room it has now is asked at once, and what waits is placed there
+    if (m) void lookAt(m.name)
     if (stopping) return // the server is going down: shutdown() saved it as it stands
-    o.onEnd({ code, signal, resulted, turns, stderr, cancelled: cancelled.delete(o.key), hung })
+    o.onEnd({ code, signal, resulted, turns, stderr, cancelled: cancelled.delete(o.key), hung, ...(failed && { why: failed }) })
     const later = afterward.get(o.key)
     afterward.delete(o.key)
     if (state.afterWords?.[o.key]) { delete state.afterWords[o.key]; save() }
     later?.then(later.texts.join('\n\n'))
   })
-  child.on('error', o.onError)
+  // a failure that says what it is (worker.ts): a machine that answered "full" has no room as of now, so the run is
+  // placed elsewhere at once
+  let failed: string | undefined
+  child.on('error', (e: Error & { code?: unknown; status?: import('./worker.ts').WorkerStatus }) => {
+    if (typeof e.code === 'string') failed = e.code
+    if (e.code === 'busy' && m) markFull(m.name, e.status)
+    o.onError(e)
+  })
 }
+// a machine has more room than it had: what waits for room is placed now, not at the next look
+onRoom(() => pump())
 
 const userLine = (text: string) => JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n'
 const NUDGE_NOTE = '\n\n(Sent from Concierge while you work. Nothing was stopped: keep going with this in mind.)'
@@ -1489,14 +1503,15 @@ function start(pr: Pr, on?: string) {
         save(); bus.emit('change'); pump(); return
       }
       if (e.hung && !e.resulted) job.error = HUNG
-      const why = whyEnded(job.error, e.stderr) // how it ended, as a code (outcome.ts): what follows goes by it
-      if (why === 'no-room') { // it never started: placed again, nothing counted against it
-        ev('queued', 'no room', { error: undefined, notBefore: soon() })
-        save(); bus.emit('change'); return
+      const why = whyEnded(job.error, e.stderr, e.why) // how it ended, as a code (outcome.ts): what follows goes by it
+      if (why === 'no-room') { // it never started: placed again at once, on a machine that has room (that one is known to be full now), nothing counted against it
+        ev('queued', 'no room', { error: undefined })
+        save(); bus.emit('change'); pump(); return
       }
       if (why === 'network' && (job.continued ?? 0) < MAX_CONTINUES) {
-        ev('queued', 'network', { continuing: true, continued: (job.continued ?? 0) + 1, error: undefined, notBefore: soon(), sessionCostBefore: e.resulted ? job.sessionCostUsd : job.sessionCostBefore })
-        told('event', NET_NOTE)
+        const wait = retryDelay(job.continued ?? 0)
+        ev('queued', 'network', { continuing: true, continued: (job.continued ?? 0) + 1, error: undefined, notBefore: later(wait), sessionCostBefore: e.resulted ? job.sessionCostUsd : job.sessionCostBefore })
+        told('event', netNote(wait))
         save(); bus.emit('change'); return
       }
       if (why === 'shut-out') {
@@ -1947,14 +1962,15 @@ function startExec(run: ExecRun, on?: string) {
         return finished()
       }
       if (e.hung && !e.resulted) run.error = HUNG
-      const why = whyEnded(run.error, e.stderr) // how it ended, as a code (outcome.ts): what follows goes by it
-      if (why === 'no-room') { // it never started: placed again, nothing counted against it
-        ev('queued', 'no room', { error: undefined, notBefore: soon() })
+      const why = whyEnded(run.error, e.stderr, e.why) // how it ended, as a code (outcome.ts): what follows goes by it
+      if (why === 'no-room') { // it never started: placed again at once, on a machine that has room, nothing counted against it
+        ev('queued', 'no room', { error: undefined })
         return finished()
       }
       if (why === 'network' && (run.continued ?? 0) < MAX_CONTINUES) {
-        ev('queued', 'network', { continuing: true, continued: (run.continued ?? 0) + 1, error: undefined, notBefore: soon(), costBefore: e.resulted ? (run.costBefore ?? 0) + (run.costUsd ?? 0) : run.costBefore })
-        told('event', NET_NOTE)
+        const wait = retryDelay(run.continued ?? 0)
+        ev('queued', 'network', { continuing: true, continued: (run.continued ?? 0) + 1, error: undefined, notBefore: later(wait), costBefore: e.resulted ? (run.costBefore ?? 0) + (run.costUsd ?? 0) : run.costBefore })
+        told('event', netNote(wait))
         return finished()
       }
       if (why === 'shut-out') {

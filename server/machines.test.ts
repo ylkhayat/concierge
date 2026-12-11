@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // its own state folder: what the store opens and writes must never reach the real one
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-machines-'))
-const { machines, place } = await import('./machines.ts')
+const { machines, place, markFull, lookAt, onRoom } = await import('./machines.ts')
 const { state } = await import('./store.ts')
 
 test('a run goes back to its machine if it has room, else to the one with the most room; a busy work laptop gets little', () => {
@@ -63,4 +63,32 @@ test('DECK_SLOTS=0 means no agents here (a hosted server); unset or junk means t
     process.env.DECK_SLOTS = ''; assert.equal(slotsHere(4), 4)
     process.env.DECK_SLOTS = 'x'; assert.equal(slotsHere(4), 4)
   } finally { if (was === undefined) delete process.env.DECK_SLOTS; else process.env.DECK_SLOTS = was }
+})
+
+test('a machine that answered "full" has no room as of now, and one whose run ended is asked at once: what waits is placed on change', async () => {
+  const { createServer } = await import('node:http')
+  let running = 2
+  const win = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ name: 'windows', slots: 2, running, freeMb: 8000 })) })
+  await new Promise<void>((ok) => win.listen(0, '127.0.0.1', ok))
+  const base = `http://127.0.0.1:${(win.address() as import('node:net').AddressInfo).port}`
+  machines.set('windows', { name: 'windows', base, seen: 0, status: { name: 'windows', slots: 2, running: 0, freeMb: 8000 } }) // as last heard: empty
+  machines.set('mac', { name: 'mac', base: 'http://mac:4748', seen: 0, status: { name: 'mac', slots: 1, running: 0, freeMb: 8000 } })
+  const full = { running: 2, slots: 2, freeMb: 9000 }
+  assert.equal(place(undefined, full, new Map()), 'windows')
+  // it answered the run with "full", and said how it stands: the next placing goes elsewhere, no minute waited
+  markFull('windows', { name: 'windows', slots: 2, running: 2, freeMb: 8000 })
+  assert.equal(place(undefined, full, new Map()), 'mac')
+  // an older worker says only that it is full: taken as no room until it is asked again
+  machines.set('old', { name: 'old', base: 'http://old:4748', seen: 0, status: { name: 'old', slots: 4, running: 1, freeMb: 8000 } })
+  markFull('old'); markFull('mac')
+  assert.equal(place(undefined, full, new Map()), undefined)
+  // one of its runs ended: asked now, and the queue is told the moment it has more room than it had
+  let told = 0
+  onRoom(() => { told++ })
+  await lookAt('windows'); assert.equal(told, 0) // still full
+  running = 1
+  await lookAt('windows'); assert.equal(told, 1)
+  assert.equal(place(undefined, full, new Map()), 'windows')
+  await lookAt('windows'); assert.equal(told, 1) // no more room than before: nothing to place again
+  onRoom(() => {}); machines.clear(); win.close()
 })
