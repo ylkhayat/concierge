@@ -4408,6 +4408,8 @@ serveMachine(() => state.settings.maxJobs, ownUsage, {
   ...replicaExtras,
   // a run here for the control plane ended: the fixes it marked, as patch text, for the ledger there (fixes.ts)
   pool: async () => poolHere(),
+  // a run the control plane placed here died because this machine's claude CLI can't start: repaired here (cliRepair.ts)
+  'repair-cli': async () => (await import('./cliRepair.ts')).repairOnce(),
   // a job the control plane sends here (this machine is the one on your VPN): started, checked and ended here (watch.ts)
   'job-start': async (b: { w: Watch; ref: string }) => {
     const w = { ...b.w, job: { ...b.w.job! } }, clone = config.repos[w.repo]
