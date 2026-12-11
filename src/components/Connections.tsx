@@ -6,6 +6,7 @@ import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { ConnectCard } from './ConnectCard.tsx'
 import { SignInSteps, useMachineSignIn } from './MachineSignIn.tsx'
 import { Tabs } from './Tabs.tsx'
+import { Button } from '../design/Button.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -73,8 +74,8 @@ function Uses({ name, isOn, toggle }: { name: string; isOn: (n: string, u: Use) 
     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill p-0.5" aria-label={`What ${nameOf(name).name} is used for`}>
       {(Object.keys(USE_LABEL) as Use[]).map((u) => {
         const on = isOn(name, u)
-        return <button key={u} onClick={() => toggle(name, u)} aria-pressed={on} title={USE_HINT[u]}
-                       className={`rounded-full px-2 py-0.5 text-micro transition-colors ${on ? 'bg-surface-1 font-medium text-fg-1 shadow-sm' : 'text-fg-4 hover:text-fg-2'}`}>{USE_LABEL[u]}</button>
+        return <Button variant="bare" key={u} onClick={() => toggle(name, u)} aria-pressed={on} title={USE_HINT[u]}
+                       className={`rounded-full px-2 py-0.5 text-micro transition-colors ${on ? 'bg-surface-1 font-medium text-fg-1 shadow-sm' : 'text-fg-4 hover:text-fg-2'}`}>{USE_LABEL[u]}</Button>
       })}
     </span>
   )
@@ -118,10 +119,10 @@ function Bank({ toast }: { toast: Toast }) {
             <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-4" title={s.target}>{s.target.replace(/^https:\/\//, '')}</span>
             {!!s.missing?.length && <span className="shrink-0 rounded-full bg-wait/15 px-1.5 text-micro font-medium text-wait-text" title={`Add ${s.missing.join(', ')} to ${b.file ?? 'mcp.env'} on this machine`}>needs {s.missing.join(', ')}</span>}
             <span className="shrink-0 text-meta text-fg-3" title={s.how === 'key' ? 'It signs in with a key Concierge holds: every tool can use it' : 'It signs in in the browser, into a Claude account: Codex and Copilot can’t use it'}>{s.how === 'key' ? 'Every tool' : 'Claude accounts only'}</span>
-            {s.mine && s.edit && <button onClick={() => setForm(s.edit!.kind === 'command' ? { kind: 'command', name: s.name, url: '', key: '', command: s.edit!.command, env: s.edit!.env.map((k) => `${k}=`).join('\n'), was: s.name } : { kind: 'address', name: s.name, url: s.edit!.url, key: '', command: '', env: '', was: s.name })} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Edit</button>}
+            {s.mine && s.edit && <Button variant="bare" onClick={() => setForm(s.edit!.kind === 'command' ? { kind: 'command', name: s.name, url: '', key: '', command: s.edit!.command, env: s.edit!.env.map((k) => `${k}=`).join('\n'), was: s.name } : { kind: 'address', name: s.name, url: s.edit!.url, key: '', command: '', env: '', was: s.name })} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Edit</Button>}
             <Uses name={s.name} isOn={isOn} toggle={toggle} />
             {owners.length > 1 && <UsedBy owners={owners} on={scope[s.name] ?? []} onToggle={(o) => keep(s.name, o)} />}
-            {s.mine && <button onClick={() => arm(s.name, () => void post('/bank/remove', { name: s.name }, `${s.name} removed`))} className="relative isolate shrink-0 overflow-hidden rounded px-1 text-meta text-fg-4 hover:text-fail-text">{armed === s.name ? <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</button>}
+            {s.mine && <Button variant="bare" onClick={() => arm(s.name, () => void post('/bank/remove', { name: s.name }, `${s.name} removed`))} className="relative isolate shrink-0 overflow-hidden rounded px-1 text-meta text-fg-4 hover:text-fail-text">{armed === s.name ? <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</Button>}
           </div>
         ))}
       </div>
@@ -205,13 +206,13 @@ function SignedInOn({ a, w, onDone }: { a: AccountRow; w?: Where; onDone: () => 
             <span className={`size-1.5 rounded-full ${silent(m) ? 'bg-fill-strong' : off(m) ? 'bg-fail' : w.signedIn![m] ? 'bg-ok' : 'bg-wait'}`} />{m}{silent(m) ? ' · no answer' : w.who?.[m] ? <span className="text-fg-4">· {w.who[m]}</span> : ''}
           </span>
         ))}
-        <span className="ml-auto flex gap-1.5">{missing.map((m) => <button key={m} onClick={() => start(m)} disabled={flow?.machine === m} className={btn}>{off(m) ? 'Sign in again' : 'Sign in'} on {m}</button>)}</span>
+        <span className="ml-auto flex gap-1.5">{missing.map((m) => <Button variant="bare" key={m} onClick={() => start(m)} disabled={flow?.machine === m} className={btn}>{off(m) ? 'Sign in again' : 'Sign in'} on {m}</Button>)}</span>
       </div>
       {w.login && <p className="mt-1 text-meta text-fg-3">This account is <b className="font-medium text-fg-2">{w.login}</b> on every machine: its plan, limits and spend are that login&apos;s.</p>}
       {w.off?.map((m) => (
         <p key={m} className="mt-1.5 rounded-ctl bg-fail/7 px-2.5 py-1.5 text-meta text-fail-text ring-1 ring-fail/20">
           {m} has it signed in as {w.who?.[m]}, so {m} takes none of its work. Sign it in again there as {w.login}, or{' '}
-          <button onClick={() => adopt(m)} className="font-medium underline decoration-fail/40 hover:decoration-current">make {w.who?.[m]} this account&apos;s login</button>{' '}
+          <Button variant="bare" onClick={() => adopt(m)} className="font-medium underline decoration-fail/40 hover:decoration-current">make {w.who?.[m]} this account&apos;s login</Button>{' '}
           (the other machines then sign in again). Two plans? Add the other as its own account.
         </p>
       ))}
@@ -295,7 +296,7 @@ function AccountList({ a, toast }: { a: AccountRow; toast: Toast }) {
               : c.via === 'claude code' && a.kind !== 'openai' && <Login name={c.name} account={a.kind === 'claude' ? a.id : undefined} toast={toast} onDone={() => void read(true)} />)} />
         )} />
       <p className="flex items-center gap-2 px-0.5 text-meta text-fg-4">{how}
-        <button onClick={() => void read(true)} disabled={busy} className="ml-auto shrink-0 font-medium text-fg-3 hover:text-fg-1 disabled:opacity-40">{busy ? 'Checking…' : 'Refresh'}</button></p>
+        <Button variant="bare" onClick={() => void read(true)} disabled={busy} className="ml-auto shrink-0 font-medium text-fg-3 hover:text-fg-1 disabled:opacity-40">{busy ? 'Checking…' : 'Refresh'}</Button></p>
     </div>
   )
 }
@@ -314,7 +315,7 @@ function Services({ toast }: { toast: Toast }) {
       <ConnectCard toast={toast} />
       <Muting items={list} toneOf={(c) => (c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad')} row={(c, hide) => (
           <ConnectorRow key={c.name} raw={c.name} hide={hide}
-            extra={<>{custom.includes(c.name) && <button onClick={() => void drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</button>}<OnMachines w={w} name={c.name} /><Uses name={c.name} isOn={isOn} toggle={toggle} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
+            extra={<>{custom.includes(c.name) && <Button variant="bare" onClick={() => void drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</Button>}<OnMachines w={w} name={c.name} /><Uses name={c.name} isOn={isOn} toggle={toggle} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
             tone={c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad'}
             status={c.coveredBy ? `Via ${nameOf(c.coveredBy).name}` : c.status === 'connected' ? 'Connected' : c.status === 'needs-auth' ? 'Needs sign-in' : 'Failed'}
             action={c.status === 'needs-auth' && !c.coveredBy && (c.name.startsWith('claude.ai ')
@@ -332,8 +333,8 @@ function UsedBy({ owners, on, onToggle }: { owners: string[]; on: string[]; onTo
     <span className="flex flex-wrap items-center gap-1" title="Workspaces whose runs may use it. None ticked: every workspace">
       <span className="text-meta text-fg-4">{on.length ? 'Only' : 'All'}</span>
       {owners.map((o) => (
-        <button key={o} onClick={() => onToggle(o)} aria-pressed={on.includes(o)}
-                className={`rounded-full px-2 py-0.5 font-mono text-micro transition-colors ${on.includes(o) ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-4 hover:text-fg-2'}`}>{o}</button>
+        <Button variant="bare" key={o} onClick={() => onToggle(o)} aria-pressed={on.includes(o)}
+                className={`rounded-full px-2 py-0.5 font-mono text-micro transition-colors ${on.includes(o) ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-4 hover:text-fg-2'}`}>{o}</Button>
       ))}
     </span>
   )
@@ -389,10 +390,10 @@ function Muting<T extends { name: string }>({ items, toneOf, row }: { items: T[]
   useEffect(() => { api('/connections/muted').then(setMuted, () => {}) }, [])
   const set = (name: string, on: boolean) => api('/connections/muted', { name, on }).then(setMuted, () => {})
   const btn = (name: string, on: boolean) => (
-    <button onClick={() => void set(name, on)} title={on ? "Hide: you don't use it" : 'Show it again'} aria-label={on ? `Hide ${name}` : `Show ${name}`}
+    <Button variant="bare" onClick={() => void set(name, on)} title={on ? "Hide: you don't use it" : 'Show it again'} aria-label={on ? `Hide ${name}` : `Show ${name}`}
             className="text-fg-4 transition-colors hover:text-fg-1">
       {on ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-    </button>
+    </Button>
   )
   const sort = (l: T[]) => [...l].sort((a, b) => RANK[toneOf(a)] - RANK[toneOf(b)] || nameOf(a.name).name.localeCompare(nameOf(b.name).name))
   const shown = sort(items.filter((c) => !muted.includes(c.name))), hidden = sort(items.filter((c) => muted.includes(c.name)))
@@ -446,7 +447,7 @@ function Login({ name, account, toast, onDone }: { name: string; account?: strin
       (e: Error) => { tab?.close(); setState('idle'); toast(e.message, 'error') })
   }
   const finish = () => api('/connections/login/finish', { name, redirect, account }).then(() => toast('Finishing the login…'), (e: Error) => toast(e.message, 'error'))
-  if (state === 'idle') return <button onClick={start} className={chip}>Sign in</button>
+  if (state === 'idle') return <Button variant="bare" onClick={start} className={chip}>Sign in</Button>
   // its sign-in returns to http://localhost:<port>/callback, which is the machine running Concierge only from a browser
   // on that machine: from anywhere else the page won't load, and its address is pasted here instead
   const elsewhere = location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'
@@ -458,7 +459,7 @@ function Login({ name, account, toast, onDone }: { name: string; account?: strin
           <span>2. It then goes to a page at <code className="font-mono">http://localhost:…/callback</code> that won&apos;t load: that address is meant for the machine running Concierge. Copy the whole address from that tab and paste it here:</span>
           <span className="flex items-center gap-1.5">
             <input autoFocus value={redirect} onChange={(e) => setRedirect(e.target.value)} placeholder="http://localhost:51426/callback?code=…" className="min-w-0 flex-1 rounded-chip bg-surface-1 px-2 py-1 font-mono text-meta ring-1 ring-line-strong" />
-            <button onClick={finish} disabled={!/^https?:\/\/localhost[:/]/.test(redirect.trim())} className="rounded-chip bg-accent px-2.5 py-1 font-medium text-on-accent disabled:opacity-40">Finish</button>
+            <Button variant="bare" onClick={finish} disabled={!/^https?:\/\/localhost[:/]/.test(redirect.trim())} className="rounded-chip bg-accent px-2.5 py-1 font-medium text-on-accent disabled:opacity-40">Finish</Button>
           </span>
         </>
       )}
@@ -498,16 +499,16 @@ export function ClaudeAccount({ toast }: { toast: Toast }) {
     <div className="space-y-2 text-small">
       {a.usingLogin
         ? <p className="flex items-center gap-1.5 text-meta text-fg-3"><CircleCheck className="size-3.5 text-ok-text" />Through claude.ai, with its connectors
-            <span className="text-fg-4">·</span><button onClick={backToToken} className="hover:text-fg-1 hover:underline">Use the token instead</button></p>
+            <span className="text-fg-4">·</span><Button variant="bare" onClick={backToToken} className="hover:text-fg-1 hover:underline">Use the token instead</Button></p>
         : !a.loggedIn ? <p className="text-meta text-fg-3">Sign in with your claude.ai plan.</p>
         : <p className="text-meta text-fg-3">On the setup token: models only, without claude.ai connectors.
             {a.lapsed && <span className="text-wait-text"> The claude.ai sign-in expired {new Date(a.lapsed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</span>}</p>}
-      {!a.usingLogin && !waiting && <button onClick={start} className="rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10">Sign in with claude.ai</button>}
+      {!a.usingLogin && !waiting && <Button variant="bare" onClick={start} className="rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10">Sign in with claude.ai</Button>}
       {waiting && (
         <span className="flex items-center gap-1.5 text-meta text-fg-3">
           <LoaderCircle className="size-3.5 shrink-0 animate-spin" />Approve in the new tab, then paste the code it shows:
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" className="w-56 rounded-chip bg-surface-1 px-1.5 py-0.5 font-mono text-meta ring-1 ring-line-strong" />
-          <button onClick={finish} disabled={!code.trim()} className="rounded-chip px-1.5 py-0.5 font-medium text-accent-text ring-1 ring-accent/30 disabled:opacity-40">Finish</button>
+          <Button variant="bare" onClick={finish} disabled={!code.trim()} className="rounded-chip px-1.5 py-0.5 font-medium text-accent-text ring-1 ring-accent/30 disabled:opacity-40">Finish</Button>
         </span>
       )}
     </div>
@@ -535,7 +536,7 @@ function Azure({ toast }: { toast: Toast }) {
   if (got) return (
     <div className="space-y-1.5 text-small text-fg-3">
       <p>Open <a href={got.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">{got.url.replace('https://', '')}<ExternalLink className="ml-0.5 inline size-3" /></a> and enter this code:</p>
-      <button onClick={() => navigator.clipboard?.writeText(got.code).then(() => toast('Code copied'))} className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1 font-mono text-reading font-semibold tracking-wider hover:bg-active">{got.code}<Copy className="size-3 text-fg-3" /></button>
+      <Button variant="bare" onClick={() => navigator.clipboard?.writeText(got.code).then(() => toast('Code copied'))} className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1 font-mono text-reading font-semibold tracking-wider hover:bg-active">{got.code}<Copy className="size-3 text-fg-3" /></Button>
       <p className="flex items-center gap-1.5"><LoaderCircle className="size-3.5 animate-spin" />Waiting for you to approve…</p>
     </div>
   )
@@ -546,7 +547,7 @@ function Azure({ toast }: { toast: Toast }) {
         <span className="block truncate text-small font-medium text-fg-1">{st.signedIn ? st.user : 'Not signed in'}</span>
         {st.signedIn && st.subscription && <span className="block truncate text-meta text-fg-3">{st.subscription}</span>}
       </span>
-      <button onClick={start} disabled={busy} className={st.signedIn ? chip : btn}>{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}{st.signedIn ? 'Sign in again' : 'Sign in to Azure'}</button>
+      <Button variant="bare" onClick={start} disabled={busy} className={st.signedIn ? chip : btn}>{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}{st.signedIn ? 'Sign in again' : 'Sign in to Azure'}</Button>
     </div>
   )
 }
