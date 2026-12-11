@@ -18,7 +18,7 @@ import { Skeleton } from './Connections.tsx'
 import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { inSettings } from '../copy.ts'
-import { Button } from '../design/Button.tsx'
+import { Btn, Button } from '../design/Button.tsx'
 
 type Toast = (msg: string, tone?: 'ok' | 'error') => void
 type Override = 'on' | 'off' | undefined
@@ -966,7 +966,7 @@ function Focus({ pr, sha, shot, origin, live, target, lit: litPart, onPart, onCl
             )}
             <Spotlight lit={lit} W={W} H={H} scale={fw ? (fw / W) * t.s : 1} on={!!showPart && lit.length > 0} />
             {marks.map((m, i) => m.part && (
-              <Button variant="bare" key={i} type="button" style={boxOf(m)} onMouseEnter={() => over(m)} onMouseLeave={() => over(undefined)} onClick={() => onPart(m.part!)} aria-label={m.part} className="absolute" />
+              <Btn variant="bare" key={i} type="button" style={boxOf(m)} onMouseEnter={() => over(m)} onMouseLeave={() => over(undefined)} onClick={() => onPart(m.part!)} aria-label={m.part} className="absolute" />
             ))}
           </div>
           {hoverMark && <span className="pointer-events-none absolute left-3 top-3 animate-[fade-in_200ms_var(--ease-out)_both] rounded-[3px] bg-surface-2/95 px-2 py-1 text-micro font-medium text-fg-1 shadow-e2 ring-1 ring-line">{bare(hoverMark.part ?? '')}</span>}
@@ -1560,7 +1560,7 @@ function TalkFrame({ children }: { children: ReactNode }) {
   return (
     <>
       {!sheet && <button onClick={() => setSheet(true)} className="btn-primary fixed bottom-12 right-4 z-30 inline-flex items-center gap-1.5 shadow-e2 lg:hidden"><MessageSquare className="size-4" />Conversation</button>}
-      {sheet && <Button variant="bare" aria-label="Close the conversation" onClick={() => setSheet(false)} className="fixed inset-0 z-40 animate-[fade-in_200ms] bg-black/10 lg:hidden" />}
+      {sheet && <Btn variant="bare" aria-label="Close the conversation" onClick={() => setSheet(false)} className="fixed inset-0 z-40 animate-[fade-in_200ms] bg-black/10 lg:hidden" />}
       <aside aria-label="Conversation" className={`${sheet ? 'flex max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-50 max-lg:h-[55dvh] max-lg:animate-[sheet-in_260ms_var(--ease-snappy)] max-lg:rounded-t-panel max-lg:bg-surface-1 max-lg:shadow-e3' : 'hidden'} w-full shrink-0 flex-col lg:flex lg:w-[clamp(300px,34%,460px)] lg:border-l lg:border-line`}>
         <p className="label flex items-center border-b border-line px-4 py-2.5 text-fg-4">Conversation
           <button onClick={() => setSheet(false)} aria-label="Close the conversation" className="btn-ghost btn-sm -my-1 ml-auto px-1.5 lg:hidden"><X className="size-4" /></button>

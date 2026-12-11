@@ -7,7 +7,7 @@ import type { Overlay, Shape, Tour as TourData } from '../../server/explain.ts'
 import type { StackTour } from '../../server/stackTour.ts'
 import { api, enc, isTyping, param, setParam, type PrView, smooth } from '../lib.ts'
 import { Md } from './Md.tsx'
-import { Button } from '../design/Button.tsx'
+import { Btn, Button } from '../design/Button.tsx'
 
 type Step = { key: string; title: string; kicker: string } & (
   | { type: 'overview' } | { type: 'why' } | { type: 'solution' } | { type: 'contrast' } | { type: 'answers' }
@@ -140,7 +140,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         <span className="shrink-0 font-mono text-meta tabular-nums text-fg-3">{pos.i + 1}/{steps.length}</span>
         <ChevronDown className="size-4 shrink-0 text-fg-3" />
       </Button>
-      {stepsOpen && <Button variant="bare" aria-label="Close the steps" onClick={() => setStepsOpen(false)} className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[2px] md:hidden" />}
+      {stepsOpen && <Btn variant="bare" aria-label="Close the steps" onClick={() => setStepsOpen(false)} className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[2px] md:hidden" />}
       {/* the route: every stop, where you are, what you have seen (a column; on a phone a sheet from the bottom) */}
       <nav aria-label="Tour steps" onClick={(e) => { if ((e.target as HTMLElement).closest('li button')) setStepsOpen(false) }}
            className={`${stepsOpen ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75dvh] animate-[sheet-in_260ms_var(--ease-snappy)] rounded-t-panel bg-fill/60 pb-[env(safe-area-inset-bottom)] shadow-2xl' : 'hidden'} flex-col md:static md:z-auto md:flex md:max-h-none md:w-[264px] md:shrink-0 md:animate-none md:rounded-none md:border-r md:border-line md:bg-fill/60 md:pb-0 md:shadow-none`}>
@@ -590,7 +590,7 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
           <Button variant="bare" onClick={() => setI(i - 1)} disabled={i === 0} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-body font-medium text-fg-2 transition-colors hov disabled:opacity-30 "><ArrowLeft className="size-4" />Back</Button>
           {/* where you are in the slides */}
           <span className="flex flex-1 items-center justify-center gap-1.5">
-            {slides.map((label, n) => <Button variant="bare" key={label} onClick={() => setI(n)} aria-label={label} className={`h-1.5 rounded-full transition-all duration-300 ${n === i ? 'w-6 bg-accent' : 'w-1.5 bg-fill-strong hover:bg-fg-4'}`} />)}
+            {slides.map((label, n) => <Btn variant="bare" key={label} onClick={() => setI(n)} aria-label={label} className={`h-1.5 rounded-full transition-all duration-300 ${n === i ? 'w-6 bg-accent' : 'w-1.5 bg-fill-strong hover:bg-fg-4'}`} />)}
           </span>
           {i < chain.length ? (
             <button onClick={() => setI(i + 1)} className="group inline-flex items-center gap-1.5 btn-primary shadow-sm transition-all">
