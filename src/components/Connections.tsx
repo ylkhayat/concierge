@@ -368,7 +368,7 @@ const TEXT: Record<Tone, string> = { ok: 'text-fg-3', warn: 'text-wait-text', ba
 function ConnectorRow({ raw, tone, status, action, extra, hide }: { raw: string; tone: Tone; status: string; action?: ReactNode; extra?: ReactNode; hide: ReactNode }) {
   const { name, source } = nameOf(raw)
   return (
-    <li className="group flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
+    <li className="group reveal-host flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
       <span className={`size-2 shrink-0 rounded-full ${TONE[tone]}`} aria-hidden />
       <span className="flex min-w-0 flex-1 items-baseline gap-2" title={raw}>
         <span className="truncate text-small font-medium text-fg-1">{name}</span>
@@ -377,7 +377,7 @@ function ConnectorRow({ raw, tone, status, action, extra, hide }: { raw: string;
       {extra}
       <span className={`shrink-0 text-meta ${TEXT[tone]}`}>{status}</span>
       {action && <span className="contents">{action}</span>}
-      <span className="w-4 shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">{hide}</span>
+      <span className="w-4 shrink-0 reveal">{hide}</span>
     </li>
   )
 }
