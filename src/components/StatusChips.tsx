@@ -40,7 +40,12 @@ export function UpdateChip({ onOpen }: { onOpen?: () => void }) {
   // its icon last, at the bar's end, where it stays: the words come and go to its left, into the room the bar keeps
   // for them (App.tsx), so neither the icon nor anything else in the bar moves when it says something
   const chip = 'inline-flex h-[22px] flex-row-reverse items-center gap-1.5 whitespace-nowrap rounded-ctl px-2 text-meta font-medium transition-colors'
-  const update = () => { setAsking(true); setErr(undefined); api('/update', {}).then(() => read(), (e: Error) => { setErr({ what: 'Update refused', why: e.message }); return read() }).finally(() => setAsking(false)) }
+  const update = (now = false) => { if (now) setForced(true); else setAsking(true); setErr(undefined); api('/update', now ? { now } : {}).then(() => read(), (e: Error) => { setForced(false); setErr({ what: now ? 'Not forced' : 'Update refused', why: e.message }); return read() }).finally(() => setAsking(false)) }
+  // the same button, pressed while an update waits (for its build, for agents to finish): now, without waiting.
+  // Whoever began it: this click, another tab, another machine, the nightly run
+  const [forced, setForced] = useState(false)
+  const force = () => update(true)
+  useEffect(() => { if (!u?.status?.busy) setForced(false) }, [u?.status?.busy])
   const check = () => {
     setChecked('checking'); setErr(undefined)
     void read('?check=1').then((r) => {
@@ -50,17 +55,26 @@ export function UpdateChip({ onOpen }: { onOpen?: () => void }) {
       if (!r?.latest) setErr({ what: "Couldn't check", why: r ? "GitHub didn't say which commit is the latest (its token, or a build without DECK_REPOS)" : "This machine's Concierge didn't answer" })
       setChecked(r?.latest && !newer ? 'current' : undefined)
       if (r?.latest && !newer) setTimeout(() => setChecked((c) => (c === 'current' ? undefined : c)), 4000)
+      // a newer one is there: the click that looked for it takes it (it was a second click on the button it turned into)
+      if (newer && !r?.status?.busy) update()
     })
   }
   if (stale && !busy) return <button onClick={() => location.reload()} className={`${chip} bg-accent-soft text-accent-text hover:bg-accent/20`} title={`The server runs ${label(u!.version!)}: reload to use it`}><RefreshCw className="size-3.5" />Reload for {label(u!.version!)}</button>
   if (busy || (gone && u?.status?.busy)) {
     const step = gone ? 'Restarting' : asking ? 'Asking' : (UPDATE_STEPS.find(([k]) => k === u?.status?.phase)?.[1] ?? 'Updating')
-    return <button onClick={onOpen} className={`${chip} text-run-text hover:bg-hover`} title={`${u?.status?.text ?? 'Asking this machine to update'} · ${inSettings('machines')} shows each step`}><Spinner size="sm" />{step}…</button>
+    const waits = !gone && !asking && !forced && ['queued', 'building', 'draining'].includes(u?.status?.phase ?? '')
+    const where = `${inSettings('machines')} shows each step`
+    return (
+      <button onClick={waits ? force : onOpen} className={`${chip} text-run-text hover:bg-hover`}
+              title={waits ? `${u?.status?.text ?? step}. Click to update now: it restarts as soon as it is built, without waiting for agents (they continue after; what ran in their background is lost). ${where}` : `${u?.status?.text ?? 'Asking this machine to update'} · ${where}`}>
+        <Spinner size="sm" />{waits ? <span>{u?.status?.phase === 'draining' ? 'Waiting' : step}… <span className="font-semibold text-fg-1 underline decoration-fg-4 underline-offset-2">Update now</span></span> : <>{forced && !gone ? 'Updating now' : step}…</>}
+      </button>
+    )
   }
   if (behind) {
     const to = u!.latest!.n ? `v${u!.latest!.n}` : u!.latest!.sha.slice(0, 7)
     return (
-      <button onClick={update} className={`${chip} bg-fill ${err ? 'text-fail-text' : 'text-fg-1'} hover:bg-fill-strong`} title={err?.why ?? `Builds ${to} (${u!.latest!.sha.slice(0, 7)}) while this one runs, then restarts once agents are idle`}>
+      <button onClick={() => update()} className={`${chip} bg-fill ${err ? 'text-fail-text' : 'text-fg-1'} hover:bg-fill-strong`} title={err?.why ?? `Builds ${to} (${u!.latest!.sha.slice(0, 7)}) while this one runs, then restarts once agents are idle`}>
         <Download className="size-3.5" />Update to {to}
       </button>
     )
