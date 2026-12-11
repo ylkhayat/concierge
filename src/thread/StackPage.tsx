@@ -3,7 +3,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 // one answer, the actions that make sense for the whole stack, and the tickets it carries. Nothing is stored for a
 // stack: every number here is rolled up from its PRs as they are now, so unstacking or restacking just changes what the
 // page shows. A single PR is a stack of one. Each PR keeps its own conversation, one click away.
-import { ArrowRight, ArrowUpRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, LoaderCircle, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check as Tick, ChevronRight, CircleCheck, Compass, GitCompareArrows, Layers, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import { MovesCard, useNext } from '../components/Moves.tsx'
@@ -25,6 +25,7 @@ import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 // what its agent asks you, once it has finished
 // the PRs that wait on you, by what they wait for (CI failing is one reason, whatever its sentence says)
@@ -115,7 +116,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     ...(p.op?.state === 'running' ? [`#${p.number} ${p.op.label.toLowerCase()}`] : []),
   ])]
   const wipBar = <div className={`flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-1.5 text-meta ${work.length ? 'text-run-text' : 'text-fg-3'}`} title={work.join('\n') || undefined}>
-    {work.length ? <LoaderCircle className="size-3 shrink-0 animate-spin" /> : <Tick className="size-3 shrink-0 text-ok-text" />}
+    {work.length ? <Spinner size="xs" /> : <Tick className="size-3 shrink-0 text-ok-text" />}
     <span className="min-w-0 truncate">{work.length ? `Working: ${work.join(', ')}. What it touches may still change` : 'Nothing running: safe to act'}</span>
   </div>
   const settled = yours.filter((p) => p.flow.next === 'read' || p.flow.also.includes('read'))
@@ -418,7 +419,7 @@ function Check({ path, sig, members, onSelect, toast }: { path: string; sig: str
         {c && <span className="min-w-0 truncate text-meta text-fg-4" title={c.stale ? 'Read before the last push or run: check again to read what changed' : undefined}>{c.stale ? 'out of date' : `${c.read.length} of ${members.length} PRs read`}</span>}
         <span className="flex-1" />
         <button onClick={run} disabled={checking || members.length < 2} title={members.length < 2 ? 'Needs two PRs' : 'Read across what each PR’s agent found and decided'} className={`inline-flex shrink-0 items-center gap-1.5 btn-sm ${c && !c.stale ? 'btn-ghost' : 'btn-outline'}`}>
-          {checking ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}{checking ? 'Reading…' : c ? 'Refresh' : 'Check'}
+          {checking ? <Spinner size="sm" /> : <RefreshCw className="size-3.5" />}{checking ? 'Reading…' : c ? 'Refresh' : 'Check'}
         </button>
       </div>
 
@@ -490,7 +491,7 @@ function Landing({ prs }: { prs: PrView[] }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <LoaderCircle className="size-3.5 shrink-0 animate-spin text-run-text" />
+        <Spinner size="sm" className="text-run-text" />
         {/* the land itself, then Concierge posting their drafted replies, a few seconds apart (no agent) */}
         <span className="font-medium text-fg-1">{op ? 'Landing' : 'Posting the replies on'} {prs.length} PR{prs.length === 1 ? '' : 's'}</span>
         <span className="font-mono text-meta text-fg-3">#{prs[0].number}{prs.length > 1 && ` → #${prs.at(-1)!.number}`}</span>

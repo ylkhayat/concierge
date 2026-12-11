@@ -1,13 +1,14 @@
 // Settings → Machines: live updates through GitHub webhooks. Two steps you take yourself (nothing here runs by
 // itself): open the webhook door (Tailscale Funnel, for the hook path only), then connect repositories. Once
 // deliveries come in, polling drops to every 10 minutes as a safety net. Self-contained: its own small layout bits.
-import { Check, CircleAlert, CircleCheck, Copy, DoorOpen, ExternalLink, KeyRound, LoaderCircle, Radio, Send, Power, Trash2 } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, Copy, DoorOpen, ExternalLink, KeyRound, Radio, Send, Power, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { HooksView } from '../../server/index.ts'
 import { api } from '../lib.ts'
 import { remember, useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { Skeleton } from './Connections.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 type Outcome = { repo: string; ok: boolean; text?: string }
@@ -104,7 +105,7 @@ export function LiveUpdates({ toast }: { toast: Toast }) {
                 <p className="text-small text-fg-3">Turns on Tailscale Funnel on {v.machine ?? 'this machine'} for the webhook path only, on port {v.funnelPort}{v.funnel.url && <> (<code className="break-all font-mono">{v.funnel.url}</code>)</>}. Every delivery must carry GitHub's signature.</p>
                 {v.funnel.blocker && <Note>{v.funnel.blocker}</Note>}
                 <button disabled={!!busy} onClick={() => void act<HooksView>('funnel', '/hooks/funnel', { on: true }, (x) => { set(x); toast('GitHub can reach this machine now') })} className={primary}>
-                  {busy === 'funnel' ? <LoaderCircle className="size-3.5 animate-spin" /> : <DoorOpen className="size-3.5" />}Let GitHub in
+                  {busy === 'funnel' ? <Spinner size="sm" /> : <DoorOpen className="size-3.5" />}Let GitHub in
                 </button>
               </>}
         </Step>
@@ -126,9 +127,9 @@ export function LiveUpdates({ toast }: { toast: Toast }) {
                     <code className="rounded-chip bg-surface-1 px-2 py-0.5 font-mono font-semibold tracking-wider text-fg-1 ring-1 ring-line">{signIn.code}</code>
                     <button aria-label="Copy the code" onClick={() => void navigator.clipboard.writeText(signIn.code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })} className={`${quiet} btn-sm`}>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? 'Copied' : 'Copy'}</button>
                     <a href={signIn.url} target="_blank" rel="noreferrer" className={`${quiet} btn-sm`}><ExternalLink className="size-3.5" />Open github.com/login/device</a>
-                    <span className="flex items-center gap-1.5 text-meta text-fg-3"><LoaderCircle className="size-3 animate-spin" />Waiting for you to approve it</span>
+                    <span className="flex items-center gap-1.5 text-meta text-fg-3"><Spinner size="xs" />Waiting for you to approve it</span>
                   </div>
-                : <div className="pl-5.5"><button disabled={!!busy} onClick={() => void startSignIn()} className={quiet}>{busy === 'signin' ? <LoaderCircle className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />}Sign in to GitHub again</button></div>}
+                : <div className="pl-5.5"><button disabled={!!busy} onClick={() => void startSignIn()} className={quiet}>{busy === 'signin' ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />}Sign in to GitHub again</button></div>}
             </div>
           )}
           {v.token.canHook === undefined && !needsSignIn && !signIn && <p className="text-meta text-fg-4">Your token doesn't list its scopes (a fine-grained token): it needs the Webhooks permission (read and write) on each repository. <button onClick={() => void startSignIn()} className="font-medium text-accent-text hover:underline">Sign in to GitHub instead</button></p>}
@@ -152,7 +153,7 @@ export function LiveUpdates({ toast }: { toast: Toast }) {
             })}
           </ul>
           <button disabled={!!busy || !v.funnel.on || !toConnect.length} title={v.funnel.on ? undefined : 'Do step 1 first'} onClick={() => void connect(toConnect)} className={primary}>
-            {busy === 'connect' ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}Connect {toConnect.length || ''} {toConnect.length === 1 ? 'repository' : 'repositories'}
+            {busy === 'connect' ? <Spinner size="sm" /> : <Check className="size-3.5" />}Connect {toConnect.length || ''} {toConnect.length === 1 ? 'repository' : 'repositories'}
           </button>
         </Step>
         {error && <div className="px-3.5 py-2.5"><Note tone="fail">{error}</Note></div>}

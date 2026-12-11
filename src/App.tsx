@@ -1,4 +1,4 @@
-import { Clock, Coins, GitPullRequestArrow, PanelLeftClose, PanelLeftOpen, Rocket, Settings2, Map as MapIcon, Wallet, LoaderCircle, RefreshCw, TriangleAlert, WifiOff } from 'lucide-react'
+import { Clock, Coins, GitPullRequestArrow, PanelLeftClose, PanelLeftOpen, Rocket, Settings2, Map as MapIcon, Wallet, RefreshCw, TriangleAlert, WifiOff } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import { Avatar, ordered, PrList, tabOf, waiting, type Tab } from './components/PrList.tsx'
 import { AccountNow, Load, LoadRibbon } from './components/Load.tsx'
@@ -48,7 +48,7 @@ const PlansWorkspace = lazy(() => import('./components/PlansWorkspace.tsx').then
 const DesignWorkspace = lazy(() => import('./components/DesignWorkspace.tsx').then((m) => ({ default: m.DesignWorkspace })))
 const Onboarding = lazy(() => import('./components/Onboarding.tsx').then((m) => ({ default: m.Onboarding })))
 const SettingsDialog = lazy(() => import('./components/Settings.tsx').then((m) => ({ default: m.SettingsDialog })))
-const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>
+const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
 import { ago, api, critUrl, enc, isTyping, param, prefetchFeed, setParam, useNow, useStable, useTheme, type Health, type PrView, type TicketView } from './lib.ts'
 import { liveExec, livePrs, peekFeed, useAlerts, useConnected, useExecOf, useFeed, useHealth, useHealthOf, useLists, useMe, usePrsOf, useStream } from './live.ts'
 import { inSettings, SAY } from './copy.ts'
@@ -56,6 +56,7 @@ import { viewLabel, viewsFor } from './views.ts'
 import { shortcuts } from './shortcuts.ts'
 import { Caught } from './ui/Caught.tsx'
 import { Settled } from './ui/Settled.tsx'
+import { Spinner } from './design/Spinner.tsx'
 
 const readHash = () => decodeURIComponent(location.hash.slice(1)) || undefined
 
@@ -461,7 +462,7 @@ export function App() {
       <main data-detail className={`min-w-0 flex-1 overflow-hidden lg:block ${detailOpen ? 'block' : 'hidden'}`}>
         {codebaseRepo ? (
           <div key="codebase" className="h-full animate-[detail-in_180ms_var(--ease-snappy)]">
-            <Suspense fallback={<div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>}>
+            <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>}>
               <CodebaseLive repo={codebaseRepo} repos={repos} onRepo={(r) => select(`codebase:${r}`)} toast={toast} />
             </Suspense>
           </div>
@@ -835,7 +836,7 @@ function SyncState({ mode }: { mode: Mode }) {
         // GitHub asked to slow down: a pause that ends by itself, not a failure
         : paused ? <><Clock className="size-3.5 shrink-0 text-wait-text" /><span className="max-sm:sr-only">GitHub paused until {new Date(health!.traffic!.slowedUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></>
         : health?.pollError ? <><TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="max-sm:sr-only">GitHub sync failed</span></>
-        : health?.polling ? <><LoaderCircle className="size-3.5 shrink-0 animate-spin" /><span className="max-sm:sr-only">syncing</span></>
+        : health?.polling ? <><Spinner size="sm" /><span className="max-sm:sr-only">syncing</span></>
         : <><span className="size-1.5 shrink-0 rounded-full bg-ok shadow-[0_0_0_3px_rgb(16_185_129/0.15)]" /><span className="max-sm:sr-only">synced {ago(mode === 'exec' ? execAt : health?.lastPollAt, now)}</span></>}
     </span>
   )

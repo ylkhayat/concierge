@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../lib.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 const btn = 'inline-flex items-center gap-1.5 btn-primary'
 
@@ -44,7 +45,7 @@ export function SignInSteps({ s }: { s: MachineSignIn }) {
     <div className="mt-2 space-y-2.5 rounded-ctl bg-fill/40 px-3 py-2.5 text-small ring-1 ring-line">
       <p className="text-meta font-medium text-fg-2">Signing in on {f.machine}</p>
       {f.error ? <p className="text-fail-text">{f.error}</p>
-        : !f.url ? <p className="flex items-center gap-1.5 text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Starting the sign-in…</p>
+        : !f.url ? <p className="flex items-center gap-1.5 text-fg-3"><Spinner size="sm" />Starting the sign-in…</p>
         : <ol className="space-y-2">
             <li className={step}>{n(1)}<a href={f.url} target="_blank" rel="noreferrer" className="font-medium text-accent-text hover:underline">Open the sign-in page</a><span className="text-fg-3">and sign in with this account</span></li>
             {f.code
@@ -55,7 +56,7 @@ export function SignInSteps({ s }: { s: MachineSignIn }) {
       <div className="flex items-center gap-2">
         {f.url && !f.error && (f.code
           ? <button onClick={() => s.poll(f.machine)} className={btn}>Done, I approved it</button>
-          : <button onClick={s.finish} disabled={!f.input.trim() || f.waiting} className={btn}>{f.waiting ? <LoaderCircle className="size-3.5 animate-spin" /> : null}Finish</button>)}
+          : <button onClick={s.finish} disabled={!f.input.trim() || f.waiting} className={btn}>{f.waiting ? <Spinner size="sm" /> : null}Finish</button>)}
         <button onClick={s.cancel} className="btn-ghost btn-sm">Cancel</button>
       </div>
     </div>

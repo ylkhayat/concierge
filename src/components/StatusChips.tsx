@@ -8,6 +8,7 @@ import { label, sha, VERSION } from '../version.ts'
 import { useEffect, useState } from 'react'
 import { api, type Theme } from '../lib.ts'
 import { inSettings } from '../copy.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 /** An update's steps, in order, as they are said. */
 export const UPDATE_STEPS = [['queued', 'Asked'], ['building', 'Building'], ['draining', 'Waiting for agents'], ['restarting', 'Restarting'], ['updated', 'Done']] as const
@@ -54,7 +55,7 @@ export function UpdateChip({ onOpen }: { onOpen?: () => void }) {
   if (stale && !busy) return <button onClick={() => location.reload()} className={`${chip} bg-accent-soft text-accent-text hover:bg-accent/20`} title={`The server runs ${label(u!.version!)}: reload to use it`}><RefreshCw className="size-3.5" />Reload for {label(u!.version!)}</button>
   if (busy || (gone && u?.status?.busy)) {
     const step = gone ? 'Restarting' : asking ? 'Asking' : (UPDATE_STEPS.find(([k]) => k === u?.status?.phase)?.[1] ?? 'Updating')
-    return <button onClick={onOpen} className={`${chip} text-run-text hover:bg-hover`} title={`${u?.status?.text ?? 'Asking this machine to update'} · ${inSettings('machines')} shows each step`}><LoaderCircle className="size-3.5 animate-spin" />{step}…</button>
+    return <button onClick={onOpen} className={`${chip} text-run-text hover:bg-hover`} title={`${u?.status?.text ?? 'Asking this machine to update'} · ${inSettings('machines')} shows each step`}><Spinner size="sm" />{step}…</button>
   }
   if (behind) {
     const to = u!.latest!.n ? `v${u!.latest!.n}` : u!.latest!.sha.slice(0, 7)
@@ -69,7 +70,7 @@ export function UpdateChip({ onOpen }: { onOpen?: () => void }) {
     <button onClick={check} disabled={checked === 'checking'} aria-label="Check for updates"
             title={err?.why ?? (u?.version ? `Concierge ${label(u.version)}: check for a newer one now` : 'Check for a newer Concierge now')}
             className={`${chip} ${err ? 'text-fail-text' : 'text-fg-3'} hover:bg-hover hover:text-fg-1`}>
-      {checked === 'checking' ? <LoaderCircle className="size-3.5 animate-spin" /> : checked === 'current' ? <Check className="size-3.5 text-ok-text" /> : <CircleArrowUp className="size-3.5" />}
+      {checked === 'checking' ? <Spinner size="sm" /> : checked === 'current' ? <Check className="size-3.5 text-ok-text" /> : <CircleArrowUp className="size-3.5" />}
       {checked === 'checking' ? 'Checking…' : checked === 'current' ? 'Up to date' : err?.what}
     </button>
   )

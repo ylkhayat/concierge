@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Layers, LoaderCircle } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Layers } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Overlay } from '../../server/explain.ts'
 import { units, type Rules, type Unit } from '../desk.ts'
 import { api, enc, type PrView, type TicketView } from '../lib.ts'
 import { statusMeta } from './StatusBadge.tsx'
 import { Tour } from './Tour.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 /** A PR whose explanation is there to read (done, for its current push or an earlier one). */
 const readable = (p: PrView) => !p.closed && !!p.explain && p.explain.state === 'done'
@@ -95,7 +96,7 @@ function Reader({ pr, prs, next, onSelect, toast }: { pr: PrView; prs: PrView[];
         <a href={pr.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub" className="rounded-ctl p-2 text-fg-3 active:bg-hover"><ArrowUpRight className="size-5" /></a>
       </header>
       <div className="min-h-0 flex-1">
-        {o === undefined ? <div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>
+        {o === undefined ? <div className="flex h-full items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
           : o === null ? <p className="px-6 py-16 text-center text-reading text-fg-3">This explanation could not be loaded.</p>
           : <Tour pr={pr} o={o} onExplain={explain} busy={busy} prs={prs} onSelect={(id) => onSelect(id)} toast={toast}
                   onFinish={next ? { label: `Next: #${next.number}`, go: () => onSelect(next.id) } : { label: 'All explanations', go: () => onSelect(undefined) }} />}

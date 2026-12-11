@@ -1,10 +1,11 @@
-import { Check, CircleAlert, Copy, LoaderCircle, Network, RefreshCw } from 'lucide-react'
+import { Check, CircleAlert, Copy, Network, RefreshCw } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { useState } from 'react'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { inSettings } from '../copy.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Joining = { state: 'waiting' | 'asking' | 'approval' | 'setting-up' | 'joined' | 'stopped'; at: string; main?: string; name?: string; code?: string; role?: string; why?: string }
 type Nearby = { joined: boolean; machine?: string; joining?: Joining; machines: { name: string; host: string; online: boolean; lastSeen?: string; ours: boolean }[] }
@@ -71,7 +72,7 @@ function JoinProgress({ j, online }: { j: Joining; online: boolean }) {
   }[j.state]
   return (
     <div className="flex items-start gap-2 text-small">
-      {busy ? <LoaderCircle className="mt-0.5 size-3.5 shrink-0 animate-spin text-fg-3" /> : j.state === 'stopped' || j.state === 'approval' ? <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-wait-text" /> : <Network className="mt-0.5 size-3.5 shrink-0 text-fg-3" />}
+      {busy ? <Spinner size="sm" className="mt-0.5 text-fg-3" /> : j.state === 'stopped' || j.state === 'approval' ? <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-wait-text" /> : <Network className="mt-0.5 size-3.5 shrink-0 text-fg-3" />}
       <span className="min-w-0 text-fg-2">{text}{j.code && j.state === 'approval' && <span className="ml-1.5 rounded bg-surface-1 px-1.5 py-0.5 font-mono text-meta text-fg-1 ring-1 ring-line">{j.code}</span>}</span>
     </div>
   )
@@ -105,7 +106,7 @@ export function Alignment() {
           <div className="mb-1 text-small font-medium text-fg-1">{called(m)}</div>
           {v.items.filter((x) => x.machine === m).map((x, i) => (
             <div key={i} className="flex items-start gap-2 py-0.5 text-small">
-              {x.state === 'fixing' ? <LoaderCircle className="mt-0.5 size-3.5 shrink-0 animate-spin text-fg-3" /> : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-wait-text" />}
+              {x.state === 'fixing' ? <Spinner size="sm" className="mt-0.5 text-fg-3" /> : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-wait-text" />}
               <span className="min-w-0"><span className={x.state === 'fixing' ? 'text-fg-3' : 'text-fg-1'}>{x.what}</span>{x.fix && <span className="block text-meta text-fg-3">{x.fix}</span>}</span>
             </div>
           ))}

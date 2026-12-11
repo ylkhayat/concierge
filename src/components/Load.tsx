@@ -1,10 +1,11 @@
-import { Bot, FolderGit2, Gauge, LoaderCircle, MessagesSquare, Power, RotateCcw } from 'lucide-react'
+import { Bot, FolderGit2, Gauge, MessagesSquare, Power, RotateCcw } from 'lucide-react'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Load as LoadT, Target } from '../../server/load.ts'
 import type { Worktree } from '../../server/worktrees.ts'
 import { ago, api } from '../lib.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 const fmt = (mb: number) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`
 
@@ -214,10 +215,10 @@ function WorktreesSection({ wts, cleaning, armed, armedForce, onClean, onForce, 
           <span className="block text-small font-semibold">Worktrees {wts && <span className="font-normal tabular-nums text-fg-3">{wts.length} · {sizing ? 'sizing…' : gb(sum(wts))}</span>}</span>
           <span className="block truncate text-meta text-fg-3">{!wts ? 'Reading the repos…' : `${go.length ? `${go.length} can go` : 'Nothing to clean up'}${stay.length ? ` · ${stay.length} stay` : ''}${auto?.on ? ' · auto' : ''}`}</span>
         </span>
-        {!wts ? <LoaderCircle className="size-3.5 animate-spin text-fg-3" /> : (
+        {!wts ? <Spinner size="sm" className="text-fg-3" /> : (
           <Button variant="bare" onClick={onClean} disabled={!go.length || cleaning}
                   className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-ctl px-2 py-0.5 text-meta font-medium text-fg-2 ring-1 ring-line-strong transition-all hover:text-fail-text hover:ring-fail/30 disabled:pointer-events-none disabled:opacity-35 ${armed ? 'isolate overflow-hidden font-semibold' : ''}`}>
-            {cleaning && <LoaderCircle className="size-3.5 animate-spin" />}
+            {cleaning && <Spinner size="sm" />}
             {armed ? <ArmLabel>{`Confirm: remove ${go.length}`}</ArmLabel> : `Clean up${go.length && !go.some((w) => w.mb == null) ? ` · ${gb(sum(go))}` : ''}`}{armed && <ArmBar on="plain" />}
           </Button>
         )}

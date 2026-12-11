@@ -14,6 +14,7 @@ import { Tabs } from './Tabs.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { NearbyMachines } from './NearbyMachines.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Suggestion = { repo: string; prs: number; paths: string[]; watched: boolean }
 type RepoPick = { on: boolean; path: string; status?: 'ok' | 'checking' | string }
@@ -395,7 +396,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
               ? <Button variant="primary" size="lg" onClick={next} disabled={!canNext} className="shrink-0">Continue<ArrowRight className="size-4" /></Button>
               : <>
                   {!reposReady && !saving && <Button variant="bare" onClick={() => setStep(steps.findIndex((x) => x.id === 'repos'))} className="text-small text-fg-3 underline decoration-line-strong underline-offset-2 hover:text-fg-1">Pick a repository to watch first</Button>}
-                  <Button variant="primary" size="lg" onClick={finish} disabled={saving || !reposReady} className="shrink-0">{onClose ? <><Check className="size-4" />Save</> : <>Let’s go{saving ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}</>}</Button>
+                  <Button variant="primary" size="lg" onClick={finish} disabled={saving || !reposReady} className="shrink-0">{onClose ? <><Check className="size-4" />Save</> : <>Let’s go{saving ? <Spinner size="md" /> : <ArrowRight className="size-4" />}</>}</Button>
                 </>}
           </footer>
         </section>
@@ -417,7 +418,7 @@ function Step({ title, lead, children }: { title: string; lead: string; children
 }
 
 function Loading({ text }: { text: string }) {
-  return <div className="flex items-center gap-2.5 py-10 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin text-accent" />{text}…</div>
+  return <div className="flex items-center gap-2.5 py-10 text-body text-fg-3"><Spinner size="md" className="text-accent" />{text}…</div>
 }
 
 function ToolRow({ name, c, note }: { name: string; c: { ok: boolean; detail: string; fix?: string }; note?: string }) {
@@ -495,7 +496,7 @@ function RepoSearch({ onPick, picked }: { onPick: (f: RepoFound) => void; picked
                  if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ('') }
                }}
                className={`${field} pl-9 pr-9`} />
-        {busy && <LoaderCircle className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-fg-3" />}
+        {busy && <Spinner size="md" className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-3" />}
       </label>
       {found && (
         <div className="card max-h-72 overflow-y-auto p-1" role="listbox" aria-label="Repositories found">
@@ -523,7 +524,7 @@ function RepoSearch({ onPick, picked }: { onPick: (f: RepoFound) => void; picked
 }
 
 function PathStatus({ status }: { status?: string }) {
-  if (status === 'checking') return <LoaderCircle className="size-4 shrink-0 animate-spin text-fg-3" />
+  if (status === 'checking') return <Spinner size="md" className="text-fg-3" />
   if (status === 'ok') return <CircleCheck className="size-4 shrink-0 text-ok-text" />
   if (status) return <CircleAlert className="size-4 shrink-0 text-fail-text" />
   return <span className="size-4 shrink-0" />
@@ -563,7 +564,7 @@ function KeyField({ name, placeholder, hint, onSaved, toast, label, bare }: { na
       {label && <p className="text-meta font-medium text-fg-3">{label}</p>}
       <div className="flex gap-2">
         <input type="password" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && v.trim() && save()} placeholder={placeholder} aria-label={name} className={`${field} font-mono`} />
-        <button onClick={save} disabled={!v.trim() || busy} className="inline-flex shrink-0 items-center gap-1.5 btn-outline">{busy ? <LoaderCircle className="size-4 animate-spin" /> : 'Connect'}</button>
+        <button onClick={save} disabled={!v.trim() || busy} className="inline-flex shrink-0 items-center gap-1.5 btn-outline">{busy ? <Spinner size="md" /> : 'Connect'}</button>
       </div>
       <p className="text-small text-fg-3">{hint}</p>
     </div>
@@ -593,13 +594,13 @@ function GithubCard({ c, onSaved, toast }: { c: { ok: boolean; detail: string };
   if (c.ok) return <ServiceCard icon={GithubMark} name="GitHub" ok detail={c.detail} />
   return (
     <ServiceCard icon={GithubMark} name="GitHub" ok={false} detail="Repositories, pull requests and their checks"
-                 action={!code && <Button variant="primary" size="lg" onClick={start} disabled={busy} className="shrink-0">{busy ? <LoaderCircle className="size-4 animate-spin" /> : <GithubMark className="size-4" />}Sign in</Button>}>
+                 action={!code && <Button variant="primary" size="lg" onClick={start} disabled={busy} className="shrink-0">{busy ? <Spinner size="md" /> : <GithubMark className="size-4" />}Sign in</Button>}>
       {code ? (
         <div className="space-y-2.5">
           <p className="text-small text-fg-2">Open <a href={code.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">{code.url.replace('https://', '')}<ExternalLink className="size-3" /></a> and enter this code:</p>
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="bare" onClick={() => void navigator.clipboard?.writeText(code.code).then(() => toast('Code copied'))} title="Copy the code" className="flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 font-mono text-title font-semibold tracking-widest text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}<Copy className="size-3.5 text-fg-3" /></Button>
-            <span className="flex items-center gap-1.5 text-meta text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Waiting for you to approve it…</span>
+            <span className="flex items-center gap-1.5 text-meta text-fg-3"><Spinner size="sm" />Waiting for you to approve it…</span>
           </div>
         </div>
       ) : paste ? (
@@ -627,7 +628,7 @@ function TailscaleCard({ ts }: { ts?: TailscaleView }) {
       ) : ts.authUrl ? (
         <p className="text-small text-fg-3">Opens login.tailscale.com. Approve this machine there and it comes back here by itself.</p>
       ) : (
-        <p className="flex items-center gap-1.5 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Waiting for Tailscale to give a sign-in address…</p>
+        <p className="flex items-center gap-1.5 text-small text-fg-3"><Spinner size="sm" />Waiting for Tailscale to give a sign-in address…</p>
       )}
     </ServiceCard>
   )

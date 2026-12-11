@@ -2,7 +2,7 @@ import { useAway } from '../away.ts'
 import { useHeld } from '../held.ts'
 import { appColor } from '../appColor.ts'
 import { askLine } from '../../server/reply.ts'
-import { Archive, Bookmark, ChevronRight, CircleCheck, EyeOff, GitPullRequestDraft, Inbox, Layers, LoaderCircle, MessageSquareWarning, Play, Plus, Search, UserRound, X } from 'lucide-react'
+import { Archive, Bookmark, ChevronRight, CircleCheck, EyeOff, GitPullRequestDraft, Inbox, Layers, MessageSquareWarning, Play, Plus, Search, UserRound, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { api, prefetchFeed, useNow, useStable, type PrView, smooth } from '../lib.ts'
 import { treeOf } from '../desk.ts'
@@ -16,6 +16,7 @@ import { minePrOrder, reviewPrOrder } from '../listOrder.ts'
 import { hrefOf, linkTo } from '../links.ts'
 import { pending, shapeKey, useSettled } from '../settle.ts'
 import { useTouch } from '../recent.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 export type Tab = 'review' | 'mine'
 type Group = { title: string; statuses: PrView['status'][]; pinned?: boolean; aside?: boolean }
@@ -335,7 +336,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
         <Layers className="size-3.5 shrink-0 text-accent" />
         <span className={`truncate font-mono ${appColor(repo).text}`}>{repo.split('/')[1]}</span>
         <span className="shrink-0 tabular-nums">{all.length} PRs</span>
-        {prs.some((p) => p.stackRun) && <span className="inline-flex shrink-0 items-center gap-1 text-run-text" title="One agent is resolving the whole stack now, bottom first"><LoaderCircle className="size-3 animate-spin" />{prs.some((p) => p.stackRun === 'running') ? 'resolving' : 'queued'}</span>}
+        {prs.some((p) => p.stackRun) && <span className="inline-flex shrink-0 items-center gap-1 text-run-text" title="One agent is resolving the whole stack now, bottom first"><Spinner size="xs" />{prs.some((p) => p.stackRun === 'running') ? 'resolving' : 'queued'}</span>}
         {(() => { const on = prs.some((p) => p.aside), label = on ? 'Bring the stack back into the list' : 'Set the stack aside: out of the way until you bring it back'
           return <span role="button" tabIndex={0} title={label} aria-label={label} aria-pressed={on} onClick={(e) => { e.preventDefault(); e.stopPropagation(); act(prs[0], 'aside-stack') }}
                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(prs[0], 'aside-stack') } }}
@@ -458,7 +459,7 @@ function ReviewBar({ prs, picked, onPick, toast }: { prs: PrView[]; picked: stri
       )}
       <div className="flex items-center gap-2">
         <button onClick={run} disabled={busy} className="group flex flex-1 items-center justify-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:pointer-events-none disabled:opacity-40">
-          {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4 fill-current" />}Review {picked.length === 1 ? num(picked[0]) : `${picked.length} PRs`}
+          {busy ? <Spinner size="md" /> : <Play className="size-4 fill-current" />}Review {picked.length === 1 ? num(picked[0]) : `${picked.length} PRs`}
         </button>
         <button onClick={() => { onPick([]); setTogether(false) }} className="rounded-ctl px-2.5 py-2 text-small font-medium text-fg-3 transition-colors hov hover:text-fg-1">Clear</button>
       </div>

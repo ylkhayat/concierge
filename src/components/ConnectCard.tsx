@@ -1,8 +1,9 @@
-import { ExternalLink, LoaderCircle, PlugZap, RotateCcw, X } from 'lucide-react'
+import { ExternalLink, PlugZap, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Connection } from '../../server/connections.ts'
 import { api } from '../lib.ts'
 import { inSettings } from '../copy.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 const SERVICE: Record<string, string> = { 'linear-key': 'Linear', 'sentry-token': 'Sentry' }
 
@@ -84,7 +85,7 @@ function Fix({ c, toast, onDone }: { c: Connection; toast: (m: string, tone?: 'o
       )}
       <button onClick={go} disabled={busy || (c.needsKey && token.trim().length < 20)}
               className="inline-flex items-center gap-1.5 rounded-ctl bg-wait px-2.5 py-1 text-small font-medium text-white hover:bg-wait disabled:opacity-50">
-        {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}{c.needsKey ? `Connect ${name}` : `Connect ${name} with your API key`}
+        {busy ? <Spinner size="sm" /> : <PlugZap className="size-3.5" />}{c.needsKey ? `Connect ${name}` : `Connect ${name} with your API key`}
       </button>
     </div>
   )

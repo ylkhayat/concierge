@@ -31,6 +31,7 @@ import { useDiscussions } from '../thread/Discussion.tsx'
 import { List as BackgroundList, useBackground } from '../components/Background.tsx'
 import { lastWorkday, Own, planOf, progressOf, useStandup, WrittenPanel } from '../components/Standup.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Tab = 'tickets' | 'prs' | 'read' | 'standup' | 'agents'
 type Open = { kind: 'pr' | 'ticket'; id: string }
@@ -435,7 +436,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
         {/* an explanation always has a place: the one there is (while a newer one is written), it being written, or a way to start one */}
         {!line && (
           pr.explain?.state === 'running' || pr.explain?.state === 'queued'
-            ? <p className="flex items-center gap-3 rounded-card bg-accent/7 p-4 text-reading text-fg-2 ring-1 ring-accent/25 "><LoaderCircle className="size-5 shrink-0 animate-spin text-accent" />{pr.explain.state === 'queued' ? 'Its explanation waits its turn…' : 'Its explanation is being written…'}</p>
+            ? <p className="flex items-center gap-3 rounded-card bg-accent/7 p-4 text-reading text-fg-2 ring-1 ring-accent/25 "><Spinner size="lg" className="text-accent" />{pr.explain.state === 'queued' ? 'Its explanation waits its turn…' : 'Its explanation is being written…'}</p>
             : line === null || !pr.explain ? <Button variant="bare" onClick={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining this PR'), (e: Error) => toast(e.message, 'error'))}
                       className="flex w-full items-center gap-3 rounded-card bg-accent/7 p-4 text-left text-reading font-semibold text-accent-text ring-1 ring-accent/25">
                 <Sparkles className="size-5 shrink-0" />{pr.explain?.state === 'failed' ? 'Its explanation failed: try again' : 'Explain this PR'}</Button>
@@ -446,7 +447,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
             <BookOpen className="mt-0.5 size-5 shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
               <span className="block text-reading font-semibold leading-snug">{line.headline}</span>
-              {(pr.explain?.state === 'running' || pr.explain?.state === 'queued') && <span className="mt-1 flex items-center gap-1.5 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />A newer one is being written for the latest push</span>}
+              {(pr.explain?.state === 'running' || pr.explain?.state === 'queued') && <span className="mt-1 flex items-center gap-1.5 text-small text-fg-3"><Spinner size="sm" />A newer one is being written for the latest push</span>}
               {line.what && <span className="mt-1 line-clamp-3 block text-body leading-relaxed text-fg-2 ">{plain(line.what)}</span>}
               <span className="mt-2 inline-flex items-center gap-1 text-body font-semibold text-accent-text">Read the tour · {line.risk} risk<ChevronRight className="size-4" /></span>
             </span>
@@ -483,7 +484,7 @@ function TourSheet({ pr, prs, toast, onClose }: { pr: PrView; prs: PrView[]; toa
   return (
     <Sheet tall onClose={onClose} title={<p className="truncate pt-1 text-reading font-semibold"><span className="font-mono text-fg-3">#{pr.number}</span> {pr.title}</p>}>
       <div data-noswipe className="-mx-5 -mb-5 h-full">
-        {o === undefined ? <div className="flex h-40 items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>
+        {o === undefined ? <div className="flex h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
           : o === null ? <Empty>This explanation couldn't be loaded.</Empty>
           : <Tour pr={pr} o={o} onExplain={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining the latest push'), (e: Error) => toast(e.message, 'error'))}
                   busy={pr.explain?.state === 'running'} prs={prs} toast={toast} onFinish={{ label: 'Done', go: () => history.back() }} />}
@@ -526,7 +527,7 @@ function Agents({ prs, tickets, alerts, now, onOpen, onMenu, machine }: { prs: P
                meta={<><span>{ago(r.at, now)}</span>{r.costUsd ? <span>${r.costUsd.toFixed(2)}</span> : null}{r.refused ? <span className="text-wait-text">{r.refused} refused</span> : null}</>} />
         ))}
       </Section>
-      {runs === undefined && <div className="flex justify-center py-8"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>}
+      {runs === undefined && <div className="flex justify-center py-8"><Spinner size="lg" className="text-fg-3" /></div>}
     </>
   )
 }

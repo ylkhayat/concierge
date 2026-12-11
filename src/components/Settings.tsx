@@ -35,6 +35,7 @@ import { PlanningRules } from './PlanningRules.tsx'
 import { UPDATE_STEPS as STEPS, type UpdateView } from './StatusChips.tsx'
 import { Settled } from '../ui/Settled.tsx'
 import { Button } from '../design/Button.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 export type SettingsTab = 'overview' | 'roles' | 'workflows' | 'skills' | 'limits' | 'accounts' | 'spend' | 'compliance' | 'repos' | 'connections' | 'machines' | 'appearance' | 'about'
   // older names, still used by links around the app
@@ -196,7 +197,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
               // never the workspaces drawn empty while their repositories haven't come
               : <p className="flex items-center gap-2 py-6 text-small text-fg-3">{setupFailed
                 ? <>Couldn't read the repositories ({setupFailed}). <Button variant="bare" onClick={() => loadSetup()} className="font-medium text-accent-text hover:underline">Try again</Button></>
-                : <><LoaderCircle className="size-4 animate-spin" />Loading the repositories…</>}</p>)}
+                : <><Spinner size="md" />Loading the repositories…</>}</p>)}
             {tab === 'connections' && <><SharedKeys /><Connections toast={toast} /></>}
             {tab === 'machines' && <><Access toast={toast} /><MachinesSettings /><Update /><LiveUpdates toast={toast} />
               <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
@@ -461,7 +462,7 @@ function Repositories({ setup, health, toast, saveConfig, reload }: { setup?: Se
             <input value={add.repo} onChange={(e) => setAdd({ ...add, repo: e.target.value, status: '' })} placeholder="https://github.com/owner/repo" className={`${input} flex-1 font-mono`}
                    onKeyDown={(e) => e.key === 'Enter' && addRepo(add.repo, '')} />
             <Button variant="primary" onClick={() => addRepo(add.repo, '')} disabled={!add.repo || add.status === 'checking'} className="shrink-0">
-              {add.status === 'checking' ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}Add
+              {add.status === 'checking' ? <Spinner size="sm" /> : <Plus className="size-3.5" />}Add
             </Button>
           </div>
           {add.status && add.status !== 'checking' && <p className="flex items-center gap-1.5 text-small text-fail-text"><CircleAlert className="size-3.5" />{add.status}</p>}
@@ -511,7 +512,7 @@ function OwnerRepos({ owner, watched, onAdd }: { owner: string; watched: string[
                 {r.description && <span className="block truncate text-meta text-fg-3">{r.description}</span>}
               </span>
               <Button variant="bare" disabled={!!adding} onClick={() => { setAdding(r.repo); void onAdd(r.repo).finally(() => setAdding(undefined)) }} className="inline-flex shrink-0 items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft disabled:opacity-50">
-                {adding === r.repo ? <LoaderCircle className="size-3 animate-spin" /> : <Plus className="size-3" />}Watch
+                {adding === r.repo ? <Spinner size="xs" /> : <Plus className="size-3" />}Watch
               </Button>
             </li>
           ))}
@@ -586,7 +587,7 @@ function RepoCard({ startIn, repo, path, meta, task, toast, onRemove, accounts, 
   const trouble = (clone && clone !== 'cloning' && clone !== 'not-here' && !clone.startsWith('kept:') && !clone.startsWith('leaving:')) || (machines.length > 1 && route && !route.order.length)
   const [open, setOpen] = useState(!!trouble)
 
-  const status = clone === 'cloning' ? <span className="inline-flex items-center gap-1.5 text-run-text"><LoaderCircle className="size-3 animate-spin" />Cloning onto this machine</span>
+  const status = clone === 'cloning' ? <span className="inline-flex items-center gap-1.5 text-run-text"><Spinner size="xs" />Cloning onto this machine</span>
     : clone === 'not-here' ? 'Not on this machine' : clone?.startsWith('kept:') || clone?.startsWith('leaving:') ? <span className="text-wait-text">Unticked here, {clone.replace(/^(kept|leaving): /, '')}</span> : clone ? <span className="text-fail-text">{clone}</span> : undefined
   const mapped = clone !== 'not-here' && !clone?.startsWith('kept:') && !clone?.startsWith('leaving:')
   const link = 'shrink-0 text-meta font-medium text-accent-text hover:underline disabled:opacity-40'
@@ -754,7 +755,7 @@ export function SkillSources({ list, skills, onSave }: { list: string[]; skills:
         <div className="flex gap-2">
           <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="Skill repository links" placeholder={list.length ? 'Another repository of skills: its link' : 'A repository of skills: its link (paste several at once if you like)'}
                  onKeyDown={(e) => e.key === 'Enter' && links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])} className={`${input} min-w-0 flex-1 font-mono`} />
-          <Button variant="primary" onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])} disabled={!links.length || !!bad.length || busy} className="shrink-0">{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}Add</Button>
+          <Button variant="primary" onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])} disabled={!links.length || !!bad.length || busy} className="shrink-0">{busy ? <Spinner size="sm" /> : <Plus className="size-3.5" />}Add</Button>
         </div>
         <p className={`text-meta ${bad.length ? 'text-fail-text' : 'text-fg-3'}`}>{bad.length ? `Not a git repository link: ${bad.join(', ')}` : 'A git repository (https:// or git@) whose skills/ folder holds one folder per skill. Yours win on the same name.'}</p>
       </div>
@@ -951,7 +952,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
             {(signedOut(a) || (notReady[a.id]?.length ?? 0) > 0) && signing?.id !== a.id && (a.kind === 'gemini'
               ? <Button variant="primary" onClick={() => signIn(a)} className="shrink-0">Sign in with Google</Button>
               : (a.kind === 'claude' || a.kind === 'openai') && at !== 'machines' && <Button variant="primary" onClick={() => setSub('machines')} className="shrink-0">Sign in</Button>)}
-            <Button variant="outline" onClick={() => test(a)} disabled={tested[a.id]?.busy} className="shrink-0 px-2" title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}Test</Button>
+            <Button variant="outline" onClick={() => test(a)} disabled={tested[a.id]?.busy} className="shrink-0 px-2" title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <Spinner size="sm" /> : <Zap className="size-3.5" />}Test</Button>
             {!a.builtIn && <Button variant="outline" onClick={() => arm(`rm-${a.id}`, () => { void remove(a); setOpen(undefined) })} className="shrink-0 relative isolate overflow-hidden px-2 hover:text-fail-text" title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` ? <><ArmLabel>Confirm: remove</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</Button>}
           </div>
         </header>
@@ -1073,7 +1074,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
                 {((compact && a.kind === 'claude' && (!a.builtIn || signedOut(a))) || a.kind === 'openai' || a.kind === 'gemini') && signing?.id !== a.id && (signedOut(a)
                   ? <Button variant="primary" onClick={() => signIn(a)} className="shrink-0">Sign in</Button>
                   : <Button variant="outline" onClick={() => signIn(a)} className="shrink-0 px-2" title="Sign in again" aria-label={`Sign ${a.label} in again`}><RotateCcw className="size-3.5" /></Button>)}
-                {!compact && <Button variant="outline" onClick={() => test(a)} disabled={tested[a.id]?.busy} className="shrink-0 px-2" title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}</Button>}
+                {!compact && <Button variant="outline" onClick={() => test(a)} disabled={tested[a.id]?.busy} className="shrink-0 px-2" title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <Spinner size="sm" /> : <Zap className="size-3.5" />}</Button>}
                 {!a.builtIn && <Button variant="outline" onClick={() => arm(`rm-${a.id}`, () => void remove(a))} className="shrink-0 relative isolate overflow-hidden px-2 hover:text-fail-text" aria-label={`Remove ${a.label}`} title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` && <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></>}</Button>}
               </div>
             </div>
@@ -1254,7 +1255,7 @@ const hasModel = (list: string[], m?: string) => !!m && list.some((x) => x === m
 /** What a speed check found, in a few words: how fast, and where it ran (Ollama Cloud, or how much on the GPU). */
 function Checked({ r }: { r?: OllamaCheck | 'checking' }) {
   if (!r) return null
-  if (r === 'checking') return <span className="inline-flex items-center gap-1 text-fg-3"><LoaderCircle className="size-3 animate-spin" />checking…</span>
+  if (r === 'checking') return <span className="inline-flex items-center gap-1 text-fg-3"><Spinner size="xs" />checking…</span>
   if (r.error) return <span className="text-wait-text">{
     /not included in your free usage/.test(r.error) ? <>Not in your Ollama Cloud plan · <a href="https://ollama.com/upgrade" target="_blank" rel="noreferrer" className="underline">upgrade</a></>
       : /unauthori[sz]ed|sign ?in/i.test(r.error) ? 'Ollama Cloud: not signed in (ollama signin, where Ollama runs)'
@@ -1465,7 +1466,7 @@ function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: SaveConf
           <Button variant="outline" onClick={() => setOn(false)} className="shrink-0">Close</Button>
         </span>
       </div>
-      {!v ? <p className="flex items-center gap-2 text-small text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading Linear and your repositories… (a big codebase takes a little while)</p> : <>
+      {!v ? <p className="flex items-center gap-2 text-small text-fg-3"><Spinner size="md" />Reading Linear and your repositories… (a big codebase takes a little while)</p> : <>
         {v.error && <p className="rounded-ctl bg-wait/10 px-3 py-2 text-small text-wait-text">{v.error}</p>}
         {(['regions', 'certifications', 'data', 'reviews'] as const).map((k) => newIds(k).length > 0 && (
           <div key={k} className="flex flex-wrap items-center gap-1.5">
@@ -1922,7 +1923,7 @@ function Update() {
           {u?.version && u.version !== VERSION && !busy
             ? <Button variant="outline" onClick={() => location.reload()} className="shrink-0">Reload this tab</Button>
             : <Button variant="outline" disabled={!u || busy || asking} onClick={() => ask({})} className="shrink-0 inline-flex items-center gap-1.5 disabled:opacity-60">
-                {(busy || asking) && <LoaderCircle className="size-3.5 animate-spin" />}{asking ? 'Asking…' : busy ? (STEPS[at]?.[1] ?? 'Updating') + '…' : 'Update now'}
+                {(busy || asking) && <Spinner size="sm" />}{asking ? 'Asking…' : busy ? (STEPS[at]?.[1] ?? 'Updating') + '…' : 'Update now'}
               </Button>}
           {phase === 'draining' && <Button variant="outline" onClick={() => ask({ now: true })} title="Agents continue after, in the same conversation, but what they ran in the background is lost" className="shrink-0">Restart now anyway</Button>}
         </span>

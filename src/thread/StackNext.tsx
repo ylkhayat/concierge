@@ -3,7 +3,7 @@
 // checklist and your note, through its reply), so handovers, queued runs and the hashed "already handed over" work the
 // same. Shown on a stacked PR's page when two or more of the stack's PRs wait on you.
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Check, CircleCheck, CopyMinus, Layers, LoaderCircle, RefreshCw, Send, Sparkles, TriangleAlert, Upload } from 'lucide-react'
+import { Check, CircleCheck, CopyMinus, Layers, RefreshCw, Send, Sparkles, TriangleAlert, Upload } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PlanItem, StackPlan } from '../../server/stackPlan.ts'
 import type { NextSteps as Steps } from '../../server/next.ts'
@@ -15,6 +15,7 @@ import { api, type PrView } from '../lib.ts'
 import { refresh } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
 import { ACT } from '../components/Moves.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Member = { pr: PrView; url: string; steps: Step[] }
 // what "and push when done" adds to each agent's answer: this round's go-ahead to publish what it was asked to fix
@@ -119,7 +120,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
     return { covers: members.map((p) => p.id), card: (
       <section className="card flex flex-col gap-2.5 p-3 text-small">
         <div className="flex items-center gap-2 text-fg-2">
-          <LoaderCircle className="size-4 shrink-0 animate-spin text-run-text" />
+          <Spinner size="md" className="text-run-text" />
           <span>{driving === 'running' ? 'One agent is resolving the stack, bottom first.' : 'Your answers are queued for the stack\'s agent.'} What it still needs from you comes back here when it ends.</span>
         </div>
         {groups.map((g) => (
@@ -268,7 +269,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
       ))}
       {showPlan && <PlanView p={p!} chosen={chosen} choose={choose} stepOn={stepOn} toggle={toggle} prsOf={prsOf}
         restack={restackable > 1 ? <button onClick={restack} title="Rebase each PR of the stack on the one below it, with the fixes its agent left on its side branch, and push it with lease, in one go. Waits until no agent in the stack is working" className={`relative ml-auto inline-flex items-center gap-1 btn-outline btn-sm ${armed === 'restack' ? 'isolate overflow-hidden' : ''}`}>{armed === 'restack' ? <ArmLabel>{`Confirm: restack ${restackable} PRs`}</ArmLabel> : <><Layers className="size-3.5" />Land and restack {restackable}</>}{armed === 'restack' && <ArmBar on="plain" />}</button> : null} />}
-      {!showPlan && plan.isFetching && !raw && <p className="flex items-center gap-2 px-1 py-3 text-small text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading the {all.length} items of {waiting.length} PRs together…</p>}
+      {!showPlan && plan.isFetching && !raw && <p className="flex items-center gap-2 px-1 py-3 text-small text-fg-3"><Spinner size="md" />Reading the {all.length} items of {waiting.length} PRs together…</p>}
       {!showPlan && plan.isError && !raw && <p className="px-1 text-meta text-wait-text">Couldn’t boil them down ({(plan.error as Error).message}): here is every item as the agents wrote it.</p>}
       {(raw || (!showPlan && !plan.isFetching)) && waiting.map((m) => (
         <div key={m.pr.id} className="rounded-ctl bg-fill/40 p-2.5 ring-1 ring-line">
@@ -302,7 +303,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
       <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={4000} placeholder="Steer the stack: say which way to go. Reanalyze reads it, and every agent gets it with your answer…"
                 className="w-full resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-accent/60" />
       {(review.isFetching || standing.length > 0 || unanswered.length > 0) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {review.isFetching && <span className="flex items-center gap-1 text-meta text-fg-3"><LoaderCircle className="size-3 animate-spin" />Checking for duplicates and conflicts…</span>}
+        {review.isFetching && <span className="flex items-center gap-1 text-meta text-fg-3"><Spinner size="xs" />Checking for duplicates and conflicts…</span>}
         {standing.length > 0 && <span className="text-meta text-fg-3" title="Two items that can't both happen: Answer sends them to the agent with your picks, which settles them. Tap a side above to decide it yourself">{standing.length} conflict{standing.length === 1 ? '' : 's'}: the agent settles {standing.length === 1 ? 'it' : 'them'} with your picks, or keep one side above</span>}
         {unanswered.length > 0 && <span className="text-meta text-wait-text">Decide {unanswered.length} first</span>}
       </div>}
@@ -315,7 +316,7 @@ export function useStackNext({ stack, prs, toast }: { stack: { repo: string; num
         <button disabled={sending || unanswered.length > 0} onClick={() => void send()}
                 title={unanswered.length ? `Decide ${unanswered.length} first` : undefined}
                 className="relative isolate inline-flex items-center gap-1.5 overflow-hidden btn-primary">
-          {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : publishing.length ? <Upload className="size-3.5" /> : <Send className="size-3.5" />}
+          {sending ? <Spinner size="sm" /> : publishing.length ? <Upload className="size-3.5" /> : <Send className="size-3.5" />}
           {armed === 'send' ? <ArmLabel>{`Confirm: ${publishing.length} public step${publishing.length === 1 ? '' : 's'}`}</ArmLabel> : `Answer the stack · ${waiting.length} PRs`}
           {armed === 'send' && <ArmBar on="color" />}
         </button>

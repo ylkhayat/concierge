@@ -10,6 +10,7 @@ import type { Codebase as Data } from '../../server/explain.ts'
 import { api, flowControls, useIsDark, type Health, calm } from '../lib.ts'
 import { edgeTypes, layoutTree, nodeTypes, SYSTEM_ICON, viewportFor, type Card, type Link, type TNode } from './Explain.tsx'
 import { ago } from '../time.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Plan = { folders: number; known: number; toMap: number; systems?: boolean; estimateUsd: number; complete: boolean; mapped: boolean }
 
@@ -274,7 +275,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
       <div className="relative flex min-h-0 flex-1">
         <div ref={canvas} className="relative min-w-0 flex-1">
           {d === undefined ? (
-            <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3"><LoaderCircle className="size-4 animate-spin text-accent" />Loading the map…</div>
+            <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3"><Spinner size="md" className="text-accent" />Loading the map…</div>
           ) : d === null ? (
             <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
               <span className="flex size-14 items-center justify-center rounded-card bg-accent text-white shadow-lg shadow-accent/30"><MapIcon className="size-7" /></span>
@@ -372,7 +373,7 @@ function DeeperCard({ repo, path, count, busy, active, onMap }: { repo: string; 
         <span className="font-semibold text-fg-1 ">{count} subfolder{count === 1 ? '' : 's'}</span> below this one aren’t mapped yet.
       </p>
       {active ? (
-        <p className="flex items-center gap-1.5 text-small text-accent-text"><LoaderCircle className="size-3.5 animate-spin" />Mapping them now…</p>
+        <p className="flex items-center gap-1.5 text-small text-accent-text"><Spinner size="sm" />Mapping them now…</p>
       ) : (
         <button onClick={onMap} disabled={busy} title={busy ? 'Another map is running; this one can start after it' : undefined}
                 className="inline-flex items-center gap-1.5 btn-primary btn-sm disabled:pointer-events-none disabled:opacity-40">

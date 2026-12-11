@@ -1,11 +1,12 @@
 // The product lens of a PR (server/domain.ts), drawn the way domain-driven design draws it: the context map, and the
 // event-storming notes (orange events, yellow entities, blue steps of the journey, lilac rules, pink open questions).
 // Product reads the domain first; Design reads the journey and the screens first. Nothing technical in either.
-import { LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { RefreshCw, Sparkles } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Domain } from '../../server/domain.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Read = { domain: Domain | null; stale: boolean; writing: boolean; explained: boolean }
 const MARK = { added: ['+', 'text-ok-text'], changed: ['~', 'text-wait-text'], removed: ['−', 'text-fail-text line-through'], same: ['', 'text-fg-3'] } as const
@@ -39,7 +40,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
   const r = q.data, d = r?.domain
   if (!d) return (
     <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-      {r?.writing || !r ? <LoaderCircle className="size-5 animate-spin text-accent-text" /> : <Sparkles className="size-5 text-accent-text" />}
+      {r?.writing || !r ? <Spinner size="lg" className="text-accent-text" /> : <Sparkles className="size-5 text-accent-text" />}
       <p className="text-body font-medium text-fg-1">{r?.writing || !r ? 'Reading it in the business’s own words…' : 'Not written yet'}</p>
       {r && !r.explained && <p className="max-w-sm text-small text-fg-3">Explain hasn’t run on it yet, so this reads only the description and the tickets.</p>}
       {r && !r.writing && <button onClick={write} className="btn-primary">Write it</button>}
@@ -121,7 +122,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
         <div className="flex items-start gap-2">
           <p className="min-w-0 flex-1 text-reading font-semibold leading-snug text-fg-1">{d.headline}</p>
           <button onClick={write} disabled={r!.writing} title="Write it again" className="shrink-0 rounded-ctl p-1.5 text-fg-3 hov hover:text-fg-1 disabled:opacity-50">
-            {r!.writing ? <LoaderCircle className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            {r!.writing ? <Spinner size="md" /> : <RefreshCw className="size-4" />}
           </button>
         </div>
         <p className="text-body text-fg-2">{d.outcome}</p>

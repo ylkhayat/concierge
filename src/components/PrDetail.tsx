@@ -28,6 +28,7 @@ import { statusMeta } from './StatusBadge.tsx'
 import { Missing, missingTitle } from './Missing.tsx'
 import type { FlowAction } from '../../server/flow.ts'
 import { inSettings, SAY } from '../copy.ts'
+import { Spinner } from '../design/Spinner.tsx'
 
 export const btn = 'group/btn inline-flex items-center gap-1.5 rounded-ctl px-3.5 py-2 text-body font-medium outline-none transition-[background-color,color,box-shadow,filter] duration-150 focus-visible:ring-2 focus-visible:ring-accent/50 disabled:pointer-events-none disabled:opacity-40'
 export const primary = 'group/btn inline-flex items-center gap-1.5 btn-primary btn-lg'
@@ -475,7 +476,7 @@ export function SubmitDialog({ pr, event, drop, onClose, toast }: {
           <button type="submit" disabled={sending} className={approve
             ? `${btn} bg-ok text-white shadow-sm`
             : primary}>
-            {sending ? <LoaderCircle className="size-4 animate-spin" /> : approve ? <CheckCheck className="size-4" /> : <Send className="size-4" />}
+            {sending ? <Spinner size="md" /> : approve ? <CheckCheck className="size-4" /> : <Send className="size-4" />}
             {approve ? 'Approve on GitHub' : 'Post to GitHub'}
           </button>
         </footer>

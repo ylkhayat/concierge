@@ -9,7 +9,7 @@
 // are here (what to check), before anything the card says about it: a card can be from before the last push, a
 // finding is as it stands.
 // One way to respond: any line takes a remark, on the line (Remarks.tsx). No ticks, no Copy, no hover-only "Ask".
-import { ChevronRight, ExternalLink, LoaderCircle, Sparkles } from 'lucide-react'
+import { ChevronRight, ExternalLink, Sparkles } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { cardOf, type Intent, type Understanding } from '../../server/card.ts'
 import type { CardView } from '../../server/discussions.ts'
@@ -22,6 +22,7 @@ import type { Discussions } from './Discussion.tsx'
 import { findingWhere, type Finding } from './Overview.tsx'
 import { Noted, Remarks } from './Remarks.tsx'
 import { Glossary, Termed } from './Termed.tsx'
+import { Spinner } from '../design/Spinner.tsx'
 
 type Explained = { overlay?: Overlay; stale?: boolean; task?: { state: string } }
 /** What the page already knows is open, passed down (never read twice): the PR's threads waiting on you and where to
@@ -87,7 +88,7 @@ function DeepMissing({ deep, what }: { deep: Deep; what: string }) {
   return (
     <Slot>
       {deep.loading ? <span className="block h-3 w-2/3 animate-pulse rounded-chip bg-fill-strong" />
-        : deep.running ? <span className="inline-flex items-center gap-1.5 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Being written: it shows here when ready</span>
+        : deep.running ? <span className="inline-flex items-center gap-1.5 text-small text-fg-3"><Spinner size="sm" />Being written: it shows here when ready</span>
         : <button onClick={deep.writeIt} title="Explain reads the whole change once for this PR: a few minutes, and it costs more than this card"
                   className="inline-flex items-center gap-1.5 text-small font-medium text-accent-text hover:underline"><Sparkles className="size-3.5" />{what} · Explain writes it, and costs</button>}
     </Slot>
