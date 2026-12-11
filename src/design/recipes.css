@@ -177,6 +177,7 @@ dialog.modal[data-edge='bottom'] {
 }
 dialog.modal[data-edge='bottom']:not([open]) { opacity: 1; translate: 0 100%; scale: none; transition-duration: var(--dur); }
 @starting-style { dialog.modal[data-edge='bottom'][open] { opacity: 1; translate: 0 100%; scale: none; } }
+dialog.modal[data-edge='bottom'][data-tall] { height: 94dvh; max-height: 94dvh; }
 dialog.modal[data-dragging] { transition: none; }
 /* a sheet from the right: a panel the height of the window */
 dialog.modal[data-edge='right'] {
