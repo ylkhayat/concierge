@@ -4,7 +4,8 @@ import { usePhone } from './NextPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health, type Theme, smooth } from '../lib.ts'
-import { Connections } from './Connections.tsx'
+import { Connections, LoadFail } from './Connections.tsx'
+import { ROW, RowFail } from '../ui/settings.tsx'
 import { MachinesSettings, SharedKeys } from './MachinesSettings.tsx'
 import { LiveUpdates } from './LiveUpdates.tsx'
 import { SETTINGS } from '../copy.ts'
@@ -64,7 +65,7 @@ const PAGES = NAV.flatMap((g) => g.pages)
  * Settings, as a page of its own: grouped navigation, a search over every setting, and "How it works" first, so what
  * runs when (and with which skill and account) is the first thing you read. Esc or Back returns to where you were.
  */
-export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast, onSetup }: {
+export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast: shout, onSetup }: {
   open: boolean; tab?: SettingsTab; onTab?: (t: SettingsTab) => void; onClose: () => void; health?: Health; theme: Theme; onTheme: (t: Theme) => void; toast: Toast; onSetup: () => void
 }) {
   const [tab, setTabState] = useState<SettingsTab>(ALIAS[initial] ?? initial)
@@ -72,6 +73,15 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
   const [setupFailed, setSetupFailed] = useState<string>()
+  // a write that failed is said on the row whose control made it (the last one clicked or focused), not in a corner;
+  // one made outside a row still gets its toast
+  const lastRow = useRef<Element | null>(null)
+  const [fail, setFail] = useState<{ at: Element; why: string }>()
+  const toast: Toast = (m, tone) => {
+    if (tone === 'error' && lastRow.current?.isConnected) return setFail({ at: lastRow.current, why: m })
+    setFail(undefined); shout(m, tone)
+  }
+  const touched = (e: { target: EventTarget }) => { const row = (e.target as Element).closest?.(`[${ROW}]`) ?? null; if (row !== lastRow.current) { lastRow.current = row; setFail(undefined) } }
   const loadSetup = (tries = 0): void => { setSetupFailed(undefined); api('/setup').then(setSetup, (e: Error) => (tries < 10 ? void setTimeout(() => loadSetup(tries + 1), 3000) : setSetupFailed(e.message))) }
   // the server may be restarting (an update): asked again every 3s for half a minute before it says so
   useEffect(() => { if (open) { setTabState(ALIAS[initial] ?? initial); loadSetup() } }, [open, initial]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,7 +99,8 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
   }, [open, onClose])
   if (!open) return null
   const go = (t: SettingsTab) => { setTabState(t); onTab?.(t); setQ(''); setSections(false) }
-  const save: Save = (path, body, msg) => api(path, body).then((r) => { toast(msg); return r }, (e: Error) => { toast(e.message, 'error'); throw e })
+  // (the row is taken when the write starts: a field saved as you leave it has lost the focus by the time it fails)
+  const save: Save = (path, body, msg) => { const at = lastRow.current; return api(path, body).then((r) => { toast(msg); return r }, (e: Error) => { if (at?.isConnected) setFail({ at, why: e.message }); else shout(e.message, 'error'); throw e }) }
   const saveConfig: SaveConfig = (body, msg) => save('/config', body, msg).then((s) => setSetup(s as SetupView)).catch(() => {})
   const uses = (w: 'review' | 'exec') => !setup || setup.config.workspaces.includes(w)
   const current = PAGES.find((t) => t.id === tab) ?? PAGES[0]
@@ -145,7 +156,8 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
             </div>
           ))}
         </nav>
-        <main ref={main} className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${list ? 'hidden' : ''}`}>
+        <main ref={main} onClickCapture={touched} onFocusCapture={touched} className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${list ? 'hidden' : ''}`}>
+          <RowFail.Provider value={fail ?? {}}><LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
           <Caught key={tab} what={`Settings: ${current.label}`}>
           <div className="mx-auto max-w-[880px] animate-[rise-in_220ms_var(--ease-snappy)] space-y-6 px-4 pb-16 pt-6 md:px-8">
             {phone && <button onClick={() => setSections(true)} className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />All settings</button>}
@@ -188,6 +200,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
             </Settled>
           </div>
           </Caught>
+          </LoadFail.Provider></RowFail.Provider>
         </main>
       </div>
     </Shell>

@@ -1,5 +1,5 @@
 import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, PlugZap } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Connection } from '../../server/connections.ts'
 import { api } from '../lib.ts'
 import { useArm } from '../arm.tsx'
@@ -248,7 +248,12 @@ function OnMachines({ w, name }: { w?: Where; name: string }) {
   )
 }
 /** A list still being asked for: the kit's skeleton, `rows` lines tall in a card (other pages import this name). */
-export const Skeleton = ({ rows = 5, error, retry }: { rows?: number; error?: unknown; retry?: () => void }) => <KitSkeleton lines={rows} error={error} retry={retry} className="card space-y-1 p-3" />
+/** The page's own read failed (Settings' setup): every part still waiting on it says so, instead of loading for ever. */
+export const LoadFail = createContext<{ error?: unknown; retry?: () => void }>({})
+export function Skeleton({ rows = 5, error, retry }: { rows?: number; error?: unknown; retry?: () => void }) {
+  const page = useContext(LoadFail)
+  return <KitSkeleton lines={rows} error={error ?? page.error} retry={error ? retry : retry ?? page.retry} className="card space-y-1 p-3" />
+}
 
 const chip = 'inline-flex items-center rounded-chip px-2 py-0.5 text-meta font-medium text-fg-2 ring-1 ring-line transition-colors hover:text-fg-1 hover:ring-line-strong'
 const btn = 'inline-flex items-center gap-1.5 btn-primary'
