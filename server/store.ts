@@ -330,14 +330,24 @@ export const DB_FILE = mine(join(STATE_DIR, 'state.db'))
 export const SNAPSHOTS = join(STATE_DIR, 'snapshots')
 const latestSnapshot = () => { try { return readdirSync(SNAPSHOTS).filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db')).sort().pop() } catch { return undefined } }
 /** Open the state. A file that can't be opened is set aside (kept, for looking at) and the last copy takes its place: a day of changes lost, not the server. */
+/** A copy of a database as it is, in snapshots/ under `<what>.<file>.<time>.db`; the last three of its kind are kept. Returns the file. */
+function keepCopy(d: StateDb, what: string): string {
+  mkdirSync(SNAPSHOTS, { recursive: true })
+  const prefix = `${what}.${basename(DB_FILE)}.`, dest = join(SNAPSHOTS, `${prefix}${Date.now()}.db`)
+  d.snapshot(dest)
+  for (const f of readdirSync(SNAPSHOTS).filter((x) => x.startsWith(prefix)).sort().slice(0, -3)) rmSync(join(SNAPSHOTS, f), { force: true })
+  return dest
+}
+// before the database's shape changes (migrations/index.ts): a copy of it as it was, to go back to by hand
+const open = () => new StateDb(DB_FILE, undefined, { before: (d, from, to) => console.log(`state: kept a copy before the database's shape goes from step ${from} to ${to} (${keepCopy(d, 'before-migration')})`) })
 function openDb(): StateDb {
-  try { return new StateDb(DB_FILE) } catch (e) {
+  try { return open() } catch (e) {
     const aside = `${DB_FILE}.unreadable-${Date.now()}`, snap = latestSnapshot()
     console.error(`state: ${DB_FILE} can't be opened (${(e as Error).message}). Set aside as ${aside}; starting from ${snap ? `the copy ${snap}` : 'nothing (no copy was kept yet)'}.`)
     try { renameSync(DB_FILE, aside) } catch { /* not there */ }
     for (const ext of ['-wal', '-shm']) try { renameSync(DB_FILE + ext, aside + ext) } catch { /* none */ }
     if (snap) copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
-    return new StateDb(DB_FILE)
+    return open()
   }
 }
 export const db = openDb()
@@ -443,12 +453,7 @@ function changes(whole = false): { key: string; value: string | null }[] {
  * runs here, never counted as a change of ours. `full`: every entry it has (this one was too far behind).
  */
 /** A copy of the state as it is, kept before it is replaced whole by another machine's (the last three are kept). */
-export function keepBeforeReplace() {
-  mkdirSync(SNAPSHOTS, { recursive: true })
-  const prefix = `before-replace.${basename(DB_FILE)}.`
-  db.snapshot(join(SNAPSHOTS, `${prefix}${Date.now()}.db`))
-  for (const f of readdirSync(SNAPSHOTS).filter((x) => x.startsWith(prefix)).sort().slice(0, -3)) rmSync(join(SNAPSHOTS, f), { force: true })
-}
+export function keepBeforeReplace() { keepCopy(db, 'before-replace') }
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
   const applied = full ? db.replace(full) : (db.write(got), got)
   for (const c of applied) {
