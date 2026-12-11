@@ -1,13 +1,15 @@
-import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, PlugZap, MessagesSquare } from 'lucide-react'
+import { ChevronRight, CircleCheck, Copy, Eye, EyeOff, ExternalLink, PlugZap } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Connection } from '../../server/connections.ts'
 import { api } from '../lib.ts'
-import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { useArm } from '../arm.tsx'
 import { ConnectCard } from './ConnectCard.tsx'
 import { SignInSteps, useMachineSignIn } from './MachineSignIn.tsx'
 import { Tabs } from './Tabs.tsx'
-import { Button } from '../design/Button.tsx'
+import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { Skeleton as KitSkeleton } from '../design/Skeleton.tsx'
+import { useAct } from '../act.ts'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
@@ -45,19 +47,24 @@ function useScope(toast: Toast) {
     }, () => {})
     api('/orgs').then((o: { owner: string }[]) => setOwners(o.map((x) => x.owner)), () => {})
   }, [])
-  const keep = (name: string, owner: string) => {
+  // a switch flips at once; if the write fails it goes back and says why (a toast: the rows have no room beside them)
+  const keepAct = useAct(async (name: string, owner: string) => {
     const was = scope[name] ?? [], next = was.includes(owner) ? was.filter((x) => x !== owner) : [...was, owner]
     setScope({ ...scope, [name]: next })
-    api('/connections/scope', { name, owners: next }).then(() => toast(next.length ? `${nameOf(name).name}: only ${next.join(', ')}` : `${nameOf(name).name}: every workspace`), (e: Error) => toast(e.message, 'error'))
-  }
+    try { await api('/connections/scope', { name, owners: next }) } catch (e) { setScope((c) => ({ ...c, [name]: was })); throw e }
+    return next.length ? `${nameOf(name).name}: only ${next.join(', ')}` : `${nameOf(name).name}: every workspace`
+  }, { onDone: (m) => toast(m), onError: (e) => toast(e.message, 'error') })
+  const keep = (name: string, owner: string) => void keepAct.run(name, owner)
   // what it is in for (server: launch.ts uses): agents on by default, discussions and the planner off; the old switch
   // (talk) counts as both until one is set here
   const isOn = (name: string, u: Use) => use[name]?.[u] ?? (u !== 'agents' && talk.includes(name) ? true : DEFAULT_USE[u])
-  const toggle = (name: string, u: Use) => {
-    const on = !isOn(name, u), was = { ...(talk.includes(name) && { discussions: true, planner: true }), ...use[name] }
+  const toggleAct = useAct(async (name: string, u: Use) => {
+    const on = !isOn(name, u), was = { ...(talk.includes(name) && { discussions: true, planner: true }), ...use[name] }, wasTalk = talk, wasUse = use
     setUse({ ...use, [name]: { ...was, [u]: on } }); setTalk(talk.filter((x) => x !== name))
-    api('/connections/use', { name, use: u, on }).then(() => toast(`${nameOf(name).name}: ${on ? 'in' : 'out of'} ${USE_LABEL[u].toLowerCase()}`), (e: Error) => toast(e.message, 'error'))
-  }
+    try { await api('/connections/use', { name, use: u, on }) } catch (e) { setUse(wasUse); setTalk(wasTalk); throw e }
+    return `${nameOf(name).name}: ${on ? 'in' : 'out of'} ${USE_LABEL[u].toLowerCase()}`
+  }, { onDone: (m) => toast(m), onError: (e) => toast(e.message, 'error') })
+  const toggle = (name: string, u: Use) => void toggleAct.run(name, u)
   return { scope, owners, keep, isOn, toggle }
 }
 
@@ -75,7 +82,7 @@ function Uses({ name, isOn, toggle }: { name: string; isOn: (n: string, u: Use) 
     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill p-0.5" aria-label={`What ${nameOf(name).name} is used for`}>
       {(Object.keys(USE_LABEL) as Use[]).map((u) => {
         const on = isOn(name, u)
-        return <Button variant="bare" key={u} onClick={() => toggle(name, u)} aria-pressed={on} title={USE_HINT[u]}
+        return <Button variant="bare" key={u} onClick={() => toggle(name, u)} aria-pressed={on} tip={USE_HINT[u]}
                        className={`rounded-full px-2 py-0.5 text-micro transition-colors ${on ? 'bg-surface-1 font-medium text-fg-1 shadow-sm' : 'text-fg-4 hover:text-fg-2'}`}>{USE_LABEL[u]}</Button>
       })}
     </span>
@@ -104,7 +111,10 @@ function Bank({ toast }: { toast: Toast }) {
   const [form, setForm] = useState<{ kind: 'address' | 'command'; name: string; url: string; key: string; command: string; env: string; was?: string }>()
   const { armed, arm } = useArm() // removing one drops its key: a second click
   useEffect(() => { api('/bank').then(setB, () => setB({ only: false, servers: [] })) }, [])
-  const post = (path: string, body: object, said: string) => api(path, body).then((v: BankView) => { setB(v); toast(said); return true }, (e: Error) => { toast(e.message, 'error'); return false })
+  const post = (path: string, body: object, said: string) => api(path, body).then((v: BankView) => { setB(v); toast(said); return true })
+  const mode = useAct((only: boolean) => post('/bank', { only }, only ? 'Every run now gets only the shared connections' : 'Shared connections now add what an account lacks'), { onError: (e) => toast(e.message, 'error') })
+  const save = useAct((f: NonNullable<typeof form>) => post('/bank/add', f.kind === 'address' ? { name: f.name, url: f.url, key: f.key, was: f.was }
+    : { name: f.name, command: f.command, was: f.was, env: Object.fromEntries(f.env.split('\n').map((l) => l.trim()).filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) }, f.was ? `${f.name} saved` : `${f.name} is in the bank`), { onDone: () => setForm(undefined) })
   if (!b) return <Skeleton rows={2} />
   const field = 'field min-w-0 flex-1 text-small'
   return (
@@ -123,15 +133,15 @@ function Bank({ toast }: { toast: Toast }) {
             {s.mine && s.edit && <Button variant="bare" onClick={() => setForm(s.edit!.kind === 'command' ? { kind: 'command', name: s.name, url: '', key: '', command: s.edit!.command, env: s.edit!.env.map((k) => `${k}=`).join('\n'), was: s.name } : { kind: 'address', name: s.name, url: s.edit!.url, key: '', command: '', env: '', was: s.name })} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Edit</Button>}
             <Uses name={s.name} isOn={isOn} toggle={toggle} />
             {owners.length > 1 && <UsedBy owners={owners} on={scope[s.name] ?? []} onToggle={(o) => keep(s.name, o)} />}
-            {s.mine && <Button variant="bare" onClick={() => arm(s.name, () => void post('/bank/remove', { name: s.name }, `${s.name} removed`))} className="relative isolate shrink-0 overflow-hidden rounded px-1 text-meta text-fg-4 hover:text-fail-text">{armed === s.name ? <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</Button>}
+            {s.mine && <ActBtn variant="bare" run={() => post('/bank/remove', { name: s.name }, `${s.name} removed`)} why="none" confirm={{ armed: armed === s.name, arm: (go) => arm(s.name, go), label: 'Confirm' }} className="shrink-0 rounded px-1 text-meta text-fg-4 hover:text-fail-text">Remove</ActBtn>}
           </div>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2 px-0.5">
-        <Tabs size="sm" label="What a run gets" value={b.only ? 'only' : 'gaps'} onChange={(v) => void post('/bank', { only: v === 'only' }, v === 'only' ? 'Every run now gets only the shared connections' : 'Shared connections now add what an account lacks')}
+        <Tabs size="sm" label="What a run gets" value={b.only ? 'only' : 'gaps'} onChange={(v) => void mode.run(v === 'only')}
               options={[{ id: 'gaps', label: 'Add what’s missing', title: 'An account that has a service through its own sign-in keeps that one; the shared connections add what it lacks' }, { id: 'only', label: 'Shared only', title: 'Every run gets exactly the shared connections and nothing of the account’s own, so its tools no longer depend on where it landed' }]} />
         <span className="min-w-0 flex-1 text-meta text-fg-3">{b.only ? 'Every run gets exactly the shared connections: nothing from claude.ai or plugins.' : 'An account keeps what its own sign-in brings; the shared connections add the rest.'}</span>
-        {!form && <button onClick={() => setForm({ kind: 'address', name: '', url: '', key: '', command: '', env: '' })} className="btn-outline btn-sm"><PlugZap className="mr-1 size-3.5" />Add a connection</button>}
+        {!form && <Btn variant="outline" size="sm" icon={PlugZap} onClick={() => setForm({ kind: 'address', name: '', url: '', key: '', command: '', env: '' })}>Add a connection</Btn>}
       </div>
       {form && (
         <div className="card space-y-2 px-3.5 py-3">
@@ -152,12 +162,11 @@ function Bank({ toast }: { toast: Toast }) {
               <p className="text-meta text-fg-4">As the server’s own docs give it. Name a secret as <code className="font-mono">{'${NAME}'}</code> and put <code className="font-mono">NAME=…</code> in <code className="font-mono">{b.file ?? 'mcp.env'}</code> on each machine: it stays there, is never copied to another machine, and is handed to the server only as it starts.{form.was && ' A value left empty keeps the one kept; a line you delete is dropped.'}</p>
             </div>
           )}
-          <div className="flex justify-end gap-2">
-            <button onClick={() => setForm(undefined)} className="btn-ghost btn-sm">Cancel</button>
-            <button disabled={!form.name.trim() || (form.kind === 'address' ? !form.url.trim() : !form.command.trim())}
-                    onClick={() => void post('/bank/add', form.kind === 'address' ? { name: form.name, url: form.url, key: form.key, was: form.was }
-                      : { name: form.name, command: form.command, was: form.was, env: Object.fromEntries(form.env.split('\n').map((l) => l.trim()).filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) }, form.was ? `${form.name} saved` : `${form.name} is in the bank`).then((ok) => ok && setForm(undefined))}
-                    className="btn-primary btn-sm">{form.was ? 'Save' : 'Add'}</button>
+          <div className="flex items-center justify-end gap-2">
+            <Why>{save.error}</Why>
+            <Btn variant="ghost" size="sm" onClick={() => { save.reset(); setForm(undefined) }}>Cancel</Btn>
+            <Btn variant="primary" size="sm" act={save} why="none" disabled={!form.name.trim() || (form.kind === 'address' ? !form.url.trim() : !form.command.trim())}
+                 onClick={() => void save.run(form)}>{form.was ? 'Save' : 'Add'}</Btn>
           </div>
         </div>
       )}
@@ -191,11 +200,11 @@ function useWhere(account: string) {
 function SignedInOn({ a, w, onDone }: { a: AccountRow; w?: Where; onDone: () => void }) {
   const signIn = useMachineSignIn(a.id, onDone)
   const flow = signIn.flow, start = signIn.start
+  const adopt = useAct((m: string) => api(`/accounts/${encodeURIComponent(a.id)}/adopt-login`, { machine: m }), { onDone })
   if (a.kind === 'llama' || !w?.signedIn || w.machines.length < 2) return null
   const silent = (m: string) => w.signedIn![m] === null || !!w.silent?.includes(m)
   const off = (m: string) => !!w.off?.includes(m)
   const missing = w.machines.filter((m) => w.signedIn![m] === false || off(m))
-  const adopt = (m: string) => api(`/accounts/${encodeURIComponent(a.id)}/adopt-login`, { machine: m }).then(onDone, () => {})
   const quiet = w.machines.filter(silent)
   return (
     <div className="card p-3">
@@ -213,8 +222,8 @@ function SignedInOn({ a, w, onDone }: { a: AccountRow; w?: Where; onDone: () => 
       {w.off?.map((m) => (
         <p key={m} className="mt-1.5 rounded-ctl bg-fail/7 px-2.5 py-1.5 text-meta text-fail-text ring-1 ring-fail/20">
           {m} has it signed in as {w.who?.[m]}, so {m} takes none of its work. Sign it in again there as {w.login}, or{' '}
-          <Button variant="bare" onClick={() => adopt(m)} className="font-medium underline decoration-fail/40 hover:decoration-current">make {w.who?.[m]} this account&apos;s login</Button>{' '}
-          (the other machines then sign in again). Two plans? Add the other as its own account.
+          <Btn variant="bare" act={adopt} why="none" onClick={() => void adopt.run(m)} className="font-medium underline decoration-fail/40 hover:decoration-current">make {w.who?.[m]} this account&apos;s login</Btn>{' '}
+          (the other machines then sign in again). Two plans? Add the other as its own account.<Why>{adopt.error}</Why>
         </p>
       ))}
       {!missing.length && !quiet.length && <p className="mt-1 text-meta text-fg-3">Every machine is signed in: connectors added on claude.ai for this account work everywhere.</p>}
@@ -238,20 +247,8 @@ function OnMachines({ w, name }: { w?: Where; name: string }) {
     </span>
   )
 }
-/** A list still being asked for: its rows' shape, quietly pulsing. */
-export function Skeleton({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="space-y-2.5 card p-3" aria-busy="true" aria-label="Loading">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex animate-pulse items-center gap-2" style={{ animationDelay: `${i * 90}ms` }}>
-          <span className="size-2 rounded-full bg-fill-strong" />
-          <span className="h-2.5 rounded bg-fill-strong" style={{ width: `${30 + ((i * 17) % 35)}%` }} />
-          <span className="ml-auto h-2.5 w-16 rounded bg-fill" />
-        </div>
-      ))}
-    </div>
-  )
-}
+/** A list still being asked for: the kit's skeleton, `rows` lines tall in a card (other pages import this name). */
+export const Skeleton = ({ rows = 5 }: { rows?: number }) => <KitSkeleton lines={rows} className="card space-y-1 p-3" />
 
 const chip = 'inline-flex items-center rounded-chip px-2 py-0.5 text-meta font-medium text-fg-2 ring-1 ring-line transition-colors hover:text-fg-1 hover:ring-line-strong'
 const btn = 'inline-flex items-center gap-1.5 btn-primary'
@@ -308,7 +305,7 @@ function Services({ toast }: { toast: Toast }) {
   useEffect(() => { api('/connections').then(setList, () => setList([])); api('/connections/custom').then(setCustom, () => {}) }, [])
   const [w, again] = useWhere('claude')
   const { scope, owners, keep, isOn, toggle } = useScope(toast)
-  const drop = (name: string) => api('/connections/custom', { name, remove: true }).then((l: Connection[]) => { setList(l); setCustom((c) => c.filter((x) => x !== name)); toast(`${name} removed`) }, (e: Error) => toast(e.message, 'error'))
+  const drop = (name: string) => api('/connections/custom', { name, remove: true }).then((l: Connection[]) => { setList(l); setCustom((c) => c.filter((x) => x !== name)); toast(`${name} removed`) })
   if (!list) return <Skeleton rows={7} />
   return (
     <div className="space-y-2">
@@ -316,7 +313,7 @@ function Services({ toast }: { toast: Toast }) {
       <ConnectCard toast={toast} />
       <Muting items={list} toneOf={(c) => (c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad')} row={(c, hide) => (
           <ConnectorRow key={c.name} raw={c.name} hide={hide}
-            extra={<>{custom.includes(c.name) && <Button variant="bare" onClick={() => void drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</Button>}<OnMachines w={w} name={c.name} /><Uses name={c.name} isOn={isOn} toggle={toggle} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
+            extra={<>{custom.includes(c.name) && <ActBtn variant="bare" run={() => drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</ActBtn>}<OnMachines w={w} name={c.name} /><Uses name={c.name} isOn={isOn} toggle={toggle} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
             tone={c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad'}
             status={c.coveredBy ? `Via ${nameOf(c.coveredBy).name}` : c.status === 'connected' ? 'Connected' : c.status === 'needs-auth' ? 'Needs sign-in' : 'Failed'}
             action={c.status === 'needs-auth' && !c.coveredBy && (c.name.startsWith('claude.ai ')
@@ -389,12 +386,15 @@ const RANK: Record<Tone, number> = { bad: 0, warn: 1, ok: 2, off: 3 }
 function Muting<T extends { name: string }>({ items, toneOf, row }: { items: T[]; toneOf: (c: T) => Tone; row: (c: T, hide: ReactNode) => ReactNode }) {
   const [muted, setMuted] = useState<string[]>([])
   useEffect(() => { api('/connections/muted').then(setMuted, () => {}) }, [])
-  const set = (name: string, on: boolean) => api('/connections/muted', { name, on }).then(setMuted, () => {})
+  // the row moves at once; if the write fails it comes back, and the reason shows above the list
+  const set = useAct(async (name: string, on: boolean) => {
+    const was = muted
+    setMuted(on ? [...muted.filter((x) => x !== name), name] : muted.filter((x) => x !== name))
+    try { return await api('/connections/muted', { name, on }) as string[] } catch (e) { setMuted(was); throw e }
+  }, { onDone: setMuted })
   const btn = (name: string, on: boolean) => (
-    <Button variant="bare" onClick={() => void set(name, on)} title={on ? "Hide: you don't use it" : 'Show it again'} aria-label={on ? `Hide ${name}` : `Show ${name}`}
-            className="text-fg-4 transition-colors hover:text-fg-1">
-      {on ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-    </Button>
+    <Btn variant="bare" onClick={() => void set.run(name, on)} icon={on ? EyeOff : Eye} label={on ? `Hide ${name}` : `Show ${name}`} tip={on ? "Hide: you don't use it" : 'Show it again'} why="none"
+         className="text-fg-4 transition-colors hover:text-fg-1" />
   )
   const sort = (l: T[]) => [...l].sort((a, b) => RANK[toneOf(a)] - RANK[toneOf(b)] || nameOf(a.name).name.localeCompare(nameOf(b.name).name))
   const shown = sort(items.filter((c) => !muted.includes(c.name))), hidden = sort(items.filter((c) => muted.includes(c.name)))
@@ -402,6 +402,7 @@ function Muting<T extends { name: string }>({ items, toneOf, row }: { items: T[]
   return (
     <div className="overflow-hidden card">
       <div className="flex items-center gap-2 border-b border-line px-3.5 py-2 text-meta text-fg-3">
+        <Why>{set.error}</Why>
         <span className="font-medium text-fg-2">{ok} of {shown.length} working</span>
         {shown.length > ok && <span className="text-wait-text">· {shown.length - ok} need you</span>}
       </div>
@@ -440,15 +441,14 @@ function Login({ name, account, toast, onDone }: { name: string; account?: strin
     }, () => {}), 3000)
     return () => clearInterval(t)
   }, [state])
-  const start = () => {
-    setState('starting')
-    // the tab opens now (a popup opened later would be blocked), then goes to the provider's page
+  // the tab opens now (a popup opened later would be blocked), then goes to the provider's page
+  const begin = useAct(async () => {
     const tab = window.open('about:blank', '_blank')
-    api('/connections/login', { name, account }).then((r: { url: string }) => { if (tab) tab.location.href = r.url; else window.open(r.url, '_blank'); setState('waiting') },
-      (e: Error) => { tab?.close(); setState('idle'); toast(e.message, 'error') })
-  }
-  const finish = () => api('/connections/login/finish', { name, redirect, account }).then(() => toast('Finishing the login…'), (e: Error) => toast(e.message, 'error'))
-  if (state === 'idle') return <Button variant="bare" onClick={start} className={chip}>Sign in</Button>
+    try { const r: { url: string } = await api('/connections/login', { name, account }); if (tab) tab.location.href = r.url; else window.open(r.url, '_blank') } catch (e) { tab?.close(); throw e }
+  }, { onDone: () => setState('waiting'), onError: (e) => { setState('idle'); toast(e.message, 'error') } })
+  const start = () => { setState('starting'); void begin.run() }
+  const finish = useAct(() => api('/connections/login/finish', { name, redirect, account }), { onDone: () => toast('Finishing the login…') })
+  if (state === 'idle') return <Btn variant="bare" onClick={start} why="none" className={chip}>Sign in</Btn>
   // its sign-in returns to http://localhost:<port>/callback, which is the machine running Concierge only from a browser
   // on that machine: from anywhere else the page won't load, and its address is pasted here instead
   const elsewhere = location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'
@@ -460,8 +460,9 @@ function Login({ name, account, toast, onDone }: { name: string; account?: strin
           <span>2. It then goes to a page at <code className="font-mono">http://localhost:…/callback</code> that won&apos;t load: that address is meant for the machine running Concierge. Copy the whole address from that tab and paste it here:</span>
           <span className="flex items-center gap-1.5">
             <input autoFocus value={redirect} onChange={(e) => setRedirect(e.target.value)} placeholder="http://localhost:51426/callback?code=…" className="min-w-0 flex-1 rounded-chip bg-surface-1 px-2 py-1 font-mono text-meta ring-1 ring-line-strong" />
-            <Button variant="bare" onClick={finish} disabled={!/^https?:\/\/localhost[:/]/.test(redirect.trim())} className="rounded-chip bg-accent px-2.5 py-1 font-medium text-on-accent disabled:opacity-40">Finish</Button>
+            <Btn variant="bare" act={finish} why="none" disabled={!/^https?:\/\/localhost[:/]/.test(redirect.trim())} className="rounded-chip bg-accent px-2.5 py-1 font-medium text-on-accent disabled:opacity-40">Finish</Btn>
           </span>
+          <Why>{finish.error}</Why>
         </>
       )}
       {state === 'waiting' && !elsewhere && <span>2. It comes back here by itself.</span>}
@@ -488,28 +489,27 @@ export function ClaudeAccount({ toast }: { toast: Toast }) {
     }, () => {}), 3000)
     return () => clearInterval(t)
   }, [waiting])
-  const start = () => {
+  const start = useAct(async () => {
     const tab = window.open('about:blank', '_blank')
-    api('/claude-auth/login', {}).then((r: { url: string }) => { if (tab) tab.location.href = r.url; else window.open(r.url, '_blank'); setWaiting(true) },
-      (e: Error) => { tab?.close(); toast(e.message, 'error') })
-  }
-  const finish = () => api('/claude-auth/finish', { input: code }).then(() => { setCode(''); toast('Finishing the sign-in…') }, (e: Error) => toast(e.message, 'error'))
-  const backToToken = () => api('/claude-auth/token', {}).then(read)
+    try { const r: { url: string } = await api('/claude-auth/login', {}); if (tab) tab.location.href = r.url; else window.open(r.url, '_blank') } catch (e) { tab?.close(); throw e }
+  }, { onDone: () => setWaiting(true) })
+  const finish = useAct(() => api('/claude-auth/finish', { input: code }), { onDone: () => { setCode(''); toast('Finishing the sign-in…') } })
+  const backToToken = useAct(() => api('/claude-auth/token', {}), { onDone: () => void read() })
   if (!a) return null
   return (
     <div className="space-y-2 text-small">
       {a.usingLogin
         ? <p className="flex items-center gap-1.5 text-meta text-fg-3"><CircleCheck className="size-3.5 text-ok-text" />Through claude.ai, with its connectors
-            <span className="text-fg-4">·</span><Button variant="bare" onClick={backToToken} className="hover:text-fg-1 hover:underline">Use the token instead</Button></p>
+            <span className="text-fg-4">·</span><Btn variant="bare" act={backToToken} className="hover:text-fg-1 hover:underline">Use the token instead</Btn></p>
         : !a.loggedIn ? <p className="text-meta text-fg-3">Sign in with your claude.ai plan.</p>
         : <p className="text-meta text-fg-3">On the setup token: models only, without claude.ai connectors.
             {a.lapsed && <span className="text-wait-text"> The claude.ai sign-in expired {new Date(a.lapsed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</span>}</p>}
-      {!a.usingLogin && !waiting && <Button variant="bare" onClick={start} className="rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10">Sign in with claude.ai</Button>}
+      {!a.usingLogin && !waiting && <Btn variant="bare" act={start} className="rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10">Sign in with claude.ai</Btn>}
       {waiting && (
         <span className="flex items-center gap-1.5 text-meta text-fg-3">
           <Spinner size="sm" />Approve in the new tab, then paste the code it shows:
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" className="w-56 rounded-chip bg-surface-1 px-1.5 py-0.5 font-mono text-meta ring-1 ring-line-strong" />
-          <Button variant="bare" onClick={finish} disabled={!code.trim()} className="rounded-chip px-1.5 py-0.5 font-medium text-accent-text ring-1 ring-accent/30 disabled:opacity-40">Finish</Button>
+          <Btn variant="bare" act={finish} disabled={!code.trim()} className="rounded-chip px-1.5 py-0.5 font-medium text-accent-text ring-1 ring-accent/30 disabled:opacity-40">Finish</Btn>
         </span>
       )}
     </div>
@@ -520,7 +520,6 @@ export function ClaudeAccount({ toast }: { toast: Toast }) {
 function Azure({ toast }: { toast: Toast }) {
   const [st, setSt] = useState<{ signedIn: boolean; user?: string; subscription?: string }>()
   const [got, setGot] = useState<{ code: string; url: string }>()
-  const [busy, setBusy] = useState(false)
   const read = () => api('/azure').then(setSt, () => {})
   useEffect(() => { read() }, [])
   useEffect(() => {
@@ -532,7 +531,7 @@ function Azure({ toast }: { toast: Toast }) {
     }, () => {}), 3000)
     return () => clearInterval(t)
   }, [got])
-  const start = () => { setBusy(true); api('/azure/login', {}).then(setGot, (e: Error) => toast(e.message, 'error')).finally(() => setBusy(false)) }
+  const start = useAct(() => api('/azure/login', {}), { onDone: setGot })
   if (!st) return <Skeleton rows={1} />
   if (got) return (
     <div className="space-y-1.5 text-small text-fg-3">
@@ -548,7 +547,8 @@ function Azure({ toast }: { toast: Toast }) {
         <span className="block truncate text-small font-medium text-fg-1">{st.signedIn ? st.user : 'Not signed in'}</span>
         {st.signedIn && st.subscription && <span className="block truncate text-meta text-fg-3">{st.subscription}</span>}
       </span>
-      <Button variant="bare" onClick={start} disabled={busy} className={st.signedIn ? chip : btn}>{busy ? <Spinner size="sm" /> : <PlugZap className="size-3.5" />}{st.signedIn ? 'Sign in again' : 'Sign in to Azure'}</Button>
+      <Btn variant="bare" act={start} why="none" icon={PlugZap} className={st.signedIn ? chip : btn}>{st.signedIn ? 'Sign in again' : 'Sign in to Azure'}</Btn>
+      <Why className="max-w-48">{start.error}</Why>
     </div>
   )
 }

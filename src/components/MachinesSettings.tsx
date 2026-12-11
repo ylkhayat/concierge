@@ -8,9 +8,10 @@ import { setMachineNames, useMachineName } from '../machineNames.ts'
 import { Tabs } from './Tabs.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../lib.ts'
-import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { useArm } from '../arm.tsx'
 import { ago } from '../time.ts'
-import { Button } from '../design/Button.tsx'
+import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
+import { useAct } from '../act.ts'
 import { Meter as Bar } from '../design/Meter.tsx'
 
 type M = {
@@ -40,13 +41,14 @@ const ROLE: Record<string, string> = { primary: 'main', standby: 'standby', work
 function Name({ id }: { id: string }) {
   const called = useMachineName()
   const [draft, setDraft] = useState<string>()
-  const [err, setErr] = useState<string>()
+  const rename = useAct((name: string) => api('/machines', { rename: { machine: id, name } }), { onDone: (r: { names?: Record<string, string> }) => setMachineNames(r.names) })
+  const err = rename.error
   const save = () => {
     if (draft === undefined) return
     const name = draft.trim()
     setDraft(undefined)
     if (name === called(id)) return
-    api('/machines', { rename: { machine: id, name } }).then((r: { names?: Record<string, string> }) => { setMachineNames(r.names); setErr(undefined) }, (e: Error) => setErr(e.message))
+    void rename.run(name)
   }
   if (draft !== undefined) return (
     <input autoFocus value={draft} maxLength={40} placeholder={id} aria-label={`Name for ${id}`} onChange={(e) => setDraft(e.target.value)} onBlur={save}
@@ -54,9 +56,9 @@ function Name({ id }: { id: string }) {
            className="h-7 w-48 rounded-chip bg-fill px-2 text-body font-semibold text-fg-1 outline-none ring-1 ring-accent/40" />
   )
   return (
-    <Button variant="bare" type="button" onClick={() => setDraft(called(id))} title={called(id) === id ? 'Name this machine' : `${id}, named by you: click to rename`}
+    <Button variant="bare" type="button" onClick={() => setDraft(called(id))} tip={called(id) === id ? 'Name this machine' : `${id}, named by you: click to rename`}
             className="group inline-flex items-center gap-1.5 rounded-chip text-body font-semibold text-fg-1 hover:text-accent-text">
-      {called(id)}<Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60" />
+      {called(id)}<Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />
       {err && <span className="text-meta font-normal text-fail-text">{err}</span>}
     </Button>
   )
@@ -102,12 +104,11 @@ export function MachinesSettings() {
   const [v, setV] = useState<View>()
   const [tab, setTab] = useState('all')
   const [log, setLog] = useState<{ name: string; lines?: string[]; error?: string }>()
-  const [err, setErr] = useState<string>()
   const { armed, arm } = useArm()
   const [fail, setFail] = useState<string>()
   const read = () => api('/machines/stats').then((r: View) => { if (!Array.isArray(r?.machines)) throw new Error('No numbers came back'); setV(r); setFail(undefined) }).catch((e: Error) => setFail(e.message))
   useEffect(() => { void read(); const t = setInterval(read, 5_000); return () => clearInterval(t) }, [])
-  const act = (p: Promise<unknown>) => p.then(() => { setErr(undefined); return read() }, (e: Error) => setErr(e.message))
+  const slots = useAct((n: number) => api('/machines', { workSlots: n }).then(read))
 
   if (!v) return fail
     ? <p className="rounded-ctl px-3.5 py-3 text-small text-fail-text ring-1 ring-line">Couldn&apos;t read the machines: {fail}</p>
@@ -166,10 +167,10 @@ export function MachinesSettings() {
             <Version m={m} latest={v.latest} />
             <span className="ml-auto flex flex-wrap items-center gap-1.5">
               <Button variant="outline" size="sm" onClick={() => showLog(m.name)} className="shrink-0">{log?.name === m.name ? 'Hide log' : 'Log'}</Button>
-              <Button variant="outline" size="sm" onClick={() => arm(`restart:${m.name}`, () => void act(api(`/machines/${encodeURIComponent(m.name)}/restart`, {})))}
-                      title="Restart Concierge there (within ~10s): its runs continue where they left off" className={`relative isolate overflow-hidden ${armed === `restart:${m.name}` ? 'text-fail-text' : ''}`}>
-                {armed === `restart:${m.name}` ? <><ArmLabel>Confirm restart</ArmLabel><ArmBar on="plain" /></> : 'Restart'}
-              </Button>
+              <ActBtn variant="outline" size="sm" run={() => api(`/machines/${encodeURIComponent(m.name)}/restart`, {}).then(read)} confirm={{ armed: armed === `restart:${m.name}`, arm: (go) => arm(`restart:${m.name}`, go), label: 'Confirm restart' }}
+                      tip="Restart Concierge there (within ~10s): its runs continue where they left off" className={armed === `restart:${m.name}` ? 'text-fail-text' : ''}>
+                Restart
+              </ActBtn>
             </span>
           </div>
           <Tiles m={m} />
@@ -181,11 +182,11 @@ export function MachinesSettings() {
             </div>
             {m.work ? (
               <>
-                <Tabs size="sm" label="Agents on the work machine at most" value={String(v.workSlots)} onChange={(n) => void act(api('/machines', { workSlots: Number(n) }))}
+                <Tabs size="sm" label="Agents on the work machine at most" value={String(v.workSlots)} onChange={(n) => void slots.run(Number(n))}
                       options={[0, 1, 2, 3, 4].map((n) => ({ id: String(n), label: n === 0 ? 'None' : String(n), title: n === 0 ? 'No agents here' : `${n} agent${n > 1 ? 's' : ''} at most` }))} />
-                <Button variant="outline" size="sm" onClick={() => void act(api('/machines', { workMachine: null }))} className="shrink-0">Not my work machine</Button>
+                <ActBtn variant="outline" size="sm" run={() => api('/machines', { workMachine: null }).then(read)} className="shrink-0">Not my work machine</ActBtn>
               </>
-            ) : <Button variant="outline" size="sm" onClick={() => void act(api('/machines', { workMachine: m.name }))} className="shrink-0">Make it my work machine</Button>}
+            ) : <ActBtn variant="outline" size="sm" run={() => api('/machines', { workMachine: m.name }).then(read)} className="shrink-0">Make it my work machine</ActBtn>}
           </div>
           {log?.name === m.name && (
             <pre className="max-h-80 overflow-auto rounded-ctl bg-zinc-950 p-3 font-mono text-micro leading-relaxed text-zinc-200">
@@ -194,7 +195,7 @@ export function MachinesSettings() {
           )}
         </>
       )}
-      {err && <p className="text-meta text-fail-text">{err}</p>}
+      <Why>{slots.error}</Why>
     </section>
   )
 }
@@ -209,11 +210,10 @@ export function SharedKeys() {
   const [draft, setDraft] = useState('')
   const [msg, setMsg] = useState<{ name: string; text: string; bad?: boolean }>()
   const read = () => api('/shared-keys').then(setV, () => {})
+  const put = useAct((name: string) => api('/shared-keys', { name, value: draft }).then((r: { who?: string }) => ({ name, r })),
+    { onDone: ({ name, r }) => { setOpen(undefined); setDraft(''); setMsg({ name, text: `${r.who ? `Connected as ${r.who}. ` : ''}Every machine uses it within 30 seconds` }); void read() }, onError: (e) => open && setMsg({ name: open, text: e.message, bad: true }) })
   useEffect(() => { void read() }, [])
   if (!v) return null
-  const put = (name: string) => api('/shared-keys', { name, value: draft }).then(
-    (r: { who?: string }) => { setOpen(undefined); setDraft(''); setMsg({ name, text: `${r.who ? `Connected as ${r.who}. ` : ''}Every machine uses it within 30 seconds` }); return read() },
-    (e: Error) => setMsg({ name, text: e.message, bad: true }))
   return (
     <div className="space-y-2">
       <header className="px-0.5">
@@ -234,7 +234,7 @@ export function SharedKeys() {
               <span className="flex items-center gap-1.5">
                 <input type="password" autoFocus autoComplete="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="New value…" aria-label={`${k.label}: new value`}
                        className="w-56 rounded-ctl bg-surface-1 px-2.5 py-1 font-mono text-small ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50" />
-                <Button variant="outline" size="sm" disabled={!draft.trim()} onClick={() => void put(k.name)} className="shrink-0">Save</Button>
+                <Btn variant="outline" size="sm" act={put} why="none" disabled={!draft.trim()} onClick={() => void put.run(k.name)} className="shrink-0">Save</Btn>
                 <Button variant="outline" size="sm" onClick={() => { setOpen(undefined); setDraft('') }} className="shrink-0">Cancel</Button>
               </span>
             ) : <span className="flex items-center gap-1.5">
@@ -251,6 +251,7 @@ export function SharedKeys() {
 /** GitHub's sign-in beside its token: a code to enter on github.com, then the token it gets is kept like a pasted one. */
 export function GithubSignIn({ onDone }: { onDone: (text: string, bad?: boolean) => void }) {
   const [code, setCode] = useState<{ code: string; url: string }>()
+  const start = useAct(() => api('/github/login', {}), { onDone: setCode, onError: (e) => onDone(e.message, true) })
   useEffect(() => {
     if (!code) return
     const t = setInterval(() => {
@@ -263,5 +264,5 @@ export function GithubSignIn({ onDone }: { onDone: (text: string, bad?: boolean)
     return () => clearInterval(t)
   }, [code?.code]) // eslint-disable-line react-hooks/exhaustive-deps
   if (code) return <a href={code.url} target="_blank" rel="noreferrer" title="Open it and enter this code" className="rounded-chip bg-fill px-2 py-0.5 font-mono text-small font-semibold tracking-wider text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}</a>
-  return <Button variant="outline" size="sm" onClick={() => void api('/github/login', {}).then(setCode, (e: Error) => onDone(e.message, true))} className="shrink-0">Sign in</Button>
+  return <Btn variant="outline" size="sm" act={start} why="none" className="shrink-0">Sign in</Btn>
 }

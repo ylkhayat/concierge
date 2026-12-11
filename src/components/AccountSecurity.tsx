@@ -2,9 +2,8 @@ import { CircleCheck, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../lib.ts'
 import { Spinner } from '../design/Spinner.tsx'
-
-const btn = 'inline-flex items-center gap-1.5 btn-primary'
-const outline = 'inline-flex items-center gap-1.5 btn-outline'
+import { Btn, Why } from '../design/Button.tsx'
+import { useAct } from '../act.ts'
 
 type Check = { checkedAt: string; hasKey: boolean; keyEverywhere: boolean; ok: boolean; machines: { name: string; answered: boolean; hasKey?: boolean; problems: string[] }[] }
 
@@ -19,7 +18,7 @@ export function AccountSecurity({ account, kind, keyed }: { account: string; kin
   const check = () => { setBusy(true); api(path).then(setC, () => {}).finally(() => setBusy(false)) }
   useEffect(check, [account])
   const fixable = c?.machines.some((m) => m.problems.some((p) => /permissions/.test(p)))
-  const fix = () => { setBusy(true); api(`${path}/fix`, {}).then(check, () => setBusy(false)) }
+  const fix = useAct(() => api(`${path}/fix`, {}), { onDone: check })
 
   return (
     <div className="space-y-3">
@@ -42,10 +41,11 @@ export function AccountSecurity({ account, kind, keyed }: { account: string; kin
           {!c ? <Spinner size="md" className="text-fg-4" /> : c.ok ? <ShieldCheck className="size-4 text-ok-text" /> : <ShieldAlert className="size-4 text-wait-text" />}
           <h4 className="text-small font-semibold text-fg-1">{!c ? 'Checking every machine…' : c.ok ? (c.hasKey ? 'Synced and private on every machine' : 'Private on every machine') : 'Something to look at'}</h4>
           <span className="ml-auto flex gap-2">
-            {fixable && <button onClick={fix} disabled={busy} className={btn}>Make the files private</button>}
-            <button onClick={check} disabled={busy} className={outline}>{busy ? <Spinner size="sm" /> : null}Check now</button>
+            {fixable && <Btn variant="primary" act={fix} disabled={busy} why="none">Make the files private</Btn>}
+            <Btn variant="outline" busy={busy} onClick={check}>Check now</Btn>
           </span>
         </div>
+        <Why className="mt-1">{fix.error}</Why>
         {c && <ul className="mt-2 space-y-1.5">
           {c.machines.map((m) => (
             <li key={m.name} className="text-small">
