@@ -225,6 +225,13 @@ http.createServer(async (req, res) => {
     pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
     ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', [])
+    // MOCK_PATCH_MS=n: every n ms one PR changes (the second of the list: its size grows), sent as the server sends a
+    // change (prs-patch); MOCK_TALK_MS=n: every n ms the first PR's run says a line (activity). For counting what the
+    // page draws again for each (dev/overhaul/client-bench.mjs)
+    const timers = []
+    if (process.env.MOCK_PATCH_MS) { let k = 0; timers.push(setInterval(() => { const p = listPrs[1]; if (!p) return; listPrs[1] = { ...p, additions: p.additions + 1 }; k++; ev('prs-patch', { set: [listPrs[1]], del: [], order: listPrs.map((x) => x.id) }) }, Number(process.env.MOCK_PATCH_MS))) }
+    if (process.env.MOCK_TALK_MS) { let k = 0; timers.push(setInterval(() => { if (listPrs[0]) ev('activity', { id: listPrs[0].id, a: { at: new Date().toISOString(), kind: 'tool', tool: 'Read', text: `server/billing/step-${k++}.ts` } }) }, Number(process.env.MOCK_TALK_MS))) }
+    req.on('close', () => { for (const t of timers) clearInterval(t) })
     return
   }
   // MOCK_MS: every answer waits that long, as a real server's does: what a page draws before its reads land is seen
