@@ -154,12 +154,12 @@ export function TokenSheet({ book, changes, onEdit }: { book: TokenBook; changes
             <div key={g.label}>
               <h4 className="label mb-2 text-fg-4">{g.label} · {ts.length}</h4>
               {g.kinds[0] === 'color' ? (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
                   {ts.map((t) => {
                     const ths = themes.filter((th) => th in t.values)
                     return (
-                      <div key={t.name} className={`overflow-hidden rounded-ctl ring-1 ${changed(t) ? 'ring-accent/70' : 'ring-line'}`} title={Object.entries(t.values).map(([th, v]) => `${th}: ${v}`).join('\n')}>
-                        <div className="flex h-12">
+                      <div key={t.name} className={`overflow-hidden rounded-ctl bg-fill/40 ring-1 ${changed(t) ? 'ring-accent/70' : 'ring-line/70'}`} title={Object.entries(t.values).map(([th, v]) => `${th}: ${v}`).join('\n')}>
+                        <div className="flex h-14">
                           {themes.filter((th) => th === 'default' || th in t.values).map((th) => (
                             <span key={th} style={{ ...scope(th), background: cssOf(t) }} className="relative flex-1">
                               {changed(t) && <span style={{ ...scope(th, true), background: cssOf(t) }} aria-label="Before" className="absolute inset-x-0 bottom-0 h-2.5" />}
@@ -175,7 +175,7 @@ export function TokenSheet({ book, changes, onEdit }: { book: TokenBook; changes
                   })}
                 </div>
               ) : (
-                <div className="divide-y divide-line rounded-ctl ring-1 ring-line">
+                <div className="divide-y divide-line/70 rounded-ctl bg-fill/40 ring-1 ring-line/70">
                   {ts.map((t) => <TokenRow key={t.name} t={t} scope={base} value={valueWith(t, 'default', changes) ?? Object.values(t.values)[0]} onCommit={(v) => put(t, 'default' in t.values ? 'default' : Object.keys(t.values)[0], v)} />)}
                 </div>
               )}
@@ -194,9 +194,9 @@ export function TokenRow({ t, scope, value, onCommit }: { t: Token; scope: CSSPr
     : t.kind === 'text' ? <span style={{ ...scope, fontSize: v }} className="leading-none text-fg-1">Aa</span>
     : t.kind === 'weight' ? <span style={{ ...scope, fontWeight: v }} className="text-body text-fg-1">Aa Bb</span>
     : t.kind === 'tracking' ? <span style={{ ...scope, letterSpacing: v }} className="text-small text-fg-1">TRACKING</span>
-    : t.kind === 'radius' ? <span style={{ ...scope, borderRadius: v }} className="block size-9 bg-accent/15 ring-1 ring-accent/40" />
+    : t.kind === 'radius' ? <span className="block text-accent"><span style={{ ...scope, borderRadius: v }} className="block size-9 bg-current opacity-35" /></span>
     : t.kind === 'shadow' ? <span style={{ ...scope, boxShadow: v }} className="block h-9 w-14 rounded-ctl bg-surface-1" />
-    : t.kind === 'spacing' || t.kind === 'size' ? <span style={{ ...scope, width: `min(100%, ${v})` }} className="block h-2 min-w-px rounded-full bg-accent/50" />
+    : t.kind === 'spacing' || t.kind === 'size' ? <span className="block w-full min-w-0 text-accent"><span style={{ ...scope, width: `min(100%, ${v})` }} className="block h-2 min-w-px rounded-full bg-current opacity-60" /></span>
     : null
   return (
     <div className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_9rem] items-center gap-3 px-3 py-2">
