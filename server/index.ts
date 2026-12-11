@@ -6,7 +6,6 @@ import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, rereadMethods, skillFor, skillPath } from './method.ts'
 import './sharedEnv.ts'
 import { recentLines } from './logRing.ts'
-import { profile } from './profile.ts'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
 import { helpers, ownBranches, openTasks, view as bgView, type Branch, type Helper, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
@@ -107,8 +106,6 @@ import { decisionsFrom, linearTeams, prdNoteFor } from './plans.ts'
 import { brokenSkillLinks, checkedOut, markClones, notHere, reviewIn, critInstalled, checks, cloneRepo, findRepos, cloneState, ensureClones, installSourceSkills, skillSources, missingError, missingFor, whenMissingChanges, skillExists, skillFile, skillsNeeded, sourceSkills, suggestions, validate } from './setup.ts'
 import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, type Settings, STATE_DIR, addSpend, today, snapshotNow, heldRebase } from './store.ts'
 import { planFor } from './router.ts'
-import { starts } from './startTimes.ts'
-import { askStats } from './ask.ts'
 import { CONFIG_DIR, setting } from './paths.ts'
 import { githubLoginState, startGithubLogin } from './githubLogin.ts'
 import { orgs, setCompliance } from './orgs.ts'
@@ -129,8 +126,9 @@ import { codebaseRoutes } from './routes/codebase.ts'
 import { skillsAdviceRoutes } from './routes/skillsAdvice.ts'
 import { standupRoutes } from './routes/standup.ts'
 import { discussionsRoutes } from './routes/discussions.ts'
-import { every, timers } from './every.ts'
+import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
+import { debugRoutes } from './routes/debug.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
 export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackUnfinished?: string; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
@@ -1560,37 +1558,8 @@ every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CL
 void gitIdentity() // a token from an earlier sign-in: commits carry its account from the start
 void makeClones() // Concierge's own clones on the container's disk (DECK_CLONES): repos switch over as each is made
 // a machine's recent log (scrubbed), this one's or another's through its worker
-// the page's slow moments (src/slowUi.ts), into this machine's log, where its logs page shows them
-app.post('/debug/ui', async (c) => {
-  const { lines } = await c.req.json<{ lines?: unknown }>().catch(() => ({ lines: [] }))
-  for (const l of (Array.isArray(lines) ? lines : []).slice(0, 20)) if (typeof l === 'string') console.warn(`slow ui: ${l.slice(0, 200)}`)
-  return c.json({ ok: true })
-})
-// where this server's thread spends its time, for a few seconds (profile.ts): ?seconds=10
-// every repeating job of this server: how often, how long its last run took, how often it failed (every.ts)
-app.get('/debug/timers', (c) => c.json(timers()))
-// the small-model gateway (ask.ts): how many questions were asked, answered from memory, shared, started ahead, and how long they took
-app.get('/debug/ask', (c) => c.json(askStats()))
-// how long starts take here: the recent ones, stage by stage, and their medians per kind (startTimes.ts): ?limit=100
-app.get('/debug/starts', (c) => c.json(starts(Math.min(500, Number(c.req.query('limit')) || 100))))
-// how long this machine takes to reach the model's API: a name lookup per address family, then a connection.
-// A quick call took ~6s before its first byte on one machine and ~1.5s on another with the same CLI and prompt
-app.get('/debug/net', async (c) => {
-  const { lookup } = await import('node:dns/promises'), { connect } = await import('node:tls')
-  const host = c.req.query('host') === 'github' ? 'api.github.com' : 'api.anthropic.com'
-  const time = async (f: () => Promise<unknown>) => { const t = performance.now(); try { const r = await f(); return { ms: Math.round(performance.now() - t), r } } catch (e) { return { ms: Math.round(performance.now() - t), error: (e as Error).message } } }
-  const any = await time(() => lookup(host, { all: true })), v4 = await time(() => lookup(host, { family: 4 })), v6 = await time(() => lookup(host, { family: 6 }))
-  const tls = await time(() => new Promise((ok, fail) => { const s = connect(443, host, { servername: host }, () => { ok(s.remoteAddress); s.destroy() }); s.on('error', fail); s.setTimeout(15_000, () => { s.destroy(); fail(new Error('timed out')) }) }))
-  const resolv = await readFile('/etc/resolv.conf', 'utf8').catch(() => '')
-  // each name server alone: which answer, and how fast (bin/dns-order.mjs puts those first at the container's start)
-  const { Resolver } = await import('node:dns/promises')
-  const servers = await Promise.all(resolv.split('\n').filter((l) => /^nameserver\s/.test(l)).map((l) => l.split(/\s+/)[1]).map(async (ns) => {
-    const r = new Resolver({ timeout: 2000, tries: 1 }); r.setServers([ns]); return { ns, ...(await time(() => r.resolve4(host))) }
-  }))
-  return c.json({ host, lookup: any, v4, v6, tls, servers, atStart: (await readFile('/tmp/dns-order.txt', 'utf8').catch(() => '(bin/dns-order.mjs left nothing)')).trim(), entrypoint: (await readFile('/usr/local/bin/review-deck-entrypoint', 'utf8').catch(() => '')).split('\n').filter((l) => l.includes('dns-order')),
-    dry: await new Promise((ok) => execFile(process.execPath, [join(process.cwd(), 'bin/dns-order.mjs')], { env: { ...process.env, DNS_ORDER_DRY: '1' }, timeout: 10_000 }, (e, _o, err) => ok(`${e ? `exit ${e.code} ` : ''}${err}`.trim()))), resolv: resolv.split('\n').filter((l) => /^(nameserver|options|search)/.test(l)) })
-})
-app.get('/debug/profile', async (c) => { if (setting('DEBUG') !== '1') return c.json({ error: 'Profiling is off: set CONCIERGE_DEBUG=1 on this machine to allow it' }, 403); try { return c.json(await profile(Number(c.req.query('seconds') ?? 10))) } catch (e) { return c.json({ error: (e as Error).message }, 409) } })
+// the debug routes: server/routes/debug.ts
+debugRoutes(app)
 app.get('/machines/:name/logs', async (c) => {
   const name = c.req.param('name')
   if (name === (fleet.machine ?? 'this machine')) return c.json({ lines: recentLines().map(scrub) })
