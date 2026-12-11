@@ -1,30 +1,36 @@
 // One PR's visuals: its screens before and after, through the lenses (changed, affected, all).
-import { ArrowLeft, ChevronRight, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, Square, Camera, Wand } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { ChevronRight, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, Square, Camera, Wand } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Shot, VisualSet } from '../../server/visuals.ts'
 import { api, enc } from '../lib.ts'
-import { refresh, useApi } from '../query.ts'
-import { bare, layout } from '../board.ts'
-import { Skeleton } from '../components/Connections.tsx'
+import { refresh, remember, useApi } from '../query.ts'
 import { Md } from '../components/Md.tsx'
 import { Tabs } from '../components/Tabs.tsx'
-import { Button } from '../design/Button.tsx'
-import { away, baselineKey, busy, shotUrl, standing, TONE, modeWord, KindChip, KIND_LABEL, type Toast, type Full } from './common.tsx'
-import { Focus, Blueprint } from './Board.tsx'
+import { useAct } from '../act.ts'
+import { Btn, Button, Why } from '../design/Button.tsx'
+import { Tip } from '../design/Tip.tsx'
+import { away, baselineKey, busy, PageLoading, shotUrl, standing, TONE, modeWord, KindChip, KIND_LABEL, type Toast, type Full } from './common.tsx'
+import { Blueprint } from './Board.tsx'
 import { Conversation } from './Conversation.tsx'
 
 /** One PR's visuals: its screens before and after (one capture at a time, newest first), its switch, and the conversation. */
 export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[]; toast: Toast }) {
   const path = `/prs/${enc(id)}/visuals`
-  const [ticking, setTicking] = useState(false)
-  const q = useApi<Full>(path, { refetchInterval: ticking ? 3000 : 30_000 })
+  // its task's state comes over the live stream (the server says this read and /visuals stale as a capture starts and ends)
+  const q = useApi<Full>(path)
   const p = q.data
-  useEffect(() => setTicking(busy(p?.task)), [p?.task?.state])
   const [sha, setSha] = useState<string>()
   const set = p?.sets.find((s) => s.sha === sha) ?? p?.sets[0]
-  const post = (body: object, msg?: string) => api(path, body).then(() => { void refresh(path); void refresh('/visuals'); if (msg) toast(msg) }, (e: Error) => toast(e.message, 'error'))
-  if (!p) return <div className="p-4"><Skeleton rows={6} /></div>
+  // each control is its own write: the one pressed spins, ticks, or says why it failed beside it. The answer is the PR's
+  // visuals as they now are (the same as the read), so the page shows it in that same moment
+  const told = (msg?: (v: Full) => string | undefined) => ({ onDone: (v: Full) => { remember(path, v); void refresh('/visuals'); const m = msg?.(v); if (m) toast(m) } })
+  const stop = useAct((): Promise<Full> => api(path, { cancel: true }), told(() => 'Stopped'))
+  const capture = useAct((): Promise<Full> => api(path, { capture: true }), told(() => 'Capturing its screens'))
+  const setting = useAct((v: 'repo' | 'on' | 'off'): Promise<Full> => api(path, { override: v === 'repo' ? null : v }).then((r: Full) => Object.assign(r, { asked: v })),
+    told((r) => { const v = (r as Full & { asked?: string }).asked; return v === 'repo' ? `Follows ${r.repo}: ${modeWord[r.mode]}` : v === 'on' ? 'Captured for every commit' : 'Not captured' }))
+  const say = useAct((text: string) => api(path, { say: text }), told())
+  if (!p) return <PageLoading />
   const s = standing(p, set?.sha)
   return (
     <div className="flex h-full min-h-0">
@@ -40,12 +46,13 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
                 {p.ui && <p className="text-meta text-fg-4" title={p.ui.files.join('\n')}>{p.ui.is ? 'Changes what people see' : 'Doesn’t change what people see'}: {p.ui.why}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <Tabs size="sm" label="Visuals for this PR" value={p.override ?? 'repo'} onChange={(v) => post({ override: v === 'repo' ? null : v }, v === 'repo' ? `Follows ${p.repo}: ${modeWord[p.mode]}` : v === 'on' ? 'Captured for every commit' : 'Not captured')}
+                <Tabs size="sm" label="Visuals for this PR" value={p.override ?? 'repo'} onChange={(v) => void setting.run(v)}
                       options={[{ id: 'repo' as const, label: `Like its repository (${p.mode})` }, { id: 'on' as const, label: 'On' }, { id: 'off' as const, label: 'Off' }]} />
+                <Why>{setting.error}</Why>
                 {busy(p.task)
-                  ? <button onClick={() => post({ cancel: true }, 'Stopped')} className="btn-outline btn-sm inline-flex items-center gap-1.5"><Square className="size-3.5" />Stop</button>
-                  : <button onClick={() => post({ capture: true }, 'Capturing its screens')} className="btn-primary btn-sm inline-flex items-center gap-1.5"><Camera className="size-3.5" />Capture now</button>}
-                <a href={p.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm inline-flex items-center gap-1" title="Open the PR on GitHub"><ExternalLink className="size-3.5" /></a>
+                  ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn>
+                  : <Btn variant="primary" size="sm" icon={Camera} act={capture}>Capture now</Btn>}
+                <Tip text="Open the PR on GitHub"><a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the PR on GitHub" className="btn-ghost btn-sm inline-flex items-center gap-1"><ExternalLink className="size-3.5" /></a></Tip>
               </div>
             </div>
           </header>
@@ -69,7 +76,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
           )}
         </div>
       </div>
-      <Conversation id={id} feed={feed} live={busy(p.task)} onSay={(text) => post({ say: text })} toast={toast} />
+      <Conversation id={id} feed={feed} live={busy(p.task)} say={say} toast={toast} />
     </div>
   )
 }
@@ -94,7 +101,7 @@ export function Marked({ src, alt, marks, numbers, focus, onPart, compact }: {
       {marks.map((m, i) => {
         const n = m.part ? numbers.get(m.part) : undefined, lit = !focus || focus === m.part
         return (
-          <Button variant="bare" key={i} type="button" onClick={(e) => { e.preventDefault(); if (m.part) onPart?.(m.part) }} title={[m.part, m.label].filter(Boolean).join(': ')}
+          <Button variant="bare" key={i} type="button" onClick={(e) => { e.preventDefault(); if (m.part) onPart?.(m.part) }} aria-label={[m.part, m.label].filter(Boolean).join(': ') || `Mark ${i + 1}`}
                   style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%`, animationDelay: `${i * 60}ms` }}
                   className={`group/mark absolute animate-[mark-in_320ms_var(--ease-spring)_both] rounded-ctl ring-2 transition-[box-shadow,background-color,opacity] duration-200 ${lit ? 'bg-accent/8 ring-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'opacity-40 ring-accent/50'} hover:bg-accent/14 hover:opacity-100`}>
             <span className="absolute -left-2.5 -top-2.5 flex size-5 items-center justify-center rounded-full bg-accent text-micro font-semibold text-on-accent shadow-e1 ring-2 ring-surface-1">{n ?? i + 1}</span>
@@ -115,7 +122,7 @@ export function ShotPair({ pr, sha, shot, compact, marks = true, numbers = new M
       {(['before', 'after'] as const).map((side) => shot[side] ? (
         <figure key={side} className="bg-surface-1">
           <figcaption className="flex items-center gap-2 px-3 pt-2 label text-fg-4">{side === 'before' ? 'Before' : shot.before ? 'After' : 'New'}{shot.viewport ? <span className="font-normal normal-case">{shot.viewport}{shot.width ? ` · ${shot.width}px` : ''}</span> : null}
-            <a href={shotUrl(pr, sha, shot[side]!)} target="_blank" rel="noreferrer" title="Open full size" className="ml-auto text-fg-4 hover:text-fg-1"><ExternalLink className="size-3" /></a>
+            <Tip text="Open full size" side="bottom"><a href={shotUrl(pr, sha, shot[side]!)} target="_blank" rel="noreferrer" aria-label="Open full size" className="ml-auto text-fg-4 hover:text-fg-1"><ExternalLink className="size-3" /></a></Tip>
           </figcaption>
           <div className="p-2">
             <Marked src={shotUrl(pr, sha, shot[side]!)} alt={`${shot.name}, ${side}`} compact={compact} numbers={numbers} focus={focus} onPart={onPart}
@@ -142,7 +149,7 @@ export function LensSwitch<T extends string>({ value, onChange, options }: { val
   return (
     <div ref={box} role="tablist" aria-label="Lens" onKeyDown={(e) => { if (e.key === 'ArrowRight') move(1); if (e.key === 'ArrowLeft') move(-1) }}
          className="relative inline-flex rounded-panel bg-fill/70 p-1 ring-1 ring-line">
-      <span aria-hidden className="sel pointer-events-none absolute inset-y-1 rounded-ctl shadow-e1 transition-[left,width,opacity] duration-300 ease-[var(--ease-spring)]" style={{ left: pill?.left, width: pill?.width, opacity: pill ? 1 : 0 }} />
+      <span aria-hidden className="sel pointer-events-none absolute inset-y-1 rounded-ctl shadow-e1 transition-[left,width,opacity] duration-300 ease-spring" style={{ left: pill?.left, width: pill?.width, opacity: pill ? 1 : 0 }} />
       {options.map((o) => (
         <Button variant="bare" key={o.id} data-lens={o.id} role="tab" aria-selected={value === o.id} tabIndex={value === o.id ? 0 : -1} onClick={() => onChange(o.id)}
                 className={`relative z-10 inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-medium transition-colors duration-200 ${value === o.id ? 'text-accent-text' : 'text-fg-3 hover:text-fg-1'}`}>
@@ -201,7 +208,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
       <div className="flex flex-wrap items-center gap-2">
         <LensSwitch value={lens} onChange={setLens}
                     options={[...(screens.length ? [{ id: 'board' as const, label: 'Map', count: screens.length, icon: LayoutGrid }] : []), ...(lensed ? [{ id: 'changed' as const, label: 'Changed', count: changed.length, icon: Crosshair }, { id: 'affected' as const, label: 'Affected', count: affected.length, icon: LayoutTemplate }] : []), { id: 'all' as const, label: 'All', count: set.shots.length, icon: Images }]} />
-        {marked && lens !== 'board' && <Button variant="bare" onClick={() => setMarks(!marks)} aria-pressed={marks} title={marks ? 'Hide the annotations' : 'Show where each change sits'}
+        {marked && lens !== 'board' && <Button variant="bare" onClick={() => setMarks(!marks)} aria-pressed={marks} tip={marks ? 'Hide the annotations' : 'Show where each change sits'}
                            className={`inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${marks ? 'text-accent-text' : 'text-fg-3 hover:text-fg-1'}`}>{marks ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}Marks</Button>}
         <span className="ml-auto text-meta text-fg-4">from {set.source === 'storybook' ? 'its Storybook stories' : 'the running app'} · {new Date(set.at).toLocaleString()}</span>
       </div>

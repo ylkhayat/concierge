@@ -1,17 +1,16 @@
 // A repository's map: its Storybook set up, and the way to make the blueprint.
 import { Check, ExternalLink, LayoutGrid, MessageSquare, Square, Wand } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualSet, VisualsMode } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
-import { bare } from '../board.ts'
-import { Skeleton } from '../components/Connections.tsx'
-import { Button } from '../design/Button.tsx'
+import { useAct, type Act } from '../act.ts'
+import { Btn } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
-import { baselineKey, busy, useNarrow, type Toast } from './common.tsx'
-import { blueprint, wait, Blueprint } from './Board.tsx'
+import { baselineKey, busy, PageLoading, useNarrow, type Toast } from './common.tsx'
+import { Blueprint } from './Board.tsx'
 import { Conversation } from './Conversation.tsx'
 
 /**
@@ -20,14 +19,19 @@ import { Conversation } from './Conversation.tsx'
  */
 export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]; toast: Toast }) {
   const path = `/visuals/repos/${repo}`
-  const [ticking, setTicking] = useState(false)
   const [talk, setTalk] = useState<boolean>()
   const narrow = useNarrow() // no room for a column: the conversation is a sheet, always a tap away (a hook: before any early return)
-  const q = useApi<{ repo: string; mode: VisualsMode; task?: VisualsTask & { prUrl?: string }; sets: VisualSet[] }>(path, { refetchInterval: ticking ? 3000 : 30_000 })
+  // its task's state comes over the live stream (the server says /visuals stale as a capture starts and ends), not on a timer
+  const q = useApi<{ repo: string; mode: VisualsMode; task?: VisualsTask & { prUrl?: string }; sets: VisualSet[] }>(path)
   const b = q.data, t = b?.task
-  useEffect(() => setTicking(busy(t)), [t?.state])
-  const post = (body: object, msg?: string) => api(path, body).then(() => { void refresh(path); void refresh('/visuals'); if (msg) toast(msg) }, (e: Error) => toast(e.message, 'error'))
-  if (!b) return <div className="p-4"><Skeleton rows={6} /></div>
+  // each button is its own write: the one pressed spins, ticks, or says why it failed beside it
+  const told = (msg?: string) => ({ onDone: () => { void refresh(path); void refresh('/visuals'); if (msg) toast(msg) } })
+  const stop = useAct(() => api(path, { cancel: true }), told('Stopped'))
+  const redraw = useAct(() => api(path, { board: true }), told('Drawing the map again, from the code as it is now'))
+  const makeMap = useAct(() => api(path, { board: true }), told('Making the map: its screens, the built Storybook, every component marked'))
+  const setUp = useAct(() => api(path, { setup: true }), told('Setting its Storybook up, then its map'))
+  const say = useAct((text: string) => api(path, { say: text }), told())
+  if (!b) return <PageLoading />
   const set = b.sets[0]
   // the blueprint: the map of the project, its screens by domain and step. It is the baseline; the components' own
   // shots (each one's stories) are beside it, a tab away
@@ -61,21 +65,20 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
                 </p>
               </div>
               <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                <button onClick={() => setTalk(!showTalk)} aria-pressed={showTalk} title={showTalk ? 'Hide the conversation' : 'Talk to the agent that set it up'} className={`btn-ghost btn-sm inline-flex items-center gap-1.5 max-lg:hidden ${showTalk ? 'text-accent-text' : ''}`}><MessageSquare className="size-3.5" />Conversation</button>
+                <Btn variant="ghost" size="sm" icon={MessageSquare} onClick={() => setTalk(!showTalk)} aria-pressed={showTalk} tip={showTalk ? 'Hide the conversation' : 'Talk to the agent that set it up'} className={`max-lg:hidden ${showTalk ? 'text-accent-text' : ''}`}>Conversation</Btn>
                 {t?.prUrl && <a href={t.prUrl} target="_blank" rel="noreferrer" className="btn-outline btn-sm inline-flex items-center gap-1.5"><ExternalLink className="size-3.5" />Open the PR</a>}
                 {busy(t)
-                  ? <button onClick={() => post({ cancel: true }, 'Stopped')} className="btn-outline btn-sm inline-flex items-center gap-1.5"><Square className="size-3.5" />Stop</button>
-                  : mapped && <button onClick={() => post({ board: true }, 'Drawing the map again, from the code as it is now')} className="btn-outline btn-sm inline-flex items-center gap-1.5"><Wand className="size-3.5" />Redraw the map</button>}
+                  ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn>
+                  : mapped && <Btn variant="outline" size="sm" icon={Wand} act={redraw}>Redraw the map</Btn>}
               </div>
             </div>
           </header>
           {onMap ? <Blueprint pr={baselineKey(repo)} set={set!} screens={screens} parts={parts} numbers={numbers} onStates={goComponents} fill />
             : <MapOnboarding name={repo.split('/')[1]} has={set ? parts.length : 0} task={t} said={said}
-                             onStart={() => (set ? post({ board: true }, 'Making the map: its screens, the built Storybook, every component marked') : post({ setup: true }, 'Setting its Storybook up, then its map'))}
-                             onStop={() => post({ cancel: true }, 'Stopped')} onComponents={set ? goComponents : undefined} onTalk={() => setTalk(true)} />}
+                             start={set ? makeMap : setUp} stop={stop} onComponents={set ? goComponents : undefined} onTalk={() => setTalk(true)} />}
         </div>
       </div>
-      {(showTalk || narrow) && <Conversation id={baselineKey(repo)} feed={feed} live={busy(t)} onSay={(text) => post({ say: text })} toast={toast} />}
+      {(showTalk || narrow) && <Conversation id={baselineKey(repo)} feed={feed} live={busy(t)} say={say} toast={toast} />}
     </div>
   )
 }
@@ -84,8 +87,8 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
  * No map yet: what the blueprint is, drawn small, and the one thing to do. With stories already there (`has`), only
  * the map is left to make; while it is being made, the steps, and the agent's last words.
  */
-export function MapOnboarding({ name, has, task, said, onStart, onStop, onComponents, onTalk }: {
-  name: string; has: number; task?: VisualsTask & { board?: boolean }; said?: string; onStart: () => void; onStop: () => void; onComponents?: () => void; onTalk: () => void
+export function MapOnboarding({ name, has, task, said, start, stop, onComponents, onTalk }: {
+  name: string; has: number; task?: VisualsTask & { board?: boolean }; said?: string; start: Act; stop: Act; onComponents?: () => void; onTalk: () => void
 }) {
   const working = busy(task), failed = task?.state === 'failed'
   // a picture of it: three domains, their steps, one component lit across them
@@ -105,7 +108,7 @@ export function MapOnboarding({ name, has, task, said, onStart, onStop, onCompon
             <div key={r} className="flex items-center gap-2.5">
               <span className="h-1.5 w-10 shrink-0 rounded-full bg-fill-strong" />
               {[0, 1, 2].map((c) => (
-                <span key={c} className={`relative aspect-[16/10] flex-1 overflow-hidden rounded-ctl bg-surface-1 shadow-e1 ring-1 ring-line ${working ? 'animate-pulse' : ''}`} style={{ animationDelay: `${(r * 3 + c) * 120}ms` }}>
+                <span key={c} className={`relative aspect-16/10 flex-1 overflow-hidden rounded-ctl bg-surface-1 shadow-e1 ring-1 ring-line ${working ? 'animate-pulse' : ''}`} style={{ animationDelay: `${(r * 3 + c) * 120}ms` }}>
                   {row.map(([x, y, w, h], i) => <span key={i} className={`absolute rounded-[2px] ${LIT.has(`${r}:${i}`) && c !== 2 - r ? 'bg-accent/70 ring-1 ring-accent' : 'bg-fill-strong'}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }} />)}
                 </span>
               ))}
@@ -133,16 +136,16 @@ export function MapOnboarding({ name, has, task, said, onStart, onStop, onCompon
           {said && <p className="line-clamp-3 rounded-card bg-fill/60 px-3.5 py-2.5 text-left text-small text-fg-2 ring-1 ring-line">{said}</p>}
           <p className="text-meta text-fg-3">{task?.state === 'queued' ? 'Waiting for a machine that has its checkout.' : `An agent is at it${task?.machine ? ` on ${task.machine}` : ''}. You can leave this page: the map shows here when it is done.`}</p>
           <p className="flex items-center justify-center gap-3">
-            <button onClick={onTalk} className="btn-outline btn-sm inline-flex items-center gap-1.5"><MessageSquare className="size-3.5" />Follow it</button>
-            <button onClick={onStop} className="btn-ghost btn-sm inline-flex items-center gap-1.5"><Square className="size-3.5" />Stop</button>
+            <Btn variant="outline" size="sm" icon={MessageSquare} onClick={onTalk}>Follow it</Btn>
+            <Btn variant="ghost" size="sm" icon={Square} act={stop}>Stop</Btn>
           </p>
         </div>
       ) : (
         <div className="mt-7 space-y-3">
           {failed && <p className="max-w-md rounded-card bg-wait/10 px-3.5 py-2.5 text-left text-small text-wait-text ring-1 ring-wait/20">The last try didn't finish: {task?.error ?? 'it failed'}</p>}
-          <button onClick={onStart} className="btn-primary btn-lg inline-flex items-center gap-2"><LayoutGrid className="size-4" />{has ? (failed ? 'Try again' : 'Make the map') : 'Set up Storybook and make the map'}</button>
+          <Btn variant="primary" size="lg" icon={LayoutGrid} act={start} className="gap-2">{has ? (failed ? 'Try again' : 'Make the map') : 'Set up Storybook and make the map'}</Btn>
           <p className="max-w-md text-meta text-fg-4">{has ? 'The agent that set the Storybook up goes on: it adds the screens and their components, as commits on its pull request.' : 'One agent run, one pull request: Storybook in layers, every component in stories, the design docs, then the map.'}</p>
-          {onComponents && <Button variant="bare" onClick={onComponents} className="text-meta font-medium text-accent-text hover:underline">See its {has} components' stories</Button>}
+          {onComponents && <Btn variant="bare" onClick={onComponents} className="text-meta font-medium text-accent-text hover:underline">See its {has} components' stories</Btn>}
         </div>
       )}
     </div>

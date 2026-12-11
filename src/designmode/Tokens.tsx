@@ -9,15 +9,13 @@ import type { Token, TokenBook } from '../../server/tokens.ts'
 import type { DraftChange, TokenDraft } from '../../server/tokenDraft.ts'
 import { draftCss, valueWith } from '../tokenCss.ts'
 import { refresh, remember, useApi } from '../query.ts'
-import { bare } from '../board.ts'
-import { Skeleton } from '../components/Connections.tsx'
-import { Button } from '../design/Button.tsx'
-import { baselineKey, busy, useNarrow, type Toast } from './common.tsx'
-import { wait, PageSkeleton } from './Board.tsx'
+import { useAct } from '../act.ts'
+import { Btn, Button, Why } from '../design/Button.tsx'
+import { baselineKey, BodyLoading, busy, useNarrow, type Toast } from './common.tsx'
+import { PageSkeleton } from './Board.tsx'
 import { DraftChat, Conversation } from './Conversation.tsx'
 import { Impact } from './Review.tsx'
 
-/** The conversation with the agent that captures: your words go on in its own session, and it captures again. */
 /**
  * Design's Components or Tokens view of a project: what Design read of it, and a conversation of its own beside it
  * (runner.ts enqueueChat): ask about a component or a token, or for a change, which comes back as a PR.
@@ -28,14 +26,15 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
   const base = useApi<{ sets: VisualSet[] }>(`/visuals/repos/${repo}`)
   const tokens = useApi<{ sha?: string; books: TokenBook[] }>(view === 'tokens' ? `/visuals/tokens/${repo}` : undefined)
   const chatPath = `/visuals/chat/${view}/${repo}`
-  const [ticking, setTicking] = useState(false)
-  const chat = useApi<{ task?: VisualsTask & { prUrl?: string } }>(chatPath, { refetchInterval: ticking ? 3000 : 30_000 })
+  // the chat's task changes over the live stream (the server says /visuals stale as one starts and ends), not on a timer
+  const chat = useApi<{ task?: VisualsTask & { prUrl?: string } }>(chatPath)
   const t = chat.data?.task
-  useEffect(() => setTicking(busy(t)), [t?.state])
   const talkKey = `design-talk:${view}`
   const [talk, setTalkNow] = useState(() => { try { return localStorage.getItem(talkKey) !== '0' } catch { return true } })
   const setTalk = (on: boolean) => { setTalkNow(on); try { localStorage.setItem(talkKey, on ? '1' : '0') } catch { /* private window */ } }
-  const post = (body: object, msg?: string) => api(chatPath, body).then(() => { void refresh(chatPath); if (msg) toast(msg) }, (e: Error) => toast(e.message, 'error'))
+  const told = (msg?: string) => ({ onDone: () => { void refresh(chatPath); if (msg) toast(msg) } })
+  const stop = useAct(() => api(chatPath, { cancel: true }), told('Stopped'))
+  const sayChat = useAct((text: string) => api(chatPath, { say: text }), told())
   const set = base.data?.sets[0], parts = set?.impact?.changed ?? []
   const books = tokens.data?.books ?? []
   // Tokens: a draft, previewed at once; a PR only on "Make the PR"
@@ -45,9 +44,26 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
   useEffect(() => { if (draftQ.data) setDraft(draftQ.data) }, [draftQ.data])
   const changes = draft?.changes ?? []
   const keep = (d: TokenDraft) => { setDraft(d); remember(draftPath, d) }
-  const postDraft = (body: object) => api(draftPath, body).then((d) => keep(d as TokenDraft), (e: Error) => toast(e.message, 'error'))
-  const sends = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  // an edit on the sheet: drawn now, kept a moment later (a colour dragged is many edits)
+  // the draft's own writes: what was said, discarded, confirmed. Each is a control's write (its pending, its reason)
+  const kept = { onDone: (d: unknown) => keep(d as TokenDraft) }
+  const say = useAct((text: string) => {
+    setDraft((d) => ({ changes: [], ...d, turns: [...(d?.turns ?? []), { who: 'you', text, at: new Date().toISOString() }], busy: true, error: undefined }))
+    return api(draftPath, { say: text })
+  }, { ...kept, onError: (e) => setDraft((d) => d && { ...d, busy: false, error: e.message }) }) // it used to stay "Drafting…" for ever
+  const discard = useAct(() => api(draftPath, { discard: true }), kept)
+  const confirm = useAct(() => api(draftPath, { confirm: true }), { onDone: (d) => { keep(d as TokenDraft); void refresh(chatPath); toast('Making the PR') } })
+  // an edit on the sheet: drawn now, kept a moment later (a colour dragged is many edits). The edits wait in a line and one
+  // write at a time takes them in order, so one still on its way never drops the next
+  const sends = useRef(new Map<string, ReturnType<typeof setTimeout>>()), line = useRef(new Map<string, DraftChange>())
+  const save = useAct(async () => {
+    let last: TokenDraft | undefined
+    for (let next = line.current.entries().next(); !next.done; next = line.current.entries().next()) {
+      const [k, c] = next.value
+      line.current.delete(k)
+      last = await api(draftPath, { set: c }) as TokenDraft
+    }
+    if (last && !line.current.size && !sends.current.size) keep(last) // the server's draft, once nothing newer is waiting
+  })
   const edit = (c: DraftChange) => {
     setDraft((d) => {
       const rest = (d?.changes ?? []).filter((x) => !(x.book === c.book && x.name === c.name && x.theme === c.theme))
@@ -55,13 +71,8 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
     })
     const k = `${c.book}|${c.name}|${c.theme}`
     clearTimeout(sends.current.get(k))
-    sends.current.set(k, setTimeout(() => { sends.current.delete(k); void postDraft({ set: c }) }, 300))
+    sends.current.set(k, setTimeout(() => { sends.current.delete(k); line.current.set(k, c); void save.run() }, 300))
   }
-  const say = (text: string) => {
-    setDraft((d) => ({ changes: [], ...d, turns: [...(d?.turns ?? []), { who: 'you', text, at: new Date().toISOString() }], busy: true, error: undefined }))
-    return postDraft({ say: text })
-  }
-  const confirm = () => postDraft({ confirm: true }).then(() => { void refresh(chatPath); setTicking(true); toast('Making the PR') })
   const count = view === 'tokens' ? books.reduce((n, b) => n + b.tokens.length, 0) : parts.length
   return (
     <div className="flex h-full min-h-0">
@@ -80,27 +91,28 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
                 </p>
               </div>
               <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                <button onClick={() => setTalk(!talk)} aria-pressed={talk} title={talk ? 'Hide the conversation' : `Talk about its ${view}`} className={`btn-ghost btn-sm inline-flex items-center gap-1.5 max-lg:hidden ${talk ? 'text-accent-text' : ''}`}><MessageSquare className="size-3.5" />Conversation</button>
+                <Btn variant="ghost" size="sm" icon={MessageSquare} onClick={() => setTalk(!talk)} aria-pressed={talk} tip={talk ? 'Hide the conversation' : `Talk about its ${view}`} className={`max-lg:hidden ${talk ? 'text-accent-text' : ''}`}>Conversation</Btn>
                 {view === 'tokens' && changes.length > 0 && <>
-                  <button onClick={() => void postDraft({ discard: true })} className="btn-ghost btn-sm">Discard</button>
-                  <button onClick={() => void confirm()} disabled={busy(t)} title={busy(t) ? 'Its agent is still on the last one' : 'The agent changes the code to these values and opens a PR'} className="btn-primary btn-sm inline-flex items-center gap-1.5"><Check className="size-3.5" />Make the PR · {changes.length}</button>
+                  <Btn variant="ghost" size="sm" act={discard}>Discard</Btn>
+                  <Btn variant="primary" size="sm" icon={Check} act={confirm} disabled={busy(t)} tip={busy(t) ? 'Its agent is still on the last one' : 'The agent changes the code to these values and opens a PR'}>Make the PR · {changes.length}</Btn>
                 </>}
+                <Why>{save.error}</Why>
                 {t?.prUrl && <a href={t.prUrl} target="_blank" rel="noreferrer" className="btn-outline btn-sm inline-flex items-center gap-1.5"><ExternalLink className="size-3.5" />Open the PR</a>}
-                {busy(t) && <button onClick={() => post({ cancel: true }, 'Stopped')} className="btn-outline btn-sm inline-flex items-center gap-1.5"><Square className="size-3.5" />Stop</button>}
+                {busy(t) && <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn>}
               </div>
             </div>
           </header>
-          {view === 'tokens' ? (!tokens.data ? <Skeleton rows={6} /> : books.length ? <>
+          {view === 'tokens' ? (!tokens.data ? <BodyLoading /> : books.length ? <>
                 {set && <DraftPreview repo={repo} set={set} books={books} changes={changes} />}
                 {books.map((b) => <TokenSheet key={b.book} book={b} changes={changes.filter((c) => c.book === b.book)} onEdit={edit} />)}
               </>
               : <p className="card px-4 py-3 text-small text-fg-3">No tokens yet: they are read from the Storybook its map is built with. Make its map (the Map view), or ask in the conversation.</p>)
-            : !base.data ? <Skeleton rows={6} /> : set ? <Impact key={set.sha} pr={baselineKey(repo)} set={set} noBoard />
+            : !base.data ? <BodyLoading /> : set ? <Impact key={set.sha} pr={baselineKey(repo)} set={set} noBoard />
               : <p className="card px-4 py-3 text-small text-fg-3">No components yet: they are read with its map. Make its map (the Map view), or ask in the conversation.</p>}
         </div>
       </div>
-      {(talk || narrow) && view === 'tokens' && <DraftChat draft={draft} task={t} onSay={say} onConfirm={() => void confirm()} onDiscard={() => void postDraft({ discard: true })} />}
-      {(talk || narrow) && view !== 'tokens' && <Conversation id={`design-${view}:${repo}`} feed={feed} live={busy(t)} onSay={(text) => post({ say: text })} toast={toast}
+      {(talk || narrow) && view === 'tokens' && <DraftChat draft={draft} task={t} say={say} confirm={confirm} discard={discard} />}
+      {(talk || narrow) && view !== 'tokens' && <Conversation id={`design-${view}:${repo}`} feed={feed} live={busy(t)} say={sayChat} toast={toast}
                              hint={'Ask about a component (its states, its props, where it is used), or for a change: a new state, a story, a fix. A change comes back as a PR.'}
                              placeholder={'Which states does RuleCard have?'} />}
     </div>
@@ -152,7 +164,7 @@ export function TokenSheet({ book, changes, onEdit }: { book: TokenBook; changes
                         <div className="flex h-12">
                           {themes.filter((th) => th === 'default' || th in t.values).map((th) => (
                             <span key={th} style={{ ...scope(th), background: cssOf(t) }} className="relative flex-1">
-                              {changed(t) && <span style={{ ...scope(th, true), background: cssOf(t) }} title="Before" className="absolute inset-x-0 bottom-0 h-2.5" />}
+                              {changed(t) && <span style={{ ...scope(th, true), background: cssOf(t) }} aria-label="Before" className="absolute inset-x-0 bottom-0 h-2.5" />}
                             </span>
                           ))}
                         </div>
@@ -220,15 +232,15 @@ export function EditValue({ value, was, label, color, right, onCommit }: { value
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-x-1 ${right ? 'justify-end' : ''}`}>
       {label && <span className="shrink-0 text-micro text-fg-4">{label}</span>}
-      {pick && color && <input type="color" value={pick} onChange={(e) => onCommit(fromHex(e.target.value, color))} aria-label="Pick a colour" className="size-3.5 shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-0" />}
+      {pick && color && <input type="color" value={pick} onChange={(e) => onCommit(fromHex(e.target.value, color))} aria-label="Pick a colour" className="size-3.5 shrink-0 cursor-pointer rounded-chip border-0 bg-transparent p-0" />}
       {editing ? (
         <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={() => done(true)} onFocus={(e) => e.target.select()}
                onKeyDown={(e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false) }}
-               className="min-w-0 flex-1 rounded-sm bg-surface-2 px-1 font-mono text-micro text-fg-1 outline-none ring-1 ring-accent/50" />
+               className="min-w-0 flex-1 rounded-chip bg-surface-2 px-1 font-mono text-micro text-fg-1 outline-none ring-1 ring-accent/50" />
       ) : (
-        <Button variant="bare" onClick={() => { setText(value); setEditing(true) }} title="Change it: the preview shows it at once" className={`min-w-0 truncate rounded-sm px-0.5 text-left font-mono text-micro hover:bg-surface-2 ${changed ? 'text-accent-text' : 'text-fg-4'}`}>{value}</Button>
+        <Button variant="bare" onClick={() => { setText(value); setEditing(true) }} tip="Change it: the preview shows it at once" className={`min-w-0 truncate rounded-chip px-0.5 text-left font-mono text-micro hover:bg-surface-2 ${changed ? 'text-accent-text' : 'text-fg-4'}`}>{value}</Button>
       )}
-      {changed && !editing && <Button variant="bare" onClick={() => onCommit(was!)} title={`Put it back: ${was}`} className={`min-w-0 basis-full truncate font-mono text-micro text-fg-4 line-through hover:text-fg-2 ${right ? 'text-right' : 'text-left'}`}>{was}</Button>}
+      {changed && !editing && <Button variant="bare" onClick={() => onCommit(was!)} tip={`Put it back: ${was}`} className={`min-w-0 basis-full truncate font-mono text-micro text-fg-4 line-through hover:text-fg-2 ${right ? 'text-right' : 'text-left'}`}>{was}</Button>}
     </div>
   )
 }
@@ -260,9 +272,9 @@ export function DraftPreview({ repo, set, books, changes }: { repo: string; set:
         <h3 className="text-body font-semibold text-fg-1">Preview</h3>
         <span className="min-w-0 flex-1 text-meta text-fg-3">{n ? `${n} change${n === 1 ? '' : 's'} on its screens: nothing reaches the code until you make the PR` : 'Change a value below, or say what you want: its screens show it at once'}</span>
         {n > 0 && (
-          <button onPointerDown={() => setBefore(true)} onPointerUp={() => setBefore(false)} onPointerLeave={() => setBefore(false)}
-                  onKeyDown={(e) => { if (e.key === ' ') setBefore(true) }} onKeyUp={() => setBefore(false)}
-                  aria-pressed={before} title="Hold to see them as they are" className={`btn-outline btn-sm inline-flex items-center gap-1.5 ${before ? 'text-accent-text' : ''}`}><Eye className="size-3.5" />Hold to compare</button>
+          <Btn variant="outline" size="sm" icon={Eye} onPointerDown={() => setBefore(true)} onPointerUp={() => setBefore(false)} onPointerLeave={() => setBefore(false)}
+               onKeyDown={(e) => { if (e.key === ' ') setBefore(true) }} onKeyUp={() => setBefore(false)}
+               aria-pressed={before} tip="Hold to see them as they are" className={before ? 'text-accent-text' : ''}>Hold to compare</Btn>
         )}
       </header>
       <div className="flex gap-3 overflow-x-auto p-3">
@@ -293,7 +305,7 @@ export function DraftScreen({ src, shot, css }: { src: string; shot: Shot; css: 
                 style={{ width: cw, height: cw * (H / W), border: 0, pointerEvents: 'none', opacity: ready ? 1 : 0 }} />
         {!ready && <div className="absolute inset-0"><PageSkeleton /></div>}
       </div>
-      <figcaption className="mt-1 max-w-[300px] truncate text-micro text-fg-3">{shot.name}</figcaption>
+      <figcaption className="mt-1 max-w-75 truncate text-micro text-fg-3">{shot.name}</figcaption>
     </figure>
   )
 }

@@ -2,7 +2,6 @@
 import { type ReactNode } from 'react'
 import { enc } from '../lib.ts'
 import { useApi } from '../query.ts'
-import { bare } from '../board.ts'
 import { Button } from '../design/Button.tsx'
 import { shotUrl, type Full } from './common.tsx'
 
@@ -11,7 +10,7 @@ import { shotUrl, type Full } from './common.tsx'
  * none, so the frame doesn't show either). Clicking one opens Design.
  */
 export function VisualsGlance({ id, children }: { id: string; children: (strip: ReactNode) => ReactNode }) {
-  const q = useApi<Full>(`/prs/${enc(id)}/visuals`, { refetchInterval: 60_000 })
+  const q = useApi<Full>(`/prs/${enc(id)}/visuals`) // the server says this read stale when a capture ends (routes/design.ts)
   const set = q.data?.sets[0]
   if (!set) return null
   // the changed components in focus first: what the PR is about, before where it shows
@@ -21,8 +20,8 @@ export function VisualsGlance({ id, children }: { id: string; children: (strip: 
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-1.5">
         {shown.map((s) => (
-          <Button variant="bare" key={s.name} onClick={onOpen} title={s.note ?? s.name} className="overflow-hidden rounded-ctl bg-fill ring-1 ring-line hover:ring-accent/50">
-            <img src={shotUrl(id, set.sha, (s.after ?? s.before)!)} alt={s.name} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
+          <Button variant="bare" key={s.name} onClick={onOpen} aria-label={s.note ?? s.name} className="overflow-hidden rounded-ctl bg-fill ring-1 ring-line hover:ring-accent/50">
+            <img src={shotUrl(id, set.sha, (s.after ?? s.before)!)} alt={s.name} loading="lazy" className="aspect-16/10 w-full object-cover object-top" />
           </Button>
         ))}
       </div>

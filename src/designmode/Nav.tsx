@@ -4,13 +4,11 @@ import { useEffect, useState } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { DesignView } from '../modes.ts'
 import { useApi } from '../query.ts'
-import { bare } from '../board.ts'
-import { Skeleton } from '../components/Connections.tsx'
 import { inSettings } from '../copy.ts'
 import { Button } from '../design/Button.tsx'
+import { Empty as KitEmpty } from '../design/Empty.tsx'
 import { Spinner } from '../design/Spinner.tsx'
-import { baselineKey, busy, shotUrl, standing, TONE, type Toast, type ListPr, type List } from './common.tsx'
-import { blueprint, wait } from './Board.tsx'
+import { baselineKey, busy, NavLoading, shotUrl, standing, TONE, type Toast, type ListPr, type List } from './common.tsx'
 import { Baseline } from './Maps.tsx'
 import { VisualsView } from './Review.tsx'
 import { Aspect } from './Tokens.tsx'
@@ -18,7 +16,7 @@ import { Aspect } from './Tokens.tsx'
 export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focus, ticketRepo, toast }: {
   view?: DesignView; selected?: string; onSelect: (id?: string) => void; feedOf: (item: string) => Activity[]; focus?: string; ticketRepo: (id: string) => string | undefined; toast: Toast
 }) {
-  const list = useApi<List>('/visuals', { refetchInterval: 30_000 })
+  const list = useApi<List>('/visuals') // the server says it stale when a capture starts, ends or a PR changes (routes/design.ts), so nothing asks on a timer
   const mine = (repo?: string) => !focus || repo === focus
   const prs = (list.data?.prs ?? []).filter((p) => mine(p.repo)), repos = (list.data?.repos ?? []).filter((r) => mine(r.repo))
   // a ticket is the workspace's when its PRs are, or the board puts it there
@@ -48,7 +46,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
       <nav aria-label="Design" className={`${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'md:flex md:w-60'}`}>
         {aspect ? <>
           <p className="label px-2.5 pb-1 pt-2 text-fg-4">Projects</p>
-          {!list.data && <Skeleton rows={2} />}
+          {!list.data && <NavLoading rows={2} tall={false} />}
           {list.data && !repos.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}.</p>}
           {repos.map((r) => (
             <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
@@ -63,7 +61,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
           ))}
         </> : <>
         <p className="label px-2.5 pb-1 pt-2 text-fg-4">Pull requests</p>
-        {!list.data && <Skeleton rows={3} />}
+        {!list.data && <NavLoading rows={3} />}
         {list.data && !prs.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}, or for one PR from its page.</p>}
         {prs.map((p) => {
           const s = standing(p, p.latest?.sha)
@@ -119,15 +117,10 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
   )
 }
 
-export function Empty() {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-      <Palette className="size-6 text-accent-text" />
-      <p className="text-body font-medium text-fg-1">What your pull requests look like, before and after</p>
-      <p className="max-w-md text-small text-fg-3">Turn visuals on for a repository ({inSettings('repos')}), and each PR that changes what people see gets its screens captured: from its Storybook stories, else from the running app.</p>
-    </div>
-  )
-}
+export const Empty = () => (
+  <KitEmpty className="h-full p-8" icon={Palette} title="What your pull requests look like, before and after"
+            hint={<>Turn visuals on for a repository ({inSettings('repos')}), and each PR that changes what people see gets its screens captured: from its Storybook stories, else from the running app.</>} />
+)
 
 /** A design ticket: what it is, and the screens of the PRs that ship it. */
 export function TicketVisuals({ t, prs, onSelect }: { t: List['tickets'][number]; prs: ListPr[]; onSelect: (id: string) => void }) {

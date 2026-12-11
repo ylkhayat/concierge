@@ -1,36 +1,64 @@
 // The conversations beside a page: where they sit, the draft's, the agent's.
-import { ArrowUp, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
+import { ArrowUp, Check, ExternalLink, MessageSquare } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualsTask } from '../../server/store.ts'
-import { sendKey } from '../lib.ts'
 import type { TokenDraft } from '../../server/tokenDraft.ts'
-import { bare } from '../board.ts'
+import type { Act } from '../act.ts'
+import { sendKey } from '../lib.ts'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
-import { Btn, Button } from '../design/Button.tsx'
+import { Btn, Why } from '../design/Button.tsx'
+import { Sheet } from '../design/Dialog.tsx'
 import { Spinner } from '../design/Spinner.tsx'
-import { busy, type Toast } from './common.tsx'
-import { wait } from './Board.tsx'
+import { busy, useNarrow, type Toast } from './common.tsx'
 
 /**
  * Where a conversation sits: a column beside the page where there is room for one; where there isn't (a tablet, a narrow
- * window), a button over the page's corner that opens it as a sheet from the bottom, low enough that the page it talks
- * about (the preview a token change redraws) stays in sight above it. It is never out of reach.
+ * window), a button over the page's corner that opens it as a sheet from the bottom (the kit's Sheet: the page behind it
+ * is inert and dimmed, Escape and a pull down close it, the focus comes back). It is never out of reach.
  */
 export function TalkFrame({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState(false)
-  useEffect(() => { if (!sheet) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setSheet(false) }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [sheet])
+  const narrow = useNarrow()
+  if (narrow) {
+    return (
+      <>
+        <Btn variant="primary" icon={MessageSquare} iconClass="size-4" onClick={() => setSheet(true)} className="fixed bottom-12 right-4 z-30 shadow-e2">Conversation</Btn>
+        <Sheet open={sheet} onClose={() => setSheet(false)} title="Conversation">
+          <div className="-mx-5 -mb-5 flex h-[55dvh] min-h-0 flex-col">{children}</div>
+        </Sheet>
+      </>
+    )
+  }
   return (
-    <>
-      {!sheet && <button onClick={() => setSheet(true)} className="btn-primary fixed bottom-12 right-4 z-30 inline-flex items-center gap-1.5 shadow-e2 lg:hidden"><MessageSquare className="size-4" />Conversation</button>}
-      {sheet && <Btn variant="bare" aria-label="Close the conversation" onClick={() => setSheet(false)} className="fixed inset-0 z-40 animate-[fade-in_200ms] bg-black/10 lg:hidden" />}
-      <aside aria-label="Conversation" className={`${sheet ? 'flex max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-50 max-lg:h-[55dvh] max-lg:animate-[sheet-in_260ms_var(--ease-snappy)] max-lg:rounded-t-panel max-lg:bg-surface-1 max-lg:shadow-e3' : 'hidden'} w-full shrink-0 flex-col lg:flex lg:w-[clamp(300px,34%,460px)] lg:border-l lg:border-line`}>
-        <p className="label flex items-center border-b border-line px-4 py-2.5 text-fg-4">Conversation
-          <button onClick={() => setSheet(false)} aria-label="Close the conversation" className="btn-ghost btn-sm -my-1 ml-auto px-1.5 lg:hidden"><X className="size-4" /></button>
-        </p>
-        {children}
-      </aside>
-    </>
+    <aside aria-label="Conversation" className="flex w-[clamp(300px,34%,460px)] shrink-0 flex-col border-l border-line">
+      <p className="label flex items-center border-b border-line px-4 py-2.5 text-fg-4">Conversation</p>
+      {children}
+    </aside>
+  )
+}
+
+/** The box a conversation is typed in: Enter sends (the sendKey of the page), a failed send puts the words back. */
+function Compose({ say, placeholder }: { say: Act<[string]>; placeholder: string }) {
+  const [text, setText] = useState('')
+  const send = () => {
+    const t = text.trim()
+    if (!t) return
+    setText('')
+    void say.run(t).then((r) => { if (r === undefined) setText((x) => x || t) }) // it failed (or one was still on its way): what you wrote is not lost
+  }
+  const idle = !say.pending && !say.done
+  return (
+    <div className="p-2.5">
+      <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder} aria-label="Your message"
+                  onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); send() } }}
+                  className="max-h-40 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
+        <Btn variant="bare" act={say} onClick={send} icon={ArrowUp} iconClass="size-4" label="Send" why="none"
+             className={`flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent ${idle && !text.trim() ? 'opacity-40' : ''}`} />
+      </div>
+      <Why className="px-1 pt-1">{say.error}</Why>
+    </div>
   )
 }
 
@@ -38,12 +66,10 @@ export function TalkFrame({ children }: { children: ReactNode }) {
  * The Tokens view's conversation: each message comes back in seconds as the draft (drawn on the preview), not a PR.
  * "Make the PR" hands the draft to the agent, which changes the code to it.
  */
-export function DraftChat({ draft, task, onSay, onConfirm, onDiscard }: { draft?: TokenDraft; task?: VisualsTask & { prUrl?: string }; onSay: (text: string) => Promise<unknown>; onConfirm: () => void; onDiscard: () => void }) {
-  const [text, setText] = useState('')
+export function DraftChat({ draft, task, say, confirm, discard }: { draft?: TokenDraft; task?: VisualsTask & { prUrl?: string }; say: Act<[string]>; confirm: Act; discard: Act }) {
   const end = useRef<HTMLDivElement>(null)
   const turns = draft?.turns ?? [], n = draft?.changes.length ?? 0
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [turns.length, draft?.busy])
-  const send = () => { const t = text.trim(); if (!t) return; setText(''); void onSay(t) }
   return (
     <TalkFrame>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
@@ -60,42 +86,25 @@ export function DraftChat({ draft, task, onSay, onConfirm, onDiscard }: { draft?
       {n > 0 && (
         <div className="flex items-center gap-2 border-t border-line px-3 py-2">
           <span className="min-w-0 flex-1 text-meta text-fg-3">{n} change{n === 1 ? '' : 's'} on the preview</span>
-          <button onClick={onDiscard} className="btn-ghost btn-sm">Discard</button>
-          <button onClick={onConfirm} disabled={busy(task)} className="btn-primary btn-sm inline-flex items-center gap-1.5"><Check className="size-3.5" />Make the PR</button>
+          <Btn variant="ghost" size="sm" act={discard} why="none">Discard</Btn>
+          <Btn variant="primary" size="sm" icon={Check} act={confirm} why="none" disabled={busy(task)}>Make the PR</Btn>
         </div>
       )}
-      <div className="p-2.5">
-        <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="A warmer accent, rounder cards…"
-                    onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); send() } }}
-                    className="max-h-[160px] flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <Button variant="bare" onClick={send} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40"><ArrowUp className="size-4" /></Button>
-        </div>
-      </div>
+      <Why className="px-3 pb-1">{discard.error ?? confirm.error}</Why>
+      <Compose say={say} placeholder="A warmer accent, rounder cards…" />
     </TalkFrame>
   )
 }
 
-export function Conversation({ id, feed, live, onSay, toast, hint, placeholder }: { id: string; feed: Activity[]; live: boolean; onSay: (text: string) => Promise<unknown>; toast: Toast; hint?: string; placeholder?: string }) {
-  const [text, setText] = useState('')
-  const box = useRef<HTMLTextAreaElement>(null)
+export function Conversation({ id, feed, live, say, toast, hint, placeholder }: { id: string; feed: Activity[]; live: boolean; say: Act<[string]>; toast: Toast; hint?: string; placeholder?: string }) {
   const shown = useMemo(() => feed, [feed])
-  const send = () => { const t = text.trim(); if (!t) return; setText(''); void onSay(t) }
   return (
     <TalkFrame>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {shown.length ? <ActivityFeed key={id} feed={shown} live={live} toast={toast} />
           : <p className="px-4 py-3 text-small text-fg-3">{hint ?? 'Say what to look at: a screen, a state, a width. The agent captures it, and keeps what you said for the next commits.'}</p>}
       </div>
-      <div className="p-2.5">
-        <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
-          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder ?? 'Also at phone width, the empty state…'}
-                    onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); send() } }}
-                    className="max-h-[160px] flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <Button variant="bare" onClick={send} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40"><ArrowUp className="size-4" /></Button>
-        </div>
-      </div>
+      <Compose say={say} placeholder={placeholder ?? 'Also at phone width, the empty state…'} />
     </TalkFrame>
   )
 }
-
