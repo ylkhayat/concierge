@@ -29,11 +29,12 @@ import { inSettings, SETTINGS } from '../copy.ts'
 import { shortcuts } from '../shortcuts.ts'
 import { viewsFor } from '../views.ts'
 import { SETTINGS_INDEX, type Found } from '../settingsIndex.ts'
-import { Checks, Group, input, More, primary, quiet, Row, Segmented, Select, Setting, Toggle } from '../ui/settings.tsx'
+import { Checks, Group, input, More, Row, Segmented, Select, Setting, Toggle } from '../ui/settings.tsx'
 import { Caught } from '../ui/Caught.tsx'
 import { PlanningRules } from './PlanningRules.tsx'
 import { UPDATE_STEPS as STEPS, type UpdateView } from './StatusChips.tsx'
 import { Settled } from '../ui/Settled.tsx'
+import { Button } from '../design/Button.tsx'
 
 export type SettingsTab = 'overview' | 'roles' | 'workflows' | 'skills' | 'limits' | 'accounts' | 'spend' | 'compliance' | 'repos' | 'connections' | 'machines' | 'appearance' | 'about'
   // older names, still used by links around the app
@@ -129,7 +130,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
   return (
     <div role="dialog" aria-label="Settings" className="grain fixed inset-0 z-50 flex animate-[fade-in_160ms] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-fg-1">
       <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 md:px-6">
-        <button onClick={onClose} className="inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-small font-medium text-fg-3 transition-colors hov hover:text-fg-1"><ArrowLeft className="size-4" />Back</button>
+        <Button variant="bare" onClick={onClose} className="inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-small font-medium text-fg-3 transition-colors hov hover:text-fg-1"><ArrowLeft className="size-4" />Back</Button>
         <h1 className="flex items-center gap-2 text-title font-semibold"><Settings2 className="size-4 text-fg-4" />Settings</h1>
         <div className="relative ml-auto w-[min(360px,50vw)]">
           <label className="flex items-center gap-2 card px-3 py-1.5">
@@ -141,9 +142,9 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
           {words.length > 0 && (
             <ul className="absolute inset-x-0 top-full z-10 mt-1.5 overflow-hidden rounded-ctl bg-surface-2 p-1 shadow-e3">
               {hits.map((x) => (
-                <li key={x.say}><button onClick={() => find(x)} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov">
+                <li key={x.say}><Button variant="bare" onClick={() => find(x)} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov">
                   <span className="min-w-0 flex-1 truncate">{x.say}</span><span className="text-meta text-fg-4">{SETTINGS[x.page]}</span>
-                </button></li>
+                </Button></li>
               ))}
               {!hits.length && <li className="px-2.5 py-2 text-small text-fg-3">No setting by that name.</li>}
             </ul>
@@ -156,10 +157,10 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
             <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
               <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>{g.group}</p>
               {g.pages.filter((t) => t.id !== 'workflows' || uses('review') || uses('exec')).map((t) => (
-                <button key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id} title={t.hint}
+                <Button variant="bare" key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id} title={t.hint}
                         className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? 'min-h-11' : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}>
                   <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />{t.label}
-                </button>
+                </Button>
               ))}
             </div>
           ))}
@@ -194,7 +195,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
             {tab === 'repos' && (setup ? <Repositories setup={setup} health={health} toast={toast} saveConfig={saveConfig} reload={() => api('/setup?fresh=1').then(setSetup)} />
               // never the workspaces drawn empty while their repositories haven't come
               : <p className="flex items-center gap-2 py-6 text-small text-fg-3">{setupFailed
-                ? <>Couldn't read the repositories ({setupFailed}). <button onClick={() => loadSetup()} className="font-medium text-accent-text hover:underline">Try again</button></>
+                ? <>Couldn't read the repositories ({setupFailed}). <Button variant="bare" onClick={() => loadSetup()} className="font-medium text-accent-text hover:underline">Try again</Button></>
                 : <><LoaderCircle className="size-4 animate-spin" />Loading the repositories…</>}</p>)}
             {tab === 'connections' && <><SharedKeys /><Connections toast={toast} /></>}
             {tab === 'machines' && <><Access toast={toast} /><MachinesSettings /><Update /><LiveUpdates toast={toast} />
@@ -245,9 +246,9 @@ function Workflows({ part, health, setup, save, saveConfig }: { part: 'views' | 
         <Row icon={Layers} title="Parallel runs" hint="Agent runs at once; the rest wait in a queue."
              more="Counts every agent run: reviews, your PRs, tickets and explanations. A run past the limit waits its turn; a stack runs bottom first.">
           <div className="inline-flex items-center gap-1 rounded-ctl bg-fill p-1">
-            <button className={step} disabled={maxJobs <= 1} onClick={() => save('/settings', { maxJobs: maxJobs - 1 }, `Up to ${maxJobs - 1} at once`).catch(() => {})} aria-label="Fewer"><Minus className="size-3.5" /></button>
+            <Button variant="bare" className={step} disabled={maxJobs <= 1} onClick={() => save('/settings', { maxJobs: maxJobs - 1 }, `Up to ${maxJobs - 1} at once`).catch(() => {})} aria-label="Fewer"><Minus className="size-3.5" /></Button>
             <span className="w-7 text-center text-reading font-semibold tabular-nums">{maxJobs}</span>
-            <button className={step} disabled={maxJobs >= 8} onClick={() => save('/settings', { maxJobs: maxJobs + 1 }, `Up to ${maxJobs + 1} at once`).catch(() => {})} aria-label="More"><Plus className="size-3.5" /></button>
+            <Button variant="bare" className={step} disabled={maxJobs >= 8} onClick={() => save('/settings', { maxJobs: maxJobs + 1 }, `Up to ${maxJobs + 1} at once`).catch(() => {})} aria-label="More"><Plus className="size-3.5" /></Button>
           </div>
         </Row>
       </Group>}
@@ -265,7 +266,7 @@ function Palettes({ dark }: { dark: boolean }) {
         const page = dark ? `oklch(${d} ${c} ${h})` : `oklch(${l} ${c * 0.8} ${h})`, card = dark ? `oklch(${d + 0.05} ${c} ${h})` : `oklch(0.995 ${c * 0.4} ${h})`
         const ink = dark ? `oklch(0.88 ${c} ${h})` : `oklch(0.3 ${c * 2} ${h})`
         return (
-          <button key={p.id || 'default'} role="radio" aria-checked={on} onClick={() => { setPalette(p.id); setNow(p.id) }} title={p.hint}
+          <Button variant="bare" key={p.id || 'default'} role="radio" aria-checked={on} onClick={() => { setPalette(p.id); setNow(p.id) }} title={p.hint}
                   className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-2 ring-accent' : 'ring-line hover:ring-line-strong'}`}>
             <span className="block p-2" style={{ background: page }}>
               <span className="block rounded-chip p-1.5" style={{ background: card }}>
@@ -277,7 +278,7 @@ function Palettes({ dark }: { dark: boolean }) {
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">{on && <Check className="size-3 text-accent-text" />}{p.label}</span>
               <span className="line-clamp-2 text-micro text-fg-3">{p.hint}</span>
             </span>
-          </button>
+          </Button>
         )
       })}
     </div>
@@ -291,14 +292,14 @@ function Textures() {
       {TEXTURES.map((t) => {
         const on = now === t.id
         return (
-          <button key={t.id || 'none'} role="radio" aria-checked={on} onClick={() => { setTexture(t.id); setNow(t.id) }} title={t.hint}
+          <Button variant="bare" key={t.id || 'none'} role="radio" aria-checked={on} onClick={() => { setTexture(t.id); setNow(t.id) }} title={t.hint}
                   className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-2 ring-accent' : 'ring-line hover:ring-line-strong'}`}>
             <span data-t={t.id} className="tex-tile block h-12 bg-bg-app" />
             <span className="block bg-surface-1 px-2 py-1.5">
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">{on && <Check className="size-3 text-accent-text" />}{t.label}</span>
               <span className="line-clamp-1 text-micro text-fg-3">{t.hint}</span>
             </span>
-          </button>
+          </Button>
         )
       })}
     </div>
@@ -448,20 +449,20 @@ function Repositories({ setup, health, toast, saveConfig, reload }: { setup?: Se
           {offers.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {offers.slice(0, 6).map((s) => (
-                <button key={s.repo} onClick={() => addRepo(s.repo, s.paths[0])} title={home(s.paths[0])}
+                <Button variant="bare" key={s.repo} onClick={() => addRepo(s.repo, s.paths[0])} title={home(s.paths[0])}
                         className="group inline-flex items-center gap-1.5 rounded-full bg-fill/60 px-3 py-1 font-mono text-small ring-1 ring-line transition-all hover:bg-white hover:ring-accent">
                   <Plus className="size-3 text-fg-3 group-hover:text-accent" />{s.repo}
                   {s.prs > 0 && <span className="font-sans text-micro text-fg-3">{s.prs} PRs</span>}
-                </button>
+                </Button>
               ))}
             </div>
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
             <input value={add.repo} onChange={(e) => setAdd({ ...add, repo: e.target.value, status: '' })} placeholder="https://github.com/owner/repo" className={`${input} flex-1 font-mono`}
                    onKeyDown={(e) => e.key === 'Enter' && addRepo(add.repo, '')} />
-            <button onClick={() => addRepo(add.repo, '')} disabled={!add.repo || add.status === 'checking'} className={primary}>
+            <Button variant="primary" onClick={() => addRepo(add.repo, '')} disabled={!add.repo || add.status === 'checking'} className="shrink-0">
               {add.status === 'checking' ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}Add
-            </button>
+            </Button>
           </div>
           {add.status && add.status !== 'checking' && <p className="flex items-center gap-1.5 text-small text-fail-text"><CircleAlert className="size-3.5" />{add.status}</p>}
         </div>
@@ -480,9 +481,9 @@ function WorkspaceHead({ owner, personal, count, onRemoved, toast }: { owner: st
       {personal && <span className="rounded-chip bg-fill px-1.5 py-px text-micro font-medium text-fg-3">you</span>}
       <span className="text-meta text-fg-3">{count} repositor{count === 1 ? 'y' : 'ies'} watched</span>
       <span className="ml-auto flex items-center gap-2">
-        <button onClick={() => arm('remove', remove)} className="relative overflow-hidden rounded-ctl px-2 py-1 text-meta font-medium text-fg-3 hover:bg-fail/10 hover:text-fail-text">
+        <Button variant="bare" onClick={() => arm('remove', remove)} className="relative overflow-hidden rounded-ctl px-2 py-1 text-meta font-medium text-fg-3 hover:bg-fail/10 hover:text-fail-text">
           {armed === 'remove' ? <><ArmLabel>{count ? `Confirm: stop watching ${count}` : 'Confirm'}</ArmLabel><ArmBar on="plain" /></> : 'Remove workspace'}
-        </button>
+        </Button>
       </span>
     </header>
   )
@@ -494,12 +495,12 @@ function OwnerRepos({ owner, watched, onAdd }: { owner: string; watched: string[
   const q = useApi<{ repo: string; description?: string; private: boolean }[]>(open ? `/workspaces/${encodeURIComponent(owner)}/repos` : undefined, { staleTime: 5 * 60_000 })
   const have = new Set(watched.map((r) => r.toLowerCase()))
   const list = (q.data ?? []).filter((r) => !have.has(r.repo.toLowerCase()) && r.repo.toLowerCase().includes(find.trim().toLowerCase()))
-  if (!open) return <button onClick={() => setOpen(true)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-small font-medium text-accent-text hover:bg-hover"><Plus className="size-3.5" />Add from {owner}&rsquo;s repositories</button>
+  if (!open) return <Button variant="bare" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-small font-medium text-accent-text hover:bg-hover"><Plus className="size-3.5" />Add from {owner}&rsquo;s repositories</Button>
   return (
     <div className="space-y-2 px-4 py-3">
       <div className="flex items-center gap-2">
         <input value={find} onChange={(e) => setFind(e.target.value)} autoFocus placeholder={`Find a repository in ${owner}`} className={`${input} flex-1`} />
-        <button onClick={() => setOpen(false)} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-3 hover:bg-hover hover:text-fg-1">Done</button>
+        <Button variant="bare" onClick={() => setOpen(false)} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-3 hover:bg-hover hover:text-fg-1">Done</Button>
       </div>
       {q.isLoading ? <Skeleton rows={3} /> : q.error ? <p className="text-small text-fail-text">{(q.error as Error).message}</p> : !list.length ? <p className="text-small text-fg-3">{find ? 'None matches.' : 'Every repository here is watched.'}</p> : (
         <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-ctl ring-1 ring-line">
@@ -509,9 +510,9 @@ function OwnerRepos({ owner, watched, onAdd }: { owner: string; watched: string[
                 <span className="block truncate font-mono text-small text-fg-1">{r.repo.split('/')[1]}{r.private && <span className="ml-1.5 font-sans text-micro text-fg-4">private</span>}</span>
                 {r.description && <span className="block truncate text-meta text-fg-3">{r.description}</span>}
               </span>
-              <button disabled={!!adding} onClick={() => { setAdding(r.repo); void onAdd(r.repo).finally(() => setAdding(undefined)) }} className="inline-flex shrink-0 items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft disabled:opacity-50">
+              <Button variant="bare" disabled={!!adding} onClick={() => { setAdding(r.repo); void onAdd(r.repo).finally(() => setAdding(undefined)) }} className="inline-flex shrink-0 items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft disabled:opacity-50">
                 {adding === r.repo ? <LoaderCircle className="size-3 animate-spin" /> : <Plus className="size-3" />}Watch
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -529,13 +530,13 @@ function AddWorkspace({ onAdded, toast }: { onAdded: () => unknown; toast: Toast
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
       {(q.data ?? []).map((o) => (
-        <button key={o.owner} onClick={() => void add(o.owner)} className="group inline-flex items-center gap-1.5 rounded-full bg-fill/60 px-3 py-1 font-mono text-small ring-1 ring-line transition-all hover:ring-accent">
+        <Button variant="bare" key={o.owner} onClick={() => void add(o.owner)} className="group inline-flex items-center gap-1.5 rounded-full bg-fill/60 px-3 py-1 font-mono text-small ring-1 ring-line transition-all hover:ring-accent">
           <Plus className="size-3 text-fg-3 group-hover:text-accent" />{o.owner}{o.personal && <span className="font-sans text-micro text-fg-3">you</span>}
-        </button>
+        </Button>
       ))}
       <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong py-0.5 pl-3 pr-1 focus-within:border-accent/60">
         <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void add(name) }} placeholder="another organization" aria-label="Add an organization as a workspace" className="w-40 bg-transparent font-mono text-small outline-none placeholder:text-fg-4" />
-        <button onClick={() => void add(name)} disabled={!name.trim()} className="rounded-full p-1 text-fg-3 hover:text-accent-text disabled:opacity-40" aria-label="Add"><Plus className="size-3.5" /></button>
+        <Button variant="bare" onClick={() => void add(name)} disabled={!name.trim()} className="rounded-full p-1 text-fg-3 hover:text-accent-text disabled:opacity-40" aria-label="Add"><Plus className="size-3.5" /></Button>
       </span>
     </div>
   )
@@ -595,7 +596,7 @@ function RepoCard({ startIn, repo, path, meta, task, toast, onRemove, accounts, 
   const mapText = busy ? `Mapping · ${pct}%` : p ? (p.toMap === 0 ? 'Mapped' : p.mapped ? `${p.toMap} folders to map` : 'Not mapped') : undefined
   return (
     <div className={open ? 'bg-fill/20' : ''}>
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover">
+      <Button variant="bare" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover">
         <ChevronRight className={`size-4 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
         <span className="flex size-8 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3"><FolderGit2 className="size-4" /></span>
         <span className="min-w-0 flex-1">
@@ -610,7 +611,7 @@ function RepoCard({ startIn, repo, path, meta, task, toast, onRemove, accounts, 
           {merge && <Fact icon={GitMerge} title="Ship as one PR merges once checks pass">Merges itself</Fact>}
           {mapped && mapText && <Fact icon={MapIcon} tone={busy ? 'text-run-text' : p?.toMap === 0 ? 'text-fg-3' : 'text-wait-text'}>{mapText}</Fact>}
         </span>
-      </button>
+      </Button>
       {open && (
         <div className="animate-[rise-in_220ms_var(--ease-snappy)_both] border-t border-line px-4 pb-3 pl-[4.25rem] pt-1">
           {machines.length > 1 && onAllow && (
@@ -656,16 +657,16 @@ function RepoCard({ startIn, repo, path, meta, task, toast, onRemove, accounts, 
                       : p.mapped ? (p.complete ? `${p.toMap} folders changed on ${p.branch}` : `${p.known} of ${p.folders} folders`) : `Not mapped · ${p.folders} folders on ${p.branch}`)
                     : plan ? <span className="text-fail-text">{(plan as { error: string }).error}</span> : <span className="text-fg-3">Checking…</span>}
                 </span>
-                {busy ? <button onClick={() => act('cancel')} className={`${link} !text-fg-3 hover:!text-fail-text`}>Stop</button>
-                  : p && p.toMap > 0 ? <button onClick={() => act('start')} className={link}>{p.mapped ? (p.complete ? 'Update' : 'Finish') : 'Map it'} · ~${p.estimateUsd.toFixed(2)}</button> : null}
+                {busy ? <Button variant="bare" onClick={() => act('cancel')} className={`${link} !text-fg-3 hover:!text-fail-text`}>Stop</Button>
+                  : p && p.toMap > 0 ? <Button variant="bare" onClick={() => act('start')} className={link}>{p.mapped ? (p.complete ? 'Update' : 'Finish') : 'Map it'} · ~${p.estimateUsd.toFixed(2)}</Button> : null}
               </div>
             </Setting>
           )}
           <div className="flex justify-end pt-1">
-            <button onClick={() => arm('remove', onRemove)} title="Its codebase map is kept" aria-label={`Stop watching ${repo}`}
+            <Button variant="bare" onClick={() => arm('remove', onRemove)} title="Its codebase map is kept" aria-label={`Stop watching ${repo}`}
                     className="relative isolate inline-flex items-center gap-1.5 overflow-hidden rounded-ctl px-2 py-1 text-meta font-medium text-fg-3 transition-colors hover:bg-fail/10 hover:text-fail-text">
               <Trash2 className="size-3.5" />{armed === 'remove' ? <><ArmLabel>Confirm: stop watching</ArmLabel><ArmBar on="plain" /></> : 'Stop watching'}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -692,8 +693,8 @@ function FeatureSkills({ saveConfig }: { saveConfig: SaveConfig }) {
             <span title={f.found ? 'Installed' : 'Not installed: this feature fails until it is, or you pick another'} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${f.found ? 'bg-fill text-fg-1' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}>
               {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}{f.skill}
             </span>
-            {f.skill !== f.default && <button onClick={() => void set(f.key, '', f.label)} className={quiet} title={`Back to ${f.default}`}>Default</button>}
-            <button onClick={() => { setOpen(open === f.key ? undefined : f.key); setFilter('') }} className={quiet}>{open === f.key ? 'Close' : 'Change'}</button>
+            {f.skill !== f.default && <Button variant="outline" onClick={() => void set(f.key, '', f.label)} className="shrink-0" title={`Back to ${f.default}`}>Default</Button>}
+            <Button variant="outline" onClick={() => { setOpen(open === f.key ? undefined : f.key); setFilter('') }} className="shrink-0">{open === f.key ? 'Close' : 'Change'}</Button>
           </div>
           {open === f.key && (
             <div className="border-t border-line bg-fill/30 px-3.5 py-2.5">
@@ -703,11 +704,11 @@ function FeatureSkills({ saveConfig }: { saveConfig: SaveConfig }) {
                 {!all && <li className="px-2 py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
                 {shown.map((x) => (
                   <li key={x.invoke}>
-                    <button onClick={() => void set(f.key, x.name, f.label)} className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}>
+                    <Button variant="bare" onClick={() => void set(f.key, x.name, f.label)} className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}>
                       <span className="shrink-0 font-mono text-small text-fg-1">{x.name}</span>
                       <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
                       <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
-                    </button>
+                    </Button>
                   </li>
                 ))}
                 {all && !shown.length && <li className="px-2 py-1.5 text-small text-fg-3">No skill matches.</li>}
@@ -745,7 +746,7 @@ export function SkillSources({ list, skills, onSave }: { list: string[]; skills:
               <div className="truncate font-mono text-small font-medium text-fg-1" title={url}>{name(url)}</div>
               <div className="truncate text-meta text-fg-3" title={from.map((x) => x.name).join(', ')}>{from.length ? `${from.length} skill${from.length === 1 ? '' : 's'}: ${from.map((x) => x.name).join(', ')}` : busy ? 'Fetching…' : 'No skills found there yet'}</div>
             </div>
-            <button onClick={() => save(list.filter((x) => x !== url))} disabled={busy} aria-label={`Take ${name(url)} off`} title="Take it off: its skills leave the agents" className={`${quiet} px-2`}><X className="size-3.5" /></button>
+            <Button variant="outline" onClick={() => save(list.filter((x) => x !== url))} disabled={busy} aria-label={`Take ${name(url)} off`} title="Take it off: its skills leave the agents" className="shrink-0 px-2"><X className="size-3.5" /></Button>
           </div>
         )
       })}
@@ -753,7 +754,7 @@ export function SkillSources({ list, skills, onSave }: { list: string[]; skills:
         <div className="flex gap-2">
           <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="Skill repository links" placeholder={list.length ? 'Another repository of skills: its link' : 'A repository of skills: its link (paste several at once if you like)'}
                  onKeyDown={(e) => e.key === 'Enter' && links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])} className={`${input} min-w-0 flex-1 font-mono`} />
-          <button onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])} disabled={!links.length || !!bad.length || busy} className={primary}>{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}Add</button>
+          <Button variant="primary" onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])} disabled={!links.length || !!bad.length || busy} className="shrink-0">{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}Add</Button>
         </div>
         <p className={`text-meta ${bad.length ? 'text-fail-text' : 'text-fg-3'}`}>{bad.length ? `Not a git repository link: ${bad.join(', ')}` : 'A git repository (https:// or git@) whose skills/ folder holds one folder per skill. Yours win on the same name.'}</p>
       </div>
@@ -772,7 +773,7 @@ function Skills({ setup, toast, saveConfig, reload }: { setup?: SetupView; toast
       <Group title="Skill sources" hint="Git repositories of skills, kept in Concierge's own folder and given to its agents beside yours: on the same name yours wins. Nothing is written into your ~/.claude.">
         <div className="p-3">
           <SkillSources list={setup.skillSources} skills={setup.skills} onSave={(list) => Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => { forgetSkills(); refresh('/method') })} />
-          {setup.skillSources.length > 0 && <button onClick={install} className={`${quiet} mt-2`}><Sparkles className="size-3.5" />{missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}</button>}
+          {setup.skillSources.length > 0 && <Button variant="outline" onClick={install} className="shrink-0 mt-2"><Sparkles className="size-3.5" />{missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}</Button>}
         </div>
         <div className="flex flex-wrap gap-1.5 px-3.5 pb-3">
           {setup.skills.map((s) => (
@@ -922,9 +923,9 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
       : <div className="mt-2 flex flex-wrap items-center gap-2 text-small">
           <span className="text-fg-2">{signing.kind === 'gemini' ? 'Sign in with Google in the tab that opened' : 'Approve it in the tab that opened'} (<a href={signing.url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">open again</a>), then paste the code it shows:</span>
           <input value={paste} onChange={(e) => setPaste(e.target.value)} className={`${input} w-56 font-mono`} aria-label="Sign-in code" />
-          <button disabled={!paste.trim()} onClick={() => signing.kind === 'gemini'
+          <Button variant="primary" disabled={!paste.trim()} onClick={() => signing.kind === 'gemini'
             ? api(`/accounts/${encodeURIComponent(a.id)}/gemini-code`, { code: paste }).then((r) => { setV(r as ProvidersView); setSigning(undefined); setPaste(''); toast('Signed in with Google', 'ok') }, (e: Error) => toast(e.message, 'error'))
-            : api('/claude-auth/finish', { input: paste }).then(() => toast('Code sent'), (e: Error) => toast(e.message, 'error'))} className={primary}>Send</button>
+            : api('/claude-auth/finish', { input: paste }).then(() => toast('Code sent'), (e: Error) => toast(e.message, 'error'))} className="shrink-0">Send</Button>
         </div>)
   const byId = new Map(v.accounts.map((a) => [a.id, a]))
   const openA = !compact && open ? byId.get(open) : undefined
@@ -938,7 +939,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
     const at = SUBS.some((x) => x.id === sub) ? sub : 'overview'
     return (
       <div className="space-y-3">
-        <button onClick={() => setOpen(undefined)} className="inline-flex items-center gap-1 text-meta font-medium text-fg-3 hover:text-fg-1"><ArrowLeft className="size-3.5" />All accounts</button>
+        <Button variant="bare" onClick={() => setOpen(undefined)} className="inline-flex items-center gap-1 text-meta font-medium text-fg-3 hover:text-fg-1"><ArrowLeft className="size-3.5" />All accounts</Button>
         <header className="card flex items-start gap-3 px-4 py-3.5">
           <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`} aria-hidden>{KINDS.find(([k]) => k === a.kind)![1][0]}</span>
           <div className="min-w-0 flex-1">
@@ -948,10 +949,10 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {(signedOut(a) || (notReady[a.id]?.length ?? 0) > 0) && signing?.id !== a.id && (a.kind === 'gemini'
-              ? <button onClick={() => signIn(a)} className={primary}>Sign in with Google</button>
-              : (a.kind === 'claude' || a.kind === 'openai') && at !== 'machines' && <button onClick={() => setSub('machines')} className={primary}>Sign in</button>)}
-            <button onClick={() => test(a)} disabled={tested[a.id]?.busy} className={`${quiet} px-2`} title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}Test</button>
-            {!a.builtIn && <button onClick={() => arm(`rm-${a.id}`, () => { void remove(a); setOpen(undefined) })} className={`${quiet} relative isolate overflow-hidden px-2 hover:text-fail-text`} title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` ? <><ArmLabel>Confirm: remove</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</button>}
+              ? <Button variant="primary" onClick={() => signIn(a)} className="shrink-0">Sign in with Google</Button>
+              : (a.kind === 'claude' || a.kind === 'openai') && at !== 'machines' && <Button variant="primary" onClick={() => setSub('machines')} className="shrink-0">Sign in</Button>)}
+            <Button variant="outline" onClick={() => test(a)} disabled={tested[a.id]?.busy} className="shrink-0 px-2" title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}Test</Button>
+            {!a.builtIn && <Button variant="outline" onClick={() => arm(`rm-${a.id}`, () => { void remove(a); setOpen(undefined) })} className="shrink-0 relative isolate overflow-hidden px-2 hover:text-fail-text" title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` ? <><ArmLabel>Confirm: remove</ArmLabel><ArmBar on="plain" /></> : 'Remove'}</Button>}
           </div>
         </header>
         {tested[a.id] && !tested[a.id].busy && (
@@ -1028,11 +1029,11 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
                       const on = chosen === a.id, off = a.kind === 'openai' && a.openai === 'none' && !on
                       return (
                         <td key={a.id} className="px-2 py-2.5 text-center">
-                          <button role="radio" aria-checked={on} disabled={off} aria-label={`${title} on ${a.label}`} title={off ? 'Sign it in first' : on ? `${title} runs on ${a.label}` : `Run ${title.toLowerCase()} on ${a.label}`}
+                          <Button variant="bare" role="radio" aria-checked={on} disabled={off} aria-label={`${title} on ${a.label}`} title={off ? 'Sign it in first' : on ? `${title} runs on ${a.label}` : `Run ${title.toLowerCase()} on ${a.label}`}
                                   onClick={() => !on && set({ use: { [w]: a.id } }, `${title}: ${a.label}`)}
                                   className={`inline-flex size-5 items-center justify-center rounded-full transition-all disabled:opacity-25 ${on ? 'bg-accent text-on-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'ring-1 ring-line-strong hover:ring-accent/60'}`}>
                             {on && <Check className="size-3" />}
-                          </button>
+                          </Button>
                         </td>
                       )
                     })}
@@ -1070,10 +1071,10 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
               <div className="flex shrink-0 items-center gap-1.5">
                 {/* onboarding signs the built-in Claude in here too; Settings keeps its claude.ai/token switch (ClaudeAccount) */}
                 {((compact && a.kind === 'claude' && (!a.builtIn || signedOut(a))) || a.kind === 'openai' || a.kind === 'gemini') && signing?.id !== a.id && (signedOut(a)
-                  ? <button onClick={() => signIn(a)} className={primary}>Sign in</button>
-                  : <button onClick={() => signIn(a)} className={`${quiet} px-2`} title="Sign in again" aria-label={`Sign ${a.label} in again`}><RotateCcw className="size-3.5" /></button>)}
-                {!compact && <button onClick={() => test(a)} disabled={tested[a.id]?.busy} className={`${quiet} px-2`} title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}</button>}
-                {!a.builtIn && <button onClick={() => arm(`rm-${a.id}`, () => void remove(a))} className={`${quiet} relative isolate overflow-hidden px-2 hover:text-fail-text`} aria-label={`Remove ${a.label}`} title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` && <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></>}</button>}
+                  ? <Button variant="primary" onClick={() => signIn(a)} className="shrink-0">Sign in</Button>
+                  : <Button variant="outline" onClick={() => signIn(a)} className="shrink-0 px-2" title="Sign in again" aria-label={`Sign ${a.label} in again`}><RotateCcw className="size-3.5" /></Button>)}
+                {!compact && <Button variant="outline" onClick={() => test(a)} disabled={tested[a.id]?.busy} className="shrink-0 px-2" title="Test: ask it one tiny question, the way a run would, and show what comes back" aria-label={`Test ${a.label}`}>{tested[a.id]?.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}</Button>}
+                {!a.builtIn && <Button variant="outline" onClick={() => arm(`rm-${a.id}`, () => void remove(a))} className="shrink-0 relative isolate overflow-hidden px-2 hover:text-fail-text" aria-label={`Remove ${a.label}`} title="Remove this account and its sign-in"><Trash2 className="size-3.5" />{armed === `rm-${a.id}` && <><ArmLabel>Confirm</ArmLabel><ArmBar on="plain" /></>}</Button>}
               </div>
             </div>
             {tested[a.id] && !tested[a.id].busy && (
@@ -1111,11 +1112,11 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
             <Tabs size="sm" label="Kind" value={adding.kind} onChange={(k) => setAdding({ ...adding, kind: k })} options={KINDS.map(([k, label]) => ({ id: k, label }))} />
             <input autoFocus value={adding.label} onChange={(e) => setAdding({ ...adding, label: e.target.value })} placeholder={adding.kind === 'claude' ? 'Claude (personal)' : adding.kind === 'openai' ? 'OpenAI (work)' : adding.kind === 'gemini' ? 'Gemini (Google account)' : 'Llama on the desktop'} className={`${input} w-52`} aria-label="Name" />
             {adding.kind === 'llama' && <input value={adding.host} onChange={(e) => setAdding({ ...adding, host: e.target.value })} placeholder="http://desktop:11434" className={`${input} w-48 font-mono`} aria-label="Ollama address" />}
-            <button onClick={add} disabled={!adding.label.trim()} className={primary}><Plus className="size-3.5" />Add</button>
-            <button onClick={() => setAdding(undefined)} className={quiet}>Cancel</button>
+            <Button variant="primary" onClick={add} disabled={!adding.label.trim()} className="shrink-0"><Plus className="size-3.5" />Add</Button>
+            <Button variant="outline" onClick={() => setAdding(undefined)} className="shrink-0">Cancel</Button>
           </div>
-        ) : compact ? <button onClick={() => setAdding({ kind: 'claude', label: '', host: '' })} className="inline-flex items-center gap-1.5 justify-self-start rounded-chip px-1 py-1 text-small font-medium text-fg-3 transition-colors hover:text-fg-1"><Plus className="size-3.5" />Add another account</button>
-          : <button onClick={() => setAdding({ kind: 'claude', label: '', host: '' })} className="flex min-h-24 w-full items-center justify-center gap-3 rounded-card border border-dashed border-line-strong px-4 py-3 text-small font-medium text-fg-3 transition-colors hover:border-accent/50 hover:bg-hover hover:text-fg-1"><span className="flex size-8 items-center justify-center rounded-ctl border border-dashed border-line"><Plus className="size-3.5" /></span>Add an account</button>}
+        ) : compact ? <Button variant="bare" onClick={() => setAdding({ kind: 'claude', label: '', host: '' })} className="inline-flex items-center gap-1.5 justify-self-start rounded-chip px-1 py-1 text-small font-medium text-fg-3 transition-colors hover:text-fg-1"><Plus className="size-3.5" />Add another account</Button>
+          : <Button variant="bare" onClick={() => setAdding({ kind: 'claude', label: '', host: '' })} className="flex min-h-24 w-full items-center justify-center gap-3 rounded-card border border-dashed border-line-strong px-4 py-3 text-small font-medium text-fg-3 transition-colors hover:border-accent/50 hover:bg-hover hover:text-fg-1"><span className="flex size-8 items-center justify-center rounded-ctl border border-dashed border-line"><Plus className="size-3.5" /></span>Add an account</Button>}
         </div>
       </section>
 
@@ -1145,7 +1146,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
               <span className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}>{KINDS.find(([k]) => k === a.kind)![1]}</span>
               <span className="font-medium">{a.label}</span>
               {blocked(a) && <span className="truncate text-meta text-wait-text">{blocked(a)}</span>}
-              <button onClick={() => set({ fallback: v.fallback.filter((x) => x !== id) }, `${a.label} is no fallback`)} aria-label={`Remove ${a.label} from the fallbacks`} className={`ml-auto ${quiet}`}><X className="size-3.5" /></button>
+              <Button variant="outline" onClick={() => set({ fallback: v.fallback.filter((x) => x !== id) }, `${a.label} is no fallback`)} aria-label={`Remove ${a.label} from the fallbacks`} className="ml-auto shrink-0"><X className="size-3.5" /></Button>
             </div>
           )
         })}
@@ -1153,7 +1154,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
           <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-small">
             <span className="text-fg-3">{v.fallback.length ? 'Add another' : 'Add a fallback'}</span>
             {v.accounts.filter((a) => !v.fallback.includes(a.id)).map((a) => (
-              <button key={a.id} onClick={() => set({ fallback: [...v.fallback, a.id] }, `${a.label} stands in when the chosen one can't`)} className={quiet}><Plus className="size-3.5" />{a.label}</button>
+              <Button variant="outline" key={a.id} onClick={() => set({ fallback: [...v.fallback, a.id] }, `${a.label} stands in when the chosen one can't`)} className="shrink-0"><Plus className="size-3.5" />{a.label}</Button>
             ))}
           </div>
         )}
@@ -1188,13 +1189,13 @@ function AccountConnections({ a, first, onMore }: { a: AccountView; first?: Acco
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <PlugZap className="size-3.5 text-fg-4" />
-      {list ? <button onClick={onMore} title="See them in Connections" className="hover:text-fg-1 hover:underline">{ok.size} of {list.length} connectors work</button> : <span className="text-fg-4">checking connectors…</span>}
+      {list ? <Button variant="bare" onClick={onMore} title="See them in Connections" className="hover:text-fg-1 hover:underline">{ok.size} of {list.length} connectors work</Button> : <span className="text-fg-4">checking connectors…</span>}
       {missing.length > 0 && <span className="inline-flex items-center gap-1 text-wait-text">· {missing.length} missing<More>
         <p className="mb-1.5 font-medium text-fg-1">What Claude has and this one doesn’t</p>
         <p>{missing.join(', ')}</p>
         <p className="mt-1.5 text-fg-3">A run here works without them, and says so.</p>
       </More></span>}
-      <button onClick={() => void read(true)} disabled={busy} title="Refresh" aria-label="Check the connectors again" className="rounded p-0.5 text-fg-4 hover:text-fg-1 disabled:opacity-40"><RotateCcw className={`size-3 ${busy ? 'animate-spin' : ''}`} /></button>
+      <Button variant="bare" onClick={() => void read(true)} disabled={busy} title="Refresh" aria-label="Check the connectors again" className="rounded p-0.5 text-fg-4 hover:text-fg-1 disabled:opacity-40"><RotateCcw className={`size-3 ${busy ? 'animate-spin' : ''}`} /></Button>
     </div>
   )
 }
@@ -1224,14 +1225,14 @@ function AccountRow({ a, onOpen, onNotReady }: { a: AccountView; onOpen: () => v
   const key = off.join(',')
   useEffect(() => { if (m) onNotReady(off) }, [key, !!m])
   return (
-    <button onClick={onOpen} className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover">
+    <Button variant="bare" onClick={onOpen} className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover">
       <span className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`} aria-hidden>{KINDS.find(([k]) => k === a.kind)![1][0]}</span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2"><span className="truncate text-body font-semibold text-fg-1">{a.label}</span><StatusPill a={a} notReadyOn={off} /></span>
         <span className="block truncate text-meta text-fg-3">{accountLine(a)}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-fg-4" />
-    </button>
+    </Button>
   )
 }
 
@@ -1288,7 +1289,7 @@ function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: string) =
             <span className="w-20 shrink-0 font-medium text-fg-2 ">{title}</span>
             <Pick className="min-w-0 flex-1" label={`${a.label} ${title}: model`} value={now} onChange={(m) => m !== now && use(size, m)}
                   options={[...opts(true), ...opts(false)].map((m) => ({ value: m, mono: true, label: `${m}${hasModel(all, m) ? '' : ' (missing)'}`, hint: `${isCloud(m) ? 'Ollama Cloud' : here}${hasModel(all, m) ? '' : ' · not pulled yet'}` }))} />
-            <button onClick={() => check(now, `size=${size}`)} disabled={checks[now] === 'checking'} className={quiet}><Zap className="size-3.5" />Check speed</button>
+            <Button variant="outline" onClick={() => check(now, `size=${size}`)} disabled={checks[now] === 'checking'} className="shrink-0"><Zap className="size-3.5" />Check speed</Button>
             <Checked r={checks[now]} />
           </div>
         )
@@ -1297,10 +1298,10 @@ function LlamaModels({ a, set }: { a: AccountView; set: (b: object, m: string) =
         <span className="w-20 shrink-0 font-medium text-fg-2 ">Try a model</span>
         <input value={other} onChange={(e) => setOther(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && other.trim()) void check(other.trim(), `model=${encodeURIComponent(other.trim())}`) }}
                placeholder="gemma4:31b-cloud" aria-label="Model to try" className={`${input} w-52 font-mono text-small`} />
-        <button disabled={!other.trim() || tried === 'checking'} onClick={() => check(other.trim(), `model=${encodeURIComponent(other.trim())}`)} className={quiet}>Try</button>
+        <Button variant="outline" disabled={!other.trim() || tried === 'checking'} onClick={() => check(other.trim(), `model=${encodeURIComponent(other.trim())}`)} className="shrink-0">Try</Button>
         {triedOk && <>
-          <button onClick={() => use('large', other.trim())} className={primary}>Use for agents</button>
-          <button onClick={() => use('small', other.trim())} className={quiet}>For quick calls</button>
+          <Button variant="primary" onClick={() => use('large', other.trim())} className="shrink-0">Use for agents</Button>
+          <Button variant="outline" onClick={() => use('small', other.trim())} className="shrink-0">For quick calls</Button>
         </>}
         <Checked r={tried} />
         <a href="https://ollama.com/search?c=cloud" target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-accent-text hover:underline">Ollama Cloud models<ExternalLink className="size-3" /></a>
@@ -1412,7 +1413,7 @@ function OrgSkills({ toast }: { toast: Toast }) {
     <Group title="Organization skills" hint={`From your organization on claude.ai, kept in sync on every machine that runs Concierge. ${on} of ${skills.length} reach the agents${runs ? `; runs loaded them ${runs} time${runs === 1 ? '' : 's'}` : ''}.`}>
       {ours.map(card)}
       {theirs.length > 0 && (more ? theirs.map(card)
-        : <button onClick={() => setMore(true)} className="w-full px-4 py-2.5 text-left text-small font-medium text-accent-text hover:underline">+{theirs.length} from Anthropic ({theirs.filter((s) => s.mode !== 'off').length} on)</button>)}
+        : <Button variant="bare" onClick={() => setMore(true)} className="w-full px-4 py-2.5 text-left text-small font-medium text-accent-text hover:underline">+{theirs.length} from Anthropic ({theirs.filter((s) => s.mode !== 'off').length} on)</Button>)}
     </Group>
   )
 }
@@ -1448,11 +1449,11 @@ function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: SaveConf
   })
   const total = (['regions', 'certifications', 'data', 'reviews'] as const).reduce((a, k) => a + newIds(k).length, 0) + newPeople.length + updates.length
   if (!on) return (
-    <button onClick={() => setOn(true)} className="flex w-full items-center gap-3 rounded-card border border-dashed border-accent/40 bg-accent-soft/40 px-4 py-3 text-left transition-colors hover:bg-accent-soft">
+    <Button variant="bare" onClick={() => setOn(true)} className="flex w-full items-center gap-3 rounded-card border border-dashed border-accent/40 bg-accent-soft/40 px-4 py-3 text-left transition-colors hover:bg-accent-soft">
       <Sparkles className="size-5 shrink-0 text-accent-text" />
       <span className="min-w-0 flex-1"><span className="block text-small font-semibold text-fg-1">Fill it from Linear and your code</span>
         <span className="block text-meta text-fg-3">Your teams and everyone on them, each one’s pace, and what your repositories show of regions, certifications and data. You pick what to keep.</span></span>
-    </button>
+    </Button>
   )
   return (
     <section className="card space-y-3 p-4">
@@ -1460,8 +1461,8 @@ function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: SaveConf
         <Sparkles className="size-4 text-accent-text" /><h3 className="text-small font-semibold text-fg-1">From Linear and your code</h3>
         {v && <span className="text-meta text-fg-4">· read {v.scanned.length} repositor{v.scanned.length === 1 ? 'y' : 'ies'}{v.teams.length ? ` and ${v.teams.length} Linear team${v.teams.length === 1 ? '' : 's'}` : ''}</span>}
         <span className="ml-auto inline-flex items-center gap-1.5">
-          {v && <button onClick={() => setFresh((n) => n + 1)} disabled={q.isFetching} className={quiet} title="Read them again"><RotateCcw className={`size-3.5 ${q.isFetching ? 'animate-spin' : ''}`} /></button>}
-          <button onClick={() => setOn(false)} className={quiet}>Close</button>
+          {v && <Button variant="outline" onClick={() => setFresh((n) => n + 1)} disabled={q.isFetching} className="shrink-0" title="Read them again"><RotateCcw className={`size-3.5 ${q.isFetching ? 'animate-spin' : ''}`} /></Button>}
+          <Button variant="outline" onClick={() => setOn(false)} className="shrink-0">Close</Button>
         </span>
       </div>
       {!v ? <p className="flex items-center gap-2 text-small text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading Linear and your repositories… (a big codebase takes a little while)</p> : <>
@@ -1470,10 +1471,10 @@ function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: SaveConf
           <div key={k} className="flex flex-wrap items-center gap-1.5">
             <span className="label w-28 shrink-0 text-fg-4">{k}</span>
             {newIds(k).map((e) => (
-              <button key={e.id} onClick={() => saveConfig({ compliance: { ...c, [k]: [...(c[k] ?? []), e.id] } }, `${label(k, e.id)}: on`)} title={`Found in ${e.hits} file${e.hits === 1 ? '' : 's'}:\n${e.files.join('\n')}`}
+              <Button variant="bare" key={e.id} onClick={() => saveConfig({ compliance: { ...c, [k]: [...(c[k] ?? []), e.id] } }, `${label(k, e.id)}: on`)} title={`Found in ${e.hits} file${e.hits === 1 ? '' : 's'}:\n${e.files.join('\n')}`}
                       className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-accent/50 px-2.5 py-1 text-small text-fg-1 transition-colors hover:bg-accent-soft">
                 <Plus className="size-3 text-accent-text" />{label(k, e.id)}<span className="text-micro text-fg-4">{e.hits} file{e.hits === 1 ? '' : 's'}</span>
-              </button>
+              </Button>
             ))}
           </div>
         ))}
@@ -1493,7 +1494,7 @@ function FillCompliance({ c, saveConfig }: { c: Compliance; saveConfig: SaveConf
         )}
         {total ? (
           <div className="flex items-center gap-2 border-t border-line pt-3">
-            <button onClick={() => saveConfig({ compliance: merged() }, `Filled from Linear and your code`)} className={primary}><Check className="size-3.5" />Use all {total}</button>
+            <Button variant="primary" onClick={() => saveConfig({ compliance: merged() }, `Filled from Linear and your code`)} className="shrink-0"><Check className="size-3.5" />Use all {total}</Button>
             <span className="text-meta text-fg-3">Or take them one by one above. Each suggestion shows where it was read on hover.</span>
           </div>
         ) : <p className="text-small text-fg-3">Nothing new: your profile already has all of it.</p>}
@@ -1572,17 +1573,17 @@ function ComplianceSettings({ setup, saveConfig: saveShared, toast }: { setup?: 
               </div>
             )}
             <span className="inline-flex items-center gap-1 rounded-ctl bg-fill text-small" title="Points a week (unset: the plan's pace)">
-              <button onClick={() => setTeam(team.map((x) => (x.name === m.name ? { ...x, pace: Math.max(1, (x.pace ?? 5) - 1) } : x)), `${m.name}: ${Math.max(1, (m.pace ?? 5) - 1)} pt a week`)} className="px-2 py-1 text-fg-3 hover:text-fg-1" aria-label="Slower">−</button>
+              <Button variant="bare" onClick={() => setTeam(team.map((x) => (x.name === m.name ? { ...x, pace: Math.max(1, (x.pace ?? 5) - 1) } : x)), `${m.name}: ${Math.max(1, (m.pace ?? 5) - 1)} pt a week`)} className="px-2 py-1 text-fg-3 hover:text-fg-1" aria-label="Slower">−</Button>
               <b className="min-w-12 text-center font-semibold tabular-nums text-fg-1">{m.pace ?? '–'}<span className="font-normal text-fg-4"> /wk</span></b>
-              <button onClick={() => setTeam(team.map((x) => (x.name === m.name ? { ...x, pace: Math.min(50, (x.pace ?? 5) + 1) } : x)), `${m.name}: ${Math.min(50, (m.pace ?? 5) + 1)} pt a week`)} className="px-2 py-1 text-fg-3 hover:text-fg-1" aria-label="Faster">+</button>
+              <Button variant="bare" onClick={() => setTeam(team.map((x) => (x.name === m.name ? { ...x, pace: Math.min(50, (x.pace ?? 5) + 1) } : x)), `${m.name}: ${Math.min(50, (m.pace ?? 5) + 1)} pt a week`)} className="px-2 py-1 text-fg-3 hover:text-fg-1" aria-label="Faster">+</Button>
             </span>
-            <button onClick={() => setTeam(team.filter((x) => x.name !== m.name), `${m.name} removed`)} aria-label={`Remove ${m.name}`} className="rounded-ctl p-1.5 text-fg-4 transition-colors hover:bg-fail/10 hover:text-fail-text"><Trash2 className="size-3.5" /></button>
+            <Button variant="bare" onClick={() => setTeam(team.filter((x) => x.name !== m.name), `${m.name} removed`)} aria-label={`Remove ${m.name}`} className="rounded-ctl p-1.5 text-fg-4 transition-colors hover:bg-fail/10 hover:text-fail-text"><Trash2 className="size-3.5" /></Button>
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
           <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} placeholder="Name" aria-label="Name" className={`${input} w-44`} />
           <div className="flex flex-wrap gap-1.5">{TEAM_ROLES.map(([id, label]) => <Chip key={id} on={role === id} onClick={() => setRole(id)}>{label}</Chip>)}</div>
-          <button onClick={add} disabled={!name.trim()} className={primary}><Plus className="size-3.5" />Add</button>
+          <Button variant="primary" onClick={add} disabled={!name.trim()} className="shrink-0"><Plus className="size-3.5" />Add</Button>
         </div>
       </Group>
     </>
@@ -1609,13 +1610,13 @@ function Access({ toast }: { toast: Toast }) {
       {!v.proxied && <p className="px-4 py-2.5 text-small text-fg-3">You opened it on this machine, where it always opens. Through the tailnet link, Tailscale tells Concierge who is asking, so only the people below get in: no password needed.</p>}
       {v.logins.map((l) => (
         <Row key={l} icon={UsersRound} title={l} hint={l === v.you ? 'You' : v.fromEnv.includes(l) ? 'From CONCIERGE_ALLOW in .env' : undefined}>
-          {l !== v.you && !v.fromEnv.includes(l) && <button onClick={() => void save(v.logins.filter((x) => x !== l), `${l} can no longer open it`)} aria-label={`Remove ${l}`} className="rounded-ctl p-1.5 text-fg-4 transition-colors hover:bg-fail/10 hover:text-fail-text"><Trash2 className="size-3.5" /></button>}
+          {l !== v.you && !v.fromEnv.includes(l) && <Button variant="bare" onClick={() => void save(v.logins.filter((x) => x !== l), `${l} can no longer open it`)} aria-label={`Remove ${l}`} className="rounded-ctl p-1.5 text-fg-4 transition-colors hover:bg-fail/10 hover:text-fail-text"><Trash2 className="size-3.5" /></Button>}
         </Row>
       ))}
       {!v.logins.length && <p className="px-4 py-3 text-small text-fg-3">Nobody yet. Once this machine is on your tailnet, the person whose devices are on it is let in by themselves; on a tailnet several people share, the first to open it through the link becomes its owner.</p>}
       <div className="flex items-center gap-2 px-3.5 py-2.5">
         <input value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go() }} placeholder="their Tailscale login, e.g. sam@example.com" aria-label="Tailscale login" className={`${input} min-w-0 flex-1`} />
-        <button onClick={go} disabled={!add.trim()} className={primary}><Plus className="size-3.5" />Give access</button>
+        <Button variant="primary" onClick={go} disabled={!add.trim()} className="shrink-0"><Plus className="size-3.5" />Give access</Button>
       </div>
     </Group>
   )
@@ -1697,8 +1698,8 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
               {list.map((t) => (
                 <span key={t} title={t} className="group/t inline-flex max-w-full items-center gap-1 rounded-full bg-fill py-0.5 pl-2.5 pr-1 font-mono text-meta text-fg-2">
                   <span className="truncate">{short(t)}</span>
-                  <button onClick={() => save({ allowedTools: tools.filter((y) => y !== t) }, `No longer allowed: ${t}`)} aria-label={`Remove ${t}`}
-                          className="rounded-full p-0.5 text-fg-4 opacity-0 transition-opacity hover:bg-fail/10 hover:text-fail-text group-hover/t:opacity-100 focus-visible:opacity-100"><X className="size-3" /></button>
+                  <Button variant="bare" onClick={() => save({ allowedTools: tools.filter((y) => y !== t) }, `No longer allowed: ${t}`)} aria-label={`Remove ${t}`}
+                          className="rounded-full p-0.5 text-fg-4 opacity-0 transition-opacity hover:bg-fail/10 hover:text-fail-text group-hover/t:opacity-100 focus-visible:opacity-100"><X className="size-3" /></Button>
                 </span>
               ))}
             </div>
@@ -1874,7 +1875,7 @@ function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => void }) {
     <>
       <Group title="Setup">
         <Row icon={RotateCcw} title="Run setup again" hint="Tools, repositories, skills and preferences, step by step.">
-          <button onClick={onSetup} className={quiet}>Open</button>
+          <Button variant="outline" onClick={onSetup} className="shrink-0">Open</Button>
         </Row>
         {setup && <Row icon={Settings2} title="Settings file" hint={<span className="font-mono">{home(setup.configFile)}</span>} />}
       </Group>
@@ -1919,11 +1920,11 @@ function Update() {
       <Row icon={Download} title={`${title}${u?.latest ? (behind ? ` · ${u.latest.n ? `v${u.latest.n}` : u.latest.sha} is out` : ' · the latest') : ''}`} hint={hint}>
         <span className="flex shrink-0 items-center gap-1.5">
           {u?.version && u.version !== VERSION && !busy
-            ? <button onClick={() => location.reload()} className={quiet}>Reload this tab</button>
-            : <button disabled={!u || busy || asking} onClick={() => ask({})} className={`${quiet} inline-flex items-center gap-1.5 disabled:opacity-60`}>
+            ? <Button variant="outline" onClick={() => location.reload()} className="shrink-0">Reload this tab</Button>
+            : <Button variant="outline" disabled={!u || busy || asking} onClick={() => ask({})} className="shrink-0 inline-flex items-center gap-1.5 disabled:opacity-60">
                 {(busy || asking) && <LoaderCircle className="size-3.5 animate-spin" />}{asking ? 'Asking…' : busy ? (STEPS[at]?.[1] ?? 'Updating') + '…' : 'Update now'}
-              </button>}
-          {phase === 'draining' && <button onClick={() => ask({ now: true })} title="Agents continue after, in the same conversation, but what they ran in the background is lost" className={quiet}>Restart now anyway</button>}
+              </Button>}
+          {phase === 'draining' && <Button variant="outline" onClick={() => ask({ now: true })} title="Agents continue after, in the same conversation, but what they ran in the background is lost" className="shrink-0">Restart now anyway</Button>}
         </span>
       </Row>
       {err && <p role="alert" className="mx-3.5 mb-3 rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">{err}</p>}
@@ -1957,7 +1958,7 @@ function Upstream({ up, busy, onMerge }: { up: NonNullable<UpdateView['upstream'
             : 'Your fork has everything from the original Concierge.'}
           <span className="text-fg-4"> Checked {new Date(up.at).toLocaleString()} · <a href={up.url} target="_blank" rel="noreferrer" className="underline">{up.url.replace(/^https?:\/\/(www\.)?github\.com\//, '')}</a></span>
         </p>
-        {!!up.behind && <button disabled={busy} onClick={onMerge} title="Merges them into your fork, pushes it, then updates as usual. A conflict changes nothing." className={`${quiet} shrink-0 disabled:opacity-60`}>Merge and update</button>}
+        {!!up.behind && <Button variant="outline" disabled={busy} onClick={onMerge} title="Merges them into your fork, pushes it, then updates as usual. A conflict changes nothing." className="shrink-0 shrink-0 disabled:opacity-60">Merge and update</Button>}
       </div>
       {conflict && <p role="alert" className="mt-2 rounded-chip bg-fail/10 px-2.5 py-1.5 text-meta text-fail-text">They conflict with your changes: run <code>git merge upstream/main</code> in the repo and resolve them.</p>}
       {!!up.commits.length && (
@@ -1990,10 +1991,10 @@ function JoinRequests() {
       {q.data.joins.map((j) => (
         <Row key={j.id} icon={UsersRound} title={`${j.name} · ${j.login ?? j.ip}`} hint={<>Its code: <b className="font-mono text-body tracking-[0.2em] text-fg-1">{j.code}</b></>}>
           <span className="flex items-center gap-1.5">
-            <button onClick={() => void decide(j.id, false)} className={quiet}>Deny</button>
-            <button onClick={() => arm(`join-${j.id}`, () => void decide(j.id, true))} className={`${quiet} relative isolate overflow-hidden !text-accent-text`}>
+            <Button variant="outline" onClick={() => void decide(j.id, false)} className="shrink-0">Deny</Button>
+            <Button variant="outline" onClick={() => arm(`join-${j.id}`, () => void decide(j.id, true))} className="shrink-0 relative isolate overflow-hidden !text-accent-text">
               {armed === `join-${j.id}` ? <><ArmLabel>Confirm: codes match</ArmLabel><ArmBar on="plain" /></> : 'Approve'}
-            </button>
+            </Button>
           </span>
         </Row>
       ))}
@@ -2009,9 +2010,9 @@ function MachineKey() {
   return (
     <Group title="Machine key" hint="Shared by the machines to trust each other. A new one reaches all within a minute.">
       <Row icon={ShieldAlert} title={done ?? 'Rotate it now and then, or when a machine leaves'}>
-        <button onClick={() => arm('rotate', () => void api('/machines/rotate-key', {}).then(() => setDone('New key made: every machine has it within a minute'), (e: Error) => setDone(e.message)))}
-                className={`${quiet} relative isolate overflow-hidden ${armed === 'rotate' ? 'text-fail-text' : ''}`}>
-          {armed === 'rotate' ? <><ArmLabel>Confirm new key</ArmLabel><ArmBar on="plain" /></> : 'New key'}</button>
+        <Button variant="outline" onClick={() => arm('rotate', () => void api('/machines/rotate-key', {}).then(() => setDone('New key made: every machine has it within a minute'), (e: Error) => setDone(e.message)))}
+                className={`shrink-0 relative isolate overflow-hidden ${armed === 'rotate' ? 'text-fail-text' : ''}`}>
+          {armed === 'rotate' ? <><ArmLabel>Confirm new key</ArmLabel><ArmBar on="plain" /></> : 'New key'}</Button>
       </Row>
     </Group>
   )
@@ -2034,10 +2035,10 @@ function Machines() {
              hint={`${b.handing ? 'handing over' : b.active ? 'runs Concierge' : 'waiting'} · heartbeat ${b.agoS != null ? `${b.agoS}s ago` : 'never'}${b.name === v.machine ? ` · ${since}` : ''}${v.fleetCode && b.agoS != null && b.agoS < 60 && (b.code ?? '') !== v.fleetCode ? ' · its standby runs an older script: the next update restarts it' : ''}`}>
           {/* a machine that is gone (renamed, retired): its heartbeat stays in the list for good unless it is taken out */}
           {b.name !== v.machine && !b.active && (b.agoS == null || b.agoS > 600) && (
-            <button onClick={() => arm(`forget:${b.name}`, () => void api(`/machines/${encodeURIComponent(b.name)}/forget`, {}).then(() => refresh('/infra')).catch(() => {}))}
-                    title="Take it out of the list on every machine. It comes back by itself if it runs Concierge again" className={`${quiet} relative isolate overflow-hidden`}>
+            <Button variant="outline" onClick={() => arm(`forget:${b.name}`, () => void api(`/machines/${encodeURIComponent(b.name)}/forget`, {}).then(() => refresh('/infra')).catch(() => {}))}
+                    title="Take it out of the list on every machine. It comes back by itself if it runs Concierge again" className="shrink-0 relative isolate overflow-hidden">
               {armed === `forget:${b.name}` ? <><ArmLabel>Confirm: forget it</ArmLabel><ArmBar on="plain" /></> : 'Forget'}
-            </button>
+            </Button>
           )}
         </Row>
       ))}
@@ -2154,12 +2155,12 @@ function HowItWorks({ setup, health, go }: { setup?: SetupView; health?: Health;
     <div className="space-y-3">
       {joined.length > 1 && (
         <div role="tablist" aria-label="Role" className="inline-flex rounded-ctl bg-hover p-1">
-          {joined.map((r) => { const R = ROLES[r]; return <button key={r} role="tab" aria-selected={r === role} onClick={() => setShown(r)} className={`flex items-center gap-1.5 rounded-ctl px-3 py-1 text-small font-medium ${r === role ? 'sel' : 'text-fg-3 hover:text-fg-1'}`}><R.icon className="size-3.5" />{R.label}{r === working && <span className="text-micro text-fg-4">· now</span>}</button> })}
+          {joined.map((r) => { const R = ROLES[r]; return <Button variant="bare" key={r} role="tab" aria-selected={r === role} onClick={() => setShown(r)} className={`flex items-center gap-1.5 rounded-ctl px-3 py-1 text-small font-medium ${r === role ? 'sel' : 'text-fg-3 hover:text-fg-1'}`}><R.icon className="size-3.5" />{R.label}{r === working && <span className="text-micro text-fg-4">· now</span>}</Button> })}
         </div>
       )}
       <p className="text-small text-fg-2">
         As <b className="font-semibold text-fg-1">{ROLES[role].label}</b>: the views {ROLES[role].rail.join(', ')}; {mine} skill{mine === 1 ? '' : 's'} of its own and {shared} shared.
-        {role !== 'developer' && !Object.keys(own).length && <> It runs the developer’s commands until you give it its own <button onClick={() => go('roles')} className="text-accent-text hover:underline">under Roles</button>.</>}
+        {role !== 'developer' && !Object.keys(own).length && <> It runs the developer’s commands until you give it its own <Button variant="bare" onClick={() => go('roles')} className="text-accent-text hover:underline">under Roles</Button>.</>}
       </p>
       {flows.filter((f) => f.on && SHOWN[role](f.name, own)).map((f) => (
         <section key={f.name} className="card p-4">
@@ -2167,10 +2168,10 @@ function HowItWorks({ setup, health, go }: { setup?: SetupView; health?: Health;
           <ol className="grid gap-2 md:grid-cols-[repeat(4,minmax(0,1fr))]">
             {f.steps.map((x, i) => (
               <li key={x.k} className="relative">
-                <button onClick={() => go(x.at)} title={x.tip} className="group h-full w-full rounded-ctl bg-hover px-3 py-2 text-left transition-colors hover:bg-active">
+                <Button variant="bare" onClick={() => go(x.at)} title={x.tip} className="group h-full w-full rounded-ctl bg-hover px-3 py-2 text-left transition-colors hover:bg-active">
                   <span className="block label text-fg-4">{x.k}</span>
                   <span className={`mt-0.5 block text-small leading-snug text-fg-1 ${x.mono ? 'break-all font-mono' : ''}`}>{x.v}</span>
-                </button>
+                </Button>
                 {i < f.steps.length - 1 && <ArrowRight aria-hidden className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 md:block" />}
               </li>
             ))}
@@ -2255,7 +2256,7 @@ export function WorkflowCard({ work, title, icon: Icon, value, trigger, account,
           <div className="flex items-center gap-2"><h3 className="text-body font-semibold text-fg-1">{title}</h3>{optional && <span className="text-meta text-fg-4">optional</span>}</div>
           <div className="text-meta text-fg-3">{trigger}</div>
         </div>
-        {!editing && <button onClick={() => setEditing(true)} className={quiet}>Change</button>}
+        {!editing && <Button variant="outline" onClick={() => setEditing(true)} className="shrink-0">Change</Button>}
       </div>
       {/* what it runs, in one line, and on which account */}
       {!editing && (
@@ -2268,9 +2269,9 @@ export function WorkflowCard({ work, title, icon: Icon, value, trigger, account,
             <span className="min-w-0 flex-1 truncate text-fg-3" title={skill?.description}>{skill?.description ?? (all ? 'Not found on this setup: it runs as typed' : '')}</span>
           </> : inherited ? <span className="min-w-0 truncate text-fg-3">Uses the developer’s: <span className="font-mono text-fg-2">{inherited}</span></span>
             : suggested ? <span className="inline-flex min-w-0 items-center gap-2 text-fg-3">Not set. Found <span className="truncate font-mono text-fg-1">{suggested}</span> on this machine
-                <button onClick={() => onSave(suggested)} className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text hover:bg-accent/20">Use it</button></span>
+                <Button variant="bare" onClick={() => onSave(suggested)} className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text hover:bg-accent/20">Use it</Button></span>
             : <span className="text-fg-3">{optional ? 'Not set: the action is hidden' : 'Not set'}</span>}
-          {account && go && <button onClick={() => go('accounts')} className="shrink-0 rounded-full bg-surface-1 px-2 py-0.5 text-fg-2 shadow-e1 hover:text-accent-text" title="Which account runs it: Accounts">on {account}</button>}
+          {account && go && <Button variant="bare" onClick={() => go('accounts')} className="shrink-0 rounded-full bg-surface-1 px-2 py-0.5 text-fg-2 shadow-e1 hover:text-accent-text" title="Which account runs it: Accounts">on {account}</Button>}
         </div>
       )}
       {editing && (
@@ -2280,13 +2281,13 @@ export function WorkflowCard({ work, title, icon: Icon, value, trigger, account,
             <div className="flex items-center gap-2">
               <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim() !== value) pick(text.trim()); if (e.key === 'Escape') { e.stopPropagation(); close() } }}
                      placeholder={optional ? 'none' : '/a-skill {number}'} spellCheck={false} aria-label={`${title}: command`} className={`${input} min-w-0 flex-1 font-mono`} />
-              <button onClick={() => pick(text.trim())} disabled={text.trim() === value || (!optional && !text.trim())} className={primary}><Check className="size-3.5" />Save</button>
-              {inherited && value && <button onClick={() => pick('')} className={quiet} title="Use the developer’s again">Reset</button>}
-              <button onClick={close} className={quiet}>Cancel</button>
+              <Button variant="primary" onClick={() => pick(text.trim())} disabled={text.trim() === value || (!optional && !text.trim())} className="shrink-0"><Check className="size-3.5" />Save</Button>
+              {inherited && value && <Button variant="outline" onClick={() => pick('')} className="shrink-0" title="Use the developer’s again">Reset</Button>}
+              <Button variant="outline" onClick={close} className="shrink-0">Cancel</Button>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-fg-3">
               <span>Fills in</span>
-              {(TOKENS[work] ?? []).map((t) => <button key={t} onClick={() => setText((x) => `${x.trimEnd()} ${t}`)} title={`Add ${t} (e.g. ${SAMPLE[t]})`} className="rounded-chip bg-fill px-1.5 py-0.5 font-mono text-fg-2 hover:bg-fill-strong hover:text-fg-1">{t}</button>)}
+              {(TOKENS[work] ?? []).map((t) => <Button variant="bare" key={t} onClick={() => setText((x) => `${x.trimEnd()} ${t}`)} title={`Add ${t} (e.g. ${SAMPLE[t]})`} className="rounded-chip bg-fill px-1.5 py-0.5 font-mono text-fg-2 hover:bg-fill-strong hover:text-fg-1">{t}</Button>)}
               {text.trim() && <span className="ml-auto truncate font-mono text-fg-4" title={preview(text)}>runs {preview(text)}</span>}
             </div>
           </div>
@@ -2300,11 +2301,11 @@ export function WorkflowCard({ work, title, icon: Icon, value, trigger, account,
               {!all && <li className="px-2 py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
               {shown.map((x) => (
                 <li key={x.invoke}>
-                  <button onClick={() => pick(x.command)} className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.invoke === head(value) ? 'sel' : 'hover:bg-hover'}`}>
+                  <Button variant="bare" onClick={() => pick(x.command)} className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.invoke === head(value) ? 'sel' : 'hover:bg-hover'}`}>
                     <span className="shrink-0 font-mono text-small text-fg-1">{x.invoke}</span>
                     <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
                     <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
-                  </button>
+                  </Button>
                 </li>
               ))}
               {all && !shown.length && <li className="px-2 py-1.5 text-small text-fg-3">No skill matches.</li>}
@@ -2341,9 +2342,9 @@ function RolesSettings() {
               {x.pending ? <span className="rounded-full bg-fill px-2 py-0.5 text-meta font-medium text-fg-3">Coming soon</span>
               : on ? <span className="flex items-center gap-1.5">
                       {v.joined[0] === r && <span className="text-meta text-fg-3">signed up as</span>}
-                      {v.joined.length > 1 && <button onClick={() => post({ joined: v.joined.filter((y) => y !== r) })} className={quiet}>Leave</button>}
+                      {v.joined.length > 1 && <Button variant="outline" onClick={() => post({ joined: v.joined.filter((y) => y !== r) })} className="shrink-0">Leave</Button>}
                     </span>
-                  : <button onClick={() => post({ joined: [...v.joined, r] }).then(() => setRole(r))} className={`${quiet} !text-accent-text`}>Join</button>}
+                  : <Button variant="outline" onClick={() => post({ joined: [...v.joined, r] }).then(() => setRole(r))} className="shrink-0 !text-accent-text">Join</Button>}
             </Row>
           )
         })}
