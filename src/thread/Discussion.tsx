@@ -1,7 +1,8 @@
-// The Intent and Understanding cards of a PR or ticket (server/discussions.ts): asked from the chat's box, answered
-// from the card (Vitals.tsx); the question and its answer also show in the chat, in that lane's colour and name.
+// The Intent and Understanding cards of a PR or ticket (server/discussions.ts): read on their tiles and cards
+// (Vitals.tsx), asked from the chat's box. A question and its answer are turns of the chat, in that lane's colour and
+// name, and only there (the opened card used to repeat the last one on top).
 import { Compass, Target, type LucideIcon } from 'lucide-react'
-import type { Discussion as D, Topic } from '../../server/discussions.ts'
+import type { CardView as D, Topic } from '../../server/discussions.ts'
 import { api, type Activity } from '../lib.ts'
 import { remember, useApi } from '../query.ts'
 import { useMemo } from 'react'
@@ -15,13 +16,14 @@ export const TOPIC: Record<Topic, { label: string; icon: LucideIcon; question: s
   understanding: { label: 'Understanding', icon: Compass, question: 'Do you know what it does, from every angle?', starters: ['Walk me through it, business first', 'Which part of the code carries the risk?', 'Quiz me on what matters before I approve'] },
 }
 
-/** A target's discussions, kept current: every 2s while one is answering, else every 20s. */
+/** A target's discussions, kept current by the server's word (live.ts: it names this target when one of its cards changes). */
 export function useDiscussions(target: string | undefined, member?: string) {
   // a Work's cards are read with the page's own part, so the server reads the Work's parts as they are linked now
   const path = target ? `/discussions?target=${encodeURIComponent(target)}${member && target.startsWith('work:') ? `&member=${encodeURIComponent(member)}` : ''}` : undefined
-  // cached per target (the main chat's summaries and both discussions share it): every 2s while one answers, else 20s
-  // the server says when a card changed (live.ts); a slow read covers a missed message
-  const q = useApi<Discussions>(path, { refetchInterval: 60_000 })
+  // cached per target (the main chat's turns and both cards share it). Nothing is read on a timer at rest (it was, every
+  // minute, for every target on screen): only while a card is being written or is answering, a slow read covers a
+  // message the stream dropped, so a tile can't stay "writing" after the card is there
+  const q = useApi<Discussions>(path, { refetchInterval: (x) => (Object.values(x.state.data ?? {}).some((d) => d.busy) ? 5000 : false) })
   return { d: q.data, set: (v: Discussions | undefined) => { if (path) remember(path, v) }, read: () => q.refetch() }
 }
 
@@ -42,11 +44,9 @@ export const withTurns = (feed: Activity[], ...ds: (Discussions | undefined)[]) 
   const turns = ds.flatMap(laneTurns)
   return turns.length ? [...feed, ...turns].sort((a, b) => a.at.localeCompare(b.at)) : feed
 }
-/** The box's words for a card: answered from the card (written again first if the work moved on); the card lights up. */
-export const sayTo = (target: string, set: (d: Discussions) => void) => (topic: Topic, text: string) => {
-  dispatchEvent(new CustomEvent('vital-ask', { detail: topic }))
-  return api('/discussions/ask', { target, topic, text }).then((r: Discussions) => set(r))
-}
+/** The box's words for a card: answered from the card (written again first if the work moved on), in the chat. */
+export const sayTo = (target: string, set: (d: Discussions) => void) => (topic: Topic, text: string) =>
+  api('/discussions/ask', { target, topic, text }).then((r: Discussions) => set(r))
 
 export type View = 'tour' | 'business' | 'technical' | 'norms'
 

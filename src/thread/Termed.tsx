@@ -7,16 +7,29 @@ export const Glossary = createContext<Term[]>([])
 export const said = (x?: string) => x?.replace(/`([^`]+)`/g, '$1')
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// A glossary's matcher, made once per glossary: every Termed on a card (dozens) sorted the terms and built the same
+// regular expression again on each render.
+type Matcher = { re: RegExp; by: Map<string, Term> }
+const matchers = new WeakMap<Term[], Matcher | null>()
+export function matcherOf(terms: Term[]): Matcher | null {
+  let m = matchers.get(terms)
+  if (m === undefined) {
+    const sorted = terms.filter((x) => x.term.trim()).sort((a, b) => b.term.length - a.term.length)
+    m = sorted.length ? { re: new RegExp(`(?<![\\w-])(${sorted.map((x) => esc(x.term)).join('|')})(?![\\w-])`, 'gi'), by: new Map(sorted.map((x) => [x.term.toLowerCase(), x] as const).reverse()) } : null
+    matchers.set(terms, m)
+  }
+  return m
+}
+
 /** Text with its project words marked (the first time each shows in it); without a glossary, the text as it is. */
 export function Termed({ text }: { text?: string }) {
   const terms = useContext(Glossary)
   const t = said(text) ?? ''
-  if (!terms.length || !t) return <>{t}</>
-  const sorted = [...terms].filter((x) => x.term.trim()).sort((a, b) => b.term.length - a.term.length)
-  const re = new RegExp(`(?<![\\w-])(${sorted.map((x) => esc(x.term)).join('|')})(?![\\w-])`, 'gi')
+  const found = t && terms.length ? matcherOf(terms) : null
+  if (!found) return <>{t}</>
   const seen = new Set<string>()
-  return <>{t.split(re).map((part, i) => {
-    const m = i % 2 ? sorted.find((x) => x.term.toLowerCase() === part.toLowerCase()) : undefined
+  return <>{t.split(found.re).map((part, i) => {
+    const m = i % 2 ? found.by.get(part.toLowerCase()) : undefined
     if (!m || seen.has(m.term)) return <Fragment key={i}>{part}</Fragment>
     seen.add(m.term)
     return <TermTip key={i} t={m} shown={part} />

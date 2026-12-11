@@ -2,40 +2,31 @@
 // each with one plain answer; what supports an answer stays quiet under it, and anything more is behind one "More".
 //   Intent:        1 What was wrong   2 What they decided   3 What is still open
 //   Understanding: 1 What changes for people   2 How it works   3 What to check before you approve
-// The card (written in seconds, the same words as its tile) gives the answers; the PR's explanation (Explain: slower,
-// written once per PR, only when you ask) fills the "More"s and the exact lines to check.
-// A card an agent wrote (Brief.card) carries its own points, examples and lines, so it asks for no Explain run; and
-// what is open or to check is listed from facts (the review's findings, threads waiting on you, the offer's questions)
-// before anything a card says about it: a card can be from before the last push, a finding is as it stands.
-import { Check, ChevronRight, Copy, ExternalLink, LoaderCircle, Send, Sparkles } from 'lucide-react'
-import type { IntentCard, Point, UnderstandingCard } from '../../server/next.ts'
-import { findingWhere, type Finding } from './Overview.tsx'
-import { useEffect, useState, type ReactNode } from 'react'
-import type { Brief, Topic } from '../../server/discussions.ts'
+// One source: the card, as the server gives it (`brief.view`, server/card.ts), whoever wrote it. The PR's explanation
+// (Explain: slower, written once per PR, only when you ask) fills the "More"s and the exact lines to check.
+// Each fact has one home, so the story leaves out what lives elsewhere: where the card stands is on its tile, the
+// agent's questions are in the Next card, a question you asked and its answer are in the chat. The review's findings
+// are here (what to check), before anything the card says about it: a card can be from before the last push, a
+// finding is as it stands.
+// One way to respond: any line takes a remark, on the line (Remarks.tsx). No ticks, no Copy, no hover-only "Ask".
+import { ChevronRight, ExternalLink, LoaderCircle, Sparkles } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import type { Intent, Understanding } from '../../server/card.ts'
+import type { CardView } from '../../server/discussions.ts'
 import type { Overlay } from '../../server/explain.ts'
 import { DIMS, type Dim } from '../../server/levels.ts'
 import { api, enc } from '../lib.ts'
 import { keepSame, useApi } from '../query.ts'
 import { Md } from '../components/Md.tsx'
-import { Glossary, Termed } from './Termed.tsx'
+import type { Discussions } from './Discussion.tsx'
+import { findingWhere, type Finding } from './Overview.tsx'
 import { Noted, Remarks } from './Remarks.tsx'
+import { Glossary, Termed } from './Termed.tsx'
 
 type Explained = { overlay?: Overlay; stale?: boolean; task?: { state: string } }
-type Msg = { who: string; text: string; at: string }
-type Toast = (m: string, tone?: 'ok' | 'error') => void
 /** What the page already knows is open, passed down (never read twice): the PR's threads waiting on you and where to
- *  answer them, and the questions the current offer asks (the /next answer's decide steps). */
+ *  answer them. (`asks`, the agent's questions, is no longer shown here: the Next card is their home.) */
 export type CardFacts = { awaiting?: number; url?: string; asks?: string[] }
-
-// --- ticked checks: this browser only ---------------------------------------------------------------------------
-const read = (k: string): string[] | undefined => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : undefined } catch { return undefined } }
-const write = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* not kept */ } }
-function useTicks(key: string) {
-  const [on, setOn] = useState(() => new Set(read(key) ?? []))
-  useEffect(() => setOn(new Set(read(key) ?? [])), [key])
-  const flip = (x: string) => setOn((s) => { const n = new Set(s); if (!n.delete(x)) n.add(x); write(key, [...n]); return n })
-  return { on, flip }
-}
 
 // --- the explanation, when there is a PR ----------------------------------------------------------------------------
 type Deep = { o?: Overlay; loading: boolean; running: boolean; stale?: boolean; writeIt: () => void; repo: string; prId: string }
@@ -48,15 +39,6 @@ function useDeep(prId: string | undefined, path?: string): Deep | undefined {
     running: asked || q.data?.task?.state === 'running' || q.data?.task?.state === 'queued',
     writeIt: () => { setAsked(true); api(`/prs/${enc(prId)}/explain`, {}).then(() => void q.refetch(), () => setAsked(false)) },
   }
-}
-/** Where the explanation would be: being written, or one quiet offer to write it (it costs, so only when asked). */
-function DeepMissing({ deep, what }: { deep: Deep; what: string }) {
-  if (deep.loading) return <span className="block h-3 w-2/3 animate-pulse rounded bg-fill-strong" />
-  if (deep.running) return <p className="inline-flex items-center gap-1.5 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Being written: it shows here when ready</p>
-  return (
-    <button onClick={deep.writeIt} title="Explain reads the whole change once for this PR: a few minutes, and it costs more than this card"
-            className="inline-flex items-center gap-1.5 text-small font-medium text-accent-text hover:underline"><Sparkles className="size-3.5" />{what}</button>
-  )
 }
 
 // --- the pieces ---------------------------------------------------------------------------------------------------
@@ -74,90 +56,85 @@ function Chapter({ n, title, last, children }: { n: number; title: string; last?
     </li>
   )
 }
-/** The answer itself: the one line to read. */
-const Answer = ({ children }: { children: ReactNode }) => <Noted><p className="text-body leading-relaxed text-fg-1">{children}</p></Noted>
-/** What supports it: quieter, under it. */
-const Aside = ({ label, children }: { label?: string; children: ReactNode }) => <p className="text-small leading-snug text-fg-3">{label && <span className="text-fg-2">{label} </span>}{children}</p>
+/** The answer itself: the one line to read. It takes a remark. */
+const Answer = ({ id, children }: { id: string; children: ReactNode }) => <Noted id={id}><p className="text-body leading-relaxed text-fg-1">{children}</p></Noted>
+/** A line with nothing to remark on: a fact from elsewhere, or that nothing was said. */
+const Plain = ({ children }: { children: ReactNode }) => <p className="text-body leading-relaxed text-fg-1">{children}</p>
+/** What supports it: quieter, under it. With an id it takes a remark too. */
+function Aside({ id, label, children }: { id?: string; label?: string; children: ReactNode }) {
+  const line = <p className="text-small leading-snug text-fg-3">{label && <span className="text-fg-2">{label} </span>}{children}</p>
+  return id ? <Noted id={id}>{line}</Noted> : line
+}
+/** The one line under an answer where anything more is: a place that is always there and always one line high, so what
+ *  it holds (a skeleton, an offer, "More") can change without moving what is under it. */
+const Slot = ({ children }: { children?: ReactNode }) => <div className="flex h-5 items-center">{children}</div>
 /** Anything more: one click, opened in place. */
 function More({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-fg-1">
-        <ChevronRight className={`size-3.5 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />{open ? 'Less' : label}
-      </button>
+      <Slot>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-fg-1">
+          <ChevronRight className={`size-3.5 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />{open ? 'Less' : label}
+        </button>
+      </Slot>
       {open && <div className="mt-2 space-y-3 border-l-2 border-line pl-3.5">{children}</div>}
     </div>
   )
 }
-
-/** A card's bold-labelled parts ("**Problem** …"). */
-const partsOf = (long: string) => [...long.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?\*\*([^*\n]+?)\*\*:?\s*([\s\S]*?)(?=\n\s*(?:[-*]\s*)?\*\*[^*\n]+\*\*|$)/g)]
-  .map((m) => ({ label: m[1].replace(/:$/, '').trim().toLowerCase(), text: m[2].trim() })).filter((p) => p.text && p.text !== '…' && p.label !== 'asked')
-const part = (b: Brief | undefined, ...names: string[]) => b ? partsOf(b.long).find((p) => names.includes(p.label))?.text : undefined
-const words = (x?: string) => x?.replace(/\*\*|`/g, '')
+/** Where the explanation's part would be: loading, being written, or one quiet offer to write it (it costs, so only when asked). */
+function DeepMissing({ deep, what }: { deep: Deep; what: string }) {
+  return (
+    <Slot>
+      {deep.loading ? <span className="block h-3 w-2/3 animate-pulse rounded-chip bg-fill-strong" />
+        : deep.running ? <span className="inline-flex items-center gap-1.5 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Being written: it shows here when ready</span>
+        : <button onClick={deep.writeIt} title="Explain reads the whole change once for this PR: a few minutes, and it costs more than this card"
+                  className="inline-flex items-center gap-1.5 text-small font-medium text-accent-text hover:underline"><Sparkles className="size-3.5" />{what} · Explain writes it, and costs</button>}
+    </Slot>
+  )
+}
+/** The "More" of a chapter, from the explanation: there once it is read, offered until it is written. `has`: it has something for this chapter. */
+function Extra({ deep, has, label, offer, children }: { deep?: Deep; has: boolean; label: string; offer: string; children: ReactNode }) {
+  if (!deep) return null
+  if (!deep.o?.levels) return <DeepMissing deep={deep} what={offer} />
+  return has ? <More label={label}>{children}</More> : <Slot><span className="text-small text-fg-4">The explanation has nothing more here.</span></Slot>
+}
 
 const DIM: Record<Dim, string> = { behaviour: 'What people notice', data: 'What is stored', contract: 'Between parts', logic: 'Rules', wiring: 'Setup', security: 'Access and secrets', safety: 'Tests' }
+const none = 'Not said.'
 
 // --- Intent -----------------------------------------------------------------------------------------------------------
 
-function IntentStory({ b, deep, facts, onSteer, toast }: { b?: Brief; deep?: Deep; facts?: CardFacts; onSteer?: (text: string) => Promise<unknown>; toast: Toast }) {
-  const f = b?.diagram?.kind === 'fork' ? b.diagram : undefined
-  const c = b?.card && 'problem' in b.card ? b.card as IntentCard : undefined // an agent's card: read as it wrote it
+function IntentStory({ c, deep, facts }: { c: Intent; deep?: Deep; facts?: CardFacts }) {
   const lv = deep?.o?.levels
   const context = lv?.nodes.filter((n) => n.level === 1) ?? [], problems = lv?.nodes.filter((n) => n.level === 2) ?? []
-  const problem = c?.problem || f?.problem || words(part(b, 'problem'))
-  const chosen = c ? (c.chosen.label ? c.chosen : undefined) : f?.chosen, setAside = c?.setAside ?? f?.setAside ?? []
-  // open, from facts first: threads waiting on you, what the offer asks; then what the card watches (an older card: its own list)
-  const waiting = facts?.awaiting ?? 0, asks = facts?.asks ?? []
-  const open = c ? [] : f?.open ?? (words(part(b, 'open'))?.toLowerCase().startsWith('none') ? [] : [words(part(b, 'open'))].filter(Boolean) as string[])
-  const nothing = !waiting && !asks.length && !(c ? c.watch.length : open.length)
-  const within = words(part(b, 'constraints'))
-  const copy = (x: string) => navigator.clipboard.writeText(x).then(() => toast('Copied: paste it to the author'), (e: Error) => toast(e.message, 'error'))
-  const ask = (x: string) => onSteer?.(`An open decision on this work: ${x}\nDecide it if the code and the ticket settle it, and say which way and why; if they don't, say what you need to decide it.`).then(() => toast('Sent to the agent'), (e: Error) => toast(e.message, 'error'))
+  const waiting = facts?.awaiting ?? 0, open = c.open ?? []
   return (
     <ol>
       <Chapter n={1} title="What was wrong">
-        <Answer>{problem ?? 'Not said yet.'}</Answer>
-        {deep && (lv ? (!!(context.length || problems.length) && (
-          <More label="Background">
-            {context.map((n) => <Aside key={n.id} label={`${n.title}:`}><Termed text={n.after} /></Aside>)}
-            {problems.map((n) => (
-              <div key={n.id} className="space-y-1">
-                {n.before && <Aside label="Before:"><Termed text={n.before} /></Aside>}
-                {n.why && <Aside label="Why it matters:"><Termed text={n.why} /></Aside>}
-                {n.story && <Aside label="For example:"><Termed text={n.story} /></Aside>}
-              </div>
-            ))}
-          </More>
-        )) : <DeepMissing deep={deep} what="Background for someone new to this" />)}
+        {c.problem ? <Answer id="problem">{c.problem}</Answer> : <Plain>{none}</Plain>}
+        <Extra deep={deep} has={!!(context.length || problems.length)} label="Background" offer="Background for someone new to this">
+          {context.map((n) => <Aside key={n.id} label={`${n.title}:`}><Termed text={n.after} /></Aside>)}
+          {problems.map((n) => (
+            <div key={n.id} className="space-y-1">
+              {n.before && <Aside label="Before:"><Termed text={n.before} /></Aside>}
+              {n.why && <Aside label="Why it matters:"><Termed text={n.why} /></Aside>}
+              {n.story && <Aside label="For example:"><Termed text={n.story} /></Aside>}
+            </div>
+          ))}
+        </Extra>
       </Chapter>
       <Chapter n={2} title="What they decided">
-        {chosen ? <>
-          <Answer><span className="font-semibold">{chosen.label}.</span> {chosen.why}</Answer>
-          {!!setAside.length && <div className="space-y-1">{setAside.map((x) => <Aside key={x.label} label={`Not ${x.label.charAt(0).toLowerCase()}${x.label.slice(1)}:`}>{x.why}</Aside>)}</div>}
-        </> : <Answer>{words(part(b, 'decision')) ?? 'Not said yet.'}</Answer>}
-        {within && <Aside label="Within:">{within}</Aside>}
-        {!!c?.sources.length && <Aside label="From:">{c.sources.join(' · ')}</Aside>}
+        {c.chosen.label || c.chosen.why ? <Answer id="chosen">{c.chosen.label && <span className="font-semibold">{c.chosen.label}. </span>}{c.chosen.why}</Answer> : <Plain>{none}</Plain>}
+        {!!c.setAside.length && <div className="space-y-1">{c.setAside.map((x, i) => <Aside key={i} id={`aside:${i}`} label={`Not ${x.label.charAt(0).toLowerCase()}${x.label.slice(1)}:`}>{x.why}</Aside>)}</div>}
+        {c.within && <Aside id="within" label="Within:">{c.within}</Aside>}
+        {!!c.sources.length && <Aside label="From:">{c.sources.join(' · ')}</Aside>}
       </Chapter>
-      <Chapter n={3} title={nothing && !c ? 'Anything still open?' : 'What is still open'} last>
-        {waiting > 0 && <Answer>{waiting} review thread{waiting === 1 ? '' : 's'} waiting on you.{facts?.url && <> <a href={facts.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-accent-text">On GitHub<ExternalLink className="size-3" /></a></>}</Answer>}
-        {asks.map((x) => <div key={x}><Answer>{x}</Answer><Aside>The agent asks: answer it in the Next card.</Aside></div>)}
-        {c?.watch.map((x) => <div key={x}><Answer>{x}</Answer><Aside>To watch once it lands.</Aside></div>)}
-        {open.length > 0 && (
-          <ul className="space-y-2">
-            {open.map((x) => (
-              <li key={x} className="group/o flex items-start gap-3">
-                <span className="min-w-0 flex-1"><Answer>{x}</Answer></span>
-                <span className="mt-1 flex shrink-0 gap-3 text-small [@media(hover:hover)]:invisible [@media(hover:hover)]:group-focus-within/o:visible [@media(hover:hover)]:group-hover/o:visible">
-                  <button onClick={() => void copy(x)} className="inline-flex items-center gap-1 text-fg-3 hover:text-fg-1"><Copy className="size-3.5" />Copy</button>
-                  {onSteer && <button onClick={() => void ask(x)} title="Sends it to this PR's agent, which starts a run" className="inline-flex items-center gap-1 text-fg-3 hover:text-fg-1"><Send className="size-3.5" />Ask the agent</button>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {nothing && <Answer>{c ? 'Nothing open.' : 'No: every decision it needs is made.'}</Answer>}
+      <Chapter n={3} title="What is still open" last>
+        {waiting > 0 && <Plain>{waiting} review thread{waiting === 1 ? '' : 's'} waiting on you.{facts?.url && <> <a href={facts.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-accent-text">On GitHub<ExternalLink className="size-3" /></a></>}</Plain>}
+        {open.map((x, i) => <Answer key={i} id={`open:${i}`}>{x}</Answer>)}
+        {c.watch.map((x, i) => <div key={i}><Answer id={`watch:${i}`}>{x}</Answer><Aside>To watch once it lands.</Aside></div>)}
+        {!waiting && !open.length && !c.watch.length && <Plain>Nothing: every decision it needs is made.</Plain>}
       </Chapter>
     </ol>
   )
@@ -165,112 +142,88 @@ function IntentStory({ b, deep, facts, onSteer, toast }: { b?: Brief; deep?: Dee
 
 // --- Understanding --------------------------------------------------------------------------------------------------
 
-/** One point of an agent's card: the sentence; under it, quiet, its example and where to look (on GitHub, at the head it was written for). */
-function PointRow({ p, href }: { p: Point; href: (path: string, lines?: string) => string | undefined }) {
+type Href = (path: string, lines?: string) => string | undefined
+/** One point of the card: the sentence; under it, quiet, its example and where to look (on GitHub, at the head it was written for). */
+function PointRow({ id, p, href }: { id: string; p: Understanding['points'][number]; href: Href }) {
   const at = p.file && `${p.file.split('/').pop()}${p.lines ? ` ${p.lines}` : ''}`, to = p.file ? href(p.file, p.lines) : undefined
   return (
     <div className="space-y-1">
-      <Answer>{p.text}</Answer>
+      {/* where to look ends the sentence, quietly (it had a line of its own under every point) */}
+      <Answer id={id}>{p.label && <span className="font-medium">{p.label}. </span>}{p.text}{at && <>{' '}{to
+        ? <a href={to} target="_blank" rel="noreferrer" title={p.file} className="inline-flex items-center gap-1 whitespace-nowrap align-baseline text-small text-fg-3 hover:text-accent-text">{at}<ExternalLink className="size-3" /></a>
+        : <span title={p.file} className="whitespace-nowrap text-small text-fg-3">{at}</span>}</>}</Answer>
       {p.example && <Aside label="For example:">{p.example}</Aside>}
-      {at && (to ? <a href={to} target="_blank" rel="noreferrer" title={p.file} className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-accent-text">{at}<ExternalLink className="size-3" /></a> : <Aside>{at}</Aside>)}
     </div>
   )
 }
 
-function UnderstandingStory({ b, deep, facts, prId }: { b?: Brief; deep?: Deep; facts?: CardFacts; prId?: string }) {
-  const p = b?.diagram?.kind === 'path' ? b.diagram : undefined
-  const c = b?.card && 'points' in b.card ? b.card as UnderstandingCard : undefined // an agent's card: its points, examples and lines
+function UnderstandingStory({ c, version, deep, facts, prId }: { c: Understanding; version: string; deep?: Deep; facts?: CardFacts; prId?: string }) {
   // the review's findings, as the Overview lists them (the same read): what to check is these, in their own words
-  const found = (useApi<{ findings: Finding[] }>(facts && prId ? `/prs/${enc(prId)}/findings` : undefined).data?.findings ?? []).filter((x) => !x.dropped)
+  const findings = useApi<{ findings: Finding[] }>(facts && prId ? `/prs/${enc(prId)}/findings` : undefined)
+  const found = (findings.data?.findings ?? []).filter((x) => !x.dropped)
   // a card's lines are the head's it was written for (its version starts with it, on a PR)
-  const repo = prId?.split('#')[0], cardSha = /^[0-9a-f]{7,40}$/.exec(b?.version.split(':')[0] ?? '')?.[0]
-  const at = (sha?: string) => (path: string, lines?: string) => { const [a, z] = (lines ?? '').split(/[-–]/).map((x) => Number(x.trim())); return repo && sha ? `https://github.com/${repo}/blob/${sha}/${path}${a ? `#L${a}${z ? `-L${z}` : ''}` : ''}` : undefined }
+  const repo = prId?.split('#')[0], cardSha = /^[0-9a-f]{7,40}$/.exec(version.split(':')[0])?.[0]
+  const at = (sha?: string): Href => (path, lines) => { const [a, z] = (lines ?? '').split(/[-–]/).map((x) => Number(x.trim())); return repo && sha ? `https://github.com/${repo}/blob/${sha}/${path}${a ? `#L${a}${z ? `-L${z}` : ''}` : ''}` : undefined }
   const lv = deep?.o?.levels, r = lv?.review
   const changes = lv?.nodes.filter((n) => n.level === 3) ?? []
-  const ticks = useTicks(`card-checks:${deep?.prId ?? ''}`)
   const href = at(deep?.o?.headSha), hrefCard = at(cardSha ?? deep?.o?.headSha)
-  const check = words(part(b, 'check this')), edges = c ? undefined : words(part(b, 'edges'))
   // a finding's place: its row in the Overview when that is on screen, else the file on GitHub
   const toFinding = (f: Finding) => (e: React.MouseEvent) => { const el = document.getElementById(`finding-${f.id}`); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }) } }
-  const done = r ? r.assumptions.filter((x) => ticks.on.has(x.text)).length : 0
+  const [first, ...rest] = c.points
   return (
     <ol>
       <Chapter n={1} title="What changes for people">
-        {c ? <>
-          <PointRow p={c.points[0]} href={hrefCard} />
-          {c.changed && <Aside label="Since you last looked:">{c.changed}</Aside>}
-        </> : p ? <>
-          <Answer>{p.after}</Answer>
-          {p.before && <Aside label="Before:">{p.before}</Aside>}
-        </> : <Answer>{words(part(b, 'before → after', 'before -> after')) ?? 'Not said yet.'}</Answer>}
+        {first?.text ? <PointRow id="point:0" p={first} href={hrefCard} /> : <Plain>{none}</Plain>}
+        {c.before && <Aside id="before" label="Before:">{c.before}</Aside>}
+        {c.changed && <Aside label="Since you last looked:">{c.changed}</Aside>}
       </Chapter>
       <Chapter n={2} title="How it works">
-        {c ? (c.points.length > 1
-          ? <ol className="space-y-3">{c.points.slice(1).map((x, i) => <li key={i}><PointRow p={x} href={hrefCard} /></li>)}</ol>
-          : <Aside>The one point above is all of it.</Aside>
-        ) : p?.steps.length ? (
-          <ol className="space-y-1.5">
-            {p.steps.map((s, i) => (
-              <li key={i} title={s.file || undefined} className="text-body leading-relaxed text-fg-1">
-                <Noted><span className="mr-1.5 tabular-nums text-fg-4">{i + 1}.</span><span className="font-medium">{s.label}.</span> <span className="text-fg-2">{s.detail}</span></Noted>
-              </li>
-            ))}
-          </ol>
-        ) : <Answer>{words(part(b, 'the path')) ?? 'Not said yet.'}</Answer>}
-        {deep && (lv ? !!changes.length && (
-          <More label={`Every change (${changes.length})`}>
-            {DIMS.map((d) => [d, changes.filter((n) => n.dim === d)] as const).filter(([, ns]) => ns.length).map(([d, ns]) => (
-              <div key={d} className="space-y-1.5">
-                <p className="text-small font-medium text-fg-2">{DIM[d]}</p>
-                {ns.map((n) => (
-                  <div key={n.id}>
-                    <p className="text-small leading-snug text-fg-1"><Termed text={n.after} /></p>
-                    {n.story && <p className="text-small leading-snug text-fg-3">For example: <Termed text={n.story} /></p>}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </More>
-        ) : !c && <DeepMissing deep={deep} what="Every change, with an example" />)}
+        {rest.length ? <ol className="space-y-3">{rest.map((x, i) => <li key={i}><PointRow id={`point:${i + 1}`} p={x} href={hrefCard} /></li>)}</ol>
+          : <Aside>{first?.text ? 'The one point above is all of it.' : none}</Aside>}
+        <Extra deep={deep} has={!!changes.length} label={`Every change (${changes.length})`} offer="Every change, with an example">
+          {DIMS.map((d) => [d, changes.filter((n) => n.dim === d)] as const).filter(([, ns]) => ns.length).map(([d, ns]) => (
+            <div key={d} className="space-y-1.5">
+              <p className="text-small font-medium text-fg-2">{DIM[d]}</p>
+              {ns.map((n) => (
+                <div key={n.id}>
+                  <p className="text-small leading-snug text-fg-1"><Termed text={n.after} /></p>
+                  {n.story && <p className="text-small leading-snug text-fg-3">For example: <Termed text={n.story} /></p>}
+                </div>
+              ))}
+            </div>
+          ))}
+        </Extra>
       </Chapter>
       <Chapter n={3} title="What to check before you approve" last>
-        {found.length ? (
+        {findings.isLoading ? <div className="space-y-2" aria-hidden><span className="block h-4 w-11/12 animate-pulse rounded-chip bg-fill-strong" /><span className="block h-4 w-2/3 animate-pulse rounded-chip bg-fill-strong" /></div>
+        : found.length ? (
           <ul className="space-y-3">
             {found.map((f) => (
               <li key={f.id} className="space-y-0.5">
                 <a href={f.path ? hrefCard(f.path, f.line ? `${f.line}${f.end && f.end !== f.line ? `-${f.end}` : ''}` : undefined) : undefined} onClick={toFinding(f)} target="_blank" rel="noreferrer" title={f.path}
                    className="inline-flex max-w-full items-center gap-1 font-mono text-meta text-fg-3 hover:text-accent-text"><span className="truncate">{findingWhere(f)}</span><ExternalLink className="size-3 shrink-0" /></a>
-                <div className="text-body leading-relaxed text-fg-1"><Md text={f.body} /></div>
+                <Noted id={`finding:${f.id}`}><div className="text-body leading-relaxed text-fg-1"><Md text={f.body} /></div></Noted>
               </li>
             ))}
           </ul>
         ) : r?.assumptions.length ? (
           <>
-            <ul className="space-y-2">
-              {r.assumptions.map((x) => {
-                const on = ticks.on.has(x.text)
-                return (
-                  <li key={x.id} className="flex items-start gap-2.5">
-                    <button role="checkbox" aria-checked={on} onClick={() => ticks.flip(x.text)} aria-label={on ? 'Checked' : 'Mark as checked'}
-                            className={`mt-1 flex size-4 shrink-0 items-center justify-center rounded-chip ring-1 transition-colors ${on ? 'bg-[var(--lane)] ring-[var(--lane)]' : 'ring-line-strong hover:bg-hover'}`}>{on && <Check className="size-3 text-bg-app" strokeWidth={3} />}</button>
-                    <span className={`min-w-0 flex-1 ${on ? 'opacity-55' : ''}`}>
-                      <span className="block text-body leading-relaxed text-fg-1"><Termed text={x.text} /></span>
-                      <a href={href(x.path, x.lines)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-accent-text">
-                        <Termed text={x.look} /><span className="text-fg-4">· {x.path.split('/').pop()}{x.lines ? ` ${x.lines}` : ''}</span><ExternalLink className="size-3" /></a>
-                    </span>
-                  </li>
-                )
-              })}
+            <ul className="space-y-2.5">
+              {r.assumptions.map((x) => (
+                <li key={x.id}>
+                  <Answer id={`assume:${x.id}`}><Termed text={x.text} /></Answer>
+                  <a href={href(x.path, x.lines)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small text-fg-3 hover:text-accent-text">
+                    <Termed text={x.look} /><span className="text-fg-4">· {x.path.split('/').pop()}{x.lines ? ` ${x.lines}` : ''}</span><ExternalLink className="size-3" /></a>
+                </li>
+              ))}
             </ul>
-            <Aside>{done} of {r.assumptions.length} checked</Aside>
             {r.risks.map((x, i) => <Aside key={i} label={`${x.level[0].toUpperCase()}${x.level.slice(1)} risk:`}><Termed text={x.text} /></Aside>)}
           </>
-        ) : c ? (!c.edges.length && <Answer>Nothing is listed to check.</Answer>) : <>
-          <Answer>{check ?? 'Not said yet.'}</Answer>
-          {deep && <DeepMissing deep={deep} what="The exact lines to check" />}
+        ) : <>
+          {c.check ? <Answer id="check">{c.check}</Answer> : <Plain>Nothing is listed to check.</Plain>}
+          {deep && !lv && <DeepMissing deep={deep} what="The exact lines to check" />}
         </>}
-        {c?.edges.map((x) => <Aside key={x} label="Not covered:">{x}</Aside>)}
-        {edges && <Aside label="Not covered:">{edges}</Aside>}
+        {c.edges.map((x, i) => <Aside key={i} id={`edge:${i}`} label="Not covered:">{x}</Aside>)}
       </Chapter>
     </ol>
   )
@@ -278,35 +231,23 @@ function UnderstandingStory({ b, deep, facts, prId }: { b?: Brief; deep?: Deep; 
 
 // --- the page -----------------------------------------------------------------------------------------------------------
 
-/** Your last question since the card was written, and its answer: what you came back for, so it comes first. */
-function LastAnswer({ messages, since }: { messages: Msg[]; since?: string }) {
-  const after = messages.filter((m) => !since || m.at > since)
-  const q = [...after].reverse().find((m) => m.who === 'you'), a = q ? after.find((m) => m.who === 'agent' && m.at >= q.at) : [...after].reverse().find((m) => m.who === 'agent')
-  if (!q && !a) return null
-  return (
-    <div className="rounded-card bg-fill px-3.5 py-2.5">
-      {q && <p className="text-small text-fg-3">You asked: <span className="text-fg-2">{q.text}</span></p>}
-      {a ? <Md text={a.text} className="mt-1 text-body leading-relaxed text-fg-1 [&>*:first-child]:!mt-0" /> : <p className="mt-1 text-small text-fg-4">Answering…</p>}
-    </div>
-  )
-}
-
-export function CardPage({ topic, target, onRemarks, b, prId, explainPath, messages, question, onSteer, toast, facts }: {
-  topic: Topic; target: string; b?: Brief; prId?: string; explainPath?: string; messages: Msg[]; question: string; facts?: CardFacts
-  onSteer?: (text: string) => Promise<unknown>; toast: Toast
-  onRemarks?: (text: string) => Promise<unknown> // your remarks on the card's lines, sent together to the work's agent
+/** A written card, as one page read top to bottom. */
+export function CardPage({ d, prId, explainPath, facts, onChange, onRemarks }: {
+  d: CardView & { brief: NonNullable<CardView['brief']> }; prId?: string; explainPath?: string; facts?: CardFacts
+  onChange: (all: Discussions) => void // a remark kept: the cards as they are now
+  onRemarks?: (text: string) => Promise<unknown> // your new remarks on the card's lines, sent together to the work's agent
 }) {
   const deep = useDeep(prId, explainPath)
-  if (!b) return <p className="text-small text-fg-3">{question}</p>
+  const c = d.brief.view
   return (
-    <Glossary.Provider value={deep?.o?.levels?.glossary ?? []}>
+    <Glossary.Provider value={deep?.o?.levels?.glossary ?? NO_TERMS}>
       <div className="max-w-[712px] space-y-6 pr-8">
-        <Remarks id={`${target}:${topic}`} card={topic === 'intent' ? 'Intent' : 'Understanding'} onSend={onRemarks} toast={toast}>
-        <LastAnswer messages={messages} since={b.at} />
-        {topic === 'intent' ? <IntentStory b={b} deep={deep} facts={facts} onSteer={onSteer} toast={toast} /> : <UnderstandingStory b={b} deep={deep} facts={facts} prId={prId} />}
-        {deep?.stale && deep.o && <p className="text-micro text-fg-4">The detail was written for an earlier push.</p>}
+        <Remarks target={d.target} topic={d.topic} notes={d.remarks} onChange={onChange} onSend={onRemarks}>
+          {'points' in c ? <UnderstandingStory c={c} version={d.brief.version} deep={deep} facts={facts} prId={prId} /> : <IntentStory c={c} deep={deep} facts={facts} />}
+          {deep?.stale && deep.o && <p className="text-micro text-fg-4">The detail was written for an earlier push.</p>}
         </Remarks>
       </div>
     </Glossary.Provider>
   )
 }
+const NO_TERMS: never[] = []

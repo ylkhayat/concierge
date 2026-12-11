@@ -1,14 +1,16 @@
-// Over the panel, always in sight: the three things a PR or ticket stands on, live. Shipping (what the work waits on), Intent
-// (is what it should do agreed) and Understanding (do you know what it does). Each is a borderless box of living
-// colour that says what is going on now and changes as the chat goes on; under the pointer (or the keyboard's focus) it
-// opens, inside itself, on what is settled, what it has for the agent and what to ask next. One not assessed yet is
-// pale: point at it and it offers to start, with the question that fits where the conversation stands.
-import { ArrowLeft, CheckCircle2, Copy, Compass, LoaderCircle, RotateCcw, Rocket, Send } from 'lucide-react'
+// Over the panel, always in sight: the three things a PR or ticket stands on. Shipping (what the work waits on), Intent
+// (why it was built this way) and Understanding (what it does). Each is a tile that names itself and says, in one line,
+// where it stands; a click opens its card under the row. An Intent or Understanding tile is in one of five states (not
+// written, being written, ready, out of date, failed: cards.ts), each said on the tile and nowhere else.
+import { AlertCircle, ArrowLeft, CheckCircle2, Copy, Compass, History, LoaderCircle, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { Action, Discussion as D, Topic } from '../../server/discussions.ts'
+import type { Action, CardView as D, Topic } from '../../server/discussions.ts'
 import { CardPage, type CardFacts } from './CardPage.tsx'
+import { COST, pairAction, tileOf, type Tile } from './cards.ts'
+import { useAct, type Act } from '../act.ts'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
+import { Btn } from '../design/Btn.tsx'
 import { api, type Activity } from '../lib.ts'
 import { ago } from '../time.ts'
 import { Tabs } from '../components/Tabs.tsx'
@@ -16,48 +18,37 @@ import { usePhone } from '../components/NextPanel.tsx'
 import { TOPIC, type Discussions, type View } from './Discussion.tsx'
 import type { Tone } from '../ui/Thread.tsx'
 
-// what starting a discussion asks, from where the conversation stands (the discussion's agent reads the PR or ticket,
-// its description and the conversation so far)
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
-/** A vital: a quiet card that always names itself (its colour dot and name), says in one line what is going on now,
- *  and shows how far along it is on a hairline at its foot. A faint tint of its colour drifts across it, faster while
- *  something works on it. Its line stays put under the pointer: what more there is to know (its gist, why, what
- *  happened last) floats under it, in addition. It used to take the status line's place and lift the card a pixel, so
- *  pointing at a vital to read where it stands replaced that very line. A click opens what it holds, under the row. */
-export function Vital({ name, status, lane, meter, foot, busy, idle, flag, back, open, onOpen, peek, glow, stale }: { icon?: ReactNode; name: string; status: string; lane: string; meter?: ReactNode; foot?: ReactNode; busy?: boolean; idle?: boolean; flag?: boolean; back?: ReactNode; open?: boolean; onOpen?: () => void; peek?: ReactNode; glow?: boolean; stale?: string }) {
+/** A vital: a quiet tile that always names itself (its colour dot and name) and says in one line what is going on now.
+ *  A faint tint of its colour drifts across it while something works on it. What more there is to know at a glance
+ *  (`more`) floats under it on hover or focus; a click (or Enter, or Space) opens what it holds, under the row.
+ *  `mark`: its state, in a word, at the end of its line (the line gives it room; the tile never changes size). */
+export function Vital({ name, status, lane, busy, idle, open, onOpen, more, mark, said, side = 'left', loading }: { name: string; status: string; lane: string; busy?: boolean; idle?: boolean; open?: boolean; onOpen?: () => void; more?: ReactNode; mark?: ReactNode; said?: string /* the mark, in words, for who can't see it */; side?: 'left' | 'right'; loading?: boolean }) {
   // its status fades in when it changes, not when the page opens or its data first lands
   const settled = useRef(0)
   useEffect(() => { settled.current = Date.now() }, [])
-  const more = peek ?? (back || foot ? <div className="space-y-1">{back}{foot}</div> : undefined)
   return (
-    <section tabIndex={0} aria-label={`${name}: ${status}`} aria-expanded={onOpen ? open : undefined} style={{ '--lane': lane } as React.CSSProperties}
-             onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) onOpen?.() }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen?.() }}
-             className={`group/v vital relative flex h-9 min-w-0 items-center gap-1.5 ${onOpen ? 'cursor-pointer' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''} ${glow ? 'shadow-[0_0_0_1.5px_var(--lane),0_0_28px_-6px_var(--lane)]' : ''}`}>
+    // (the float is beside the tile, not inside it: the tile clips what is inside it, and the float was never seen)
+    <div className="group/v @container/tile relative min-w-0" style={{ '--lane': lane } as React.CSSProperties}>
+      <section tabIndex={0} role={onOpen ? 'button' : undefined} aria-label={`${name}: ${loading ? 'loading' : status}${said ? `, ${said}` : ''}`} aria-expanded={onOpen ? !!open : undefined}
+               onClick={() => onOpen?.()} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && onOpen) { e.preventDefault(); onOpen() } }}
+               className={`vital flex h-9 min-w-0 items-center gap-1.5 ${onOpen ? 'cursor-pointer' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''}`}>
         <span className={`size-1.5 shrink-0 rounded-full bg-[var(--lane)] ${busy ? 'animate-pulse' : ''}`} />
-        {/* one line: its name, then what is going on now (it was three lines, 68px, a third of a laptop's chat height for three cards) */}
         <span className="label shrink-0 !tracking-[0.03em] text-fg-3 max-sm:normal-case max-sm:!tracking-normal">{name}</span>
-      {/* what is going on now: always there */}
-      <p key={status} className={`min-w-0 flex-1 truncate text-small font-medium text-fg-1 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[detail-in_400ms_var(--ease-out)]' : ''}`}>{status}</p>
-      {/* written for an earlier version of the work: it still says what it knew (it used to give way to "Catching up…") */}
-      {stale && <span className="max-w-[45%] shrink-0 truncate text-micro text-fg-4" title={`This card is ${stale}: it is brought up to date behind what it says`}>{stale}</span>}
-      {flag && <span className="inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-2" title="It has something for the agent: point at it, or open it, to send"><Send className="size-3" /><span className="sr-only">has something for the agent</span></span>}
-      {/* how far along: a hairline along its foot (what happened last shows under the pointer, in its line) */}
-      {meter && <div className="pointer-events-none absolute inset-x-2.5 bottom-[3px] min-w-0">{meter}</div>}
-      {/* under the pointer: its gist (or, with none, why and what happened last), floating, so a glance is enough
-          (closed while its full card is open) */}
+        {/* what is going on now: always there, one line */}
+        {loading ? <span className="h-3 min-w-0 flex-1 animate-pulse rounded-chip bg-fill-strong" aria-hidden />
+          : <span key={status} className={`min-w-0 flex-1 truncate text-small font-medium text-fg-1 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[fade-in_400ms_var(--ease-out)]' : ''}`}>{status}</span>}
+        {mark && <span title={said} className="inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-3">{mark}</span>}
+      </section>
       {more && !open && (
-        <div role="tooltip" className="pointer-events-none invisible absolute left-0 top-full z-40 mt-2 w-[min(380px,85vw)] translate-y-1 rounded-card bg-surface-1 p-3 text-left opacity-0 shadow-[var(--e3)] ring-1 ring-[color-mix(in_oklch,var(--lane)_35%,transparent)] transition-all delay-150 duration-200 group-hover/v:visible group-hover/v:translate-y-0 group-hover/v:opacity-100 group-focus-visible/v:visible group-focus-visible/v:translate-y-0 group-focus-visible/v:opacity-100">
+        <div role="tooltip" className={`pointer-events-none invisible absolute ${side === 'right' ? 'right-0' : 'left-0'} top-full z-40 mt-2 w-[min(380px,85vw)] translate-y-1 rounded-card bg-surface-1 p-3 text-left opacity-0 shadow-e3 ring-1 ring-[color-mix(in_oklch,var(--lane)_35%,transparent)] transition-all delay-150 duration-200 group-hover/v:visible group-hover/v:translate-y-0 group-hover/v:opacity-100 group-focus-within/v:visible group-focus-within/v:translate-y-0 group-focus-within/v:opacity-100`}>
           {more}
         </div>
       )}
-    </section>
+    </div>
   )
 }
-export const Meter = ({ of, at, color, pulse }: { of: number; at: number; color: string; pulse?: boolean }) => (
-  <div className="flex gap-0.5" aria-hidden>{Array.from({ length: of }, (_, i) => <span key={i} style={i < at ? { background: color } : undefined} className={`h-[3px] flex-1 rounded-full transition-colors duration-500 ${i < at ? '' : 'bg-fg-1/8'} ${pulse && i === at - 1 ? 'animate-pulse' : ''}`} />)}</div>
-)
-
 /** What a discussion's suggestion does, whatever shows it (its floating card, the chips in the chat): a steer goes to
  *  the coding agent, a question for someone is copied, a part of Explain opens (or, where there is no Explain, is asked
  *  for in words). Each says what it did. */
@@ -147,159 +138,145 @@ function Update({ at, text }: { at?: string; text: string }) {
   return <p className="flex min-w-0 items-center gap-1 text-micro text-fg-3" title={text}>{at && <span className="shrink-0 tabular-nums text-fg-4">{ago(at)}</span>}{at && <span className="text-fg-4">·</span>}<span className="truncate">{text}</span></p>
 }
 
-/** Shipping: what the work waits on, from its flow, and the latest thing that happened. */
+/** Shipping: what the work waits on, from its flow; on hover, why, and the latest thing that happened. */
 export function ShippingVital({ title, tone, why, busy, update }: { title: string; tone: Tone; why?: ReactNode; at?: number; of?: number; busy?: boolean; update?: { text: string; at: string } }) {
   return (
-    <Vital name="Shipping" icon={<Rocket className="size-3.5 text-[var(--vital-ship)]" />} status={title} lane={tone === 'fail' ? 'var(--st-fail)' : tone === 'ok' ? 'var(--st-ok)' : 'var(--vital-ship)'} busy={busy}
-           foot={update && <Update at={update.at} text={update.text} />}
-           back={why ? <p className="truncate text-meta leading-snug text-fg-2" title={typeof why === "string" ? why : undefined}>{why}</p> : undefined} />
+    <Vital name="Shipping" status={title} lane={tone === 'fail' ? 'var(--st-fail)' : tone === 'ok' ? 'var(--st-ok)' : 'var(--vital-ship)'} busy={busy}
+           more={why || update ? <div className="space-y-1">{why && <p className="text-meta leading-snug text-fg-2">{why}</p>}{update && <Update at={update.at} text={update.text} />}</div> : undefined} />
   )
 }
 
-// what a card is doing while busy, in its own words
-const PHASE: Record<NonNullable<D['phase']>, string> = { refreshing: 'Catching up on the latest work…', answering: 'Answering from the card…', reading: 'Reading the code for this one…' }
+// what each card holds, said before it is written and on its tile's float
+const HOLDS: Record<Topic, string> = {
+  intent: 'Why it was built this way: what was wrong, what was decided, what was set aside, and what is still open.',
+  understanding: 'What it does now: what changes for people, how it works step by step, and what to check before you approve.',
+}
 
-// a card written for an earlier version of the work, in the words of what moved since
-const BEFORE = { push: 'from before the last push', comments: 'from before the new comments', change: 'from before the latest change' }
+/** The state of a card, in a word, at the end of its tile's line. */
+function Mark({ tile }: { tile: Tile }) {
+  // its word shows where the tile has room for it; on a narrow tile the sign alone, and the word on hover and to a screen reader
+  const word = tile.mark && <span className="hidden @[250px]/tile:inline">{tile.mark}</span>
+  if (tile.state === 'writing') return <><LoaderCircle className="size-3 animate-spin" />{word}</>
+  if (tile.state === 'failed') return <span className="inline-flex items-center gap-1 text-fail-text"><AlertCircle className="size-3" />{word}</span>
+  return <span className="inline-flex items-center gap-1 text-wait-text"><History className="size-3" />{word}</span>
+}
 
-/** Intent or Understanding: a card that knows one side of the work. Its few words on the tile, its gist on hover, the
- *  whole page when clicked; asked from the chat's box (Send to Intent / Understanding), it lights up and answers here. */
-export function topicVital({ target, topic, d, other, member, pair, onChange, onSteer, onSteerPr, onView, toast, here, open, onOpen, pane = open, prId, explainPath, explaining, facts }: {
-  facts?: CardFacts // what the page already knows is open (threads, the offer's questions): listed in the cards as facts
-  other?: D // the other card: the two are refreshed together
-  member?: string // the page's own PR or ticket: the Work's parts are read from it (routes/discussions.ts live)
-  pair?: ReturnType<typeof useArm> // Start over waits for a second click
-
-  explaining?: boolean // the PR's explanation is being written: both cards draw from it, so both show it
-  target: string; topic: Topic; d?: D; onChange: (all: Discussions) => void; onSteer: (text: string) => Promise<unknown>
-  onSteerPr?: (number: number, text: string) => Promise<unknown>; onView?: (v: View) => void; toast: Toast; here?: number; prId?: string; explainPath?: string
-  open?: boolean; onOpen?: () => void; pane?: boolean // pane: its card is drawn (open, or fading out under the next one)
-}): { tile: ReactNode; details: ReactNode } {
-  const t = TOPIC[topic], b = d?.brief, started = !!b || !!d?.messages.length, busy = !!d?.busy || !!explaining
-  const asked = (d?.messages ?? []).slice(-6)
-  const fail = (e: Error) => toast(e.message, 'error')
-  // both cards, written (or caught up) together: whoever wants one wants the other, and they load side by side. Stale or
-  // missing: Refresh. Both current: the same button is Start over (forgets what was asked, writes both from scratch)
-  const write = (fresh = false) => { if (!open) onOpen?.(); return api('/discussions/refresh', { target, member, fresh }).then(onChange, fail) }
-  const otherBusy = !!other?.busy, anyBusy = busy || otherBusy
-  const behind = !b || !other?.brief || !!d?.stale || !!other?.stale
-  const neither = !b && !other?.brief
-  const sendSteer = () => d?.steer && onSteer(d.steer).then(() => api('/discussions/sent', { target, topic }).then(onChange)).then(() => toast('Sent to the agent'), fail)
-  const sendPr = (n: number, text: string) => onSteerPr?.(n, text).then(() => api('/discussions/sent', { target, topic, number: n }).then(onChange)).then(() => toast(`Sent to #${n}'s agent`), fail)
-  const act = (a: Action) => actOn(a, { target, topic, onChange, onSteer, onView, toast })
-  const chip = 'inline-flex max-w-full items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1 text-left text-small text-fg-2 transition-colors hover:bg-fill-strong hover:text-fg-1'
-  // being written: its own first words as they come, in place of "Catching up…"
-  const draft = d?.busy && d.phase === 'refreshing' ? d.draft : undefined
-  // a card that exists is never blanked: while it is written again (a push, new comments, Explain being written) it
-  // keeps saying what it knew, marked as from before; only an answer under way takes the line
-  const behindIt = !!b && busy && (!d?.busy || d.phase === 'refreshing')
-  const before = b && d?.stale ? BEFORE[d.staleWhy ?? 'change'] : undefined
-  const status = behindIt ? b.status : busy ? (draft?.status || (d?.busy ? PHASE[d.phase ?? 'answering'] : 'Reading the change…')) : b ? b.status : started ? d!.status || 'Open' : 'Not written yet'
-  const lane = d?.stage === 'concluded' ? 'var(--st-ok)' : `var(--vital-${topic})`
-  const unsent = !!d?.steer && !d.sentAt
-  const tile = (
-    <Vital name={t.label} icon={<t.icon className="size-3.5" style={{ color: lane }} />} status={status} lane={lane} busy={busy} idle={!started && !busy} flag={unsent}
-           glow={busy && (!d?.busy || d.phase !== 'refreshing')} stale={before} open={open} onOpen={started || busy ? onOpen : () => write()}
-           foot={busy ? undefined : b ? <Update at={d!.messages.at(-1)?.at && d!.messages.at(-1)!.at > b.at ? d!.messages.at(-1)!.at : b.at} text={d!.messages.at(-1)?.who === 'agent' ? `answered: ${d!.messages.at(-1)!.text.replace(/[#*_`>]/g, '').slice(0, 80)}` : `written${asked.length ? ` · ${asked.filter((m) => m.who === 'you').length} asked` : ''}`} />
-             : <p className="truncate text-micro text-fg-4">{started ? 'asked before cards' : 'click to write it'}</p>}
-           peek={draft?.short && !b ? (
-             <>
-               <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {draft.status ?? 'Writing…'}</p>
-               <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>
-               <p className="mt-2 text-meta text-fg-3">Being written…</p>
-             </>
-           ) : b ? (
-             <>
-               <p className="flex items-center gap-1.5 text-meta font-semibold text-fg-1"><t.icon className="size-3.5" style={{ color: lane }} />{t.label} · {b.status}</p>
-               <p className="mt-1.5 whitespace-pre-line text-small leading-snug text-fg-1">{b.short}</p>
-               <p className="mt-2 text-meta text-fg-3">{before ? `It is ${before}: Refresh both, in the card, brings both up to date. ` : ''}Click for the whole card · ask it from the box (Send to {t.label})</p>
-             </>
-           ) : !busy ? (
+/** Intent's or Understanding's tile: its few words, its state, and (on hover or focus) its gist. A click opens the card. */
+function TopicTile({ topic, d, loading, open, onOpen }: { topic: Topic; d?: D; loading: boolean; open: boolean; onOpen: () => void }) {
+  const t = TOPIC[topic], tile = tileOf(d), b = d?.brief
+  const gist = tile.state === 'writing' && !b ? d?.draft?.short : b?.short
+  return (
+    <Vital name={t.label} status={tile.text} loading={loading} lane={tile.state === 'failed' ? 'var(--st-fail)' : `var(--vital-${topic})`} busy={tile.state === 'writing'} idle={tile.state === 'unwritten' && !loading}
+           open={open} onOpen={onOpen} side={topic === 'understanding' ? 'right' : 'left'} said={tile.state === 'failed' ? tile.mark ?? 'failed' : tile.mark} mark={tile.mark || tile.state === 'failed' ? <Mark tile={tile} /> : undefined}
+           more={loading ? undefined : tile.state === 'unwritten' ? (
              <>
                <p className="text-small font-medium text-fg-1">{t.question}</p>
-               <p className="mt-1 text-meta text-fg-3">{topic === 'intent' ? 'Why it was built this way: the problem, the decision, what was set aside.' : 'What it does now: before and after, the path through the code, what to check.'} Click to write it.</p>
+               <p className="mt-1 text-meta leading-snug text-fg-3">{HOLDS[topic]} Not written yet: open it to have both cards written ({COST}).</p>
              </>
-           ) : undefined} />
+           ) : (
+             <>
+               {gist && <p className="whitespace-pre-line text-small leading-snug text-fg-1">{gist}</p>}
+               {tile.why && <p className={`text-meta leading-snug ${gist ? 'mt-1.5' : ''} ${tile.state === 'failed' ? 'text-fail-text' : 'text-fg-3'}`}>{tile.why}</p>}
+             </>
+           )} />
   )
-  // what it decided for each PR of the work
-  const per = d?.perPr ?? []
-  const perPr = !!per.length && (
-    <section className="space-y-1.5">
-      <p className="label text-fg-4">Each PR</p>
-      <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
-        {per.map((x) => (
-          <li key={x.number} className={`flex items-start gap-2.5 px-2.5 py-1.5 text-small ${x.number === here ? 'bg-accent-soft' : ''}`}>
-            <span className="shrink-0 font-mono font-medium text-fg-1">#{x.number}</span>
-            <span className="min-w-0 flex-1 text-fg-2">{x.decision}{x.steer && <span className="mt-0.5 block text-meta text-fg-3"><b className="font-medium text-fg-1">Its agent:</b> {x.steer}</span>}</span>
-            {x.steer && (x.sentAt ? <span className="shrink-0 text-meta text-fg-4">Sent</span> : <button onClick={() => sendPr(x.number, x.steer!)} className="shrink-0 rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft">Send</button>)}
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-  // the whole card, under the row, when its tile is clicked: what it knows, then what you asked it
-  const details = pane ? (
-    <div className={`card flex ${prId ? 'h-full' : ''} flex-col gap-3 p-4 transition-shadow duration-300 ${busy ? 'shadow-[0_0_0_1.5px_var(--lane),0_0_36px_-8px_var(--lane)]' : ''}`} style={{ '--lane': lane } as React.CSSProperties}>
-      <div className="flex flex-wrap items-center gap-2">
-        <t.icon className="size-4" style={{ color: lane }} />
-        <span className="text-small font-semibold text-fg-1">{t.label}</span>
-        <span className="text-small text-fg-3">· {status}</span>
-        {before && <span className="text-meta text-fg-4">{before}</span>}
-        <span className="ml-auto inline-flex items-center gap-3 text-meta text-fg-3">
-          {d && d.costUsd > 0 && <span className="tabular-nums text-fg-4" title="What this card has cost so far">${d.costUsd.toFixed(2)}</span>}
-          {anyBusy ? <span className="inline-flex items-center gap-1 text-fg-3"><LoaderCircle className="size-3 animate-spin" />Writing both…</span>
-            : behind ? <button onClick={() => write()} title="Write Understanding and Intent again from the latest work, together" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"><RotateCcw className="size-3" />{neither ? 'Write both' : 'Refresh both'}</button>
-            : <button onClick={() => pair ? pair.arm('start-over', () => void write(true)) : void write(true)} title="Both are up to date: forget them and what was asked, and write both from scratch"
-                      className={`relative inline-flex items-center gap-1 rounded-chip px-1 hover:text-fg-1 ${pair?.armed === 'start-over' ? `${armedCls} font-medium text-fail-text` : ''}`}>
-                {pair?.armed === 'start-over' && <ArmBar on="plain" />}<RotateCcw className="size-3" /><ArmLabel>{pair?.armed === 'start-over' ? 'Confirm: start both over' : 'Start over'}</ArmLabel>
-              </button>}
-        </span>
-      </div>
-      {busy && !behindIt && <p className="flex items-center gap-2 text-small text-fg-2"><LoaderCircle className="size-3.5 animate-spin" style={{ color: lane }} />{status}</p>}
-      {draft?.short && !b && <p className="whitespace-pre-line text-small leading-snug text-fg-1">{draft.short}</p>}
-      {d?.error && <p className="rounded-ctl bg-fail/10 px-2.5 py-1.5 text-small text-fail-text">{d.error}</p>}
-      {/* the card as one page, read top to bottom: on a PR it scrolls inside the card's full height, the actions under it */}
-      <div className={prId ? '-mx-4 min-h-0 flex-1 overflow-y-auto px-4' : ''}>
-        <CardPage topic={topic} target={target} b={b} prId={prId} explainPath={explainPath} facts={facts} messages={d?.messages ?? []} question={t.question} onSteer={target.startsWith('pr:') ? onSteer : undefined} onRemarks={onSteer} toast={toast} />
-        {perPr && <div className="mt-5">{perPr}</div>}
-      </div>
-      {d?.steer && (
-        <div className="flex items-start gap-2 rounded-ctl bg-fill px-2.5 py-2">
-          <span className="min-w-0 flex-1 text-small text-fg-1"><b className="font-semibold">For the agent:</b> {d.steer}</span>
-          {d.sentAt ? <span className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-3"><CheckCircle2 className="size-3.5 text-ok-text" />Sent</span> : <button onClick={sendSteer} className="btn-primary btn-sm inline-flex shrink-0 items-center gap-1.5"><Send className="size-3.5" />Send</button>}
-        </div>
-      )}
-      {!!d?.actions?.length && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {d.actions.map((a, i) => (
-            <button key={i} onClick={() => act(a)} title={a.text} className={chip}>
-              {a.kind === 'steer' ? <Send className="size-3.5 shrink-0" /> : a.kind.startsWith('ask') ? <Copy className="size-3.5 shrink-0" /> : <Compass className="size-3.5 shrink-0" />}<span className="truncate">{a.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  ) : null
-  return { tile, details }
 }
 
-type TopicProps = Omit<Parameters<typeof topicVital>[0], 'topic' | 'd' | 'other' | 'pair' | 'open' | 'onOpen' | 'pane'> & { d?: Discussions }
-/** The row over the panel: the three boxes; under them what a clicked one holds, and (a PR in a stack) whether Intent
- *  and Understanding are about this PR or all of them. A click on one not assessed yet starts it. */
+type CardProps = {
+  target: string; onChange: (all: Discussions) => void; onSteer: (text: string) => Promise<unknown>
+  onSteerPr?: (number: number, text: string) => Promise<unknown>; toast: Toast; here?: number; prId?: string; explainPath?: string
+  facts?: CardFacts // what the page already knows is open (threads waiting on you): listed in the cards as facts
+}
+/** The whole card, under the row: one page read top to bottom. What it shows follows its state: an offer to write it
+ *  (what it will hold, and that it costs), its first words while it is written, the story, or why it failed. */
+function TopicCard({ topic, d, other, write, pair, fill, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */ }) {
+  const t = TOPIC[topic], tile = tileOf(d), b = d?.brief, lane = `var(--vital-${topic})`
+  // both cards are written (or caught up) together: whoever wants one wants the other. One button says which it is
+  const can = pairAction(d, other)
+  const sendPr = (n: number, text: string) => onSteerPr?.(n, text).then(() => api('/discussions/sent', { target, topic, number: n }).then(onChange)).then(() => toast(`Sent to #${n}'s agent`), (e: Error) => toast(e.message, 'error'))
+  // what it decided for each PR of the work
+  const per = d?.perPr ?? []
+  return (
+    <div className={`card flex ${fill ? 'h-full' : ''} flex-col gap-3 p-4`} style={{ '--lane': lane } as React.CSSProperties}>
+      <div className="flex min-h-6 flex-wrap items-center gap-2">
+        <t.icon className="size-4" style={{ color: lane }} />
+        <h2 className="text-small font-semibold text-fg-1">{t.label}</h2>
+        {tile.state === 'stale' && <span className="text-meta text-fg-3">{tile.why}</span>}
+        <span className="ml-auto inline-flex items-center gap-3 text-meta text-fg-3">
+          {d && d.costUsd > 0 && <span className="tabular-nums text-fg-4" title="What this card has cost so far">${d.costUsd.toFixed(2)}</span>}
+          {(can === 'refresh' || can === 'retry') && b && <Btn variant="ghost" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()} title={`Writes Intent and Understanding again from the latest work, together: ${COST}`}>{can === 'retry' ? 'Try again' : 'Refresh both'} · {COST}</Btn>}
+          {can === 'over' && (
+            <button onClick={() => pair.arm('start-over', () => void write.run(true))} title={`Both are up to date: forget them and what was asked, and write both from scratch (${COST}). Your remarks stay.`}
+                    className={`relative inline-flex items-center gap-1 rounded-chip px-1 hover:text-fg-1 ${pair.armed === 'start-over' ? `${armedCls} font-medium text-fail-text` : ''}`}>
+              {pair.armed === 'start-over' && <ArmBar on="plain" />}<RotateCcw className="size-3" /><ArmLabel>{pair.armed === 'start-over' ? `Confirm: start both over (${COST})` : 'Start over'}</ArmLabel>
+            </button>
+          )}
+        </span>
+      </div>
+      {/* why it failed, with the card it had (if any) kept under it */}
+      {tile.state === 'failed' && (
+        <div role="alert" className="space-y-2 rounded-ctl bg-fail/10 px-3 py-2.5">
+          <p className="text-small text-fail-text">{tile.why}</p>
+          {!b && <Btn variant="outline" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()}>Try again · {COST}</Btn>}
+        </div>
+      )}
+      {/* the card as one page, read top to bottom: on a PR it scrolls inside the card's full height */}
+      <div className={fill ? '-mx-4 min-h-0 flex-1 overflow-y-auto px-4' : ''}>
+        {b ? <CardPage d={{ ...d!, brief: b }} prId={prId} explainPath={explainPath} facts={facts} onChange={onChange} onRemarks={onSteer} />
+          : tile.state === 'writing' ? (
+            <div className="max-w-[712px] space-y-3" aria-live="polite">
+              <div className="min-h-[4.5rem]">
+                {d?.draft?.short ? <p className="whitespace-pre-line text-body leading-relaxed text-fg-1">{d.draft.short}</p>
+                  : <div className="space-y-2.5 pt-1" aria-hidden>{['w-11/12', 'w-4/5', 'w-2/3'].map((w) => <span key={w} className={`block h-3.5 animate-pulse rounded-chip bg-fill-strong ${w}`} />)}</div>}
+              </div>
+              <p className="text-small text-fg-3">Its first words, as they are written. The whole card follows in a few seconds.</p>
+            </div>
+          ) : tile.state === 'unwritten' ? (
+            <div className="max-w-[60ch] space-y-3">
+              <p className="text-body font-medium text-fg-1">{t.question}</p>
+              <p className="text-small leading-relaxed text-fg-2">{HOLDS[topic]}</p>
+              <p className="text-small leading-relaxed text-fg-3">Intent and Understanding are written together, from the description, the tickets and the {prId ? 'diff' : 'work so far'}. It takes a few seconds and costs {COST}.</p>
+              <Btn variant="primary" size="sm" icon={Sparkles} act={write} onClick={() => void write.run()}>Write both · {COST}</Btn>
+            </div>
+          ) : null}
+        {!!per.length && (
+          <section className="mt-5 space-y-1.5">
+            <p className="label text-fg-4">Each PR</p>
+            <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
+              {per.map((x) => (
+                <li key={x.number} className={`flex items-start gap-2.5 px-2.5 py-1.5 text-small ${x.number === here ? 'bg-accent-soft' : ''}`}>
+                  <span className="shrink-0 font-mono font-medium text-fg-1">#{x.number}</span>
+                  <span className="min-w-0 flex-1 text-fg-2">{x.decision}{x.steer && <span className="mt-0.5 block text-meta text-fg-3"><b className="font-medium text-fg-1">Its agent:</b> {x.steer}</span>}</span>
+                  {x.steer && (x.sentAt ? <span className="shrink-0 text-meta text-fg-4">Sent</span> : <button onClick={() => sendPr(x.number, x.steer!)} className="shrink-0 rounded-chip px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft">Send</button>)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+type TopicProps = CardProps & { d?: Discussions; member?: string; onView?: (v: View) => void; explaining?: boolean }
+const TOPICS = ['intent', 'understanding'] as const
+/** The row over the panel: the three tiles; under them the card of the one you opened, and (a PR in a stack) whether
+ *  Intent and Understanding are about this PR or all of them. Opening a card is free: one not written yet says what it
+ *  will hold and what writing it costs, and writes on its button (a click on the tile used to start the writing). */
 export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNode; topics: TopicProps; scope?: { size: number; stack: boolean; set: (stack: boolean) => void }; inline?: boolean }) {
   const [open, setOpen] = useState<Topic>()
   // a phone: an open card is a screen of its own, over the thread, with a way back (not a box squeezed under the row)
-  const phone = usePhone()
-  const sheet = phone
-  const sheetRef = useRef<HTMLDivElement>(null)
-  // asked from the chat's box: that card opens, to light up and answer where you can see it
-  useEffect(() => { const on = (e: Event) => setOpen((e as CustomEvent<Topic>).detail); addEventListener('vital-ask', on); return () => removeEventListener('vital-ask', on) }, [])
-  // the floating details close on Esc or a click anywhere else
-  const box = useRef<HTMLDivElement>(null)
+  const sheet = usePhone()
+  const box = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null)
+  // the card closes on Esc or a click anywhere else; the keyboard goes into it when it opens, and back to its tile after
+  const from = useRef<HTMLElement | null>(null)
+  const close = () => { setOpen(undefined); from.current?.focus({ preventScroll: true }) }
+  const toggle = (tp: Topic) => { if (open === tp) return close(); if (!open) from.current = document.activeElement as HTMLElement | null; setOpen(tp) }
+  useEffect(() => { if (open) panel.current?.focus({ preventScroll: true }) }, [open])
   useEffect(() => {
-    if (!open || inline) return
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !sheetRef.current?.contains(e.target as Node)) setOpen(undefined) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(undefined) }
+    if (!open) return
+    const away = (e: PointerEvent) => { if (!inline && !box.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node)) setOpen(undefined) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) close() }
     addEventListener('pointerdown', away); addEventListener('keydown', esc)
     return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', esc) }
   }, [open, inline])
@@ -321,12 +298,21 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
   const [was, setWas] = useState<{ now?: Topic; was?: Topic }>({})
   if (was.now !== open) setWas({ now: open, was: open && was.now ? was.now : undefined })
   useEffect(() => { if (!was.was) return; const t = setTimeout(() => setWas((x) => ({ now: x.now })), 220); return () => clearTimeout(t) }, [was])
-  const { d, ...rest } = topics
+  const { d, member, onView: _view, explaining: _explaining, ...card } = topics
   const pair = useArm()
-  const v = (['intent', 'understanding'] as const).map((tp) => topicVital({ ...rest, topic: tp, d: d?.[tp], other: d?.[tp === 'intent' ? 'understanding' : 'intent'], pair, open: open === tp, pane: open === tp || was.was === tp, onOpen: () => setOpen(open === tp ? undefined : tp) }))
+  // both cards, written together: where the work moved on, or (fresh: Start over) from scratch, forgetting what was asked
+  const write = useAct((fresh?: boolean) => (api('/discussions/refresh', { target: card.target, member, fresh: !!fresh }) as Promise<Discussions>).then(card.onChange))
+  // a PR's story takes the chat's whole height and scrolls inside it; an offer to write, or a failure, is as tall as it is
+  const shown = open && d?.[open], tall = !inline && !!card.prId && !!shown && (!!shown.brief || tileOf(shown).state === 'writing')
+  const cards = TOPICS.map((tp) => (open === tp || was.was === tp) && (
+    <div key={tp} inert={tp !== open} aria-hidden={tp !== open || undefined}
+         className={`col-start-1 row-start-1 min-h-0 min-w-0 ${tp === open ? `relative z-[1] ${was.was && !sheet ? 'animate-[fade-in_180ms_var(--ease-out)]' : ''}` : 'pointer-events-none opacity-0'}`}>
+      <TopicCard {...card} fill={tall || (sheet && !!card.prId)} topic={tp} d={d?.[tp]} other={d?.[tp === 'intent' ? 'understanding' : 'intent']} write={write} pair={pair} />
+    </div>
+  ))
   return (
     <div ref={box} className={`relative space-y-2.5 ${inline ? '' : 'px-3 py-2'}`}>
-      <div className="grid grid-cols-3 gap-2">{shipping}{v[0].tile}{v[1].tile}</div>
+      <div className="grid grid-cols-3 gap-2">{shipping}{TOPICS.map((tp) => <TopicTile key={tp} topic={tp} d={d?.[tp]} loading={!d} open={open === tp} onOpen={() => toggle(tp)} />)}</div>
       {scope && (
         <div className="flex items-center gap-2 px-1 text-small">
           <span className="text-fg-3">Intent and Understanding of</span>
@@ -334,30 +320,24 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
                 options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
         </div>
       )}
-      {/* what a clicked one holds: floating over the panel under the row, so nothing below it moves. One container for
-          both cards: it rises in when one opens and stays while you switch, the two cards stacked in its one cell */}
-      {/* on the page's own layer (a portal): over the tab bar and the status bar, whatever holds the row */}
+      {/* a phone: on the page's own layer (a portal), over the tab bar and the status bar: a screen of its own, so
+          nothing behind it is reachable while it is open */}
       {open && sheet && createPortal(
-        <div ref={sheetRef} role="dialog" aria-label={TOPIC[open].label} className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col bg-bg-app pt-[env(safe-area-inset-top)] animate-[detail-in_200ms_var(--ease-snappy)]">
+        <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${TOPIC[open].label} card`} className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col bg-bg-app pt-[env(safe-area-inset-top)] outline-none animate-[detail-in_200ms_var(--ease-snappy)]">
           <div className="flex shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
-            <button onClick={() => setOpen(undefined)} className="btn-ghost inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />Back</button>
+            <button onClick={close} className="btn-ghost inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />Back</button>
             <span className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1">{TOPIC[open].label}</span>
           </div>
-          {/* one scroll for the card; a board (a PR's) takes the height that is left and pans inside itself */}
-          <div className={`grid min-h-0 flex-1 p-3 pb-[calc(12px+env(safe-area-inset-bottom))] ${rest.prId ? 'grid-rows-[minmax(0,1fr)]' : 'overflow-y-auto overscroll-contain'}`}>
-            {(['intent', 'understanding'] as const).map((tp, i) => v[i].details && (
-              <div key={tp} inert={tp !== open} aria-hidden={tp !== open || undefined}
-                   className={`col-start-1 row-start-1 min-h-0 min-w-0 ${tp === open ? 'relative z-[1]' : 'pointer-events-none opacity-0'}`}>{v[i].details}</div>
-            ))}
-          </div>
+          {/* one scroll for the card; a PR's takes the height that is left and scrolls inside itself */}
+          <div className={`grid min-h-0 flex-1 p-3 pb-[calc(12px+env(safe-area-inset-bottom))] ${card.prId ? 'grid-rows-[minmax(0,1fr)]' : 'overflow-y-auto overscroll-contain'}`}>{cards}</div>
         </div>, document.body,
       )}
+      {/* wider: floating over the panel under the row, so nothing below it moves. One container for both cards: it
+          rises in when one opens and stays while you switch, the two cards stacked in its one cell */}
       {open && !sheet && (
-        <div className={`grid animate-[detail-in_200ms_var(--ease-snappy)] ${inline ? '' : `absolute inset-x-3 top-full z-30 -mt-1 overflow-hidden rounded-card bg-surface-1 shadow-[var(--e3)] ${rest.prId ? 'grid-rows-[minmax(0,1fr)]' : 'max-h-[min(70vh,560px)] overflow-y-auto'}`}`} style={inline || !rest.prId ? undefined : { height: room }}>
-          {(['intent', 'understanding'] as const).map((tp, i) => v[i].details && (
-            <div key={tp} inert={tp !== open} aria-hidden={tp !== open || undefined}
-                 className={`col-start-1 row-start-1 min-h-0 min-w-0 ${tp === open ? `relative z-[1] ${was.was ? 'animate-[fade-in_180ms_var(--ease-out)]' : ''}` : 'pointer-events-none'}`}>{v[i].details}</div>
-          ))}
+        <div ref={panel} tabIndex={-1} role="dialog" aria-label={`${TOPIC[open].label} card`}
+             className={`grid outline-none animate-[detail-in_200ms_var(--ease-snappy)] ${inline ? '' : `absolute inset-x-3 top-full z-30 -mt-1 overflow-hidden rounded-card bg-surface-1 shadow-e3 ${tall ? 'grid-rows-[minmax(0,1fr)]' : 'max-h-[min(70vh,560px)] overflow-y-auto'}`}`} style={tall ? { height: room } : undefined}>
+          {cards}
         </div>
       )}
     </div>
