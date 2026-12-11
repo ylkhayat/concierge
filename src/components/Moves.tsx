@@ -389,7 +389,8 @@ export function MovesCard({ next, replyUrl, replanUrl, busy, headed, idle, hush 
 
   // not read yet: its usual height in quiet bars (a row, two steps, the Go), so nothing under or over it jumps when it lands
   if (mode === 'loading') return next.error
-    ? <Note>Next step unknown. <button onClick={next.refetch} className="font-medium underline decoration-current/30 underline-offset-2 hover:text-fg-1">Read again</button></Note>
+    // (the skeleton's height, so the failure doesn't pull what is under it up)
+    ? <div className="space-y-1.5"><div className="text-small" style={{ minHeight: '4.5em' }}><Note>Next step unknown. <button onClick={next.refetch} className="font-medium underline decoration-current/30 underline-offset-2 hover:text-fg-1">Read again</button></Note></div><div className="min-h-7" /></div>
     : <div className="space-y-1.5"><Skeleton lines={3} /><div className="flex min-h-7 items-center justify-end"><SkeletonBox className="h-6 w-20" /></div></div>
   return (
     <div className="space-y-1.5" data-next={mode}>
