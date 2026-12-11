@@ -63,6 +63,9 @@ const busy = (sent: Promise<unknown>) => {
   clicked = undefined
   // a Btn (data-act) shows its own state from its act, for as long as the whole act takes: not marked a second time here
   if (!el || el.dataset.busy || el.dataset.act) return
+  // going somewhere is not doing something: a view in the rail, a tab, a row of a list. The write that happened to follow
+  // the click (a view marked seen, a list asked to refresh) is not the click's, and the button spun for it
+  if (el.closest('nav, [role="tablist"], [data-nav]') || el.matches('[aria-current], [aria-selected], [role="tab"], [role="option"]')) return
   el.dataset.busy = getComputedStyle(el).position === 'static' ? 'rel' : '1'
   el.setAttribute('aria-busy', 'true')
   const since = Date.now(), done = () => setTimeout(() => { delete el.dataset.busy; el.removeAttribute('aria-busy') }, Math.max(0, 250 - (Date.now() - since))) // long enough to be seen
