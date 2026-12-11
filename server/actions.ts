@@ -2,7 +2,7 @@
 // or every PR it fits at once. Every one reports into the PR's activity feed, step by step.
 import { ciAsk } from './ci.ts'
 import { reach } from './launch.ts'
-import { checkedOut, missingError, missingFor } from './setup.ts'
+import { checkedOut, missingError, missingFor, reviewIn } from './setup.ts'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -219,7 +219,7 @@ const DEFS: Def[] = [
   {
     id: 'crit-restart', group: 'crit', label: 'Restart crit', scopes: ['this', 'stack', 'all'],
     hint: 'Bring a stopped crit back on the same port with the same session. Comments are kept.',
-    applies: (p) => critDown(p) && checkedOut(p.repo),
+    applies: (p) => reviewIn() !== 'concierge' && critDown(p) && checkedOut(p.repo),
     go: (targets, _, mirror) => Promise.all(targets.map((p) => track(p, 'crit-restart', 'Restart crit', (log) => restartCrit(p, log).then((port) => `back on :${port}`), mirror))),
   },
   {
@@ -378,6 +378,7 @@ async function track(p: Pr, action: string, label: string, work: (log: Log) => P
 }
 
 export async function restartCrit(p: Pr, log: Log = () => {}) {
+  if (reviewIn() === 'concierge') throw new Error('crit is turned off: reviews are read in Concierge (Settings, Reviews)')
   const crit = critOfPr(p)
   if (!p.job || !crit?.sessionKey || !crit.port) throw new Error('No crit session to restart')
   if (crit.live) return crit.port

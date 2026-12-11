@@ -75,7 +75,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
   return (
     <>
       <Button variant="bare" popoverTarget="load" style={{ anchorName: '--load' } as CSSProperties} onClick={read}
-              title={load ? `${agents} agent${agents === 1 ? '' : 's'} · ${load.crit.length} crit · ${load.total.cpu}% CPU · ${fmt(load.total.mb)}` : 'What is running'} aria-label="What is running"
+              title={load ? `${agents} agent${agents === 1 ? '' : 's'} · ${load.critOff && !load.crit.length ? '' : `${load.crit.length} crit · `}${load.total.cpu}% CPU · ${fmt(load.total.mb)}` : 'What is running'} aria-label="What is running"
               className={`group relative rounded-ctl p-2 transition-all hover:bg-hover ${hot ? 'text-fail-text' : count ? 'text-fg-2 ' : 'text-fg-3'}`}>
         <Gauge className="size-4" />
         {!count && stopped.length > 0 && <span title={`${stopped.length} stopped`} className="absolute -right-0.5 -top-0.5 rounded-full bg-wait px-1 text-micro font-semibold tabular-nums leading-[14px] text-white">{stopped.length}</span>}
@@ -129,13 +129,13 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
                 </ul>
               </Card>
             )}
-            <Card icon={MessagesSquare} title="crit servers" meta={String(load.crit.length)} action={btn('crit', 'Stop', load.crit.length)}>
+            {(!load.critOff || load.crit.length > 0) && <Card icon={MessagesSquare} title="crit servers" meta={String(load.crit.length)} action={btn('crit', 'Stop', load.crit.length)}>
               {load.crit.length ? (
                 <ul className="space-y-1">{load.crit.slice(0, 3).map((c) => (
                   <li key={c.pid}><Item target={c.target} go={go} dot="bg-ok" aside={`:${c.port}`}>{c.name}</Item></li>
                 ))}{load.crit.length > 3 && <li className="pl-3.5 text-fg-3">+{load.crit.length - 3} more</li>}</ul>
               ) : <p className="text-fg-3">None. Comments are kept; Restart crit brings a review back.</p>}
-            </Card>
+            </Card>}
             <WorktreesSection wts={wts} cleaning={cleaning} armed={armed === 'worktrees'} armedForce={armed === 'worktrees-force'} onClean={() => clean()} onForce={() => clean(true)} auto={auto} onAuto={toggleAuto} />
             {btn('all', 'Stop everything', count + load.queued, true)}
           </div>

@@ -8,6 +8,8 @@ import { test } from 'node:test'
 const root = mkdtempSync(join(tmpdir(), 'review-deck-'))
 process.env.CRIT_DIR = join(root, 'crit')
 const { critFor, refreshCrit, statusOf } = await import('./crit.ts')
+const { config } = await import('./store.ts')
+config.reviewIn = 'crit' // these are crit's own tests; without it, a machine with no crit installed reads reviews in Concierge
 // critFor reads a snapshot that refreshes in the background: ask for a key, refresh, then read
 const fresh = async (seen: Parameters<typeof critFor>[0], wt?: string) => { critFor(seen, wt); await refreshCrit(); return critFor(seen, wt) }
 
@@ -51,6 +53,10 @@ test('status machine', () => {
   assert.equal(statusOf({ ...base, myReview: { commitId: 'h1' } }, crit, true), 'new') // re-review
   assert.equal(statusOf({ ...base, closed: true }, crit, true), 'closed')
   assert.equal(statusOf(base, { ...crit, live: true }, true), 'ready') // started by hand
+  // crit turned off: a crit left up from before starts nothing and is nothing to open
+  config.reviewIn = 'concierge'
+  assert.equal(statusOf(base, { ...crit, live: true }, true), 'new')
+  config.reviewIn = 'crit'
   assert.equal(statusOf({ ...base, job: job('running', 'h2', 'post') }, crit, true), 'posting')
   // a failed post is failed (the pipeline offers the retry); the review itself is kept for it
   assert.equal(statusOf({ ...base, job: { ...job('failed', 'h2', 'post'), reviewDone: true } }, crit, true), 'failed')
