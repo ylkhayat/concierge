@@ -248,7 +248,7 @@ function OnMachines({ w, name }: { w?: Where; name: string }) {
   )
 }
 /** A list still being asked for: the kit's skeleton, `rows` lines tall in a card (other pages import this name). */
-export const Skeleton = ({ rows = 5 }: { rows?: number }) => <KitSkeleton lines={rows} className="card space-y-1 p-3" />
+export const Skeleton = ({ rows = 5, error, retry }: { rows?: number; error?: unknown; retry?: () => void }) => <KitSkeleton lines={rows} error={error} retry={retry} className="card space-y-1 p-3" />
 
 const chip = 'inline-flex items-center rounded-chip px-2 py-0.5 text-meta font-medium text-fg-2 ring-1 ring-line transition-colors hover:text-fg-1 hover:ring-line-strong'
 const btn = 'inline-flex items-center gap-1.5 btn-primary'

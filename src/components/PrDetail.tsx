@@ -58,10 +58,10 @@ const STEPS_MINE = ['Feedback', 'Preparing', 'With you', 'Fixing', 'All clear']
 /** The PR's description, fetched when you open it (the live list leaves it out), again when the PR changes. */
 export function Description({ pr }: { pr: PrView }) {
   // cached per PR and update: read again only when the PR changed
-  const { data: b } = useApi<{ body: string; bodyHtml: string }>(pr.hasBody ? `/prs/${enc(pr.id)}/body?at=${pr.updatedAt}` : undefined, { staleTime: Infinity })
+  const { data: b, error: bodyError, refetch: bodyAgain } = useApi<{ body: string; bodyHtml: string }>(pr.hasBody ? `/prs/${enc(pr.id)}/body?at=${pr.updatedAt}` : undefined, { staleTime: Infinity })
   if (!pr.hasBody) return <p className="px-5 py-10 text-center text-reading text-fg-3">No description.</p>
   // its lines' own height while it is read: a bare spinner had none, and the text then pushed everything down
-  if (!b) return <Skeleton lines={8} size="body" className="px-5 py-4" />
+  if (!b) return <Skeleton lines={8} size="body" className="px-5 py-4" error={bodyError} retry={() => void bodyAgain()} />
   // body_html is rendered and sanitized by GitHub, same as on github.com
   return b.bodyHtml
     ? <div className="prose px-5 py-4" dangerouslySetInnerHTML={{ __html: b.bodyHtml }} />

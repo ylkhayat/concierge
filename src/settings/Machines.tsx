@@ -22,7 +22,7 @@ export function Access({ toast }: { toast: Toast }) {
   const q = useApi<{ logins: string[]; you?: string; proxied?: boolean; fromEnv: string[] }>('/access')
   const [add, setAdd] = useState('')
   const v = q.data
-  if (!v) return <Skeleton rows={2} />
+  if (!v) return <Skeleton rows={2} error={q.error} retry={() => void q.refetch()} />
   const save = (logins: string[], msg: string) => api('/access', { logins: logins.filter((l) => !v.fromEnv.includes(l)) }).then(() => { void q.refetch(); toast(msg) })
   const go = async () => { const l = add.trim(); if (!l || v.logins.includes(l)) return; await save([...v.logins, l], `${l} can open it`); setAdd('') }
   return (

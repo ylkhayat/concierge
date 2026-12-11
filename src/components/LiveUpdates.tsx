@@ -66,7 +66,7 @@ export function LiveUpdates({ toast }: { toast: Toast }) {
     return () => clearInterval(t)
   }, [signIn?.code]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!v) return <Skeleton rows={3} />
+  if (!v) return <Skeleton rows={3} error={q.error} retry={() => void q.refetch()} />
   const connected = v.repos.filter((r) => r.id)
   const live = connected.filter((r) => r.live)
   const chosen = picked ?? new Set(v.repos.filter((r) => !r.id && r.watched && r.problem?.problem !== 'no-admin').map((r) => r.repo))
