@@ -183,7 +183,7 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
             <Meta label="Session">
               <button onClick={() => resumeCmd && navigator.clipboard.writeText(resumeCmd).then(() => { setCopied(true); toast('Resume command copied'); setTimeout(() => setCopied(false), 1500) })}
                       className="group/sid flex items-center gap-1 font-mono text-fg-2 transition-colors hover:text-accent-text" title="Copy resume command">
-                {job.sessionId.slice(0, 8)}{copied ? <Check className="size-3.5 text-ok-text" /> : <Copy className="size-3.5 opacity-0 transition-opacity group-hover/sid:opacity-100" />}
+                {job.sessionId.slice(0, 8)}{copied ? <Check className="size-3.5 text-ok-text" /> : <Copy className="size-3.5 opacity-0 transition-opacity group-hover/sid:opacity-100 group-focus-visible/sid:opacity-100" />}
               </button>
             </Meta>
           </dl>
@@ -320,7 +320,7 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   const parentLinks = <>
               <LinkedPills linked={pr.linked} onOpen={onOpenLinked} />
               <a href={pr.url} target="_blank" rel="noreferrer" title="Open on GitHub (g h)" className="group/link inline-flex items-center gap-0.5 font-mono transition-colors hover:text-accent-text">
-                {pr.repo.split('/')[1]}#{pr.number}<ArrowUpRight className="size-3.5 -translate-x-0.5 opacity-0 transition-all group-hover/link:translate-x-0 group-hover/link:opacity-100" />
+                {pr.repo.split('/')[1]}#{pr.number}<ArrowUpRight className="size-3.5 -translate-x-0.5 opacity-0 transition-all group-hover/link:translate-x-0 group-hover/link:opacity-100 group-focus-visible/link:translate-x-0 group-focus-visible/link:opacity-100" />
               </a>
               {pr.draft && <span className="rounded-full bg-fill px-2 py-0.5 text-meta font-medium text-fg-2 ">Draft</span>}
             </>

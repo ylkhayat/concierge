@@ -59,7 +59,7 @@ export function RepoPicker({ value, repos, total, onChange, unit, wide }: { valu
       </button>
       <div id="repo-picker" ref={pop} popover="auto"
            style={{ positionAnchor: '--repo-picker', positionArea: 'right span-bottom', inset: 'auto' } as CSSProperties}
-           className="m-0 ml-2 max-h-[calc(70vh/var(--z))] w-[280px] overflow-y-auto rounded-card border-0 bg-surface-2 p-1.5 text-fg-2 shadow-e2 ">
+           className="m-0 ml-2 max-h-[calc(70vh/var(--z))] w-[min(280px,calc(100vw/var(--z)-24px))] overflow-y-auto rounded-card border-0 bg-surface-2 p-1.5 text-fg-2 shadow-e2 ">
         <p className="px-2.5 pb-1.5 pt-1 label text-fg-3">Show one repository</p>
         {repos.length > 6 && (
           <label className="mb-1 flex items-center gap-2 rounded-ctl bg-fill px-2.5 py-1.5 text-small">
