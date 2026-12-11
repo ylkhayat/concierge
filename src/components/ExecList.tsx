@@ -261,6 +261,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
               : g.id === 'needs-you' ? <span className="truncate font-medium text-wait-text">Asked you on Linear</span>
               : t.waitsOn ? <span className="truncate text-accent-text" title={`Done and pushed. Its stack is submitted in order once ${t.waitsOn} ${t.waitsOn.includes(',') ? 'are' : 'is'} ready too`}>Ready · waits on {t.waitsOn}</span>
               : SAYS_GROUP.test(t.state) ? null : <span className="truncate">{t.state}</span>}
+            {!!t.replanning && <span className="flex shrink-0 items-center gap-1 rounded-full bg-run/10 px-1.5 font-medium text-run-text"><Spinner size="xs" />replanning</span>}
             {!!t.background && <span className="flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-1.5 font-medium text-ok-text" title={`${t.background} running in the background (open it to see what)`}><span className="size-1.5 animate-pulse rounded-full bg-ok" />{t.background} bg</span>}
             {/* its time, swapped on hover for the quick actions in the same place: what's on stays lit, a click shows at once */}
             <span className="ml-auto grid shrink-0 items-center [&>*]:col-start-1 [&>*]:row-start-1">

@@ -1114,7 +1114,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
       <div className="flex shrink-0 items-center gap-2 border-b border-line p-2 md:hidden">
         <select aria-label="Plan" value={current ?? ''} onChange={(e) => setOpen(e.target.value)} className="field min-w-0 flex-1 text-small">
           <option value="new">New plan</option>
-          {plans.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+          {plans.map((x) => <option key={x.id} value={x.id}>{x.title}{x.creating ? ' · creating its tickets' : x.busy ? (x.count ? ' · replanning' : ' · drafting') : ''}</option>)}
         </select>
         <button onClick={() => setOpen('new')} aria-label="New plan" className="btn-outline btn-sm inline-flex items-center gap-1"><Plus className="size-3.5" />New</button>
       </div>
@@ -1123,7 +1123,9 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
         {plans.map((x) => (
           <Button variant="bare" key={x.id} onClick={() => setOpen(x.id)} className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}>
             <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
-            <span className="block text-micro text-fg-3">{x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}</span>
+            {/* what it is doing now, in words, where its counts are: the spinner alone said busy, not with what */}
+            {x.busy || x.creating ? <span className="block text-micro text-run-text">{x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…'}</span>
+              : <span className="block text-micro text-fg-3">{x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}</span>}
           </Button>
         ))}
       </nav>

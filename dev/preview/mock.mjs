@@ -107,7 +107,7 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
   const mine = i % 4 === 3, status = mine ? ['new', 'answered', 'clear', 'approved'][i % 4] : STATUSES[i % STATUSES.length]
   return { id: `${repoOf(i)}#${100 + i}`, repo: repoOf(i), number: 100 + i, title: `${['feat', 'fix', 'chore'][i % 3]}(billing): ${say(i, 6 + (i % 5))}`, url: `https://github.com/acme/app/pull/${100 + i}`,
     author: { login: `dev${i % 6}`, avatar: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, draft: false, base: 'main', head: `b${i}`, headSha: `sha${i}`, additions: 10 + i * 3, deletions: i, changedFiles: 1 + (i % 9),
-    createdAt: new Date(now - i * 3600e3).toISOString(), updatedAt: new Date(now - i * 600e3).toISOString(), firstSeenAt: new Date(now - i * 3600e3).toISOString(),
+    createdAt: new Date(now - i * 3600e3).toISOString(), updatedAt: new Date(now - i * 600e3).toISOString(), firstSeenAt: new Date(now - i * 3600e3).toISOString(), ...(i === 1 && { replanning: '2 new comments from the reviewer' }),
     requested: !mine, mine, closed: false, dismissed: false, hasBody: false, background: 0, status, missing: [], linked: [],
     flow: { state: mine ? 'feedback' : 'to-review', step: 0, why: 'Requested from you', next: 'run', also: [] } }
 })
@@ -152,6 +152,7 @@ const quick = { // a card the quick call wrote: stored as a picture and labelled
       setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a pricing page change.' }, { label: 'Export, then remove', why: 'Loses history and comments; admins asked for less work, not more.' }],
       open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'] } },
 }
+let updateAsked = false, updateNow = false
 const TOPICS = ['intent', 'understanding']
 const blankCard = (target, topic) => ({ target, topic, messages: [], stage: 'new', status: 'not discussed', summary: '', costUsd: 0 })
 const readyCard = (target, topic, more = {}) => ({ ...blankCard(target, topic), stage: 'open', status: quick[topic].status, summary: quick[topic].short, costUsd: 0.02, brief: structuredClone(quick[topic]), ...more })
@@ -220,6 +221,12 @@ const stale = (...paths) => { for (const r of pages) r.write(`event: stale\ndata
 const bodyOf = (req) => new Promise((done) => { let b = ''; req.on('data', (c) => { b += c }); req.on('end', () => { try { done(JSON.parse(b || '{}')) } catch { done({}) } }) })
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
+  // MOCK_UPDATE=behind|building|draining: the update chip with a newer version to take, or an update under way (a click on it then is "now")
+  if (process.env.MOCK_UPDATE && p === '/update') {
+    if (req.method === 'POST') { let b = ''; for await (const c of req) b += c; updateNow = /"now":true/.test(b) || updateNow; updateAsked = true; return json(res, { ok: true }) }
+    const phase = updateNow ? 'restarting' : updateAsked && process.env.MOCK_UPDATE === 'behind' ? 'building' : process.env.MOCK_UPDATE
+    return json(res, { deployed: 'aaaaaaa', latest: { sha: 'bbbbbbbcccc', n: 812 }, status: phase === 'behind' ? { phase: 'idle', text: '', busy: false } : { phase, text: phase === 'draining' ? 'Built; waiting for 2 agents to finish' : 'Building v812', busy: true } })
+  }
   if (LIST && p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     pages.add(res); req.on('close', () => pages.delete(res))

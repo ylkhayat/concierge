@@ -134,7 +134,7 @@ import { settingsRoutes } from './routes/settings.ts'
 import { debugRoutes } from './routes/debug.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
-export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackUnfinished?: string; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
+export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & { replanning?: string; aside?: boolean; queued?: Queued; hasBody: boolean; background: number; status: Status; flow: Flow; missing: string[]; crit?: Crit; op?: Op; repoPath?: string; codebaseMap?: { task?: BaseTask; mappedAt?: string }; linked: Linked[]; waiting?: { label: string; why: string; until?: number }; pinned?: boolean; stackRun?: 'queued' | 'running'; stackUnfinished?: string; stackWorking?: boolean; stackHelper?: Helper; stackRoot?: { since: string; branches: Branch[] }; stackAnswered?: string; critOff?: boolean; driven?: string; rerequestOn?: boolean; lane?: Lane; plan?: Omit<Plan, 'lanes'> }
 /** An error in a few words, with what is under Node's bare "fetch failed" (ENOTFOUND: no DNS, a timeout, a reset). */
 const whyFailed = (e: unknown) => {
   const c = (e as { cause?: { code?: string; message?: string } }).cause
@@ -258,7 +258,7 @@ function baseViews(): PrView[] {
       // a PR of a stack whose agent left work to do (not a decision): the pass's to take (Drive), never ready on a guess
       const left = (!said || said.flow.state === 'waiting') && p.mine && p.stack && p.stack.length > 1 && p.job?.state === 'done' ? (q0.job?.next?.steps ?? []).filter((x) => x.kind === 'do' && agentWork(q0.job?.next, x.text)) : []
       const work = !(q.job?.next?.steps ?? []).length ? workLeft(left.map((x) => x.text)) : undefined
-      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...viewFlow({ closed: !!p.closed, conflict: !!p.mine && !p.closed && p.mergeable === 'CONFLICTING', said, red: !!p.mine && ciRed(p), approved: p.reviewDecision === 'APPROVED', awaiting: p.awaiting ?? 0, work, own: () => ({ status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op, critOff)) }) }),
+      return { ...pr, ...(state.driven?.[p.id] && { driven: state.driven[p.id].at }), ...(p.stack && p.stack.length > 1 && state.rerequest?.[driveKey(p)] && { rerequestOn: true }), ...(critOff && { critOff }), ...(replanningWhy({ p }) && { replanning: replanningWhy({ p }) }), ...(stackRun && { stackRun }), ...(stackUnfinished && { stackUnfinished }), ...(stackWorking && { stackWorking }), ...(stackHelper && { stackHelper }), ...(stackRoot && { stackRoot }), ...(stackAnswered && { stackAnswered }), waiting, queued, pinned: `pr:${p.id}` in pins(), aside: !!state.aside?.some((k) => k === `pr:${p.id}` || (!!pr.stack && k === `stack:${p.repo}#${pr.stack[0].number}`)), hasBody: !!body?.trim(), background: openTasks(p.id), repoPath, crit, linked: linksOfPr(p, tickets), op, ...viewFlow({ closed: !!p.closed, conflict: !!p.mine && !p.closed && p.mergeable === 'CONFLICTING', said, red: !!p.mine && ciRed(p), approved: p.reviewDecision === 'APPROVED', awaiting: p.awaiting ?? 0, work, own: () => ({ status: statusOf(q, crit, !!repoPath, op), flow: flowOf(flowInOf(q, crit, !!repoPath, op, critOff)) }) }),
         missing: missingFor(slot(p.mine ? 'revise' : 'review')), codebaseMap: repoPath ? { task: state.base[p.repo], mappedAt: mappedAt(p.repo) } : undefined }
     })
 }
@@ -1679,7 +1679,7 @@ let issuesAt = 0 // when your GitHub issues were last searched (the ticket sync)
 const execBoard: { tickets: Ticket[]; health: Record<string, PrHealth>; at?: string; error?: string; polling: boolean } = { tickets: [], health: {}, polling: false }
 
 type TicketPr = Ticket['prs'][number] & Partial<PrHealth>
-export type TicketView = Omit<Ticket, 'prs'> & { cut?: true; aside?: boolean; queued?: Queued; waitsOn?: string; background: number; prs: TicketPr[]; closedPrs: TicketPr[]; bucket: Bucket; repo?: string; pr?: TicketPr; run?: ExecRun; busy: boolean; env: Env & { asking?: boolean }; linked: Linked[]; stack?: TicketStack; pinned?: boolean; dimmed?: boolean; handed?: HandedView }
+export type TicketView = Omit<Ticket, 'prs'> & { replanning?: string; cut?: true; aside?: boolean; queued?: Queued; waitsOn?: string; background: number; prs: TicketPr[]; closedPrs: TicketPr[]; bucket: Bucket; repo?: string; pr?: TicketPr; run?: ExecRun; busy: boolean; env: Env & { asking?: boolean }; linked: Linked[]; stack?: TicketStack; pinned?: boolean; dimmed?: boolean; handed?: HandedView }
 /** A ticket handed over to its PRs, as the page shows it: which ones (their state), the one new words go to, what went along. */
 export type HandedView = Omit<TicketHandover, 'to'> & { to: (TicketPr & { prState: 'open' | 'merged' | 'closed'; tracked: boolean })[]; main: number; mainId: string; mainState: 'open' | 'merged' | 'closed' }
 // which environment a ticket is about: cached from Sentry, else plain words in the ticket, else unknown
@@ -1754,7 +1754,7 @@ function buildTicketViews(): TicketView[] {
     const bucket = merged && bucket0 !== 'closed' && bucket0 !== 'handed' ? 'shipped' as const : bucket0
     return {
       // the open ones (all of them when none is open); closed and merged ones apart, so they show but don't count
-      ...t, ...(waitsOn && !ticketBusy(t.id) && { waitsOn }), ...(run?.state === 'queued' && { queued: queuedWhy(run, 'exec', undefined, run.repo) }), background: run ? openTasks(`exec:${run.id}`) : 0, prs: prs.length ? prs : all, closedPrs: prs.length ? all.filter((p) => !prs.includes(p)) : [], env: envOf(t), repo: repoFor(t.id, config.exec.repoByPrefix), run, busy: ticketBusy(t.id) && !settled,
+      ...t, ...(run && replanningWhy({ run }) && { replanning: replanningWhy({ run }) }), ...(waitsOn && !ticketBusy(t.id) && { waitsOn }), ...(run?.state === 'queued' && { queued: queuedWhy(run, 'exec', undefined, run.repo) }), background: run ? openTasks(`exec:${run.id}`) : 0, prs: prs.length ? prs : all, closedPrs: prs.length ? all.filter((p) => !prs.includes(p)) : [], env: envOf(t), repo: repoFor(t.id, config.exec.repoByPrefix), run, busy: ticketBusy(t.id) && !settled,
       bucket: settled === 'parked' && bucket !== 'closed' && bucket !== 'handed' ? 'needs-you' as const : bucket, pr, linked: linksOfTicket(t, `${run?.summary ?? ''}\n${t.lastComment?.body ?? ''}`),
       ...(h && { handed: handedView(h, all) }),
     }
@@ -3351,6 +3351,8 @@ const replanOf = (at: { p?: Pr; run?: ExecRun }): Replan | undefined => {
   if (st.runAt && (j?.state === 'running' || j?.state === 'queued')) return { state: 'running', why: st.why }
   return st.dueAt ? { state: 'due', why: st.why, at: st.dueAt } : !st.runAt ? { state: 'capped', why: st.why } : undefined
 }
+/** Why a PR's or a run's plan is being read again right now, for its row in the list (it was said only on the opened page). */
+function replanningWhy(at: { p?: Pr; run?: ExecRun }) { const r = replanOf(at); return r?.state === 'running' ? r.why : undefined }
 function shown(o: Offer, at: { p?: Pr; run?: ExecRun }): Offer {
   const { p, run } = at
   if (!p && !run) return o
