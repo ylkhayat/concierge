@@ -64,3 +64,66 @@ test('a snapshot is the entries in a file of its own, opened like any state', ()
   assert.deepEqual([...b.all()].sort(), [['prs/x#1', '{"n":2}'], ['settings/maxJobs', '2']])
   assert.equal(b.since(0).length, 0)
 })
+
+test('the cache: values with an expiry each, beside the entries and never in the change log', () => {
+  const a = fresh(), t = Date.parse('2026-06-01T00:00:00Z')
+  a.write([{ key: 'prs/x#1', value: '{"n":1}' }])
+  const head = a.head()
+  a.cacheWrite([{ key: 'ticketRefs/A-1', value: '{"id":"A-1"}' }, { key: 'ticketRefs/A-2', value: '{"id":"A-2"}' }, { key: 'me', value: '{"login":"x"}' }], (k) => (k.startsWith('ticketRefs/') ? 1000 : undefined), t)
+  assert.equal(a.head(), head) // nothing for a follower
+  assert.deepEqual([...a.all().keys()], ['prs/x#1'])
+  assert.deepEqual([...a.cacheAll(t + 500).keys()].sort(), ['me', 'ticketRefs/A-1', 'ticketRefs/A-2'])
+  assert.equal(a.cacheGet('ticketRefs/A-1', t + 500), '{"id":"A-1"}')
+  // written again: its time starts over; dropped: gone
+  a.cacheWrite([{ key: 'ticketRefs/A-2', value: '{"id":"A-2","v":2}' }, { key: 'me', value: null }], () => 1000, t + 900)
+  assert.equal(a.cacheGet('ticketRefs/A-1', t + 1500), undefined) // lapsed: not read, though still in the file
+  assert.equal(a.cacheGet('ticketRefs/A-2', t + 1500), '{"id":"A-2","v":2}')
+  assert.deepEqual([...a.cacheAll(t + 1500).keys()], ['ticketRefs/A-2'])
+  assert.equal(a.cachePurge(t + 1500), 1)
+  assert.equal(a.cachePurge(t + 1500), 0)
+  assert.equal(a.head(), head)
+})
+
+test('entries of a kind move to the cache whole: each copied, taken out and logged as gone; an old follower following this machine just drops them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rd-db-')), rows = [
+    { key: 'prs/x#1', value: '{"n":1}' }, { key: 'ticketRefs/A-1', value: '{"id":"A-1"}' }, { key: 'ticketRefs/A-2', value: '{"id":"A-2"}' },
+    { key: 'ticketRefsOther/x', value: '1' }, { key: 'ticketRefs0', value: '2' }, { key: 'me', value: '{"login":"x"}' },
+  ]
+  // the holder, on this version, with what the version before left in its entries; its follower still on that version
+  const holder = new StateDb(join(dir, 'holder.db')), follower = new StateDb(join(dir, 'follower.db'), 20_000, { migrations: [] })
+  holder.write(rows); follower.write(rows)
+  const at = holder.head()
+  let told = 0
+  assert.equal(holder.moveToCache(['ticketRefs', 'me'], () => 5000, (n) => { told = n }), 3)
+  assert.equal(told, 3)
+  assert.deepEqual([...holder.all().keys()].sort(), ['prs/x#1', 'ticketRefs0', 'ticketRefsOther/x']) // only that kind: not one whose name starts the same
+  assert.deepEqual([...holder.cacheAll()].sort(), [['me', '{"login":"x"}'], ['ticketRefs/A-1', '{"id":"A-1"}'], ['ticketRefs/A-2', '{"id":"A-2"}']])
+  assert.equal(holder.moveToCache(['ticketRefs', 'me']), 0) // nothing left to move
+  // the old follower takes the holder's changes as it always did: its copies of them go, the rest is as the holder's
+  const got = holder.since(at)
+  assert.deepEqual(got.map((c) => [c.key, c.value]).sort(), [['me', null], ['ticketRefs/A-1', null], ['ticketRefs/A-2', null]])
+  follower.write(got.map(({ key, value }) => ({ key, value })))
+  assert.deepEqual([...follower.all()].sort(), [...holder.all()].sort())
+  // and one too far behind takes every entry: the same
+  const far = new StateDb(join(dir, 'far.db'), 20_000, { migrations: [] })
+  far.write(rows); far.replace(holder.all())
+  assert.deepEqual([...far.all()].sort(), [...holder.all()].sort())
+})
+
+test('a moved entry never replaces a newer value the cache already has', () => {
+  const a = fresh()
+  a.write([{ key: 'ticketRefs/A-1', value: '"old"' }], '2026-01-01T00:00:00.000Z')
+  a.cacheWrite([{ key: 'ticketRefs/A-1', value: '"newer"' }], undefined, Date.parse('2026-02-01T00:00:00.000Z'))
+  assert.equal(a.moveToCache(['ticketRefs']), 1)
+  assert.equal(a.cacheGet('ticketRefs/A-1'), '"newer"'); assert.ok(a.empty)
+})
+
+test('without the cache table (its step failed) nothing is cached and nothing moves', () => {
+  const a = new StateDb(join(mkdtempSync(join(tmpdir(), 'rd-db-')), 'state.db'), 20_000, { migrations: [] })
+  a.write([{ key: 'ticketRefs/A-1', value: '1' }])
+  assert.equal(a.cacheReady, false)
+  a.cacheWrite([{ key: 'x', value: '1' }])
+  assert.equal(a.cacheGet('x'), undefined); assert.equal(a.cacheAll().size, 0); assert.equal(a.cachePurge(), 0)
+  assert.equal(a.moveToCache(['ticketRefs']), 0)
+  assert.deepEqual([...a.all().keys()], ['ticketRefs/A-1'])
+})

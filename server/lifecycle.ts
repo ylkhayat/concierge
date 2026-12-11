@@ -2,9 +2,15 @@
 // against one table of what may follow what, and appends it to the event log (events.jsonl, append-only). The log is
 // the history nothing else keeps: state.json holds each PR's latest job only, and a feed only what the agent said.
 // The Runs view and its totals are read from it. Own paths (no import of store.ts, which calls this while loading).
+//
+// The files are what is written first and what travels between machines (replica.ts). Readers ask the database's
+// events table instead (db.ts events*, handed over by store.ts once the database is open): every machine's file is
+// read into it from where the last reading stopped, and this machine's own events are also written to it as they
+// happen. Without the table (a test of this file alone, or its step of the database's shape failed) the files are read.
 import { appendFile } from 'node:fs/promises'
 import { appendFileSync, closeSync, mkdirSync, openSync, readSync, renameSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import type { EventRow, StateDb } from './db.ts'
 import { STATE_DIR } from './paths.ts'
 import { copies, mine, readLines } from './perMachine.ts'
 
@@ -38,11 +44,61 @@ export type RunEvent = {
   skills?: string[]; steers?: number // on its last event: the skills it used, and how many times you steered it while it ran
 }
 
+// --- the events table: the files, read into the database ------------------------------------------------------------
+let table: StateDb | undefined
+let tableSaid = false
+/** The table failed (a full disk, a locked file): said once, and the files are read instead. */
+const tableFailed = (what: string, e: unknown) => { if (!tableSaid) { tableSaid = true; console.error(`events: ${what} (${(e as Error).message}); the event files are read instead`) } }
+/** Which machine wrote an events file, by its name: events.<machine>.jsonl; the plain one: '' (one machine, or from before there were several). */
+const machineOf = (file: string) => /^events\.([\w.-]+)\.jsonl$/.exec(basename(file))?.[1] ?? ''
+const OWN = machineOf(OWN_EVENTS)
+const str = (v: unknown) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v))
+const rowOf = (e: RunEvent, machine: string, body: string): EventRow | undefined =>
+  e && typeof e === 'object' && typeof e.at === 'string' ? { at: e.at, entity: str(e.entity), ent: str(e.id), run: str(e.run), to: str(e.to), cause: str(e.cause), machine, body } : undefined
+const CHUNK = 16 * 1024 * 1024
+/**
+ * Read into the table what every machine's events file has gained since it was last read (kv events:read:<file> holds
+ * how far that was). Only whole lines; a line already there is left alone, so reading anything twice adds nothing.
+ * ponytail: a file replaced by a longer one with other lines (moved aside past 20 MB and grown back past where the
+ * reading stopped, all between two readings) would lose its first lines here; readings are minutes apart at most.
+ */
+function ingest(db: StateDb) {
+  for (const f of copies(EVENTS)) {
+    let size: number
+    try { size = statSync(f).size } catch { continue }
+    const k = `events:read:${basename(f)}`
+    let from = Number(db.getKv(k) ?? 0) || 0
+    if (from > size) from = 0 // a new, shorter file under that name (the old one was moved aside): from its start
+    while (from < size) {
+      const n = Math.min(size - from, CHUNK), buf = Buffer.alloc(n), fd = openSync(f, 'r')
+      try { readSync(fd, buf, 0, n, from) } finally { closeSync(fd) }
+      const end = buf.lastIndexOf(10)
+      if (end < 0) { if (n < CHUNK) break; from += n; continue } // a line still being written: next time
+      const rows: EventRow[] = [], machine = machineOf(f)
+      for (const line of buf.subarray(0, end).toString('utf8').split('\n')) {
+        if (!line.startsWith('{')) continue
+        try { const r = rowOf(JSON.parse(line), machine, line); if (r) rows.push(r) } catch { /* a line cut by a crash */ }
+      }
+      db.eventsAdd(rows)
+      from += end + 1
+      db.setKv(k, String(from))
+    }
+  }
+}
+/** Hand over the open database (store.ts, before it asks for lastWords): from here on the events are read from its table. */
+export function useEventsTable(db: StateDb | undefined) {
+  table = db?.eventsReady ? db : undefined
+  read = undefined
+  if (table) try { ingest(table) } catch (e) { tableFailed("couldn't read the event files into the database", e); table = undefined }
+}
+
 let writing: Promise<void> = Promise.resolve()
 let sync = false // while the server goes down: written at once, since nothing waits for a promise any more
 export const eventsSync = () => { sync = true }
 function record(e: RunEvent) {
-  const line = JSON.stringify(e) + '\n'
+  const body = JSON.stringify(e), line = body + '\n'
+  // the table too, at once: a reader sees it before the file has it (read from the file later, it is the same row)
+  if (table) try { const r = rowOf(e, OWN, body); if (r) table.eventsAdd([r]) } catch (err) { tableFailed("couldn't write an event to the database", err) }
   if (sync) { try { appendFileSync(OWN_EVENTS, line) } catch { /* nothing to do */ } return }
   writing = writing.then(() => appendFile(OWN_EVENTS, line)).catch((err) => console.error('events:', (err as Error).message))
 }
@@ -73,6 +129,15 @@ export function atBoot(run: { startedAt?: string; endedAt?: string; summary?: st
  *  request), and only the end of each file. ponytail: the last 4 MB per machine; a run older than that is picked up as before. */
 export function lastWords(tail = 4 * 1024 * 1024): Map<string, LastWord> {
   const out = new Map<string, LastWord>()
+  // from the table: every machine's events, however long ago (no tail)
+  if (table) try {
+    ingest(table)
+    for (const e of table.eventsSince()) {
+      const k = runEventKey(e.entity as Entity, e.ent, e.run), prev = out.get(k)
+      if (!prev || e.at >= prev.at) out.set(k, { to: e.to as RunState, at: e.at, own: e.machine === OWN })
+    }
+    return out
+  } catch (e) { tableFailed("couldn't read the events from the database", e); out.clear() }
   for (const f of copies(EVENTS)) {
     let text = ''
     try {
@@ -113,13 +178,29 @@ export function transition<T extends Thing>(entity: Entity, id: string, run: str
 // The event log, read and parsed once for as long as its files stay as they are (their sizes and dates): the runs
 // page, the standup and the skills views each asked for it, some twice in one request, and each read and parsed every
 // machine's whole file again.
-let read: { sig: string; events: RunEvent[] } | undefined
-async function events(): Promise<RunEvent[]> {
+let read: { sig: string; from: string; events: RunEvent[] } | undefined
+/** The events from `since` on (an ISO time; the files give them all), oldest first. */
+async function events(since = ''): Promise<RunEvent[]> {
+  if (table) try { return eventsFromTable(table, since) } catch (e) { tableFailed("couldn't read the events from the database", e) }
+  return eventsFromFiles()
+}
+/** From the table: what the files gained is read in first; kept until an event is added, for callers asking twice. */
+export function eventsFromTable(db: StateDb, since = ''): RunEvent[] {
+  ingest(db)
+  const sig = `table:${db.eventsHead()}`
+  if (read && read.sig === sig && read.from <= since) return read.events
+  const out: RunEvent[] = []
+  for (const r of db.eventsSince(since)) try { out.push(JSON.parse(r.body)) } catch { /* never written that way */ }
+  read = { sig, from: since, events: out }
+  return out
+}
+/** From the files: every machine's whole file, parsed once for as long as they stay as they are. */
+export async function eventsFromFiles(): Promise<RunEvent[]> {
   const sig = copies(EVENTS).map((f) => { try { const s = statSync(f); return `${f}:${s.size}:${s.mtimeMs}` } catch { return f } }).join('|')
   if (read && read.sig === sig) return read.events
   const out: RunEvent[] = []
   for (const line of (await readLines(EVENTS)).split('\n')) { if (line) try { out.push(JSON.parse(line)) } catch { /* a line cut by a crash */ } }
-  read = { sig, events: out }
+  read = { sig, from: '', events: out }
   return out
 }
 
@@ -127,7 +208,7 @@ async function events(): Promise<RunEvent[]> {
 export async function runs(sinceDays = 7) {
   const since = new Date(Date.now() - sinceDays * 86400_000).toISOString()
   const byRun = new Map<string, RunEvent & { startedAt?: string; queuedAt?: string; restarts: number }>()
-  for (const e of await events()) {
+  for (const e of await events(since)) {
     if (e.at < since) continue
     const k = `${e.entity}|${e.id}|${e.run}`
     const prev = byRun.get(k)

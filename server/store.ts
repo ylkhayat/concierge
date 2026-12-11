@@ -4,7 +4,7 @@ import { appendFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 import { config } from './config.ts'
-import { atBoot, lastWords, runEventKey, transition, type LastWord, type RunState } from './lifecycle.ts'
+import { atBoot, lastWords, runEventKey, transition, useEventsTable, type LastWord, type RunState } from './lifecycle.ts'
 import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
@@ -329,10 +329,10 @@ const meta: Meta = emptyMeta()
 export const DB_FILE = mine(join(STATE_DIR, 'state.db'))
 // Kept copies of the state (snapshots.ts makes one a day): what a start falls back to when the file can't be opened
 export const SNAPSHOTS = join(STATE_DIR, 'snapshots')
-const latestSnapshot = () => { try { return readdirSync(SNAPSHOTS).filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db')).sort().pop() } catch { return undefined } }
-/** Open the state. A file that can't be opened is set aside (kept, for looking at) and the last copy takes its place: a day of changes lost, not the server. */
-/** A copy of a database as it is, in snapshots/ under `<what>.<file>.<time>.db`; the last three of its kind are kept. Returns the file. */
+const snapshots = (): string[] => { try { return readdirSync(SNAPSHOTS).filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db')).sort().reverse() } catch { return [] } }
+let keptCopy = false // a copy was kept at this start: what follows it at once needs no second one
 function keepCopy(d: StateDb, what: string): string {
+  keptCopy = true
   mkdirSync(SNAPSHOTS, { recursive: true })
   const prefix = `${what}.${basename(DB_FILE)}.`, dest = join(SNAPSHOTS, `${prefix}${Date.now()}.db`)
   d.snapshot(dest)
@@ -340,18 +340,62 @@ function keepCopy(d: StateDb, what: string): string {
   return dest
 }
 // before the database's shape changes (migrations/index.ts): a copy of it as it was, to go back to by hand
-const open = () => new StateDb(DB_FILE, undefined, { before: (d, from, to) => console.log(`state: kept a copy before the database's shape goes from step ${from} to ${to} (${keepCopy(d, 'before-migration')})`) })
+// and the file is checked first (db.ts check): one SQLite finds damaged is not opened
+const open = () => new StateDb(DB_FILE, undefined, { check: true, before: (d, from, to) => console.log(`state: kept a copy before the database's shape goes from step ${from} to ${to} (${keepCopy(d, 'before-migration')})`) })
+const setAside = (to: string) => { for (const ext of ['', '-wal', '-shm']) try { renameSync(DB_FILE + ext, to + ext) } catch { /* not there */ } }
+/**
+ * Open the state. A file that can't be opened, or that SQLite finds damaged, is set aside (kept, for looking at and for
+ * what changed since the copy) and the newest daily copy that is sound takes its place: a day of changes lost at most,
+ * not the server. With several machines, one that follows another then takes what it missed from it (replica.ts).
+ */
 function openDb(): StateDb {
   try { return open() } catch (e) {
-    const aside = `${DB_FILE}.unreadable-${Date.now()}`, snap = latestSnapshot()
-    console.error(`state: ${DB_FILE} can't be opened (${(e as Error).message}). Set aside as ${aside}; starting from ${snap ? `the copy ${snap}` : 'nothing (no copy was kept yet)'}.`)
-    try { renameSync(DB_FILE, aside) } catch { /* not there */ }
-    for (const ext of ['-wal', '-shm']) try { renameSync(DB_FILE + ext, aside + ext) } catch { /* none */ }
-    if (snap) copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
+    const aside = `${DB_FILE}.unreadable-${Date.now()}`
+    setAside(aside)
+    for (const snap of snapshots()) {
+      try {
+        copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
+        const d = open()
+        console.error(`state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and the state starts from the copy ${snap}: what changed after that copy was made is not in it.`)
+        return d
+      } catch (e2) {
+        console.error(`state: the copy ${snap} can't be used either (${(e2 as Error).message}): trying the one before it`)
+        for (const ext of ['', '-wal', '-shm']) rmSync(DB_FILE + ext, { force: true }) // the copy of the copy, never the copy itself
+      }
+    }
+    console.error(`state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and no copy of it was kept yet: the state starts empty.`)
     return open()
   }
 }
 export const db = openDb()
+// What can be read again for free is kept in the database's cache table, not in the entries (db.ts cache*): it is saved
+// and loaded with the state as before, but stays out of the change log, so it is not sent to the other machines, and
+// each row lapses when it hasn't been written for as long as its kind allows. Only what costs nothing to read again
+// belongs here: a machine that takes over starts without it. (Judged comments, written standups, briefs, turns and the
+// like cost a model call each: they stay in the state.) Per kind (the state's top-level name): how long a row counts.
+const DAY = 86_400_000
+const CACHED: Record<string, number> = db.cacheReady ? {
+  ticketRefs: 30 * DAY, // tickets off your Linear list that something still names: read again from Linear every ten minutes (index.ts offList)
+} : {}
+const kindOf = (key: string) => { const i = key.indexOf('/'); return i < 0 ? key : key.slice(0, i) }
+const isCached = (key: string) => Object.hasOwn(CACHED, kindOf(key))
+const ttlOf = (key: string): number | undefined => CACHED[kindOf(key)]
+// a database the version before left: its entries of those kinds move to the cache (copied, then taken out, in one
+// transaction; a copy of the database is kept first). If it can't be done they stay where they are and are read from there
+try {
+  db.cachePurge()
+  const moved = db.moveToCache(Object.keys(CACHED), ttlOf, () => { if (!keptCopy) keepCopy(db, 'before-cache-move') })
+  if (moved) console.log(`state: moved ${moved} entries that can be read again (${Object.keys(CACHED).join(', ')}) out of the state into the cache`)
+} catch (e) { console.error(`state: couldn't move what can be read again into the cache (${(e as Error).message}): left in the state as it was`) }
+// the event log is read from this database from here on (lifecycle.ts): the files stay what is written and what travels
+useEventsTable(db)
+/** Write changes where each belongs: the entries (and the change log the other machines follow), or the cache. */
+function write(changes: { key: string; value: string | null }[]) {
+  const cached = changes.filter((c) => isCached(c.key))
+  if (!cached.length) return db.write(changes)
+  db.write(changes.filter((c) => !isCached(c.key)))
+  db.cacheWrite(cached, ttlOf)
+}
 /** Today's copy of the state, if there isn't one yet; the last seven are kept. Returns the file it made. */
 export function snapshotNow(keep = 7): string | undefined {
   mkdirSync(SNAPSHOTS, { recursive: true })
@@ -374,6 +418,8 @@ function loadState(): State | null {
     // one entry that can't be read is left out and said, not the reason the server doesn't start
     for (const [k, j] of db.all()) try { put(into, k, JSON.parse(j)) } catch { if (++bad <= 3) console.error(`state: the entry ${k} can't be read: left out`) }
     if (bad > 3) console.error(`state: ${bad} entries couldn't be read`)
+    // and what the cache holds of the state (a kind found in both places: the cache's is the one written since)
+    for (const [k, j] of db.cacheAll()) if (isCached(k)) try { put(into, k, JSON.parse(j)) } catch { /* read again when it is needed */ }
     return into as unknown as State
   }
   if (!fleet.machine) return existsSync(LEGACY_FILE) ? JSON.parse(readFileSync(LEGACY_FILE, 'utf8')) : null
@@ -428,7 +474,7 @@ prune()
 const last = new Map<string, string>()
 for (const [k, v] of entriesOf(state as unknown as Record<string, unknown>)) last.set(k, JSON.stringify(v))
 // a new database: filled from what the JSON snapshots held (once)
-if (db.empty && last.size) { db.write([...last].map(([key, value]) => ({ key, value }))); console.log(`state: moved ${last.size} entries into ${mine('state.db')}`) }
+if (db.empty && last.size) { write([...last].map(([key, value]) => ({ key, value }))); console.log(`state: moved ${last.size} entries into ${mine('state.db')}`) }
 
 // What a save writes (saves.ts): the entries writers named, those that may still be changing when one didn't say, and
 // the quiet ones a slice at a time.
@@ -443,7 +489,21 @@ export const changedAt = () => changed
 /** A copy of the state as it is, kept before it is replaced whole by another machine's (the last three are kept). */
 export function keepBeforeReplace() { keepCopy(db, 'before-replace') }
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
+  // What this machine keeps in its cache (CACHED) still comes in the state of a machine on the version before: taken
+  // into the cache here, never into the entries. That such an entry went there is not followed (a newer machine moved
+  // it to its own cache, or dropped what it no longer needed: this one reads it again when it needs it).
+  let cached: { key: string; value: string | null }[] = []
+  if (full) {
+    const rest = new Map<string, string>()
+    for (const [k, v] of full) if (isCached(k)) cached.push({ key: k, value: v }); else rest.set(k, v)
+    full = rest
+  } else if (got.some((c) => isCached(c.key))) {
+    cached = got.filter((c) => isCached(c.key) && c.value !== null)
+    got = got.filter((c) => !isCached(c.key))
+  }
+  cached = cached.filter((c) => last.get(c.key) !== c.value)
   const applied = full ? db.replace(full) : (db.write(got), got)
+  if (cached.length) { db.cacheWrite(cached, ttlOf); applied.push(...cached) }
   for (const c of applied) {
     if (c.value === null) { drop(state as unknown as Record<string, unknown>, c.key); last.delete(c.key) }
     else { put(state as unknown as Record<string, unknown>, c.key, JSON.parse(c.value)); last.set(c.key, c.value) }
@@ -553,7 +613,7 @@ function schedule(again = false) {
       if (fence()) return
       const t = performance.now()
       const c = saver.changes()
-      if (c.length) { db.write(c); changed = Date.now() }
+      if (c.length) { write(c); changed = Date.now() }
       slow('save state', t)
       if (saver.owes()) schedule(true) // the quiet entries, a slice a second until the round is done
     }).catch((e) => console.error('save state:', (e as Error).message))
@@ -563,7 +623,7 @@ function schedule(again = false) {
 export function saveNow() {
   if (fence()) return
   const c = saver.changes(Date.now(), true)
-  if (c.length) db.write(c)
+  if (c.length) write(c)
 }
 /** Logs work that held the (single) server thread long enough to be felt. */
 export const slow = (what: string, t: number) => { const ms = performance.now() - t; if (ms > 150) logSlow(`${what} took ${Math.round(ms)}ms`) }
