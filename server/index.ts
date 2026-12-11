@@ -4,7 +4,6 @@ import { markNotWaiting, settled as needsNoReply } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
 import { FEATURES, skillFor, skillPath } from './method.ts'
 import './sharedEnv.ts'
-import { recentLines } from './logRing.ts'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
 import { helpers, ownBranches, openTasks, view as bgView, type Branch, type Helper, stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from './background.ts'
@@ -18,7 +17,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import { live, stale, shared } from './live.ts'
+import { live, stale } from './live.ts'
 import { storybookFile } from './visuals.ts'
 import { asRun, brief as workBrief, component, driverOf, liveOther, remember as rememberWork, shippedByMerge, workFor, type WorkRun, type WorkStore } from './work.ts'
 import { compress } from 'hono/compress'
@@ -43,15 +42,15 @@ import { activeHandover, carryNote, carryOf, handoverDue, mainOf, ROUTE_SCHEMA, 
 import { pendingOf, routeSteps, stackChoices } from './reply.ts'
 import { alert, alerts, condition, seeAlerts, whenAlerts } from './alerts.ts'
 import { pin, pins, prText, prYours, ticketText, ticketYours, watch, type Seen } from './pins.ts'
-import { inControl, infraView } from './infra.ts'
+import { infraView } from './infra.ts'
 import { runs, totals } from './lifecycle.ts'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { freemem, homedir, tmpdir } from 'node:os'
+import { createHash, randomUUID } from 'node:crypto'
+import { homedir, tmpdir } from 'node:os'
 import { fleet } from './fleet.ts'
 import { fleetMachines } from './perMachine.ts'
 import { selfPatch } from './scope.ts'
 import { behind, latestHeads, overdue, readLatest, runningHere, type Running } from './versions.ts'
-import { capped, machines, serve as serveMachine, slotsHere, token as machineToken, rotateToken, ask, matrix, heldWhy, onCameBack, hosted, statsHere, type Stats } from './machines.ts'
+import { machines, serve as serveMachine, slotsHere, token as machineToken, ask, matrix, heldWhy, onCameBack, hosted, statsHere, type Stats } from './machines.ts'
 import { updateStatus } from './updateStatus.ts'
 import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_KEYS, sharedNow, type SharedKey } from './sharedEnv.ts'
 import { call } from './worker.ts'
@@ -66,7 +65,7 @@ import { audit, type Facts as AuditFacts } from './audit.ts'
 import { busyNow, load, ownUsage, stop, stoppedRuns } from './load.ts'
 import { azureNote } from './azure.ts'
 import { claudeAuth, claudeLoginState, finishClaudeLogin, keepAccountLogins, keepClaudeAuth, lapsedLogins, onFallbackToken, startClaudeLogin, stopUsingLogin } from './claudeLogin.ts'
-import { readSecrets, rereadSecrets, saveSecrets, scrub, SECRETS_FILE } from './scrub.ts'
+import { readSecrets, rereadSecrets, saveSecrets, SECRETS_FILE } from './scrub.ts'
 import { applyConnectors, connections, accountConnections } from './connections.ts'
 import { spentText } from './usage.ts'
 import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
@@ -96,7 +95,7 @@ import { changed } from './facts.ts'
 import { decide, due, replanPrompt, spend } from './replan.ts'
 import { condOf, goWake, MOVES_REMINDER, planGo, prForStep, withDirections, type Direction, type Go, type GoState, type StepCtx } from './moves.ts'
 import { laneByModel } from './laneModel.ts'
-import { ask as joinAsk, decide as joinDecide, hello as joinHello, status as joinStatus, waiting as joinsWaiting } from './join.ts'
+import { ask as joinAsk, hello as joinHello, status as joinStatus } from './join.ts'
 import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Owner } from './roles.ts'
 import { CERTIFICATIONS, DATA, REGIONS, REVIEWS, ROLES, type Compliance } from './readiness.ts'
 import { suggestCompliance } from './complianceScan.ts'
@@ -108,7 +107,7 @@ import { planFor } from './router.ts'
 import { setting } from './paths.ts'
 import { githubLoginState, startGithubLogin } from './githubLogin.ts'
 import { orgs } from './orgs.ts'
-import { nearbyMachines, tailnetOwner, tailscaleView, tsStatus, watchTailnet, type TsPeer } from './tailscale.ts'
+import { tailnetOwner, tsStatus, watchTailnet } from './tailscale.ts'
 import { gitIdentity } from './gitIdentity.ts'
 import { refusedForLimit } from './usage.ts'
 import { stateEpoch, transition } from './lifecycle.ts'
@@ -127,6 +126,7 @@ import { standupRoutes } from './routes/standup.ts'
 import { discussionsRoutes } from './routes/discussions.ts'
 import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
+import { machinesRoutes } from './routes/machines.ts'
 import { accountsRoutes } from './routes/accounts.ts'
 import { settingsRoutes } from './routes/settings.ts'
 import { debugRoutes } from './routes/debug.ts'
@@ -1479,21 +1479,8 @@ async function viewerOf(fwd?: string, login?: string) {
 // (run every minute by cron on the host) picks up; its log and the commit it deployed come back the same way
 // where it runs: this machine, the other one, their heartbeats and the sync between them (Settings → About)
 app.get('/infra', async (c) => c.json(await infraView()))
-// the machines that run agents (several machines: machines.ts): this one, every one that beats, how full each is, and
-// which one you work on. Settings → Machines
-app.get('/machines', async (c) => {
-  const beats = ((await infraView()) as { beats?: { name: string; role?: string; active?: boolean; agoS?: number }[] }).beats ?? []
-  const here = [...children.values()].filter((x) => !(x as { machine?: string }).machine).length
-  const me = fleet.machine ?? 'this machine', own = slotsHere(state.settings.maxJobs)
-  const list = [{ name: me, role: process.env.DECK_ROLE, control: fleet.mayWrite(), online: true, slots: own, room: capped(fleet.machine, own), running: here, freeMb: Math.round(freemem() / 1048576) }]
-  for (const b of beats) {
-    if (b.name === fleet.machine || b.name.includes('.sync-conflict-')) continue
-    const m = machines.get(b.name), s = m?.status
-    // a standby doesn't poll the other machines' workers (the control plane does): their heartbeat says they are up
-    list.push({ name: b.name, role: b.role, control: inControl(b), online: !!s || (b.agoS ?? Infinity) < 90, slots: s?.slots ?? 0, room: capped(b.name, s?.slots ?? 0), running: s?.running ?? 0, freeMb: s?.freeMb ?? 0 })
-  }
-  return c.json({ machines: list, workMachine: state.settings.workMachine, workSlots: state.settings.workSlots ?? 1, several: !!fleet.machine })
-})
+// the machines routes: server/routes/machines.ts
+machinesRoutes(app, { signinHere, forgetMachine: (...a: Parameters<typeof forgetMachine>) => forgetMachine(...a) })
 // the keys every machine uses (sharedEnv.ts): whether each is set and since when, never the value
 const KEY_LABEL: Record<SharedKey, string> = { GITHUB_TOKEN: 'GitHub token', LINEAR_API_KEY: 'Linear API key', CLAUDE_CODE_OAUTH_TOKEN: 'Claude token (claude setup-token)' }
 app.get('/shared-keys', (c) => c.json(SHARED_KEYS.map((k) => ({ name: k, label: KEY_LABEL[k], shared: sharedNow()[k]?.at, from: sharedNow()[k]?.from, here: !!localKeys[k] }))))
@@ -1558,41 +1545,9 @@ void writeGate().then(() => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [C
 every('store types', () => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])], Object.values(config.repos)), 600_000) // the agents' own typechecks see the @types CI sees (gate.ts)
 void gitIdentity() // a token from an earlier sign-in: commits carry its account from the start
 void makeClones() // Concierge's own clones on the container's disk (DECK_CLONES): repos switch over as each is made
-// a machine's recent log (scrubbed), this one's or another's through its worker
 // the debug routes: server/routes/debug.ts
 debugRoutes(app)
-app.get('/machines/:name/logs', async (c) => {
-  const name = c.req.param('name')
-  if (name === (fleet.machine ?? 'this machine')) return c.json({ lines: recentLines().map(scrub) })
-  const m = machines.get(name)
-  if (!m) return c.json({ error: `${name} isn't connected` }, 404)
-  try { return c.json(await call<{ lines: string[] }>(m.base, machineToken(), 'GET', '/logs')) } catch (e) { return c.json({ error: (e as Error).message }, 502) }
-})
-// restart a machine's Concierge: a note its bin/standby acts on within ~10s (sent to that machine over the machines'
-// link). The only thing it does; nothing a note can say runs anything else
-const forgetMachine = async (name?: string) => { if (typeof name === 'string' && /^[\w.-]{1,64}$/.test(name) && name !== fleet.machine) await rm(join(STATE_DIR, 'hosts', `${name}.json`), { force: true }); return true }
-// a machine that is gone for good (renamed, retired): its heartbeat is taken out of the list, here and on every machine.
-// Never this one, nor one that says it runs Concierge; one that beats again is simply back in the list
-app.post('/machines/:name/forget', async (c) => {
-  const name = c.req.param('name')
-  if (!/^[\w.-]{1,64}$/.test(name) || !fleet.machine || name === fleet.machine) return c.json({ error: 'Unknown machine' }, 400)
-  await forgetMachine(name)
-  if (machines.size) void ask('forget', { name }).catch(() => {})
-  stale('/infra', '/machines')
-  return c.json({ ok: true })
-})
-app.post('/machines/:name/restart', async (c) => {
-  const name = c.req.param('name')
-  if (!/^[\w.-]{1,64}$/.test(name) || !fleet.machine) return c.json({ error: 'Unknown machine' }, 400)
-  if (name === fleet.machine) await replicaExtras['ask-restart']({ by: fleet.machine })
-  else {
-    const peer = (await replicaPeers()).find((p) => p.name === name)
-    if (!peer) return c.json({ error: `${name} doesn't answer` }, 502)
-    try { await call(peer.base, machineToken(), 'POST', '/x/ask-restart', { by: fleet.machine }) } catch (e) { return c.json({ error: `${name}: ${(e as Error).message}` }, 502) }
-  }
-  console.log(`machines: asked ${name} to restart`)
-  return c.json({ ok: true })
-})
+export const forgetMachine = async (name?: string) => { if (typeof name === 'string' && /^[\w.-]{1,64}$/.test(name) && name !== fleet.machine) await rm(join(STATE_DIR, 'hosts', `${name}.json`), { force: true }); return true }
 // the machines out of step for 5 minutes (the one followed doesn't answer, or files can't come over): an alert that
 // clears itself once they are back in step
 let outOfStep: number | undefined
@@ -1614,65 +1569,11 @@ app.post('/lane', async (c) => {
     return c.json({ lane: r.lane, sure: r.sure })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 })
-// machines asking to join from another Tailscale login (join.ts): yours to approve or deny
-app.get('/machines/joins', (c) => c.json({ joins: joinsWaiting() }))
-app.post('/machines/joins/:id', async (c) => {
-  const { approve } = await c.req.json<{ approve?: boolean }>()
-  try { const j = joinDecide(c.req.param('id'), !!approve); return c.json({ ok: true, name: j.name, state: j.state }) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
-})
-// a new machine key: sent to every other machine with the old one first (they keep the old one 10 minutes), then used
-app.post('/machines/rotate-key', async (c) => {
-  const next = randomBytes(32).toString('hex'), old = machineToken()
-  const sent = await Promise.all((await replicaPeers()).map((p) => call(p.base, old, 'POST', '/x/token', { token: next }).then(() => p.name, () => undefined)))
-  rotateToken(next)
-  console.log(`machines: rotated the machine key (${sent.filter(Boolean).join(', ') || 'no other machine answered'})`)
-  return c.json({ ok: true })
-})
-app.post('/machines', async (c) => {
-  const b = await c.req.json() as { workMachine?: string | null; workSlots?: number; rename?: { machine?: string; name?: string } }
-  if (b.rename) {
-    const id = String(b.rename.machine ?? ''), name = String(b.rename.name ?? '').trim()
-    if (!/^[\w.-]{1,64}$/.test(id)) return c.json({ error: 'Unknown machine' }, 400)
-    if (name.length > 40) return c.json({ error: 'A name is 40 characters at most' }, 400)
-    const { [id]: _, ...rest } = config.machineNames ?? {}
-    saveConfig({ machineNames: name && name !== id ? { ...rest, [id]: name } : rest }) // empty: back to its own name
-    return c.json({ ok: true, names: config.machineNames })
-  }
-  if (b.workMachine !== undefined) {
-    if (b.workMachine !== null && !/^[\w.-]{1,64}$/.test(b.workMachine)) return c.json({ error: 'Unknown machine' }, 400)
-    if (b.workMachine === null) delete state.settings.workMachine; else state.settings.workMachine = b.workMachine
-  }
-  if (b.workSlots !== undefined) {
-    if (!Number.isInteger(b.workSlots) || b.workSlots < 0 || b.workSlots > 8) return c.json({ error: 'agents on the work machine must be 0 to 8' }, 400)
-    state.settings.workSlots = b.workSlots
-  }
-  save(); pump()
-  return c.json({ ok: true })
-})
-// the tailnet as this machine's Tailscale sees it (Settings → Machines), read-only; no Tailscale here says so
-app.get('/tailnet', async (c) => {
-  const j = await tsStatus()
-  if (!j) return c.json({ available: false })
-  const dev = (p: TsPeer, self: boolean) => ({ name: p.HostName ?? p.DNSName?.split('.')[0] ?? '?', dns: p.DNSName?.replace(/\.$/, ''), os: p.OS, online: self || !!p.Online, tagged: !!p.Tags?.length, ip: p.TailscaleIPs?.[0], lastSeen: p.LastSeen, self })
-  return c.json({ available: true, tailnet: j.CurrentTailnet?.Name, devices: [...(j.Self ? [dev(j.Self, true)] : []), ...Object.values(j.Peer ?? {}).map((p) => dev(p, false))] })
-})
-// onboarding with the fleet: is the link's Tailscale signed in, and if not, the address that signs it in
-app.get('/tailscale', async (c) => c.json(await tailscaleView()))
 // Tailscale says when the tailnet changes (pushed, not polled): the page's list of your other machines follows
 watchTailnet((now, before) => {
   stale('/fleet/nearby')
   const came = now.filter((m) => m.online && !before.some((b) => b.name === m.name && b.online))
   if (came.length) console.log(`tailnet: ${came.map((m) => m.name).join(' and ')} came online`)
-})
-// the other Concierge machines on the tailnet (online or not), and whether this one is with them yet: a machine that
-// isn't joins them by itself once one is online (the fleet's standby runs bin/join --wait, and says how it goes in
-// join.json), never as the main one
-const JOIN_NOTE = join(STATE_DIR, 'join.json')
-app.get('/fleet/nearby', async (c) => {
-  const near = await nearbyMachines()
-  const mine = new Set([fleet.machine, ...machines.keys()].filter(Boolean))
-  const joining = await readFile(JOIN_NOTE, 'utf8').then((t) => JSON.parse(t) as Record<string, unknown>, () => undefined)
-  return c.json({ joined: !!fleet.machine, machine: fleet.machine, joining, machines: near.map((m) => ({ ...m, ours: mine.has(m.name) })) })
 })
 // the standby writing join.json: the page hears it then (a file event, not a timer)
 try { fsWatch(STATE_DIR, (_e, f) => { if (f === 'join.json') stale('/fleet/nearby') }).unref() } catch { /* no events here: it shows on the next tailnet change */ }
@@ -4673,7 +4574,7 @@ app.get('/fleet/alignment', (c) => c.json(alignment))
 app.post('/fleet/align', async (c) => { await alignAll(); return c.json(alignment) })
 
 /** Sign an account in on this machine: start (an address to approve), finish (the code it showed), state. */
-async function signinHere(b: { account?: string; step?: string; input?: string }) {
+export async function signinHere(b: { account?: string; step?: string; input?: string }) {
   const a = accounts().find((x) => x.id === (b.account ?? 'claude'))
   if (!a || a.kind === 'llama') throw new Error('Nothing to sign in to')
   if (b.step === 'start') return a.kind === 'openai' ? startOpenaiLogin(a.id) : { url: await startClaudeLogin(a.home) }
@@ -4702,14 +4603,6 @@ async function adoptKeys() {
 }
 setTimeout(() => void adoptKeys().catch(() => {}), 60_000).unref()
 every('adopt keys', () => adoptKeys(), 10 * 60_000)
-// every machine's numbers, this one first (Settings → Machines)
-app.get('/machines/stats', async (c) => {
-  const here = [...children.values()].filter((x) => !(x as { machine?: string }).machine).length
-  // every machine is asked: once for every page looking, at most every 4s (each page asked every 5s on its own)
-  const [mine, others] = await shared('/machines/stats', 4000, () => Promise.all([statsHere(ownUsage, here, slotsHere(state.settings.maxJobs)), ask<Stats>('stats', {})]))
-  const all = [mine, ...others.flatMap(([, r]) => (r ? [r] : []))]
-  return c.json({ machines: all.map((m) => ({ ...m, room: capped(m.name, m.slots), work: m.name === state.settings.workMachine, behind: behind(m) })), workSlots: state.settings.workSlots ?? 1, several: !!fleet.machine, latest: latestHeads() })
-})
 // every machine on the latest commit: read from GitHub, and an alert for one that stays behind past an update's time
 async function checkVersions() {
   if (fleet.elsewhere()) return
@@ -4721,17 +4614,6 @@ async function checkVersions() {
 }
 setTimeout(() => void checkVersions(), 30_000).unref()
 every('versions', () => checkVersions(), 5 * 60_000)
-// sign an account in on a machine from here: the page shows the address to approve and relays the code back
-app.post('/machines/:name/signin', async (c) => {
-  const name = c.req.param('name'), b = await c.req.json() as { account?: string; step?: string; input?: string }
-  try {
-    if (name === (fleet.machine ?? 'this machine')) return c.json(await signinHere(b))
-    // only a machine reporting in is asked: none answering is said in words, never as a crash of an empty answer
-    const r = (await ask('signin', b, name))[0]?.[1]
-    if (!machines.get(name)?.status) return c.json({ error: `${name} isn't reachable from here right now: is it on and online? Try again once it shows online under Settings → Machines` }, 502)
-    return r ? c.json(r) : c.json({ error: `${name} didn't answer the sign-in (an older version there? It updates itself when idle)` }, 502)
-  } catch (e) { return c.json({ error: (e as Error).message }, 400) }
-})
 /** Every other machine gets the control plane's connectors: after a change here, and when one comes back. */
 const pushConnectors = (only?: string) => { if (machines.size) void ask('connectors', { custom: state.customConnectors ?? {}, connected: state.connected ?? [] }, only) }
 onCameBack((name, atStart) => {
