@@ -6,6 +6,7 @@ import { QueryClient, useQuery, type UseQueryOptions } from '@tanstack/react-que
 import { useEffect } from 'react'
 import { api } from './lib.ts'
 import { views, type View } from './act.ts'
+import { names, touches } from './liveState.ts'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,8 +24,15 @@ export function useApi<T>(path: string | undefined, opts: Omit<UseQueryOptions<T
   return useQuery<T>({ queryKey: [path], queryFn: () => api(path!) as Promise<T>, enabled: !!path && (opts.enabled ?? true), ...opts })
 }
 
-/** Mark every read whose path starts with `prefix` stale (refetched if on screen): after a change you made. */
-export const refresh = (prefix: string) => queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === 'string' && (q.queryKey[0] as string).startsWith(prefix) })
+// live state (live.ts) is kept here too, under ['live', …]: the stream says it, nothing asks for it, and it is kept
+// for as long as the page is. A feed is only ever added to, so it isn't compared line by line with the one before
+queryClient.setQueryDefaults(['live'], { staleTime: Infinity, gcTime: Infinity })
+queryClient.setQueryDefaults(['live', 'feed'], { structuralSharing: false })
+
+const pathOf = (q: { queryKey: readonly unknown[] }) => (typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('/') ? q.queryKey[0] : undefined)
+
+/** Mark the reads `said` names stale (refetched if on screen): after a change you made. See `names`. */
+export const refresh = (said: string) => queryClient.invalidateQueries({ predicate: (q) => { const p = pathOf(q); return p !== undefined && names(said, p) } })
 
 /** Put a known answer in the cache (a POST that returns the new state), so nothing waits for a refetch. */
 export const remember = <T,>(path: string, data: T) => queryClient.setQueryData([path], data)
@@ -44,8 +52,9 @@ export function applyViews(views: View[] | undefined) {
 views.apply = applyViews // useAct's answers land here (act.ts)
 
 /**
- * Something under these API paths changed (the server said so over /api/events, or one of the stream's own events
- * implies it): every cached read under them is refetched if on screen, and the pages that read by hand (useLive) read again.
+ * Something changed (the server said so over /api/events, or one of the stream's own events implies it): each word is
+ * an API path and names that read and the ones under it, or `=<path>` for that one read alone (`names`). The cached
+ * reads it names are refetched if on screen, and the pages that read by hand (useLive) read again.
  */
 // A thing said stale is read again at once, and then at most once more two seconds later however often it is said in
 // between: a run's every step patches the list, and each patch named the same few reads (the machine's load, which the
@@ -63,7 +72,14 @@ export function staleNow(prefixes: string[]) {
   for (const p of go) void refresh(p)
   dispatchEvent(new CustomEvent('deck-stale', { detail: go }))
 }
-const touches = (said: string[], mine: string[]) => said.some((p) => mine.some((q) => q.startsWith(p) || p.startsWith(q)))
+/**
+ * Every read may have changed: the stream was down, and what the server said changed meanwhile is lost. The ones on
+ * screen are read again now, the others when they are next shown.
+ */
+export function staleAll() {
+  void queryClient.invalidateQueries({ predicate: (q) => pathOf(q) !== undefined })
+  dispatchEvent(new CustomEvent('deck-stale', { detail: ['/', '/load'] })) // '/load' by name too: its reader looks for that very word (Load.tsx)
+}
 /**
  * Read now, and again whenever something under `prefixes` changes; a slow `fallback` read covers a change no event
  * names. A burst of changes is one read.

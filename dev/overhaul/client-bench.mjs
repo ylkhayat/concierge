@@ -1,5 +1,5 @@
 // The client's numbers, taken the same way each time: node dev/overhaul/client-bench.mjs [scenario…]
-// It starts its own preview (the made-up API on 4812, the app on 5212: BENCH_MOCK_PORT, BENCH_PORT), opens it in
+// It starts its own preview (the made-up API on 4882, the app on 5282: BENCH_MOCK_PORT, BENCH_PORT), opens it in
 // headless Chrome with a counter in place of React's devtools, and prints for each scenario how many components were
 // drawn again, in how many commits, how long React spent, the main thread's share of the time, and the API reads made.
 // A development build (StrictMode, no minifying): compare a run with a run, not with production.
@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const root = new URL('../..', import.meta.url).pathname
-const MOCK = process.env.BENCH_MOCK_PORT ?? '4812', PORT = process.env.BENCH_PORT ?? '5212', CDP = process.env.BENCH_CDP_PORT ?? '9336'
+const MOCK = process.env.BENCH_MOCK_PORT ?? '4882', PORT = process.env.BENCH_PORT ?? '5282', CDP = process.env.BENCH_CDP_PORT ?? '9382'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const up = async (url) => { for (let i = 0; i < 80; i++) { if (await fetch(url).then(() => true, () => false)) return; await sleep(250) } throw new Error(`nothing answers at ${url}`) }
 const kids = []
@@ -106,6 +106,8 @@ const scenarios = {
 }
 const envOf = { idle: {}, patch: { MOCK_PATCH_MS: '500' }, talk: { MOCK_TALK_MS: '50' }, open: {}, mount: { MOCK_LIST: process.env.BENCH_BIG ?? '400' } }
 
+// another preview already on these ports would be measured in place of this one
+for (const url of [base, `http://127.0.0.1:${MOCK}/api/me`]) if (await fetch(url).then(() => true, () => false)) { console.error(`${url} is taken: set BENCH_PORT and BENCH_MOCK_PORT to free ports`); process.exit(1) }
 const vite = start('npx', ['vite', '--config', 'dev/preview/vite.config.mjs'], { MOCK_PORT: MOCK, PREVIEW_PORT: PORT })
 await up(base)
 const out = {}
