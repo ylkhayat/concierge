@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+// A stand-in for the `claude` CLI, for dev/overhaul/bench/starts.ts: no model is called. It writes when it started (and
+// what it was started for) to $STUB_LOG, then answers the way the real one does on stream-json: a small structured call
+// after STUB_SMALL_MS (1900 by default: what a real haiku call took on the machine this was written on), an agent run
+// with an init line, a first word after STUB_FIRST_MS and a result.
+import { appendFileSync } from 'node:fs'
+const args = process.argv.slice(2), at = Date.now()
+if (args.includes('--version')) { console.log('0.0.0 (stub)'); process.exit(0) }
+const small = args.includes('--json-schema')
+const log = (what, more = {}) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ t: Date.now(), what, small, for: process.env.CONCIERGE_RUN_FOR, model: args[args.indexOf('--model') + 1], resume: args.includes('--resume'), ...more }) + '\n') }
+log('start')
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+out({ type: 'system', subtype: 'init', session_id: 'stub', mcp_servers: [] })
+if (small) {
+  const schema = args[args.indexOf('--json-schema') + 1]
+  await wait(Number(process.env.STUB_SMALL_MS ?? 1900))
+  const structured_output = schema.includes('"route"') ? { route: process.env.STUB_ROUTE ?? 'edit', ...(process.env.STUB_ROUTE === 'answer' && { answer: 'The stub says so.' }) } : schema.includes('"skills"') ? { skills: [], env: 'none', steps: ['Do it'] } : {}
+  out({ type: 'result', subtype: 'success', is_error: false, num_turns: 2, result: '', structured_output, total_cost_usd: 0 })
+  log('answered')
+  process.exit(0)
+}
+// an agent run: its prompt comes on stdin (stream-json) or as -p's argument
+let got = args.includes('--input-format') ? '' : 'arg'
+process.stdin.on('data', (c) => { if (!got) log('prompt'); got += c })
+process.stdin.on('end', () => process.exit(0))
+process.on('SIGTERM', () => { log('killed'); process.exit(143) })
+await wait(Number(process.env.STUB_FIRST_MS ?? 50))
+out({ type: 'assistant', message: { content: [{ type: 'text', text: 'Working on it.' }] } })
+log('first word')
+await wait(Number(process.env.STUB_WORK_MS ?? 3000))
+out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, result: 'Done.\n\n```deck-next\n{"state":"done","directions":[]}\n```', total_cost_usd: 0 })
+log('result')
+await wait(200)
+process.exit(0)

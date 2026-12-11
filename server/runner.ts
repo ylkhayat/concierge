@@ -50,6 +50,7 @@ import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
 import { sideOnlyEnv, WT_NOTE } from './gate.ts'
 import { every } from './every.ts'
+import * as times from './startTimes.ts'
 
 /** Reviewing someone else's PR: proving their change is theirs to do. */
 const REVIEW_NOTE = `
@@ -1145,6 +1146,9 @@ export function runAgent(o: {
   // which is kept away from your keys
   // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank
   const banked = (args: string[]) => [...args, ...reach({ purpose: 'agent', provider, repo: o.repo, ...(o.untrusted && { bank: false as const }) })]
+  // a start that nobody timed from its queue (a capture, a setup) is timed from here
+  if (!times.timing(o.key)) times.placed(o.key, o.label.split(' ')[0].toLowerCase(), Date.now(), o.on)
+  times.asked(o.key)
   let child
   if (isClaudeCode(provider)) { // Claude Code, on a Claude account or on Ollama
     const at = o.args.indexOf('-p'), prompt = o.args[at + 1]
@@ -1155,6 +1159,10 @@ export function runAgent(o: {
   } else child = start(banked(o.args), false)
   runningOn.set(o.key, provider)
   children.set(o.key, child)
+  // the process is there (on another machine: it took the run, and says what its own spawn took)
+  child.once('spawn', () => times.spawned(o.key))
+  child.once('worker-spawn', (ms: number) => times.spawned(o.key, ms))
+  let timed = true // until its first word
   let buf = '', stderr = '', resulted = false, turns = 0, lastOut = Date.now(), stalled = false, hung = false
   let stopTimer: ReturnType<typeof setTimeout> | undefined
   // what the agent left running in the background, from Claude's own stream (task id → what it is): a turn that ends
@@ -1186,6 +1194,7 @@ export function runAgent(o: {
     for (const line of lines) {
       let m: any
       try { m = JSON.parse(line) } catch { continue }
+      if (timed && (m.type === 'assistant' || m.type === 'result')) { timed = false; times.output(o.key, true) } else if (timed) times.output(o.key, false)
       if (resulted && (m.type === 'assistant' || (m.type === 'system' && m.subtype === 'init'))) {
         clearTimeout(stopTimer); resulted = false; waiting = false; resultIn.delete(o.key) // a new turn started after that result
       }
@@ -1240,6 +1249,7 @@ export function runAgent(o: {
     children.delete(o.key)
     runningOn.delete(o.key)
     resultIn.delete(o.key)
+    if (timed) times.ended(o.key, signal ? `signal ${signal}` : code === null ? 'never started' : `exit ${code}`)
     if (stopping) return // the server is going down: shutdown() saved it as it stands
     o.onEnd({ code, signal, resulted, turns, stderr, cancelled: cancelled.delete(o.key), hung })
     const later = afterward.get(o.key)
@@ -1342,6 +1352,7 @@ const handoffNote = (prev: ProviderId, last?: string) => `(Picking up from an ea
 function start(pr: Pr, on?: string) {
   const cwd = config.repos[pr.repo]
   const job = pr.job!
+  times.placed(pr.id, job.kind, times.since(job), on) // how long this start takes is kept (startTimes.ts)
   job.machine = on ?? fleet.machine // where its session lives now: a follow-up goes back there
   settle(job, pr.mine ? 'revise' : 'review', pr.id, (prev) => {
     // a new session: a follow-up carries the last words and its own; a review or revise starts its command again
@@ -1547,6 +1558,7 @@ function start(pr: Pr, on?: string) {
       note(pr.id, { at, kind: 'text', text: r.answer })
       note(pr.id, { at, kind: 'event', text: 'Answered from its last report: no agent needed.' })
       ev('done', 'answered')
+      times.ended(pr.id, 'answered', true)
       save(); bus.emit('change'); bus.emit('finished', pr.id, job); pump(); return
     }
     if (job.resumed !== false && !keepSession(job)) {
@@ -1687,6 +1699,7 @@ export function runAgain(key: string): string | undefined {
     const lost = GONE_SAID.test(r.error ?? '')
     transition('exec', r.ids.join(' → '), r.id, r, 'queued', 'you ran it again', { ...again, continuing: !lost && !!r.startedAt, ...(lost && { sessionId: randomUUID(), resume: undefined, replyTo: undefined, costBefore: 0 }) }, { kind: r.label ?? 'exec' })
     note(key, { at: new Date().toISOString(), kind: 'event', text: 'You ran it again.' })
+    times.requeued(key)
     save(); bus.emit('exec'); pump(); return
   }
   const pr = state.prs[key], job = pr?.job
@@ -1696,6 +1709,7 @@ export function runAgain(key: string): string | undefined {
   if (lost && isFollowUp(job.kind)) { const last = job.lastWords ?? pr.lastSaid?.summary; job.prompt = `(Your earlier conversation on this PR isn't available any more, so this is a new one.${last ? ` What you said last:\n\n${last.trim().slice(0, 4000)}\n\n` : ' '}Read the current state (the PR, its threads, the ticket) before you act.)\n\n${job.prompt ?? ''}` }
   transition('job', pr.id, job.queuedAt, job, 'queued', 'you ran it again', { ...again, continuing: !lost && !!job.startedAt, ...(lost && { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0 }) }, { kind: job.kind })
   note(pr.id, { at: new Date().toISOString(), kind: 'event', text: 'You ran it again.' })
+  times.requeued(pr.id)
   save(); bus.emit('change'); pump()
 }
 export const STOPPED = new Set<string>(['failed', 'interrupted', 'cancelled'])
@@ -1750,6 +1764,7 @@ export const goneNote = (ids: string[], last?: string) => `(Your earlier convers
 
 function startExec(run: ExecRun, on?: string) {
   const key = runKey(run)
+  times.placed(key, run.role ? `exec-${run.role}` : 'exec', times.since(run), on)
   settle(run, 'exec', key, (prev) => {
     const before = Object.values(state.execs).find((r) => r.id !== run.id && r.sessionId === (run.replyTo ?? run.resume))
     if (run.prompt) run.prompt = `${handoffNote(prev, before?.summary)}\n\n${run.prompt}`

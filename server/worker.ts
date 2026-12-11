@@ -4,7 +4,7 @@
 // plane's end (`remoteAgent`), which looks to the runner like any local agent process.
 //
 // The wire: POST /run with what to start, answered by a stream of NDJSON frames ({o: stdout} | {e: stderr} |
-// {x: [code, signal]}) until the agent ends. Its stdin and a kill are separate calls by the run's id. The stream
+// {b: a beat} | {s: ms this machine took to start the process} | {x: [code, signal]}) until the agent ends. Its stdin and a kill are separate calls by the run's id. The stream
 // dropping (the control plane restarted, the network went) stops the agent: the control plane continues it, as it
 // does a run a restart stopped. Every call carries a token both machines share (a file in the synced state); only
 // loopback and tailnet addresses may call at all.
@@ -83,10 +83,13 @@ export function serveWorker(o: { port: number; host: string; token: () => string
         if (!s.id || !Array.isArray(s.args) || typeof s.cwd !== 'string') return send(400, { error: 'bad run' })
         const st = o.status()
         if (st.running >= st.slots) return send(409, { error: `${st.name} is full` })
+        const asked = Date.now()
         const child = o.start(s)
         hosted.set(s.id, { label: s.label ?? s.id, child })
         res.writeHead(200, { 'content-type': 'application/x-ndjson' }); res.flushHeaders() // started: its stdin may come now
         const frame = (f: unknown) => res.write(JSON.stringify(f) + '\n')
+        // how long this machine took to start the process, by its own clock (startTimes.ts; an older control plane skips the frame)
+        child.once('spawn', () => frame({ s: Date.now() - asked }))
         child.stdout.on('data', (c: Buffer) => frame({ o: c.toString() }))
         child.stderr.on('data', (c: Buffer) => frame({ e: c.toString() }))
         child.on('error', (e: Error) => frame({ err: e.message }))
@@ -200,6 +203,7 @@ export function remoteAgent(machine: string, base: string, token: string, s: Spa
       return
     }
     started = true
+    proc.emit('spawn') // the other machine took it: its process is being started there
     for (const m of queue.splice(0)) push(m)
     let buf = ''
     // a machine that beats (one updated to) and then says nothing for 45s is asleep or off the network: its run is
@@ -223,6 +227,7 @@ export function remoteAgent(machine: string, base: string, token: string, s: Spa
         let f: any
         try { f = JSON.parse(l) } catch { continue }
         if (f.b) beats = true
+        if (typeof f.s === 'number') proc.emit('worker-spawn', f.s)
         if (f.o) stdout.write(f.o)
         if (f.e) stderr.write(f.e)
         if (f.err) proc.emit('error', new Error(f.err))

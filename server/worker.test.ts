@@ -25,6 +25,9 @@ test('an agent on another machine streams back, takes stdin, and ends with its e
   const w = await worker()
   const p = remoteAgent('win', w.base, 't'.repeat(40), { provider: 'claude', args: [], cwd: '/', stdin: true })
   const out = read(p.stdout), err = read(p.stderr), done = ended(p)
+  // it says when the other machine took the run, and what that machine's own spawn took (startTimes.ts)
+  let took = 0, workerMs: number | undefined
+  p.once('spawn', () => { took++ }); p.once('worker-spawn', (ms: number) => { workerMs = ms })
   p.stdin!.write('one\n') // before the worker even answered: queued, not lost
   p.stdin!.write('two\n')
   p.stdin!.end()
@@ -33,6 +36,7 @@ test('an agent on another machine streams back, takes stdin, and ends with its e
   assert.equal(err(), 'bye\n')
   assert.equal(code, 3)
   assert.deepEqual(errs, [])
+  assert.equal(took, 1); assert.ok(typeof workerMs === 'number' && workerMs >= 0 && workerMs < 5000)
   assert.equal(w.hosted.size, 0)
   w.server.closeAllConnections(); w.server.close()
 })
