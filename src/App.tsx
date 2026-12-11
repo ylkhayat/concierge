@@ -5,7 +5,7 @@ import { AccountNow, Load, LoadRibbon } from './components/Load.tsx'
 import { Today } from './components/Today.tsx'
 import { Palette } from './components/Palette.tsx'
 import { Toaster } from 'sonner'
-import { toast, TOASTS_AT_ONCE } from './toast.ts'
+import { toast, TOASTER } from './toast.ts'
 import { ListSkeleton, ThreadSkeleton } from './design/Skeleton.tsx'
 import { AlertDock } from './components/Alerts.tsx'
 import { usePinNotifications } from './components/PinButton.tsx'
@@ -520,7 +520,7 @@ export function App() {
         <OnboardingLive theme={theme} onTheme={setTheme} toast={toast}
                     onDone={() => { setConfigured(true); setSetupOpen(false) }}
                     onClose={configured ? () => setSetupOpen(false) : undefined} />
-        <Toaster position="bottom-right" theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
+        <Toaster position="bottom-right" theme={theme} {...TOASTER} />
       </Suspense>
     )
   }
@@ -588,8 +588,8 @@ export function App() {
       {/* where a toast covers nothing you act on: bottom-right it sat on the next step's dock, the one place a click
           was just made. Wide, it stands in the list's column, clear of the rail and above the status bar (the open
           thread's box and dock are right of it); narrower, where the thread takes the whole width, over the title */}
-      {roomy ? <Toaster position="bottom-left" offset={{ bottom: 40, left: (wide ? 232 : 60) + 12 }} style={{ '--width': '296px' } as React.CSSProperties} theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
-        : <Toaster position="top-center" offset={8} theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />}
+      {roomy ? <Toaster position="bottom-left" offset={{ bottom: 40, left: (wide ? 232 : 60) + 12 }} style={{ '--width': '296px' } as React.CSSProperties} theme={theme} {...TOASTER} />
+        : <Toaster position="top-center" offset={8} theme={theme} {...TOASTER} />}
     </div>
   )
 }

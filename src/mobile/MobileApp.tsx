@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster } from 'sonner'
-import { toast, TOASTS_AT_ONCE } from '../toast.ts'
+import { toast, TOASTER } from '../toast.ts'
 import { useAct } from '../act.ts'
 import { Btn, Why } from '../design/Btn.tsx'
 import type { Overlay } from '../../server/explain.ts'
@@ -118,7 +118,7 @@ export function MobileApp() {
       {ticket && <TicketSheet key={ticket.id} t={ticket} prs={prs ?? []} feed={feed} now={now} toast={toast} onClose={() => setOpen(undefined)} onPr={(id) => setOpen({ kind: 'pr', id })} />}
       {tourPr && <TourSheet pr={tourPr} prs={prs ?? []} toast={toast} onClose={() => setTour(undefined)} />}
       {menu && <Menu health={health} toast={toast} onClose={() => setMenu(false)} />}
-      <Toaster position="top-center" theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} offset={56} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
+      <Toaster position="top-center" theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} offset={56} {...TOASTER} />
     </div>
   )
 }
