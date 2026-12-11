@@ -75,7 +75,6 @@ export function setPlan(id: string, v: Partial<Pick<Plan, 'title' | 'brief' | 'm
   Object.assign(p, v, { at: new Date().toISOString() }); save()
   return p
 }
-export function removePlan(id: string) { delete all()[id]; hist.delete(id); save() }
 
 // Undo and redo: the board before each change (an edit of yours, a scenario move, a whole planner turn), in memory and
 // per plan. What reaches Linear (apply, create, sync) can't be taken back there, so it ends the history.
