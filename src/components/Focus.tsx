@@ -9,6 +9,7 @@ import { api, critUrl, enc, type PrView, type TicketView } from '../lib.ts'
 import { useArm } from '../arm.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { statusMeta } from './StatusBadge.tsx'
+import { Button } from '../design/Button.tsx'
 
 // put off for this session: they go to the back of the line
 const later: string[] = (() => { try { return JSON.parse(sessionStorage.getItem('focus-later') ?? '[]') } catch { return [] } })()
@@ -88,9 +89,9 @@ export function Focus({ prs, tickets, rules, onRead, onOpenPr, onOpenTicket, toa
 
       {/* the way through: back, later, forward; thumb height, clear of the tab bar */}
       <div className="flex shrink-0 items-center gap-2 px-3 pb-2">
-        <button onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous" className="flex size-12 items-center justify-center rounded-card bg-surface-1 text-fg-2 ring-1 ring-line disabled:opacity-30 "><ChevronLeft className="size-5" /></button>
-        <button onClick={laterOn} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-card bg-surface-1 text-reading font-medium text-fg-2 ring-1 ring-line "><Clock className="size-4" />Later</button>
-        <button onClick={() => go(i + 1)} disabled={i >= list.length - 1} aria-label="Next" className="flex size-12 items-center justify-center rounded-card bg-surface-1 text-fg-2 ring-1 ring-line disabled:opacity-30 "><ChevronRight className="size-5" /></button>
+        <Button variant="bare" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous" className="flex size-12 items-center justify-center rounded-card bg-surface-1 text-fg-2 ring-1 ring-line disabled:opacity-30 "><ChevronLeft className="size-5" /></Button>
+        <Button variant="bare" onClick={laterOn} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-card bg-surface-1 text-reading font-medium text-fg-2 ring-1 ring-line "><Clock className="size-4" />Later</Button>
+        <Button variant="bare" onClick={() => go(i + 1)} disabled={i >= list.length - 1} aria-label="Next" className="flex size-12 items-center justify-center rounded-card bg-surface-1 text-fg-2 ring-1 ring-line disabled:opacity-30 "><ChevronRight className="size-5" /></Button>
       </div>
     </div>
   )
@@ -99,7 +100,6 @@ export function Focus({ prs, tickets, rules, onRead, onOpenPr, onOpenTicket, toa
 const big = 'flex h-12 w-full items-center justify-center gap-2 rounded-card text-reading font-semibold transition-transform disabled:opacity-40'
 const violet = `${big} bg-accent text-on-accent`
 const green = `${big} bg-ok text-white`
-const quiet = `${big} bg-fill text-fg-2 `
 
 function PrCard({ card, onRead, onOpen, done, toast }: { card: Extract<Card, { kind: 'pr' }>; onRead: (id: string) => void; onOpen: (id: string) => void; done: (m: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   const pr = card.pr
@@ -130,18 +130,18 @@ function PrCard({ card, onRead, onOpen, done, toast }: { card: Extract<Card, { k
 
       {/* what the explanation says, and the tour a tap away */}
       {pr.explain?.state === 'done' && (
-        <button onClick={() => onRead(pr.id)} className="flex items-start gap-3 rounded-card bg-accent/6 p-3.5 text-left ring-1 ring-accent/20">
+        <Button variant="bare" onClick={() => onRead(pr.id)} className="flex items-start gap-3 rounded-card bg-accent/6 p-3.5 text-left ring-1 ring-accent/20">
           <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" />
           <span className="min-w-0 flex-1">
             <span className="block text-reading font-medium leading-snug text-fg-1 ">{line === undefined ? 'Reading the explanation…' : line?.headline ?? 'Its explanation'}</span>
             <span className="mt-1 flex items-center gap-1.5 text-small font-semibold text-accent-text"><BookOpen className="size-3.5" />Read the tour{line ? ` · ${line.steps} steps · ${line.risk} risk` : ''}</span>
           </span>
-        </button>
+        </Button>
       )}
 
       <span className="flex-1" />
       {card.asks ? <Answer pr={pr} done={done} toast={toast} /> : <Step pr={pr} post={post} />}
-      <button onClick={() => onOpen(pr.id)} className="flex items-center justify-center gap-1.5 text-body font-medium text-fg-3">Open the full PR<ArrowUpRight className="size-3.5" /></button>
+      <Button variant="bare" onClick={() => onOpen(pr.id)} className="flex items-center justify-center gap-1.5 text-body font-medium text-fg-3">Open the full PR<ArrowUpRight className="size-3.5" /></Button>
     </>
   )
 }
@@ -180,15 +180,15 @@ export function Answer({ pr, done, toast }: { pr: PrView; done: (m: string) => v
         </div>
       ))}
       {publish ? (
-        <button disabled={sending || open.length > 0} onClick={() => arm('publish', () => send(publish.reply, publish.label))} className={green}>
+        <Button variant="bare" disabled={sending || open.length > 0} onClick={() => arm('publish', () => send(publish.reply, publish.label))} className={green}>
           {sending ? <LoaderCircle className="size-5 animate-spin" /> : <Upload className="size-5" />}{armed === 'publish' ? `Tap again: ${publish.label.toLowerCase()}` : publish.label}
-        </button>
+        </Button>
       ) : (
-        <button disabled={sending || open.length > 0 || (!Object.keys(picks).length && !goOn)} onClick={() => send(goOn?.reply ?? '', goOn?.label ?? 'My answers')} className={violet}>
+        <Button variant="bare" disabled={sending || open.length > 0 || (!Object.keys(picks).length && !goOn)} onClick={() => send(goOn?.reply ?? '', goOn?.label ?? 'My answers')} className={violet}>
           {sending ? <LoaderCircle className="size-5 animate-spin" /> : <Send className="size-5" />}{goOn ? goOn.label : steps.decisions.length > 1 ? 'Send my answers' : 'Send my answer'}
-        </button>
+        </Button>
       )}
-      {publish && goOn && <button disabled={sending || open.length > 0} onClick={() => send(goOn.reply, goOn.label)} className={quiet}>{goOn.label}</button>}
+      {publish && goOn && <Button variant="outline" disabled={sending || open.length > 0} onClick={() => send(goOn.reply, goOn.label)} className="shrink-0">{goOn.label}</Button>}
     </div>
   )
 }
@@ -201,14 +201,14 @@ export function Step({ pr, post }: { pr: PrView; post: (path: string, body: obje
   const n = pr.awaiting ?? pr.unresolved ?? 0
   const BTN: Record<string, ReactNode> = {
     post: <>
-      <button onClick={() => arm('approve', () => post('submit', { event: 'APPROVE' }, 'Approving: the agent submits it'))} className={green}><CheckCheck className="size-5" />{confirm('approve', 'Approve')}</button>
-      <button onClick={() => arm('comment', () => post('submit', { event: 'COMMENT' }, 'Posting the review as comments'))} className={quiet}><Send className="size-4" />{confirm('comment', 'Post as comments')}</button>
+      <Button variant="bare" onClick={() => arm('approve', () => post('submit', { event: 'APPROVE' }, 'Approving: the agent submits it'))} className={green}><CheckCheck className="size-5" />{confirm('approve', 'Approve')}</Button>
+      <Button variant="outline" onClick={() => arm('comment', () => post('submit', { event: 'COMMENT' }, 'Posting the review as comments'))} className="shrink-0"><Send className="size-4" />{confirm('comment', 'Post as comments')}</Button>
     </>,
-    publish: <button onClick={() => arm('publish', () => post('publish', {}, 'Pushing and replying'))} className={green}><Upload className="size-5" />{confirm('publish', 'Push & reply')}</button>,
-    fix: <button onClick={() => post('reply', { text: FIX }, 'Fix round started')} className={violet}><Wand className="size-5" />{n ? `Fix the ${n === 1 ? 'thread' : `${n} threads`}` : 'Do the work left'}</button>,
-    finalize: <button onClick={() => post('run', {}, 'Bringing the last comments into crit')} className={violet}><Wand className="size-5" />Finish the last {n === 1 ? 'comment' : `${n} comments`}</button>,
-    retry: <button onClick={() => post('run', {}, pr.mine ? 'Revise queued' : 'Review queued')} className={violet}><Play className="size-5" />Try again</button>,
-    rerequest: <button onClick={() => arm('rerequest', () => post('rerequest', {}, 'Asked them to review again'))} className={violet}><Send className="size-5" />{confirm('rerequest', `Ask ${pr.reviewers?.join(', ') || 'them'} to re-review`)}</button>,
+    publish: <Button variant="bare" onClick={() => arm('publish', () => post('publish', {}, 'Pushing and replying'))} className={green}><Upload className="size-5" />{confirm('publish', 'Push & reply')}</Button>,
+    fix: <Button variant="bare" onClick={() => post('reply', { text: FIX }, 'Fix round started')} className={violet}><Wand className="size-5" />{n ? `Fix the ${n === 1 ? 'thread' : `${n} threads`}` : 'Do the work left'}</Button>,
+    finalize: <Button variant="bare" onClick={() => post('run', {}, 'Bringing the last comments into crit')} className={violet}><Wand className="size-5" />Finish the last {n === 1 ? 'comment' : `${n} comments`}</Button>,
+    retry: <Button variant="bare" onClick={() => post('run', {}, pr.mine ? 'Revise queued' : 'Review queued')} className={violet}><Play className="size-5" />Try again</Button>,
+    rerequest: <Button variant="bare" onClick={() => arm('rerequest', () => post('rerequest', {}, 'Asked them to review again'))} className={violet}><Send className="size-5" />{confirm('rerequest', `Ask ${pr.reviewers?.join(', ') || 'them'} to re-review`)}</Button>,
     merge: <a href={pr.url} target="_blank" rel="noreferrer" className={green}><GitPullRequest className="size-5" />Merge on GitHub</a>,
     crit: url ? <a href={url} target="_blank" rel="noreferrer" className={violet}><MessagesSquare className="size-5" />{pr.mine ? 'Fix in crit' : 'Review in crit'}</a> : null,
   }
@@ -225,7 +225,7 @@ function TicketCard({ t, onOpen }: { t: TicketView; onOpen: (id: string) => void
         <p className="text-reading leading-relaxed text-fg-2 ">It parked the ticket with a question on Linear, or stopped to ask you something.</p>
       </header>
       <span className="flex-1" />
-      <button onClick={() => onOpen(t.id)} className={violet}><Send className="size-5" />Answer it</button>
+      <Button variant="bare" onClick={() => onOpen(t.id)} className={violet}><Send className="size-5" />Answer it</Button>
     </>
   )
 }
