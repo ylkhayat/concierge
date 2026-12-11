@@ -655,7 +655,27 @@ async function dropLeases(key: string) {
 }
 
 /** What a go couldn't do, for its agent: never a stop, a turn to adapt. */
-const adaptNote = (g: Go) => `Concierge couldn't run all of "${g.dir}":\n${g.steps.filter((x) => x.state === 'failed').map((x) => `- ${x.text}: ${x.note ?? 'failed'}`).join('\n')}\n\nNothing stops here: find why (read the PRs and branches as they are now, they may have moved), fix what you can in this turn, and end with directions that get past it (another action, a side quest, a job, a decide). Never "run it yourself".`
+// (a step Concierge can't do from where it runs, and the same failure told twice, each get their own way out: the note
+// used to say find why and never "run it yourself", so the agent offered the same step again, Concierge failed it again
+// for the same reason, and the two went round at a run each time until you stepped in)
+const NOT_HERE = /no checkout of|no clone of|publish from there/
+const adaptTold = new Map<string, number>()
+const adaptWords = (dir: string, failed: { text: string; note?: string }[], again: boolean) => {
+  const list = failed.map((x) => `- ${x.text}: ${x.note ?? 'failed'}`).join('\n')
+  const away = failed.some((x) => NOT_HERE.test(x.note ?? ''))
+  const way = away
+    ? `Concierge can't do this from the machine it runs on: the repository's checkout isn't there, it is where you work. This step was asked for, so do it yourself in your checkout (the rebase onto the base, the push with --force-with-lease on the head the PR is at), then say what you did. Don't offer the same action again: it fails the same way.`
+    : again
+      ? `This is the same failure as the last time, so the same step fails again: don't offer it again. Do what it was for yourself if you can; if you can't, end with one decide for the user that says exactly what blocks it.`
+      : `Nothing stops here: find why (read the PRs and branches as they are now, they may have moved), fix what you can in this turn, and end with directions that get past it (another action, a side quest, a job, a decide). Never "run it yourself".`
+  return `Concierge couldn't run all of "${dir}":\n${list}\n\n${way}`
+}
+const adaptNote = (g: Go) => {
+  const failed = g.steps.filter((x) => x.state === 'failed'), sig = failed.map((x) => `${x.text}|${x.note}`).join('\n')
+  const n = (adaptTold.get(sig) ?? 0) + 1
+  adaptTold.set(sig, n); if (adaptTold.size > 200) adaptTold.delete(adaptTold.keys().next().value!)
+  return adaptWords(g.dir, failed, n > 1)
+}
 
 /** The actions a go started, followed to their end: done, or failed and its agent told (once all of the go has ended). */
 function goOps(): boolean {
