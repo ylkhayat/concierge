@@ -11,7 +11,7 @@
 // One way to respond: any line takes a remark, on the line (Remarks.tsx). No ticks, no Copy, no hover-only "Ask".
 import { ChevronRight, ExternalLink, LoaderCircle, Sparkles } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import type { Intent, Understanding } from '../../server/card.ts'
+import { cardOf, type Intent, type Understanding } from '../../server/card.ts'
 import type { CardView } from '../../server/discussions.ts'
 import type { Overlay } from '../../server/explain.ts'
 import { DIMS, type Dim } from '../../server/levels.ts'
@@ -238,7 +238,8 @@ export function CardPage({ d, prId, explainPath, facts, onChange, onRemarks }: {
   onRemarks?: (text: string) => Promise<unknown> // your new remarks on the card's lines, sent together to the work's agent
 }) {
   const deep = useDeep(prId, explainPath)
-  const c = d.brief.view
+  // a server still on the older code (this page can be served by one machine and answered by another) sends no `view`
+  const c = d.brief.view ?? cardOf(d.topic, d.brief)
   return (
     <Glossary.Provider value={deep?.o?.levels?.glossary ?? NO_TERMS}>
       <div className="max-w-[712px] space-y-6 pr-8">
