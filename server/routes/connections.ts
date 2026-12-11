@@ -9,7 +9,7 @@ import { children, bus } from '../runner.ts'
 import { azureLoginState, azureStatus, startAzureLogin } from '../azure.ts'
 import { checkClaudeAuth } from '../claudeLogin.ts'
 import { readSecrets, saveSecrets, scrub } from '../scrub.ts'
-import { addCustom, customName, ownServers, removeCustom, connect, connectSentry, connections, recheck, finishLogin, loginState, reconnect, removeFix, startLogin, accountConnections } from '../connections.ts'
+import { addCustom, customName, ownServers, removeCustom, connect, connectSentry, connections, recheck, finishLogin, loginState, reconnect, startLogin, accountConnections } from '../connections.ts'
 import { saveConfig, userConfig } from '../config.ts'
 import { accounts, envOf as accountEnv } from '../providers.ts'
 import { config, save, state } from '../store.ts'
@@ -134,12 +134,6 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
       return c.json({ url: await startLogin(known.name) })
     } catch (e) { return c.json({ error: (e as Error).message.split('\n')[0] }, 400) }
   })
-  app.post('/connections/remove', async (c) => {
-    const { fix } = await c.req.json<{ fix?: string }>()
-    if (fix !== 'sentry-token' && fix !== 'linear-key') return c.json({ error: 'Unknown connector' }, 400)
-    await removeFix(fix)
-    return c.json((await connections(true)).map(({ target: _, ...x }) => x))
-  })
   app.post('/connections/login/finish', async (c) => {
     const { name, redirect, account: who } = await c.req.json<{ name?: string; redirect?: string; account?: string }>()
     const own = who && who !== 'claude' && accounts().find((x) => x.id === who)?.kind === 'claude'
@@ -223,14 +217,6 @@ export function connectionsRoutes(app: App, { execBoard, pushConnectors }: Deps)
   })
   // how much each purpose has started with lately, on this machine (context.ts)
   app.get('/context', (c) => c.json(contextView()))
-  // the connections Intent, Understanding and the planner may use too (launch.ts uses)
-  app.post('/connections/talk', async (c) => {
-    const { name, on } = await c.req.json<{ name: string; on: boolean }>()
-    if (!name) return c.json({ error: 'Which connection?' }, 400)
-    const was = userConfig().connections?.talk ?? []
-    saveConfig({ connections: { ...userConfig().connections, talk: on ? [...new Set([...was, name])] : was.filter((x) => x !== name) } })
-    return c.json({ ok: true })
-  })
   app.post('/connections/scope', async (c) => {
     const { name, owners } = await c.req.json<{ name: string; owners: string[] }>()
     const { [name]: _, ...rest } = userConfig().connections?.scope ?? {}

@@ -253,5 +253,4 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
       return c.json(view(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
-  app.post('/discussions/reset', async (c) => { const { target, topic } = await c.req.json<{ target: string; topic: Topic }>(); reset(target, topic); return c.json(view(target)) })
 }
