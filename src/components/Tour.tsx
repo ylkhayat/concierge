@@ -7,7 +7,7 @@ import type { Overlay, Shape, Tour as TourData } from '../../server/explain.ts'
 import type { StackTour } from '../../server/stackTour.ts'
 import { api, enc, isTyping, param, setParam, type PrView, smooth } from '../lib.ts'
 import { Md } from './Md.tsx'
-import { Btn, Button } from '../design/Button.tsx'
+import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
 type Step = { key: string; title: string; kicker: string } & (
@@ -511,10 +511,10 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                 const lacking = chain.filter((c) => ['none', 'outdated'].includes(explained(c.number)))
                 const top = [...chain].reverse().map((c) => prs.find((x) => x.number === c.number && x.repo === pr.repo)).find(Boolean)
                 return lacking.length > 0 && top && (
-                  <Button variant="bare" onClick={() => api(`/prs/${enc(top.id)}/explain-stack`, {}).then(() => toast('Explaining the stack bottom up'), (e: Error) => toast(e.message, 'error'))}
+                  <ActBtn variant="bare" run={() => api(`/prs/${enc(top.id)}/explain-stack`, {})} onDone={() => toast('Explaining the stack bottom up')}
                           className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-medium text-accent-text ring-1 ring-accent/30 transition-all hover:bg-accent/10">
                     <Layers className="size-3.5" />{lacking.length} of {chain.length} not explained yet · explain them first
-                  </Button>
+                  </ActBtn>
                 )
               })()}
               <button onClick={write} disabled={writing} className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:opacity-50">

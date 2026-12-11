@@ -11,6 +11,8 @@ import { api, flowControls, useIsDark, type Health, calm } from '../lib.ts'
 import { edgeTypes, layoutTree, nodeTypes, SYSTEM_ICON, viewportFor, type Card, type Link, type TNode } from './Explain.tsx'
 import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
+import { Btn } from '../design/Btn.tsx'
+import { useAct } from '../act.ts'
 
 type Plan = { folders: number; known: number; toMap: number; systems?: boolean; estimateUsd: number; complete: boolean; mapped: boolean }
 
@@ -122,9 +124,11 @@ function Map_({ repo, repos, onRepo, health, toast }: {
   useEffect(() => {
     if (!mapping) api(`/base/plan?repo=${encodeURIComponent(repo)}`).then(setPlan).catch(() => {})
   }, [repo, mapping, task?.endedAt])
-  const startMap = (under?: string) => api('/base', { repo, action: 'start', ...(under && { under }) }).then(
-    () => toast(under ? `Mapping deeper into ${under}` : `Mapping ${repo}`), (e: Error) => toast(e.message, 'error'))
-  const stopMap = () => api('/base', { repo, action: 'cancel' }).then(() => toast('Mapping stopped; finished folders are kept'))
+  // one start at a time: a second click on Map was a second start while the first was still being answered
+  const mapAct = useAct((under?: string) => api('/base', { repo, action: 'start', ...(under && { under }) }))
+  const startMap = (under?: string) => void mapAct.elsewhere(toast, under ? `Mapping deeper into ${under}` : `Mapping ${repo}`)(under)
+  const stopAct = useAct(() => api('/base', { repo, action: 'cancel' }))
+  const stopMap = () => void stopAct.elsewhere(toast, 'Mapping stopped; finished folders are kept')()
 
   const tree = useMemo(() => (d ? (business ? { ...businessTree(d), parent: new Map<string, string>() } : buildTree(d, open)) : undefined), [d, open, business])
 
@@ -255,7 +259,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
                 <span className="shrink-0 font-mono text-micro tabular-nums text-fg-3">{task?.total ? `${task.done}/${task.total}` : '…'}</span>
               </span>
               <span className="font-mono text-micro text-fg-3">${(task?.costUsd ?? 0).toFixed(2)}</span>
-              <button onClick={stopMap} className="ml-auto font-medium text-fg-3 underline-offset-2 hover:text-fail-text hover:underline">Stop</button>
+              <Btn variant="bare" act={stopAct} why="none" onClick={stopMap} className="ml-auto font-medium text-fg-3 underline-offset-2 hover:text-fail-text hover:underline">Stop</Btn>
             </>
           ) : plan && (
             <>
@@ -264,9 +268,9 @@ function Map_({ repo, repos, onRepo, health, toast }: {
                 : plan.complete
                 ? <><span className="font-medium">{plan.toMap} folder{plan.toMap === 1 ? '' : 's'} changed</span> on {d.meta.branch} since this map.</>
                 : <><span className="font-medium">Partly mapped:</span> {plan.known} of {plan.folders} folders, {plan.toMap} to go.</>}</span>
-              <button onClick={() => startMap()} className="btn-primary btn-sm ml-auto">
+              <Btn variant="primary" size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">
                 {!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~${plan.estimateUsd.toFixed(2)}
-              </button>
+              </Btn>
             </>
           )}
         </div>
@@ -284,10 +288,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
                 <p className="mt-1 max-w-sm text-body text-fg-3">{mapping ? (task?.step ?? 'Getting started') + (task?.total ? ` · ${task.done}/${task.total} folders` : '') : 'Map its default branch once to browse every system and folder, and to explain PRs against the whole picture.'}</p>
               </div>
               {!mapping && (
-                <button onClick={() => api('/base', { repo, action: 'start' }).then(() => toast(`Mapping ${repo}`), (e: Error) => toast(e.message, 'error'))}
-                        className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all">
-                  <MapIcon className="size-4" />Map the codebase
-                </button>
+                <Btn variant="primary" size="lg" act={mapAct} why="none" icon={MapIcon} iconClass="size-4" onClick={() => startMap()} className="shadow-sm transition-all">Map the codebase</Btn>
               )}
             </div>
           ) : (

@@ -9,7 +9,8 @@ import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
-import { Button } from '../design/Button.tsx'
+import { Btn, Button } from '../design/Button.tsx'
+import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 type Owner = Role | 'shared'
 
@@ -303,7 +304,7 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
   const kept = useApi<Kept<Suggest>>('/skills/advice', { refetchInterval: (q) => (q.state.data?.busy ? 3000 : false) })
   const ai = kept.data?.result, asking = !!kept.data?.busy
   useEffect(() => { if (kept.data?.error) toast(kept.data.error, 'error') }, [kept.data?.error])
-  const suggest = () => api('/skills/suggest', { days: v.days }).then(() => refresh('/skills/advice'), (e: Error) => toast(e.message, 'error'))
+  const suggest = useAct(() => api('/skills/suggest', { days: v.days }), { onDone: () => refresh('/skills/advice') })
   const advice = v.advice.filter((a) => a.kind !== 'remove' || a.skill) // the unused have their own row below
   const counts = (['good', 'watch', 'fix'] as const).map((k) => [k, judged.filter((s) => s.verdict === k).length] as const)
   return <>
@@ -356,7 +357,7 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
       <div className="card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1"><p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p><p className="text-small text-fg-3">A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few cents.</p></div>
-          <button onClick={suggest} disabled={asking} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-60">{asking ? <Spinner size="sm" /> : <Sparkles className="size-3.5" />}{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</button>
+          <Btn variant="primary" act={suggest} busy={asking || suggest.pending} icon={Sparkles}>{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</Btn>
         </div>
         {ai && <div className="mt-3 space-y-3 border-t border-line pt-3">
           <p className="text-meta text-fg-4">Written {ago(ai.at)} over {ai.days} days · from {ai.from} of your messages · ${ai.costUsd.toFixed(3)}</p>
@@ -377,7 +378,7 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
   const imp = kept.data?.result, asking = !!kept.data?.busy
   useEffect(() => { if (kept.data?.error) toast(kept.data.error, 'error') }, [kept.data?.error])
   const { armed, arm } = useArm() // removing takes a second click, the same way everywhere
-  const improve = () => api('/skills/improve', { name: r.name, days }).then(() => refresh('/skills/advice'), (e: Error) => toast(e.message, 'error'))
+  const improve = useAct(() => api('/skills/improve', { name: r.name, days }), { onDone: () => refresh('/skills/advice') })
   const remove = () => {
     api('/skills/remove', { name: r.name }).then((x: { said: string }) => { toast(x.said); onRemoved() }, (e: Error) => toast(e.message, 'error'))
   }
@@ -424,7 +425,7 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
     <div className="card p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1"><p className="text-body font-medium text-fg-1">What to change</p><p className="text-small text-fg-3">A model reads the skill, how its runs went and what you told the agents in them: edits for the goal, and how to spend fewer tokens.</p></div>
-        <button onClick={improve} disabled={asking || !mine} title={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-60">{asking ? <Spinner size="sm" /> : <Wand className="size-3.5" />}{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</button>
+        <Btn variant="primary" act={improve} busy={asking || improve.pending} disabled={!mine} tip={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} icon={Wand}>{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</Btn>
       </div>
       {imp && <div className="mt-3 space-y-3 border-t border-line pt-3">
         <p className="text-small text-fg-1"><b className="font-semibold">{imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.</b> {imp.why}</p>

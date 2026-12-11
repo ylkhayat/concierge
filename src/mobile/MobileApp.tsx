@@ -285,7 +285,8 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   const g = groupOf(t)
   const run = t.run
   const { armed, arm } = useArm()
-  const start = () => arm('run', () => api('/exec', { ids: [t.id] }).then(() => toast(`Running ${t.id}`), (e: Error) => toast(e.message, 'error')))
+  const starting = useAct(() => api('/exec', { ids: [t.id] }))
+  const start = () => arm('run', () => void starting.elsewhere(toast, `Running ${t.id}`)())
   // Stop is pending until the server answers, runs once, and says why beside it when refused
   const stopping = useAct(() => api(`/exec/${run!.id}/cancel`, {}))
   const linked = t.prs.map((x) => prs.find((p) => p.id === `${x.repo}#${x.number}`) ?? x)
@@ -306,7 +307,7 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
              <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{t.title}</h2></>}
            footer={t.busy
              ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
-             : !asksOnLinear && t.repo ? <Button variant="bare" onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</Button>
+             : !asksOnLinear && t.repo ? <Btn variant="bare" act={starting} why="none" onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</Btn>
              : undefined}>
       <div className="space-y-5 pt-1">
         <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={t.busy} at={t.busy ? 1 : run ? 2 : 1} />}
@@ -411,6 +412,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
   }, [key])
   const done = (msg: string) => { toast(msg); history.back() }
   const stopping = useAct(() => api(`/prs/${enc(pr.id)}/cancel`, {}))
+  const explaining = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}))
   const post = (path: string, body: object, msg: string) => api(`/prs/${enc(pr.id)}/${path}`, body).then(() => done(msg), (e: Error) => toast(e.message, 'error'))
   const crit = critUrl(pr)
   const target = `pr:${pr.id}`, talks = useDiscussions(target)
@@ -437,9 +439,9 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
         {!line && (
           pr.explain?.state === 'running' || pr.explain?.state === 'queued'
             ? <p className="flex items-center gap-3 rounded-card bg-accent/7 p-4 text-reading text-fg-2 ring-1 ring-accent/25 "><Spinner size="lg" className="text-accent" />{pr.explain.state === 'queued' ? 'Its explanation waits its turn…' : 'Its explanation is being written…'}</p>
-            : line === null || !pr.explain ? <Button variant="bare" onClick={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining this PR'), (e: Error) => toast(e.message, 'error'))}
+            : line === null || !pr.explain ? <Btn variant="bare" act={explaining} why="none" onClick={() => void explaining.elsewhere(toast, 'Explaining this PR')()}
                       className="flex w-full items-center gap-3 rounded-card bg-accent/7 p-4 text-left text-reading font-semibold text-accent-text ring-1 ring-accent/25">
-                <Sparkles className="size-5 shrink-0" />{pr.explain?.state === 'failed' ? 'Its explanation failed: try again' : 'Explain this PR'}</Button>
+                <Sparkles className="size-5 shrink-0" />{pr.explain?.state === 'failed' ? 'Its explanation failed: try again' : 'Explain this PR'}</Btn>
             : null
         )}
         {line && (
@@ -480,13 +482,14 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
 /** The guided tour, in a sheet of its own nearly the full height: swipe or tap through its steps. */
 function TourSheet({ pr, prs, toast, onClose }: { pr: PrView; prs: PrView[]; toast: (m: string, tone?: 'ok' | 'error') => void; onClose: () => void }) {
   const [o, setO] = useState<Overlay | null>()
+  const explaining = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}))
   useEffect(() => { api(`/prs/${enc(pr.id)}/explain`).then((d: { overlay?: Overlay }) => setO(d.overlay ?? null), () => setO(null)) }, [pr.id, pr.explain?.endedAt])
   return (
     <Sheet tall onClose={onClose} title={<p className="truncate pt-1 text-reading font-semibold"><span className="font-mono text-fg-3">#{pr.number}</span> {pr.title}</p>}>
       <div data-noswipe className="-mx-5 -mb-5 h-full">
         {o === undefined ? <div className="flex h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
           : o === null ? <Empty>This explanation couldn't be loaded.</Empty>
-          : <Tour pr={pr} o={o} onExplain={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining the latest push'), (e: Error) => toast(e.message, 'error'))}
+          : <Tour pr={pr} o={o} onExplain={() => void explaining.elsewhere(toast, 'Explaining the latest push')()}
                   busy={pr.explain?.state === 'running'} prs={prs} toast={toast} onFinish={{ label: 'Done', go: () => history.back() }} />}
       </div>
     </Sheet>

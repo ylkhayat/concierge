@@ -7,6 +7,8 @@ import type { Domain } from '../../server/domain.ts'
 import { api } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { Spinner } from '../design/Spinner.tsx'
+import { Btn } from '../design/Btn.tsx'
+import { useAct } from '../act.ts'
 
 type Read = { domain: Domain | null; stale: boolean; writing: boolean; explained: boolean }
 const MARK = { added: ['+', 'text-ok-text'], changed: ['~', 'text-wait-text'], removed: ['−', 'text-fail-text line-through'], same: ['', 'text-fg-3'] } as const
@@ -33,7 +35,8 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 /** `path`: the lens's address, a PR's (/prs/<id>/domain) or a ticket's (/exec/tickets/<id>/domain). */
 export function DomainView({ path, focus }: { path: string; focus: 'product' | 'design' }) {
   const q = useApi<Read>(path, { refetchInterval: (x) => (x.state.data?.writing ? 2000 : false) })
-  const write = () => api(path, {}).then(() => refresh(path))
+  const writing = useAct(() => api(path, {}), { onDone: () => refresh(path) })
+  const write = () => void writing.run()
   // nothing yet: it writes itself on first look (a few cents), once
   const asked = useRef(false)
   useEffect(() => { if (q.data && !q.data.domain && !q.data.writing && !asked.current) { asked.current = true; void write() } }, [q.data])
@@ -43,7 +46,7 @@ export function DomainView({ path, focus }: { path: string; focus: 'product' | '
       {r?.writing || !r ? <Spinner size="lg" className="text-accent-text" /> : <Sparkles className="size-5 text-accent-text" />}
       <p className="text-body font-medium text-fg-1">{r?.writing || !r ? 'Reading it in the business’s own words…' : 'Not written yet'}</p>
       {r && !r.explained && <p className="max-w-sm text-small text-fg-3">Explain hasn’t run on it yet, so this reads only the description and the tickets.</p>}
-      {r && !r.writing && <button onClick={write} className="btn-primary">Write it</button>}
+      {r && !r.writing && <Btn variant="primary" act={writing}>Write it</Btn>}
     </div>
   )
 

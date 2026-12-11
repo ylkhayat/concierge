@@ -16,6 +16,7 @@ import type { Facts, Mark, Overlay, Skeleton, System } from '../../server/explai
 import { useApi, explainPath, keepSame } from '../query.ts'
 import { param, setParam, api, enc, flowControls, isTyping, useIsDark, type PrView, calm } from '../lib.ts'
 import { Button } from '../design/Button.tsx'
+import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
 type NodeInfo = { summary: string; responsibilities: string[]; businessRole?: string }
@@ -636,10 +637,15 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
   useEffect(() => {
     if (!mapped && !mappingNow && pr.repoPath) api(`/base/plan?repo=${encodeURIComponent(pr.repo)}`).then(setPlan).catch(() => {})
   }, [mapped, mappingNow, pr.repo, pr.repoPath])
-  const afterMap = () => api(`/prs/${enc(pr.id)}/explain`, { afterBase: true }).then(
-    () => toast(mappingNow ? 'Queued: explains as soon as the map is ready' : 'Mapping the codebase first; this PR is explained right after'), (e: Error) => toast(e.message, 'error'))
-
-  const run = (fresh = false) => api(`/prs/${enc(pr.id)}/explain`, { fresh }).then(() => toast(fresh ? 'Re-explaining from scratch' : 'Explaining the latest push'), (e: Error) => toast(e.message, 'error'))
+  // starting an explain: one start at a time (a second click was a second run), the reason in a toast beside the old ones
+  const explain = useAct((o: { fresh?: boolean; afterBase?: boolean }) => api(`/prs/${enc(pr.id)}/explain`, o))
+  const afterMap = () => void explain.elsewhere(toast, mappingNow ? 'Queued: explains as soon as the map is ready' : 'Mapping the codebase first; this PR is explained right after')({ afterBase: true })
+  const run = (fresh = false) => void explain.elsewhere(toast, fresh ? 'Re-explaining from scratch' : 'Explaining the latest push')({ fresh })
+  // following new commits: the switch moves at once and goes back if the server says no
+  const [follow, setFollow] = useState<boolean>()
+  useEffect(() => setFollow(undefined), [pr.explainFollow])
+  const following = follow ?? pr.explainFollow === true
+  const followAct = useAct((on: boolean) => api(`/prs/${enc(pr.id)}/explain-follow`, { on }), { onError: () => setFollow(undefined) })
   const busy = task?.state === 'running' || task?.state === 'queued'
   const o = d?.overlay
 
@@ -723,11 +729,11 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
               <Workflow className="size-3.5 transition-transform group-hover:rotate-12" />Flows<span className="rounded-full bg-fill/70 px-1.5 text-micro tabular-nums">{o.flows.length}</span>
             </Button>
           )}
-          <Button variant="bare" onClick={() => api(`/prs/${enc(pr.id)}/explain-follow`, { on: pr.explainFollow !== true }).catch((e: Error) => toast(e.message, 'error'))}
-                  aria-pressed={pr.explainFollow === true}
-                  title={pr.explainFollow === true ? 'Follows new commits: every push (yours, a rebase, a resolved conflict, someone else’s) updates it. Click to keep this version' : 'Kept as is: new commits don’t update it. Click to follow them'}
-                  className={`inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${pr.explainFollow === true ? 'text-accent-text hover:bg-accent/10' : 'text-fg-3 hov hover:text-fg-1'}`}>
-            <Radio className={`size-3.5 ${pr.explainFollow === true && busy ? 'animate-pulse' : ''}`} />{pr.explainFollow === true ? 'Following commits' : 'Paused'}
+          <Button variant="bare" onClick={() => { if (followAct.pending) return; setFollow(!following); void followAct.elsewhere(toast)(!following) }}
+                  aria-pressed={following}
+                  title={following ? 'Follows new commits: every push (yours, a rebase, a resolved conflict, someone else’s) updates it. Click to keep this version' : 'Kept as is: new commits don’t update it. Click to follow them'}
+                  className={`inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${following ? 'text-accent-text hover:bg-accent/10' : 'text-fg-3 hov hover:text-fg-1'}`}>
+            <Radio className={`size-3.5 ${following && busy ? 'animate-pulse' : ''}`} />{following ? 'Following commits' : 'Paused'}
           </Button>
           <Button variant="bare" onClick={() => run()} disabled={busy} aria-label="Explain the latest push"
                   title={`Explain the latest push (only what changed). Version ${o.iteration}: ${o.asked} changed files explained${o.reused ? `, ${o.reused} carried over` : ''}, $${o.costUsd.toFixed(2)}`}
@@ -1097,6 +1103,7 @@ export default function Explain(props: { pr: PrView; toast: (m: string, tone?: '
  * stands, and explains the missing or outdated ones bottom up in one click.
  */
 function BuildsOn({ pr, prs, onSelect, toast }: { pr: PrView; prs: PrView[]; onSelect?: (id: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+  const goAct = useAct(() => api(`/prs/${enc(pr.id)}/explain-stack`, {}))
   const i = pr.stack?.findIndex((s) => s.number === pr.number) ?? -1
   if (i <= 0) return null
   const below = pr.stack!.slice(0, i).map((s) => ({ s, p: prs.find((x) => x.repo === s.repo && x.number === s.number) }))
@@ -1105,7 +1112,7 @@ function BuildsOn({ pr, prs, onSelect, toast }: { pr: PrView; prs: PrView[]; onS
   const TONE = { ok: 'bg-ok', writing: 'animate-pulse bg-run', outdated: 'bg-wait', none: 'bg-fill-strong', untracked: 'bg-fill-strong' }
   const LABEL = { ok: 'explained', writing: 'being explained', outdated: 'explained for an older push', none: 'not explained yet', untracked: 'not tracked here' }
   const todo = below.filter(({ p }) => p && state(p) !== 'ok' && state(p) !== 'writing').length
-  const go = () => api(`/prs/${enc(pr.id)}/explain-stack`, {}).then(() => toast('Explaining the stack bottom up; this one follows'), (e: Error) => toast(e.message, 'error'))
+  const go = () => void goAct.elsewhere(toast, 'Explaining the stack bottom up; this one follows')()
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="flex shrink-0 items-center gap-1 font-medium text-fg-2 "><Boxes className="size-3.5 text-accent" />Builds on</span>
