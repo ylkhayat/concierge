@@ -581,7 +581,7 @@ export function App() {
         ...(role === 'developer' ? repos.map((r) => ({ id: `map:${r}`, label: `Codebase map: ${r}`, run: () => goCodebase(r) })) : []),
         { id: 'today', label: 'Today', hint: 'what waits on you', run: () => { goPr(''); select(undefined) } },
         { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', run: refresh },
-        { id: 'running', label: 'What is running', hint: 'agents, crit servers', run: () => document.getElementById('load')?.showPopover() },
+        { id: 'load', label: 'What is running', hint: 'agents, crit servers', run: () => document.getElementById('load')?.showPopover() },
         { id: 'settings', label: 'Settings', run: openSettings },
         { id: 'theme', label: `Switch to ${document.documentElement.classList.contains('dark') ? 'light' : 'dark'} theme`, run: () => setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark') },
       ]} />
