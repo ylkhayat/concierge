@@ -115,11 +115,11 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
   const act = (path: string, ok: string) => path === 'run' ? A.run.elsewhere(toast, ok)() : path === 'cancel' ? A.cancel.elsewhere(toast, ok)() : path === 'publish' ? A.publish.elsewhere(toast, ok)()
     : at(path).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error'))
 
-  const url = critUrl(pr)
+  const url = pr.critOff ? undefined : critUrl(pr)
   const job = pr.job
   const busy = pr.status === 'preparing' || pr.status === 'queued' || pr.status === 'posting'
   // a finished run whose crit session is no longer running: still mid-review, so offer the restart
-  const critDown = !!job?.reviewDone && !busy && !!crit?.port && !!crit.sessionKey && !crit.live && pr.status !== 'reviewed' && pr.status !== 'clear'
+  const critDown = !pr.critOff && !!job?.reviewDone && !busy && !!crit?.port && !!crit.sessionKey && !crit.live && pr.status !== 'reviewed' && pr.status !== 'clear'
   const restartCrit = A.restartCrit.elsewhere(toast)
   const [submit, setSubmit] = useState<{ event: 'COMMENT' | 'APPROVE'; drop?: boolean }>()
   // where this PR stands and what comes next: decided once, on the server (server/flow.ts), from the facts

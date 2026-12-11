@@ -25,7 +25,7 @@ import { normsNote } from './norms.ts'
 import { CLAUDE_HOME, agentHomesReady } from './agentHome.ts'
 
 import { cloneState, reviewIn } from './setup.ts'
-import { noCrit, NO_CRIT_REVISE, ownReviewKey } from './crit.ts'
+import { noCrit, NO_CRIT_INSTRUCTIONS, NO_CRIT_REVISE, ownReviewKey } from './crit.ts'
 import { directionNote } from './stackDirection.ts'
 import { brief, capOf, keepSession, likelyRoute, modelOf, routeReply } from './replyRoute.ts'
 import { accountOf, accounts, available, chosenFor, codexWindowsOf, kindOf, limitedUntil, limitUntil, llamaPulling, markLimited, openaiAuth, providerFor, identityOf, spawnAgent, tokensOf, watchClaudePlan, type ProviderId, type Work } from './providers.ts'
@@ -123,9 +123,9 @@ const continuePrompt = (asked: string, key?: string) => `Your process was stoppe
   + 'Your last steps may or may not have landed, so look before you act: re-read the files, worktree and git state you were changing. '
   + 'Anything already posted, pushed, commented or moved on GitHub or Linear counts as done: never do it twice.\n'
   + (key ? didNote(activity(key)) : '')
-  + 'Processes you started are gone (the crit daemon, background shells and tasks, dev servers): start again only what you still need. '
+  + (reviewIn() === 'concierge' ? 'Processes you started are gone (background shells and tasks, dev servers): start again only what you still need. There is no crit here: never start it. ' : 'Processes you started are gone (the crit daemon, background shells and tasks, dev servers): start again only what you still need. ')
   + SUBAGENTS_RESUME
-  + 'The crit port is pinned, so its URL stays the same. If git reports an index.lock and no git is running, remove the lock.\n'
+  + (reviewIn() === 'concierge' ? '' : 'The crit port is pinned, so its URL stays the same. ') + 'If git reports an index.lock and no git is running, remove the lock.\n'
   + 'Then finish exactly as the original instructions say, including how to end your turn.'
 
 const short = (s: unknown, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -1432,7 +1432,7 @@ function start(pr: Pr, on?: string) {
       '--allowedTools', ...config.agent.allowedTools, ...(pr.mine ? RUN_TESTS : []),
       // its goal: reach you (crit up with its findings or replies, and next steps for you), not stop on the way
       ...((job.kind === 'review' || job.kind === 'revise') && accountOf(job.provider ?? 'claude').kind === 'claude' ? ['--settings', handGoalSettings(job.kind, reviewIn() !== 'concierge')] : []),
-      '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
+      '--append-system-prompt', (reviewIn() === 'concierge' ? NO_CRIT_INSTRUCTIONS : { review: config.agent.review.instructions, revise: config.agent.revise.instructions })[pr.mine ? 'revise' : 'review'] + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
     onMessage: (m, line) => {

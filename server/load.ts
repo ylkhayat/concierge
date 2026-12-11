@@ -4,6 +4,7 @@ import { availableParallelism, freemem, homedir, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import { basename, join } from 'node:path'
 import { CRIT_DIR } from './crit.ts'
+import { reviewIn } from './setup.ts'
 import { stopAt, usageOf, cancel, cancelBase, cancelExec, cancelExplain, children, waitReason, STOPPED } from './runner.ts'
 import { state } from './store.ts'
 import { capped, hosted, machines } from './machines.ts'
@@ -141,6 +142,8 @@ export async function load() {
 
     strays: strays.length,
     crit: crit.map(({ tree: _, ...c }) => c),
+    critOff: reviewIn() === 'concierge', // reviews are read in Concierge: the monitor shows crit only while one is still up
+
     agents: plus(sum([...ours, ...strayTrees]), add('cpu'), add('usedMb')),
     total: plus(sum([...ours, ...strayTrees, ...crit.flatMap((c) => c.tree)]), add('cpu'), add('usedMb')),
     machine: { ...here, cores: here.cores + add('cores'), mb: here.mb + add('mb'), freeMb: here.freeMb + add('freeMb'),

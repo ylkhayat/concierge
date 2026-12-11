@@ -5,6 +5,7 @@ import { fill } from './config.ts'
 import { config, type Pr } from './store.ts'
 import { flowInOf, flowOf, statusOfFlow, type FlowIn } from './flow.ts'
 import { every } from './every.ts'
+import { reviewIn } from './setup.ts'
 
 export const CRIT_DIR = process.env.CRIT_DIR ?? join(homedir(), '.crit')
 const AI_AUTHOR = 'Claude Code'
@@ -131,8 +132,9 @@ export type Status =
 export function statusOf(pr: Pr, crit: Crit | undefined, hasCheckout: boolean, op?: FlowIn['op']): Status {
   const touched = !!crit && (crit.finishes > 0 || crit.myComments > 0)
   // a review you started by hand in a terminal: crit is up with no run of ours behind it
-  if (!pr.closed && hasCheckout && !pr.mine && !pr.job && crit?.live && !(pr.myReview?.commitId === pr.headSha)) return touched ? 'in-review' : 'ready'
-  return statusOfFlow(flowOf(flowInOf(pr, crit, hasCheckout, op)), pr, touched)
+  const off = reviewIn() === 'concierge'
+  if (!off && !pr.closed && hasCheckout && !pr.mine && !pr.job && crit?.live && !(pr.myReview?.commitId === pr.headSha)) return touched ? 'in-review' : 'ready'
+  return statusOfFlow(flowOf(flowInOf(pr, crit, hasCheckout, op, off)), pr, touched)
 }
 
 /** A PR's crit, found the same way the dashboard shows it. */
@@ -158,3 +160,13 @@ Write the whole file in one go; on a later round read it first and keep what the
 export const NO_CRIT_REVISE = `
 
 There is no crit here: the person works in Concierge. Follow your skill's path for no crit (keep the work-list in your notes, skip crit's steps), and never launch crit. A step whose purpose is crit (preparing a crit session or URL, a worktree for it, waiting for either) is not work to do or to offer: drop it and carry on with the rest, here and in your next moves.`
+
+/** What a run is always told (its system prompt) with crit turned off. The usual one (config.agent.*.instructions) says
+ *  "start crit, print where it is": said beside a prompt that says there is no crit, the agent started one anyway. */
+export const NO_CRIT_INSTRUCTIONS = {
+  review: 'Launched headless by Concierge. There is no crit here: never start it. Prepare the review and write your findings where the prompt says. '
+    + 'Then end your turn with a short summary. Post nothing to GitHub unless the prompt says the reviewer asked. The reviewer will resume this session to finalize.',
+  revise: 'Launched headless by Concierge for the PR author. There is no crit here: never start it. Read the reviewers\' open threads, '
+    + 'then end your turn with a short summary. Do not edit code, push, or post to GitHub unless the prompt says the author asked to publish. '
+    + 'The author will resume this session to fix and finalize.',
+}

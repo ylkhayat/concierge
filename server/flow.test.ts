@@ -158,3 +158,11 @@ test('what is said about your PR: newer feedback, then what is held, then the st
   // not yours: never
   assert.equal(saidOf({ mine: false, held: [{ at: '1' }], wordHolds: false }).said, undefined)
 })
+
+test('crit turned off: a session left from before is neither up nor one to restart', async () => {
+  const { flowInOf } = await import('./flow.ts')
+  const left = { live: true, finishes: 0, port: 4100, sessionKey: 'k' }
+  const pr = { mine: true, job: undefined } as any
+  assert.deepEqual({ live: flowInOf(pr, left, true).crit?.live, known: flowInOf(pr, left, true).crit?.known }, { live: true, known: true })
+  assert.deepEqual({ live: flowInOf(pr, left, true, undefined, true).crit?.live, known: flowInOf(pr, left, true, undefined, true).crit?.known }, { live: false, known: false })
+})

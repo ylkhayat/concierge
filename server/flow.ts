@@ -161,7 +161,9 @@ export function flowOf(f: FlowIn): Flow {
 }
 
 /** The facts flowOf reads, from a PR as state keeps it, its crit, and its latest tool run. */
-export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 'sessionKey'> & Partial<Pick<Crit, 'aiComments' | 'unresolved' | 'blocking'>> | undefined, hasCheckout: boolean, op?: FlowIn['op']): FlowIn {
+export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 'sessionKey'> & Partial<Pick<Crit, 'aiComments' | 'unresolved' | 'blocking'>> | undefined, hasCheckout: boolean, op?: FlowIn['op'], critOff = false): FlowIn {
+  // crit turned off (reviews are read in Concierge): a session left from before is neither up nor one to restart
+  if (critOff && crit) crit = { ...crit, live: false, port: undefined }
   const mineR = !p.mine && p.myReview && ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(p.myReview.state) ? p.myReview : undefined
   return {
     mine: !!p.mine, closed: !!p.closed, hasCheckout, headSha: p.headSha, reviewDecision: p.reviewDecision,
