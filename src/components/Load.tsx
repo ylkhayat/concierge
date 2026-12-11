@@ -6,6 +6,7 @@ import { ago, api } from '../lib.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { Meter as Bar } from '../design/Meter.tsx'
 
 const fmt = (mb: number) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`
 
@@ -265,7 +266,7 @@ function Meter({ label, value, of, fill, hot }: { label: string; value: string; 
       <span className="block text-micro uppercase tracking-label text-fg-3">{label}</span>
       <span className={`block truncate text-small font-semibold tabular-nums leading-tight ${hot ? 'text-fail-text' : 'text-fg-1 '}`}>{value}</span>
       <span className="block truncate text-micro tabular-nums text-fg-3">{of}</span>
-      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-fill-strong"><span className={`block h-full rounded-full transition-[width] duration-500 ${hot ? 'bg-fail' : 'bg-accent'}`} style={{ width: `${Math.max(4, fill * 100)}%` }} /></span>
+      <Bar label={label} value={Math.max(4, fill * 100)} valueText={`${value} ${of}`} tone={hot ? 'fail' : 'accent'} size="sm" className="mt-1" />
     </span>
   )
 }
