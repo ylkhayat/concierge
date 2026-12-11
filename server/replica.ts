@@ -21,7 +21,7 @@ import { token } from './machines.ts'
 import { CONFIG_DIR, STATE_DIR } from './paths.ts'
 import { CLONES } from './config.ts'
 import { applyRemote, changedAt, db, keepBeforeReplace } from './store.ts'
-import { call } from './worker.ts'
+import { call, staleSource } from './worker.ts'
 import { expired } from './retention.ts'
 
 // --- where the other machines answer: their heartbeats (hosts/<name>.json, bin/standby) say ------------------------
@@ -38,7 +38,7 @@ export async function peers(): Promise<{ name: string; base: string; active?: bo
 // --- the state: follow the holder's change log -----------------------------------------------------------------------
 /** This database's identity: a follower that has another one's numbers starts over (it was recreated). */
 const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.getKv('epoch')!)
-type Changes = { epoch: string; head: number; upto: number; more?: boolean; changes?: { key: string; value: string | null }[]; full?: [string, string][] }
+type Changes = { epoch: string; head: number; upto: number; term?: number; more?: boolean; changes?: { key: string; value: string | null }[]; full?: [string, string][] }
 
 /** The holder's side: what changed after `since` (or every entry, when the follower is new or too far behind). */
 export function changesSince(since: number, theirEpoch?: string): Changes {
@@ -66,6 +66,9 @@ async function pullState() {
     for (let round = 0; round < 50; round++) { // a long backlog in pages of 2000, then wait for the next tick
       const since = Number(db.getKv(`applied:${from}`) ?? 0)
       const r = await call<Changes>(peer.base, token(), 'POST', '/x/replica', { since, epoch: db.getKv(`epoch:${from}`) }, 60_000)
+      // an answer from a holder behind the term this machine knows (it was cut off and has not seen who took over):
+      // not applied. An answer without a term (an older machine) is taken as before
+      if (staleSource(r.term)) throw new Error(`${from} answers from term ${r.term}, behind the one this machine knows: not taken`)
       if (r.full) {
         const ours = db.all().size
         if (wouldEmpty(ours, r.full.length)) throw new Error(`${from} has ${r.full.length} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`)
@@ -328,7 +331,7 @@ export const replicaExtras = {
     if (!b.token || !/^[0-9a-f]{64}$/.test(b.token)) throw new Error('bad key')
     await writeAtomic(join(STATE_DIR, 'worker-token'), b.token + '\n', 0o600)
   },
-  replica: async (b: { since?: number; epoch?: string }) => changesSince(Number(b.since) || 0, b.epoch),
+  replica: async (b: { since?: number; epoch?: string }) => ({ ...changesSince(Number(b.since) || 0, b.epoch), term: fleet.term?.() }),
   'replica-files': async (b: { since?: number; proc?: string }) => filesSince(Number(b.since) || 0, b.proc),
   'replica-file': async (b: { key: string; from?: number }) => readPiece(String(b.key), Number(b.from) || 0),
   'replica-status': async () => replicaStatus(),

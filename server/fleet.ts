@@ -5,6 +5,7 @@ export type Fleet = {
   elsewhere(): string | undefined // another machine runs it now: its name. Nothing new starts here meanwhile
   mayWrite(): boolean // this machine may save its state
   whyNot?(): string | undefined // when it may not: why, in a sentence (the lease unreadable, the other machine holds it…)
+  term?(): number | undefined // the highest lease term this machine knows (a newer holder has a higher one); none: an extension from before terms
   machine?: string // this machine's name, among several
   reach?: { from: string; to: string } // a page opened at <from>… reaches this machine at <to>… (a shared link)
   view?(): Promise<Record<string, unknown>> // the machines, for Settings → About

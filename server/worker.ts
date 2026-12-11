@@ -17,6 +17,25 @@ import { join } from 'node:path'
 import { PassThrough, Writable } from 'node:stream'
 import type { AgentProcess } from './providers.ts'
 import { every } from './every.ts'
+import { fleet } from './fleet.ts'
+
+// --- the lease's term travels. Every call to another machine says, in `x-fleet-term`, the highest term its sender knows
+// (fleet.ts; bin/standby takes a new one each time a machine starts to hold Concierge). A machine that knows a higher
+// one refuses what only the holder may ask (a run, the state, the files) with 412 and code 'stale-term': the sender is
+// a holder that was cut off and has not yet seen who took over. A call without the header (an older sender) is taken
+// as before, and an older receiver ignores the header: both ways nothing changes until both sides are new.
+export const TERM_HEADER = 'x-fleet-term'
+let termSource: () => number | undefined = () => fleet.term?.()
+/** For a test: where this process's own term comes from. */
+export const useTerm = (f: () => number | undefined) => { termSource = f }
+const termHeader = (): Record<string, string> => { const t = termSource(); return Number.isInteger(t) && t! > 0 ? { [TERM_HEADER]: String(t) } : {} }
+/** The term a request carries, or undefined (none, or not a whole number: an old sender, or garbage). */
+export const termOf = (h: IncomingMessage['headers']): number | undefined => { const v = h[TERM_HEADER]; const n = typeof v === 'string' && /^\d{1,12}$/.test(v) ? Number(v) : NaN; return n > 0 ? n : undefined }
+/** Whether a request's term is behind the one this machine knows. */
+export const stale = (theirs: number | undefined, mine: number | undefined) => theirs !== undefined && mine !== undefined && theirs < mine
+/** A source's own term (in an answer) behind ours: what it says is from before the machine that took over. */
+export const staleSource = (theirs: number | undefined) => stale(theirs, termSource())
+const needsTerm = (method: string | undefined, what: string, id: string) => (method === 'POST' && what === 'run' && !id) || (method === 'POST' && what === 'x' && id.startsWith('replica'))
 
 // untrusted: it reads someone else's work (their PR): the worker fences its tools and keeps its secrets to what it needs,
 // as the control plane does for one it runs itself (untrusted.ts)
@@ -55,7 +74,7 @@ const body = (req: IncomingMessage) => new Promise<any>((ok, no) => {
 })
 
 /** This machine's side: start agents others ask for. `start` is spawnAgent; `status` says how much room is left. */
-export function serveWorker(o: { port: number; host: string; token: () => string | string[]; start: (s: Spawn) => AgentProcess; status: () => WorkerStatus; busy: (pid?: number) => Promise<boolean>; logs?: () => string[]; extra?: Record<string, (input: any) => Promise<unknown>>
+export function serveWorker(o: { port: number; host: string; token: () => string | string[]; start: (s: Spawn) => AgentProcess; status: () => WorkerStatus; busy: (pid?: number) => Promise<boolean>; term?: () => number | undefined; logs?: () => string[]; extra?: Record<string, (input: any) => Promise<unknown>>
   // what a machine without the key may ask (join.ts): who this is, and to join; still the tailnet only
   open?: { hello: () => unknown; ask: (body: any, ip: string) => Promise<unknown>; status: (id: string, ip: string, wait?: number) => Promise<unknown> } }): { server: Server; hosted: Map<string, { label: string; child: AgentProcess }> } {
   const hosted = new Map<string, { label: string; child: AgentProcess }>()
@@ -73,6 +92,11 @@ export function serveWorker(o: { port: number; host: string; token: () => string
       } catch (e) { return send(400, { error: (e as Error).message }) }
     }
     if (![o.token()].flat().some((t) => same(given, `Bearer ${t}`))) return send(403, { error: 'not allowed' })
+    // a holder that was cut off and has not seen who took over: refused, and told the term it is behind
+    if (needsTerm(req.method, what, id ?? '')) {
+      const mine = (o.term ?? termSource)()
+      if (stale(termOf(req.headers), mine)) return send(412, { error: `behind: this machine knows term ${mine}, the request is from term ${termOf(req.headers)}`, code: 'stale-term', term: mine })
+    }
     try {
       if (req.method === 'GET' && what === 'status') return send(200, o.status())
       // the few named things a control plane may ask besides runs (machines.ts): nothing else is reachable
@@ -147,10 +171,10 @@ export function machineRequest(url: string, opts: RequestOptions, cb: (res: Inco
 /** Ask a worker something: JSON in, JSON out. */
 export function call<T>(base: string, token: string, method: string, path: string, payload?: unknown, timeout = 10_000): Promise<T> {
   return new Promise((ok, no) => {
-    const req = machineRequest(base + path, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, timeout }, (res) => {
+    const req = machineRequest(base + path, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...termHeader() }, timeout }, (res) => {
       let s = ''
       res.on('data', (c) => { s += c })
-      res.on('end', () => { try { const v = JSON.parse(s); (res.statusCode ?? 500) < 300 ? ok(v) : no(new Error(v.error ?? `HTTP ${res.statusCode}`)) } catch (e) { no(e) } })
+      res.on('end', () => { try { const v = JSON.parse(s); (res.statusCode ?? 500) < 300 ? ok(v) : no(Object.assign(new Error(v.error ?? `HTTP ${res.statusCode}`), v.code ? { code: v.code } : {})) } catch (e) { no(e) } })
     })
     req.on('timeout', () => req.destroy(new Error('timed out')))
     req.on('error', no)
@@ -194,7 +218,7 @@ export function remoteAgent(machine: string, base: string, token: string, s: Spa
     stdout.end(); stderr.end()
     setImmediate(() => proc.emit('close', code, signal))
   }
-  const req = machineRequest(base + '/run', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } }, (res) => {
+  const req = machineRequest(base + '/run', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...termHeader() } }, (res) => {
     if (res.statusCode !== 200) {
       let s2 = ''
       res.on('data', (c) => { s2 += c })
