@@ -95,7 +95,7 @@ export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, 
         {next.url && replyUrl
           ? <MovesCard next={next} replyUrl={replyUrl} replanUrl={replanUrl} busy={busy} headed idle={own ? undefined : now.line} hush={!!own} />
           : !own && <p role="status" className="next-note text-fg-3">Nothing to choose right now · {now.line}</p>}
-        {own && <div className="space-y-1.5">{ownTitle && <p className="text-small font-semibold text-fg-1">{ownTitle}</p>}{own}</div>}
+        {own && <div className="space-y-1.5">{ownTitle && ownTitle !== now.line && <p className="text-small font-semibold text-fg-1">{ownTitle}</p>}{own}</div>}
       </div>
     </section>
   )
