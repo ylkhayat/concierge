@@ -1042,7 +1042,14 @@ function settleHandover(t: Ticket, quiet = false) {
   ;(state.handed ??= {})[t.id] = h
   // (no run of its own: no feed to note it in, and nothing new to tell)
   if (fresh && run) {
-    note(`exec:${run.id}`, { at: h.at, kind: 'event', text: `Handed over to ${refsOf(h)}${h.why === 'pr-agent' ? ': its agent has worked on it since' : ''}. Its agent owns the next steps from here; this ticket's are no longer offered.${carry.length ? ` ${carry.length} step${carry.length === 1 ? '' : 's'} left open here go${carry.length === 1 ? 'es' : ''} to it with the next word it gets.` : ''}` })
+    // none of them open (merged, closed): no agent there owns anything, and new words here start a new PR
+    const over = !h.to.some(isOpen)
+    const text = over ? `Handed over to ${refsOf(h)}: ${h.to.every((p) => prStateOf(p) === 'merged') ? 'merged' : 'no longer open'}, so nothing waits there. New words on this ticket start a new pull request.`
+      : `Handed over to ${refsOf(h)}${h.why === 'pr-agent' ? ': its agent has worked on it since' : ''}. Its agent owns the next steps from here; this ticket's are no longer offered.${carry.length ? ` ${carry.length} step${carry.length === 1 ? '' : 's'} left open here go${carry.length === 1 ? 'es' : ''} to it with the next word it gets.` : ''}`
+    // said once in a run's feed: one ticket's page showed the same line six times in a row
+    if (run.handedSaid?.includes(text)) return true
+    run.handedSaid = [...(run.handedSaid ?? []), text].slice(-8)
+    note(`exec:${run.id}`, { at: h.at, kind: 'event', text })
     // news only when it is: the first pass after an update hands over every older shipped ticket, quietly
     if (!quiet && Date.now() - Date.parse(run.endedAt ?? run.queuedAt) < 6 * 3600_000) alert(ticketTarget(t.id), `Handed over to ${refsOf(h)}: its agent owns the next steps`, 'info')
   }

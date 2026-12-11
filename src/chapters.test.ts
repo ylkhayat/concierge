@@ -32,3 +32,14 @@ test("an agent's HANDOVER lines split out of its message, each brief to its blan
   ])
   assert.deepEqual(handoverSplit('no hand-over here'), [{ prose: 'no hand-over here' }])
 })
+
+test('worked time leaves out the stretches nothing happened in, and a repeated hand-over shows once', async () => {
+  const { workedMs, once } = await import('./chapters.ts')
+  const t = (min: number) => new Date(Date.UTC(2026, 10, 24, 0, min)).toISOString()
+  // notes days apart are not 324 hours of work
+  assert.equal(workedMs([{ at: t(0), kind: 'event' }, { at: t(60 * 24 * 13), kind: 'event' }]), 0)
+  // a step that ran 40 minutes counts; a note followed 2 minutes later counts; the idle day after does not
+  assert.equal(workedMs([{ at: t(0), kind: 'tool' }, { at: t(40), kind: 'event' }, { at: t(42), kind: 'event' }], Date.parse(t(60 * 24))), 42 * 60_000)
+  const h = { at: t(0), kind: 'event' as const, text: 'Handed over to #21. Its agent owns the next steps from here' }
+  assert.equal(once([h, { ...h }, { ...h, text: 'Handed over to #22.' }, { ...h }]).length, 2)
+})
