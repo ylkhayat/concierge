@@ -24,3 +24,18 @@ test('two jobs of one name are told apart', () => {
   clearInterval(every('same', () => {}, 1000)); clearInterval(every('same', () => {}, 1000))
   assert.ok(timers().some((x) => x.name === 'same#2'))
 })
+
+test('each turn waits a random part of the jitter, never more, and none with 0', async () => {
+  const at: number[] = []
+  const t0 = performance.now()
+  const t = every('jittered', () => { at.push(performance.now() - t0) }, 50, 0.5)
+  await wait(330); clearInterval(t)
+  assert.ok(at.length >= 4, `${at.length} runs`)
+  // turn n is due at 50n and runs by 50n + 25 (a little slack for the clock)
+  at.forEach((x, i) => assert.ok(x >= 50 * (i + 1) - 2 && x <= 50 * (i + 1) + 25 + 30, `run ${i + 1} at ${Math.round(x)}`))
+  assert.ok(new Set(at.map((x, i) => Math.round(x - 50 * (i + 1)))).size > 1, 'the waits differ')
+  const none: number[] = [], t1 = performance.now()
+  const u = every('unjittered', () => { none.push(performance.now() - t1) }, 40, 0)
+  await wait(130); clearInterval(u)
+  none.forEach((x, i) => assert.ok(x >= 40 * (i + 1) - 2 && x <= 40 * (i + 1) + 20, `run ${i + 1} at ${Math.round(x)}`))
+})
