@@ -1,5 +1,4 @@
 // first: the keys every machine shares go into the environment before any module reads it
-import { reach } from './launch.ts'
 import { HOOKS_DIR, runTag, linkStoreTypes, writeGate, shrinkPool } from './gate.ts'
 import { markNotWaiting, settled as needsNoReply } from './judge.ts'
 import { reviewStack, type StackItem } from './stackSteps.ts'
@@ -58,7 +57,7 @@ import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_K
 import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
 import { collectFixes, reharvestPending, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
-import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, reroute, probePlan, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
+import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
 import { callClaude, loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { STORY_RULE } from './levels.ts'
 import { git } from './atlas.ts'
@@ -76,7 +75,7 @@ import { ciRed, flowInOf, flowOf, saidOf, viewFlow, workLeft, type Flow } from '
 import { ciAsk } from './ci.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, fill, makeClones, CLONES, saveConfig, userConfig, workspaces } from './config.ts'
-import { accountOf, accounts, kindOf, available, modelsOf, spawnAgent, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, PROVIDERS, readOpenaiAuth, startOpenaiLogin, startGeminiLogin, finishGeminiLogin, geminiSignedIn } from './providers.ts'
+import { accountOf, accounts, kindOf, available, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, readOpenaiAuth, startOpenaiLogin, geminiSignedIn } from './providers.ts'
 import { orgSkills, setMode, syncOrgSkills } from './orgSkills.ts'
 import { adopt as adoptCards } from './discussions.ts'
 import { build as stackBuild, movesOf as stackMoves, outdated as stackOutdated, plain as stackPlain, promptOf as stackPrompt, SCHEMA as STACK_SCHEMA, sigOf as stackSig, startable, SYSTEM as STACK_SYSTEM, type Combined, type Member as StackMember, type StackGo, type StackStep } from './stackOffer.ts'
@@ -106,7 +105,7 @@ import { decisionsFrom, linearTeams, prdNoteFor } from './plans.ts'
 import { brokenSkillLinks, checkedOut, markClones, notHere, reviewIn, critInstalled, checks, cloneRepo, findRepos, cloneState, ensureClones, installSourceSkills, skillSources, missingError, missingFor, whenMissingChanges, skillExists, skillFile, skillsNeeded, sourceSkills, suggestions, validate } from './setup.ts'
 import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, STATE_DIR, addSpend, today, snapshotNow, heldRebase } from './store.ts'
 import { planFor } from './router.ts'
-import { CONFIG_DIR, setting } from './paths.ts'
+import { setting } from './paths.ts'
 import { githubLoginState, startGithubLogin } from './githubLogin.ts'
 import { orgs } from './orgs.ts'
 import { nearbyMachines, tailnetOwner, tailscaleView, tsStatus, watchTailnet, type TsPeer } from './tailscale.ts'
@@ -128,6 +127,7 @@ import { standupRoutes } from './routes/standup.ts'
 import { discussionsRoutes } from './routes/discussions.ts'
 import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
+import { accountsRoutes } from './routes/accounts.ts'
 import { settingsRoutes } from './routes/settings.ts'
 import { debugRoutes } from './routes/debug.ts'
 
@@ -161,7 +161,7 @@ function accountNow() {
   const standIn = main && main.chosen !== main.using ? main : undefined
   return { id, label: a?.label ?? id, kind: a?.kind ?? 'claude', windows: windowsFor(id), today: state.spendBy?.[today()]?.[id], standingInFor: standIn?.chosenLabel, why: standIn?.why }
 }
-const days = (n: number) => Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * 86400_000).toLocaleDateString('en-CA'))
+export const days = (n: number) => Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * 86400_000).toLocaleDateString('en-CA'))
 
 
 const critOfView = (p: Pr) => {
@@ -2229,7 +2229,7 @@ keepClaudeAuth()
  * One notice for every machine where an added Claude account's login stopped working: raised the moment a machine says
  * so, with where to sign it in again (the ticket that waits on it has the button too). Gone once each is signed in.
  */
-async function loginNotice() {
+export async function loginNotice() {
   if (fleet.elsewhere()) return
   const where = new Map<string, string[]>() // account → machines
   const add = (m: string, ids: string[] = []) => { for (const id of ids) where.set(id, [...(where.get(id) ?? []), m]) }
@@ -2554,11 +2554,11 @@ setTimeout(() => void readIdentities(), 5_000).unref(); every('identities', () =
 
 // --- one account, one login, on every machine (several machines) -------------------------------------------------------
 /** Each machine's login for `account`: this one's and what every other one says (machines.ts status.who). */
-const loginsOf = (account: string): Record<string, string | undefined> => ({
+export const loginsOf = (account: string): Record<string, string | undefined> => ({
   [fleet.machine!]: identityOf(account), ...Object.fromEntries([...machines.values()].filter((m) => m.status).map((m) => [m.name, m.status!.who?.[account]])),
 })
 /** Keep (or change) the login an account is: the synced config, so every machine compares itself with the same one. */
-function pinLogin(id: string, login: string) {
+export function pinLogin(id: string, login: string) {
   const mine = userConfig().accounts ?? [], had = mine.find((a) => a.id === id)
   const a = accountOf(id)
   saveConfig({ accounts: had ? mine.map((x) => (x.id === id ? { ...x, login } : x)) : [...mine, { id, label: a.label, kind: a.kind, login }] })
@@ -2577,16 +2577,8 @@ every('logins per machine', () => {
   }
   condition('logins', 'Accounts', off.length ? `${off.join('; ')}. That machine takes none of the account's work until it signs in again as its login, or you make its login the account's (Settings → Agents).` : undefined)
 }, 30_000)
-// make `machine`'s login the account's own (it was signed in as another one on purpose): the others then sign in again
-app.post('/accounts/:id/adopt-login', async (c) => {
-  const { machine } = await c.req.json<{ machine?: string }>().catch(() => ({ machine: undefined }))
-  const id = c.req.param('id'), who = machine ? loginsOf(id)[machine] : undefined
-  if (!isAccount(id) || !who) return c.json({ error: 'That machine has no login for this account' }, 400)
-  pinLogin(id, who)
-  return c.json({ ok: true, login: loginText(who) })
-})
-
-// the repositories no machine can work on now (none it is allowed on is online with its checkout), and why: the page
+// the accounts routes: server/routes/accounts.ts
+accountsRoutes(app, { pinLogin, loginsOf: (...a: Parameters<typeof loginsOf>) => loginsOf(...a), providersView: (...a: Parameters<typeof providersView>) => providersView(...a), loginNotice, alignLater: (...a: Parameters<typeof alignLater>) => alignLater(...a), days: (...a: Parameters<typeof days>) => days(...a) })
 // says so wherever they show (their pull requests and tickets stay to read; their runs wait). Several machines only
 app.get('/repos/held', (c) => c.json(fleet.machine ? Object.fromEntries(matrix().filter((r) => !r.order.length && r.why).map((r) => [r.repo, r.why])) : {}))
 let placedAs = ''
@@ -2598,7 +2590,7 @@ every('placement', () => {
   placedAs = now
   bus.emit('change'); pump(); stale('/repos/held')
 }, 15_000)
-const providersView = async () => ({
+export const providersView = async () => ({
   use: config.providers?.use ?? {}, fallback: config.providers?.fallback ?? [], budgets: config.providers?.budgets ?? {}, stopAt: Math.round(stopAt() * 100),
   login: { claude: claudeLoginState(), openai: openaiLoginState() }, routing: routing(),
   accounts: await Promise.all(accounts().map(async (a) => { const who = a.kind === 'claude' ? await whoOf(a) : undefined; return {
@@ -2613,18 +2605,6 @@ const providersView = async () => ({
     llama: a.kind === 'llama' ? { ...await ollamaState(a.id), pulling: llamaPulling(a.id) } : undefined,
     today: state.spendBy?.[today()]?.[a.id],
   } })),
-})
-const isAccount = (p: unknown): p is string => typeof p === 'string' && PROVIDERS().includes(p)
-// each account's use: its plan windows, and per day for a week its dollars, tokens and runs (Settings → Usage)
-app.get('/usage/accounts', async (c) => {
-  await readCodexWindows()
-  const using = new Set(routing().map((x) => x.using))
-  return c.json(await Promise.all(accounts().map(async (a) => ({
-    id: a.id, label: a.label, kind: a.kind, using: using.has(a.id), windows: windowsFor(a.id),
-    days: days(7).map((day) => ({ day, ...{ usd: 0, input: 0, output: 0, runs: 0 }, ...state.spendBy?.[day]?.[a.id] })),
-    ollama: a.kind === 'llama' ? await fetch(`${ollamaOf(a.id)}/api/ps`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json() as Promise<{ models?: { name: string; size_vram?: number; size?: number }[] }>)
-      .then((r) => ({ up: true, loaded: (r.models ?? []).map((m) => m.name) }), () => ({ up: false, loaded: [] as string[] })) : undefined,
-  }))))
 })
 void readCodexWindows()
 every('codex windows', () => readCodexWindows(), 2 * 60_000)
@@ -2666,132 +2646,9 @@ planRunsWith(async (run) => {
   if (plan.costUsd) addSpend(plan.costUsd, providerFor('small'))
   note(`exec:${run.id}`, { at: new Date().toISOString(), kind: 'event', text: `Plan (${plan.by === 'rules' ? 'by rule' : 'picked by a small model'}): ${plan.skills.length ? `use ${plan.skills.map((s) => s.name).join(', ')}` : 'no skill fits especially'}${plan.env ? `; ${plan.env === 'prod' ? 'production' : 'development'} data` : ''}.`, plan: { skills: plan.skills, steps: plan.steps, env: plan.env, by: plan.by } })
 })
-// each account's connectors (names and status): its own folder's, read now and then so a stand-in's run knows what it lacks
-app.get('/accounts/:id/connections', async (c) => {
-  const a = accounts().find((x) => x.id === c.req.param('id'))
-  if (!a) return c.json({ error: 'No such account' }, 404)
-  return c.json(await accountConnections(a.id, a.kind, accountEnv(a.id), c.req.query('fresh') === '1'))
-})
 const readAccountConnections = async () => { for (const a of accounts()) await accountConnections(a.id, a.kind, accountEnv(a.id)).catch(() => {}) }
 setTimeout(() => void readAccountConnections(), 30_000).unref()
 every('account connections', () => readAccountConnections(), 10 * 60_000)
-app.get('/providers', async (c) => c.json(await providersView()))
-// "Does this account actually answer?": one tiny question through the same path a run takes, and what came back (its
-// words, or the error, the exit code and what it wrote to stderr), so a silent account says why
-app.post('/providers/:id/test', async (c) => {
-  const id = c.req.param('id')
-  if (!isAccount(id)) return c.json({ error: 'No such account' }, 404)
-  if (accountOf(id).kind === 'claude') void probePlan(id) // and its plan's windows are read again: a limit you lifted shows at once
-  const t0 = Date.now(), ac = new AbortController(), timer = setTimeout(() => ac.abort(), 90_000)
-  const r = await new Promise<{ ok: boolean; text?: string; error?: string }>((done) => {
-    let out = '', err = ''
-    try {
-      const child = spawnAgent(id, ['-p', 'Reply with the single word: ok', '--output-format', 'json', ...reach({ purpose: 'small', provider: id, tools: [] }), '--model', 'haiku', '--max-budget-usd', '0.1'], { cwd: tmpdir(), signal: ac.signal })
-      child.stdout.on('data', (d: Buffer) => { out += d }); child.stderr.on('data', (d: Buffer) => { err = (err + d).slice(-600) })
-      child.on('error', (e: Error) => done({ ok: false, error: (e as NodeJS.ErrnoException).code === 'ENOENT' ? "Its CLI isn't installed in this image: run bin/update --force" : ac.signal.aborted ? 'No answer within 90 seconds' : e.message }))
-      child.on('close', (code: number | null) => {
-        const last = out.trim().split('\n').map((l) => { try { return JSON.parse(l) } catch { return undefined } }).filter(Boolean).at(-1) as { result?: string; is_error?: boolean } | undefined
-        const text = String(last?.result ?? '').trim()
-        if (code === 0 && text && !last?.is_error) done({ ok: true, text: text.slice(0, 200) })
-        else done({ ok: false, error: [text && `It said: ${text.slice(0, 300)}`, code ? `exit code ${code}` : '', err.trim() && `stderr: ${err.trim().slice(-400)}`].filter(Boolean).join(' · ') || 'It ended without an answer' })
-      })
-    } catch (e) { done({ ok: false, error: e instanceof Error ? e.message : String(e) }) }
-  })
-  clearTimeout(timer)
-  return c.json({ ...r, ms: Date.now() - t0 })
-})
-// the models an account can be told to use, for its Models picker (providers.ts modelsOf)
-app.get('/accounts/:id/models', async (c) => {
-  const id = c.req.param('id')
-  if (!isAccount(id)) return c.json({ error: 'No such account' }, 404)
-  return c.json({ models: await modelsOf(id).catch(() => []), picked: config.providers?.models?.[id] ?? {} })
-})
-app.post('/providers', async (c) => {
-  const b = await c.req.json() as { use?: Record<string, string>; fallback?: string[]; budgets?: Record<string, number | null>; models?: Record<string, { large?: string; small?: string }>; stopAt?: number }
-  if (b.stopAt !== undefined && !(Number.isInteger(b.stopAt) && b.stopAt >= 50 && b.stopAt <= 100)) return c.json({ error: 'Pause agents at 50% to 100% of a plan window' }, 400)
-  const works = ['review', 'revise', 'exec', 'small']
-  if (b.use && Object.entries(b.use).some(([w, p]) => !works.includes(w) || !isAccount(p))) return c.json({ error: 'Each kind of work takes one of your accounts' }, 400)
-  if (b.fallback && (!Array.isArray(b.fallback) || !b.fallback.every(isAccount))) return c.json({ error: 'The fallback order lists accounts' }, 400)
-  if (b.budgets && Object.entries(b.budgets).some(([p, v]) => !isAccount(p) || (v !== null && !(typeof v === 'number' && v >= 0 && v <= 1000)))) return c.json({ error: 'A budget is $0 to $1000 a day, or none' }, 400)
-  if (b.models && Object.entries(b.models).some(([p, m]) => !isAccount(p) || Object.values(m).some((v) => typeof v !== 'string' || v.length > 80))) return c.json({ error: 'Model names are short strings' }, 400)
-  const prev = userConfig().providers ?? {}
-  const budgets: Record<string, number> = { ...prev.budgets }
-  for (const [k, v] of Object.entries(b.budgets ?? {})) if (v == null) delete budgets[k]; else budgets[k] = v
-  const models = { ...prev.models }
-  // an empty name inherits again: the key goes
-  for (const [k, m] of Object.entries(b.models ?? {})) models[k] = Object.fromEntries(Object.entries({ ...models[k], ...m }).filter(([, v]) => v)) as typeof models[string]
-  saveConfig({ providers: { ...prev, ...(b.use && { use: { ...prev.use, ...b.use } }), ...(b.fallback && { fallback: b.fallback }), ...(b.budgets && { budgets }), ...(b.models && { models }), ...(b.stopAt !== undefined && { stopAt: b.stopAt }) } })
-  reroute() // decided again at once: the pause point or the order may have changed who takes what
-  return c.json(await providersView())
-})
-// another account: a Claude or OpenAI one gets its own sign-in folder; a Llama one is an Ollama somewhere
-app.post('/accounts', async (c) => {
-  const b = await c.req.json() as { label?: string; kind?: string; host?: string }
-  const label = typeof b.label === 'string' ? b.label.trim().slice(0, 40) : ''
-  if (!label) return c.json({ error: 'Give it a name, like Claude (personal)' }, 400)
-  if (b.kind !== 'claude' && b.kind !== 'openai' && b.kind !== 'llama' && b.kind !== 'gemini') return c.json({ error: 'Claude, OpenAI, Llama or Gemini' }, 400)
-  if (b.kind === 'llama' && b.host && !/^https?:\/\/[\w.-]+(:\d+)?\/?$/.test(b.host)) return c.json({ error: 'An Ollama address looks like http://host:11434' }, 400)
-  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || b.kind
-  let id = base
-  for (let n = 2; isAccount(id); n++) id = `${base}-${n}`
-  const home = b.kind === 'llama' ? undefined : join(CONFIG_DIR, 'accounts', id, b.kind === 'claude' ? 'claude' : b.kind === 'gemini' ? 'gemini' : 'codex')
-  if (home) await prepareHome(home, b.kind as 'claude' | 'openai' | 'gemini')
-  saveConfig({ accounts: [...(userConfig().accounts ?? []), { id, label, kind: b.kind, ...(home && { home }), ...(b.host && { host: b.host.replace(/\/$/, '') }) }] })
-  void readOpenaiAuth()
-  alignLater() // a new account: which machines have it signed in
-  return c.json(await providersView())
-})
-app.delete('/accounts/:id', async (c) => {
-  const id = c.req.param('id')
-  if (['claude', 'openai', 'llama'].includes(id) || !isAccount(id)) return c.json({ error: 'Only an account you added can go' }, 400)
-  const prev = userConfig().providers ?? {}
-  // its work goes back to Claude; its folder (and sign-in) stays on disk
-  saveConfig({ accounts: (userConfig().accounts ?? []).filter((a) => a.id !== id), providers: { ...prev, use: Object.fromEntries(Object.entries(prev.use ?? {}).filter(([, p]) => p !== id)), fallback: (prev.fallback ?? []).filter((p) => p !== id) } })
-  return c.json(await providersView())
-})
-app.post('/accounts/:id/login', async (c) => {
-  const a = accounts().find((x) => x.id === c.req.param('id'))
-  if (!a || a.kind === 'llama') return c.json({ error: 'Nothing to sign in to' }, 400)
-  try { return c.json(a.kind === 'openai' ? await startOpenaiLogin(a.id) : a.kind === 'gemini' ? await startGeminiLogin(a.id) : { url: await startClaudeLogin(a.home) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
-})
-// a Google account's sign-in, finished with the code Google showed
-app.post('/accounts/:id/gemini-code', async (c) => {
-  const a = accounts().find((x) => x.id === c.req.param('id') && x.kind === 'gemini')
-  if (!a) return c.json({ error: 'No such Google account' }, 400)
-  const { code } = await c.req.json<{ code?: string }>().catch(() => ({} as { code?: string }))
-  if (!code?.trim()) return c.json({ error: 'Paste the code Google showed' }, 400)
-  try { await finishGeminiLogin(a.id, code); return c.json(await providersView()) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
-})
-
-// an added Claude account's key (claude setup-token, run in a terminal and pasted on the page: making it from here, by
-// driving that full-screen CLI, never worked reliably)
-function keepAccountToken(id: string, v: string | null) {
-  const all = { ...(readSecrets().accountTokens ?? {}) }
-  if (v) all[id] = { value: v, at: new Date().toISOString() }; else delete all[id]
-  // no key left: an account that ran on it everywhere goes back to each machine's own sign-in
-  if (!v && accountOf(id).keyEverywhere) saveConfig({ accounts: (userConfig().accounts ?? []).map((a) => a.id === id ? { ...a, keyEverywhere: undefined } : a) })
-  saveSecrets({ accountTokens: all })
-  applyShared(true)
-  console.log(`accounts: ${accountOf(id).label}'s fallback token ${v ? 'set' : 'removed'}`)
-}
-const addedClaude = (id: string) => accounts().find((a) => a.id === id && a.kind === 'claude' && !!a.home)
-app.post('/accounts/:id/token', async (c) => {
-  const id = c.req.param('id')
-  if (!addedClaude(id)) return c.json({ error: 'Only a Claude account you added has its own fallback token' }, 400)
-  const { value, everywhere } = await c.req.json() as { value?: string | null; everywhere?: boolean }
-  // the key on every machine (or back to each machine's own sign-in): the account's setting, every machine follows it
-  if (typeof everywhere === 'boolean') {
-    if (everywhere && !accountToken(id)) return c.json({ error: 'Set its key first' }, 400)
-    saveConfig({ accounts: (userConfig().accounts ?? []).map((a) => a.id === id ? { ...a, keyEverywhere: everywhere || undefined } : a) })
-    console.log(`accounts: ${accountOf(id).label} ${everywhere ? 'runs on its key on every machine' : 'signs in on each machine again'}`)
-    alignLater(); void loginNotice()
-    return c.json(await providersView())
-  }
-  const v = typeof value === 'string' ? value.trim() : null
-  if (v !== null && !/^sk-ant-oat[\w-]{20,}$/.test(v)) return c.json({ error: 'That isn\'t a claude setup-token token (it starts with sk-ant-oat)' }, 400)
-  keepAccountToken(id, v)
-  return c.json(await providersView())
-})
 
 // the design routes: server/routes/design.ts
 designRoutes(app, { execBoard, ticketsOf })
