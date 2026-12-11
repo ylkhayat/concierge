@@ -47,7 +47,10 @@ test('kill stops it over there; a wrong token, a full machine or a dropped strea
   await new Promise((r) => setTimeout(r, 150))
   // full: the second one is refused, as an error the runner treats as a lost connection
   const q = remoteAgent('win', w.base, 't'.repeat(40), { provider: 'claude', args: [], cwd: '/' })
+  // and as a code, with how the machine stands: the run is placed elsewhere at once, and this machine's room is known
+  const said = new Promise<Error & { code?: string; status?: { slots: number; running: number } }>((ok) => q.once('error', ok))
   assert.match((await ended(q))[2][0], /win is full/)
+  assert.equal((await said).code, 'busy'); assert.deepEqual([(await said).status?.slots, (await said).status?.running], [1, 1])
   p.kill('SIGTERM')
   const [, signal] = await ended(p)
   assert.equal(signal, 'SIGTERM')
@@ -55,9 +58,19 @@ test('kill stops it over there; a wrong token, a full machine or a dropped strea
   assert.equal((await call<{ name: string }>(w.base, 't'.repeat(40), 'GET', '/status')).name, 'win')
   // the worker going away mid-run: an error the runner reads as a lost connection, then close
   const r = remoteAgent('win', w.base, 't'.repeat(40), { provider: 'claude', args: [], cwd: '/', stdin: true })
+  const lost = new Promise<Error & { code?: string }>((ok) => r.once('error', ok))
   await new Promise((res) => setTimeout(res, 150))
   w.server.closeAllConnections(); w.server.close()
   assert.match((await ended(r))[2][0], /lost the connection to win/)
+  assert.equal((await lost).code, 'lost')
+  // a worker from before the code: its 409 only ever meant "full", and is read as that
+  const old = createServer((_req, res) => { res.writeHead(409, { 'content-type': 'application/json' }); res.end('{"error":"old is full"}') })
+  await new Promise<void>((ok) => old.listen(0, '127.0.0.1', ok))
+  const o = remoteAgent('old', `http://127.0.0.1:${(old.address() as AddressInfo).port}`, 't'.repeat(40), { provider: 'claude', args: [], cwd: '/' })
+  const oldSaid = new Promise<Error & { code?: string; status?: unknown }>((ok) => o.once('error', ok))
+  await ended(o)
+  assert.equal((await oldSaid).code, 'busy'); assert.equal((await oldSaid).status, undefined); assert.match((await oldSaid).message, /^no room on the machine: old is full/)
+  old.close()
 })
 
 test('only loopback and tailnet addresses may call', () => {

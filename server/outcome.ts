@@ -14,11 +14,24 @@ export type Why =
 const NETWORK = /agent hung|lost the connection to|Can't reach the API server|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|socket hang up/i
 const SESSION_GONE = /No conversation found|session .* not found|No session, task, or name matched/i // Claude Code's words, then Copilot's
 
-/** Read how a run ended: its error (what it is left with) and what its tool printed on the way out. None: it didn't fail. */
-export function whyEnded(error?: string, stderr = ''): Why | undefined {
+/**
+ * Read how a run ended. First by the code its failure carried (worker.ts: 'busy' the machine had no room, 'lost' the
+ * connection to it dropped); then, for what has no code (the tools' own words, a record kept by an older version), by
+ * its error and what its tool printed on the way out. None: it didn't fail.
+ */
+export function whyEnded(error?: string, stderr = '', code?: string): Why | undefined {
+  if (code === 'busy') return 'no-room'
+  if (code === 'lost' && error) return 'network'
   if (error?.startsWith(NO_ROOM)) return 'no-room'
   if (error && NETWORK.test(error)) return 'network'
   if (error && (authFailed(error) || cantPay(error))) return 'shut-out'
   if (SESSION_GONE.test(stderr)) return 'session-gone'
   return error ? 'other' : undefined
 }
+
+/**
+ * How long a run that lost its connection waits before it goes on, in milliseconds: a few seconds the first time (a
+ * blip is over by then), three times longer each time in a row, two minutes at most, and never the same wait for two
+ * runs (a quarter either way), so several that dropped together don't come back together. It was a fixed minute.
+ */
+export const retryDelay = (attempt: number, rand = Math.random()) => Math.round(Math.min(120_000, 5_000 * 3 ** Math.max(0, attempt)) * (0.75 + rand * 0.5))
