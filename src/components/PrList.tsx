@@ -336,6 +336,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, act
         <Layers className="size-3.5 shrink-0 text-accent" />
         <span className={`truncate font-mono ${appColor(repo).text}`}>{repo.split('/')[1]}</span>
         <span className="shrink-0 tabular-nums">{all.length} PRs</span>
+        {prs.some((p) => p.replanning) && <Spinner size="xs" label="Replanning" className="shrink-0 text-run-text" />}
         {prs.some((p) => p.stackRun) && <span className="inline-flex shrink-0 items-center gap-1 text-run-text" title="One agent is resolving the whole stack now, bottom first"><Spinner size="xs" />{prs.some((p) => p.stackRun === 'running') ? 'resolving' : 'queued'}</span>}
         {(() => { const on = prs.some((p) => p.aside), label = on ? 'Bring the stack back into the list' : 'Set the stack aside: out of the way until you bring it back'
           return <span role="button" tabIndex={0} title={label} aria-label={label} aria-pressed={on} onClick={(e) => { e.preventDefault(); e.stopPropagation(); act(prs[0], 'aside-stack') }}
@@ -422,7 +423,7 @@ function Facts({ p, children }: { p: PrView; children: ReactNode }) {
           <MessageSquareWarning className="size-3" />{p.unresolved}
         </span>
       )}
-      {!!p.replanning && <span className="flex shrink-0 items-center gap-1 rounded-full bg-run/10 px-1.5 font-medium text-run-text"><Spinner size="xs" />replanning</span>}
+      {!!p.replanning && !((p.stack?.length ?? 0) > 1) && <Spinner size="xs" label="Replanning" className="shrink-0 text-run-text" />}
       {!!p.background && <span className="flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-1.5 font-medium text-ok-text" title={`${p.background} running in the background (open it to see what)`}><span className="size-1.5 animate-pulse rounded-full bg-ok" />{p.background} bg</span>}
       <span className="ml-auto shrink-0 tabular-nums"><Age at={p.mine ? p.updatedAt : p.firstSeenAt} /></span>
     </span>

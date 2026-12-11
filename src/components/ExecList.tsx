@@ -261,7 +261,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
               : g.id === 'needs-you' ? <span className="truncate font-medium text-wait-text">Asked you on Linear</span>
               : t.waitsOn ? <span className="truncate text-accent-text" title={`Done and pushed. Its stack is submitted in order once ${t.waitsOn} ${t.waitsOn.includes(',') ? 'are' : 'is'} ready too`}>Ready · waits on {t.waitsOn}</span>
               : SAYS_GROUP.test(t.state) ? null : <span className="truncate">{t.state}</span>}
-            {!!t.replanning && <span className="flex shrink-0 items-center gap-1 rounded-full bg-run/10 px-1.5 font-medium text-run-text"><Spinner size="xs" />replanning</span>}
+            {!!t.replanning && !t.stack && <Spinner size="xs" label="Replanning" className="shrink-0 text-run-text" />}
             {!!t.background && <span className="flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-1.5 font-medium text-ok-text" title={`${t.background} running in the background (open it to see what)`}><span className="size-1.5 animate-pulse rounded-full bg-ok" />{t.background} bg</span>}
             {/* its time, swapped on hover for the quick actions in the same place: what's on stays lit, a click shows at once */}
             <span className="ml-auto grid shrink-0 items-center [&>*]:col-start-1 [&>*]:row-start-1">
@@ -494,6 +494,7 @@ function StackCard({ ids, byId, here, onOpen, aside, onAside, children }: { ids:
         <Layers className="size-3.5 shrink-0 text-accent" />
         {repo && <span className={`truncate font-mono ${appColor(repo).text}`}>{repo.split('/')[1]}</span>}
         <span className="shrink-0 tabular-nums">{ids.length} tickets</span>
+        {ids.some((id) => byId.get(id)?.replanning) && <Spinner size="xs" label="Replanning" className="shrink-0 text-run-text" />}
         {onAside && <span role="button" tabIndex={0} title={aside ? 'Bring the stack back into the list' : 'Set the stack aside: out of the way until you bring it back'} aria-label={aside ? 'Bring the stack back' : 'Set the stack aside'} aria-pressed={!!aside}
                           onClick={(e) => { e.preventDefault(); e.stopPropagation(); onAside() }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onAside() } }}
                           className={`ml-auto shrink-0 rounded p-0.5 transition-colors ${aside ? 'text-accent' : 'invisible text-fg-3 hover:bg-hover hover:text-fg-1 group-hover/stack:visible focus-visible:visible'}`}><Archive className="size-3.5" /></span>}
