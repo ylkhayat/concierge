@@ -43,7 +43,8 @@ const STEP: Partial<Record<FlowAction, number>> = { run: 1, retry: 1, finalize: 
 // where the PR is in its flow, by the step number above: the Shipping card says this (progress), and the Next panel
 // says what to do (TITLE). The card said the Next panel's headline again, and its reason, a few centimetres above it
 const STAGE = { theirs: ['Review', 'Read the review', 'Decide', 'Done'], mine: ['Feedback to work through', 'Check the fixes', 'Send them', 'Merge'] }
-const stageOf = (at: number, mine: boolean) => `Step ${at} of 4 · ${STAGE[mine ? 'mine' : 'theirs'][Math.min(Math.max(at, 1), 4) - 1]}`
+// (the stage's name alone: the status pill and its list of steps count them, so the page has one count and one vocabulary)
+const stageOf = (at: number, mine: boolean) => STAGE[mine ? 'mine' : 'theirs'][Math.min(Math.max(at, 1), 4) - 1]
 // the next step's headline, by what the flow says comes next
 const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
   run: (m) => (m ? 'Have the agent work through the feedback' : 'Have the agent review it'),
