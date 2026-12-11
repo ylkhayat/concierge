@@ -26,6 +26,7 @@ import type { Gap } from '../../server/planOps.ts'
 import { inSettings } from '../copy.ts'
 import { Settled } from '../ui/Settled.tsx'
 import { PlanningRules } from './PlanningRules.tsx'
+import { Button } from '../design/Button.tsx'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 // a change to a plan's own fields (its appetite in weeks; none: null)
@@ -53,11 +54,11 @@ function InlineList({ value, options, onPick, empty = 'Nothing to pick' }: { val
       {options.length > 6 && <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Find" className="w-full rounded-ctl bg-hover px-2.5 py-1 text-small text-fg-1 outline-none placeholder:text-fg-4 focus:ring-1 focus:ring-accent/40" />}
       <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
         {shown.map((o) => (
-          <button key={o.value} onClick={() => onPick(o.value)} aria-current={o.value === value}
+          <Button variant="bare" key={o.value} onClick={() => onPick(o.value)} aria-current={o.value === value}
                   className={`flex w-full items-center gap-2 rounded-ctl px-2 py-1.5 text-left transition-colors ${o.value === value ? 'bg-accent-soft' : 'hover:bg-hover'}`}>
             <span className="flex size-3.5 shrink-0 items-center justify-center">{o.value === value && <Check className="size-3.5 text-accent-text" />}</span>
             <span className="min-w-0 flex-1"><span className="block truncate text-small text-fg-1">{o.label}</span>{o.hint && <span className="block truncate text-micro text-fg-3">{o.hint}</span>}</span>
-          </button>
+          </Button>
         ))}
         {!shown.length && <p className="px-2 py-1.5 text-small text-fg-3">{empty}</p>}
       </div>
@@ -84,7 +85,7 @@ function Inspector({ p, id, onOps, onMove, onClose }: { p: Plan; id: string; onO
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className={`rounded-chip px-1.5 py-0.5 text-micro font-semibold ${KIND[n.kind].cls}`}>{KIND[n.kind].label}</span>
         {n.created && <a href={n.created.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-meta text-ok-text hover:underline">{n.created.identifier ?? 'In Linear'}<ExternalLink className="size-3" /></a>}
-        <button onClick={onClose} aria-label="Close" className="ml-auto rounded-chip p-1 text-fg-3 hov hover:text-fg-1"><X className="size-4" /></button>
+        <Button variant="bare" onClick={onClose} aria-label="Close" className="ml-auto rounded-chip p-1 text-fg-3 hov hover:text-fg-1"><X className="size-4" /></Button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {fixed && (n.created!.url.includes('github.com')
@@ -93,7 +94,7 @@ function Inspector({ p, id, onOps, onMove, onClose }: { p: Plan; id: string; onO
         {refineOf(n) && (
           <div className="flex items-start gap-2 rounded-ctl border border-dashed border-wait/50 bg-wait/10 px-2.5 py-1.5 text-meta">
             <span className="min-w-0 flex-1 text-fg-2"><b className="font-semibold text-wait-text">Needs refining</b> · {refineOf(n)}</span>
-            {n.refine && !fixed && <button onClick={() => set({ refine: '' })} className="shrink-0 font-medium text-accent-text hover:underline">Settled</button>}
+            {n.refine && !fixed && <Button variant="bare" onClick={() => set({ refine: '' })} className="shrink-0 font-medium text-accent-text hover:underline">Settled</Button>}
           </div>
         )}
         {n.kind === 'ticket' && <MoveControls p={p} n={n} onMove={onMove} />}
@@ -107,8 +108,8 @@ function Inspector({ p, id, onOps, onMove, onClose }: { p: Plan; id: string; onO
             <Chips label="Estimate" value={n.estimate ?? 0} options={[[0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8'], [13, '13']]} onChange={(v) => set({ estimate: v || undefined })} /></div>
           <div><p className="mb-1 label text-fg-4">Kind</p>
             <Chips label="Kind" value={n.kind} options={(Object.keys(KIND) as Kind[]).map((k) => [k, KIND[k].label] as [Kind, string])} onChange={(v) => set({ kind: v })} /></div>
-          {n.kind !== 'ticket' && <div><button onClick={() => setOpenList(openList === 'under' ? undefined : 'under')} className="flex w-full items-center gap-1 text-left">
-              <span className="label text-fg-4">Under</span><span className="ml-1 min-w-0 flex-1 truncate text-small text-fg-1">{n.parent ? name(n.parent) : 'Nothing'}</span><span className="text-meta text-accent-text">{openList === 'under' ? 'Done' : 'Change'}</span></button>
+          {n.kind !== 'ticket' && <div><Button variant="bare" onClick={() => setOpenList(openList === 'under' ? undefined : 'under')} className="flex w-full items-center gap-1 text-left">
+              <span className="label text-fg-4">Under</span><span className="ml-1 min-w-0 flex-1 truncate text-small text-fg-1">{n.parent ? name(n.parent) : 'Nothing'}</span><span className="text-meta text-accent-text">{openList === 'under' ? 'Done' : 'Change'}</span></Button>
             {openList === 'under' && <InlineList value={n.parent ?? ''} options={[{ value: '', label: 'Nothing' }, ...p.nodes.filter((x) => x.id !== id && x.kind !== 'ticket').map((x) => ({ value: x.id, label: x.title, hint: KIND[x.kind].label }))]} onPick={(v) => { set({ parent: v }); setOpenList(undefined) }} />}
           </div>}
         </div>
@@ -117,20 +118,20 @@ function Inspector({ p, id, onOps, onMove, onClose }: { p: Plan; id: string; onO
         <div className="space-y-1 text-small">
           <p className="label text-fg-4">Waits on</p>
           {waitsOn.length ? waitsOn.map((l) => <Dep key={l.from} label={name(l.from)} onRemove={() => onOps([{ op: 'unlink', from: l.from, to: id }])} />) : <p className="text-meta text-fg-4">Nothing</p>}
-          <button onClick={() => setOpenList(openList === 'wait' ? undefined : 'wait')} className="text-meta font-medium text-accent-text hover:underline">{openList === 'wait' ? 'Done' : '+ Has to wait for…'}</button>
+          <Button variant="bare" onClick={() => setOpenList(openList === 'wait' ? undefined : 'wait')} className="text-meta font-medium text-accent-text hover:underline">{openList === 'wait' ? 'Done' : '+ Has to wait for…'}</Button>
           {openList === 'wait' && <InlineList options={p.nodes.filter((x) => x.id !== id && !waitsOn.some((l) => l.from === x.id)).map((x) => ({ value: x.id, label: x.title, hint: x.created?.identifier ?? KIND[x.kind].label }))} onPick={(v) => onOps([{ op: 'link', from: v, to: id }])} />}
           {blocks.length > 0 && <p className="pt-1 text-meta text-fg-3">Holds up: {blocks.map((l) => name(l.to)).join(', ')}</p>}
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-line px-3 py-2">
-        {n.kind !== 'ticket' && <button onClick={addChild} className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small font-medium text-accent-text hover:bg-accent-soft"><Plus className="size-3.5" />{KIND[childKind].label}</button>}
-        {!fixed && <button onClick={() => { onOps([{ op: 'remove', id }]); onClose() }} title="Remove it from the plan (⌘Z brings it back)" className="ml-auto inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-3 hover:text-fail-text"><Trash2 className="size-3.5" />Remove{p.nodes.some((x) => x.parent === id) ? ' with what’s under it' : ''}</button>}
+        {n.kind !== 'ticket' && <Button variant="bare" onClick={addChild} className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small font-medium text-accent-text hover:bg-accent-soft"><Plus className="size-3.5" />{KIND[childKind].label}</Button>}
+        {!fixed && <Button variant="bare" onClick={() => { onOps([{ op: 'remove', id }]); onClose() }} title="Remove it from the plan (⌘Z brings it back)" className="ml-auto inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-small text-fg-3 hover:text-fail-text"><Trash2 className="size-3.5" />Remove{p.nodes.some((x) => x.parent === id) ? ' with what’s under it' : ''}</Button>}
       </div>
     </aside>
   )
 }
 const Dep = ({ label, onRemove }: { label: string; onRemove: () => void }) => (
-  <div className="flex items-center gap-1.5 rounded-ctl bg-hover/50 px-2 py-1"><GitBranch className="size-3 shrink-0 text-accent-text" /><span className="min-w-0 flex-1 truncate">{label}</span><button onClick={onRemove} aria-label="Remove" className="text-fg-4 hover:text-fail-text"><X className="size-3.5" /></button></div>
+  <div className="flex items-center gap-1.5 rounded-ctl bg-hover/50 px-2 py-1"><GitBranch className="size-3 shrink-0 text-accent-text" /><span className="min-w-0 flex-1 truncate">{label}</span><Button variant="bare" onClick={onRemove} aria-label="Remove" className="text-fg-4 hover:text-fail-text"><X className="size-3.5" /></Button></div>
 )
 
 // --- where the plan stands: brief, shape, slice, fit, Linear -----------------------------------------------------------
@@ -145,7 +146,7 @@ function Brief({ text }: { text?: string }) {
       {!paras.length ? <p className="text-small text-fg-3">No brief yet: tell it below what the project is for.</p> : <>
         {/* folded: the first paragraph, six lines at most (a clamp across several paragraphs isn't reliable) */}
         <div className="space-y-2 text-small leading-relaxed text-fg-2">{(all ? paras : paras.slice(0, 1)).map((x, i) => <p key={i} className={all ? '' : 'line-clamp-6'}>{x}</p>)}</div>
-        {(paras.length > 1 || paras[0].length > 260) && <button onClick={() => setAll(!all)} className="mt-1.5 text-meta font-medium text-accent-text hover:underline">{all ? 'Show less' : 'Show all'}</button>}
+        {(paras.length > 1 || paras[0].length > 260) && <Button variant="bare" onClick={() => setAll(!all)} className="mt-1.5 text-meta font-medium text-accent-text hover:underline">{all ? 'Show less' : 'Show all'}</Button>}
       </>}
     </section>
   )
@@ -172,11 +173,11 @@ function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stage) => v
       {stages.map((s, i) => (
         <li key={s.id} className="flex items-center gap-1">
           {i > 0 && <span aria-hidden className={`h-px w-4 max-sm:w-2 ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`} />}
-          <button onClick={() => onStep(s)} title={s.hint} aria-label={s.label} aria-current={i === current ? 'step' : undefined}
+          <Button variant="bare" onClick={() => onStep(s)} title={s.hint} aria-label={s.label} aria-current={i === current ? 'step' : undefined}
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium transition-colors ${i === current ? 'bg-accent text-on-accent shadow-[0_6px_16px_-8px_var(--accent)]' : s.done ? 'text-accent-text hover:bg-accent-soft' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}>
             <span className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-white/25' : s.done ? 'bg-accent-soft' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check className="size-3" /> : i + 1}</span>
             <span className={i === current ? '' : 'max-sm:hidden'}>{s.label}</span>
-          </button>
+          </Button>
         </li>
       ))}
     </ol>
@@ -229,12 +230,12 @@ function Chat({ p, toast, stage, settings, onSelect, onReplay, angles, onExplore
     <div className="space-y-1.5">
       <p className="label text-fg-4">Not explored yet</p>
       {notes.map((g) => { const ar = areaOf(g), I = ar.icon; return (
-        <button key={g.id} onClick={() => onExplore?.(g)} disabled={p.busy} title={`${ar.label}: ${g.why}`}
+        <Button variant="bare" key={g.id} onClick={() => onExplore?.(g)} disabled={p.busy} title={`${ar.label}: ${g.why}`}
                 className="group/gap flex w-full items-start gap-2 rounded-ctl px-2 py-1.5 text-left text-small text-fg-2 transition-colors hover:bg-hover hover:text-fg-1 disabled:opacity-50">
           <I className="mt-0.5 size-3.5 shrink-0" style={{ color: `oklch(0.7 0.13 ${ar.hue})` }} />
           <span className="min-w-0 flex-1"><span className="block">{g.title}</span><span className="block text-meta text-fg-3">{g.why}</span></span>
           <span className="shrink-0 text-meta font-medium text-accent-text opacity-0 transition-opacity group-hover/gap:opacity-100">Take it on</span>
-        </button>
+        </Button>
       ) })}
     </div>
   )
@@ -285,9 +286,9 @@ function Chat({ p, toast, stage, settings, onSelect, onReplay, angles, onExplore
         {suggest.length > 0 && !asks.length && (
           <div className="flex flex-wrap gap-1.5" aria-label="What to do next">
             {suggest.map((x) => (
-              <button key={x} onClick={() => send(x)} className="inline-flex max-w-full items-center gap-1.5 rounded-ctl bg-surface-1 px-3 py-1.5 text-left text-small text-fg-2 shadow-e1 transition-colors hover:text-fg-1">
+              <Button variant="bare" key={x} onClick={() => send(x)} className="inline-flex max-w-full items-center gap-1.5 rounded-ctl bg-surface-1 px-3 py-1.5 text-left text-small text-fg-2 shadow-e1 transition-colors hover:text-fg-1">
                 <Sparkles className="size-3.5 shrink-0 text-accent-text" /><span className="truncate">{x}</span>
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -296,7 +297,7 @@ function Chat({ p, toast, stage, settings, onSelect, onReplay, angles, onExplore
           <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder}
                     onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); if (asks.length) answer(); else send(text) } }}
                     className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <button onClick={() => (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40">{p.busy ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}</button>
+          <Button variant="bare" onClick={() => (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40">{p.busy ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}</Button>
         </div>
       </div>
         </div>
@@ -318,9 +319,9 @@ function Chat({ p, toast, stage, settings, onSelect, onReplay, angles, onExplore
             <div className="space-y-1.5" aria-label="What to do next">
               <p className="label text-fg-4">What to do next</p>
               {suggest.map((x) => (
-                <button key={x} onClick={() => send(x)} disabled={p.busy} className="flex w-full items-start gap-2 rounded-ctl bg-surface-1 px-3 py-2 text-left text-small text-fg-2 shadow-e1 transition-colors hover:text-fg-1 disabled:opacity-50">
+                <Button variant="bare" key={x} onClick={() => send(x)} disabled={p.busy} className="flex w-full items-start gap-2 rounded-ctl bg-surface-1 px-3 py-2 text-left text-small text-fg-2 shadow-e1 transition-colors hover:text-fg-1 disabled:opacity-50">
                   <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent-text" /><span>{x}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -347,31 +348,31 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
       {!cut && at >= 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-meta">
           <span className="w-14 text-fg-3">Order</span>
-          <button disabled={at === 0} onClick={() => onMove({ op: 'move', id: n.id, rank: rk(order[0]) - 1 })} className={chip(false)}>First</button>
-          <button disabled={at === 0} onClick={() => onMove({ op: 'move', id: n.id, rank: at > 1 ? (rk(order[at - 2]) + rk(order[at - 1])) / 2 : rk(order[0]) - 1 })} className={chip(false)}>Earlier</button>
-          <button disabled={at === order.length - 1} onClick={() => onMove({ op: 'move', id: n.id, rank: at + 2 < order.length ? (rk(order[at + 1]) + rk(order[at + 2])) / 2 : rk(order[at + 1]) + 1 })} className={chip(false)}>Later</button>
+          <Button variant="bare" disabled={at === 0} onClick={() => onMove({ op: 'move', id: n.id, rank: rk(order[0]) - 1 })} className={chip(false)}>First</Button>
+          <Button variant="bare" disabled={at === 0} onClick={() => onMove({ op: 'move', id: n.id, rank: at > 1 ? (rk(order[at - 2]) + rk(order[at - 1])) / 2 : rk(order[0]) - 1 })} className={chip(false)}>Earlier</Button>
+          <Button variant="bare" disabled={at === order.length - 1} onClick={() => onMove({ op: 'move', id: n.id, rank: at + 2 < order.length ? (rk(order[at + 1]) + rk(order[at + 2])) / 2 : rk(order[at + 1]) + 1 })} className={chip(false)}>Later</Button>
           <span className="text-fg-4">{at + 1} of {order.length}</span>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5 text-meta">
         <span className="w-14 text-fg-3">Priority</span>
-        {([1, 2, 3, 4] as const).map((v) => <button key={v} onClick={() => n.priority !== v && onMove({ op: 'move', id: n.id, priority: v })} className={chip(n.priority === v)}>{PRIORITY[v]}</button>)}
+        {([1, 2, 3, 4] as const).map((v) => <Button variant="bare" key={v} onClick={() => n.priority !== v && onMove({ op: 'move', id: n.id, priority: v })} className={chip(n.priority === v)}>{PRIORITY[v]}</Button>)}
       </div>
       {heads.length > 1 && !cut && (
         <div className="flex flex-wrap items-center gap-1.5 text-meta">
           <span className="w-14 text-fg-3">Under</span>
-          {heads.map((h) => <button key={h.id} onClick={() => n.parent !== h.id && onMove({ op: 'move', id: n.id, parent: h.id })} title={h.title} className={`${chip(n.parent === h.id)} max-w-40 truncate`}>{h.title}</button>)}
+          {heads.map((h) => <Button variant="bare" key={h.id} onClick={() => n.parent !== h.id && onMove({ op: 'move', id: n.id, parent: h.id })} title={h.title} className={`${chip(n.parent === h.id)} max-w-40 truncate`}>{h.title}</Button>)}
         </div>
       )}
       {people.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-meta">
           <span className="w-14 text-fg-3">Owner</span>
-          {people.map((name) => { const m = p.members?.find((x) => x.name === name); return <button key={name} onClick={() => onMove({ op: 'move', id: n.id, assignee: n.assignee === name ? null : name, assigneeId: n.assignee === name ? null : m?.id ?? null })} className={chip(n.assignee === name)}>{name}</button> })}
+          {people.map((name) => { const m = p.members?.find((x) => x.name === name); return <Button variant="bare" key={name} onClick={() => onMove({ op: 'move', id: n.id, assignee: n.assignee === name ? null : name, assigneeId: n.assignee === name ? null : m?.id ?? null })} className={chip(n.assignee === name)}>{name}</Button> })}
         </div>
       )}
-      <button onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })} className={`w-full rounded-ctl px-2.5 py-1.5 text-small font-medium transition-colors ${cut ? 'bg-surface-1 text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft' : 'bg-surface-1 text-fg-2 ring-1 ring-line hover:text-fail-text'}`}>
+      <Button variant="bare" onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })} className={`w-full rounded-ctl px-2.5 py-1.5 text-small font-medium transition-colors ${cut ? 'bg-surface-1 text-accent-text ring-1 ring-accent/30 hover:bg-accent-soft' : 'bg-surface-1 text-fg-2 ring-1 ring-line hover:text-fail-text'}`}>
         {cut ? 'Restore it to the plan' : 'Cut it to Later'}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -408,11 +409,11 @@ function Plays({ p, whatIf, people, pace, busy, onTry, onAsk, colorBy, onColorBy
           jumped with every hover */}
       {plays.map((x) => (
         <span key={x.id} className="relative inline-flex">
-          <button title={x.hint} onMouseEnter={() => setHover(x.id)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(x.id)} onBlur={() => setHover(undefined)} onClick={() => onTry(x.ops)} className={chip}><Zap className="size-3" />{x.label}</button>
+          <Button variant="bare" title={x.hint} onMouseEnter={() => setHover(x.id)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(x.id)} onBlur={() => setHover(undefined)} onClick={() => onTry(x.ops)} className={chip}><Zap className="size-3" />{x.label}</Button>
           {shown?.id === x.id && <span role="tooltip" className="pointer-events-none absolute left-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-ctl bg-surface-1 px-2.5 py-1.5 text-meta text-fg-2 shadow-[var(--e3)] ring-1 ring-line animate-[detail-in_160ms_var(--ease-out)]">{preview(shown.ops)}</span>}
         </span>
       ))}
-      {ASK.map(([id, label, text]) => <button key={id} disabled={busy} title="The planner proposes it as a scenario to try" onClick={() => onAsk(text)} className={chip}><Sparkles className="size-3" />{label}</button>)}
+      {ASK.map(([id, label, text]) => <Button variant="bare" key={id} disabled={busy} title="The planner proposes it as a scenario to try" onClick={() => onAsk(text)} className={chip}><Sparkles className="size-3" />{label}</Button>)}
       <span className="inline-flex items-center gap-1.5">
         <span className="label text-fg-4">Colour</span>
         <Tabs size="sm" label="Colour the tickets by" value={colorBy} onChange={onColorBy} options={[{ id: 'epic', label: 'Epic' }, { id: 'owner', label: 'Owner' }, { id: 'moscow', label: 'Priority' }]} />
@@ -450,17 +451,17 @@ function Readiness({ whatIf, company, checksOff, org, teamKey, people, pace, poi
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="label mr-1 text-fg-4">Readiness</span>
         {pills.map((x) => (
-          <button key={x.id} onClick={() => setOpen(open === x.id ? undefined : x.id)} aria-expanded={open === x.id} title={x.hint}
+          <Button variant="bare" key={x.id} onClick={() => setOpen(open === x.id ? undefined : x.id)} aria-expanded={open === x.id} title={x.hint}
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-meta transition-colors ${open === x.id ? 'bg-accent-soft text-fg-1 ring-1 ring-accent/30' : 'bg-fill text-fg-2 hover:bg-fill-strong hover:text-fg-1'}`}>
             <span className="size-1.5 rounded-full" style={{ background: x.color }} />{x.name}<span className="font-medium tabular-nums text-fg-1">{x.status}</span>
-          </button>
+          </Button>
         ))}
 
       </div>
       {open && (
         <div className="absolute right-0 top-full z-30 mt-2 max-h-72 w-[min(560px,80vw)] overflow-y-auto rounded-card bg-surface-1 p-3 shadow-e3 ring-1 ring-line animate-[detail-in_180ms_var(--ease-out)]">
           {open === 'off' ? (
-            <p className="text-small text-fg-2">Compliance checks are off for <b className="text-fg-1">{org ?? 'this organization'}</b>: nothing in this plan is checked for privacy law, certifications or required reviews. <button onClick={() => { if (org) { const u = new URL(location.href); u.searchParams.set('org', org); history.replaceState(history.state, '', u) } dispatchEvent(new CustomEvent('concierge:settings', { detail: 'compliance' })) }} className="font-medium text-accent-text hover:underline">Turn them on</button></p>
+            <p className="text-small text-fg-2">Compliance checks are off for <b className="text-fg-1">{org ?? 'this organization'}</b>: nothing in this plan is checked for privacy law, certifications or required reviews. <Button variant="bare" onClick={() => { if (org) { const u = new URL(location.href); u.searchParams.set('org', org); history.replaceState(history.state, '', u) } dispatchEvent(new CustomEvent('concierge:settings', { detail: 'compliance' })) }} className="font-medium text-accent-text hover:underline">Turn them on</Button></p>
           ) : open === 'resources' ? (
             <div className="space-y-1.5 text-small text-fg-2">
               <p>In scope: <b className="text-fg-1">{res.demand} pt</b>. The team finishes about <b className="text-fg-1">{res.weekly} pt a week</b>{res.capacity !== undefined && <>, <b className="text-fg-1">{res.capacity} pt</b> inside the appetite</>}.</p>
@@ -469,15 +470,15 @@ function Readiness({ whatIf, company, checksOff, org, teamKey, people, pace, poi
               {res.missing.length > 0 && <p className="text-wait-text">The work needs {res.missing.join(', ')}, and nobody on the team has that role or review.</p>}
             </div>
           ) : open === 'risks' ? (
-            risks.length ? <ul className="space-y-1">{risks.map((n) => <li key={n.id}><button onClick={() => onSelect(n.id)} className="flex w-full items-start gap-2 rounded-ctl px-1.5 py-1 text-left text-small hover:bg-hover">
+            risks.length ? <ul className="space-y-1">{risks.map((n) => <li key={n.id}><Button variant="bare" onClick={() => onSelect(n.id)} className="flex w-full items-start gap-2 rounded-ctl px-1.5 py-1 text-left text-small hover:bg-hover">
               <span className={`mt-0.5 shrink-0 rounded px-1.5 text-micro font-semibold ${n.risk!.likelihood * n.risk!.impact >= 6 ? 'bg-fail/15 text-fail-text' : 'bg-wait/15 text-wait-text'}`}>{n.risk!.likelihood}×{n.risk!.impact}</span>
-              <span className="min-w-0 flex-1"><span className="block text-fg-1">{n.risk!.note || n.title}</span><span className="block text-meta text-fg-3">{n.title}</span></span></button></li>)}</ul>
+              <span className="min-w-0 flex-1"><span className="block text-fg-1">{n.risk!.note || n.title}</span><span className="block text-meta text-fg-3">{n.title}</span></span></Button></li>)}</ul>
               : <div className="flex items-center gap-2 text-small text-fg-3">No risks logged yet.<button onClick={() => onAsk('List the riskiest assumptions in this plan: set "risk" (likelihood, impact, note) on the tickets that carry them, and add a mitigation ticket for each high one.')} className="btn-quiet btn-sm">Ask the planner</button></div>
           ) : (
             <ul className="space-y-1">{cov.filter((x) => x.ob.area === open).map(({ ob, by }) => (
               <li key={ob.id} className="flex items-start gap-2 text-small">
                 {by ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok-text" /> : <span className="mt-1 size-3 shrink-0 rounded-full border border-dashed border-wait" />}
-                <span className="min-w-0 flex-1"><span className="block font-medium text-fg-1">{ob.title}</span><span className="block text-meta text-fg-3">{by ? <>Covered by <button onClick={() => onSelect(by.id)} className="text-accent-text hover:underline">{by.created?.identifier ?? by.title}</button></> : ob.why}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-medium text-fg-1">{ob.title}</span><span className="block text-meta text-fg-3">{by ? <>Covered by <Button variant="bare" onClick={() => onSelect(by.id)} className="text-accent-text hover:underline">{by.created?.identifier ?? by.title}</Button></> : ob.why}</span></span>
                 {!by && <span className="inline-flex shrink-0 gap-1"><button onClick={() => onAdd(ob)} className="btn-quiet btn-sm">Add a ticket</button><button onClick={() => onAsk(`Cover "${ob.title}" (${ob.id}) in the plan: ${ob.why}. Add the tickets it needs where they belong, mark them covers:["${ob.id}"], estimate them, and say in a sentence what you added.`)} className="btn-quiet btn-sm">Ask the planner</button></span>}
               </li>
             ))}</ul>
@@ -568,7 +569,7 @@ function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">Product: what we agreed <span className="ml-1 normal-case tracking-normal text-fg-4">· wins over everything else</span></p>
         {drafted?.op === 'prd' && <p className="mb-2 rounded-ctl bg-accent-soft/60 px-2.5 py-1.5 text-meta text-fg-2">A rewrite is in the draft{drafted.why ? `: ${drafted.why}` : ''}. Apply writes it.</p>}
-        {d?.product ? <Md text={d.product} /> : <p className="text-small text-fg-3">Nothing agreed yet. <button onClick={() => void say('Write down what we have agreed so far in the PRD.')} className="font-medium text-accent-text hover:underline">Ask the planner to write it down</button></p>}
+        {d?.product ? <Md text={d.product} /> : <p className="text-small text-fg-3">Nothing agreed yet. <Button variant="bare" onClick={() => void say('Write down what we have agreed so far in the PRD.')} className="font-medium text-accent-text hover:underline">Ask the planner to write it down</Button></p>}
       </section>
       <section className="card px-3.5 py-3">
         <p className="mb-1.5 label text-fg-4">Engineering decisions <span className="ml-1 normal-case tracking-normal text-fg-4">· added as they are settled, by the planner and the agents</span></p>
@@ -591,10 +592,10 @@ function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: strin
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1">
       {[...ids].slice(0, 12).map(([x, o]) => (
-        <button key={x} onClick={() => onSelect?.(x)} title={o.because?.map((b) => `${b.source}: ${b.text}`).join('\n') || undefined}
+        <Button variant="bare" key={x} onClick={() => onSelect?.(x)} title={o.because?.map((b) => `${b.source}: ${b.text}`).join('\n') || undefined}
                 className="inline-flex max-w-[240px] items-center gap-1 rounded-full bg-accent-soft/70 px-2 py-0.5 text-meta text-fg-1 ring-1 ring-accent/20 transition-colors hover:bg-accent-soft">
           <span className="font-mono text-accent-text">{verb(o)}</span><span className="truncate">{name(x)}</span>{o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-accent" /> : null}
-        </button>
+        </Button>
       ))}
       {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}
       {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
@@ -610,8 +611,8 @@ function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: strin
         </span>
       )}
       {!p.busy && <>
-        <button onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} title="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</button>
-        <button onClick={discard} title="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</button>
+        <Button variant="bare" onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} title="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</Button>
+        <Button variant="bare" onClick={discard} title="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</Button>
       </>}
     </div>
   )
@@ -637,8 +638,8 @@ function History({ p, onBack }: { p: Plan; onBack: (undo: boolean) => unknown })
   const btn = 'rounded-ctl p-1.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1 disabled:pointer-events-none disabled:opacity-30'
   return (
     <span className="inline-flex items-center">
-      <button disabled={off || !p.undo} onClick={() => onBack(true)} title={`Undo (⌘Z)${p.undo ? ` · ${p.undo} step${p.undo === 1 ? '' : 's'}` : ''}`} aria-label="Undo" className={btn}><Undo2 className="size-4" /></button>
-      <button disabled={off || !p.redo} onClick={() => onBack(false)} title="Redo (⇧⌘Z)" aria-label="Redo" className={btn}><Redo2 className="size-4" /></button>
+      <Button variant="bare" disabled={off || !p.undo} onClick={() => onBack(true)} title={`Undo (⌘Z)${p.undo ? ` · ${p.undo} step${p.undo === 1 ? '' : 's'}` : ''}`} aria-label="Undo" className={btn}><Undo2 className="size-4" /></Button>
+      <Button variant="bare" disabled={off || !p.redo} onClick={() => onBack(false)} title="Redo (⇧⌘Z)" aria-label="Redo" className={btn}><Redo2 className="size-4" /></Button>
     </span>
   )
 }
@@ -672,9 +673,9 @@ function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh }: { p: Plan; w
         {i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
         {i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
         {i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}
-        <button onClick={() => setOpen(!open)} aria-expanded={open} className="text-meta font-medium text-accent-text hover:underline">{open ? 'Hide details' : 'Details'}</button>
+        <Button variant="bare" onClick={() => setOpen(!open)} aria-expanded={open} className="text-meta font-medium text-accent-text hover:underline">{open ? 'Hide details' : 'Details'}</Button>
         <span className="ml-auto inline-flex items-center gap-1.5">
-          <button onClick={() => void onSet([])} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text">Discard</button>
+          <Button variant="bare" onClick={() => void onSet([])} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text">Discard</Button>
           <button disabled={busy || p.busy} title={p.busy ? 'It is still drafting' : undefined} onClick={() => (i.writes.length ? arm('apply', apply) : apply())} className="btn-primary btn-sm relative inline-flex items-center gap-1.5 overflow-hidden">
             {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
             {armed === 'apply' ? <><ArmLabel>{`Confirm: write ${i.writes.length} to Linear`}</ArmLabel><ArmBar on="color" /></> : 'Apply to the plan'}
@@ -804,10 +805,10 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
   }
   const settings = (
     <div className="border-b border-line px-4 py-2 text-meta text-fg-3">
-      <button onClick={() => setCfg(cfg ? undefined : 'open')} className="flex w-full items-center gap-1.5 text-left hover:text-fg-1">
+      <Button variant="bare" onClick={() => setCfg(cfg ? undefined : 'open')} className="flex w-full items-center gap-1.5 text-left hover:text-fg-1">
         <span className="min-w-0 flex-1 truncate">{checks.data?.org && <>{checks.data.org}{profile?.off ? ' (compliance off)' : ''} · </>}<span className="capitalize">{p.method}</span> · {p.skill || 'Your planning skill'} · {gh ? `issues in ${checks.data?.repo ?? 'its repository'}` : p.project ? p.project.name : teamName ?? 'no Linear team yet'}</span>
         <span className="text-accent-text">{cfg ? 'Done' : 'Change'}</span>
-      </button>
+      </Button>
       {cfg && (
         <div className="space-y-2.5 pb-1 pt-2.5">
           {(orgsQ.data?.length ?? 0) > 1 && <Chips label="Organization" value={checks.data?.org ?? ''} options={(orgsQ.data ?? []).map((o): [string, string] => [o.owner, o.personal ? `${o.owner} (you)` : o.owner])} onChange={(o) => void set({ org: o })} />}
@@ -830,15 +831,15 @@ function PlanView({ id, toast }: { id: string; toast: Toast }) {
         <StageBar stages={stages} onStep={step} />
         {p.creating ? <span className="inline-flex items-center gap-1.5 text-small text-run-text"><LoaderCircle className="size-3.5 animate-spin" />Creating {made}/{p.nodes.length}…</span>
           : made === p.nodes.length && made > 0 ? (gh && !p.ghProject
-            ? <button onClick={() => void api(`${path}/github-project`, {}).then((r: Plan) => remember(path, r), (e: Error) => toast(e.message, 'error'))} disabled={p.busy}
-                      className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40"><Flag className="size-3.5" />Add to a GitHub project</button>
+            ? <Button variant="bare" onClick={() => void api(`${path}/github-project`, {}).then((r: Plan) => remember(path, r), (e: Error) => toast(e.message, 'error'))} disabled={p.busy}
+                      className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40"><Flag className="size-3.5" />Add to a GitHub project</Button>
             : p.ghProject ? <a href={p.ghProject.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small font-medium text-ok-text hover:underline"><Check className="size-4" />In its GitHub project<ExternalLink className="size-3" /></a>
             : <span className="inline-flex items-center gap-1 text-small font-medium text-ok-text"><Check className="size-4" />{gh ? 'On GitHub' : 'In Linear'}</span>)
-          : <button disabled={!items.length || p.busy} title={gh ? `As issues in ${checks.data?.repo ?? 'its repository'}` : !p.team && !p.project ? 'Pick the Linear team first' : undefined}
+          : <Button variant="bare" disabled={!items.length || p.busy} title={gh ? `As issues in ${checks.data?.repo ?? 'its repository'}` : !p.team && !p.project ? 'Pick the Linear team first' : undefined}
                     onClick={() => (gh || p.team ? arm('create', create) : (setTeamsOn(true), setCfg('team')))}
                     className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40">
               <Flag className="size-3.5" />{armed === 'create' ? <><ArmLabel>{`Confirm: ${p.nodes.length - made} ${gh ? 'on GitHub' : 'in Linear'}`}</ArmLabel><ArmBar on="plain" /></> : made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`}
-            </button>}
+            </Button>}
       </header>
       {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
       <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -919,9 +920,9 @@ function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegen
   const stepper = (v: number, on: (n: number) => void, label: string, unit: string) => (
     <span className="inline-flex items-center gap-1.5 text-fg-3">{label}
       <span className="inline-flex items-center rounded-ctl bg-fill">
-        <button onClick={() => on(Math.max(1, v - 1))} aria-label={`Fewer ${unit}`} className="rounded-l-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">−</button>
+        <Button variant="bare" onClick={() => on(Math.max(1, v - 1))} aria-label={`Fewer ${unit}`} className="rounded-l-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">−</Button>
         <b className="min-w-5 text-center font-semibold tabular-nums text-fg-1">{v}</b>
-        <button onClick={() => on(v + 1)} aria-label={`More ${unit}`} className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</button>
+        <Button variant="bare" onClick={() => on(v + 1)} aria-label={`More ${unit}`} className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</Button>
       </span>
     </span>
   )
@@ -942,7 +943,7 @@ function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegen
         {pr && (
           <span className="ml-auto inline-flex items-center gap-2 text-meta text-fg-3">
             <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-fg-2 hover:text-fg-1" title={pr.lead ? 'You lead it: the plan may propose a new vision, applied when you accept it' : `Led by ${pr.leadName ?? 'someone else'}: the plan only adds tickets to it`}>{pr.lead ? 'You lead it' : 'Adds tickets only'}<ExternalLink className="size-3" /></a>
-            <button onClick={sync} disabled={syncing} title={`Synced ${new Date(pr.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`} className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 font-medium text-fg-2 hover:bg-hover disabled:opacity-50">{syncing ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}Sync</button>
+            <Button variant="bare" onClick={sync} disabled={syncing} title={`Synced ${new Date(pr.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`} className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 font-medium text-fg-2 hover:bg-hover disabled:opacity-50">{syncing ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}Sync</Button>
           </span>
         )}
       </div>
@@ -955,9 +956,9 @@ function PlanBar({ p, set, toast, say, refining, level, onLevel, legend, onLegen
         {/* appetite: a stepper like People and Pace, a week a step; below one week it has none */}
         <span className="inline-flex items-center gap-1.5 text-fg-3" title="How much time the work is worth: the plan fits its scope into it">Appetite
           <span className="inline-flex items-center rounded-ctl bg-fill">
-            <button onClick={() => void set({ appetite: Math.max(0, (p.appetite?.weeks ?? 0) - 1) || null })} disabled={!p.appetite} aria-label="Less time" className="rounded-l-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1 disabled:opacity-40">−</button>
+            <Button variant="bare" onClick={() => void set({ appetite: Math.max(0, (p.appetite?.weeks ?? 0) - 1) || null })} disabled={!p.appetite} aria-label="Less time" className="rounded-l-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1 disabled:opacity-40">−</Button>
             <b className="min-w-12 text-center font-semibold tabular-nums text-fg-1">{p.appetite ? `${p.appetite.weeks} wk` : 'None'}</b>
-            <button onClick={() => void set({ appetite: (p.appetite?.weeks ?? 0) + 1 })} aria-label="More time" className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</button>
+            <Button variant="bare" onClick={() => void set({ appetite: (p.appetite?.weeks ?? 0) + 1 })} aria-label="More time" className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</Button>
           </span>
         </span>
         <PickPill on={legend} onClick={onLegend} title="What the marks on the map mean">Key</PickPill>
@@ -978,7 +979,7 @@ function VisionCard({ p, set, toast }: { p: Plan; set: SetPlan; toast: Toast }) 
       <div className="max-h-40 overflow-y-auto rounded-ctl bg-surface-1 px-3 py-2"><Md text={p.vision!} className="!text-small" /></div>
       <div className="flex items-center gap-2">
         {p.project?.lead && <button onClick={() => arm('vision', apply)} className="relative overflow-hidden btn-primary btn-sm">{armed === 'vision' ? <><ArmLabel>Confirm: update it in Linear</ArmLabel><ArmBar on="color" /></> : 'Update it in Linear'}</button>}
-        <button onClick={() => set({ vision: '' })} className="rounded-ctl px-2.5 py-1 text-small text-fg-3 hover:text-fg-1">Discard</button>
+        <Button variant="bare" onClick={() => set({ vision: '' })} className="rounded-ctl px-2.5 py-1 text-small text-fg-3 hover:text-fg-1">Discard</Button>
       </div>
     </div>
   )
@@ -1076,7 +1077,7 @@ function ProjectList({ busy, onPlan }: { busy?: string; onPlan: (x: LinearProjec
           : !list.length ? <p className="px-3 py-2 text-small text-fg-3">{find ? 'No project matches.' : `No open projects in ${where}${o ? ` for ${o.owner}` : ''}.`}</p>
           : list.map((x, i) => (
             <div key={x.id} className="animate-[rise-in_220ms_var(--ease-snappy)_both]" style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }}>
-              <button onClick={() => { setOpen(open === x.id ? undefined : x.id); setAsk('') }} aria-expanded={open === x.id}
+              <Button variant="bare" onClick={() => { setOpen(open === x.id ? undefined : x.id); setAsk('') }} aria-expanded={open === x.id}
                       className={`flex w-full items-start gap-2.5 rounded-ctl px-2.5 py-2 text-left transition-colors ${open === x.id ? 'sel' : 'hover:bg-hover/60'}`}>
                 <span className={`mt-1.5 size-2 shrink-0 rounded-full ${x.mine ? 'bg-accent' : 'bg-fg-4/40'}`} />
                 <span className="min-w-0 flex-1">
@@ -1084,7 +1085,7 @@ function ProjectList({ busy, onPlan }: { busy?: string; onPlan: (x: LinearProjec
                   <span className="block truncate text-micro text-fg-3">{q.data?.source === 'github' ? (x.description ?? 'GitHub Project') : <>{x.mine ? 'You lead it' : `Led by ${x.lead ?? 'no one'}`}{x.targetDate ? ` · due ${fmt(x.targetDate)}` : ''}</>}</span>
                 </span>
                 {x.mine && <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-px text-micro font-medium text-accent-text">Yours</span>}
-              </button>
+              </Button>
               {open === x.id && (
                 <div className="mx-2 mb-2 mt-1 space-y-2 animate-[detail-in_160ms_var(--ease-snappy)]">
                   <textarea value={ask} onChange={(e) => setAsk(e.target.value)} rows={3} placeholder="What to add (optional): leave empty and it finds what is missing to reach the vision"
@@ -1117,12 +1118,12 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
         <button onClick={() => setOpen('new')} aria-label="New plan" className="btn-outline btn-sm inline-flex items-center gap-1"><Plus className="size-3.5" />New</button>
       </div>
       <nav aria-label="Plans" className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 md:flex">
-        <button onClick={() => setOpen('new')} className={`flex items-center gap-2 rounded-ctl px-2.5 py-2 text-small font-medium ${current === 'new' ? 'sel' : 'text-accent-text hover:bg-hover'}`}><Plus className="size-4" />New plan</button>
+        <Button variant="bare" onClick={() => setOpen('new')} className={`flex items-center gap-2 rounded-ctl px-2.5 py-2 text-small font-medium ${current === 'new' ? 'sel' : 'text-accent-text hover:bg-hover'}`}><Plus className="size-4" />New plan</Button>
         {plans.map((x) => (
-          <button key={x.id} onClick={() => setOpen(x.id)} className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}>
+          <Button variant="bare" key={x.id} onClick={() => setOpen(x.id)} className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}>
             <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <LoaderCircle className="size-3 animate-spin text-run-text" />}<span className="truncate">{x.title}</span></span>
             <span className="block text-micro text-fg-3">{x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}</span>
-          </button>
+          </Button>
         ))}
       </nav>
       {current === 'new' ? <NewPlan onMade={setOpen} toast={toast} /> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} /></Settled> : null}
