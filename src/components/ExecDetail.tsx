@@ -219,7 +219,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
               </>
             ) : next === 'run' ? (
               <>
-                <Btn variant="primary" size="lg" act={running} icon={run ? RotateCcw : Play} iconClass={run ? '' : 'fill-current'} disabled={!t.repo || !!missing.length} className="w-full py-2.5" title={missing.length ? missingTitle(missing) : t.repo ? `Run the exec command on ${t.id}` : 'No repository mapped for this team'}>
+                <Btn variant="primary" size="lg" why="above" act={running} icon={run ? RotateCcw : Play} iconClass={run ? '' : 'fill-current'} disabled={!t.repo || !!missing.length} className="w-full py-2.5" title={missing.length ? missingTitle(missing) : t.repo ? `Run the exec command on ${t.id}` : 'No repository mapped for this team'}>
                   {run ? 'Run again' : 'Run'}
                 </Btn>
                 <Missing names={missing} />
@@ -227,7 +227,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
             ) : localOnly(t) && run ? (
               <>
                 <p className="text-body leading-relaxed text-fg-2">Committed on <code className="text-small">{localOnly(t)!.branch}</code>{localOnly(t)!.sha && ` (${localOnly(t)!.sha!.slice(0, 9)})`}, <span className="font-semibold">not pushed</span>: nobody can review it yet.</p>
-                <Btn variant="primary" size="lg" act={pushing} icon={GitPullRequest} className="w-full py-2.5">Push it and open the PR</Btn>
+                <Btn variant="primary" size="lg" why="above" act={pushing} icon={GitPullRequest} className="w-full py-2.5">Push it and open the PR</Btn>
               </>
             ) : (
               <p className="text-body text-fg-3">The run finished. Reply or steer below if anything should change.</p>

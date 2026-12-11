@@ -28,8 +28,9 @@ type Common = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   iconClass?: string
   /** Armed for a second click (Confirm): the wash drains across it. The caller changes the label. */
   armed?: boolean
-  /** Where the reason shows when it failed: beside the button (default), or nowhere because the caller shows `<Why>` itself. */
-  why?: 'beside' | 'none'
+  /** Where the reason shows when it failed: beside the button (default), above it (a button at the foot of a card
+   *  that grows upward: the button stays under the pointer), or nowhere because the caller shows `<Why>` itself. */
+  why?: 'beside' | 'above' | 'none'
   /** which side the label's tooltip opens on (icon-only), or a tooltip's of its own (`tip`) */
   tipSide?: Side
   /** a line about the button, on hover and focus: why it is off, what it will do. Not its name. */
@@ -75,6 +76,7 @@ function Any({ act, busy, done, error, variant, size = 'md', tone, icon: Icon, i
   const said = tip ?? (alone ? label : undefined)
   return (
     <>
+      {why === 'above' && <Why>{err}</Why>}
       {said || keys ? <Tip text={said ?? label} keys={keys} labels={!tip} side={tipSide}>{button}</Tip> : button}
       {why === 'beside' && <Why>{err}</Why>}
     </>

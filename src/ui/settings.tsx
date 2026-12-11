@@ -2,7 +2,7 @@
 // and the few button and field looks the pages share. Settings, the setup and the status bar's chips all take them
 // from here, so none of them has to import a 2,000-line page to draw a switch.
 import { Check, Info, type LucideIcon } from 'lucide-react'
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '../design/Button.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { Select as KitSelect } from '../design/Menu.tsx'
@@ -45,15 +45,23 @@ export function More({ children }: { children: ReactNode }) {
   )
 }
 
+/** A write that failed, and the row whose control made it (Settings keeps both): the row says why, under its control,
+ *  where you are looking; a toast in the far corner was easy to miss. */
+export const RowFail = createContext<{ at?: Element | null; why?: string }>({})
+export const ROW = 'data-setting-row'
+
 export function Row({ icon: Icon, title, hint, more, children }: { icon: LucideIcon; title: string; hint?: ReactNode; more?: ReactNode; children?: ReactNode }) {
+  const me = useRef<HTMLDivElement>(null), fail = useContext(RowFail)
+  const why = fail.why && fail.at === me.current ? fail.why : undefined
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
+    <div ref={me} {...{ [ROW]: '' }} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-ctl bg-fill text-fg-3"><Icon className="size-3.5" aria-hidden /></span>
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex items-center gap-1.5 text-small font-medium">{title}{more && <More>{more}</More>}</div>
         {hint && <div className="text-meta leading-snug text-fg-3">{hint}</div>}
       </div>
       {children}
+      {why && <p role="alert" className="basis-full pl-10 text-meta text-fail-text">{why}</p>}
     </div>
   )
 }
