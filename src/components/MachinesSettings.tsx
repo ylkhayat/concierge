@@ -11,6 +11,7 @@ import { api } from '../lib.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { ago } from '../time.ts'
 import { Button } from '../design/Button.tsx'
+import { Meter as Bar } from '../design/Meter.tsx'
 
 type M = {
   name: string; role?: string; control: boolean; work: boolean
@@ -68,10 +69,7 @@ function Meter({ icon: Icon, label, used, agents, total, unit, of }: { icon: typ
   return (
     <div className="card p-3">
       <div className="flex items-center gap-1.5 text-meta text-fg-3"><Icon className="size-3.5" />{label}<span className={`ml-auto tabular-nums ${u >= 85 ? 'text-fail-text' : 'text-fg-2'}`}>{u}%</span></div>
-      <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-fill" role="img" aria-label={`${label}: ${u}% used, ${a}% by agents`}>
-        <span className="bg-accent" style={{ width: `${a}%` }} />
-        <span className="bg-fill-strong" style={{ width: `${u - a}%` }} />
-      </div>
+      <Bar label={label} value={u} part={a} valueText={`${u}% used, ${a}% by agents`} className="mt-2" />
       <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap text-micro tabular-nums text-fg-4">
         <span className="truncate">{agents !== undefined && <><span className="text-accent-text">{unit(agents)} agents</span> · </>}{unit(used)} used</span>
         <span className="ml-auto">of {of}</span>

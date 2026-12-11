@@ -57,6 +57,7 @@ import { shortcuts } from './shortcuts.ts'
 import { Caught } from './ui/Caught.tsx'
 import { Settled } from './ui/Settled.tsx'
 import { Spinner } from './design/Spinner.tsx'
+import { Meter as Bar } from './design/Meter.tsx'
 
 const readHash = () => decodeURIComponent(location.hash.slice(1)) || undefined
 
@@ -632,9 +633,7 @@ function SpendMeter({ health, onOpen }: { health: Health; onOpen: () => void }) 
       </div>
       <div className="mt-1.5 flex items-center gap-2.5">
         {cap != null ? (
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill-strong">
-            <span className={`block h-full rounded-full transition-all duration-700 ease-[var(--ease-snappy)] ${tone}`} style={{ width: `${Math.max(2, pct)}%` }} />
-          </span>
+          <Bar label="AI spend today" value={Math.max(2, pct)} valueText={`$${today.toFixed(2)} of $${cap}`} tone={pct >= 100 ? "fail" : pct >= 75 ? "wait" : "accent"} className="flex-1" />
         ) : <span className="flex-1 text-micro text-fg-3 group-hover:text-accent-text">Set a daily budget</span>}
         <span className="flex h-4 shrink-0 items-end gap-[2px]" aria-hidden>
           {days.map((d, i) => (
