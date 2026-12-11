@@ -7,7 +7,8 @@ import { config } from './config.ts'
 import { atBoot, lastWords, runEventKey, transition, type LastWord, type RunState } from './lifecycle.ts'
 import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
-import { drop, emptyMeta, entriesOf, merge, put, type Meta, settled } from './merge.ts'
+import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
+import { Saver } from './saves.ts'
 import { StateDb } from './db.ts'
 export { config }
 
@@ -429,25 +430,12 @@ for (const [k, v] of entriesOf(state as unknown as Record<string, unknown>)) las
 // a new database: filled from what the JSON snapshots held (once)
 if (db.empty && last.size) { db.write([...last].map(([key, value]) => ({ key, value }))); console.log(`state: moved ${last.size} entries into ${mine('state.db')}`) }
 
-/** What changed since the last save, entry by entry (null: deleted); `last` then holds the new JSON. */
-let wholeAt = 0
+// What a save writes (saves.ts): the entries writers named, those that may still be changing when one didn't say, and
+// the quiet ones a slice at a time.
+const saver = new Saver(state as unknown as Record<string, unknown>, last)
 let changed = Date.now()
 /** When the state last changed here (a save that wrote something, or changes taken from another machine). */
 export const changedAt = () => changed
-const WHOLE_EVERY = 30_000
-/** What changed since the last save. `whole`: every entry is read; else the ones that stopped changing (merge.ts settled) are skipped, and read on one save in thirty seconds. */
-function changes(whole = false): { key: string; value: string | null }[] {
-  const now = Date.now()
-  if (now - wholeAt >= WHOLE_EVERY) whole = true
-  if (whole) wholeAt = now
-  const cur = entriesOf(state as unknown as Record<string, unknown>), out: { key: string; value: string | null }[] = []
-  for (const [k, v] of cur) {
-    if (!whole && last.has(k) && settled(k, v, now)) continue
-    const j = JSON.stringify(v); if (j !== undefined && last.get(k) !== j) { out.push({ key: k, value: j }); last.set(k, j) }
-  }
-  for (const k of [...last.keys()]) if (!cur.has(k)) { out.push({ key: k, value: null }); last.delete(k) }
-  return out
-}
 /**
  * What another machine changed, pulled from its change log (replica.ts): into the database and into the state as it
  * runs here, never counted as a change of ours. `full`: every entry it has (this one was too far behind).
@@ -542,23 +530,39 @@ const fence = () => {
   fenced = !ok
   return !ok
 }
-export function save() {
+/**
+ * Say an entry changed, by its key ("prs/owner/repo#12", "execs/ab12cd34", "fixes/<id>", or a whole map or value by
+ * its name: "settings", "autoStart"), without asking for a save: the next one writes it.
+ */
+export function touch(...keys: string[]) { for (const k of keys) saver.touch(k) }
+/**
+ * Save what changed, within a second. With the keys of what the caller changed, only those entries are read (and a
+ * late change to an entry that has gone quiet is written at once, not within thirty seconds); with none, every entry
+ * that may still be changing is.
+ */
+export function save(...keys: string[]) {
+  if (keys.length) touch(...keys); else saver.unnamed()
+  schedule()
+}
+function schedule(again = false) {
   if (pending) return
   pending = true
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     writing = writing.then(async () => {
       pending = false
       if (fence()) return
       const t = performance.now()
-      const c = changes()
+      const c = saver.changes()
       if (c.length) { db.write(c); changed = Date.now() }
       slow('save state', t)
+      if (saver.owes()) schedule(true) // the quiet entries, a slice a second until the round is done
     }).catch((e) => console.error('save state:', (e as Error).message))
-  }, 1000) // a busy run saves many times a second, and each save reads every entry for what changed: once a second is plenty
+  }, 1000) // a busy run saves many times a second: once a second is plenty
+  if (again) timer.unref() // nobody asked for this one: it never keeps the process from ending (saveNow reads everything)
 }
 export function saveNow() {
   if (fence()) return
-  const c = changes(true)
+  const c = saver.changes(Date.now(), true)
   if (c.length) db.write(c)
 }
 /** Logs work that held the (single) server thread long enough to be felt. */
