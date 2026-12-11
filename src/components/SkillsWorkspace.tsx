@@ -9,6 +9,7 @@ import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
+import { Button } from '../design/Button.tsx'
 type Owner = Role | 'shared'
 
 type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
@@ -196,11 +197,11 @@ function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void
       <div className="mb-3 flex items-baseline gap-2"><span className="whitespace-nowrap text-small font-medium text-fg-1">Where the tokens go</span><span className="ml-auto truncate text-meta tabular-nums text-fg-3">{tok(all)} in all</span></div>
       <ul className="space-y-1.5">
         {by.slice(0, 7).map(({ r, n }) => (
-          <li key={r.name}><button onClick={() => onPick(r.name)} className="group grid w-full grid-cols-[minmax(0,8rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left">
+          <li key={r.name}><Button variant="bare" onClick={() => onPick(r.name)} className="group grid w-full grid-cols-[minmax(0,8rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left">
             <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
             <span className="h-2 rounded-full bg-fill"><span className="block h-2 rounded-full bg-accent" style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }} /></span>
             <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
-          </button></li>
+          </Button></li>
         ))}
       </ul>
       {by.length > 7 && <p className="mt-2 text-meta text-fg-4">and {by.length - 7} more, {pct(by.slice(7).reduce((t, x) => t + x.n, 0) / all)} together</p>}
@@ -252,7 +253,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     <div className="flex h-full min-h-0">
       <aside className="flex w-full shrink-0 flex-col border-r border-line md:w-[360px]">
         <div className="space-y-2.5 px-4 pb-2 pt-4">
-          <div className="flex items-center gap-2"><button onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</button>
+          <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
             <span className="ml-auto"><Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} /></span>
           </div>
           <Tabs as="tab" size="sm" full label="Skills to show" value={scope} onChange={setScope}
@@ -265,7 +266,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         <div className="grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line px-4 py-1.5 label text-fg-4"><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {!v ? <p className="flex items-center gap-2 p-4 text-small text-fg-3"><LoaderCircle className="size-4 animate-spin" />Reading the runs…</p> : rows.map((r) => (
-            <button key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
+            <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 px-4 py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
@@ -275,7 +276,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               <Spark perDay={r.perDay} days={days} />
               <span className={`text-right text-small tabular-nums ${r.runs ? 'text-fg-1' : 'text-fg-4'}`}>{r.runs || '–'}</span>
               <span className="flex items-center justify-end gap-1">{r.runs >= 3 ? <><span className={`size-1.5 rounded-full ${VERDICT[r.verdict].dot}`} /><span className="text-small tabular-nums text-fg-2">{r.score}</span></> : <span className="text-meta text-fg-4">–</span>}</span>
-            </button>
+            </Button>
           ))}
         </div>
       </aside>
@@ -322,9 +323,9 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
           <div className="mb-3 flex items-baseline gap-2"><span className="text-small font-medium text-fg-1">Moving</span><span className="ml-auto truncate text-meta text-fg-3">first half of the period → second</span></div>
           <ul className="space-y-1.5">
             {[...moving].sort((a, b) => Math.abs(half(b)[1] - half(b)[0]) - Math.abs(half(a)[1] - half(a)[0])).slice(0, 7).map((s) => (
-              <li key={s.name}><button onClick={() => onPick(s.name)} className="group grid w-full grid-cols-[minmax(0,1fr)_56px_4.5rem_3.5rem] items-center gap-3 text-left text-small">
+              <li key={s.name}><Button variant="bare" onClick={() => onPick(s.name)} className="group grid w-full grid-cols-[minmax(0,1fr)_56px_4.5rem_3.5rem] items-center gap-3 text-left text-small">
                 <span className="truncate font-mono text-fg-2 group-hover:text-fg-1">{s.name}</span><Spark perDay={s.perDay} days={v.days} /><span className="text-right tabular-nums text-fg-3">{half(s)[0]} → {half(s)[1]}</span><span className="text-right"><Trend now={half(s)[1]} before={half(s)[0]} /></span>
-              </button></li>
+              </Button></li>
             ))}
           </ul>
         </section>
@@ -336,19 +337,19 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
         <div key={i} className="card flex items-start gap-3 p-4">
           <span className={`mt-px shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE[a.kind].cls}`}>{ADVICE[a.kind].label}</span>
           <div className="min-w-0 flex-1">
-            {a.skill ? <button onClick={() => onPick(a.skill!)} className="text-body font-medium text-fg-1 hover:underline">{a.title}</button> : <span className="text-body font-medium text-fg-1">{a.title}</span>}
+            {a.skill ? <Button variant="bare" onClick={() => onPick(a.skill!)} className="text-body font-medium text-fg-1 hover:underline">{a.title}</Button> : <span className="text-body font-medium text-fg-1">{a.title}</span>}
             <p className="mt-0.5 text-small text-fg-2">{a.why}</p>
           </div>
         </div>
       ))}
       {unused.length > 0 && (
         <div className="card p-4">
-          <button onClick={() => setShowUnused((x) => !x)} className="flex w-full items-center gap-3 text-left">
+          <Button variant="bare" onClick={() => setShowUnused((x) => !x)} className="flex w-full items-center gap-3 text-left">
             <span className={`shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE.remove.cls}`}>Unused</span>
             <span className="min-w-0 flex-1 text-body font-medium text-fg-1">{unused.length} skill{unused.length === 1 ? '' : 's'} no run loaded in {v.days} days</span>
             <span className="text-meta text-fg-3">{showUnused ? 'Hide' : 'Show'}</span>
-          </button>
-          {showUnused && <div className="mt-3 flex flex-wrap gap-1">{unused.map((r) => <button key={r.name} onClick={() => onPick(r.name)} className="rounded-chip bg-hover px-1.5 py-0.5 font-mono text-meta text-fg-2 hover:text-fg-1">{r.name}</button>)}</div>}
+          </Button>
+          {showUnused && <div className="mt-3 flex flex-wrap gap-1">{unused.map((r) => <Button variant="bare" key={r.name} onClick={() => onPick(r.name)} className="rounded-chip bg-hover px-1.5 py-0.5 font-mono text-meta text-fg-2 hover:text-fg-1">{r.name}</Button>)}</div>}
         </div>
       )}
       <div className="card p-4">
@@ -428,7 +429,7 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
         <p className="text-small text-fg-1"><b className="font-semibold">{imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.</b> {imp.why}</p>
         {imp.changes.map((c, i) => (
           <div key={i}><p className="text-small font-medium text-fg-1">{c.title}</p><p className="text-small text-fg-3">{c.why}</p>
-            <div className="mt-1 flex items-start gap-2 rounded-ctl bg-hover px-3 py-2"><p className="min-w-0 flex-1 whitespace-pre-wrap text-small text-fg-1">{c.edit}</p><button onClick={() => navigator.clipboard.writeText(c.edit).then(() => toast('Copied'))} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Copy</button></div></div>
+            <div className="mt-1 flex items-start gap-2 rounded-ctl bg-hover px-3 py-2"><p className="min-w-0 flex-1 whitespace-pre-wrap text-small text-fg-1">{c.edit}</p><Button variant="bare" onClick={() => navigator.clipboard.writeText(c.edit).then(() => toast('Copied'))} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Copy</Button></div></div>
         ))}
         <div className="rounded-ctl bg-accent-soft px-3 py-2 text-small text-fg-1"><b className="font-semibold">Tokens:</b> {tok(imp.tokensNow)} → {tok(imp.tokensNew ?? imp.tokens.after)} a load. {imp.tokens.how}</div>
         {imp.rewrite && (
