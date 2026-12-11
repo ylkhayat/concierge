@@ -33,12 +33,12 @@ export function Vital({ name, status, lane, busy, idle, open, onOpen, more, mark
     <div className="group/v @container/tile relative min-w-0" style={{ '--lane': lane } as React.CSSProperties}>
       <section tabIndex={0} role={onOpen ? 'button' : undefined} aria-label={`${name}: ${loading ? 'loading' : status}${said ? `, ${said}` : ''}`} aria-expanded={onOpen ? !!open : undefined}
                onClick={() => onOpen?.()} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && onOpen) { e.preventDefault(); onOpen() } }}
-               className={`vital flex h-9 min-w-0 items-center gap-1.5 ${onOpen ? 'cursor-pointer' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''}`}>
+               className={`vital flex h-12 min-w-0 items-center gap-1.5 ${onOpen ? 'cursor-pointer' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''}`}>
         <span className={`size-1.5 shrink-0 rounded-full bg-[var(--lane)] ${busy ? 'animate-pulse' : ''}`} />
         <span className="label shrink-0 !tracking-[0.03em] text-fg-3 max-sm:normal-case max-sm:!tracking-normal">{name}</span>
         {/* what is going on now: always there, one line */}
         {loading ? <span className="h-3 min-w-0 flex-1 animate-pulse rounded-chip bg-fill-strong" aria-hidden />
-          : <span key={status} className={`min-w-0 flex-1 truncate text-small font-medium text-fg-1 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[fade-in_400ms_var(--ease-out)]' : ''}`}>{status}</span>}
+          : <span key={status} className={`min-w-0 flex-1 line-clamp-2 text-small font-medium leading-tight text-fg-1 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[fade-in_400ms_var(--ease-out)]' : ''}`}>{status}</span>}
         {mark && <span title={said} className="inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-3">{mark}</span>}
       </section>
       {more && !open && (
