@@ -6,17 +6,23 @@
 import { appendFileSync } from 'node:fs'
 const args = process.argv.slice(2), at = Date.now()
 if (args.includes('--version')) { console.log('0.0.0 (stub)'); process.exit(0) }
-const small = args.includes('--json-schema')
-const log = (what, more = {}) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ t: Date.now(), what, small, for: process.env.CONCIERGE_RUN_FOR, model: args[args.indexOf('--model') + 1], resume: args.includes('--resume'), ...more }) + '\n') }
+const small = args.includes('--json-schema'), ahead = small && args.includes('--input-format')
+const log = (what, more = {}) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ t: Date.now(), what, small, ...(ahead && { ahead }), for: process.env.CONCIERGE_RUN_FOR, model: args[args.indexOf('--model') + 1], resume: args.includes('--resume'), ...more }) + '\n') }
 log('start')
 const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-out({ type: 'system', subtype: 'init', session_id: 'stub', mcp_servers: [] })
+if (!small || !args.includes('--input-format')) out({ type: 'system', subtype: 'init', session_id: 'stub', mcp_servers: [] })
 if (small) {
   const schema = args[args.indexOf('--json-schema') + 1]
+  // started ahead (its prompt comes on stdin): it waits for it, as the real one does, and says nothing before
+  if (args.includes('--input-format')) {
+    const said = await new Promise((r) => { let got = ''; process.stdin.on('data', (c) => { got += c; if (got.includes('\n')) r(got) }); process.stdin.on('end', () => r(got)) })
+    if (!String(said).trim()) process.exit(0) // never asked
+    log('asked ahead', { waited: Date.now() - at, text: String(JSON.parse(String(said).split('\n')[0]).message?.content ?? '').slice(0, 200) })
+  }
   await wait(Number(process.env.STUB_SMALL_MS ?? 1900))
   const structured_output = schema.includes('"route"') ? { route: process.env.STUB_ROUTE ?? 'edit', ...(process.env.STUB_ROUTE === 'answer' && { answer: 'The stub says so.' }) } : schema.includes('"skills"') ? { skills: [], env: 'none', steps: ['Do it'] } : {}
-  out({ type: 'result', subtype: 'success', is_error: false, num_turns: 2, result: '', structured_output, total_cost_usd: 0 })
+  out({ type: 'result', subtype: 'success', is_error: false, num_turns: 2, result: '', structured_output, total_cost_usd: 0.001 })
   log('answered')
   process.exit(0)
 }

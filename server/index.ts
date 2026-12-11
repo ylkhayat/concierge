@@ -108,6 +108,7 @@ import { brokenSkillLinks, checkedOut, markClones, notHere, reviewIn, critInstal
 import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, type Settings, STATE_DIR, addSpend, today, snapshotNow, heldRebase } from './store.ts'
 import { planFor } from './router.ts'
 import { starts } from './startTimes.ts'
+import { askStats } from './ask.ts'
 import { CONFIG_DIR, setting } from './paths.ts'
 import { githubLoginState, startGithubLogin } from './githubLogin.ts'
 import { orgs, setCompliance } from './orgs.ts'
@@ -1568,6 +1569,8 @@ app.post('/debug/ui', async (c) => {
 // where this server's thread spends its time, for a few seconds (profile.ts): ?seconds=10
 // every repeating job of this server: how often, how long its last run took, how often it failed (every.ts)
 app.get('/debug/timers', (c) => c.json(timers()))
+// the small-model gateway (ask.ts): how many questions were asked, answered from memory, shared, started ahead, and how long they took
+app.get('/debug/ask', (c) => c.json(askStats()))
 // how long starts take here: the recent ones, stage by stage, and their medians per kind (startTimes.ts): ?limit=100
 app.get('/debug/starts', (c) => c.json(starts(Math.min(500, Number(c.req.query('limit')) || 100))))
 // how long this machine takes to reach the model's API: a name lookup per address family, then a connection.
