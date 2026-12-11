@@ -2822,7 +2822,7 @@ function driveTick() {
 // after finds nothing new and stops. Once a minute too, for what changes without an event
 let tickSoon: NodeJS.Timeout | undefined
 bus.on('change', () => { tickSoon ??= setTimeout(() => { tickSoon = undefined; driveTick() }, 1000) })
-setInterval(driveTick, 60_000)
+every('stack drive', driveTick, 60_000)
 
 // --- Concierge checks itself (audit.ts): what must never be true is found, said once on the PR or run it is about, and
 // put right where one answer is safe (a step with nothing behind it fails, so it can be retried; an orphan watch, job
@@ -2857,7 +2857,7 @@ async function auditTick() {
   if (changed) { save(); bus.emit('change') }
 }
 setTimeout(() => void auditTick().catch((e) => console.error('audit:', e.message)), 90_000)
-setInterval(() => void auditTick().catch((e) => console.error('audit:', e.message)), 5 * 60_000)
+every('audit', () => auditTick().catch((e) => console.error('audit:', e.message)), 5 * 60_000)
 app.get('/audit', (c) => c.json({ findings: auditFind() }))
 setAlignGate(async (chain) => planOf(chain[0]).plan.alignable)
 // Publish: from the bottom of the stack up to the first PR that isn't ready, land their fixes (one push) and then post each
@@ -3533,7 +3533,7 @@ async function replanTick(force?: string) {
   }
   save(); bus.emit('change')
 }
-setInterval(() => void replanTick().catch((e: Error) => console.error('replan', e.message)), 30_000).unref()
+every('replan', () => replanTick().catch((e: Error) => console.error('replan', e.message)), 30_000)
 // re-plan now, past the day's cap: yours to press when the card says it is held
 app.post('/prs/:id/replan', async (c) => {
   const p = pr(c.req.param('id'))
@@ -3917,7 +3917,7 @@ async function stackAdvance() {
     }
   } finally { stackAdvancing = false }
 }
-setInterval(() => void stackAdvance().catch(() => {}), 5000).unref()
+every('stack advance', () => stackAdvance().catch(() => {}), 5000)
 
 app.post('/stacks/drive', async (c) => {
   const b = await c.req.json<{ pr?: string; text?: string; push?: boolean }>().catch(() => ({} as { pr?: string; text?: string; push?: boolean }))
