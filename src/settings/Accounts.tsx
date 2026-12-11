@@ -103,7 +103,9 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
   const [adding, setAdding] = useState<{ kind: Kind; label: string; host: string }>()
   // "does it answer?": one tiny question through the path a run takes, and what came back, shown under the account
   const [tested, setTested] = useState<Record<string, { busy?: boolean; ok?: boolean; text?: string; error?: string; ms?: number }>>({})
-  useEffect(() => { api('/providers').then(setV, () => {}) }, [])
+  const [failed, setFailed] = useState<Error>()
+  const read = () => { setFailed(undefined); api('/providers').then(setV, setFailed) }
+  useEffect(read, [])
   // signing in: check until it is done
   useEffect(() => {
     if (!signing) return
@@ -114,7 +116,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
     }), 3000)
     return () => clearInterval(t)
   }, [signing])
-  if (!v) return <Skeleton rows={4} />
+  if (!v) return <Skeleton rows={4} error={failed} retry={read} />
   const set = (body: object, msg: string) => api('/providers', body).then((r) => { setV(r as ProvidersView); toast(msg) }, (e: Error) => toast(e.message, 'error'))
   const test = (a: AccountView) => { setTested((t) => ({ ...t, [a.id]: { busy: true } })); api(`/providers/${encodeURIComponent(a.id)}/test`, {}).then((r) => setTested((t) => ({ ...t, [a.id]: r })), (e: Error) => setTested((t) => ({ ...t, [a.id]: { ok: false, error: e.message } }))) }
   const signIn = (a: AccountView) => {
