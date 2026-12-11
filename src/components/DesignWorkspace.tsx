@@ -18,6 +18,7 @@ import { Skeleton } from './Connections.tsx'
 import { Md } from './Md.tsx'
 import { Tabs } from './Tabs.tsx'
 import { inSettings } from '../copy.ts'
+import { Button } from '../design/Button.tsx'
 
 type Toast = (msg: string, tone?: 'ok' | 'error') => void
 type Override = 'on' | 'off' | undefined
@@ -90,7 +91,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
           {!list.data && <Skeleton rows={2} />}
           {list.data && !repos.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}.</p>}
           {repos.map((r) => (
-            <button key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
+            <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {view === 'tokens' ? <SwatchBook className="size-4 text-fg-3" /> : <Component className="size-4 text-fg-3" />}
               </span>
@@ -98,7 +99,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
                 <span className="block truncate text-small font-medium text-fg-1">{r.repo.split('/')[1]}</span>
                 <span className="block truncate text-micro text-fg-3">{r.repo.split('/')[0]}</span>
               </span>
-            </button>
+            </Button>
           ))}
         </> : <>
         <p className="label px-2.5 pb-1 pt-2 text-fg-4">Pull requests</p>
@@ -107,7 +108,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         {prs.map((p) => {
           const s = standing(p, p.latest?.sha)
           return (
-            <button key={p.id} onClick={() => pickItem(p.id)} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === p.id ? 'sel-row' : 'hover:bg-hover'}`}>
+            <Button variant="bare" key={p.id} onClick={() => pickItem(p.id)} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === p.id ? 'sel-row' : 'hover:bg-hover'}`}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {p.latest?.thumb ? <img src={shotUrl(p.id, p.latest.sha, p.latest.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Images className="size-4 text-fg-4" />}
               </span>
@@ -116,12 +117,12 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
                 <span className="block truncate text-micro text-fg-3">{p.repo.split('/')[1]}#{p.number}</span>
                 <span className={`block truncate text-micro ${TONE[s.tone]}`}>{s.text}</span>
               </span>
-            </button>
+            </Button>
           )
         })}
         {repos.length > 0 && <p className="label px-2.5 pb-1 pt-3 text-fg-4">Maps</p>}
         {repos.map((r) => (
-          <button key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
+          <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
             <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
               {r.baseline?.thumb ? <img src={shotUrl(baselineKey(r.repo), r.baseline.sha, r.baseline.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <LayoutTemplate className="size-4 text-fg-4" />}
             </span>
@@ -129,22 +130,22 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">{busy(r.task) && <LoaderCircle className="size-3 shrink-0 animate-spin text-run-text" />}<span className="truncate">{r.repo.split('/')[1]}</span></span>
               <span className={`block truncate text-micro ${r.baseline ? 'text-fg-3' : 'text-wait-text'}`}>{r.baseline?.screens ? `${r.baseline.screens} screens in ${r.baseline.domains} domains` : busy(r.task) ? (r.baseline ? 'Making its blueprint…' : 'Setting its Storybook up…') : r.baseline ? 'Stories, no blueprint yet' : 'No Storybook yet'}</span>
             </span>
-          </button>
+          </Button>
         ))}
         {tickets.length > 0 && <p className="label px-2.5 pb-1 pt-3 text-fg-4">Tickets</p>}
         {tickets.map((t) => (
-          <button key={t.id} onClick={() => pickItem(`ticket:${t.id}`)} className={`rounded-ctl px-2.5 py-1.5 text-left ${current === `ticket:${t.id}` ? 'sel-row' : 'hover:bg-hover'}`}>
+          <Button variant="bare" key={t.id} onClick={() => pickItem(`ticket:${t.id}`)} className={`rounded-ctl px-2.5 py-1.5 text-left ${current === `ticket:${t.id}` ? 'sel-row' : 'hover:bg-hover'}`}>
             <span className="block truncate text-small text-fg-1">{t.title}</span>
             <span className="block truncate text-micro text-fg-3">{t.id}{t.prs.length ? ` · ${t.prs.length} PR${t.prs.length === 1 ? '' : 's'}` : ' · no PR yet'}</span>
-          </button>
+          </Button>
         ))}
         </>}
       </nav>
       <div className={`min-w-0 flex-1 flex-col ${listing ? (roomy ? 'hidden xl:flex' : 'hidden md:flex') : 'flex'}`}>
         {current && (
-          <button onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${roomy ? 'xl:hidden' : 'md:hidden'}`}>
+          <Button variant="bare" onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${roomy ? 'xl:hidden' : 'md:hidden'}`}>
             <ArrowLeft className="size-4 shrink-0 text-fg-3" /><span className="shrink-0 font-medium text-fg-1">All designs</span><span className="min-w-0 flex-1 truncate text-fg-3">{name}</span>
-          </button>
+          </Button>
         )}
         <div className="min-h-0 flex-1">
         {aspect ? (current ? <Aspect key={`${view}:${current}`} view={view} repo={current.slice(5)} feed={feed} toast={toast} /> : <Empty />)
@@ -296,7 +297,7 @@ function MapOnboarding({ name, has, task, said, onStart, onStop, onComponents, o
           {failed && <p className="max-w-md rounded-card bg-wait/10 px-3.5 py-2.5 text-left text-small text-wait-text ring-1 ring-wait/20">The last try didn't finish: {task?.error ?? 'it failed'}</p>}
           <button onClick={onStart} className="btn-primary btn-lg inline-flex items-center gap-2"><LayoutGrid className="size-4" />{has ? (failed ? 'Try again' : 'Make the map') : 'Set up Storybook and make the map'}</button>
           <p className="max-w-md text-meta text-fg-4">{has ? 'The agent that set the Storybook up goes on: it adds the screens and their components, as commits on its pull request.' : 'One agent run, one pull request: Storybook in layers, every component in stories, the design docs, then the map.'}</p>
-          {onComponents && <button onClick={onComponents} className="text-meta font-medium text-accent-text hover:underline">See its {has} components' stories</button>}
+          {onComponents && <Button variant="bare" onClick={onComponents} className="text-meta font-medium text-accent-text hover:underline">See its {has} components' stories</Button>}
         </div>
       )}
     </div>
@@ -316,12 +317,12 @@ function TicketVisuals({ t, prs, onSelect }: { t: List['tickets'][number]; prs: 
       </header>
       {!its.length && <p className="card px-4 py-3 text-small text-fg-3">No pull request ships it yet: its screens show here once one does.</p>}
       {its.map((p) => (
-        <button key={p.id} onClick={() => onSelect(p.id)} className="card flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-hover">
+        <Button variant="bare" key={p.id} onClick={() => onSelect(p.id)} className="card flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-hover">
           <span className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
             {p.latest?.thumb ? <img src={shotUrl(p.id, p.latest.sha, p.latest.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Images className="size-4 text-fg-4" />}
           </span>
           <span className="min-w-0 flex-1"><span className="block truncate text-small font-medium text-fg-1">{p.title}</span><span className="block text-meta text-fg-3">{p.repo}#{p.number}{p.latest ? ` · ${p.latest.count} screens` : ''}</span></span>
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -407,12 +408,12 @@ function Marked({ src, alt, marks, numbers, focus, onPart, compact }: {
       {marks.map((m, i) => {
         const n = m.part ? numbers.get(m.part) : undefined, lit = !focus || focus === m.part
         return (
-          <button key={i} type="button" onClick={(e) => { e.preventDefault(); if (m.part) onPart?.(m.part) }} title={[m.part, m.label].filter(Boolean).join(': ')}
+          <Button variant="bare" key={i} type="button" onClick={(e) => { e.preventDefault(); if (m.part) onPart?.(m.part) }} title={[m.part, m.label].filter(Boolean).join(': ')}
                   style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%`, animationDelay: `${i * 60}ms` }}
                   className={`group/mark absolute animate-[mark-in_320ms_var(--ease-spring)_both] rounded-ctl ring-2 transition-[box-shadow,background-color,opacity] duration-200 ${lit ? 'bg-accent/8 ring-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'opacity-40 ring-accent/50'} hover:bg-accent/14 hover:opacity-100`}>
             <span className="absolute -left-2.5 -top-2.5 flex size-5 items-center justify-center rounded-full bg-accent text-micro font-semibold text-on-accent shadow-e1 ring-2 ring-surface-1">{n ?? i + 1}</span>
             {m.label && <span className="pointer-events-none absolute left-0 top-full z-10 mt-1.5 hidden w-max max-w-56 rounded-ctl bg-surface-2 px-2 py-1 text-left text-micro text-fg-1 shadow-e2 ring-1 ring-line group-hover/mark:block"><b className="font-semibold">{m.part}</b>{m.part ? ' · ' : ''}{m.label}</span>}
-          </button>
+          </Button>
         )
       })}
     </span>
@@ -457,10 +458,10 @@ function LensSwitch<T extends string>({ value, onChange, options }: { value: T; 
          className="relative inline-flex rounded-panel bg-fill/70 p-1 ring-1 ring-line">
       <span aria-hidden className="sel pointer-events-none absolute inset-y-1 rounded-ctl shadow-e1 transition-[left,width,opacity] duration-300 ease-[var(--ease-spring)]" style={{ left: pill?.left, width: pill?.width, opacity: pill ? 1 : 0 }} />
       {options.map((o) => (
-        <button key={o.id} data-lens={o.id} role="tab" aria-selected={value === o.id} tabIndex={value === o.id ? 0 : -1} onClick={() => onChange(o.id)}
+        <Button variant="bare" key={o.id} data-lens={o.id} role="tab" aria-selected={value === o.id} tabIndex={value === o.id ? 0 : -1} onClick={() => onChange(o.id)}
                 className={`relative z-10 inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-medium transition-colors duration-200 ${value === o.id ? 'text-accent-text' : 'text-fg-3 hover:text-fg-1'}`}>
           <o.icon className="size-3.5" />{o.label}{o.count !== undefined && <span className={`tabular-nums text-micro ${value === o.id ? 'text-accent-text/80' : 'text-fg-4'}`}>{o.count}</span>}
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -965,7 +966,7 @@ function Focus({ pr, sha, shot, origin, live, target, lit: litPart, onPart, onCl
             )}
             <Spotlight lit={lit} W={W} H={H} scale={fw ? (fw / W) * t.s : 1} on={!!showPart && lit.length > 0} />
             {marks.map((m, i) => m.part && (
-              <button key={i} type="button" style={boxOf(m)} onMouseEnter={() => over(m)} onMouseLeave={() => over(undefined)} onClick={() => onPart(m.part!)} aria-label={m.part} className="absolute" />
+              <Button variant="bare" key={i} type="button" style={boxOf(m)} onMouseEnter={() => over(m)} onMouseLeave={() => over(undefined)} onClick={() => onPart(m.part!)} aria-label={m.part} className="absolute" />
             ))}
           </div>
           {hoverMark && <span className="pointer-events-none absolute left-3 top-3 animate-[fade-in_200ms_var(--ease-out)_both] rounded-[3px] bg-surface-2/95 px-2 py-1 text-micro font-medium text-fg-1 shadow-e2 ring-1 ring-line">{bare(hoverMark.part ?? '')}</span>}
@@ -1057,20 +1058,20 @@ function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: { pr: s
             return (
               <section key={key} className="mb-1">
                 {(lists.length > 1 || g.app) && (
-                  <button onClick={() => setFolded((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n })} aria-expanded={!shut}
+                  <Button variant="bare" onClick={() => setFolded((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n })} aria-expanded={!shut}
                           className="sticky top-0 z-10 flex w-full items-center gap-1.5 bg-surface-1 px-2 pb-1 pt-2.5 text-left label text-fg-4 hover:text-fg-2">
                     <ChevronRight className={`size-3 transition-transform duration-200 ${shut ? '' : 'rotate-90'}`} />{g.app ?? 'Shared'}<span className="ml-auto tabular-nums font-normal normal-case">{g.names.length}</span>
-                  </button>
+                  </Button>
                 )}
                 {!shut && g.names.map((n) => {
                   const on = hot === n, count = usage.get(n)?.length ?? 0
                   return (
-                    <button key={n} onMouseEnter={() => onHover(n, 0)} onFocus={() => onHover(n, 0)} onBlur={() => onHover(undefined, 0)} onClick={() => pick(n)} aria-pressed={pinned === n}
+                    <Button variant="bare" key={n} onMouseEnter={() => onHover(n, 0)} onFocus={() => onHover(n, 0)} onBlur={() => onHover(undefined, 0)} onClick={() => pick(n)} aria-pressed={pinned === n}
                             className={`flex w-full items-center gap-2 rounded-[3px] px-2 py-[3px] text-left text-small transition-colors duration-300 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}>
                       <span className={`w-5 shrink-0 text-right tabular-nums text-micro ${on ? 'text-accent-text' : 'text-fg-4'}`}>{numbers.get(n) ?? ''}</span>
                       <span className="min-w-0 flex-1 truncate">{bare(n)}</span>
                       {pinned === n ? <Pin className="size-3 shrink-0" /> : <span className={`shrink-0 tabular-nums text-micro ${count ? 'text-fg-4' : 'text-fg-4/50'}`}>{count || '–'}</span>}
-                    </button>
+                    </Button>
                   )
                 })}
               </section>
@@ -1131,7 +1132,7 @@ function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: { pr: s
             </ul>
             <p className="pointer-events-auto mt-2 flex items-center gap-2 text-micro text-fg-4">
               {pinned === shownCard ? <><Pin className="size-3" />Pinned: click it in the list to let go</> : 'Click it in the list to keep it lit'}
-              {story && <button onClick={onStates} className="ml-auto font-medium text-accent-text hover:underline">Its states</button>}
+              {story && <Button variant="bare" onClick={onStates} className="ml-auto font-medium text-accent-text hover:underline">Its states</Button>}
             </p>
           </>}
         </div>
@@ -1174,8 +1175,8 @@ function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoard?: bo
       <div className="flex flex-wrap items-center gap-2">
         <LensSwitch value={lens} onChange={setLens}
                     options={[...(screens.length ? [{ id: 'board' as const, label: 'Map', count: screens.length, icon: LayoutGrid }] : []), ...(lensed ? [{ id: 'changed' as const, label: 'Changed', count: changed.length, icon: Crosshair }, { id: 'affected' as const, label: 'Affected', count: affected.length, icon: LayoutTemplate }] : []), { id: 'all' as const, label: 'All', count: set.shots.length, icon: Images }]} />
-        {marked && lens !== 'board' && <button onClick={() => setMarks(!marks)} aria-pressed={marks} title={marks ? 'Hide the annotations' : 'Show where each change sits'}
-                           className={`inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${marks ? 'text-accent-text' : 'text-fg-3 hover:text-fg-1'}`}>{marks ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}Marks</button>}
+        {marked && lens !== 'board' && <Button variant="bare" onClick={() => setMarks(!marks)} aria-pressed={marks} title={marks ? 'Hide the annotations' : 'Show where each change sits'}
+                           className={`inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${marks ? 'text-accent-text' : 'text-fg-3 hover:text-fg-1'}`}>{marks ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}Marks</Button>}
         <span className="ml-auto text-meta text-fg-4">from {set.source === 'storybook' ? 'its Storybook stories' : 'the running app'} · {new Date(set.at).toLocaleString()}</span>
       </div>
       {/* each lens slides in from its side; the key restarts the motion on every switch */}
@@ -1192,7 +1193,7 @@ function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoard?: bo
                   <span className="flex size-5 items-center justify-center rounded-full bg-accent text-micro font-semibold text-on-accent">{numbers.get(c.name)}</span>
                   <h3 className="text-small font-semibold text-fg-1">{c.name}</h3>
                   <KindChip kind={c.kind} />
-                  {users.length > 0 && <button onClick={() => { setFocus(c.name); setLens('affected') }} className="ml-auto text-meta font-medium text-accent-text hover:underline">Used in {users.length}</button>}
+                  {users.length > 0 && <Button variant="bare" onClick={() => { setFocus(c.name); setLens('affected') }} className="ml-auto text-meta font-medium text-accent-text hover:underline">Used in {users.length}</Button>}
                   {c.file && <p className="w-full truncate font-mono text-micro text-fg-4" title={c.file}>{c.file}</p>}
                 </header>
                 {shots.length ? shots.map((x) => (
@@ -1211,10 +1212,10 @@ function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoard?: bo
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Focus on a changed component">
             <span className="text-meta text-fg-3">Reached by</span>
-            <button onClick={() => setFocus(undefined)} aria-pressed={!focus} className={`rounded-full px-2 py-0.5 text-meta ring-1 ${!focus ? 'bg-accent/10 text-accent-text ring-accent/30' : 'text-fg-3 ring-line hover:text-fg-1'}`}>Any change</button>
+            <Button variant="bare" onClick={() => setFocus(undefined)} aria-pressed={!focus} className={`rounded-full px-2 py-0.5 text-meta ring-1 ${!focus ? 'bg-accent/10 text-accent-text ring-accent/30' : 'text-fg-3 ring-line hover:text-fg-1'}`}>Any change</Button>
             {changed.map((c) => (
-              <button key={c.name} onClick={() => setFocus(focus === c.name ? undefined : c.name)} aria-pressed={focus === c.name}
-                      className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-meta ring-1 transition-colors ${focus === c.name ? 'bg-accent/10 text-accent-text ring-accent/30' : 'text-fg-3 ring-line hover:text-fg-1'}`}><span className={`flex size-4 items-center justify-center rounded-full text-micro font-semibold ${focus === c.name ? 'bg-accent text-on-accent' : 'bg-fill text-fg-2'}`}>{numbers.get(c.name)}</span>{c.name}<span className="text-fg-4">{usedIn(c.name).length}</span></button>
+              <Button variant="bare" key={c.name} onClick={() => setFocus(focus === c.name ? undefined : c.name)} aria-pressed={focus === c.name}
+                      className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-meta ring-1 transition-colors ${focus === c.name ? 'bg-accent/10 text-accent-text ring-accent/30' : 'text-fg-3 ring-line hover:text-fg-1'}`}><span className={`flex size-4 items-center justify-center rounded-full text-micro font-semibold ${focus === c.name ? 'bg-accent text-on-accent' : 'bg-fill text-fg-2'}`}>{numbers.get(c.name)}</span>{c.name}<span className="text-fg-4">{usedIn(c.name).length}</span></Button>
             ))}
           </div>
           {!shown.length && <p className="card px-4 py-3 text-small text-fg-3">{focus ? `Nothing else uses ${focus}.` : 'The changes stay inside the changed components: nothing else uses them.'}</p>}
@@ -1468,9 +1469,9 @@ function EditValue({ value, was, label, color, right, onCommit }: { value: strin
                onKeyDown={(e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false) }}
                className="min-w-0 flex-1 rounded-sm bg-surface-2 px-1 font-mono text-micro text-fg-1 outline-none ring-1 ring-accent/50" />
       ) : (
-        <button onClick={() => { setText(value); setEditing(true) }} title="Change it: the preview shows it at once" className={`min-w-0 truncate rounded-sm px-0.5 text-left font-mono text-micro hover:bg-surface-2 ${changed ? 'text-accent-text' : 'text-fg-4'}`}>{value}</button>
+        <Button variant="bare" onClick={() => { setText(value); setEditing(true) }} title="Change it: the preview shows it at once" className={`min-w-0 truncate rounded-sm px-0.5 text-left font-mono text-micro hover:bg-surface-2 ${changed ? 'text-accent-text' : 'text-fg-4'}`}>{value}</Button>
       )}
-      {changed && !editing && <button onClick={() => onCommit(was!)} title={`Put it back: ${was}`} className={`min-w-0 basis-full truncate font-mono text-micro text-fg-4 line-through hover:text-fg-2 ${right ? 'text-right' : 'text-left'}`}>{was}</button>}
+      {changed && !editing && <Button variant="bare" onClick={() => onCommit(was!)} title={`Put it back: ${was}`} className={`min-w-0 basis-full truncate font-mono text-micro text-fg-4 line-through hover:text-fg-2 ${right ? 'text-right' : 'text-left'}`}>{was}</Button>}
     </div>
   )
 }
@@ -1559,7 +1560,7 @@ function TalkFrame({ children }: { children: ReactNode }) {
   return (
     <>
       {!sheet && <button onClick={() => setSheet(true)} className="btn-primary fixed bottom-12 right-4 z-30 inline-flex items-center gap-1.5 shadow-e2 lg:hidden"><MessageSquare className="size-4" />Conversation</button>}
-      {sheet && <button aria-label="Close the conversation" onClick={() => setSheet(false)} className="fixed inset-0 z-40 animate-[fade-in_200ms] bg-black/10 lg:hidden" />}
+      {sheet && <Button variant="bare" aria-label="Close the conversation" onClick={() => setSheet(false)} className="fixed inset-0 z-40 animate-[fade-in_200ms] bg-black/10 lg:hidden" />}
       <aside aria-label="Conversation" className={`${sheet ? 'flex max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-50 max-lg:h-[55dvh] max-lg:animate-[sheet-in_260ms_var(--ease-snappy)] max-lg:rounded-t-panel max-lg:bg-surface-1 max-lg:shadow-e3' : 'hidden'} w-full shrink-0 flex-col lg:flex lg:w-[clamp(300px,34%,460px)] lg:border-l lg:border-line`}>
         <p className="label flex items-center border-b border-line px-4 py-2.5 text-fg-4">Conversation
           <button onClick={() => setSheet(false)} aria-label="Close the conversation" className="btn-ghost btn-sm -my-1 ml-auto px-1.5 lg:hidden"><X className="size-4" /></button>
@@ -1605,7 +1606,7 @@ function DraftChat({ draft, task, onSay, onConfirm, onDiscard }: { draft?: Token
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="A warmer accent, rounder cards…"
                     onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); send() } }}
                     className="max-h-[160px] flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <button onClick={send} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40"><ArrowUp className="size-4" /></button>
+          <Button variant="bare" onClick={send} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40"><ArrowUp className="size-4" /></Button>
         </div>
       </div>
     </TalkFrame>
@@ -1628,7 +1629,7 @@ function Conversation({ id, feed, live, onSay, toast, hint, placeholder }: { id:
           <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder ?? 'Also at phone width, the empty state…'}
                     onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); send() } }}
                     className="max-h-[160px] flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <button onClick={send} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40"><ArrowUp className="size-4" /></button>
+          <Button variant="bare" onClick={send} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40"><ArrowUp className="size-4" /></Button>
         </div>
       </div>
     </TalkFrame>
@@ -1650,9 +1651,9 @@ export function VisualsGlance({ id, children }: { id: string; children: (strip: 
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-1.5">
         {shown.map((s) => (
-          <button key={s.name} onClick={onOpen} title={s.note ?? s.name} className="overflow-hidden rounded-ctl bg-fill ring-1 ring-line hover:ring-accent/50">
+          <Button variant="bare" key={s.name} onClick={onOpen} title={s.note ?? s.name} className="overflow-hidden rounded-ctl bg-fill ring-1 ring-line hover:ring-accent/50">
             <img src={shotUrl(id, set.sha, (s.after ?? s.before)!)} alt={s.name} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
-          </button>
+          </Button>
         ))}
       </div>
       {set.summary && <p className="line-clamp-3 text-meta text-fg-3">{set.summary}</p>}
