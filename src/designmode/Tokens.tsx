@@ -46,10 +46,8 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
   const keep = (d: TokenDraft) => { setDraft(d); remember(draftPath, d) }
   // the draft's own writes: what was said, discarded, confirmed. Each is a control's write (its pending, its reason)
   const kept = { onDone: (d: unknown) => keep(d as TokenDraft) }
-  const say = useAct((text: string) => {
-    setDraft((d) => ({ changes: [], ...d, turns: [...(d?.turns ?? []), { who: 'you', text, at: new Date().toISOString() }], busy: true, error: undefined }))
-    return api(draftPath, { say: text })
-  }, { ...kept, onError: (e) => setDraft((d) => d && { ...d, busy: false, error: e.message }) }) // it used to stay "Drafting…" for ever
+  const addTurn = (text: string) => setDraft((d) => ({ changes: [], ...d, turns: [...(d?.turns ?? []), { who: 'you', text, at: new Date().toISOString() }], busy: true, error: undefined }))
+  const say = useAct((text: string) => (addTurn(text), api(draftPath, { say: text })), { ...kept, onError: (e) => setDraft((d) => d && { ...d, busy: false, error: e.message }) }) // it used to stay "Drafting…" for ever
   const discard = useAct(() => api(draftPath, { discard: true }), kept)
   const confirm = useAct(() => api(draftPath, { confirm: true }), { onDone: (d) => { keep(d as TokenDraft); void refresh(chatPath); toast('Making the PR') } })
   // an edit on the sheet: drawn now, kept a moment later (a colour dragged is many edits). The edits wait in a line and one
