@@ -2,15 +2,15 @@
 // (why it was built this way) and Understanding (what it does). Each is a tile that names itself and says, in one line,
 // where it stands; a click opens its card under the row. An Intent or Understanding tile is in one of five states (not
 // written, being written, ready, out of date, failed: cards.ts), each said on the tile and nowhere else.
-import { AlertCircle, ArrowLeft, CheckCircle2, Copy, Compass, History, RotateCcw, Send, Sparkles } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Copy, Compass, History, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import type { Action, CardView as D, Topic } from '../../server/discussions.ts'
 import { CardPage, type CardFacts } from './CardPage.tsx'
 import { COST, pairAction, tileOf, type Tile } from './cards.ts'
 import { useAct, type Act } from '../act.ts'
 import { ArmBar, ArmLabel, armedCls, useArm } from '../arm.tsx'
 import { Btn } from '../design/Btn.tsx'
+import { Sheet } from '../design/Dialog.tsx'
 import { api, type Activity } from '../lib.ts'
 import { ago } from '../time.ts'
 import { Tabs } from '../components/Tabs.tsx'
@@ -276,11 +276,11 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
   useEffect(() => { if (open) panel.current?.focus({ preventScroll: true }) }, [open])
   useEffect(() => {
     if (!open) return
-    const away = (e: PointerEvent) => { if (!inline && !box.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node)) setOpen(undefined) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) close() }
+    const away = (e: PointerEvent) => { if (!inline && !sheet && !box.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node)) setOpen(undefined) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !sheet) close() }
     addEventListener('pointerdown', away); addEventListener('keydown', esc)
     return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', esc) }
-  }, [open, inline])
+  }, [open, inline, sheet])
   // an open card takes the chat's whole height: from under the row to the bottom of the window
   const [room, setRoom] = useState(480)
   useLayoutEffect(() => {
@@ -321,18 +321,12 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
                 options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
         </div>
       )}
-      {/* a phone: on the page's own layer (a portal), over the tab bar and the status bar: a screen of its own, so
-          nothing behind it is reachable while it is open */}
-      {open && sheet && createPortal(
-        <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${TOPIC[open].label} card`} className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col bg-bg-app pt-[env(safe-area-inset-top)] outline-none animate-[detail-in_200ms_var(--ease-snappy)]">
-          <div className="flex shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
-            <button onClick={close} className="btn-ghost inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />Back</button>
-            <span className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1">{TOPIC[open].label}</span>
-          </div>
-          {/* one scroll for the card; a PR's takes the height that is left and scrolls inside itself */}
-          <div className={`grid min-h-0 flex-1 p-3 pb-[calc(12px+env(safe-area-inset-bottom))] ${card.prId ? 'grid-rows-[minmax(0,1fr)]' : 'overflow-y-auto overscroll-contain'}`}>{cards}</div>
-        </div>, document.body,
-      )}
+      {/* a phone: a screen of its own (the kit's Sheet: the page behind is inert, Back and a pull down close it), over the
+          tab bar and the status bar, so nothing behind it is reachable while it is open */}
+      <Sheet open={!!open && sheet} tall back onClose={close} title={open ? TOPIC[open].label : ''}>
+        {/* one scroll for the card; a PR's takes the height that is left and scrolls inside itself */}
+        <div className={`-mx-2 grid min-h-0 ${card.prId ? 'h-full grid-rows-[minmax(0,1fr)]' : ''}`}>{open && sheet && cards}</div>
+      </Sheet>
       {/* wider: floating over the panel under the row, so nothing below it moves. One container for both cards: it
           rises in when one opens and stays while you switch, the two cards stacked in its one cell */}
       {open && !sheet && (

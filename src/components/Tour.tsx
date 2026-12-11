@@ -7,6 +7,7 @@ import type { Overlay, Shape, Tour as TourData } from '../../server/explain.ts'
 import type { StackTour } from '../../server/stackTour.ts'
 import { api, enc, isTyping, param, setParam, type PrView, smooth } from '../lib.ts'
 import { Md } from './Md.tsx'
+import { Sheet } from '../design/Dialog.tsx'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
@@ -141,10 +142,8 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         <span className="shrink-0 font-mono text-meta tabular-nums text-fg-3">{pos.i + 1}/{steps.length}</span>
         <ChevronDown className="size-4 shrink-0 text-fg-3" />
       </Button>
-      {stepsOpen && <Btn variant="bare" aria-label="Close the steps" onClick={() => setStepsOpen(false)} className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[2px] md:hidden" />}
-      {/* the route: every stop, where you are, what you have seen (a column; on a phone a sheet from the bottom) */}
-      <nav aria-label="Tour steps" onClick={(e) => { if ((e.target as HTMLElement).closest('li button')) setStepsOpen(false) }}
-           className={`${stepsOpen ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75dvh] animate-[sheet-in_260ms_var(--ease-snappy)] rounded-t-panel bg-fill/60 pb-[env(safe-area-inset-bottom)] shadow-2xl' : 'hidden'} flex-col md:static md:z-auto md:flex md:max-h-none md:w-[264px] md:shrink-0 md:animate-none md:rounded-none md:border-r md:border-line md:bg-fill/60 md:pb-0 md:shadow-none`}>
+      {/* the route: every stop, where you are, what you have seen: a column beside the tour, and on a phone a sheet from the bottom */}
+      <nav aria-label="Tour steps" className="hidden flex-col md:static md:flex md:w-[264px] md:shrink-0 md:border-r md:border-line md:bg-fill/60">
         {switcher}
         <div className={`flex min-h-0 flex-1 flex-col ${slide ? 'animate-[drawer-in-left_260ms_var(--ease-snappy)]' : ''}`}>
         <div className="px-4 pb-3 pt-4">
@@ -172,6 +171,36 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         </ol>
         </div>
       </nav>
+      <Sheet open={stepsOpen} onClose={() => setStepsOpen(false)} title="Tour steps">
+        <div className="-mx-5 -mb-5" onClick={(e) => { if ((e.target as HTMLElement).closest('li button')) setStepsOpen(false) }}>
+          {switcher && <div className="px-4 pb-2">{switcher}</div>}
+        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="px-4 pb-3 pt-4">
+          <div className="flex items-center gap-2 text-meta font-semibold text-fg-3"><Compass className="size-3.5 text-accent" />Tour<span className="ml-auto tabular-nums">{pos.seen.size}/{steps.length}</span></div>
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-fill-strong"><div className="h-full rounded-full bg-accent transition-all duration-500 ease-[var(--ease-snappy)]" style={{ width: `${pct}%` }} /></div>
+        </div>
+        <ol className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+          {steps.map((s, i) => {
+            const on = i === pos.i, seen = pos.seen.has(i)
+            return (
+              <li key={s.key}>
+                <Button variant="bare" onClick={() => go(i)} aria-current={on}
+                        className={`group flex w-full items-start gap-2.5 rounded-chip px-2.5 py-2 text-left transition-all ${on ? 'sel ' : 'hover:bg-white/70 dark:hover:bg-zinc-900/50'}`}>
+                  <span className={`mt-px flex size-5 shrink-0 items-center justify-center rounded-full text-micro font-semibold transition-colors ${on ? 'bg-accent text-on-accent' : seen ? 'bg-accent/15 text-accent-text' : 'bg-fill-strong text-fg-3'}`}>
+                    {s.type === 'scope' ? <Flag className="size-3" /> : seen && !on ? <Check className="size-3" strokeWidth={3} /> : i + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className={`block text-meta font-semibold ${s.type === 'scope' ? 'text-wait-text' : 'text-fg-3'}`}>{s.kicker}</span>
+                    <span className={`block text-small leading-snug ${on ? 'font-semibold text-fg-1 ' : 'text-fg-2 '}`}>{s.title}</span>
+                  </span>
+                </Button>
+              </li>
+            )
+          })}
+        </ol>
+        </div>
+        </div>
+      </Sheet>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!t.story && (
