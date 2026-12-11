@@ -4,7 +4,7 @@ import { appColor } from '../appColor.ts'
 import { askLine } from '../../server/reply.ts'
 import { Archive, Bookmark, ChevronRight, CircleCheck, EyeOff, GitPullRequestDraft, Inbox, Layers, LoaderCircle, MessageSquareWarning, Play, Plus, Search, UserRound, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { api, prefetchFeed, useStable, type PrView, smooth } from '../lib.ts'
+import { api, prefetchFeed, useNow, useStable, type PrView, smooth } from '../lib.ts'
 import { treeOf } from '../desk.ts'
 import { useDragPick } from '../pick.ts'
 import { reviewPlan } from '../plan.ts'
@@ -87,9 +87,9 @@ export function Avatar({ src, className = 'size-8' }: { src: string; className?:
   )
 }
 
-export function PrList({ prs: given, selected, onSelect, query, onQuery, now, tab, onTab, picked, onPick, toast }: {
+export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, onTab, picked, onPick, toast }: {
   prs: PrView[]; selected?: string; onSelect: (id: string) => void; tab: Tab; onTab: (t: Tab) => void
-  query: string; onQuery: (q: string) => void; now: number
+  query: string; onQuery: (q: string) => void
   picked: string[]; onPick: (ids: string[]) => void; toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   // a bookmark or hide clicked here shows at once (the row moves or goes), and stays until the server agrees (settle.ts)
@@ -209,8 +209,8 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, now, ta
                 </button>
               </h2>
               {!isShut(g.title) && units.map((u) => u[0].stack && u.length > 1
-                ? <Stack key={stackKey(u[0])} prs={u} here={g.pinned || g.aside ? u.map((p) => p.status) : g.statuses} byNumber={byNumber} selected={u.some((p) => p.id === selected || `stack:${p.id}` === selected) ? selected : undefined} onSelect={select} now={now} activeRef={activeRef} pick={pick} act={act} />
-                : <Row key={u[0].id} p={u[0]} active={u[0].id === selected} onSelect={select} now={now} activeRef={activeRef} pick={pick} act={act} />)}
+                ? <Stack key={stackKey(u[0])} prs={u} here={g.pinned || g.aside ? u.map((p) => p.status) : g.statuses} byNumber={byNumber} selected={u.some((p) => p.id === selected || `stack:${p.id}` === selected) ? selected : undefined} onSelect={select} activeRef={activeRef} pick={pick} act={act} />
+                : <Row key={u[0].id} p={u[0]} active={u[0].id === selected} onSelect={select} activeRef={activeRef} pick={pick} act={act} />)}
             </section>
           )
         })}
@@ -238,7 +238,7 @@ function PickMark({ p, pick, children, small = false }: { p: PrView; pick: Pick;
   )
 }
 
-type RowProps = { p: PrView; active: boolean; onSelect: (id: string) => void; now: number; activeRef: RefObject<HTMLAnchorElement | null>; pick: Pick; act: Act }
+type RowProps = { p: PrView; active: boolean; onSelect: (id: string) => void; activeRef: RefObject<HTMLAnchorElement | null>; pick: Pick; act: Act }
 type Act = (p: PrView, what: 'pin' | 'hide' | 'aside' | 'aside-stack') => void
 
 /** A row's last column: its status, always in sight, and under it the quick actions, which show on hover in room that
@@ -282,7 +282,7 @@ const bindRow = (p: PrView, pick: Pick, can: boolean) => {
 
 /** A PR on its own: avatar with its status dot, title, and the facts line. Memoized: its props keep their identity
  *  between renders (PrList), so selecting another PR redraws only the row it lights and the one it leaves. */
-const Row = memo(function Row({ p, active, onSelect, now, activeRef, pick, act }: RowProps) {
+const Row = memo(function Row({ p, active, onSelect, activeRef, pick, act }: RowProps) {
   const away = useAway() // its repository isn't on this machine: shown, not opened
   const held = useHeld() // no machine can work on its application now: dimmed, opened to read, not picked
   const working = p.status === 'preparing' || p.status === 'posting'
@@ -298,7 +298,7 @@ const Row = memo(function Row({ p, active, onSelect, now, activeRef, pick, act }
       </PickMark>
       <span className={`min-w-0 flex-1 ${p.closed && !active ? 'opacity-45 group-hover:opacity-100' : ''}`}>
         <span className={`line-clamp-2 text-body leading-snug transition-colors ${p.closed ? 'line-through decoration-fg-4/60' : 'font-medium'} ${active ? 'text-fg-1 ' : 'text-fg-2 group-hover:text-fg-1'}`}>{p.closed && <CircleCheck className="mr-1 inline size-3.5 align-[-2px] text-ok-text no-underline" aria-label={p.merged ? 'merged' : 'closed'} />}{p.title}</span>
-        <Facts p={p} now={now}><span className="flex min-w-0 font-mono"><span className={`truncate ${appColor(p.repo).text}`}>{p.repo.split('/')[1]}</span><span className="shrink-0">#{p.number}</span></span></Facts>
+        <Facts p={p}><span className="flex min-w-0 font-mono"><span className={`truncate ${appColor(p.repo).text}`}>{p.repo.split('/')[1]}</span><span className="shrink-0">#{p.number}</span></span></Facts>
         <Asks p={p} />
       </span>
       {/* the last column: its status, and under it (on hover) the quick actions */}
@@ -308,12 +308,12 @@ const Row = memo(function Row({ p, active, onSelect, now, activeRef, pick, act }
 })
 
 type StackProps = {
-  prs: PrView[]; here: PrView['status'][]; byNumber: Map<string, PrView>; selected?: string; onSelect: (id: string) => void; now: number
+  prs: PrView[]; here: PrView['status'][]; byNumber: Map<string, PrView>; selected?: string; onSelect: (id: string) => void
   activeRef: RefObject<HTMLAnchorElement | null>; pick: Pick; act: Act
 }
 /** The same stack as before: its members, its group, the selection within it (PrList passes it only when it is one of
  *  them), and every PR its strip shows. The arrays are made afresh each render, so they are compared by what they hold. */
-const sameStack = (a: StackProps, b: StackProps) => a.selected === b.selected && a.now === b.now && a.pick === b.pick && a.onSelect === b.onSelect && a.act === b.act
+const sameStack = (a: StackProps, b: StackProps) => a.selected === b.selected && a.pick === b.pick && a.onSelect === b.onSelect && a.act === b.act
   && a.prs.length === b.prs.length && a.prs.every((p, i) => p === b.prs[i]) && a.here.join() === b.here.join()
   && a.prs.every((p) => (p.stack ?? []).every((s) => a.byNumber.get(`${p.repo}#${s.number}`) === b.byNumber.get(`${p.repo}#${s.number}`)))
 
@@ -321,7 +321,7 @@ const sameStack = (a: StackProps, b: StackProps) => a.selected === b.selected &&
  * A stack as one card: a header with where it lives and a strip of every member's status, then its PRs bottom to top
  * on a rail, each node its status. The ones that put the stack in this group stand out; the rest stay quiet.
  */
-const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, now, activeRef, pick, act }: StackProps) {
+const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, activeRef, pick, act }: StackProps) {
   const away = useAway()
   const held = useHeld()
   // every PR of the tree, bottom first (PRs built on the same one have different lines: one card holds them all)
@@ -364,7 +364,7 @@ const Stack = memo(function Stack({ prs, here, byNumber, selected, onSelect, now
             </span>
             <span className={`min-w-0 flex-1 ${lit || active ? '' : 'opacity-60 group-hover:opacity-100'}`}>
               <span className={`line-clamp-2 text-body leading-snug transition-colors ${lit ? 'font-medium' : ''} ${active ? 'text-fg-1 ' : 'text-fg-2 group-hover:text-fg-1'}`}>{plain(p.title)}</span>
-              <Facts p={p} now={now}><span className="shrink-0 font-mono">#{p.number}</span></Facts>
+              <Facts p={p}><span className="shrink-0 font-mono">#{p.number}</span></Facts>
               <Asks p={p} />
             </span>
             {/* one trailing thing, only when it matters: it needs you, it failed, or it runs; the dot says the rest */}
@@ -395,7 +395,11 @@ const VERDICT: Record<string, { label: string; tone: string }> = {
   CHANGES_REQUESTED: { label: 'You requested changes', tone: 'bg-fail/10 text-fail-text' },
   COMMENTED: { label: 'You commented', tone: 'bg-fill/70 text-fg-3' },
 }
-function Facts({ p, now, children }: { p: PrView; now: number; children: ReactNode }) {
+/** How long ago, kept fresh by the page's one clock: the tick draws these words again and nothing around them (the
+ *  rows are memoized, and no longer take the time as a prop). */
+const Age = ({ at }: { at: string }) => short(at, useNow())
+
+function Facts({ p, children }: { p: PrView; children: ReactNode }) {
   return (
     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-meta text-fg-3">
       {children}
@@ -418,7 +422,7 @@ function Facts({ p, now, children }: { p: PrView; now: number; children: ReactNo
         </span>
       )}
       {!!p.background && <span className="flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-1.5 font-medium text-ok-text" title={`${p.background} running in the background (open it to see what)`}><span className="size-1.5 animate-pulse rounded-full bg-ok" />{p.background} bg</span>}
-      <span className="ml-auto shrink-0 tabular-nums">{short(p.mine ? p.updatedAt : p.firstSeenAt, now)}</span>
+      <span className="ml-auto shrink-0 tabular-nums"><Age at={p.mine ? p.updatedAt : p.firstSeenAt} /></span>
     </span>
   )
 }

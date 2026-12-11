@@ -1,4 +1,5 @@
 // A screenshot of the preview in headless Chrome: node dev/preview/shot.mjs <url> <out.png> [wait ms] [role] [width] [height] [hover x,y]; SHOT_CLICK=x,y clicks there and prints the API calls it caused
+// CDP_PORT: the port Chrome is driven through (default 9333), so two can run at once
 // Sets the role first (SHOT_LS / SHOT_SS: more localStorage / sessionStorage, as JSON); prints the page's errors. CHROME: the
 // browser (default: Chrome on a Mac).
 import { spawn } from 'node:child_process'
@@ -6,9 +7,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const [url, out, wait = '8000', role = 'developer', w = '1600', h = '960', hover] = process.argv.slice(2)
-const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--window-size=${w},${h}`, '--remote-debugging-port=9333', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'rd-shot-'))}`, 'about:blank'], { stdio: 'ignore' })
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--window-size=${w},${h}`, `--remote-debugging-port=${process.env.CDP_PORT ?? 9333}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'rd-shot-'))}`, 'about:blank'], { stdio: 'ignore' })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-let tabs; for (let i = 0; i < 40 && !tabs; i++) { await sleep(250); tabs = await fetch('http://127.0.0.1:9333/json').then((r) => r.json()).catch(() => undefined) }
+let tabs; for (let i = 0; i < 40 && !tabs; i++) { await sleep(250); tabs = await fetch(`http://127.0.0.1:${process.env.CDP_PORT ?? 9333}/json`).then((r) => r.json()).catch(() => undefined) }
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl)
 await new Promise((r) => ws.addEventListener('open', r))
 let id = 0; const wait4 = new Map(), logs = []

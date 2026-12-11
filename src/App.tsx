@@ -1,5 +1,5 @@
 import { Clock, Coins, GitPullRequestArrow, PanelLeftClose, PanelLeftOpen, Rocket, Settings2, Map as MapIcon, Wallet, LoaderCircle, RefreshCw, TriangleAlert, WifiOff } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import { Avatar, ordered, PrList, tabOf, waiting, type Tab } from './components/PrList.tsx'
 import { AccountNow, Load, LoadRibbon } from './components/Load.tsx'
 import { Today } from './components/Today.tsx'
@@ -49,7 +49,8 @@ const DesignWorkspace = lazy(() => import('./components/DesignWorkspace.tsx').th
 const Onboarding = lazy(() => import('./components/Onboarding.tsx').then((m) => ({ default: m.Onboarding })))
 const SettingsDialog = lazy(() => import('./components/Settings.tsx').then((m) => ({ default: m.SettingsDialog })))
 const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>
-import { ago, api, critUrl, enc, isTyping, param, prefetchFeed, setParam, useDeck, useNow, useTheme, type PrView, type TicketView } from './lib.ts'
+import { ago, api, critUrl, enc, isTyping, param, prefetchFeed, setParam, useNow, useStable, useTheme, type Health, type PrView, type TicketView } from './lib.ts'
+import { liveExec, livePrs, peekFeed, useAlerts, useConnected, useExecOf, useFeed, useHealth, useHealthOf, useLists, useMe, usePrsOf, useStream } from './live.ts'
 import { inSettings, SAY } from './copy.ts'
 import { viewLabel, viewsFor } from './views.ts'
 import { shortcuts } from './shortcuts.ts'
@@ -111,9 +112,10 @@ export function App() {
   const [refreshing, setRefreshing] = useState(false)
   // Design's view (its map, its components, its tokens), from the address
   const [designView, setDesignView] = useState<DesignView>(() => designViewOf(location.pathname))
-  // the open item's feed, known from this render's board (modes.ts)
-  const { me, prs: allPrs, health, connected, feedOf, exec, alerts } = useDeck((b) => deckKey(mode, selected, (id) => !!b?.tickets.some((t) => t.id === id), designView))
-  const now = useNow()
+  // the one live connection: what it says lands in the cache (live.ts), and each part of the page reads its own share
+  // of it, so a change to one PR draws its row and its page again, not the app
+  useStream()
+  const me = useMe()
   const [theme, setTheme] = useTheme()
   const role = useRole()
   // another role: its own workspaces, back where you were in them. Before paint: in an effect, one frame showed the
@@ -165,7 +167,8 @@ export function App() {
 
   const away = useAway() // this machine's view: repositories not on it, whose PRs and tickets aren't listed or opened here
   const held = useHeld() // repositories no machine can work on now, and why
-  const prs = away.size && allPrs ? allPrs.filter((p) => !away.has(p.repo) || p.id === selected) : allPrs
+  // what the frame itself shows of the lists: a few counts and names, so it is drawn again only when one of them moves
+  const shell = useLists((prs, exec) => shellOf(prs, exec, away, mode, selected))
   const select = (id?: string) => {
     if (id === selected) return
     // switching items: at once, in the frame of the click. A crossfade (a view transition on the detail pane) waited
@@ -198,16 +201,16 @@ export function App() {
   useEffect(() => { const f = () => { setModeState(modeOf()); setDesignView(designViewOf(location.pathname)); setSelected(readHash()) }; addEventListener('popstate', f); return () => removeEventListener('popstate', f) }, [])
 
   // exec mode: the selected ticket and the feed of its latest run
-  const tickets = (exec?.tickets ?? []).filter((t) => !t.repo || !away.has(t.repo) || t.id === selected)
-  const ticket = mode !== 'review' ? tickets.find((t) => t.id === selected) : undefined // its feed: its whole timeline, every run a chapter
-  // the last pages opened, kept alive hidden (Activity, below): back on one, it is there as you left it (ponytail: 4)
+  const ticket = shell.ticket // its feed: its whole timeline, every run a chapter
+  // the last pages opened, kept alive hidden (Activity, below): back on one, it is there as you left it (ponytail: 4).
+  // The one just opened is among them in the same render (it was a render later: a frame with nothing in the pane)
   const [recentT, setRecentT] = useState<string[]>([])
-  useEffect(() => { if (ticket) setRecentT((r) => [ticket.id, ...r.filter((x) => x !== ticket.id)].slice(0, 4)) }, [ticket?.id])
-  const recentTickets = recentT.map((id) => tickets.find((t) => t.id === id)).filter((t): t is TicketView => !!t)
+  useEffect(() => { if (ticket) setRecentT((r) => [ticket, ...r.filter((x) => x !== ticket)].slice(0, 4)) }, [ticket])
+  const recentTickets = ticket && !recentT.includes(ticket) ? [ticket, ...recentT].slice(0, 4) : recentT
   // the focus: which application you are working on, shared by every workspace (Review, Ship, Codebase); per browser
   const [focus, setFocusState] = useState<string | undefined>(() => { try { return param('focus') || localStorage.getItem('focus') || localStorage.getItem('exec-repo') || undefined } catch { return param('focus') } })
   const setFocus = (r?: string) => { setFocusState(r); setParam('focus', r); try { if (r) localStorage.setItem('focus', r); else localStorage.removeItem('focus') } catch { /* private window */ } }
-  const focusRepos = [...new Set([...repos, ...tickets.map((t) => t.repo).filter(Boolean) as string[]])]
+  const focusRepos = [...new Set([...repos, ...shell.ticketRepos])]
   // Design shows where it is on: arriving on a workspace where it is off moves to one where it is on, leaving goes back
   // (modes.ts). Before paint, so the view never draws in the workspace it is leaving
   const shownIn = useRef<Mode>(undefined)
@@ -223,10 +226,7 @@ export function App() {
   // in Design the picker offers the workspaces it is on in (and the one you are in)
   const pickable = mode === 'design' && focusRepos.some((r) => designOn(visuals, r)) ? focusRepos.filter((r) => designOn(visuals, r) || r === focus) : focusRepos
   knowApps(focusRepos) // each app its own colour in the lists
-  // the focused repo's tickets; the open one always stays listed, even from a link into another repo
-  const scoped = focus ? tickets.filter((t) => t.repo === focus || t.id === selected) : tickets
-  const execList = mode === 'exec' ? orderedTickets(scoped, query) : []
-  const execWaiting = tickets.filter(ticketWaits).length // dimmed or set aside: not now
+  const execWaiting = shell.execWaiting // dimmed or set aside: not now
   const runPicked = (stacks?: string[][], note?: string, prep?: Prep, mode?: 'one-pr') =>
     api('/exec', { ids: picked, stacks, note, prep, mode }).then((r: { stacks: string[][]; prep?: Prep; merge?: boolean }) => {
       toast(mode ? `One agent works ${picked.length} together into one PR${r.merge ? ', merged once checks pass' : ''}` : r.prep ? `A short prep for ${r.prep.ids.join(', ')} first, then all ${picked.length} at once` : picked.length > 1 ? `Running all ${picked.length} at once: ${r.stacks.map((s) => s.join(' → ')).join('  ·  ')}` : `Running ${picked[0]}`)
@@ -236,37 +236,22 @@ export function App() {
 
   const [pickedTab, setTabState] = useState<Tab | undefined>(() => { const l = param('list'); return l === 'review' || l === 'mine' ? l : undefined }) // a link with another value falls back, it never breaks the page
   const setTab = (t?: Tab) => { setTabState(t); setParam('list', t) }
-  const pr = mode !== 'exec' ? prs?.find((p) => p.id === selected) : undefined
+  const pr = shell.pr
   const [recentP, setRecentP] = useState<string[]>([])
   useEffect(() => { if (pr) setRecentP((r) => [pr.id, ...r.filter((x) => x !== pr.id)].slice(0, 4)) }, [pr?.id])
-  const recentPrs = recentP.map((id) => prs?.find((p) => p.id === id)).filter((p): p is PrView => !!p)
+  const recentPrs = pr && !recentP.includes(pr.id) ? [pr.id, ...recentP].slice(0, 4) : recentP
   // "codebase:owner/repo" selects the codebase view instead of a PR
   const codebaseRepo = mode === 'review' && selected?.startsWith('codebase:') ? selected.slice('codebase:'.length) : undefined
   // "stack:<any of its PRs>" selects the stack itself: found from that PR as the stack is now, so a link survives restacking
-  const stack = selected?.startsWith('stack:') && prs ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined
-  const stackPage = stack && <Detail key={stack.key}><StackPage stack={stack} prs={prs ?? []} waiting={waiting} onSelect={(id) => goPr(id)} onTicket={(id) => goTicket(id)} toast={toast} /></Detail>
+  const stack = shell.stack
+  const stackPage = stack && <Detail key={stack.key}><StackLive selected={selected!} onSelect={(id) => goPr(id)} onTicket={(id) => goTicket(id)} /></Detail>
   // a link straight to a PR, a stack or a ticket, while the list it is found in is still being read: its page is on
   // its way, so its skeleton shows, not Today (which flashed first and was then replaced)
-  const opening = !!selected && !codebaseRepo && (mode === 'review' ? !prs : mode === 'exec' ? !exec || (exec.configured && !exec.at) : false)
+  const opening = !!selected && !codebaseRepo && (mode === 'review' ? !shell.prs : mode === 'exec' ? !shell.exec || (shell.exec.configured && !shell.exec.at) : false)
   const detailOpen = !!pr || !!codebaseRepo || !!ticket || !!stack || opening
   // the list follows the open PR (link, notification, hash) until you pick a tab yourself
-  const tab = pickedTab ?? (pr ? tabOf(pr) : stack?.members[0] ? tabOf(stack.members[0]) : 'review')
-  // Review under the focus: its PRs (the open one stays listed, even from a link into another repo)
-  const focusedPrs = prs && focus ? prs.filter((p) => p.repo === focus || p.id === selected || stack?.members.includes(p)) : prs
-  const list = focusedPrs ? ordered(focusedPrs, query, tab) : []
-  const needsYou = prs?.filter(waiting).length ?? 0
-  // the items either side of the open one, read ahead once the page is idle: j / k (or the next row down) opens them
-  // whole instead of empty for the time the fetch takes (a row the pointer rests on is read ahead by its list)
-  const listIds = mode === 'exec' ? execList.map((t) => t.id) : mode === 'review' ? list.map((p) => p.id) : []
-  const at = listIds.indexOf(selected ?? '')
-  const around = at < 0 ? '' : [listIds[at - 1], listIds[at + 1]].filter(Boolean).join(' ')
-  useEffect(() => {
-    if (!around) return
-    const go = () => { for (const id of around.split(' ')) prefetchFeed(mode === 'exec' ? `ticket:${id}` : id) }
-    if (typeof requestIdleCallback === 'undefined') { const t = setTimeout(go, 300); return () => clearTimeout(t) }
-    const t = requestIdleCallback(go, { timeout: 1000 })
-    return () => cancelIdleCallback(t)
-  }, [around, mode])
+  const tab = pickedTab ?? pr?.tab ?? stack?.tab ?? 'review'
+  const needsYou = shell.needsYou
   // the desk: one unit (a stack, a ticket with its PRs, a lone PR) at a time, under the same focus
   const newer = useNewVersion()
   // once per build: say what you're on now, so you know an update reached you
@@ -289,35 +274,36 @@ export function App() {
 
   // g then r / e / s / c: to a view; g then h: the open PR on GitHub
   const chord = useRef(0)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+  // bound once for the page's life (it was taken off and put back on every render); it reads the page, and the lists,
+  // as they are when the key is pressed
+  const onKey = useStable((e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (document.querySelector('dialog[open]')) return // a modal is up: Esc closes it, list keys wait
       if (isTyping(e)) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return }
       // the list keys belong to the views that have a list: elsewhere they would open a PR behind the view
       const listed = (mode === 'review' && !codebaseRepo) || mode === 'exec'
-      const ids = mode === 'exec' ? execList.map((t) => t.id) : list.map((p) => p.id)
+      const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp'
+      const ids = listed && (down || up) ? listedIds({ mode, away, selected, focus, query, tab }) : []
       const i = ids.indexOf(selected ?? '')
       const filter = document.querySelector<HTMLInputElement>('input[data-filter]')
-      if (listed && ids.length && (e.key === 'j' || e.key === 'ArrowDown')) select(ids[Math.min(i + 1, ids.length - 1)])
-      else if (listed && ids.length && (e.key === 'k' || e.key === 'ArrowUp')) select(ids[Math.max(i - 1, 0)])
+      const open = pr && livePrs()?.find((p) => p.id === pr.id) // the open PR as it is now
+      if (ids.length && down) select(ids[Math.min(i + 1, ids.length - 1)])
+      else if (ids.length && up) select(ids[Math.max(i - 1, 0)])
       else if (e.key === '/' && filter) filter.focus()
-      else if (pr && e.key === 'o') { const u = critUrl(pr); if (u) open(u, '_blank') }
+      else if (open && e.key === 'o') { const u = critUrl(open); if (u) window.open(u, '_blank') }
       else if (chord.current && Date.now() - chord.current < 900 && (e.key === 'h' || e.key === 'c' || views.some((v) => v.chord === e.key))) {
         // g then a view's key: only the views this role has (views.ts), so the rail always shows where you are
         chord.current = 0
         const to = views.find((v) => v.chord === e.key)
-        if (e.key === 'h') { if (pr?.url) open(pr.url, '_blank') } else if (e.key === 'c') { if (role === 'developer') goCodebase() } else if (to) setMode(to.mode, to.design)
+        if (e.key === 'h') { if (open?.url) window.open(open.url, '_blank') } else if (e.key === 'c') { if (role === 'developer') goCodebase() } else if (to) setMode(to.mode, to.design)
       }
       else if (e.key === 'g') chord.current = Date.now()
-      else if (pr?.job && e.key === 'r') api(`/prs/${enc(pr.id)}/resume-terminal`, {}).then(() => toast('Opened the session in Terminal'))
+      else if (open?.job && e.key === 'r') api(`/prs/${enc(open.id)}/resume-terminal`, {}).then(() => toast('Opened the session in Terminal'))
       else if (e.key === 'Escape' && !document.querySelector(':popover-open')) select(undefined)
       else return
       e.preventDefault()
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
   })
+  useEffect(() => { addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey) }, [onKey])
 
   const refresh = () => { setRefreshing(true); api('/poll', {}).finally(() => setRefreshing(false)) }
 
@@ -329,25 +315,13 @@ export function App() {
   }
   const goTicket = (id: string) => { history.pushState(null, '', `/ship${location.search}#${enc(id)}`); setModeState('exec'); setSelected(id) }
   const goPr = (id: string) => { history.pushState(null, '', `/${location.search}#${enc(id)}`); setModeState('review'); setSelected(id) }
-  useWebMcp({ prs, tickets, openPr: goPr, openTicket: goTicket }) // the agent in the browser (Gemini in Chrome) can use Concierge
-  const openAlert = (a: Alert) => (a.kind === 'pr' ? goPr(a.target) : a.kind === 'ticket' ? goTicket(a.target) : undefined)
-  usePinNotifications(alerts, openAlert)
+  // the agent in the browser (Gemini in Chrome) can use Concierge: its tools read the lists as they are when called
+  useWebMcp({ get prs() { const all = livePrs(); return all && herePrs(all, away, selected) }, get tickets() { return hereTickets(liveExec()?.tickets ?? NONE, away, selected) }, openPr: goPr, openTicket: goTicket })
+  const openAlert = useStable((a: Alert) => (a.kind === 'pr' ? goPr(a.target) : a.kind === 'ticket' ? goTicket(a.target) : undefined))
   const waitingBadge = (n: number) => n > 0 && (
     <span className="flex items-center gap-1.5 rounded-full bg-wait/10 px-2.5 py-1 text-meta font-semibold text-wait-text ring-1 ring-wait/20">
       <span className="size-1.5 rounded-full bg-wait" />
       {n} waiting on you
-    </span>
-  )
-  const paused = !!health?.traffic?.slowedUntil && health.traffic.slowedUntil > Date.now()
-  const syncState = (
-    // a phone: its icon or dot alone (the words for the screen reader), never a word cut in half
-    <span className="flex min-w-0 items-center gap-1.5 truncate" title={paused ? `${health?.pollError ?? 'GitHub asked Concierge to slow down'}. GitHub counts every client of your account (your agents' gh too); Concierge asked it ${health?.traffic?.lastMinute ?? 0} times in the last minute${health?.traffic?.refused ? `, and it refused ${health.traffic.refused.what}` : ''}.` : health?.pollError}>
-      {!connected ? <><WifiOff className="size-3.5 shrink-0 text-fail-text" /><span className="max-sm:sr-only">reconnecting</span></>
-        // GitHub asked to slow down: a pause that ends by itself, not a failure
-        : paused ? <><Clock className="size-3.5 shrink-0 text-wait-text" /><span className="max-sm:sr-only">GitHub paused until {new Date(health!.traffic!.slowedUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></>
-        : health?.pollError ? <><TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="max-sm:sr-only">GitHub sync failed</span></>
-        : health?.polling ? <><LoaderCircle className="size-3.5 shrink-0 animate-spin" /><span className="max-sm:sr-only">syncing</span></>
-        : <><span className="size-1.5 shrink-0 rounded-full bg-ok shadow-[0_0_0_3px_rgb(16_185_129/0.15)]" /><span className="max-sm:sr-only">synced {ago(mode === 'exec' ? exec?.at : health?.lastPollAt, now)}</span></>}
     </span>
   )
   const refreshBtn = (
@@ -361,7 +335,7 @@ export function App() {
   // which application the open item is in: switching to another one closes it, so the new one's list (empty or not) is what shows
   // (Design's too: a blueprint is `repo:<repo>`, a ticket `ticket:<id>`)
   const repoOfSelected = () => selected?.startsWith('codebase:') ? selected.slice(9) : selected?.startsWith('repo:') ? selected.slice(5)
-    : (prs ?? []).find((p) => p.id === selected?.replace(/^stack:/, ''))?.repo ?? tickets.find((t) => t.id === selected?.replace(/^ticket:/, ''))?.repo
+    : shell.selRepo
   // what HeldBanner says: in the workspaces that show an application's work, the open item's application, else the
   // focused one, else every one held (a repository away from this machine has its own page instead)
   const heldInView = (): [string, string][] => {
@@ -370,9 +344,6 @@ export function App() {
     const list = r ? (held[r] ? [r] : []) : Object.keys(held)
     return list.filter((x) => !away.has(x) && (!focusRepos.length || focusRepos.includes(x))).map((x) => [x, held[x]])
   }
-  const focusCounts = pickable.map((r) => mode === 'exec'
-    ? { repo: r, tickets: tickets.filter((t) => t.repo === r).length, waiting: tickets.filter((t) => t.repo === r && ['needs-you', 'tend'].includes(groupOf(t).id)).length, away: away.has(r), held: held[r] }
-    : { repo: r, tickets: (prs ?? []).filter((p) => p.repo === r).length, waiting: (prs ?? []).filter((p) => p.repo === r && waiting(p)).length, away: away.has(r), held: held[r] })
   // the rail's pill sits behind the active workspace (its icon and its name), and glides to the next one on a switch;
   // measured again whenever the rail's contents move (the focus picker loading, a badge, a resize)
   const railRef = useRef<HTMLElement>(null), pillRef = useRef<HTMLSpanElement>(null)
@@ -413,7 +384,7 @@ export function App() {
       {focusRepos.length > 1 && (
         <span className="hidden md:contents">
           <Head>Repositories</Head>
-          <RepoPicker wide={wide} value={focus} repos={focusCounts} total={mode === 'exec' ? tickets.length : prs?.length ?? 0} unit={mode === 'exec' ? 'ticket' : 'PR'}
+          <RepoPickerLive wide={wide} value={focus} repos={pickable} mode={mode} selected={selected}
                       onChange={(r) => { setFocus(r); if (codebaseRepo && r) select(`codebase:${r}`); else if (r && selected && repoOfSelected() !== r) select(undefined) }} />
           <span className={`my-2 hidden h-px bg-line md:block ${W('w-10', 'mx-2')}`} />
         </span>
@@ -483,26 +454,25 @@ export function App() {
         </div>
         <div className="min-h-0 flex-1">
           {/* in Codebase the left column picks the repository; elsewhere it is the PR list */}
-          {codebaseRepo ? <RepoList selected={codebaseRepo} onSelect={(r) => { setFocus(r); select(`codebase:${r}`) }} now={now} version={health?.lastPollAt} />
-            : focusedPrs ? <PrList prs={focusedPrs} selected={selected} onSelect={select} query={query} onQuery={setQuery} now={now} tab={tab} onTab={setTab} picked={pickedPrs} onPick={setPickedPrs} toast={toast} />
-            : <ListSkeleton tabs />}
+          {codebaseRepo ? <RepoListLive selected={codebaseRepo} onSelect={(r) => { setFocus(r); select(`codebase:${r}`) }} />
+            : <ReviewList focus={focus} selected={selected} onSelect={select} query={query} onQuery={setQuery} tab={tab} onTab={setTab} picked={pickedPrs} onPick={setPickedPrs} toast={toast} />}
         </div>
       </aside>
       <main data-detail className={`min-w-0 flex-1 overflow-hidden lg:block ${detailOpen ? 'block' : 'hidden'}`}>
         {codebaseRepo ? (
           <div key="codebase" className="h-full animate-[detail-in_180ms_var(--ease-snappy)]">
             <Suspense fallback={<div className="flex h-full items-center justify-center"><LoaderCircle className="size-5 animate-spin text-fg-3" /></div>}>
-              <CodebaseView repo={codebaseRepo} repos={repos} onRepo={(r) => select(`codebase:${r}`)} health={health} toast={toast} />
+              <CodebaseLive repo={codebaseRepo} repos={repos} onRepo={(r) => select(`codebase:${r}`)} toast={toast} />
             </Suspense>
           </div>
         ) : stackPage ? stackPage : pr ? null : opening ? <ThreadSkeleton /> : (
-          <Today missing={missing} onSkills={() => setSettingsOpen('skills')} me={me?.name ?? me?.login} prs={focusedPrs ?? []} tickets={scoped} focus={focus} health={health} now={now} onPr={select} onTicket={goTicket} />
+          <TodayLive missing={missing} onSkills={() => setSettingsOpen('skills')} me={me?.name ?? me?.login} selected={selected} focus={focus} onPr={select} onTicket={goTicket} />
         )}
         {/* the last PRs opened stay alive, hidden (Activity): back on one, it is there at once, as you left it */}
-        {recentPrs.map((p) => (
-          <Activity key={p.id} mode={!codebaseRepo && !stackPage && p.id === pr?.id ? 'visible' : 'hidden'}>
+        {recentPrs.map((id) => (
+          <Activity key={id} mode={!codebaseRepo && !stackPage && id === pr?.id ? 'visible' : 'hidden'}>
           <Detail>
-              {away.has(p.repo) ? <NotHere repo={p.repo} what="pull request" /> : <PrPage pr={p} feed={feedOf(p.id)} now={now} onBack={() => select(undefined)} toast={toast} prs={prs ?? []} onSelect={select} onOpenLinked={(l) => (l.kind === 'ticket' ? goTicket(l.id) : select(l.id))} sync={{ at: health?.lastPollAt, syncing: !!health?.polling || refreshing, onSync: refresh }} />}
+            <PrPageLive id={id} selected={selected} onBack={() => select(undefined)} toast={toast} onSelect={select} onOpenLinked={(l) => (l.kind === 'ticket' ? goTicket(l.id) : select(l.id))} refreshing={refreshing} onSync={refresh} />
           </Detail>
           </Activity>
         ))}
@@ -519,20 +489,19 @@ export function App() {
           {waitingBadge(execWaiting)}
         </div>
         <div className="min-h-0 flex-1">
-          {exec && !exec.configured ? <ExecSetupHint onOpen={() => setSettingsOpen('exec')} hasKey={exec.hasKey} />
-            : exec?.at ? <ExecList tickets={scoped} selected={selected} onSelect={select} picked={picked} onPick={setPicked} onRun={runPicked} missing={exec?.missing} query={query} onQuery={setQuery} now={now} toast={toast}
-                          elsewhere={focus ? execWaiting - scoped.filter((t) => !t.dimmed && ['needs-you', 'tend'].includes(groupOf(t).id)).length : 0} onAllApps={() => setFocus(undefined)} />
+          {shell.exec && !shell.exec.configured ? <ExecSetupHint onOpen={() => setSettingsOpen('exec')} hasKey={shell.exec.hasKey} />
+            : shell.exec?.at ? <ShipList focus={focus} selected={selected} onSelect={select} picked={picked} onPick={setPicked} onRun={runPicked} query={query} onQuery={setQuery} toast={toast} waiting={execWaiting} onAllApps={() => setFocus(undefined)} />
             : <ListSkeleton />}
         </div>
       </aside>
       <main data-detail className={`@container min-w-0 flex-1 overflow-hidden lg:block ${ticket || stack || opening ? 'block' : 'hidden'}`}>
         {stackPage ? stackPage : ticket ? null : opening ? <ThreadSkeleton /> : (
-          <ExecHome repo={focus} tickets={scoped} prs={prs ?? []} now={now} onTicket={select} onPr={goPr} onMap={focus && repos.includes(focus) ? () => goCodebase(focus) : undefined} />
+          <ExecHomeLive repo={focus} selected={selected} onTicket={select} onPr={goPr} onMap={focus && repos.includes(focus) ? () => goCodebase(focus) : undefined} />
         )}
-        {recentTickets.map((t) => (
-          <Activity key={t.id} mode={!stackPage && t.id === ticket?.id ? 'visible' : 'hidden'}>
+        {recentTickets.map((id) => (
+          <Activity key={id} mode={!stackPage && id === ticket ? 'visible' : 'hidden'}>
           <Detail>
-              {t.repo && away.has(t.repo) ? <NotHere repo={t.repo} what="ticket" /> : <TicketPage t={t} actions={exec?.actions ?? []} missing={exec?.missing} feed={feedOf(`ticket:${t.id}`)} onSelect={select} toast={toast} onOpenLinked={(l) => (l.kind === 'pr' ? goPr(l.id) : select(l.id))} sync={{ at: exec?.at, syncing: !!exec?.polling, onSync: () => void api('/exec/poll', {}).catch(() => {}) }} />}
+            <TicketPageLive id={id} selected={selected} onSelect={select} toast={toast} onOpenLinked={(l) => (l.kind === 'pr' ? goPr(l.id) : select(l.id))} />
           </Detail>
           </Activity>
         ))}
@@ -546,7 +515,7 @@ export function App() {
   if (configured === false || setupOpen) {
     return (
       <Suspense fallback={<Waiting />}>
-        <Onboarding health={health} theme={theme} onTheme={setTheme} toast={toast}
+        <OnboardingLive theme={theme} onTheme={setTheme} toast={toast}
                     onDone={() => { setConfigured(true); setSetupOpen(false) }}
                     onClose={configured ? () => setSetupOpen(false) : undefined} />
         <Toaster position="bottom-right" theme={theme} closeButton gap={8} visibleToasts={TOASTS_AT_ONCE} toastOptions={{ className: 'font-sans' }} />
@@ -558,6 +527,7 @@ export function App() {
     // on a phone the page stops above the tab bar and below the notch
     <div className="grain flex h-[calc(100dvh/var(--z))] bg-bg-app pb-[calc(58px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] text-fg-1 antialiased md:pb-0">
       {rail}
+      <ReadAhead mode={mode} selected={selected} focus={focus} query={query} tab={tab} />
       <div className="relative flex min-w-0 flex-1 flex-col">
         {/* soft glow in the workspace's accent */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklch,var(--color-violet-500)_9%,transparent),transparent)]" />
@@ -568,13 +538,7 @@ export function App() {
         )}
         {/* no machine can work on what is in view: the open item's application, else the focused one, else every one held */}
         <HeldBanner held={heldInView()} />
-        {health?.overBudget && (
-          <div className="relative z-20 flex items-center gap-2.5 border-b border-wait/20 bg-wait/10 px-4 py-2 text-body text-wait-text">
-            <Wallet className="size-4 shrink-0" />
-            <span>Daily budget reached: ${health.spentToday.toFixed(2)} of ${health.settings.dailyBudgetUsd}. Queued runs wait until tomorrow or a higher cap.</span>
-            <button onClick={() => setSettingsOpen('limits')} className="ml-auto rounded-ctl px-2.5 py-1 font-medium transition-colors hover:bg-wait/15">Adjust</button>
-          </div>
-        )}
+        <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
         {/* one view at a time, drawn afresh on a switch (its entrance a short fade-in, never the old view fading out
             over it); Review and Ship share a shape, so without the key one was patched into the other */}
         {/* the desktop app asked for on a phone (the phone app's menu): the way back to the phone's own */}
@@ -583,7 +547,7 @@ export function App() {
         <Caught key={mode} what={viewLabel(mode, designView)}>
         <Suspense fallback={<Waiting />}>
         {focus && away.has(focus) && ['review', 'exec', 'focus', 'read'].includes(mode) ? <AwayRepo repo={focus} onAllApps={() => setFocus(undefined)} />
-          : mode === 'exec' ? execFrame : mode === 'standup' ? <Settled fill><Standup onOpenTicket={goTicket} toast={toast} tickets={tickets} /></Settled> : mode === 'running' ? <Settled fill><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled> : mode === 'skills' ? <SkillsWorkspace toast={toast} /> : mode === 'plans' ? <PlansWorkspace toast={toast} /> : mode === 'design' ? <DesignWorkspace view={designView} selected={selected} onSelect={select} feedOf={(id) => feedOf(deckKey('design', id, () => false, designView) ?? '')} focus={focus} ticketRepo={(id) => tickets.find((t) => t.id === id)?.repo} toast={toast} /> : reviewFrame}
+          : mode === 'exec' ? execFrame : mode === 'standup' ? <Settled fill><StandupLive onOpenTicket={goTicket} toast={toast} selected={selected} /></Settled> : mode === 'running' ? <Settled fill><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled> : mode === 'skills' ? <SkillsWorkspace toast={toast} /> : mode === 'plans' ? <PlansWorkspace toast={toast} /> : mode === 'design' ? <DesignLive view={designView} selected={selected} onSelect={select} focus={focus} toast={toast} /> : reviewFrame}
         </Suspense>
         </Caught>
         </div>
@@ -595,22 +559,22 @@ export function App() {
               whose words go from none to "Waiting for agents…"). Before, the sync's words pushed the refresh button
               along, and the update chip pushed the spend, the load and the alerts */}
           <Machine me={me} /><ScopeSwitch />
-          {refreshBtn}{syncState}
+          {refreshBtn}<SyncState mode={mode} />
           <span className="flex-1" />
           {/* a system alert (GitHub sync, memory, the Claude login) is about Concierge itself: nothing to open */}
           {/* in a focus block the alerts wait, faded, until it ends */}
-          <span className={focusBlock() ? 'pointer-events-none opacity-30' : 'contents'}><AlertDock alerts={alerts} now={now} onOpen={openAlert} /></span>
+          <span className={focusBlock() ? 'pointer-events-none opacity-30' : 'contents'}><AlertsLive onOpen={openAlert} /></span>
           {/* its place is kept until the figures are in (the width of the bare amount), so nothing beside it is pushed */}
-          {health ? <SpendChip health={health} onOpen={() => setSettingsOpen('usage')} /> : <span aria-hidden className="invisible inline-flex items-center gap-1 px-1.5 leading-[18px] tabular-nums">$0.00 today</span>}
+          <SpendLive onOpen={() => setSettingsOpen('usage')} />
           {/* the machine's load needs the width: below 1280 it is one click away in the rail's gauge */}
           <span className="hidden xl:contents"><LoadRibbon /></span>
           <span className="flex w-44 shrink-0 justify-end max-md:w-auto"><UpdateChip onOpen={() => setSettingsOpen('machines')} /></span>
         </footer>
       </div>
 
-      {settingsOpen && <Suspense fallback={null}><SettingsDialog open={!!settingsOpen} tab={settingsOpen || 'general'} onTab={(t) => { setParam('settings', t); try { localStorage.setItem('settings:last', t) } catch { /* private window */ } }} onClose={() => setSettingsOpen(false)} health={health} theme={theme} onTheme={setTheme} toast={toast}
+      {settingsOpen && <Suspense fallback={null}><SettingsLive open={!!settingsOpen} tab={settingsOpen || 'general'} onTab={(t) => { setParam('settings', t); try { localStorage.setItem('settings:last', t) } catch { /* private window */ } }} onClose={() => setSettingsOpen(false)} theme={theme} onTheme={setTheme} toast={toast}
                       onSetup={() => setSetupOpen(true)} /></Suspense>}
-      <Palette prs={prs ?? []} tickets={tickets} onPr={goPr} onTicket={goTicket} keys={shortcuts(views, role === 'developer' && repos.length > 0)} commands={[
+      <PaletteLive selected={selected} onPr={goPr} onTicket={goTicket} keys={shortcuts(views, role === 'developer' && repos.length > 0)} commands={[
         ...views.map((v) => ({ id: v.key, label: `Go to ${v.label}`, hint: v.hint, run: () => setMode(v.mode, v.design) })),
         ...(role === 'developer' ? repos.map((r) => ({ id: `map:${r}`, label: `Codebase map: ${r}`, run: () => goCodebase(r) })) : []),
         { id: 'today', label: 'Today', hint: 'what waits on you', run: () => { goPr(''); select(undefined) } },
@@ -629,7 +593,7 @@ export function App() {
 }
 
 /** The status bar's spend: the account in use and today's spend; the full meter opens above it. */
-function SpendChip({ health, onOpen }: { health: NonNullable<ReturnType<typeof useDeck>['health']>; onOpen: () => void }) {
+function SpendChip({ health, onOpen }: { health: Health; onOpen: () => void }) {
   const cap = health.settings?.dailyBudgetUsd ?? null, today = health.spentToday
   const tone = cap != null && today >= cap ? 'text-fail-text' : cap != null && today >= cap * 0.75 ? 'text-wait-text' : 'text-fg-2'
   return (
@@ -648,7 +612,7 @@ function SpendChip({ health, onOpen }: { health: NonNullable<ReturnType<typeof u
 }
 
 /** AI spend at a glance: today against the daily budget, and the last 7 days. Click to set the budget. */
-function SpendMeter({ health, onOpen }: { health: NonNullable<ReturnType<typeof useDeck>['health']>; onOpen: () => void }) {
+function SpendMeter({ health, onOpen }: { health: Health; onOpen: () => void }) {
   const today = health.spentToday
   const cap = health.settings?.dailyBudgetUsd ?? null
   const days = health.spendDays ?? []
@@ -711,4 +675,189 @@ function Detail({ children }: { children: React.ReactNode }) {
   // it, and its entrances ran again then (the panel dipped and flashed on every return). Before the paint, so none shows
   useLayoutEffect(() => { setFresh(true); const t = setTimeout(() => setFresh(false), 1200); return () => clearTimeout(t) }, [])
   return <div className={`h-full ${fresh ? 'fresh' : ''}`}>{children}</div>
+}
+
+// ── the lists, read where they are shown ─────────────────────────────────────────────────────────────────────────────
+// The frame above holds no list: each part below reads its own share of the live state (live.ts) and is the only thing
+// drawn again when that share changes. A page kept alive but hidden doesn't listen until it is shown again.
+const NONE: never[] = []
+/** Without the PRs of a repository that isn't on this machine (the open one stays). */
+const herePrs = (all: PrView[], away: Set<string>, selected?: string) => (away.size ? all.filter((p) => !away.has(p.repo) || p.id === selected) : all)
+const hereTickets = (all: TicketView[], away: Set<string>, selected?: string) => (away.size ? all.filter((t) => !t.repo || !away.has(t.repo) || t.id === selected) : all)
+/** Review under the focus: its PRs (the open one stays listed, even from a link into another repo, and an open stack's). */
+const focusedPrs = (prs: PrView[], tickets: TicketView[], focus?: string, selected?: string) => {
+  if (!focus) return prs
+  const stack = selected?.startsWith('stack:') ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined
+  return prs.filter((p) => p.repo === focus || p.id === selected || stack?.members.includes(p))
+}
+/** The focused repo's tickets; the open one always stays listed, even from a link into another repo. */
+const scopedTickets = (tickets: TicketView[], focus?: string, selected?: string) => (focus ? tickets.filter((t) => t.repo === focus || t.id === selected) : tickets)
+
+type Lists = { mode: Mode; away: Set<string>; selected?: string; focus?: string; query: string; tab: Tab }
+/** The ids of the list in view, in its order: what j and k walk, and what is read ahead. */
+function idsInView(all: PrView[] | undefined, exec: { tickets: TicketView[] } | undefined, v: Lists): string[] {
+  const tickets = hereTickets(exec?.tickets ?? NONE, v.away, v.selected)
+  if (v.mode === 'exec') return orderedTickets(scopedTickets(tickets, v.focus, v.selected), v.query).map((t) => t.id)
+  return v.mode === 'review' && all ? ordered(focusedPrs(herePrs(all, v.away, v.selected), tickets, v.focus, v.selected), v.query, v.tab).map((p) => p.id) : []
+}
+/** The same, from the lists as they are this instant (a key press). */
+const listedIds = (v: Lists) => idsInView(livePrs(), liveExec(), v)
+
+/** What the frame shows of the lists: whether they are in, what is open, and the counts on the rail. */
+function shellOf(all: PrView[] | undefined, exec: { tickets: TicketView[]; configured: boolean; at?: string; hasKey: boolean } | undefined, away: Set<string>, mode: Mode, selected?: string) {
+  const prs = all && herePrs(all, away, selected), tickets = hereTickets(exec?.tickets ?? NONE, away, selected)
+  const pr = mode !== 'exec' ? prs?.find((p) => p.id === selected) : undefined
+  const stack = selected?.startsWith('stack:') && prs ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined
+  return {
+    prs: !!prs, needsYou: prs?.filter(waiting).length ?? 0, pr: pr && { id: pr.id, tab: tabOf(pr) },
+    stack: stack && { key: stack.key, tab: stack.members[0] ? tabOf(stack.members[0]) : undefined },
+    exec: exec && { configured: exec.configured, at: !!exec.at, hasKey: exec.hasKey },
+    ticket: mode !== 'review' ? tickets.find((t) => t.id === selected)?.id : undefined,
+    execWaiting: tickets.filter(ticketWaits).length,
+    ticketRepos: [...new Set(tickets.map((t) => t.repo).filter((r): r is string => !!r))],
+    // which application the open item is in
+    selRepo: (prs ?? NONE as PrView[]).find((p) => p.id === selected?.replace(/^stack:/, ''))?.repo ?? tickets.find((t) => t.id === selected?.replace(/^ticket:/, ''))?.repo,
+  }
+}
+
+/** The PRs and tickets this page lists, and the ones under the focus. Whoever calls it is drawn again when a PR or a
+ *  ticket changes: the lists and the open page do, the frame never does. */
+function useView(selected?: string, focus?: string) {
+  const away = useAway()
+  const prs = usePrsOf((all) => herePrs(all, away, selected))
+  const tickets: TicketView[] = useExecOf((e) => hereTickets(e.tickets, away, selected)) ?? NONE
+  const focused = useMemo(() => prs && focusedPrs(prs, tickets, focus, selected), [prs, tickets, focus, selected])
+  const scoped = useMemo(() => scopedTickets(tickets, focus, selected), [tickets, focus, selected])
+  return { away, prs, tickets, focused, scoped }
+}
+
+function ReviewList({ focus, ...p }: Omit<ComponentProps<typeof PrList>, 'prs'> & { focus?: string }) {
+  const { focused } = useView(p.selected, focus)
+  return focused ? <PrList prs={focused} {...p} /> : <ListSkeleton tabs />
+}
+function ShipList({ focus, waiting: all, ...p }: Omit<ComponentProps<typeof ExecList>, 'tickets' | 'missing' | 'now' | 'elsewhere'> & { focus?: string; waiting: number }) {
+  const { scoped } = useView(p.selected, focus)
+  const missing = useExecOf((e) => e.missing)
+  return <ExecList tickets={scoped} missing={missing} now={useNow()} elsewhere={focus ? all - scoped.filter((t) => !t.dimmed && ['needs-you', 'tend'].includes(groupOf(t).id)).length : 0} {...p} />
+}
+function TodayLive({ selected, ...p }: Omit<ComponentProps<typeof Today>, 'prs' | 'tickets' | 'health' | 'now'> & { selected?: string }) {
+  const { focused, scoped } = useView(selected, p.focus)
+  return <Today prs={focused ?? NONE} tickets={scoped} health={useHealth()} now={useNow()} {...p} />
+}
+function ExecHomeLive({ selected, ...p }: Omit<ComponentProps<typeof ExecHome>, 'tickets' | 'prs' | 'now'> & { selected?: string }) {
+  const { prs, scoped } = useView(selected, p.repo)
+  return <ExecHome tickets={scoped} prs={prs ?? NONE} now={useNow()} {...p} />
+}
+/** An open PR's page: the PR, its feed and the clock are read here, so they reach this page and no other. */
+function PrPageLive({ id, selected, refreshing, onSync, ...p }: Omit<ComponentProps<typeof PrThread>, 'pr' | 'feed' | 'now' | 'prs' | 'sync'> & { id: string; selected?: string; refreshing: boolean; onSync: () => void }) {
+  const { away, prs } = useView(selected)
+  const feed = useFeed(id), now = useNow()
+  const sync = useHealthOf((h) => ({ at: h.lastPollAt, polling: !!h.polling }))
+  const pr = prs?.find((x) => x.id === id)
+  if (!pr) return null
+  return away.has(pr.repo) ? <NotHere repo={pr.repo} what="pull request" />
+    : <PrThread pr={pr} feed={feed} now={now} prs={prs ?? NONE} sync={{ at: sync?.at, syncing: !!sync?.polling || refreshing, onSync }} {...p} />
+}
+function TicketPageLive({ id, selected, ...p }: Omit<ComponentProps<typeof TicketThread>, 't' | 'actions' | 'missing' | 'feed' | 'sync'> & { id: string; selected?: string }) {
+  const { away, tickets } = useView(selected)
+  const board = useExecOf((e) => ({ actions: e.actions, missing: e.missing, at: e.at, polling: !!e.polling }))
+  const feed = useFeed(`ticket:${id}`)
+  const onSync = useStable(() => void api('/exec/poll', {}).catch(() => {}))
+  const t = tickets.find((x) => x.id === id)
+  if (!t) return null
+  return t.repo && away.has(t.repo) ? <NotHere repo={t.repo} what="ticket" />
+    : <TicketThread t={t} actions={board?.actions ?? NONE} missing={board?.missing} feed={feed} sync={{ at: board?.at, syncing: !!board?.polling, onSync }} {...p} />
+}
+function StackLive({ selected, onSelect, onTicket }: { selected: string; onSelect: (id: string) => void; onTicket: (id: string) => void }) {
+  const { prs, tickets } = useView(selected)
+  const stack = useMemo(() => (prs ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined), [prs, tickets, selected])
+  return stack ? <StackPage stack={stack} prs={prs ?? NONE} waiting={waiting} onSelect={onSelect} onTicket={onTicket} toast={toast} /> : null
+}
+/** What the focus picker counts: the current workspace's work in each application. */
+function RepoPickerLive({ repos, mode, selected, ...p }: Omit<ComponentProps<typeof RepoPicker>, 'repos' | 'total' | 'unit'> & { repos: string[]; mode: Mode; selected?: string }) {
+  const away = useAway(), held = useHeld()
+  const c = useLists((all, exec) => {
+    const prs = all ? herePrs(all, away, selected) : (NONE as PrView[]), tickets = hereTickets(exec?.tickets ?? NONE, away, selected)
+    return { total: mode === 'exec' ? tickets.length : prs.length, repos: repos.map((r) => mode === 'exec'
+      ? { repo: r, tickets: tickets.filter((t) => t.repo === r).length, waiting: tickets.filter((t) => t.repo === r && ['needs-you', 'tend'].includes(groupOf(t).id)).length, away: away.has(r), held: held[r] }
+      : { repo: r, tickets: prs.filter((x) => x.repo === r).length, waiting: prs.filter((x) => x.repo === r && waiting(x)).length, away: away.has(r), held: held[r] }) }
+  })
+  return <RepoPicker repos={c.repos} total={c.total} unit={mode === 'exec' ? 'ticket' : 'PR'} {...p} />
+}
+const RepoListLive = (p: Omit<ComponentProps<typeof RepoList>, 'now' | 'version'>) => <RepoList {...p} now={useNow()} version={useHealthOf((h) => h.lastPollAt)} />
+const CodebaseLive = (p: Omit<ComponentProps<typeof CodebaseView>, 'health'>) => <CodebaseView {...p} health={useHealth()} />
+const OnboardingLive = (p: Omit<ComponentProps<typeof Onboarding>, 'health'>) => <Onboarding {...p} health={useHealth()} />
+const SettingsLive = (p: Omit<ComponentProps<typeof SettingsDialog>, 'health'>) => <SettingsDialog {...p} health={useHealth()} />
+function StandupLive({ selected, ...p }: Omit<ComponentProps<typeof Standup>, 'tickets'> & { selected?: string }) {
+  return <Standup {...p} tickets={useView(selected).tickets} />
+}
+function PaletteLive({ selected, ...p }: Omit<ComponentProps<typeof Palette>, 'prs' | 'tickets'> & { selected?: string }) {
+  const { prs, tickets } = useView(selected)
+  return <Palette prs={prs ?? NONE} tickets={tickets} {...p} />
+}
+/** Design reads the conversation of what is open in it (a capture's, a baseline's setup, a view's own). */
+function DesignLive(p: Omit<ComponentProps<typeof DesignWorkspace>, 'feedOf' | 'ticketRepo'>) {
+  const { tickets } = useView(p.selected)
+  const key = deckKey('design', p.selected, () => false, p.view)
+  const feed = useFeed(key)
+  return <DesignWorkspace {...p} ticketRepo={(id) => tickets.find((t) => t.id === id)?.repo}
+                          feedOf={(id) => { const k = deckKey('design', id, () => false, p.view) ?? ''; return k === key ? feed : peekFeed(k) ?? NONE }} />
+}
+/** The items either side of the open one, read ahead once the page is idle: j / k (or the next row down) opens them
+ *  whole instead of empty for the time the fetch takes (a row the pointer rests on is read ahead by its list). */
+function ReadAhead(v: Omit<Lists, 'away'>) {
+  const away = useAway(), { mode } = v
+  const around = useLists((all, exec) => {
+    if (!v.selected) return ''
+    const ids = idsInView(all, exec, { ...v, away }), at = ids.indexOf(v.selected)
+    return at < 0 ? '' : [ids[at - 1], ids[at + 1]].filter(Boolean).join(' ')
+  })
+  useEffect(() => {
+    if (!around) return
+    const go = () => { for (const id of around.split(' ')) prefetchFeed(mode === 'exec' ? `ticket:${id}` : id) }
+    if (typeof requestIdleCallback === 'undefined') { const t = setTimeout(go, 300); return () => clearTimeout(t) }
+    const t = requestIdleCallback(go, { timeout: 1000 })
+    return () => cancelIdleCallback(t)
+  }, [around, mode])
+  return null
+}
+
+// ── the status bar's live parts ──────────────────────────────────────────────────────────────────────────────────────
+/** How the sync with GitHub (in Ship: Linear) stands; the only part of the bar the clock redraws. */
+function SyncState({ mode }: { mode: Mode }) {
+  const health = useHealth(), connected = useConnected(), now = useNow()
+  const execAt = useExecOf((e) => e.at)
+  const paused = !!health?.traffic?.slowedUntil && health.traffic.slowedUntil > Date.now()
+  return (
+    // a phone: its icon or dot alone (the words for the screen reader), never a word cut in half
+    <span className="flex min-w-0 items-center gap-1.5 truncate" title={paused ? `${health?.pollError ?? 'GitHub asked Concierge to slow down'}. GitHub counts every client of your account (your agents' gh too); Concierge asked it ${health?.traffic?.lastMinute ?? 0} times in the last minute${health?.traffic?.refused ? `, and it refused ${health.traffic.refused.what}` : ''}.` : health?.pollError}>
+      {!connected ? <><WifiOff className="size-3.5 shrink-0 text-fail-text" /><span className="max-sm:sr-only">reconnecting</span></>
+        // GitHub asked to slow down: a pause that ends by itself, not a failure
+        : paused ? <><Clock className="size-3.5 shrink-0 text-wait-text" /><span className="max-sm:sr-only">GitHub paused until {new Date(health!.traffic!.slowedUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></>
+        : health?.pollError ? <><TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="max-sm:sr-only">GitHub sync failed</span></>
+        : health?.polling ? <><LoaderCircle className="size-3.5 shrink-0 animate-spin" /><span className="max-sm:sr-only">syncing</span></>
+        : <><span className="size-1.5 shrink-0 rounded-full bg-ok shadow-[0_0_0_3px_rgb(16_185_129/0.15)]" /><span className="max-sm:sr-only">synced {ago(mode === 'exec' ? execAt : health?.lastPollAt, now)}</span></>}
+    </span>
+  )
+}
+function AlertsLive({ onOpen }: { onOpen: (a: Alert) => void }) {
+  const alerts = useAlerts()
+  usePinNotifications(alerts, onOpen)
+  return <AlertDock alerts={alerts} now={useNow()} onOpen={onOpen} />
+}
+function SpendLive({ onOpen }: { onOpen: () => void }) {
+  const health = useHealth()
+  // its place is kept until the figures are in (the width of the bare amount), so nothing beside it is pushed
+  return health ? <SpendChip health={health} onOpen={onOpen} /> : <span aria-hidden className="invisible inline-flex items-center gap-1 px-1.5 leading-[18px] tabular-nums">$0.00 today</span>
+}
+function BudgetBanner({ onAdjust }: { onAdjust: () => void }) {
+  const over = useHealthOf((h) => (h.overBudget ? { spent: h.spentToday, cap: h.settings.dailyBudgetUsd } : null))
+  if (!over) return null
+  return (
+    <div className="relative z-20 flex items-center gap-2.5 border-b border-wait/20 bg-wait/10 px-4 py-2 text-body text-wait-text">
+      <Wallet className="size-4 shrink-0" />
+      <span>Daily budget reached: ${over.spent.toFixed(2)} of ${over.cap}. Queued runs wait until tomorrow or a higher cap.</span>
+      <button onClick={onAdjust} className="ml-auto rounded-ctl px-2.5 py-1 font-medium transition-colors hover:bg-wait/15">Adjust</button>
+    </div>
+  )
 }
