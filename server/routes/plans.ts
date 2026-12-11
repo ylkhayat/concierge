@@ -3,14 +3,16 @@ import { saveConfig, userConfig } from '../config.ts'
 import { prdView, rulesCheck, rulesFix } from '../plans.ts'
 import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
-import { addToProject as addPlanToProject, applyScenario as applyPlanScenario, applyVision, create as createPlan, setScenario as setPlanScenario, addToScenario, edit as editPlan, linearProjects, linearTeams, linkProject, syncProject, newPlan, planOf, plans as allPlans, removePlan, setPlan, talk as talkPlan, undoRedo as undoRedoPlan, withHistory, type Op as PlanOp } from '../plans.ts'
+import { addToProject as addPlanToProject, applyScenario as applyPlanScenario, applyVision, create as createPlan, setScenario as setPlanScenario, addToScenario, edit as editPlan, linearProjects, linearTeams, linkProject, syncProject, newPlan, planOf, plans as allPlans, setPlan, talk as talkPlan, undoRedo as undoRedoPlan, withHistory, type Op as PlanOp } from '../plans.ts'
 import { complianceFor, githubProjects, orgs, ownerRepos, planOrg, setTracker, setWorkspace, workspaceOffers } from '../orgs.ts'
 import type { Hono as App } from 'hono'
+import { NewPlanBody, PlanFields, PlanOps, PlanProject, PlanRulesBody, TrackerBody, Words, WorkspaceBody } from '../../shared/api.ts'
+import { bodyOf } from './validate.ts'
 
 export function plansRoutes(app: App) {
   const planErr = (c: Context, e: unknown) => c.json({ error: (e as Error).message }, 400)
   app.get('/plans', (c) => c.json({ plans: allPlans().map(({ id, title, method, nodes, busy, creating, at }) => ({ id, title, method, count: nodes.length, made: nodes.filter((n) => n.created).length, busy, creating, at })) }))
-  app.post('/plans', async (c) => { const b = await c.req.json<{ title?: string; brief?: string; method?: 'agile' | 'waterfall'; appetite?: number; org?: string }>(); return c.json(newPlan(b.title ?? '', b.brief ?? '', b.method, b.appetite, b.org)) })
+  app.post('/plans', async (c) => { const a = await bodyOf(c, NewPlanBody); if (!a.ok) return a.res; const b = a.body; return c.json(newPlan(b.title ?? '', b.brief ?? '', b.method ?? undefined, b.appetite ?? undefined, b.org ?? undefined)) })
   // which organization a plan is for, and the compliance profile it is checked against (its own, the shared one, or off)
   app.get('/plans/:id/checks', async (c) => {
     const p = planOf(c.req.param('id'))
@@ -34,7 +36,8 @@ export function plansRoutes(app: App) {
   // repositories on GitHub to pick from
   app.get('/workspaces/offers', async (c) => c.json(await workspaceOffers()))
   app.post('/workspaces', async (c) => {
-    const { owner, on } = await c.req.json<{ owner?: string; on?: boolean }>()
+    const a = await bodyOf(c, WorkspaceBody); if (!a.ok) return a.res
+    const { owner, on } = a.body
     if (!owner || !/^[\w.-]{1,100}$/.test(owner)) return c.json({ error: 'Which organization' }, 400)
     setWorkspace(owner, on !== false)
     return c.json(await orgs())
@@ -45,17 +48,28 @@ export function plansRoutes(app: App) {
     try { return c.json(await ownerRepos(owner)) } catch (e) { return c.json({ error: `GitHub didn't list ${owner}'s repositories: ${(e as Error).message}` }, 502) }
   })
   app.post('/orgs', async (c) => {
-    const { owner, tracker } = await c.req.json<{ owner?: string; tracker?: string }>()
+    const a = await bodyOf(c, TrackerBody); if (!a.ok) return a.res
+    const { owner, tracker } = a.body
     if (!owner || !/^[\w.-]+$/.test(owner) || (tracker !== 'linear' && tracker !== 'github')) return c.json({ error: 'An organization and linear or github' }, 400)
     setTracker(owner, tracker)
     return c.json(await orgs())
   })
-  app.post('/plans/:id/project', async (c) => { try { const { project } = await c.req.json<{ project?: string }>().catch(() => ({ project: undefined })); if (!project) return c.json({ error: 'Which project?' }, 400); return c.json(withHistory(await linkProject(c.req.param('id'), project))) } catch (e) { return planErr(c, e) } })
+  app.post('/plans/:id/project', async (c) => { try { const a = await bodyOf(c, PlanProject); if (!a.ok) return a.res; const { project } = a.body; if (!project) return c.json({ error: 'Which project?' }, 400); return c.json(withHistory(await linkProject(c.req.param('id'), project))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/sync', async (c) => { try { return c.json(withHistory(await syncProject(c.req.param('id')))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/vision', async (c) => { try { return c.json(withHistory(await applyVision(c.req.param('id')))) } catch (e) { return planErr(c, e) } })
   app.get('/plans/:id', (c) => { const p = planOf(c.req.param('id')); return p ? c.json(withHistory(p)) : c.json({ error: 'No such plan' }, 404) })
-  app.post('/plans/:id', async (c) => { try { return c.json(withHistory(setPlan(c.req.param('id'), await c.req.json()))) } catch (e) { return planErr(c, e) } })
-  app.post('/plans/:id/say', async (c) => { try { await talkPlan(c.req.param('id'), (await c.req.json<{ text: string }>()).text); return c.json(withHistory(planOf(c.req.param('id')))) } catch (e) { return planErr(c, e) } })
+  app.post('/plans/:id', async (c) => {
+    const a = await bodyOf(c, PlanFields); if (!a.ok) return a.res
+    // only a plan's own fields: the body is no way to write the rest of it (its nodes, its messages)
+    const { title, brief, method, skill, team, vision, org, people, pace, appetite } = a.body
+    const fields = Object.fromEntries(Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite }).filter(([, x]) => x !== undefined))
+    try { return c.json(withHistory(setPlan(c.req.param('id'), fields))) } catch (e) { return planErr(c, e) }
+  })
+  app.post('/plans/:id/say', async (c) => {
+    const a = await bodyOf(c, Words); if (!a.ok) return a.res
+    if (!a.body.text?.trim()) return c.json({ error: 'Say something' }, 400)
+    try { await talkPlan(c.req.param('id'), a.body.text); return c.json(withHistory(planOf(c.req.param('id')))) } catch (e) { return planErr(c, e) }
+  })
   // a plan against its workspace's rules (planRules.ts): what doesn't follow them, and the fix (into the draft)
   app.get('/plans/:id/rules', async (c) => { try { return c.json(await rulesCheck(c.req.param('id'))) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
   app.post('/plans/:id/rules/fix', async (c) => { try { const r = await rulesFix(c.req.param('id')); return c.json({ ...r, plan: withHistory(r.plan) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
@@ -63,19 +77,19 @@ export function plansRoutes(app: App) {
   app.get('/plans/:id/prd', async (c) => { try { return c.json(await prdView(c.req.param('id'))) } catch (e) { return c.json({ error: (e as Error).message }, 400) } })
   // a workspace's planning rules (Settings → Workspaces)
   app.post('/plan-rules', async (c) => {
-    const { owner, rules } = await c.req.json<{ owner: string; rules: Partial<Rules> }>()
+    const a = await bodyOf(c, PlanRulesBody); if (!a.ok) return a.res
+    const { owner } = a.body, rules = (a.body.rules ?? {}) as Partial<Rules>
     if (!owner) return c.json({ error: 'Which workspace?' }, 400)
     saveConfig({ planRules: { ...userConfig().planRules, [owner]: { ...userConfig().planRules?.[owner], ...rules } } })
     return c.json(rulesFor(owner))
   })
   app.get('/plan-rules', (c) => c.json(rulesFor(c.req.query('owner'))))
-  app.post('/plans/:id/scenario', async (c) => { try { return c.json(withHistory(setPlanScenario(c.req.param('id'), (await c.req.json<{ ops: PlanOp[] }>()).ops ?? []))) } catch (e) { return planErr(c, e) } })
-  app.post('/plans/:id/scenario/add', async (c) => { try { return c.json(withHistory(addToScenario(c.req.param('id'), (await c.req.json<{ ops: PlanOp[] }>()).ops ?? []))) } catch (e) { return planErr(c, e) } })
+  app.post('/plans/:id/scenario', async (c) => { const a = await bodyOf(c, PlanOps); if (!a.ok) return a.res; try { return c.json(withHistory(setPlanScenario(c.req.param('id'), (a.body.ops ?? []) as PlanOp[]))) } catch (e) { return planErr(c, e) } })
+  app.post('/plans/:id/scenario/add', async (c) => { const a = await bodyOf(c, PlanOps); if (!a.ok) return a.res; try { return c.json(withHistory(addToScenario(c.req.param('id'), (a.body.ops ?? []) as PlanOp[]))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/scenario/apply', async (c) => { try { return c.json(await applyPlanScenario(c.req.param('id'))) } catch (e) { return planErr(c, e) } })
-  app.post('/plans/:id/edit', async (c) => { try { return c.json(withHistory(editPlan(c.req.param('id'), (await c.req.json<{ ops: PlanOp[] }>()).ops))) } catch (e) { return planErr(c, e) } })
+  app.post('/plans/:id/edit', async (c) => { const a = await bodyOf(c, PlanOps); if (!a.ok) return a.res; try { return c.json(withHistory(editPlan(c.req.param('id'), (a.body.ops ?? []) as PlanOp[]))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/create', async (c) => { try { return c.json(withHistory(await createPlan(c.req.param('id')))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/github-project', async (c) => { try { return c.json(withHistory(await addPlanToProject(c.req.param('id')))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/undo', (c) => { try { return c.json(withHistory(undoRedoPlan(c.req.param('id'), true))) } catch (e) { return planErr(c, e) } })
   app.post('/plans/:id/redo', (c) => { try { return c.json(withHistory(undoRedoPlan(c.req.param('id'), false))) } catch (e) { return planErr(c, e) } })
-  app.post('/plans/:id/remove', (c) => { removePlan(c.req.param('id')); return c.json({ ok: true }) })
 }

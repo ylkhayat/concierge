@@ -23,6 +23,23 @@ export const TicketWords = v.looseObject({ text, to: text })
 export const SettingsBody = v.looseObject({ timezone: text, jobMachine: text, maxJobs: v.optional(v.number()), replanCapUsd: v.optional(v.number()), dailyBudgetUsd: v.nullish(v.number()) })
 /** POST /access: who may open it through the tailnet link. */
 export const AccessBody = v.looseObject({ logins: v.array(v.string()) })
+/** POST /plans: a new plan (appetite in weeks; 0 or none: no appetite). */
+export const NewPlanBody = v.looseObject({ title: v.nullish(v.string()), brief: v.nullish(v.string()), method: v.nullish(v.picklist(['agile', 'waterfall'])), appetite: v.nullish(v.number()), org: v.nullish(v.string()) })
+/** POST /plans/:id: a change to a plan's own fields (appetite: weeks, or null for none). Only these are kept. */
+export const PlanFields = v.looseObject({
+  title: text, brief: text, method: v.optional(v.picklist(['agile', 'waterfall'])), skill: text, team: text, vision: text, org: text,
+  people: v.optional(v.number()), pace: v.optional(v.number()), appetite: v.nullish(v.number()),
+})
+/** POST /plans/:id/project: the Linear project (or GitHub Project) a plan contributes to. */
+export const PlanProject = v.looseObject({ project: text })
+/** POST /plans/:id/scenario, /scenario/add, /edit: moves on the board (each op is checked by the plan, not here). */
+export const PlanOps = v.looseObject({ ops: v.optional(v.array(v.looseObject({}))) })
+/** POST /plan-rules: a workspace's planning rules; only those sent change. */
+export const PlanRulesBody = v.looseObject({ owner: text, rules: some })
+/** POST /workspaces: add (on) or take away a workspace. */
+export const WorkspaceBody = v.looseObject({ owner: text, on: flag })
+/** POST /orgs: where an organization manages its work. */
+export const TrackerBody = v.looseObject({ owner: text, tracker: text })
 /** POST /pins and /aside: bookmark (on) or drop one (key: "pr:<id>" or "ticket:<id>"). */
 export const PinBody = v.looseObject({ key: v.string(), on: flag })
 /** POST /lane: the lane of what is being typed (asked: what it answers). */
