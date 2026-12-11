@@ -27,7 +27,7 @@ import { CLAUDE_HOME, agentHomesReady } from './agentHome.ts'
 import { cloneState, reviewIn } from './setup.ts'
 import { noCrit, NO_CRIT_REVISE, ownReviewKey } from './crit.ts'
 import { directionNote } from './stackDirection.ts'
-import { brief, capOf, keepSession, modelOf, routeReply } from './replyRoute.ts'
+import { brief, capOf, keepSession, likelyRoute, modelOf, routeReply } from './replyRoute.ts'
 import { accountOf, accounts, available, chosenFor, codexWindowsOf, kindOf, limitedUntil, limitUntil, llamaPulling, markLimited, openaiAuth, providerFor, identityOf, spawnAgent, tokensOf, watchClaudePlan, type ProviderId, type Work } from './providers.ts'
 import { eventsSync, eventsWritten, stateEpoch, transition } from './lifecycle.ts'
 import { fleet } from './fleet.ts'
@@ -405,6 +405,9 @@ const paused = new Set<string>()
 // as a file in their folder: copied across, a run continues the same conversation on the new one. Codex's can't move,
 // so work on OpenAI moves only before it has started.
 const moving = new Map<string, ProviderId>() // stopped to move: where to
+// a reply started at once as a small edit that the small model, sorting it beside the agent, read as real work: stopped
+// to go on with the large model (replyRoute.ts likelyRoute)
+const redirected = new Set<string>()
 // Claude Code itself (a Claude account, or Llama through Ollama): takes its prompt on stdin and keeps a conversation as
 // a file that can be carried to another such account. Codex and Copilot take the prompt once, as an argument
 const isClaudeCode = (p: ProviderId) => kindOf(p) === 'claude' || kindOf(p) === 'llama'
@@ -1371,6 +1374,7 @@ function start(pr: Pr, on?: string) {
     return transition('job', pr.id, job.queuedAt, job, to, cause, extra, { kind: job.kind, costUsd: job.costUsd, turns, refused: job.refused?.length, ...(ENDS.has(to) && usedBy(pr.id, cmd)) })
   }
   let turns: number | undefined
+  let spoke = false // the agent said or did something this run: its conversation is on disk
   const startedAt = new Date().toISOString(), wasPaused = !!job.pausedAt
   ev('running', job.continuing ? 'continued' : 'started', { startedAt, endedAt: undefined, error: undefined, costUsd: undefined, refused: undefined, denials: [], pausedAt: undefined })
   let asked = isFollowUp(job.kind) ? job.prompt! : fill(slot(job.kind as 'review' | 'revise', job.as ?? 'developer'), { number: pr.number, repo: pr.repo })
@@ -1417,7 +1421,8 @@ function start(pr: Pr, on?: string) {
       '--append-system-prompt', config.agent[pr.mine ? 'revise' : 'review'].instructions + linkNote({ pr }) + directionNote(pr) + normsNote(pr.repo) + (pr.mine ? stackNote(pr) + WATCH_NOTE : '') + WT_NOTE + DECIDE_NOTE + keptMethod('everyRun') + devlogs + skillsNote() + accountNote(job.provider, pr.id) + (pr.mine ? '' : UNTRUSTED_NOTE), ...devlogArgs(),
     ],
     untrusted: !pr.mine,
-    onMessage: (_m, line) => {
+    onMessage: (m, line) => {
+      if (m.type === 'assistant') spoke = true
       const port = line.match(CRIT_URL)?.[1]
       if (port && job.critPort !== Number(port)) { job.critPort = Number(port); save(); bus.emit('change') }
     },
@@ -1466,6 +1471,15 @@ function start(pr: Pr, on?: string) {
       if (e.cancelled) { // you stopped it: that is the whole story, whatever its exit says
         ev('cancelled', 'cancelled by you', { continuing: false })
         save(); bus.emit('change'); bus.emit('finished', pr.id, job); pump(); return
+      }
+      if (redirected.delete(pr.id) && !e.resulted) {
+        // started at once as a small edit, and sorted as real work a moment later: the large model takes it. It goes on
+        // in its conversation when that is on disk (it was there before, or the agent already spoke); one stopped before
+        // its first word in a conversation of its own starts that conversation again, with the same words
+        const kept = spoke || job.resumed !== false
+        ev('queued', 'redirected', { continuing: kept, route: 'change', escalated: true, capped: false, error: undefined, ...(!kept && { sessionId: randomUUID() }) })
+        told('event', 'More than a quick edit: the large model takes it' + (kept ? ', in the same conversation.' : '.'))
+        save(); bus.emit('change'); pump(); return
       }
       if (moveTo && !e.resulted) { // stopped to move to the account that leads now (one that finished first has nothing to move): it continues there, same conversation
         const to = moveTo
@@ -1546,11 +1560,34 @@ function start(pr: Pr, on?: string) {
     onError: (e) => { job.error = e.message },
   })
   if (job.kind !== 'reply' || job.continuing || job.route) return void go()
-  // a new reply: sorted (and answered, when the last report already answers it) before any agent starts
-  routeReply(pr, job.prompt ?? job.said ?? '', job).then((r) => {
+  // a long conversation gone cold costs its whole length again on every turn: a short one from its last report instead
+  const shorten = () => {
+    if (job.resumed === false || keepSession(job)) return
+    asked = job.prompt = `${brief(pr, job)}\n\n${job.prompt ?? ''}`
+    Object.assign(job, { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0 })
+    note(pr.id, { at: new Date().toISOString(), kind: 'event', text: 'A fresh, short conversation from its last report (the earlier one was long).' })
+  }
+  const said = job.prompt ?? job.said ?? ''
+  const sort = () => routeReply(pr, said, job).then((r) => { if (r.costUsd) addSpend(r.costUsd, providerFor('small', pr.repo)); return r })
+  // a new reply whose words say where it goes starts at once (replyRoute.ts likelyRoute): real work on the large model
+  // with nothing sorted at all, a small edit with the small model sorting it beside the agent, which is stopped and
+  // sent on to the large model only when that reads it as real work
+  const likely = likelyRoute(said)
+  if (likely === 'edit' || likely === 'change') {
+    job.route = likely
+    shorten(); save(); go()
+    if (likely === 'edit') void sort().then((r) => {
+      // still this run, still before its result: a run that already answered is left to finish
+      if (r.route !== 'change' || pr.job !== job || job.state !== 'running' || job.startedAt !== startedAt || job.route !== 'edit' || !children.has(pr.id) || resultIn.has(pr.id)) return
+      redirected.add(pr.id)
+      children.get(pr.id)?.kill('SIGTERM')
+    })
+    return
+  }
+  // one that only asks, or whose words don't say: sorted (and answered, when the last report already answers it) before any agent starts
+  void sort().then((r) => {
     if (job.state !== 'running') return // stopped while it was being sorted
     job.route = r.route
-    if (r.costUsd) addSpend(r.costUsd, providerFor('small', pr.repo))
     if (r.answer) {
       const at = new Date().toISOString()
       Object.assign(job, { summary: r.answer, costUsd: r.costUsd, endedAt: at })
@@ -1561,12 +1598,7 @@ function start(pr: Pr, on?: string) {
       times.ended(pr.id, 'answered', true)
       save(); bus.emit('change'); bus.emit('finished', pr.id, job); pump(); return
     }
-    if (job.resumed !== false && !keepSession(job)) {
-      // a long conversation gone cold costs its whole length again on every turn: a short one from its last report instead
-      asked = job.prompt = `${brief(pr, job)}\n\n${job.prompt ?? ''}`
-      Object.assign(job, { sessionId: randomUUID(), resumed: false, sessionCostBefore: 0 })
-      note(pr.id, { at: new Date().toISOString(), kind: 'event', text: 'A fresh, short conversation from its last report (the earlier one was long).' })
-    }
+    shorten()
     save(); go()
   })
 }
@@ -1653,19 +1685,36 @@ export function enqueueExec(ids: string[], repo: string, auto = false, action?: 
     note(`exec:${run.id}`, { at: run.queuedAt, kind: 'section', text: run.label ? `${run.label} · ${run.ids.join(' → ')}` : `Ship ${run.ids.join(' → ')}` })
     note(`exec:${run.id}`, { at: run.queuedAt, kind: 'you', text: run.said }); run.shown = true
   }
-  // fresh work on a ticket is planned first (its skills and setup, router.ts): it starts once the plan is in
+  // fresh work on a ticket is planned (its skills and setup, router.ts) beside its start, never before it: the run
+  // starts at once, and a plan that comes in after its instructions were written is told to it between its steps
+  // (planBeside). Only a tool that takes no words mid-run (Codex, Copilot) still waits for its plan, a minute at most
   if (planner && !action?.resume && !action?.prompt) {
-    run.planning = true
-    const done = () => { if (!run.planning) return; run.planning = false; save(); bus.emit('exec'); pump() }
-    setTimeout(done, 60_000).unref() // a plan that takes too long: it starts without one
-    void planner(run).catch(() => {}).finally(done)
+    if (isClaudeCode(provider)) { planning.add(run.id); void planner(run).catch(() => {}).finally(() => planBeside(run)) }
+    else {
+      run.planning = true
+      const done = () => { if (!run.planning) return; run.planning = false; save(); bus.emit('exec'); pump() }
+      setTimeout(done, 60_000).unref() // a plan that takes too long: it starts without one
+      void planner(run).catch(() => {}).finally(done)
+    }
   }
   save(); bus.emit('exec'); pump()
   return run
 }
-/** Plans a fresh ticket run before it starts (set by the server, which has the tickets). */
+/** Plans a fresh ticket run (set by the server, which has the tickets). */
 let planner: ((run: ExecRun) => Promise<void>) | undefined
 export const planRunsWith = (f: (run: ExecRun) => Promise<void>) => { planner = f }
+// the runs being planned beside their start, and those of them whose instructions were written before the plan was in:
+// the plan is theirs to be told
+const planning = new Set<string>(), unplanned = new Set<string>()
+/** A run's plan is in (or there is none). One that started without it is told now, between its steps; one still in the queue gets it with its instructions. */
+function planBeside(run: ExecRun) {
+  const key = runKey(run), child = children.get(key), late = unplanned.delete(run.id)
+  planning.delete(run.id)
+  save(); bus.emit('exec')
+  if (!late || !run.plan || run.state !== 'running' || !child?.stdin?.writable || resultIn.has(key)) return
+  const text = planNote(run.plan).trim()
+  if (text) child.stdin.write(userLine(`(From Concierge, while you work; nothing was stopped.) ${text}`))
+}
 
 // The person's dev servers' recent output, kept by bin/devlog on their machine and synced here: listed for every run,
 // and readable to it, so an agent reads what their server said instead of guessing. Re-read every minute, off the thread.
@@ -1837,6 +1886,7 @@ function startExec(run: ExecRun, on?: string) {
   }
   run.machine = on ?? fleet.machine
   if (on) note(key, { at: new Date().toISOString(), kind: 'event', text: `Runs on ${on}.` })
+  if (planning.has(run.id) && !run.plan) unplanned.add(run.id) // its plan, when it comes after this, is told to it (planBeside)
   runAgent({
     key, label: `${run.label ?? 'Ship'} ${run.ids.join(' → ')}`, cwd: config.repos[run.repo], repo: run.repo, on, sideOnly: run.role === 'stack',
     provider: run.provider, onSession: (id) => { if (run.sessionId !== id) { run.sessionId = id; save() } },
