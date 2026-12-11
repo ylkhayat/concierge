@@ -12,6 +12,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from './Button.tsx'
 
 const OUT = 200 // ms its content stays while it leaves (the exit transition in recipes.css)
+// Sheets that own a history entry (`back`), the innermost last: the phone's Back closes that one only, not every sheet
+// stacked under it. `selfBack`: the popstates we cause ourselves by taking an entry off, which close nothing.
+const backs: { close: () => void }[] = []
+let selfBack = 0
+if (typeof addEventListener !== 'undefined') addEventListener('popstate', () => { if (selfBack) { selfBack--; return } backs.pop()?.close() })
 const lightDismiss = typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype
 
 type Props = {
@@ -25,11 +30,13 @@ type Props = {
   /** its actions, at the bottom, the one to do last (on the right) */
   footer?: ReactNode
   size?: 'sm' | 'md' | 'lg'
+  /** a sheet from the bottom: always nearly the whole height (a reader), not just as tall as its content */
+  tall?: boolean
   /** false: it must be answered (only its own buttons close it). Rare: nearly everything can be backed out of. */
   dismissable?: boolean
 }
 
-function Modal({ open, onClose, title, description, children, footer, size = 'md', dismissable = true, edge, back }: Props & { edge?: 'bottom' | 'right'; back?: boolean }) {
+function Modal({ open, onClose, title, description, children, footer, size = 'md', dismissable = true, tall, edge, back }: Props & { edge?: 'bottom' | 'right'; back?: boolean }) {
   const id = 'dlg' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const box = useRef<HTMLDialogElement>(null), body = useRef<HTMLDivElement>(null)
   const [kept, setKept] = useState(open) // its content, kept while it leaves
@@ -37,6 +44,9 @@ function Modal({ open, onClose, title, description, children, footer, size = 'md
   const entry = useRef(false) // a history entry of ours is on top (Back closes the sheet, not the page)
   const closed = useRef(onClose)
   closed.current = onClose
+  const me = useRef({ close: () => { entry.current = false; closed.current() } })
+  /** takes our history entry off, when it is still on (closed some way other than Back) */
+  const release = () => { if (!entry.current) return; entry.current = false; const i = backs.indexOf(me.current); if (i >= 0) backs.splice(i, 1); selfBack++; history.back() }
 
   useEffect(() => {
     const d = box.current
@@ -47,21 +57,18 @@ function Modal({ open, onClose, title, description, children, footer, size = 'md
         d.showModal()
         ;(d.querySelector<HTMLElement>('[data-autofocus]') ?? d).focus()
       }
-      if (back && !entry.current) { entry.current = true; history.pushState({ sheet: id }, '') }
+      if (back && !entry.current) { entry.current = true; backs.push(me.current); history.pushState({ sheet: id }, '') }
       return
     }
     if (d.open) d.close()
     setDrag(0)
-    if (entry.current) { entry.current = false; history.back() } // closed some other way than Back: take our entry off
+    release() // closed some other way than Back: take our entry off
     const t = setTimeout(() => setKept(false), OUT)
     return () => clearTimeout(t)
   }, [open, back, id])
-  useEffect(() => {
-    if (!back) return
-    const onPop = () => { if (entry.current) { entry.current = false; closed.current() } }
-    addEventListener('popstate', onPop)
-    return () => removeEventListener('popstate', onPop)
-  }, [back])
+  // gone while open: its entry goes with it (a moment later: development's mount, unmount, mount must not take it off)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; setTimeout(() => { if (!mounted.current) release() }, 0) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a bottom sheet is pulled down from anywhere on it while its content is at the top
   useEffect(() => {
@@ -95,10 +102,11 @@ function Modal({ open, onClose, title, description, children, footer, size = 'md
   return (
     <dialog ref={box} aria-modal="true" aria-labelledby={`${id}t`} aria-describedby={description ? `${id}d` : undefined} tabIndex={-1}
             {...{ closedby: dismissable ? 'any' : 'none' }}
-            data-edge={edge} data-size={size} data-dragging={drag ? '' : undefined} style={drag ? { translate: `0 ${drag}px` } : undefined}
+            data-edge={edge} data-size={size} data-tall={tall ? '' : undefined} data-dragging={drag ? '' : undefined} style={drag ? { translate: `0 ${drag}px` } : undefined}
             className="modal"
-            onClose={() => closed.current()}
-            onCancel={(e) => { if (!dismissable) e.preventDefault() }}
+            // a dialog inside another (a sheet opened from a sheet): React bubbles its close and cancel up to the one around it
+            onClose={(e) => { if (e.target === e.currentTarget) closed.current() }}
+            onCancel={(e) => { if (e.target === e.currentTarget && !dismissable) e.preventDefault() }}
             // where the browser doesn't close a dialog on a click outside by itself: a press that lands on the dialog
             // element but outside its box is on the backdrop
             onPointerDown={(e) => {
