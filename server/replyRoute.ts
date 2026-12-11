@@ -50,6 +50,28 @@ Return only the structured output.`
  *  "what next?": its next moves are the agent's to compose (moves.ts), never restated from its last report. */
 export const asksToTry = (said: string) => /\bwhat(?:'s| is)? next\b|\bnext (?:moves?|steps?)\b|\bwhat (?:should|do|can) (?:we|i|you) do\b|\bhow (?:do|can|should) we (?:proceed|move on|go on)\b|\b(can|could|can't|cannot|couldn't|would|will|won't)\s+(you|it|we)\b|\b(did|have) you (try|tried|check|checked|look|looked)\b|^\s*(please|try|check|look|use|pull|read|fetch|open|search)\b/i.test(said)
 
+// --- where a reply most likely goes, from its words alone: nothing is waited for when they say it plainly
+// A message that only asks ("why did the test fail?") may be answered from the last report with no agent at all: the
+// small model decides that, and nothing starts before it has. A short instruction that opens with a small, clear act
+// starts at once on the edit lane, and real work at once on the large model: the agent's first word no longer waits
+// for a model call that only sorts the message.
+const ASKS = /\?\s*$|^\s*(?:why|what|when|where|who|whom|which|how|is|are|was|were|does|do|did|has|have|had|am|should|shall|any)\b/i
+const SMALL_ACT = /^\s*(?:please\s+|ok(?:ay)?[,.]?\s+|yes[,.]?\s+)?(?:rename|reword|rephrase|move|drop|remove|delete|revert|undo|push|rebase|re-?run|retry|resolve|reply|answer|pick|take|go with|use option|option\s+\w+|do it|go ahead|go on|continue|proceed|yes|ok(?:ay)?|ship it|merge|approve|fix the typo|typo)\b/i
+const REAL_WORK = /\b(?:implement|build|add support|support for|refactor|redesign|rewrite|rework|investigate|debug|find out|figure out|root cause|migrat\w+|new feature|architecture|end[- ]to[- ]end|across the (?:code|repo))\b/i
+/**
+ * The lane a reply's own words point to, read at once (no model): 'answer' when it only asks something (the last
+ * report may answer it), 'edit' for a short instruction that opens with a small act, 'change' for real work (long, in
+ * several parts, or named as such). Undefined when the words don't say: then the small model sorts it first, as before.
+ */
+export function likelyRoute(said: string): Route | undefined {
+  const t = said.trim()
+  if (!t) return undefined
+  if (!asksToTry(t) && ASKS.test(t)) return 'answer'
+  if (t.length > 600 || t.split(/\n\s*\n/).length > 2 || REAL_WORK.test(t)) return 'change'
+  if (t.length <= 240 && !t.includes('\n') && SMALL_ACT.test(t) && !/\?/.test(t)) return 'edit'
+  return undefined
+}
+
 /** Sort one message (and answer it when the last report can). Any failure: the full agent, as before. */
 export async function routeReply(pr: Pr, said: string, job: Pick<Job, 'lastWords' | 'lastSteps'>): Promise<{ route: Route; answer?: string; costUsd: number }> {
   const last = (job.lastWords ?? pr.lastSaid?.summary ?? '').trim()

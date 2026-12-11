@@ -22,7 +22,7 @@ if (small) {
 }
 // an agent run: its prompt comes on stdin (stream-json) or as -p's argument
 let got = args.includes('--input-format') ? '' : 'arg'
-process.stdin.on('data', (c) => { if (!got) log('prompt'); got += c })
+process.stdin.on('data', (c) => { if (!got) log('prompt'); got += c; for (const l of String(c).split('\n').filter(Boolean)) { try { log('stdin', { text: String(JSON.parse(l).message?.content ?? '').slice(0, 2000) }) } catch { /* cut */ } } })
 process.stdin.on('end', () => process.exit(0))
 process.on('SIGTERM', () => { log('killed'); process.exit(143) })
 await wait(Number(process.env.STUB_FIRST_MS ?? 50))
