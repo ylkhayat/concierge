@@ -15,6 +15,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import type { Facts, Mark, Overlay, Skeleton, System } from '../../server/explain.ts'
 import { useApi, explainPath, keepSame } from '../query.ts'
 import { param, setParam, api, enc, flowControls, isTyping, useIsDark, type PrView, calm } from '../lib.ts'
+import { Button } from '../design/Button.tsx'
 
 type NodeInfo = { summary: string; responsibilities: string[]; businessRole?: string }
 type Data = { task?: PrView['explain']; overlay?: Overlay; skeleton?: Skeleton; nodes: Record<string, NodeInfo>; stale: boolean }
@@ -696,58 +697,58 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
             {([['tour', Compass, 'Tour', 'A guided walk through the change, step by step'], ['business', Briefcase, 'Business', 'What it means for users and the company'], ['technical', Cpu, 'Technical', 'How the system and code change'], ['norms', Scale, 'Norms', 'Where it drifts from how its libraries, its language and the house write things down']] as const).filter(([v]) => lenses.includes(v)).map(([v, Icon, label, hint]) => {
               const on = v === (norms ? 'norms' : tour ? 'tour' : business ? 'business' : 'technical')
               return (
-                <button key={label} role="tab" aria-selected={on} title={hint} onClick={() => { if (v === 'tour') setTour(true); else if (v === 'norms') setNorms(); else setBusiness(v === 'business'); setSelected(undefined); setCodePath(undefined) }}
+                <Button variant="bare" key={label} role="tab" aria-selected={on} title={hint} onClick={() => { if (v === 'tour') setTour(true); else if (v === 'norms') setNorms(); else setBusiness(v === 'business'); setSelected(undefined); setCodePath(undefined) }}
                         className={`group relative z-10 flex items-center justify-center gap-1.5 rounded-ctl px-3 py-1 text-small font-semibold transition-colors ${on ? 'text-fg-1 ' : 'text-fg-3 hover:text-fg-1'}`}>
                   <Icon className={`size-3.5 transition-transform group-hover:scale-110 ${on ? 'text-accent' : ''}`} />{label}{v === 'norms' && !!pr.crit?.drift && <span className="rounded-full bg-accent-soft px-1.5 text-micro tabular-nums text-accent-text">{pr.crit.drift}</span>}
-                </button>
+                </Button>
               )
             })}
           </div>
-          {onTurns && <button onClick={onTurns} className={ghost} title="How the PR changed direction, push by push"><GitCommitVertical className="size-3" />Turns</button>}
+          {onTurns && <Button variant="bare" onClick={onTurns} className={ghost} title="How the PR changed direction, push by push"><GitCommitVertical className="size-3" />Turns</Button>}
           {!business && !tour && !norms && !codePath && (
             <>
-              <button onClick={openAllChanged} className={ghost} title="Open every box that has changes inside"><Maximize2 className="size-3" /><span className="hidden xl:inline">Open all changes</span></button>
-              {anyOpen && <button onClick={() => setOpen(new Set())} className={ghost} title="Close every box"><Minimize2 className="size-3" /><span className="hidden xl:inline">Close all</span></button>}
-              <button onClick={() => setAllFiles(!allFiles)} aria-pressed={allFiles} className={ghost} title="Show unchanged files inside open boxes">{allFiles ? <EyeOff className="size-3" /> : <Eye className="size-3" />}<span className="hidden xl:inline">{allFiles ? 'Hide' : 'Show'} unchanged files</span></button>
+              <Button variant="bare" onClick={openAllChanged} className={ghost} title="Open every box that has changes inside"><Maximize2 className="size-3" /><span className="hidden xl:inline">Open all changes</span></Button>
+              {anyOpen && <Button variant="bare" onClick={() => setOpen(new Set())} className={ghost} title="Close every box"><Minimize2 className="size-3" /><span className="hidden xl:inline">Close all</span></Button>}
+              <Button variant="bare" onClick={() => setAllFiles(!allFiles)} aria-pressed={allFiles} className={ghost} title="Show unchanged files inside open boxes">{allFiles ? <EyeOff className="size-3" /> : <Eye className="size-3" />}<span className="hidden xl:inline">{allFiles ? 'Hide' : 'Show'} unchanged files</span></Button>
             </>
           )}
           {codePath && (
-            <button onClick={() => setCodePath(undefined)} className={ghost}><ChevronRight className="size-3 rotate-180" />Back to the map</button>
+            <Button variant="bare" onClick={() => setCodePath(undefined)} className={ghost}><ChevronRight className="size-3 rotate-180" />Back to the map</Button>
           )}
           <span className="flex-1" />
           {!business && !tour && !norms && !codePath && o.flows.length > 0 && (
-            <button onClick={() => { setFlowsOpen(!flowsOpen); setTimeout(fit, 0) }} aria-pressed={flowsOpen} title="Before and after logic diagrams"
+            <Button variant="bare" onClick={() => { setFlowsOpen(!flowsOpen); setTimeout(fit, 0) }} aria-pressed={flowsOpen} title="Before and after logic diagrams"
                     className={`group flex items-center gap-1.5 rounded-ctl px-2.5 py-1 text-small font-medium transition-all ${flowsOpen ? 'bg-accent/10 text-accent-text ring-1 ring-accent/30' : 'text-fg-3 ring-1 ring-line-strong hover:text-fg-1'}`}>
               <Workflow className="size-3.5 transition-transform group-hover:rotate-12" />Flows<span className="rounded-full bg-fill/70 px-1.5 text-micro tabular-nums">{o.flows.length}</span>
-            </button>
+            </Button>
           )}
-          <button onClick={() => api(`/prs/${enc(pr.id)}/explain-follow`, { on: pr.explainFollow !== true }).catch((e: Error) => toast(e.message, 'error'))}
+          <Button variant="bare" onClick={() => api(`/prs/${enc(pr.id)}/explain-follow`, { on: pr.explainFollow !== true }).catch((e: Error) => toast(e.message, 'error'))}
                   aria-pressed={pr.explainFollow === true}
                   title={pr.explainFollow === true ? 'Follows new commits: every push (yours, a rebase, a resolved conflict, someone else’s) updates it. Click to keep this version' : 'Kept as is: new commits don’t update it. Click to follow them'}
                   className={`inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${pr.explainFollow === true ? 'text-accent-text hover:bg-accent/10' : 'text-fg-3 hov hover:text-fg-1'}`}>
             <Radio className={`size-3.5 ${pr.explainFollow === true && busy ? 'animate-pulse' : ''}`} />{pr.explainFollow === true ? 'Following commits' : 'Paused'}
-          </button>
-          <button onClick={() => run()} disabled={busy} aria-label="Explain the latest push"
+          </Button>
+          <Button variant="bare" onClick={() => run()} disabled={busy} aria-label="Explain the latest push"
                   title={`Explain the latest push (only what changed). Version ${o.iteration}: ${o.asked} changed files explained${o.reused ? `, ${o.reused} carried over` : ''}, $${o.costUsd.toFixed(2)}`}
                   className="group rounded-ctl p-1.5 text-fg-3 transition-all hov hover:text-fg-1 disabled:opacity-40">
             <RefreshCw className={`size-3.5 ${busy ? 'animate-spin' : 'transition-transform duration-500 group-hover:rotate-180'}`} />
-          </button>
+          </Button>
           {!full && (
-            <button onClick={() => setFull(true)} title="Full screen" aria-label="Full screen" className="rounded-ctl p-1.5 text-fg-3 transition-all hov hover:text-fg-1">
+            <Button variant="bare" onClick={() => setFull(true)} title="Full screen" aria-label="Full screen" className="rounded-ctl p-1.5 text-fg-3 transition-all hov hover:text-fg-1">
               <Maximize2 className="size-3.5" />
-            </button>
+            </Button>
           )}
         </div>
 
         {/* the technical side keeps the business answer one line away */}
         {!business && !tour && !norms && (
-          <button onClick={() => setBusiness(true)}
+          <Button variant="bare" onClick={() => setBusiness(true)}
                   className="group flex shrink-0 items-center gap-2 border-b border-line px-4 py-1.5 text-left text-small transition-colors hover:bg-hover">
             <Briefcase className="size-3.5 shrink-0 text-accent" />
             <span className="min-w-0 truncate font-medium text-fg-2 ">{o.business.headline}</span>
             <span className={`shrink-0 rounded-full px-1.5 py-px label ${RISK[o.business.risk]}`}>{o.business.risk} risk</span>
             <span className="ml-auto flex shrink-0 items-center gap-0.5 text-meta text-fg-3 transition-colors group-hover:text-accent-text">Business side<ChevronRight className="size-3 transition-transform group-hover:translate-x-0.5" /></span>
-          </button>
+          </Button>
         )}
 
         {/* what it builds on and the codebase map's news share one line: each a row of its own pushed the tour down */}
@@ -761,19 +762,19 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
                 <span className="shrink-0">Mapping the codebase</span>
                 <MapProgress task={mapTask!} className="min-w-24 max-w-56 flex-1" />
                 {waiting ? <span className="flex items-center gap-1 text-accent-text"><Check className="size-3.5" />Re-explains when done</span>
-                  : <button onClick={afterMap} className="font-semibold text-accent-text underline-offset-2 hover:underline">Re-explain when done</button>}
+                  : <Button variant="bare" onClick={afterMap} className="font-semibold text-accent-text underline-offset-2 hover:underline">Re-explain when done</Button>}
               </>
             ) : !mapped ? (
               <>
                 <span>Explained without a codebase map, so only folders earlier PRs touched were known.</span>
-                <button onClick={afterMap} className="font-semibold text-accent-text underline-offset-2 hover:underline">
+                <Button variant="bare" onClick={afterMap} className="font-semibold text-accent-text underline-offset-2 hover:underline">
                   Map the codebase{plan ? ` (~$${plan.estimateUsd.toFixed(2)})` : ''} and re-explain
-                </button>
+                </Button>
               </>
             ) : (
               <>
                 <span>The codebase map is newer than this explanation.</span>
-                <button onClick={() => run(true)} className="font-semibold text-accent-text underline-offset-2 hover:underline">Re-explain with the map</button>
+                <Button variant="bare" onClick={() => run(true)} className="font-semibold text-accent-text underline-offset-2 hover:underline">Re-explain with the map</Button>
               </>
             )}
           </div>
@@ -783,7 +784,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
         {(busy || d!.stale) && (
           <div className="flex shrink-0 items-center gap-2 border-b border-accent/15 bg-accent/5 px-3 py-1.5 text-small text-accent-text">
             {busy ? <><LoaderCircle className="size-3.5 shrink-0 animate-spin" /><span className="truncate">{readableStep(task?.step)}… showing iteration #{o.iteration} meanwhile</span></>
-              : <><RefreshCw className="size-3.5" />This map is for an older push.<button onClick={() => run()} className="font-semibold underline-offset-2 hover:underline">Update it</button></>}
+              : <><RefreshCw className="size-3.5" />This map is for an older push.<Button variant="bare" onClick={() => run()} className="font-semibold underline-offset-2 hover:underline">Update it</Button></>}
           </div>
         )}
 
@@ -833,10 +834,10 @@ function Shell({ expanded, onClose, children }: { expanded?: boolean; onClose?: 
     <dialog ref={(d) => { if (d && !d.open) d.showModal() }} onClose={onClose}
             onClick={(e) => e.target === e.currentTarget && onClose?.()}
             className="m-auto h-[calc(100dvh/var(--z)-48px)] max-h-none w-[calc(100vw/var(--z)-48px)] max-w-none animate-[toast-in_220ms_var(--ease-snappy)] overflow-hidden rounded-card bg-fill/60 p-0 text-fg-1 shadow-2xl ring-1 ring-line backdrop:bg-zinc-950/50 backdrop:backdrop-blur-sm ">
-      <button onClick={onClose} aria-label="Close full screen" title="Close (esc)"
+      <Button variant="bare" onClick={onClose} aria-label="Close full screen" title="Close (esc)"
               className="absolute right-3 top-2 z-30 flex items-center gap-1.5 rounded-ctl bg-white/90 px-2.5 py-1.5 text-small font-medium text-fg-2 shadow-sm ring-1 ring-line-strong backdrop-blur transition-all hover:text-fg-1 dark:bg-zinc-900/90">
         <X className="size-3.5" />Close<kbd className="rounded bg-fill px-1 font-mono text-micro text-fg-3">esc</kbd>
-      </button>
+      </Button>
       {children}
     </dialog>
   )
@@ -882,7 +883,7 @@ function MapFirst({ task, plan, waiting, onMapThenExplain, onExplainNow }: {
             <MapIcon className="size-4" />{running ? 'Explain when it’s done' : 'Map, then explain'}
           </button>
         )}
-        <button onClick={onExplainNow} className="rounded-ctl px-3.5 py-2 text-body font-medium text-fg-3 ring-1 ring-line-strong transition-all hover:text-fg-1">Explain now</button>
+        <Button variant="bare" onClick={onExplainNow} className="rounded-ctl px-3.5 py-2 text-body font-medium text-fg-3 ring-1 ring-line-strong transition-all hover:text-fg-1">Explain now</Button>
       </div>
     </div>
   )
@@ -949,11 +950,11 @@ function FlowsDrawer({ flows, onClose }: { flows: Overlay['flows']; onClose: () 
   return (
     <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-24px)] w-[min(460px,calc(100%-24px))] animate-[toast-in_240ms_var(--ease-snappy)] flex-col overflow-hidden rounded-card bg-white/95 shadow-xl ring-1 ring-line backdrop-blur dark:bg-zinc-900/95 ">
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line p-1.5 ">
-        <button onClick={onClose} className="order-last ml-auto shrink-0 rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close flows"><X className="size-3.5" /></button>
+        <Button variant="bare" onClick={onClose} className="order-last ml-auto shrink-0 rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close flows"><X className="size-3.5" /></Button>
         {flows.map((f, k) => (
-          <button key={k} onClick={() => setI(k)} className={`shrink-0 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${k === i ? 'bg-accent/10 text-accent-text' : 'text-fg-3 hov '}`}>
+          <Button variant="bare" key={k} onClick={() => setI(k)} className={`shrink-0 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${k === i ? 'bg-accent/10 text-accent-text' : 'text-fg-3 hov '}`}>
             <Workflow className="mr-1 inline size-3 -translate-y-px" />{f.title}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="flex shrink-0 items-center gap-2 px-3 pt-2">
@@ -962,7 +963,7 @@ function FlowsDrawer({ flows, onClose }: { flows: Overlay['flows']; onClose: () 
         {fl.before && (
           <div className="flex rounded-chip bg-fill p-0.5 text-micro font-medium">
             {(['before', 'after'] as const).map((s) => (
-              <button key={s} onClick={() => setSide(s)} className={`rounded px-2 py-0.5 capitalize transition-colors ${side === s ? 'sel text-fg-1 ' : 'text-fg-3'}`}>{s}</button>
+              <Button variant="bare" key={s} onClick={() => setSide(s)} className={`rounded px-2 py-0.5 capitalize transition-colors ${side === s ? 'sel text-fg-1 ' : 'text-fg-3'}`}>{s}</Button>
             ))}
           </div>
         )}
@@ -986,7 +987,7 @@ function Inspector({ card, o, d, pr, business, onPrimary, onClose }: { card: Car
           <h3 className="truncate text-body font-semibold">{card.name}</h3>
           <p className="truncate font-mono text-micro text-fg-3">{card.kind === 'system' ? card.sub : card.id}</p>
         </div>
-        <button onClick={onClose} className="rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close"><X className="size-3.5" /></button>
+        <Button variant="bare" onClick={onClose} className="rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close"><X className="size-3.5" /></Button>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 text-small leading-relaxed">
         {t && (
@@ -1110,16 +1111,16 @@ function BuildsOn({ pr, prs, onSelect, toast }: { pr: PrView; prs: PrView[]; onS
       {below.map(({ s, p }, n) => (
         <span key={s.number} className="flex shrink-0 items-center gap-1">
           {n > 0 && <ChevronRight className="size-3 text-fg-4" />}
-          <button onClick={() => p && onSelect?.(p.id)} disabled={!p} title={`#${s.number} ${s.title}: ${LABEL[state(p)]}`}
+          <Button variant="bare" onClick={() => p && onSelect?.(p.id)} disabled={!p} title={`#${s.number} ${s.title}: ${LABEL[state(p)]}`}
                   className="flex items-center gap-1.5 rounded-full bg-surface-1 px-2 py-0.5 font-mono ring-1 ring-line transition-colors hover:text-accent-text disabled:opacity-60">
             <span className={`size-1.5 rounded-full ${TONE[state(p)]}`} />#{s.number}
-          </button>
+          </Button>
         </span>
       ))}
       {todo > 0 && (
-        <button onClick={go} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 font-medium text-accent-text transition-colors hover:bg-accent/15">
+        <Button variant="bare" onClick={go} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 font-medium text-accent-text transition-colors hover:bg-accent/15">
           <Sparkles className="size-3" />Explain {todo === 1 ? 'it' : `these ${todo}`} first
-        </button>
+        </Button>
       )}
     </div>
   )
