@@ -126,6 +126,8 @@ import { standupRoutes } from './routes/standup.ts'
 import { discussionsRoutes } from './routes/discussions.ts'
 import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
+import { bodyOf } from './routes/validate.ts'
+import { AutoStartBody, LaneBody, PinBody, StartRun, TicketAction, TicketWords, Words } from '../shared/api.ts'
 import { machinesRoutes } from './routes/machines.ts'
 import { accountsRoutes } from './routes/accounts.ts'
 import { settingsRoutes } from './routes/settings.ts'
@@ -1417,14 +1419,16 @@ app.post('/exec/tickets/:id/dim', async (c) => {
 // set aside: a PR, a stack or a ticket you can't move on now, out of your lists' way (one quiet folded section) and out
 // of the counts, until you bring it back; kept across devices
 app.post('/aside', async (c) => {
-  const { key, on } = await c.req.json<{ key?: string; on?: boolean }>()
+  const b = await bodyOf(c, PinBody); if (!b.ok) return b.res
+  const { key, on } = b.body
   if (!key || !/^(pr|stack|ticket):\S+$/.test(key)) return c.json({ error: 'key must be pr:<id>, stack:<repo>#<n> or ticket:<id>' }, 400)
   state.aside = on ? [...new Set([...(state.aside ?? []), key])] : (state.aside ?? []).filter((k) => k !== key)
   save(); bus.emit('change'); bus.emit('exec')
   return c.json({ ok: true })
 })
 app.post('/pins', async (c) => {
-  const { key, on } = await c.req.json<{ key?: string; on?: boolean }>()
+  const b = await bodyOf(c, PinBody); if (!b.ok) return b.res
+  const { key, on } = b.body
   if (!key || !/^(pr|ticket):\S+$/.test(key)) return c.json({ error: 'key must be pr:<id> or ticket:<id>' }, 400)
   pin(key, !!on); watchPins(); bus.emit('change'); bus.emit('exec')
   return c.json({ ok: true })
@@ -1561,7 +1565,8 @@ if (fleet.machine) every('out of step', () => {
 // the lane of what you are typing, read by a small model when you pause (laneModel.ts): it confirms or corrects the
 // rules the box applied at once
 app.post('/lane', async (c) => {
-  const { text, asked } = await c.req.json<{ text?: string; asked?: string }>()
+  const b = await bodyOf(c, LaneBody); if (!b.ok) return b.res
+  const { text, asked } = b.body
   if (!text?.trim() || text.length > 4000) return c.json({ error: 'nothing to read' }, 400)
   try {
     const r = await laneByModel(text, asked)
@@ -1925,7 +1930,8 @@ app.get('/exec/tickets/:id/text', (c) => {
 app.get('/exec', (c) => { const v = execView(), away = scopeOf(c) === 'self' ? awayHere() : undefined; return c.json(away ? { ...v, tickets: v.tickets.filter((t) => !t.repo || !away.has(t.repo)) } : v) })
 // steer a running exec run without stopping it: it reads your words between steps, or right after it ends
 app.post('/exec/:run/steer', async (c) => {
-  const { text } = await c.req.json<{ text?: string }>()
+  const b = await bodyOf(c, Words); if (!b.ok) return b.res
+  const { text } = b.body
   const words = typeof text === 'string' ? text.trim().slice(0, 4000) : ''
   if (!words) return c.json({ error: 'Write what it should do first' }, 400)
   const run = state.execs[c.req.param('run')]
@@ -1968,7 +1974,8 @@ app.post('/exec/plan', async (c) => {
 })
 // run the picked tickets: as the plan you confirmed (`stacks`), or planned now
 app.post('/exec', async (c) => {
-  const { ids, stacks, note: given, prep, mode } = await c.req.json() as { ids?: unknown; stacks?: unknown; note?: unknown; prep?: Prep; mode?: unknown }
+  const b = await bodyOf(c, StartRun); if (!b.ok) return b.res
+  const { ids, stacks, note: given, mode } = b.body, prep = b.body.prep as Prep | undefined
   const picked = pickedTickets(ids), note = noteOf(given)
   if ('error' in picked) return c.json({ error: picked.error }, picked.code)
   // Ship as one PR: no plan to make; one agent works them together into one PR
@@ -1994,7 +2001,8 @@ app.post('/exec', async (c) => {
 })
 // A way past a ticket that waits on you: reply on Linear and re-run, or a configured action (proceed, write the ADR…).
 app.post('/exec/action', async (c) => {
-  const { id, action, note } = await c.req.json() as { id?: string; action?: string; note?: string }
+  const b = await bodyOf(c, TicketAction); if (!b.ok) return b.res
+  const { id, action, note } = b.body
   const t = execBoard.tickets.find((x) => x.id === id)
   if (!t) return c.json({ error: 'Unknown ticket' }, 404)
   const repo = repoFor(t.id, config.exec.repoByPrefix)
@@ -2560,7 +2568,8 @@ app.post('/poll', async (c) => { await doPoll(true); return c.json(healthView())
 const autoReviews = (pr: Pr) => !pr.mine && workspaces().includes('review') && !!config.repos[pr.repo] && !pr.closed && statusOf(pr, undefined, true) === 'new'
 app.post('/auto-start', async (c) => {
   const was = state.autoStart
-  state.autoStart = !!(await c.req.json()).on
+  const b = await bodyOf(c, AutoStartBody); if (!b.ok) return b.res
+  state.autoStart = !!b.body.on
   // switched on: what already waits goes too, not only what is requested from now on; a stack bottom first, each
   // review after the one below it
   if (state.autoStart && !was) {
@@ -3621,7 +3630,8 @@ app.post('/handover/new', async (c) => {
 
 app.post('/prs/:id/reply', async (c) => {
   const p = pr(c.req.param('id'))
-  const { text } = await c.req.json() as { text?: string }
+  const b = await bodyOf(c, Words); if (!b.ok) return b.res
+  const { text } = b.body
   const msg = typeof text === 'string' ? text.trim().slice(0, 6000) : ''
   if (!p) return c.json({ error: 'Unknown PR' }, 404)
   if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
@@ -4027,7 +4037,8 @@ app.get('/exec/:run/next', runNext(false))
 app.post('/exec/:run/next', runNext(true))
 app.post('/exec/:run/reply', async (c) => {
   const run = state.execs[c.req.param('run')]
-  const { text } = await c.req.json() as { text?: string }
+  const b = await bodyOf(c, Words); if (!b.ok) return b.res
+  const { text } = b.body
   const msg = typeof text === 'string' ? text.trim().slice(0, 6000) : ''
   if (!run) return c.json({ error: 'Unknown run' }, 404)
   if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
@@ -4105,7 +4116,8 @@ async function sendHanded(t: TicketView, msg: string, r: Routed): Promise<{ sent
 // session continues with your direction; a ticket never run here gets a run told where its work lives.
 app.post('/exec/tickets/:id/steer', async (c) => {
   const t = ticketViews().find((x) => x.id === c.req.param('id'))
-  const { text, to } = await c.req.json() as { text?: string; to?: RouteTo }
+  const b = await bodyOf(c, TicketWords); if (!b.ok) return b.res
+  const { text } = b.body, to = b.body.to as RouteTo | undefined
   const msg = typeof text === 'string' ? text.trim().slice(0, 6000) : ''
   if (!t) return c.json({ error: 'Unknown ticket' }, 404)
   if (!msg) return c.json({ error: 'Write your direction first' }, 400)
