@@ -1,14 +1,11 @@
 // What a finished agent run is waiting on, so the dashboard can offer the decisions and next moves as buttons instead
 // of "go to the terminal". The agent says it itself: its final message ends with a deck-next block (DECIDE_NOTE asks
 // for it), read by fromAgent(). Only when that block is missing does a tiny tool-less call read them from the prose.
-import { reach } from './launch.ts'
 import { withoutWatch } from './watch.ts'
 import { createHash } from 'node:crypto'
-import { tmpdir } from 'node:os'
-import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
+import { type ProviderId } from './providers.ts'
 import { watchesCi, type Step } from './reply.ts'
 import { directionsOf, toChecklist, type Direction } from './moves.ts'
-import { overBudget } from './store.ts'
 
 export type Decision = {
   topic: string; question: string
@@ -306,60 +303,10 @@ function ask(message: string): Promise<Omit<NextSteps, 'for'>> {
     .then(({ out, costUsd, provider, tokens }) => ({ ...fromSteps(out.steps ?? []), costUsd, provider, tokens, source: 'read' as const }))
 }
 
-/** One lean, tool-less small-model call that returns structured output: no tools, MCP, skills, hooks or settings. */
-// At most four small calls at once: each is a whole agent process, and a page that opens many things at once started
-// as many (they don't count against the parallel runs, nor the memory kept free for those).
-let going = 0
-const queued: (() => void)[] = []
-/** A quick call's CLI without its background traffic (update checks, telemetry): ~1s less a call, most of it at exit. */
-export const QUIET = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' }
-/** At most 4 small calls at once; one someone is waiting for on screen (`now`: a card, an answer) doesn't queue. */
-function small<T>(run: () => Promise<T>, now = false): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const start = () => { going++; run().then(resolve, reject).finally(() => { going--; if (going < 4) queued.shift()?.() }) }
-    if (now || going < 4) start(); else queued.push(start)
-  })
-}
-export function haiku<T>(prompt: string, schema: object, system: string, budget = 0.2, model = 'haiku', provider: ProviderId = providerFor('small'), bare = model === 'haiku', onPartial?: (json: string) => void, now = false): Promise<{ out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }> {
-  // the small model of whichever provider does the quick calls (or the one a repository is kept to)
-  // today's budget holds for these too: reached, a small call is refused like a run is held (it was never checked)
-  if (overBudget()) return Promise.reject(new Error('Today’s budget is reached: this waits until tomorrow or a higher budget'))
-  return small(() => new Promise((resolve, reject) => {
-    const child = spawnAgent(provider, [
-      '-p', prompt, '--json-schema', JSON.stringify(schema), '--output-format', 'stream-json', '--verbose', ...(onPartial ? ['--include-partial-messages'] : []),
-      // Haiku: no tools at all. A larger model writing a long answer (a whole skill file) never gets its structured
-      // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
-      ...(bare ? [] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']), ...reach({ purpose: 'small', provider, ...(bare && { tools: [] }) }), '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
-      '--model', model, '--max-budget-usd', String(budget), '--system-prompt', system,
-    ], { cwd: tmpdir(), env: { ...process.env, ...QUIET }, purpose: 'small' })
-    let buf = '', done: { out: T; costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined, err = '', partial = '', ready = false, started = false, thought = false
-    const kinds = new Set<string>()
-    child.stdout.on('data', (c: Buffer) => {
-      buf += c
-      const lines = buf.split('\n'); buf = lines.pop()!
-      for (const l of lines) {
-        // the answer as it is written (its structured output's JSON, so far): for a caller that shows it coming in
-        // where its time goes, for a caller that keeps it: the CLI up, the API answering, the model thinking first
-        if (onPartial && !ready && l.includes('"subtype":"init"')) { ready = true; onPartial('\u0000up') }
-        if (onPartial && !started && l.includes('"message_start"')) { started = true; onPartial('\u0000start') }
-        if (onPartial && !thought && l.includes('"thinking_delta"')) { thought = true; onPartial('\u0000thinking') }
-        // every other kind of line, the first time it comes (a retry, a rate limit, a status): what else held it
-        if (onPartial) { try { const m = JSON.parse(l), k = [m.type, m.subtype ?? m.event?.type].filter(Boolean).join(':'); if (!kinds.has(k)) { kinds.add(k); onPartial(`\u0000${k}`) } } catch { /* partial line */ } }
-        if (onPartial && l.includes('"input_json_delta"')) { try { partial += JSON.parse(l).event?.delta?.partial_json ?? ''; onPartial(partial) } catch { /* not ours */ } continue }
-        if (!l.includes('"type":"result"')) continue
-        try {
-          const m = JSON.parse(l)
-          if (m.structured_output) done = { out: m.structured_output, costUsd: m.total_cost_usd ?? 0, provider, tokens: tokensOf(m) }
-          else err = String(m.result ?? m.subtype)
-        } catch { /* partial line */ }
-      }
-    })
-    child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-500) })
-    child.on('error', reject)
-    child.on('close', () => (done ? resolve(done) : reject(new Error(err || 'the small model returned nothing'))))
-  }), now)
-}
-
+// The small-model call itself lives in ask.ts (one gateway: the budget, a cap, a cache by content, a process started
+// ahead); `haiku` is its older name, kept for its callers.
+export { haiku, QUIET } from './ask.ts'
+import { haiku } from './ask.ts'
 
 export const withoutCiWatch = <T extends { steps?: { text: string }[] } | null | undefined>(n: T): T =>
   n?.steps?.some((x) => watchesCi(x.text)) ? { ...n, steps: n.steps.filter((x) => !watchesCi(x.text)) } : n
