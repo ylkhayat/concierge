@@ -1,7 +1,7 @@
-import { ArrowUpRight, GitPullRequest, Layers, Map as MapIcon, Rocket } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, GitPullRequest, Layers, Map as MapIcon, Rocket } from 'lucide-react'
 import { type PrView, type TicketView } from '../lib.ts'
 import { short } from '../time.ts'
-import { TIERS, tierOf } from './ExecList.tsx'
+import { groupOf, tierOf } from './ExecList.tsx'
 import { stackKey, stackPos } from './PrList.tsx'
 import { plain } from './StackNav.tsx'
 import { statusMeta, StatusBadge } from './StatusBadge.tsx'
@@ -24,7 +24,9 @@ export function ExecHome({ repo, tickets, prs, now, onTicket, onPr, onMap }: {
   const cards = [...units.filter((u) => u.length > 1).slice(0, 6), ...(alone.length ? [alone.slice(0, 12)] : [])]
   const assigned = tickets.filter((t) => !t.handedTo && !t.closed)
   // the list's own sections, counted: both sides of the screen sort the same tickets the same way
-  const counts = TIERS.filter((x) => x.id !== 'done').map((g) => ({ g, items: tickets.filter((t) => !t.aside && tierOf(t) === g) })).filter((x) => x.items.length)
+  const inTier = (id: string) => tickets.filter((t) => !t.aside && tierOf(t)?.id === id)
+  const waits = inTier('you'), next = waits[0] ?? inTier('next')[0]
+  const nextWhat = !next ? '' : waits.length ? (groupOf(next).id === 'needs-you' ? 'The agent asked you something' : 'Its PR needs fixing') : 'Ready to pick'
   return (
     <div className="h-full overflow-y-auto px-6 py-6 lg:px-8 2xl:px-10">
       <header className="mb-6 flex flex-wrap items-center gap-3">
@@ -40,18 +42,16 @@ export function ExecHome({ repo, tickets, prs, now, onTicket, onPr, onMap }: {
         )}
       </header>
 
-      <section className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
-        {counts.map(({ g, items }) => (
-          <button key={g.id} onClick={() => onTicket(items[0].id)} title={`${g.hint}. Opens the first one`}
-                  className={`group rounded-ctl p-4 text-left transition-[box-shadow,translate] duration-150 ${g.id === 'you' ? 'bg-wait/6 ring-1 ring-wait/20' : 'bg-surface-1 shadow-e1 hover:shadow-e2'}`}>
-            <div className="flex items-center gap-1.5 text-small font-semibold text-fg-3">
-              <g.icon className={`size-3.5 ${g.tone} ${g.id === 'running' ? 'animate-spin' : ''}`} />{g.title}
-            </div>
-            <div className="mt-1.5 text-display font-semibold tabular-nums text-fg-1 ">{items.length}</div>
-            <div className="mt-1 line-clamp-2 text-meta text-fg-3">{g.hint}</div>
-          </button>
-        ))}
-      </section>
+      {next && (
+        // the one move (the list beside this holds the counts): what waits on you first, else what is ready to pick
+        <button onClick={() => onTicket(next.id)} className="group mb-8 flex w-full items-center gap-4 rounded-panel bg-accent p-4 text-left text-white transition-all hover:-translate-y-0.5">
+          <span className="min-w-0 flex-1">
+            <span className="block text-small font-semibold text-white/70">Do this first · {nextWhat}</span>
+            <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-white/70">{next.id}</span> {next.title}</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" />
+        </button>
+      )}
 
       <section>
         <h2 className="mb-2 flex items-center gap-1.5 text-small font-semibold text-fg-3"><GitPullRequest className="size-3.5" />Your open PRs{repo ? ' here' : ''} <span className="tabular-nums text-fg-3">{mine.length}</span></h2>
