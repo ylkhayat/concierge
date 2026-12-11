@@ -53,6 +53,8 @@ export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
  */
 const DONE_DAYS = 3 // as the server keeps them (linear.ts)
 export type Tier = { id: string; title: string; hint: string; icon: LucideIcon; tone: string; groups: string[] }
+// a state that only repeats its section ("Todo" under Ready, "In Progress" under In progress) is not said on the row: one signal per row
+const SAYS_GROUP = /^(to ?do|in progress|backlog|triage)$/i
 const PINNED: Tier = { id: 'pinned', title: 'Bookmarked', hint: 'Tickets you bookmarked: kept on top until they are done, and every change of their state is an alert', icon: Bookmark, tone: 'text-accent fill-current', groups: [] }
 // what you set aside: out of the sections and the counts, one folded section at the foot until you bring it back
 const ASIDE: Tier = { id: 'aside', title: 'Set aside', hint: 'Tickets and stacks you set aside for now: out of the way until you bring them back', icon: Archive, tone: 'text-fg-3', groups: [] }
@@ -257,7 +259,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
                 </>
               : g.id === 'needs-you' ? <span className="truncate font-medium text-wait-text">Asked you on Linear</span>
               : t.waitsOn ? <span className="truncate text-accent-text" title={`Done and pushed. Its stack is submitted in order once ${t.waitsOn} ${t.waitsOn.includes(',') ? 'are' : 'is'} ready too`}>Ready · waits on {t.waitsOn}</span>
-              : <span className="truncate">{t.state}</span>}
+              : SAYS_GROUP.test(t.state) ? null : <span className="truncate">{t.state}</span>}
             {!!t.background && <span className="flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-1.5 font-medium text-ok-text" title={`${t.background} running in the background (open it to see what)`}><span className="size-1.5 animate-pulse rounded-full bg-ok" />{t.background} bg</span>}
             {/* its time, swapped on hover for the quick actions in the same place: what's on stays lit, a click shows at once */}
             <span className="ml-auto grid shrink-0 items-center [&>*]:col-start-1 [&>*]:row-start-1">
