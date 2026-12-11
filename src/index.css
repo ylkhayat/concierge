@@ -184,3 +184,12 @@ dialog.palette::backdrop { transition: opacity 150ms, display 150ms allow-discre
 [data-held]:hover, [data-held][aria-current='true'] { opacity: 0.75; }
 /* Running: a worktree in use breathes, its halo swelling and settling */
 @keyframes heat { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--st-run) 18%, transparent); } }
+
+/* Toasts in the app's own surfaces (sonner's were pure black or white, with the close button hung on the corner). */
+html [data-sonner-toaster][data-sonner-theme] { --normal-bg: var(--surface-2); --normal-border: transparent; --normal-text: var(--fg-1); --border-radius: var(--radius-card); }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] { box-shadow: var(--e2); padding: 12px 36px 12px 14px; font-size: 12.5px; line-height: 1.45; align-items: flex-start; }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-icon] { margin-top: 1px; }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='success'] [data-icon] { color: var(--st-ok-text); }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='error'] [data-icon] { color: var(--st-fail-text); }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] { left: auto; right: 8px; top: 9px; transform: none; border: 0; background: transparent; color: var(--fg-3); }
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button]:hover { background: var(--fill); color: var(--fg-1); }
