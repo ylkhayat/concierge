@@ -101,7 +101,7 @@ function List({ items, at, onOpen, me, toast }: { items: NavItem[]; at: number; 
         const Icon = x.kind === 'ticket' ? SquareKanban : GitPullRequest
         return (
           <li key={x.id}>
-            <div className={`group flex items-center gap-2 rounded-ctl px-2 py-1.5 transition-colors ${on ? 'bg-accent/10 ring-1 ring-accent/25' : 'hover:bg-hover'}`}>
+            <div className={`group reveal-host flex items-center gap-2 rounded-ctl px-2 py-1.5 transition-colors ${on ? 'bg-accent/10 ring-1 ring-accent/25' : 'hover:bg-hover'}`}>
               <span className="w-4 shrink-0 text-right text-micro tabular-nums text-fg-3">{i + 1}</span>
               <button data-row autoFocus={on} onClick={() => onOpen(x)} title={`${x.title} · ${x.state}`} className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none">
                 <span className={`size-2 shrink-0 rounded-full ${x.dot}`} title={x.state} />
@@ -111,7 +111,7 @@ function List({ items, at, onOpen, me, toast }: { items: NavItem[]; at: number; 
               </button>
               {!!x.threads && <span className="inline-flex shrink-0 items-center gap-0.5 text-meta tabular-nums text-wait-text" title={`${x.threads} open thread${x.threads === 1 ? '' : 's'}`}><MessageSquare className="size-3" />{x.threads}</span>}
               {x.linked && x.linked.agent !== 'none' && <span className={`size-1.5 shrink-0 rounded-full ${DOT[x.linked.agent]}`} title={STATE[x.linked.agent]} />}
-              {x.url && <a href={x.url} target="_blank" rel="noreferrer" title={x.kind === 'ticket' ? 'Open in Linear' : 'Open on GitHub'} className="shrink-0 rounded-chip p-0.5 text-fg-3 opacity-0 transition-opacity hover:text-fg-1 group-hover:opacity-100"><ArrowUpRight className="size-3.5" /></a>}
+              {x.url && <a href={x.url} target="_blank" rel="noreferrer" title={x.kind === 'ticket' ? 'Open in Linear' : 'Open on GitHub'} className="shrink-0 rounded-chip p-0.5 text-fg-3 hover:text-fg-1 reveal"><ArrowUpRight className="size-3.5" /></a>}
             </div>
           </li>
         )
