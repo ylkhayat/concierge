@@ -75,7 +75,9 @@ export function linesOf(card: Card): CardLine[] {
 }
 
 /** A remark the reader left on a line: what they said, the line as it read then, and when it went to the agent. */
-export type Remark = { text: string; on: string; at: string; sentAt?: string }
+export type RemarkTurn = { by: 'you' | 'agent'; text: string; at: string }
+/** said: the short exchange on the line (yours, the answer, yours again); steer: the step an answer put into the plan. */
+export type Remark = { text: string; on: string; at: string; sentAt?: string; said?: RemarkTurn[]; busy?: boolean; steer?: { text: string; at: string } }
 const flat = (x: string) => x.replace(/\s+/g, ' ').trim().toLowerCase()
 /**
  * Remarks from before they had ids (kept in the browser, by the line's own words) onto the lines of the card as it is:

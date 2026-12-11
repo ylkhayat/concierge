@@ -15,7 +15,7 @@ import { api } from '../lib.ts'
 import type { Discussions } from './Discussion.tsx'
 
 type Notes = Record<string, Remark> // the line's id → what you said on it
-type Ctx = { notes: Notes; save: (line: string, text: string, on: string) => Promise<unknown>; open?: string; setOpen: (line?: string) => void; see: (line: string, there: boolean) => void }
+type Ctx = { notes: Notes; save: (line: string, text: string, on: string) => Promise<unknown>; say: (line: string, text: string, on: string) => Promise<unknown>; open?: string; setOpen: (line?: string) => void; see: (line: string, there: boolean) => void }
 const RemarksCtx = createContext<Ctx | null>(null)
 
 /** What the agent is sent: each new remark under the line it is about (as it read when the remark was made), and what to do with them. */
@@ -54,12 +54,14 @@ export function Remarks({ target, topic, notes = {}, onChange, onSend, children 
     if (!old) return
     void (api('/discussions/remarks/take', { target, topic, notes: old }) as Promise<Discussions>).then((all) => { onChange(all); try { localStorage.setItem(`${oldKey(target, topic)}:moved`, new Date().toISOString()) } catch { /* asked again next time: the server takes each once */ } }, () => {})
   }, [target, topic])
-  const save = (line: string, text: string, on: string) => (api('/discussions/remark', { target, topic, line, text, on }) as Promise<Discussions>).then(onChange)
+  // kept (or, with no words, taken off), or said: sent at once and answered on the line
+  const put = (how: '' | '/say') => (line: string, text: string, on: string) => (api(`/discussions/remark${how}`, { target, topic, line, text, on }) as Promise<Discussions>).then(onChange)
+  const save = put(''), say = put('/say')
   const fresh = Object.values(notes).filter((r) => r.text.trim() && !r.sentAt).length
   const sending = useAct(async () => { await onSend!(remarksMessage(card, notes)); onChange(await (api('/discussions/remarks/sent', { target, topic }) as Promise<Discussions>)) }, { onDone: () => setOpen(undefined) })
   const gone = counted ? Object.entries(notes).filter(([id, r]) => !seen.has(id) && r.text.trim()) : []
   return (
-    <RemarksCtx.Provider value={{ notes, save, open, setOpen, see }}>
+    <RemarksCtx.Provider value={{ notes, save, say, open, setOpen, see }}>
       {children}
       {gone.length > 0 && (
         <section className="space-y-2 border-t border-line pt-4" aria-label="Remarks on lines this card no longer has">
@@ -89,38 +91,63 @@ function Gone({ id, r }: { id: string; r: Remark }) {
   )
 }
 
-/** One line of the story that takes a remark (`id`: its place in the card): unchanged to look at; its mark sits in the right margin. */
+/**
+ * One line of the story that takes a remark (`id`: its place in the card): unchanged to look at. Resting on the line
+ * opens its exchange beside it with the cursor already in the box: type, Enter, and the answer comes back there in a
+ * line or two. An answer that means the work should change says so, and that step is in the plan (the Next card).
+ */
 export function Noted({ id, children }: { id: string; children: ReactNode }) {
-  const c = useContext(RemarksCtx), ref = useRef<HTMLDivElement>(null)
+  const c = useContext(RemarksCtx), ref = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null)
   const saved = c?.notes[id], isOpen = !!c && c.open === id
   const [draft, setDraft] = useState('')
-  useEffect(() => { if (isOpen) setDraft(saved?.text ?? '') }, [isOpen])
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   const see = c?.see
   useEffect(() => { see?.(id, true); return () => see?.(id, false) }, [id, see])
-  // the line as it reads now goes with the remark (read when it is saved, not on every render)
-  const keep = useAct((text: string) => c!.save(id, text, (ref.current?.textContent ?? '').replace(/\s+/g, ' ').trim()), { onDone: () => c!.setOpen(undefined) })
+  useEffect(() => () => clearTimeout(rest.current), [])
+  const said = saved?.said ?? (saved?.text.trim() ? [{ by: 'you' as const, text: saved.text, at: saved.at }] : [])
+  useEffect(() => { if (isOpen) { box.current?.focus({ preventScroll: true }); end.current?.scrollIntoView({ block: 'nearest' }) } }, [isOpen, said.length])
+  // the line as it reads now goes with the remark (read when it is sent, not on every render)
+  const send = useAct((text: string) => c!.say(id, text, (ref.current?.textContent ?? '').replace(/\s+/g, ' ').trim()), { onDone: () => setDraft('') })
+  const off = useAct(() => c!.save(id, '', ''), { onDone: () => c!.setOpen(undefined) })
   if (!c) return <>{children}</>
-  const has = !!saved?.text.trim(), sent = has && !!saved?.sentAt
-  const fold = () => { if (draft.trim() !== (saved?.text ?? '')) void keep.run(draft); else c.setOpen(undefined) }
+  const has = said.length > 0, steer = saved?.steer
+  // resting on the line opens it (a pass over it on the way elsewhere does not); leaving folds it unless words are being typed
+  const enter = () => { clearTimeout(rest.current); if (!isOpen) rest.current = setTimeout(() => c.setOpen(id), 280) }
+  const leave = () => { clearTimeout(rest.current); if (isOpen && !draft.trim() && !send.pending) rest.current = setTimeout(() => c.setOpen(undefined), 350) }
   return (
-    <div className="group/noted relative">
+    <div className="group/noted relative" onMouseEnter={enter} onMouseLeave={leave}>
       <div ref={ref}>{children}</div>
-      <button onClick={() => (isOpen ? fold() : c.setOpen(id))} aria-expanded={isOpen} aria-label={sent ? 'Your remark on this line (sent)' : has ? 'Your remark on this line' : 'Leave a remark on this line'} title={has ? saved!.text : 'Leave a remark'}
-              className={`btn-ghost absolute -right-8 top-0.5 grid size-6 place-items-center !p-0 transition-[opacity,background-color,color] duration-150 focus-visible:opacity-100 ${sent ? 'text-fg-3 opacity-100' : has ? 'text-accent-text opacity-100' : isOpen ? 'text-fg-2 opacity-100' : 'text-fg-4 opacity-0 hover:text-fg-2 group-hover/noted:opacity-100 [@media(hover:none)]:opacity-60'}`}>
-        {sent ? <Check className="size-3.5" /> : has ? <MessageSquare className="size-3.5" /> : <MessageSquarePlus className="size-3.5" />}
+      <button onClick={() => c.setOpen(isOpen ? undefined : id)} aria-expanded={isOpen} aria-label={has ? 'Your remarks on this line' : 'Leave a remark on this line'}
+              className={`btn-ghost absolute -right-8 top-0.5 grid size-6 place-items-center !p-0 transition-[opacity,background-color,color] duration-150 focus-visible:opacity-100 ${steer ? 'text-accent-text opacity-100' : has ? 'text-fg-3 opacity-100' : isOpen ? 'text-fg-2 opacity-100' : 'text-fg-4 opacity-0 hover:text-fg-2 group-hover/noted:opacity-100'}`}>
+        {steer ? <Check className="size-3.5" /> : has ? <MessageSquare className="size-3.5" /> : <MessageSquarePlus className="size-3.5" />}
       </button>
       {isOpen && (
-        <div className="absolute -right-8 top-8 z-20 w-72 max-w-[80vw] rounded-ctl bg-surface-2/95 p-2 shadow-e3 ring-1 ring-line backdrop-blur animate-[detail-in_200ms_var(--ease-snappy)]">
-          <textarea autoFocus rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="What do you know about this line? Where is it wrong?" aria-label="Your remark on this line" maxLength={2000}
-                    onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.stopPropagation(); fold() } }}
-                    className="block w-full resize-none bg-transparent text-small leading-relaxed text-fg-1 outline-none placeholder:text-fg-4" />
-          <Why>{keep.error}</Why>
-          <div className="mt-1 flex items-center justify-between text-micro text-fg-4">
-            <span>{sent && draft.trim() === saved!.text ? 'sent to the agent' : 'kept with the card · esc to fold'}</span>
-            <span className="flex items-center gap-1">
-              {has && <Btn variant="ghost" size="sm" icon={X} busy={keep.pending} onClick={() => void keep.run('')} className="!px-1.5 !py-0 text-micro">Remove</Btn>}
-              <Btn variant="ghost" size="sm" busy={keep.pending} onClick={fold} className="!px-1.5 !py-0 text-micro">{draft.trim() !== (saved?.text ?? '') ? 'Keep' : 'Fold'}</Btn>
-            </span>
+        <div className="absolute -right-8 top-8 z-20 w-80 max-w-[80vw] overflow-hidden rounded-ctl bg-surface-2/95 shadow-e3 ring-1 ring-line backdrop-blur animate-[detail-in_200ms_var(--ease-snappy)]">
+          {has && (
+            <div className="max-h-56 space-y-1.5 overflow-y-auto px-2.5 pt-2.5">
+              {said.map((t, i) => (
+                <p key={i} className={`text-meta leading-snug ${t.by === 'you' ? 'text-fg-1' : 'text-fg-2'}`}>
+                  <span className={`mr-1.5 label ${t.by === 'you' ? 'text-fg-4' : 'text-accent-text'}`}>{t.by === 'you' ? 'You' : 'Agent'}</span>{t.text}
+                </p>
+              ))}
+              {saved?.busy && <p className="text-meta text-fg-4"><span className="mr-1.5 label text-accent-text">Agent</span>answering…</p>}
+              {steer && <p className="rounded bg-accent/10 px-1.5 py-1 text-micro leading-snug text-accent-text" title="It is offered as a step in the Next card, until the agent has run">In the plan: {steer.text}</p>}
+              <div ref={end} />
+            </div>
+          )}
+          <div className={`flex items-end gap-1 px-2.5 py-2 ${has ? 'mt-1.5 border-t border-line' : ''}`}>
+            <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={has ? 'Reply…' : 'A remark on this line…'} aria-label="Your remark on this line" maxLength={600}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); c.setOpen(undefined) }
+                        else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (draft.trim() && !send.pending) void send.run(draft) }
+                      }}
+                      className="block max-h-24 min-h-5 w-full resize-none bg-transparent text-meta leading-snug text-fg-1 outline-none placeholder:text-fg-4 [field-sizing:content]" />
+            <Btn variant="ghost" size="sm" icon={Send} busy={send.pending} disabled={!draft.trim()} onClick={() => void send.run(draft)} className="shrink-0 !px-1.5 !py-0.5" aria-label="Send" title="Send (Enter)" />
+          </div>
+          <Why>{send.error ?? off.error}</Why>
+          <div className="flex items-center justify-between px-2.5 pb-1.5 text-micro text-fg-4">
+            <span>enter sends · esc folds</span>
+            {has && <Btn variant="ghost" size="sm" icon={X} busy={off.pending} onClick={() => void off.run()} className="!px-1.5 !py-0 text-micro">Clear</Btn>}
           </div>
         </div>
       )}
