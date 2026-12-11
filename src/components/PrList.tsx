@@ -83,7 +83,7 @@ export const ordered = (prs: PrView[], q: string, tab: Tab): PrView[] => grouped
 export function Avatar({ src, className = 'size-8' }: { src: string; className?: string }) {
   return (
     <span className={`${className} block overflow-hidden rounded-full bg-gradient-to-br from-zinc-200 to-zinc-300 ring-1 ring-black/5 dark:from-zinc-700 dark:to-zinc-800 dark:ring-white/10`}>
-      <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+      {src && <img src={src} alt="" loading="lazy" className="size-full object-cover" />}
     </span>
   )
 }
