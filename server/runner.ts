@@ -557,7 +557,9 @@ function startOver(t: { sessionId: string; provider?: ProviderId; resumed?: bool
 const runningOn = new Map<string, ProviderId>()
 
 export function cancel(pr: Pr) {
-  if (pr.job?.state === 'queued') transition('job', pr.id, pr.job.queuedAt, pr.job, 'cancelled', 'cancelled by you', {}, { kind: pr.job.kind })
+  // queued, or marked running with no process behind it here (it died without its end being written, so Stop killed
+  // nothing and the page said "working" for hours, with "Run stopped" each time): the stop itself ends it
+  if (pr.job?.state === 'queued' || (pr.job?.state === 'running' && !children.has(pr.id))) transition('job', pr.id, pr.job.queuedAt, pr.job, 'cancelled', 'cancelled by you', pr.job.state === 'running' ? { endedAt: new Date().toISOString() } : {}, { kind: pr.job.kind })
   if (children.has(pr.id)) cancelled.add(pr.id)
   children.get(pr.id)?.kill('SIGTERM') // the close handler marks it cancelled
   save()
@@ -1782,7 +1784,8 @@ const GONE_SAID = /no agent session any ?more|session (is )?gone/i // the error 
 export function cancelExec(id: string) {
   const run = state.execs[id]
   if (!run) return
-  if (run.state === 'queued') transition('exec', run.ids.join(' → '), run.id, run, 'cancelled', 'cancelled by you', {}, { kind: run.label ?? 'exec' })
+  // (as cancel above: a run marked running with no process here is ended by the stop)
+  if (run.state === 'queued' || (run.state === 'running' && !children.has(runKey(run)))) transition('exec', run.ids.join(' → '), run.id, run, 'cancelled', 'cancelled by you', run.state === 'running' ? { endedAt: new Date().toISOString() } : {}, { kind: run.label ?? 'exec' })
   if (children.has(runKey(run))) cancelled.add(runKey(run))
   children.get(runKey(run))?.kill('SIGTERM')
   save(); bus.emit('exec')
