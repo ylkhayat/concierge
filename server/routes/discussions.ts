@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { bus, loadActivity, ticketActivity } from '../runner.ts'
 import type { Cards } from '../next.ts'
 import { git } from '../atlas.ts'
-import { ask as askCard, discussionsOf, docsOnly, markSent, movedSince, reset, say, settled, takeCards, type Topic } from '../discussions.ts'
+import { ask as askCard, discussionsOf, docsOnly, markSent, remark, remarksSent, reset, say, settled, takeCards, takeOldRemarks, viewOf, type Topic } from '../discussions.ts'
 import { config, save, state, type Pr } from '../store.ts'
 import type { Hono as App } from 'hono'
 import type { TicketView, workOfMember as WorkOfMemberFn } from '../index.ts'
@@ -121,10 +121,37 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
   // a Work's parts as they are linked now, from the page's own PR or ticket (it keeps the Work's id): a link undone since
   // the last read can't leave another group's PRs on the cards (work.ts splits what came apart)
   const live = (target: string, member?: string) => { if (target.startsWith('work:') && member && /^(pr|ticket):/.test(member)) workOfMember(member) }
+  // One answer for every route here, a read or a write: each card as a page shows it (discussions.ts viewOf). A write
+  // used to answer with the stored cards, without whether the work had moved on, so a card lost its "out of date" on
+  // any click until the next read.
+  const view = (target: string) => { const v = versionOf(target), d = discussionsOf(target); return { intent: viewOf(d.intent, v), understanding: viewOf(d.understanding, v) } }
+  const topicOk = (t: unknown): t is Topic => t === 'intent' || t === 'understanding'
   app.get('/discussions', (c) => {
     const target = String(c.req.query('target')); live(target, c.req.query('member'))
-    const v = versionOf(target), d = discussionsOf(target)
-    return c.json(Object.fromEntries(Object.entries(d).map(([k, x]) => { const stale = !!x.brief && !!v && x.brief.version !== v; return [k, { ...x, stale, ...(stale && { staleWhy: movedSince(x.brief!.version, v!) }) }] })))
+    return c.json(view(target))
+  })
+  // --- remarks: what the reader says on a card's lines, kept with the card (they were in one browser's localStorage,
+  // by the line's own words, so a card written again orphaned them and another device never saw them)
+  // one remark, on one line (its id); no text takes it off
+  app.post('/discussions/remark', async (c) => {
+    const { target, topic, line, text, on } = await c.req.json<{ target: string; topic: Topic; line: string; text?: string; on?: string }>()
+    if (!target || !topicOk(topic) || typeof line !== 'string' || !line || line.length > 80) return c.json({ error: 'A remark is on a line of a card' }, 400)
+    remark(target, topic, line, String(text ?? ''), String(on ?? ''))
+    return c.json(view(target))
+  })
+  // a browser's remarks from before this, sent once: placed on the lines that say the same words
+  app.post('/discussions/remarks/take', async (c) => {
+    const { target, topic, notes } = await c.req.json<{ target: string; topic: Topic; notes: Record<string, string> }>()
+    if (!target || !topicOk(topic)) return c.json({ error: 'No such card' }, 400)
+    takeOldRemarks(target, topic, Object.fromEntries(Object.entries(notes ?? {}).slice(0, 200)))
+    return c.json(view(target))
+  })
+  // the unsent ones went to the agent (the page sent them as its words)
+  app.post('/discussions/remarks/sent', async (c) => {
+    const { target, topic } = await c.req.json<{ target: string; topic: Topic }>()
+    if (!target || !topicOk(topic)) return c.json({ error: 'No such card' }, 400)
+    remarksSent(target, topic)
+    return c.json(view(target))
   })
   // an agent is on it (running or queued): the card it writes comes with its answer, so the blind call waits for it
   const agentRun = (target: string): boolean => {
@@ -146,7 +173,7 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     try {
       const { context, cwd } = await discussionContext(target, topic)
       say(target, topic, text.trim(), context, cwd, settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), discussionPrs(target))
-      return c.json(discussionsOf(target))
+      return c.json(view(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
   // the other parts' conversations, for one shared chat: each entry says which part it is from
@@ -201,10 +228,10 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     try {
       const { context, cwd, version } = await discussionContext(target, topic)
       askCard(target, topic, (text ?? '').trim().slice(0, 4000), { context, cwd, version, agentRun: agentRun(target), shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
-      return c.json(discussionsOf(target))
+      return c.json(view(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
-  app.post('/discussions/sent', async (c) => { const { target, topic, number } = await c.req.json<{ target: string; topic: Topic; number?: number }>(); markSent(target, topic, number); return c.json(discussionsOf(target)) })
+  app.post('/discussions/sent', async (c) => { const { target, topic, number } = await c.req.json<{ target: string; topic: Topic; number?: number }>(); markSent(target, topic, number); return c.json(view(target)) })
   // both cards at once (who wants one wants the other): written again where the work moved on, or from scratch (fresh:
   // Start over, which forgets what was asked). They are written side by side, each showing its own progress
   app.post('/discussions/refresh', async (c) => {
@@ -216,8 +243,8 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
         const { context, cwd, version } = await discussionContext(target, topic)
         askCard(target, topic, '', { context, cwd, version, agentRun: agentRun(target), shared: settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), prs: discussionPrs(target) })
       }
-      return c.json(discussionsOf(target))
+      return c.json(view(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
-  app.post('/discussions/reset', async (c) => { const { target, topic } = await c.req.json<{ target: string; topic: Topic }>(); reset(target, topic); return c.json(discussionsOf(target)) })
+  app.post('/discussions/reset', async (c) => { const { target, topic } = await c.req.json<{ target: string; topic: Topic }>(); reset(target, topic); return c.json(view(target)) })
 }

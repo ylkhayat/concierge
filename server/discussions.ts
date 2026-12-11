@@ -12,8 +12,21 @@ import { providerFor, spawnAgent } from './providers.ts'
 import { haiku, QUIET, type Cards, type IntentCard, type UnderstandingCard } from './next.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
-// kept, and every open page showing it reads it again (live.ts)
-const save = () => { persist(); stale('/discussions') }
+import { cardOf, linesOf, placeOld, type Card, type Remark } from './card.ts'
+// One target's cards changed: only the pages showing that target read them again (live.ts). It said '/discussions',
+// and every open page read every card it had on screen again, for each chunk of a card being written anywhere.
+// (A page from before this matches the longer path the same way: by prefix.)
+const pathOf = (target: string) => `/discussions?target=${encodeURIComponent(target)}`
+const told = (target: string) => stale(pathOf(target))
+// kept, and the pages showing it read it again
+const save = (target: string) => { persist(); told(target) }
+// A card as it is being written: its first words, shown as they come. Held here, not in the state: each chunk (four a
+// second) was a save of the whole entry, sent on to every other machine, for words that are replaced a moment later.
+const drafts = new Map<string, { status?: string; short?: string }>()
+// What this process is working on now. `busy` in the state outlives a restart; a card nobody is writing any more must
+// not stay "writing" for ever (it did: nothing cleared it, and asking again only queued behind it).
+const working = new Set<string>()
+const CUT_AFTER = { refreshing: 3 * 60_000, answering: 3 * 60_000, reading: 12 * 60_000 }
 
 export type Topic = 'intent' | 'understanding'
 export type Stage = 'new' | 'open' | 'converging' | 'concluded'
@@ -27,7 +40,10 @@ export type Discussion = {
   steer?: string // what the main agent should do differently, once it follows from the discussion
   sentAt?: string // when you sent that steer to the main agent
   sessionId?: string; costUsd: number; busy?: boolean; error?: string
-  draft?: { status?: string; short?: string } // the card as it is being written: its first words, shown as they come
+  failed?: 'card' | 'answer' // what the error is about: the card couldn't be written (said on its tile), or a question couldn't be answered (said in the chat)
+  busyAt?: string // when it began what it is busy with: one busy for longer than that can take was cut off (a restart)
+  draft?: { status?: string; short?: string } // the card as it is being written: its first words (added when read, never stored)
+  remarks?: Record<string, Remark> // what the reader said on its lines, by the line's id (card.ts linesOf): kept across rewrites
   queued?: string[] // said while it was answering: sent as its next turn
   adr?: Adr // intent's goal: the decision, as an architecture decision record
   actions?: Action[] // what it suggests doing next: a tour or view of Explain, a question for the author or the team
@@ -42,7 +58,8 @@ export type Discussion = {
  *  hover, and the full page. Questions are answered from it; a newer version writes it again first. */
 // by 'agent': written by the run that read the code (its block's cards, next.ts), with `card` as it gave it; the
 // older fields are filled from it, so a reader that knows only those still reads the same card
-export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; by?: 'agent'; card?: UnderstandingCard | IntentCard; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
+// check, edges, within: the quick card's own fields for what its picture has no place for (they were read out of `long`)
+export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; by?: 'agent'; card?: UnderstandingCard | IntentCard; check?: string; edges?: string[]; within?: string; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
 /** The card as a picture: Understanding's path through the code (before → after over it), Intent's decision as a fork. */
 export type Diagram =
   | { kind: 'path'; before: string; after: string; steps: { label: string; file: string; detail: string }[] }
@@ -51,6 +68,10 @@ export type Diagram =
 export type PerPr = { number: number; decision: string; steer?: string | null; sentAt?: string }
 export type Adr = { title: string; status: 'proposed' | 'accepted'; context: string; decision: string; consequences: string; alternatives?: string }
 export type Action = { kind: 'tour' | 'business' | 'technical' | 'norms' | 'ask-author' | 'ask-community' | 'steer' | 'handover'; label: string; text?: string; ticket?: string }
+/** A discussion as a page reads it (viewOf): its brief always carries the one structured card, as `view`. (Not as
+ *  `card`: a page loaded before this reads `card` as an agent's own and would drop what only a quick card has.) */
+export type CardView = Omit<Discussion, 'brief'> & { brief?: Brief & { view: Card } }
+export type { Card, Remark }
 
 
 const ACTIONS = { type: 'array', items: { type: 'object', properties: {
@@ -114,7 +135,7 @@ export function adopt(target: string, from: string[]) {
       costUsd: had.reduce((n, d) => n + d.costUsd, 0),
     }
   }
-  save()
+  save(target)
 }
 
 // --- the cards: cheap and fast. One short call (mid-size model, no tools) writes a card from what is already known;
@@ -126,26 +147,26 @@ status: a fact in 2 to 6 words on where the intent stands, never a headline ("De
 short: at most 3 plain lines, the gist a developer reads on hover.
 long: markdown, about 200 words in all, these bold-labelled parts, each one full plain sentence (each part is read alone): **Problem** (what asked for it: ticket, review, incident), **Decision** (what was chosen and why), **Set aside** (the alternatives the material names and why not; never invent one), **Constraints** (the stack's direction, what reviewers agreed), **Open** (decisions nobody made yet, the review's findings and the threads still open when the material lists them, or "none").
 Only what the material says; never retell what the code does.
-For the card's picture, a fork: problem (one sentence), chosen (label a few words, why one sentence), setAside (0 to 3 alternatives, each label and why it was set aside, one sentence), open (0 to 3 things still open, one sentence each). Nothing in the material for a part: leave it empty.
+For the card's picture, a fork: problem (one sentence), chosen (label a few words, why one sentence), setAside (0 to 3 alternatives, each label and why it was set aside, one sentence), open (0 to 3 things still open, one sentence each), within (the constraints it was decided within, one sentence, or empty). Nothing in the material for a part: leave it empty.
 Say the concrete thing (a name, a number, a format) wherever the material has one: a sentence that would fit any change says nothing.`,
   understanding: `You write the Understanding card of a code change, for its developer: WHAT the change does now. ${LINE}
 status: a fact in 2 to 6 words on what it does, never a headline ("3 behaviours change, tests cover 2", "4 decisions, 1 unclear").
 short: at most 3 plain lines, the gist a developer reads on hover.
 long: markdown, about 200 words in all, these bold-labelled parts, each one full plain sentence or a short list of them (each part is read alone): **Before → after** (behaviour), **The path** (what the change does, in the order to read it, naming the files; for a change to code: entry point → data → side effects; for a documents-only change (an ADR, docs): its decisions, each with its consequence), **Check this** (the one part to verify before trusting it; a finding of the review when the material lists one, in its own words), **Edges** (failure modes, what it doesn't cover).
 Never retell why it was decided.
-For the card's picture, a path: before and after (the behaviour, one sentence each), steps (in the order to read them, 3 to 5, each label a few words naming the function, piece or decision, file its repo path or empty, detail one full sentence on what happens there, with a concrete name, number or format in it).
+For the card's picture, a path: before and after (the behaviour, one sentence each), steps (in the order to read them, 3 to 5, each label a few words naming the function, piece or decision, file its repo path or empty, detail one full sentence on what happens there, with a concrete name, number or format in it), check (the one part to verify before trusting it, one sentence, the same as Check this), edges (0 to 3 things it does not cover or ways it fails, one sentence each).
 Say the concrete thing wherever the material has one: a sentence that would fit any change says nothing.`,
 }
 const str = { type: 'string' }, why = { type: 'object', additionalProperties: false, required: ['label', 'why'], properties: { label: str, why: str } }
 // status and short first: they are what the tile shows, and they come in first as the card is written
 const CARD_BASE = { status: str, short: str, long: str }
 const CARD_SCHEMA: Record<Topic, object> = {
-  intent: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'problem', 'chosen', 'setAside', 'open'],
-    properties: { ...CARD_BASE, problem: str, chosen: why, setAside: { type: 'array', items: why }, open: { type: 'array', items: str } } },
-  understanding: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'before', 'after', 'steps'],
-    properties: { ...CARD_BASE, before: str, after: str, steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'file', 'detail'], properties: { label: str, file: str, detail: str } } } } },
+  intent: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'problem', 'chosen', 'setAside', 'open', 'within'],
+    properties: { ...CARD_BASE, problem: str, chosen: why, setAside: { type: 'array', items: why }, open: { type: 'array', items: str }, within: str } },
+  understanding: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'before', 'after', 'steps', 'check', 'edges'],
+    properties: { ...CARD_BASE, before: str, after: str, steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'file', 'detail'], properties: { label: str, file: str, detail: str } } }, check: str, edges: { type: 'array', items: str } } },
 }
-type CardOut = { status: string; short: string; long: string; problem?: string; chosen?: { label: string; why: string; story?: string }; setAside?: { label: string; why: string; story?: string }[]; open?: string[]; before?: string; after?: string; steps?: { label: string; file: string; detail: string }[] }
+type CardOut = { status: string; short: string; long: string; check?: string; edges?: string[]; within?: string; problem?: string; chosen?: { label: string; why: string; story?: string }; setAside?: { label: string; why: string; story?: string }[]; open?: string[]; before?: string; after?: string; steps?: { label: string; file: string; detail: string }[] }
 /** The picture from what the card returned, when there is enough of it to draw. */
 export function diagramOf(topic: Topic, o: CardOut): Diagram | undefined {
   if (topic === 'understanding') return o.steps?.length ? { kind: 'path', before: o.before ?? '', after: o.after ?? '', steps: o.steps.slice(0, 5) } : undefined
@@ -199,11 +220,11 @@ export function takeCards(target: string, cards: Cards, version: string, now = n
       d.brief = briefFromCard(topic, card, version, now)
       Object.assign(d, { status: d.brief.status, summary: d.brief.short, stage: d.stage === 'new' ? 'open' : d.stage })
       // a blind call still writing it: its answer is dropped when it comes (ask's put), and the tile is free now
-      if (d.busy && d.phase === 'refreshing') Object.assign(d, { busy: false, phase: undefined, draft: undefined })
+      if (d.busy && d.phase === 'refreshing') { Object.assign(d, { busy: false, phase: undefined, draft: undefined }); drafts.delete(k) }
       all()[k] = d
     } else if (d.brief?.by === 'agent') d.brief.version = version
   }
-  save()
+  save(target)
 }
 
 /** What moved between the version a card was written for and now: a PR's head (a push), or only its feedback. */
@@ -236,16 +257,19 @@ const repoOf = (target: string) => /^(?:pr|stack):([^#]+)#/.exec(target)?.[1]
 export function ask(target: string, topic: Topic, text: string, ctx: { context: string; version: string; cwd?: string; shared?: string; prs?: { repo: string; number: number }[]; agentRun?: boolean }) {
   const k = keyOf(target, topic)
   const d = all()[k] ?? discussionsOf(target)[topic]
-  if (d.busy) { if (text) { d.messages.push({ who: 'you', text, at: new Date().toISOString() }); (d.queued ??= []).push(text) } all()[k] = d; save(); return }
+  // (busy in the state, with nobody here working on it: a restart cut it. It starts again instead of queueing behind nothing)
+  if (d.busy && working.has(k)) { if (text) { d.messages.push({ who: 'you', text, at: new Date().toISOString() }); (d.queued ??= []).push(text) } all()[k] = d; save(target); return }
   // the work moved on and an agent is on it (running or queued): its card comes with its answer, written from the code.
   // Until then the card it has stays, and answers; the blind call is for a target no run is on
   const stale = !d.brief || (d.brief.version !== ctx.version && !ctx.agentRun)
   if (!text && !stale) return
   if (text) d.messages.push({ who: 'you', text, at: new Date().toISOString() })
-  Object.assign(d, { busy: true, error: undefined, phase: stale ? 'refreshing' : 'answering', stage: d.stage === 'new' ? 'open' : d.stage })
-  all()[k] = d; save()
+  Object.assign(d, { busy: true, busyAt: new Date().toISOString(), error: undefined, failed: undefined, draft: undefined, phase: stale ? 'refreshing' : 'answering', stage: d.stage === 'new' ? 'open' : d.stage })
+  working.add(k)
+  all()[k] = d; save(target)
   const small = providerFor('small', repoOf(target))
   void (async () => {
+    let on: 'card' | 'answer' = 'card'
     try {
       if (stale) {
         // written from what it is given, in an empty folder: no tools (each turn carried their definitions, and it could
@@ -257,17 +281,18 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
           if (json.startsWith('\u0000')) { marks[json.slice(1)] ??= Date.now() - t0; return } // where its time went
           // whole: the card is shown now. The CLI may still take a turn after it (seconds, on the main machine) before
           // it ends with what it cost; that is only counted when it comes
-          if (!done && json.trimEnd().endsWith('}')) { try { const o = JSON.parse(json) as CardOut; if (o.status) { put(o); if (!text) Object.assign(d, { busy: false, phase: undefined }); save(); return } } catch { /* not yet */ } }
-          const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short')
-          if ((status === d.draft?.status && short === d.draft?.short) || Date.now() - shown < 250) return
+          if (!done && json.trimEnd().endsWith('}')) { try { const o = JSON.parse(json) as CardOut; if (o.status) { put(o); if (!text) Object.assign(d, { busy: false, phase: undefined }); save(target); return } } catch { /* not yet */ } }
+          const status = fieldSoFar(json, 'status'), short = fieldSoFar(json, 'short'), had = drafts.get(k)
+          if ((status === had?.status && short === had?.short) || Date.now() - shown < 250) return
           first ??= Date.now() - t0
-          d.draft = { status, short }; shown = Date.now(); save()
+          // not saved: only told, to the pages showing this target
+          drafts.set(k, { status, short }); shown = Date.now(); told(target)
         }
         const t0 = Date.now(), marks: Record<string, number> = {}; let first: number | undefined, done = false
         const put = (out: CardOut) => {
-          done = true; d.draft = undefined
+          done = true; drafts.delete(k)
           if (d.brief?.by === 'agent' && d.brief.version === ctx.version) return // an agent wrote it meanwhile, from the code: that one stays
-          d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), took: { ...marks, first, shown: Date.now() - t0, total: 0 } }
+          d.brief = { version: ctx.version, status: out.status, short: out.short, long: out.long, at: new Date().toISOString(), diagram: diagramOf(topic, out), ...moreOf(out), took: { ...marks, first, shown: Date.now() - t0, total: 0 } }
           Object.assign(d, { status: out.status, summary: out.short, phase: text ? 'answering' : d.phase })
         }
         const { out, costUsd } = await haiku<CardOut>(input, CARD_SCHEMA[topic], CARD[topic], 0.4, 'sonnet', small, true, draft, true)
@@ -275,23 +300,24 @@ export function ask(target: string, topic: Topic, text: string, ctx: { context: 
         if (!done) put(out)
         if (d.brief?.took && d.brief.by !== 'agent') d.brief.took.total = Date.now() - t0
         d.costUsd += costUsd
-        save()
+        save(target)
       }
       if (text) {
+        on = 'answer'
         const { out, costUsd } = await haiku<{ fromCard: boolean; answer: string }>(`The ${topic} card:\n${d.brief!.long}\n\nThe developer asks:\n${text}`, ANSWER, ANSWER_SYSTEM, 0.05, 'haiku', small, true, undefined, true)
         d.costUsd += costUsd
         if (out.fromCard && out.answer.trim()) d.messages.push({ who: 'agent', text: out.answer.trim(), at: new Date().toISOString() })
         else {
           // beyond the card: the agent that reads the code answers, and what it says joins the card
-          Object.assign(d, { busy: false, phase: undefined }); save()
+          Object.assign(d, { busy: false, phase: undefined }); working.delete(k); save(target)
           say(target, topic, text, ctx.context, ctx.cwd, ctx.shared, ctx.prs, false, (reply) => {
             if (d.brief && reply) d.brief.long = `${d.brief.long}\n\n**Asked:** ${text.slice(0, 200)}\n${reply}`
           })
-          all()[k] = d; save(); return
+          all()[k] = d; save(target); return
         }
       }
-    } catch (e) { d.error = `The card couldn't be written: ${(e as Error).message}`.slice(0, 300) }
-    Object.assign(d, { busy: false, phase: undefined, draft: undefined }); save()
+    } catch (e) { d.error = `${on === 'card' ? 'The card couldn\'t be written' : 'It couldn\'t answer'}: ${(e as Error).message}`.slice(0, 300); d.failed = on }
+    Object.assign(d, { busy: false, phase: undefined, draft: undefined }); drafts.delete(k); working.delete(k); save(target)
     const next = d.queued?.splice(0)
     if (next?.length) { d.messages.splice(-next.length); ask(target, topic, next.join('\n\n'), ctx) }
   })()
@@ -312,15 +338,16 @@ export function say(target: string, topic: Topic, text: string, context: string,
   const k = keyOf(target, topic)
   const d = all()[k] ?? discussionsOf(target)[topic]
   // still answering: this waits its turn and goes right after (the other discussion is not held up either way)
-  if (d.busy) { d.messages.push({ who: 'you', text, at: new Date().toISOString() }); (d.queued ??= []).push(text); all()[k] = d; save(); return }
+  if (d.busy && working.has(k)) { d.messages.push({ who: 'you', text, at: new Date().toISOString() }); (d.queued ??= []).push(text); all()[k] = d; save(target); return }
   const first = !d.sessionId
   const multi = !!prs && prs.length > 1
   if (multi) d.prs = prs
   if (echo) d.messages.push({ who: 'you', text, at: new Date().toISOString() })
-  Object.assign(d, { busy: true, phase: 'reading', error: undefined, stage: d.stage === 'new' ? 'open' : d.stage })
-  all()[k] = d; save()
+  Object.assign(d, { busy: true, busyAt: new Date().toISOString(), phase: 'reading', error: undefined, failed: undefined, stage: d.stage === 'new' ? 'open' : d.stage })
+  all()[k] = d; save(target)
   const how = keptBody(topic)
-  if (!how) { d.busy = false; d.error = missing(topic); save(); return }
+  if (!how) { d.busy = false; d.error = missing(topic); d.failed = 'answer'; save(target); return }
+  working.add(k)
   // what the other discussion settled goes with every message: it may have moved since
   const prompt = `${first ? `${context}\n\n---\n\n` : ''}${shared ? `Settled in the other discussion:\n${shared}\n\n---\n\n` : ''}${text}`
   const sessionId = d.sessionId ?? randomUUID()
@@ -339,8 +366,8 @@ export function say(target: string, topic: Topic, text: string, context: string,
   child.stdout.on('data', (c: Buffer) => { out += c })
   child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-400) })
   const finish = (fail?: string) => {
-    d.busy = false; d.phase = undefined
-    if (fail) { d.error = fail; save(); return }
+    d.busy = false; d.phase = undefined; working.delete(k)
+    if (fail) { d.error = fail; d.failed = 'answer'; save(target); return }
     try {
       const m = JSON.parse(out.trim().split('\n').pop()!) as { structured_output?: { reply: string; stage: Stage; status: string; summary: string; steer?: string | null; actions?: Action[]; adr?: Adr; perPr?: PerPr[] }; total_cost_usd?: number; result?: string }
       const o = m.structured_output
@@ -352,8 +379,8 @@ export function say(target: string, topic: Topic, text: string, context: string,
       if (o.steer && o.steer !== d.steer) Object.assign(d, { steer: o.steer, sentAt: undefined })
       // per PR: a steer that changed is to send again; one sent and unchanged stays sent
       if (o.perPr) d.perPr = o.perPr.map((x) => { const was = d.perPr?.find((y) => y.number === x.number); return { ...x, sentAt: was && was.steer === x.steer ? was.sentAt : undefined } })
-    } catch (e) { d.error = `The agent's answer couldn't be read: ${(e as Error).message}`.slice(0, 300) }
-    save()
+    } catch (e) { d.error = `The agent's answer couldn't be read: ${(e as Error).message}`.slice(0, 300); d.failed = 'answer' }
+    save(target)
     // what was said while it answered: one turn for all of it, already in the conversation
     const next = d.queued?.splice(0)
     if (next?.length) say(target, topic, next.join('\n\n'), context, cwd, shared, prs, false)
@@ -377,15 +404,71 @@ export function markSent(target: string, topic: Topic, number?: number) {
   const at = new Date().toISOString()
   if (number === undefined) d.sentAt = at
   else { const x = d.perPr?.find((y) => y.number === number); if (x) x.sentAt = at }
-  save()
+  save(target)
 }
 
 /** Start the discussion over: its messages, summary and session go. */
 // (keep: the version the work is at. A card an agent wrote for it stays: the blind call that follows a Start over
 // knows less than the run that read the code did)
 export function reset(target: string, topic: Topic, keep?: string) {
-  const k = keyOf(target, topic), b = all()[k]?.brief
-  delete all()[k]
+  const k = keyOf(target, topic), b = all()[k]?.brief, remarks = all()[k]?.remarks
+  delete all()[k]; drafts.delete(k)
   if (b?.by === 'agent' && b.version === keep) all()[k] = { ...discussionsOf(target)[topic], stage: 'open', status: b.status, summary: b.short, brief: b }
-  save()
+  // what the reader said on its lines is theirs: starting the card over doesn't drop it
+  if (remarks && Object.keys(remarks).length) all()[k] = { ...(all()[k] ?? discussionsOf(target)[topic]), remarks }
+  save(target)
 }
+
+// --- how a page reads a discussion -----------------------------------------------------------------------------------
+
+/**
+ * A discussion as a page shows it: its brief with the one structured card (card.ts), whether the work moved on since
+ * (`version`: what the work is at now), the draft being written, and `busy` only while somebody is on it: one busy for
+ * longer than its work can take, on a machine that isn't doing it, was cut off, and says so.
+ */
+export function viewOf(d: Discussion, version?: string, now = Date.now()): CardView {
+  const k = keyOf(d.target, d.topic), { brief, draft: _stored, ...rest } = d
+  const since = d.busyAt ? now - Date.parse(d.busyAt) : undefined
+  // (no busyAt: set busy by a machine from before this, or one cut before it; it is nobody's work here)
+  const busy = !!d.busy && (working.has(k) || (since !== undefined && since < CUT_AFTER[d.phase ?? 'answering']))
+  const cut = !!d.busy && !busy && since !== undefined
+  const stale = !!brief && !!version && brief.version !== version
+  const draft = busy ? drafts.get(k) : undefined
+  return {
+    ...rest, busy, ...(busy ? {} : { phase: undefined }),
+    ...(cut && !d.error && (d.phase === 'refreshing' ? { error: 'It was cut off before it finished (a restart). Write it again.', failed: 'card' as const } : { error: 'The answer was cut off (a restart). Ask again.', failed: 'answer' as const })),
+    ...(draft && { draft }),
+    stale, ...(stale && { staleWhy: movedSince(brief.version, version!) }),
+    ...(brief && { brief: { ...brief, view: cardOf(d.topic, brief) } }),
+  }
+}
+/** The quick card's own fields beside its picture. */
+const moreOf = (o: CardOut) => ({ ...(o.check?.trim() && { check: o.check.trim() }), ...(o.edges?.length && { edges: o.edges.map((x) => x.trim()).filter(Boolean).slice(0, 3) }), ...(o.within?.trim() && { within: o.within.trim() }) })
+
+// --- remarks: what the reader says on a card's lines --------------------------------------------------------------------
+
+const stored = (target: string, topic: Topic) => (all()[keyOf(target, topic)] ??= discussionsOf(target)[topic])
+/** A remark on one line (by its id), with the line as it read; no words takes it off. Changing one already sent makes it new again. */
+export function remark(target: string, topic: Topic, line: string, text: string, on = '', now = new Date().toISOString()) {
+  const words = text.trim().slice(0, 2000)
+  if (!words && !all()[keyOf(target, topic)]?.remarks?.[line]) return
+  const d = stored(target, topic), had = d.remarks?.[line]
+  if (!words) delete d.remarks![line]
+  else if (had?.text !== words) (d.remarks ??= {})[line] = { text: words, on: on.replace(/\s+/g, ' ').trim().slice(0, 400) || had?.on || '', at: now }
+  save(target)
+}
+/** The remarks a browser kept before they were stored here (by the line's own words), taken once onto the card's lines. */
+export function takeOldRemarks(target: string, topic: Topic, old: Record<string, string>, now = new Date().toISOString()) {
+  if (!old || typeof old !== 'object' || !Object.values(old).some((v) => typeof v === 'string' && v.trim())) return
+  const d = stored(target, topic)
+  d.remarks = placeOld(d.brief ? linesOf(cardOf(topic, d.brief)) : [], d.remarks ?? {}, old, now)
+  save(target)
+}
+/** The remarks not sent yet went to the agent. */
+export function remarksSent(target: string, topic: Topic, now = new Date().toISOString()) {
+  const d = all()[keyOf(target, topic)]
+  if (!d?.remarks) return
+  for (const r of Object.values(d.remarks)) r.sentAt ??= now
+  save(target)
+}
+
