@@ -83,9 +83,10 @@ export type Impact = { changed: Part[]; affected: Affected[] }
  */
 // a mark: where a changed component sits on the image, in percent of its width and height, for the numbered outline
 export type Mark = { x: number; y: number; w: number; h: number; part?: string; label?: string; side?: 'before' | 'after' }
-// domain, variant: a whole screen's place on the baseline's board (the blueprint): its row (an area of the app) and
-// its column (a step or state of that area's storyline, in the order shot); its marks then say where every component sits
-export type Shot = { name: string; note?: string; before?: string; after?: string; width?: number; lens?: 'changed' | 'affected'; part?: string; viewport?: string; marks?: Mark[]; domain?: string; variant?: string; thumb?: string
+// domain, screen, variant: a whole screen's place on the baseline's board (the blueprint): its row (an area of the app),
+// its column (the page a person is on there) and which state of that page this is (in the order shot); its marks then
+// say where every component sits. A map drawn before captures named the screen has none: board.ts screenOf reads it
+export type Shot = { name: string; note?: string; before?: string; after?: string; width?: number; lens?: 'changed' | 'affected'; part?: string; viewport?: string; marks?: Mark[]; domain?: string; screen?: string; variant?: string; thumb?: string
   // a screen of the baseline's board, live: its story in the Storybook built beside the capture (storybook/<book>/),
   // and the page's height at its width, so the small render keeps the screenshot's shape and its marks stay in place
   book?: string; story?: string; height?: number }
@@ -143,7 +144,7 @@ export async function setsOf(prId: string): Promise<VisualSet[]> {
       name: String(s.name).slice(0, 120), note: s.note ? String(s.note).slice(0, 400) : undefined, before: safeFile(s.before), after: safeFile(s.after), width: Number(s.width) || undefined,
       lens: s.lens === 'changed' || s.lens === 'affected' ? s.lens : undefined, part: s.part ? String(s.part).slice(0, 80) : undefined, viewport: s.viewport ? String(s.viewport).slice(0, 20) : undefined,
       // a screen on the board names every component on it: more marks than a capture's few
-      marks: marksOf(s.marks, s.domain ? 60 : 12), domain: s.domain ? String(s.domain).slice(0, 40) : undefined, variant: s.variant ? String(s.variant).slice(0, 60) : undefined, thumb: safeFile(s.thumb),
+      marks: marksOf(s.marks, s.domain ? 60 : 12), domain: s.domain ? String(s.domain).slice(0, 40) : undefined, screen: s.screen ? String(s.screen).slice(0, 60) : undefined, variant: s.variant ? String(s.variant).slice(0, 60) : undefined, thumb: safeFile(s.thumb),
       book: typeof s.book === 'string' && /^[\w.-]{1,60}$/.test(s.book) && !s.book.includes('..') ? s.book : undefined, story: typeof s.story === 'string' && /^[\w-]{1,200}$/.test(s.story) ? s.story : undefined, height: Number(s.height) > 0 ? Math.min(20000, Number(s.height)) : undefined,
     }))
     out.push({ ...m, sha, source: m.source === 'storybook' ? 'storybook' : 'app', summary: m.summary ? String(m.summary).slice(0, 2000) : undefined, impact: impactOf(m.impact), shots })
@@ -211,19 +212,19 @@ How:
 7. Then the map, as the draw-blueprint skill says.`,
 
   // draw-blueprint: the map of a project, its screens by domain and step
-  blueprint: `The blueprint is a map of the project: every screen in small, a row per domain and a column per step or variation, each component marked wherever it shows.
+  blueprint: `The blueprint is a map of the project: every screen in small, a row per domain, a column per screen of it and each screen's states one behind the other, each component marked wherever it shows.
 1. Work on the Storybook's branch (\`storybook/setup\` until its PR is merged, then a branch off the default one), in a worktree, up to date.
-2. The screens, as a storyline: for each domain of each app (an area a person would name: its navigation's entries, its route folders), a screen story for each step and state a person goes through there, in order (arriving with nothing, filled, in the middle of the main action, done, when it fails), with mocked data, the way the storybook-stories skill says. Keep the ones that exist; write the missing ones, at least three domains an app and two steps a domain where the app has them. Their tests pass (vitest --project=storybook). Commit (conventional commits) and push.
+2. The screens, as a storyline: for each domain of each app (an area a person would name: its navigation's entries, its route folders), its screens (the pages a person is on there, in the order they meet them), and for each screen a story per state it can be in (arriving with nothing, filled, in the middle of the main action, done, when it fails), the stories of one screen under one title, with mocked data, the way the storybook-stories skill says. Keep the ones that exist; write the missing ones, at least three domains an app, and two screens a domain and two states a screen where the app has them. Their tests pass (vitest --project=storybook). Commit (conventional commits) and push.
 3. Build each package's Storybook (storybook build) into the capture's folder, under storybook/<package name>/ (static files, with its mockServiceWorker.js): the map shows the screens live from it, served from a folder of its own, so MSW's worker is found beside the page (initialize({ serviceWorker: { url: './mockServiceWorker.js' } }) in .storybook/preview) and every asset path is relative.
 4. Screenshot every screen story at the laptop viewport at a device scale factor of 2 (sharp when it is enlarged), the whole page (after-board-<story-id>.png), and the same again small (thumb-board-<story-id>.png, 480px wide: the same page at a device scale factor of 480 / the viewport's width).
 5. Mark every component on every screen: one mark per component instance that shows (Playwright boundingBox of its root element, as percent of the screenshot; find each root by its role, test id or the element its story renders), nested ones included, 60 at most a screen. Every part a mark names is in the impact's changed list (add the ones that aren't).
-6. Several apps: the domain carries the app when two share a name ("Buffehgi · Inbox"). Domains in the order of the app's navigation, a domain's screens in the order a person meets them: the map lays them out as rows and columns in that order.`,
+6. Several apps: the domain carries the app when two share a name ("Buffehgi · Inbox"). Domains in the order of the app's navigation, a domain's screens in the order a person meets them, a screen's states from the usual one on: the map lays them out as rows, columns and states in that order. Every shot of one screen carries the same "screen".`,
 }
 
 // the formats: what the pages read back, the same whoever's method was followed
 const SHOT = `{"name":"<Component or screen> · <state>","lens":"changed"|"affected","part":"<its name in the impact>","viewport":"<viewport name>","width":<viewport width>,"note":"<what to look at here>","before":"before-<name>-<viewport>.png","after":"after-<name>-<viewport>.png","marks":[{"x":<% from left>,"y":<% from top>,"w":<% wide>,"h":<% high>,"part":"<changed name>","label":"<what changed there>","side":"after"}]}`
 const IMPACT = `"impact":{"changed":[{"name":"<Component>","file":"<path in the repo>","kind":"component"|"layout"|"screen"}],"affected":[{"name":"<Component>","file":"<path>","kind":"…","via":["<changed name>"],"depth":1}]}`
-const SCREEN = `{"name":"<Domain> · <step or state>","lens":"affected","domain":"<Domain>","variant":"<step or state, a few words>","viewport":"laptop","width":<width>,"note":"<what a person does here>","after":"after-board-<story-id>.png","thumb":"thumb-board-<story-id>.png","book":"<package name>","story":"<story-id>","height":<page height in px>,"marks":[{"x":<% from left>,"y":<% from top>,"w":<% wide>,"h":<% high>,"part":"<Component, as named in the impact>"}]}`
+const SCREEN = `{"name":"<Domain> · <screen> · <state>","lens":"affected","domain":"<Domain>","screen":"<the page, a few words>","variant":"<its state, a few words>","viewport":"laptop","width":<width>,"note":"<what a person does here>","after":"after-board-<story-id>.png","thumb":"thumb-board-<story-id>.png","book":"<package name>","story":"<story-id>","height":<page height in px>,"marks":[{"x":<% from left>,"y":<% from top>,"w":<% wide>,"h":<% high>,"part":"<Component, as named in the impact>"}]}`
 const said = (x?: string) => (x ? `\n\nWhat I asked for: ${x}` : '')
 
 /**

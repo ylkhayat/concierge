@@ -1,10 +1,10 @@
 // The blueprint board: every screen in small, the live pages kept as HTML, a screen opened large.
 import { ChevronRight, Pin, Search, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Mark, Part, Shot, VisualSet } from '../../server/visuals.ts'
 import { api, useIsDark } from '../lib.ts'
 import { useApi } from '../query.ts'
-import { bare, byApp, focusOn, layout, partAt } from '../board.ts'
+import { bare, byApp, focusOn, layout, type Screen } from '../board.ts'
 import { Btn, Button } from '../design/Button.tsx'
 import { SkeletonBox } from '../design/Skeleton.tsx'
 import { shotUrl, KindChip } from './common.tsx'
@@ -348,8 +348,8 @@ export const PageSkeleton = () => (
   </span>
 )
 
-export const Mini = memo(function Mini({ src, live, waiting, shot, mode, step, cell, onHover, onOpen }: {
-  src: string; live?: string; waiting?: boolean; shot: Shot; mode: string; step: number; cell: number; onHover: (part: string | undefined, ms: number) => void; onOpen: (sh: Shot, from: DOMRect) => void
+export const Mini = memo(function Mini({ src, live, waiting, shot, mode, cell, onOpen }: {
+  src: string; live?: string; waiting?: boolean; shot: Shot; mode: string; cell: number; onOpen: (sh: Shot, from: DOMRect) => void
 }) {
   const marks = shot.marks ?? []
   const litPart = mode !== 'idle' && mode !== 'dim' ? mode : undefined
@@ -381,12 +381,12 @@ export const Mini = memo(function Mini({ src, live, waiting, shot, mode, step, c
   const moved = useLayoutTick(page, ready && shown.length > 0)
   const lit = useMemo(() => (shown.length ? snap(ready ? page.current?.contentDocument : undefined, shown, W, H) : []), [shown.map((m) => `${m.x},${m.y}`).join(), ready, W, H, moved]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <figure className={`transition-opacity duration-500 ease-out [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${mode === 'dim' ? 'opacity-30' : ''}`}>
+    <div className={`animate-[fade-in_220ms_var(--ease-out)_both] transition-opacity duration-500 ease-out [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${mode === 'dim' ? 'opacity-30' : ''}`}>
       <div ref={frame} style={live !== undefined || waiting ? { aspectRatio: `${W} / ${H}` } : undefined}
-           className={`group/mini relative overflow-hidden rounded-chip bg-surface-1 text-fg-2 shadow-e1 ring-1 ring-line-strong`}>
+           className={`relative overflow-hidden rounded-ctl bg-surface-1 text-fg-2 shadow-e1 ring-1 ring-line transition-shadow duration-200 group-hover/cell:ring-line-strong`}>
         {/* a screen on the board is a button (the pointer's place and a key press both open it); the page under it takes no pointer */}
         <Btn variant="bare" label={`Open ${shot.name}${shot.note ? `: ${shot.note}` : ''}`}              onClick={(e) => onOpen(shot, frame.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect())}
-             className="absolute inset-0 z-10 cursor-zoom-in rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-accent" />
+             className="absolute inset-0 z-10 cursor-zoom-in rounded-ctl outline-none focus-visible:ring-2 focus-visible:ring-accent" />
         {live !== undefined || waiting ? (!ready && <PageSkeleton />) : <img src={src} alt={shot.name} loading="lazy" decoding="async" draggable={false} className="block w-full select-none" />}
         {live && near && (
           <iframe ref={page} src={live} title={shot.name} tabIndex={-1} aria-hidden loading="lazy" sandbox="allow-same-origin" onLoad={() => setReady(true)}
@@ -395,10 +395,42 @@ export const Mini = memo(function Mini({ src, live, waiting, shot, mode, step, c
         )}
         <Spotlight lit={lit} W={W} H={H} scale={k} on={!!litPart} />
       </div>
-      <figcaption className="mt-1.5 flex items-baseline gap-1.5 truncate text-micro text-fg-3"><span className="tabular-nums text-fg-4">{step}</span>{shot.variant ?? shot.name}</figcaption>
-    </figure>
+    </div>
   )
 })
+
+/**
+ * A screen of a domain on the board: the state it shows now, its name, and its other states behind it. With the pointer
+ * on it, Tab goes to the next state and Shift+Tab back (the board listens: see Blueprint); the dots pick one too.
+ */
+function ScreenCell({ col, at, onAt, onOver, children }: { col: Screen; at: number; onAt: (i: number) => void; onOver: (on: boolean) => void; children: ReactNode }) {
+  const many = col.variants.length > 1, sh = col.variants[at]
+  return (
+    <div className="group/cell min-w-0" onMouseEnter={() => onOver(true)} onMouseLeave={() => onOver(false)}>
+      <div className="relative">
+        {/* its other states, as the edges of cards under this one */}
+        {many && <><span aria-hidden className="absolute inset-x-3 -bottom-2 h-3 rounded-b-ctl bg-surface-1 opacity-60 ring-1 ring-line" /><span aria-hidden className="absolute inset-x-1.5 -bottom-1 h-3 rounded-b-ctl bg-surface-1 ring-1 ring-line" /></>}
+        <div className="relative">{children}</div>
+      </div>
+      <div className="mt-3.5 flex items-baseline gap-2">
+        <p className="min-w-0 flex-1 truncate text-small font-medium text-fg-1">{col.name}</p>
+        {many && <kbd className="shrink-0 rounded-chip px-1 font-sans text-micro text-fg-4 opacity-0 ring-1 ring-line transition-opacity duration-200 group-hover/cell:opacity-100">tab</kbd>}
+      </div>
+      <div className="mt-0.5 flex h-4 items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-micro text-fg-3">{many || sh.variant !== col.name ? sh.variant : sh.note}</p>
+        {many && (
+          <span className="flex shrink-0 items-center gap-0.5" role="group" aria-label={`States of ${col.name}`}>
+            {col.variants.map((v, i) => (
+              <Btn variant="bare" key={i} label={v.variant ?? v.name} aria-pressed={i === at} onClick={() => onAt(i)} className="grid size-3 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                <span className={`block rounded-full transition-all duration-200 ${i === at ? 'h-1.5 w-3 bg-accent' : 'size-1.5 bg-fg-4/50 hover:bg-fg-3'}`} />
+              </Btn>
+            ))}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
 
 /**
  * One screen, large: it grows out of the place it sat on the board, and every component on it is a way in. Resting on
@@ -546,7 +578,25 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
   const has = useMemo(() => new Map(screens.map((sh) => [sh, new Set((sh.marks ?? []).map((m) => m.part))])), [screens])
   const modeOf = (sh: Shot) => (!hot ? 'idle' : has.get(sh)?.has(hot) ? hot : 'dim')
   const url = (sh: Shot) => shotUrl(pr, set.sha, (zoom <= 300 && sh.thumb) || (sh.after ?? sh.before)!)
-  const cols = Math.max(1, ...groups.flatMap((g) => g.domains.map((d) => d.screens.length)))
+  const cols = Math.max(1, ...groups.flatMap((g) => g.domains.map((d) => d.cols.length)))
+  // which state each screen shows (the first until you move it), and the screen under the pointer: Tab and Shift+Tab
+  // step through its states there (the left hand, while the right one points), a digit goes to that one
+  const [at, setAt] = useState<Record<string, number>>({})
+  const over = useRef<{ key: string; n: number } | undefined>(undefined)
+  const openNow = useRef(false)
+  openNow.current = !!open
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const o = over.current, el = e.target as HTMLElement | null
+      if (!o || o.n < 2 || openNow.current || e.metaKey || e.ctrlKey || e.altKey || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+      const d = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : undefined, digit = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : undefined
+      if (d === undefined && (digit === undefined || digit >= o.n)) return
+      e.preventDefault()
+      setAt((a) => ({ ...a, [o.key]: digit ?? ((a[o.key] ?? 0) + d! + o.n) % o.n }))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const onOpen = useCallback((shot: Shot, from: DOMRect) => { setAim(undefined); setOpen({ shot, from }) }, [])
 
   // the card on where the lit component is used: it eases in and out, holding the last one while it leaves
@@ -568,12 +618,12 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
   const step = (d: number) => setOpen((o) => { if (!o) return o; const i = flat.indexOf(o.shot); const n = flat[(i + d + flat.length) % flat.length]; return { shot: n } })
 
   return (
-    <div className="relative flex overflow-hidden rounded-chip bg-surface-1 ring-1 ring-line" style={{ height: fill ? 'max(24rem, calc(100dvh / var(--z, 1) - 11rem))' : 'clamp(24rem, calc(100dvh / var(--z, 1) - 17.5rem), 64rem)' }}>
+    <div className="relative flex overflow-hidden rounded-card bg-surface-1 ring-1 ring-line" style={{ height: fill ? 'max(24rem, calc(100dvh / var(--z, 1) - 11rem))' : 'clamp(24rem, calc(100dvh / var(--z, 1) - 17.5rem), 64rem)' }}>
       {/* a phone or a tablet has no room for the list beside the board: the board alone (Components lists them, a tab away) */}
       <aside aria-label="Components" inert={!!open} className="flex w-56 shrink-0 flex-col border-r border-line max-lg:hidden">
-        <label className="m-2 flex items-center gap-1.5 rounded-chip bg-fill px-2 py-1"><Search className="size-3.5 shrink-0 text-fg-4" />
+        <label className="m-2.5 flex items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5"><Search className="size-3.5 shrink-0 text-fg-4" />
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`${names.length} components`} aria-label="Find a component" className="w-full bg-transparent text-small outline-none placeholder:text-fg-4" /></label>
-        <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" onMouseLeave={() => onHover(undefined, 0)}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" onMouseLeave={() => onHover(undefined, 0)}>
           {lists.map((g) => {
             const key = g.app ?? '', shut = folded.has(key)
             return (
@@ -588,7 +638,7 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
                   const on = hot === n, count = usage.get(n)?.length ?? 0
                   return (
                     <Button variant="bare" key={n} onMouseEnter={() => onHover(n, 0)} onFocus={() => onHover(n, 0)} onBlur={() => onHover(undefined, 0)} onClick={() => pick(n)} aria-pressed={pinned === n}
-                            className={`flex w-full items-center gap-2 rounded-chip px-2 py-0.75 text-left text-small transition-colors duration-300 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}>
+                            className={`flex w-full items-center gap-2 rounded-ctl px-2 py-1 text-left text-small transition-colors duration-200 ${on ? 'bg-accent/10 text-accent-text' : hot ? 'text-fg-4 hover:text-fg-2' : 'text-fg-2 hover:bg-hover'}`}>
                       <span className={`w-5 shrink-0 text-right tabular-nums text-micro ${on ? 'text-accent-text' : 'text-fg-4'}`}>{numbers.get(n) ?? ''}</span>
                       <span className="min-w-0 flex-1 truncate">{bare(n)}</span>
                       {pinned === n ? <Pin className="size-3 shrink-0" /> : <span className={`shrink-0 tabular-nums text-micro ${count ? 'text-fg-4' : 'text-fg-4/50'}`}>{count || '–'}</span>}
@@ -603,42 +653,53 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
       </aside>
 
       <div className="relative min-w-0 flex-1">
-        <div inert={!!open} className="absolute right-3 top-2.5 z-20 flex items-center gap-1.5 rounded-chip bg-surface-2/90 px-2 py-1 shadow-e1 ring-1 ring-line backdrop-blur">
+        <div inert={!!open} className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-ctl bg-surface-2/90 px-1.5 py-1 shadow-e2 ring-1 ring-line backdrop-blur">
           <Btn variant="ghost" size="sm" icon={ZoomOut} label="Smaller" onClick={() => zoomTo(zoom - 40)} />
           <input type="range" min={120} max={440} step={20} value={zoom} onChange={(e) => zoomTo(Number(e.target.value))} aria-label="Size of the screens" className="w-20 accent-current text-accent" />
           <Btn variant="ghost" size="sm" icon={ZoomIn} label="Larger" onClick={() => zoomTo(zoom + 40)} />
         </div>
-        {/* the board: a faint grid, moving with the screens */}
-        <div inert={!!open} className="size-full overflow-auto px-6 pb-8 pt-5" style={{ backgroundImage: 'linear-gradient(color-mix(in oklch, var(--line) 45%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklch, var(--line) 45%, transparent) 1px, transparent 1px)', backgroundSize: '40px 40px', backgroundAttachment: 'local' }}>
-          <div className="w-max space-y-8" style={{ '--cell': zoom } as CSSProperties}>
+        {/* the board: a row per domain, a column per screen, a screen's states behind it */}
+        <div inert={!!open} className="size-full overflow-auto bg-fill/25 px-6 pb-10 pt-5">
+          <div className="w-max space-y-10">
             {groups.map((g) => (
-              <section key={g.app ?? ''} className="space-y-2.5">
+              <section key={g.app ?? ''}>
                 {(groups.length > 1 || g.app) && (
-                  <header className="sticky left-0 flex w-fit items-baseline gap-2 pr-4">
-                    <h3 className="text-body font-semibold tracking-tight text-fg-1">{g.app ?? 'The app'}</h3>
-                    <span className="text-meta text-fg-4">{g.domains.length} domain{g.domains.length === 1 ? '' : 's'} · {g.domains.reduce((n, d) => n + d.screens.length, 0)} screens</span>
+                  <header className="sticky left-0 mb-1 flex w-fit items-baseline gap-2.5 pr-4">
+                    <h3 className="text-title font-semibold tracking-tight text-fg-1">{g.app ?? 'The app'}</h3>
+                    <span className="text-meta text-fg-4">{g.domains.length} domain{g.domains.length === 1 ? '' : 's'} · {g.domains.reduce((n, d) => n + d.cols.length, 0)} screens</span>
                   </header>
                 )}
-                {g.domains.map((d) => {
-                  const lit = !hot || d.screens.some((x) => has.get(x)?.has(hot))
-                  return (
-                    <div key={d.name} className={`grid items-start gap-x-3.5 rounded-chip bg-fill/35 px-3 py-3 ring-1 ring-line/60 transition-opacity duration-500 ${lit ? '' : 'opacity-50'}`}
-                         style={{ gridTemplateColumns: `7.5rem repeat(${cols}, ${zoom}px)` }}>
-                      <div className="sticky left-0 z-10 self-stretch pr-2 pt-0.5">
-                        <p className="text-small font-semibold text-fg-1">{d.name}</p>
-                        <p className="text-micro text-fg-4">{d.screens.length} step{d.screens.length === 1 ? '' : 's'}</p>
+                <div className="divide-y divide-line/70">
+                  {g.domains.map((d) => {
+                    const lit = !hot || d.screens.some((x) => has.get(x)?.has(hot))
+                    return (
+                      <div key={d.name} className={`grid items-start gap-x-6 py-5 transition-opacity duration-500 ${lit ? '' : 'opacity-50'}`} style={{ gridTemplateColumns: `8.5rem repeat(${cols}, ${zoom}px)` }}>
+                        <div className="sticky left-0 z-10 pr-2 pt-1">
+                          <p className="text-body font-semibold text-fg-1">{d.name}</p>
+                          <p className="mt-0.5 text-micro text-fg-4">{d.cols.length} screen{d.cols.length === 1 ? '' : 's'}{d.screens.length > d.cols.length && ` · ${d.screens.length} states`}</p>
+                        </div>
+                        {d.cols.map((c) => {
+                          const key = `${g.app ?? ''}|${d.name}|${c.name}`, mine = Math.min(at[key] ?? 0, c.variants.length - 1)
+                          // a lit component shows on the state that has it, when the one in front doesn't
+                          const withHot = hot && !has.get(c.variants[mine])?.has(hot) ? c.variants.findIndex((v) => has.get(v)?.has(hot)) : -1
+                          const i = withHot >= 0 ? withHot : mine, sh = c.variants[i]
+                          return (
+                            <ScreenCell key={key} col={c} at={i} onAt={(n) => setAt((a) => ({ ...a, [key]: n }))} onOver={(on) => { over.current = on ? { key, n: c.variants.length } : over.current?.key === key ? undefined : over.current }}>
+                              <Mini key={`${sh.name}:${sh.after ?? ''}`} src={url(sh)} live={pageOf(sh) || undefined} waiting={pageOf(sh) === ''} shot={sh} mode={modeOf(sh)} cell={zoom} onOpen={onOpen} />
+                            </ScreenCell>
+                          )
+                        })}
                       </div>
-                      {d.screens.map((sh, i) => <Mini key={`${sh.name}:${sh.after ?? ''}`} src={url(sh)} live={pageOf(sh) || undefined} waiting={pageOf(sh) === ''} shot={sh} mode={modeOf(sh)} step={i + 1} cell={zoom} onHover={onHover} onOpen={onOpen} />)}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </section>
             ))}
           </div>
         </div>
 
         {/* where the lit component is used: eases in, and out with the last one */}
-        <div role="status" className={`pointer-events-none absolute bottom-3 right-3 z-20 w-72 rounded-chip bg-surface-2/95 p-3 shadow-e3 ring-1 ring-line backdrop-blur transition-[opacity,transform] duration-300 ease-out ${hot && !open ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'}`}>
+        <div role="status" className={`pointer-events-none absolute bottom-3 right-3 z-20 w-72 rounded-card bg-surface-2/95 p-3.5 shadow-e3 ring-1 ring-line backdrop-blur transition-[opacity,transform] duration-300 ease-out ${hot && !open ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'}`}>
           {shownCard && <>
             <div className="flex items-center gap-2">
               <span className="text-micro tabular-nums text-accent-text">{numbers.get(shownCard) ?? ''}</span>
@@ -649,7 +710,7 @@ export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: 
             {story && <img src={shotUrl(pr, set.sha, story.after!)} alt="" className="mt-2 max-h-20 w-full rounded-chip bg-fill object-contain ring-1 ring-line" />}
             <p className="mt-2 text-meta text-fg-2">{used.length ? `On ${used.length} of ${screens.length} screens, in ${domainsOf(used).length} domain${domainsOf(used).length === 1 ? '' : 's'}` : 'On no screen of the map: only in its own stories'}</p>
             <ul className="mt-1 space-y-0.5">
-              {domainsOf(used).slice(0, 6).map((d) => <li key={d} className="flex gap-1.5 text-micro"><span className="shrink-0 font-medium text-fg-2">{d}</span><span className="truncate text-fg-3">{used.filter((x) => x.domain === d).map((x) => x.variant).join(', ')}</span></li>)}
+              {domainsOf(used).slice(0, 6).map((d) => <li key={d} className="flex gap-1.5 text-micro"><span className="shrink-0 font-medium text-fg-2">{d}</span><span className="truncate text-fg-3">{[...new Set(used.filter((x) => x.domain === d).map((x) => x.screen ?? x.variant))].join(', ')}</span></li>)}
             </ul>
             <p className="pointer-events-auto mt-2 flex items-center gap-2 text-micro text-fg-4">
               {pinned === shownCard ? <><Pin className="size-3" />Pinned: click it in the list to let go</> : 'Click it in the list to keep it lit'}

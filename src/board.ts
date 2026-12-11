@@ -33,12 +33,29 @@ export function appOfScreen(sh: Shot, partApp: (name: string) => string | undefi
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0]
 }
 
-export type Row = { name: string; screens: Shot[] }
-/** The board's rows, grouped by application in the order the capture gave them: each application, its domains, each domain's screens. */
+/** A screen of a domain (a page a person is on) and the states it was shot in, in the order shot. */
+export type Screen = { name: string; variants: Shot[] }
+export type Row = { name: string; screens: Shot[]; cols: Screen[] } // screens: every shot of the row; cols: the same, a column per screen
+const words = (s: string) => s.split(/[-_\s]+/).filter(Boolean)
+/**
+ * Which screen a shot is a state of: the one the capture names (`screen`); a map drawn before captures named it is read
+ * from its Storybook story (stories of one title are states of one screen: "app-courses-list--empty"), named by the
+ * title's words the app and the domain don't already say; else every shot is a screen of its own, as the map was.
+ */
+export function screenOf(sh: Shot, app?: string): { key: string; name: string } {
+  if (sh.screen) return { key: sh.screen.toLowerCase(), name: sh.screen }
+  const title = sh.story?.includes('--') ? sh.story.split('--')[0] : undefined
+  if (!title) return { key: `\0${sh.name}`, name: sh.variant ?? sh.name }
+  // (the app's name and the folder words every screen story has say nothing; the domain's own words are kept: "Inbox" is the Inbox screen)
+  const said = new Set([...words(app ?? ''), ...words(sh.book ?? ''), 'screens', 'screen', 'pages', 'page', 'views', 'view'].map((w) => w.toLowerCase()))
+  const own = words(title).filter((w) => !said.has(w.toLowerCase()))
+  return { key: title, name: own.length ? cap(own.join(' ')) : sh.domain ?? title }
+}
+/** The board's rows, grouped by application in the order the capture gave them: each application, its domains, each domain's screens (a column each), each screen's states. */
 export function layout(screens: Shot[], parts: Part[]): { app?: string; domains: Row[] }[] {
   const file = new Map(parts.map((p) => [p.name, p.file]))
   const partApp = (n: string) => appOfPart(n, file.get(n))
-  const groups: { app?: string; domains: Row[] }[] = []
+  const groups: { app?: string; domains: Row[] }[] = [], keys = new Map<Row, string[]>()
   for (const sh of screens) {
     const app = appOfScreen(sh, partApp)
     // "Buffehgi · Inbox" under Buffehgi reads "Inbox"
@@ -46,8 +63,10 @@ export function layout(screens: Shot[], parts: Part[]): { app?: string; domains:
     let g = groups.find((x) => x.app === app)
     if (!g) groups.push((g = { app, domains: [] }))
     let d = g.domains.find((x) => x.name === name)
-    if (!d) g.domains.push((d = { name, screens: [] }))
+    if (!d) g.domains.push((d = { name, screens: [], cols: [] }))
     d.screens.push(sh)
+    const sc = screenOf(sh, app), ks = keys.get(d) ?? [], i = ks.indexOf(sc.key)
+    if (i < 0) { keys.set(d, [...ks, sc.key]); d.cols.push({ name: sc.name, variants: [sh] }) } else d.cols[i].variants.push(sh)
   }
   return groups
 }

@@ -57,16 +57,16 @@ setupMock.config.company = { regions: ['eu'], certifications: ['soc2'], data: ['
 // --- Design: a baseline with its board (the blueprint), and a PR's capture through its lenses -------------------------
 // Each screen is drawn from the same boxes its marks name, so what lights up on the board is what is drawn there.
 const SCREENS = [
-  ['Courses', 'No course yet', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['EmptyState', 34, 30, 46, 36], ['Button', 48, 54, 18, 7]]],
-  ['Courses', 'Your courses', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['CourseCard', 18, 16, 24, 32], ['CourseCard', 45, 16, 24, 32], ['CourseCard', 72, 16, 24, 32], ['LevelChip', 20, 40, 7, 4], ['LevelChip', 47, 40, 7, 4], ['LevelChip', 74, 40, 7, 4], ['Button', 82, 5, 14, 6]]],
-  ['Courses', 'Creating one', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['LanguagePicker', 30, 18, 44, 22], ['StudyPurposeField', 30, 44, 44, 16], ['LevelChip', 32, 64, 7, 4], ['LevelChip', 41, 64, 7, 4], ['Button', 58, 74, 16, 7]]],
-  ['Board', 'Empty day', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['EmptyState', 44, 32, 40, 32]]],
-  ['Board', 'Writing notes', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['DailyNotesPanel', 35, 10, 61, 84], ['ItemNotesEditor', 38, 26, 55, 40], ['Annotation', 44, 38, 22, 5]]],
-  ['Board', 'A correction shows', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['DailyNotesPanel', 35, 10, 61, 84], ['ItemNotesEditor', 38, 26, 55, 40], ['Annotation', 44, 38, 22, 5], ['Annotation', 50, 48, 28, 5], ['RuleCard', 68, 56, 24, 22], ['LevelChip', 70, 60, 7, 4]]],
-  ['Board', 'Offline', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['DailyNotesPanel', 35, 10, 61, 84], ['Banner', 35, 10, 61, 7]]],
-  ['Settings', 'Profile', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['LanguagePicker', 22, 18, 40, 20], ['StudyPurposeField', 22, 42, 40, 16], ['Button', 22, 64, 14, 7]]],
-  ['Settings', 'Corrections off', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['Toggle', 22, 22, 10, 5], ['Banner', 22, 32, 56, 8], ['Button', 22, 64, 14, 7]]],
-].map(([domain, variant, boxes], i) => ({ id: `s${i}`, domain, variant, boxes }))
+  ['Courses', 'Course list', 'No course yet', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['EmptyState', 34, 30, 46, 36], ['Button', 48, 54, 18, 7]]],
+  ['Courses', 'Course list', 'Your courses', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['CourseCard', 18, 16, 24, 32], ['CourseCard', 45, 16, 24, 32], ['CourseCard', 72, 16, 24, 32], ['LevelChip', 20, 40, 7, 4], ['LevelChip', 47, 40, 7, 4], ['LevelChip', 74, 40, 7, 4], ['Button', 82, 5, 14, 6]]],
+  ['Courses', 'New course', 'Creating one', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['LanguagePicker', 30, 18, 44, 22], ['StudyPurposeField', 30, 44, 44, 16], ['LevelChip', 32, 64, 7, 4], ['LevelChip', 41, 64, 7, 4], ['Button', 58, 74, 16, 7]]],
+  ['Board', 'Day', 'Empty day', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['EmptyState', 44, 32, 40, 32]]],
+  ['Board', 'Day', 'Writing notes', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['DailyNotesPanel', 35, 10, 61, 84], ['ItemNotesEditor', 38, 26, 55, 40], ['Annotation', 44, 38, 22, 5]]],
+  ['Board', 'Correction', 'A correction shows', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['DailyNotesPanel', 35, 10, 61, 84], ['ItemNotesEditor', 38, 26, 55, 40], ['Annotation', 44, 38, 22, 5], ['Annotation', 50, 48, 28, 5], ['RuleCard', 68, 56, 24, 22], ['LevelChip', 70, 60, 7, 4]]],
+  ['Board', 'Day', 'Offline', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['BoardRail', 16, 10, 16, 84], ['DailyNotesPanel', 35, 10, 61, 84], ['Banner', 35, 10, 61, 7]]],
+  ['Settings', 'Profile', 'Filled', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['LanguagePicker', 22, 18, 40, 20], ['StudyPurposeField', 22, 42, 40, 16], ['Button', 22, 64, 14, 7]]],
+  ['Settings', 'Corrections', 'Turned off', [['AppShell', 0, 0, 100, 100], ['NavRail', 0, 0, 14, 100], ['Toggle', 22, 22, 10, 5], ['Banner', 22, 32, 56, 8], ['Button', 22, 64, 14, 7]]],
+].map(([domain, screen, variant, boxes], i) => ({ id: `s${i}`, domain, screen, variant, boxes }))
 const HUE = { AppShell: 0, NavRail: 250, EmptyState: 200, Button: 335, CourseCard: 150, LevelChip: 40, LanguagePicker: 280, StudyPurposeField: 180, BoardRail: 230, DailyNotesPanel: 100, ItemNotesEditor: 60, Annotation: 20, RuleCard: 310, Banner: 85, Toggle: 160 }
 const draw = (boxes, w = 1280, h = 800) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#fbfbfc"/>${boxes.filter(([n]) => n !== 'AppShell').map(([n, x, y, bw, bh]) =>
   `<rect x="${x * w / 100}" y="${y * h / 100}" width="${bw * w / 100}" height="${bh * h / 100}" rx="10" fill="hsl(${HUE[n] ?? 0} 60% ${n === 'Button' ? 62 : 94}%)" stroke="hsl(${HUE[n] ?? 0} 35% 78%)"/>` +
@@ -76,7 +76,7 @@ const baseline = { head: 'c0ffee1', sha: 'c0ffee1', at: new Date(now - 3600e3).t
   impact: { changed: PARTS, affected: [] },
   shots: [
     ...PARTS.filter((x) => x.name !== 'AppShell').map((x) => ({ name: `${x.name} · Default`, lens: 'changed', part: x.name, viewport: 'laptop', width: 1280, note: 'As most learners see it', after: `part-${x.name}.png` })),
-    ...SCREENS.map((sc) => ({ name: `${sc.domain} · ${sc.variant}`, lens: 'affected', domain: sc.domain, variant: sc.variant, viewport: 'laptop', width: 1280, note: 'What a learner does here', after: `board-${sc.id}.png`, thumb: `board-${sc.id}.png`, book: sc.domain === 'Settings' ? 'buffehgi' : 'rumanna', story: sc.id, height: 800, marks: sc.boxes.map(([part, x, y, w, h]) => ({ x, y, w, h, part })) })),
+    ...SCREENS.map((sc) => ({ name: `${sc.domain} · ${sc.screen} · ${sc.variant}`, lens: 'affected', domain: sc.domain, screen: sc.screen, variant: sc.variant, viewport: 'laptop', width: 1280, note: 'What a learner does here', after: `board-${sc.id}.png`, thumb: `board-${sc.id}.png`, book: sc.domain === 'Settings' ? 'buffehgi' : 'rumanna', story: sc.id, height: 800, marks: sc.boxes.map(([part, x, y, w, h]) => ({ x, y, w, h, part })) })),
   ] }
 const prSet = { head: 'abc1234', sha: 'abc1234', at: new Date(now - 600e3).toISOString(), source: 'storybook', summary: 'Levels show as chips instead of plain text, on the course card and wherever a rule is explained.',
   impact: { changed: [PARTS.find((x) => x.name === 'LevelChip'), PARTS.find((x) => x.name === 'CourseCard')],

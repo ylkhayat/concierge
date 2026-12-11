@@ -131,16 +131,16 @@ test('with Storybook, the capture reads its components manifest and tests the st
 test('the baseline carries the board: screens by domain and step, each with every component on it', async () => {
   const { setupPrompt, setsOf, shotsDir, baselineId } = await import('./visuals.ts')
   const p = setupPrompt({ repo: 'a/b', dir: '/d' })
-  assert.match(p, /as a storyline/); assert.match(p, /The blueprint is a map of the project/); assert.match(p, /"domain":"<Domain>","variant"/); assert.match(p, /one mark per component instance/)
+  assert.match(p, /as a storyline/); assert.match(p, /The blueprint is a map of the project/); assert.match(p, /"domain":"<Domain>","screen":"<the page, a few words>","variant"/); assert.match(p, /one mark per component instance/)
   const id = baselineId('ylkhayat/elbuffeh'), dir = shotsDir(id, 'ccccccc')
   mkdirSync(dir, { recursive: true })
   const marks = Array.from({ length: 70 }, (_, i) => ({ x: i, y: 1, w: 1, h: 5, part: 'Chip' }))
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ head: 'ccccccc', at: '2026-11-25T10:00:00Z', source: 'storybook', shots: [
-    { name: 'Courses · empty', domain: 'Courses', variant: 'empty', after: 'after-board-a.png', marks },
+    { name: 'Courses · empty', domain: 'Courses', screen: 'Course list', variant: 'empty', after: 'after-board-a.png', marks },
     { name: 'Chip · default', lens: 'changed', part: 'Chip', after: 'after-chip.png', marks },
   ] }))
   const [set] = await setsOf(id)
-  assert.deepEqual([set.shots[0].domain, set.shots[0].variant, set.shots[0].marks!.length], ['Courses', 'empty', 60]) // a screen keeps many marks
+  assert.deepEqual([set.shots[0].domain, set.shots[0].screen, set.shots[0].variant, set.shots[0].marks!.length], ['Courses', 'Course list', 'empty', 60]) // a screen keeps many marks
   assert.deepEqual([set.shots[1].domain, set.shots[1].marks!.length], [undefined, 12]) // a capture, its few
 })
 
