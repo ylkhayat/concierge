@@ -13,9 +13,9 @@ import { Chip } from './Chip.tsx'
 import { HandedPanel } from './Handed.tsx'
 import { Working } from './Working.tsx'
 import { ArmLabel, useArm } from '../arm.tsx'
-import { useAct } from '../act.ts'
 import { OneLine } from '../design/OneLine.tsx'
 import { Btn } from '../design/Btn.tsx'
+import { useAct } from '../act.ts'
 import { PanelSection, type Sync } from './NextPanel.tsx'
 import { groupOf, PHASE_LABEL, PRIORITY } from './ExecList.tsx'
 import { Meta, mini, primary } from './PrDetail.tsx'
@@ -95,7 +95,9 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   const running = useAct(() => (lastAction ? api('/exec/action', { id: t.id, action: lastAction.id }) : api('/exec', { ids: [t.id] })))
   const runIt = running.elsewhere(toast, `Running ${lastAction ? `${lastAction.label} on ` : ''}${t.id}`)
   const pushing = useAct(() => api(`/exec/${run!.id}/reply`, { text: `Push ${localOnly(t)!.branch} and open its PR now (stacked with gh stack if it sits on another PR's branch). End with the shipped line.` }))
-  const act = (path: string, ok: string) => run && api(`/exec/${run.id}/${path}`, {}).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error'))
+  const act = (path: string, ok: string) => run && api(`/exec/${run.id}/${path}`, {}).then(resumed(ok, toast), (e: Error) => toast(e.message, 'error')) // for the commands and the Stop of TicketThread
+  const resuming = useAct(() => api(`/exec/${run!.id}/resume-terminal`, {}), { onDone: resumed('Opened the session in Terminal', toast) })
+  const undimming = useAct(() => api(`/exec/tickets/${encodeURIComponent(t.id)}/dim`, { on: false }), { onDone: () => toast('Back to normal') })
   const siblings = run && run.ids.length > 1 ? run.ids : undefined
   // this ticket's PRs (open, then closed), as rows of the stack list, each with its agent for the hand-over card
   const prItems: NavItem[] = [...prs, ...t.closedPrs].map((p) => {
@@ -180,13 +182,8 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   const headerActions = <>
             <PinButton pinKey={`ticket:${t.id}`} on={t.pinned} className={`${mini} px-1.5`} toast={toast} />
             {/* dimming is gone (Set aside does it): a ticket dimmed before keeps the way back */}
-            {t.dimmed && <button className={`${mini} px-1.5`} aria-pressed aria-label="Undim" title="Undim: back to normal in the list"
-                    onClick={() => api(`/exec/tickets/${encodeURIComponent(t.id)}/dim`, { on: false }).then(() => toast('Back to normal'), (e: Error) => toast(e.message, 'error'))}>
-              <Moon className="size-3.5 fill-current text-accent" />
-            </button>}
-            <button className={mini} disabled={!run} onClick={() => act('resume-terminal', 'Opened the session in Terminal')} title={run ? 'Continue this run’s agent session in your terminal' : 'Not run yet'}>
-              <SquareTerminal className="size-3.5" /><span className="hidden sm:inline">Resume</span>
-            </button>
+            {t.dimmed && <Btn variant="ghost" size="sm" icon={Moon} iconClass="size-3.5 fill-current text-accent" label="Undim: back to normal in the list" aria-pressed act={undimming} why="none" onClick={() => void undimming.elsewhere(toast)()} className="px-1.5" />}
+            <Btn variant="ghost" size="sm" icon={SquareTerminal} disabled={!run} tip={run ? 'Continue this run’s agent session in your terminal' : 'Not run yet'} act={resuming} why="none" onClick={() => void resuming.elsewhere(toast)()}><span className="hidden sm:inline">Resume</span></Btn>
             {prs.length === 1 && !t.closedPrs.length && (
               <a href={prs[0].url} target="_blank" rel="noreferrer" className={mini} title={`#${prs[0].number} on GitHub: ${prs[0].title}`}>
                 <GitPullRequest className="size-3.5" /><span className="hidden sm:inline">GitHub</span>{dot(prs[0])}
