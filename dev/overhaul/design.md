@@ -19,7 +19,7 @@ Base: hand-written on the platform (native `<dialog>`, Popover API, CSS anchor p
 ## Tokens and rules
 - Dark values for vital tokens exist; contrast tests cover vital and accent-text (`tokens.test.ts`).
 - Motion: durations/easings are tokens (`dur-fast`, `dur`, `dur-slow`, `ease-out`). Motion signals status or continuity, never decoration; reduced motion is respected.
-- Ratchets in `design.test.ts` only go down: arbitrary `-[...]` values (496), `title=` (574), `confirm()` (7), plus the earlier ones. Lower a cap by exactly what you removed.
+- Ratchets in `design.test.ts` only go down: arbitrary `-[...]` values (482), `title=` (566), `confirm()` (7), plus the earlier ones. Lower a cap by exactly what you removed.
 
 ## Next wave (the sweep)
 Replace call sites mechanically: `<button className=...>` to `Button`, `title=` to `Tip`/`label`, `useArm` to `Confirm`, role=dialog divs to `Dialog`, `group-hover` reveals to `reveal`. Not built yet, only specified: `Select` (use `Menu` with a trigger meanwhile), one `Meter` merge of the three old ones at call sites, `Skeleton` sizing to what it replaces (exists; sweep the 56 `animate-pulse` bars).

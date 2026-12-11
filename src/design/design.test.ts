@@ -42,13 +42,13 @@ const count = (rx: RegExp) => files.reduce((n, f) => n + (readFileSync(join(src,
 for (const [what, rx, most, use] of [
   ['text sizes off the scale', /(?<![\w-])text-(?:\[\d[\d.]*px\]|xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/g, 4, 'text-micro, -meta, -small, -body, -reading, -title or -display'],
   ['corners off the scale', /(?<![\w-])rounded(?:-(?:[trbl]|tl|tr|bl|br))?-(?:sm|md|lg|xl|2xl|3xl|\[[^\]]+\])(?![\w-])/g, 26, 'rounded-chip, -ctl, -card or -panel'],
-  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 69, 'shadow-e1, -e2 or -e3'],
+  ['shadows off the scale', /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl|\[[^\]]+\])(?![\w-])/g, 64, 'shadow-e1, -e2 or -e3'],
   // a value written into a class (w-[380px], animate-[rise-in_360ms…], ring-[color-mix(…)]): each is a size, a curve or
   // a colour the scale doesn't know about. A layout's own measure is sometimes right; a colour or a duration never is
-  ['values written into a class (-[…])', /-\[[^\]\s]+\]/g, 496, 'a token (a size of the scale, dur-fast / dur / dur-slow, ease-out, a colour of tokens.css); a new shape goes in recipes.css'],
+  ['values written into a class (-[…])', /-\[[^\]\s]+\]/g, 482, 'a token (a size of the scale, dur-fast / dur / dur-slow, ease-out, a colour of tokens.css); a new shape goes in recipes.css'],
   // a title= is a tooltip only a mouse at rest ever sees: not a keyboard, not a finger, not a screen reader (reliably).
   // Still right for one thing: the full text of a line that is cut short (truncate), saying the same words
-  ['title= tooltips', /\btitle=/g, 574, '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full'],
+  ['title= tooltips', /\btitle=/g, 566, '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full'],
   ['confirm() dialogs', /(?<![\w.])confirm\(/g, 7, '<Confirm> (src/design/Confirm.tsx): asks on the control itself'],
 ] as const) {
   test(`${what}: no more than there are`, () => {
