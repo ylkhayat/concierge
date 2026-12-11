@@ -12,6 +12,8 @@ import { roles } from '../roles.ts'
 import { config, save, state, type Pr } from '../store.ts'
 import type { Hono as App } from 'hono'
 import { every } from '../every.ts'
+import { ChatBody, DraftBody, SnapBody, VisualsBody, VisualsRepoBody } from '../../shared/api.ts'
+import { bodyOf } from './validate.ts'
 
 // what these routes use that lives in index.ts
 type Deps = { execBoard: { tickets: Ticket[] }; ticketsOf: (p: Pr) => Ticket[] }
@@ -102,7 +104,8 @@ export function designRoutes(app: App, { execBoard, ticketsOf }: Deps) {
   app.post('/prs/:id/visuals', async (c) => {
     const p = state.prs[decodeURIComponent(c.req.param('id'))]
     if (!p) return c.json({ error: 'No such PR' }, 404)
-    const b = await c.req.json() as { say?: string; capture?: boolean; cancel?: boolean; override?: 'on' | 'off' | null }
+    const checked = await bodyOf(c, VisualsBody); if (!checked.ok) return checked.res
+    const b = checked.body
     if (b.override !== undefined) { if (b.override === 'on' || b.override === 'off') p.visualsOverride = b.override; else delete p.visualsOverride; save() }
     if (b.cancel) cancelVisuals(p)
     const said = typeof b.say === 'string' ? b.say.trim().slice(0, 4000) : ''
@@ -124,7 +127,8 @@ export function designRoutes(app: App, { execBoard, ticketsOf }: Deps) {
   app.post('/visuals/repos/:owner/:name', async (c) => {
     const repo = `${c.req.param('owner')}/${c.req.param('name')}`
     if (!config.repos[repo]) return c.json({ error: 'Not a watched repository' }, 404)
-    const b = await c.req.json() as { setup?: boolean; board?: boolean; say?: string; cancel?: boolean }
+    const checked = await bodyOf(c, VisualsRepoBody); if (!checked.ok) return checked.res
+    const b = checked.body
     if (b.cancel) cancelSetup(repo)
     const said = typeof b.say === 'string' ? b.say.trim().slice(0, 4000) : ''
     // board: only the blueprint, for a baseline that has its stories (the session that set them up goes on)
@@ -150,7 +154,8 @@ export function designRoutes(app: App, { execBoard, ticketsOf }: Deps) {
   app.post('/visuals/tokens/:owner/:name/draft', async (c) => {
     const repo = `${c.req.param('owner')}/${c.req.param('name')}`
     if (!config.repos[repo]) return c.json({ error: 'Not a watched repository' }, 404)
-    const b = await c.req.json() as { say?: string; set?: { book: string; name: string; theme: string; value: string; was?: string }; drop?: { book: string; name: string; theme?: string }; discard?: boolean; confirm?: boolean }
+    const checked = await bodyOf(c, DraftBody); if (!checked.ok) return checked.res
+    const b = checked.body
     const x = await import('../tokenDraft.ts')
     const str = (v: unknown, n = 300) => (typeof v === 'string' ? v.slice(0, n) : '')
     if (b.set && str(b.set.name)) return c.json(x.setChange(repo, { book: str(b.set.book), name: str(b.set.name), theme: str(b.set.theme) || 'default', value: str(b.set.value), was: b.set.was === undefined ? undefined : str(b.set.was) }))
@@ -176,7 +181,8 @@ export function designRoutes(app: App, { execBoard, ticketsOf }: Deps) {
   app.post('/visuals/chat/:view/:owner/:name', async (c) => {
     const x = chatOf(c)
     if (!x) return c.json({ error: 'Not a watched repository' }, 404)
-    const b = await c.req.json() as { say?: string; cancel?: boolean }
+    const checked = await bodyOf(c, ChatBody); if (!checked.ok) return checked.res
+    const b = checked.body
     const { enqueueChat, cancelChat } = await import('../runner.ts')
     if (b.cancel) cancelChat(x.view, x.repo)
     const said = typeof b.say === 'string' ? b.say.trim().slice(0, 4000) : ''
@@ -205,7 +211,9 @@ export function designRoutes(app: App, { execBoard, ticketsOf }: Deps) {
     return c.json(out)
   })
   app.post('/visuals/snaps/:slug/:sha', async (c) => {
-    const { slug, sha } = c.req.param(), b = await c.req.json() as { book?: string; story?: string; html?: string }
+    const { slug, sha } = c.req.param()
+    const checked = await bodyOf(c, SnapBody); if (!checked.ok) return checked.res
+    const b = checked.body
     if (!/^repo-[\w.-]+$/.test(slug) || !/^[0-9a-f]{7,40}$/.test(sha) || !b.book || !/^[\w.-]{1,60}$/.test(b.book) || b.book.includes('..') || !b.story || !SNAP.test(b.story) || typeof b.html !== 'string' || b.html.length > 6_000_000) return c.json({ error: 'Not a screen' }, 400)
     if (!await storybookFile(slug, sha, `${b.book}/iframe.html`)) return c.json({ error: 'No such Storybook' }, 404)
     const { VISUALS_DIR } = await import('../visuals.ts'), dir = join(VISUALS_DIR, slug, sha, 'storybook', b.book, '__snap__')

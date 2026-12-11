@@ -37,5 +37,20 @@ export const ConfigBody = v.looseObject({
   orgCompliance: v.optional(v.looseObject({ owner: v.string(), compliance: v.nullable(v.looseObject({})) })), skills: names, skillSource: text, skillSources: list,
 })
 
+/** POST /prs/:id/visuals: capture now, say something about the screens, stop it, or turn this PR on or off (override: null follows its repository). */
+export const VisualsBody = v.looseObject({ say: text, capture: flag, cancel: flag, override: v.optional(v.nullable(v.picklist(['on', 'off']))) })
+/** POST /visuals/repos/:owner/:name: set the Storybook up, draw its map (board), say something, or stop. */
+export const VisualsRepoBody = v.looseObject({ setup: flag, board: flag, say: text, cancel: flag })
+/** POST /visuals/chat/:view/:owner/:name: a message in the Components or Tokens conversation, or stop it. */
+export const ChatBody = v.looseObject({ say: text, cancel: flag })
+/** POST /visuals/tokens/:owner/:name/draft: one change (set), drop one or all, say what to change, or make the PR (confirm). */
+export const DraftBody = v.looseObject({
+  say: text, discard: flag, confirm: flag,
+  set: v.optional(v.looseObject({ book: text, name: text, theme: text, value: text, was: text })),
+  drop: v.optional(v.looseObject({ book: text, name: text, theme: text })),
+})
+/** POST /visuals/snaps/:slug/:sha: a screen as it rendered (the route checks what it is). */
+export const SnapBody = v.looseObject({ book: text, story: text, html: text })
+
 export type StartRunBody = v.InferOutput<typeof StartRun>
 export type WordsBody = v.InferOutput<typeof Words>
