@@ -51,7 +51,10 @@ RUN chmod 0755 /opt/asuser/git
 ENV PATH=/opt/asuser:$PATH
 
 # pnpm (corepack is gone from Node 25+) and the Claude Code CLI
-RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" && npm cache clean --force
+# claude's native binary is an optional dependency: when its download fails npm says nothing and goes on, and the image
+# is built without it (one was: every run in it ended with "claude native binary not installed"). So it must start here
+RUN npm install -g "pnpm@${PNPM_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "@github/copilot@${COPILOT_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" && npm cache clean --force \
+  && claude --version
 
 # Design's visuals (server/visuals.ts): a headless Chromium and its system libraries, for the agents' Playwright
 # screenshots of a PR's screens. Shared by every repository (PLAYWRIGHT_BROWSERS_PATH), and writable: a repository on

@@ -4,10 +4,13 @@
 // until someone opened a terminal on that machine. Now the run that meets it has the CLI repaired where it ran, and
 // goes again.
 // The repair is the CLI's own: its install step first (the one the error names), then the same package again at the
-// version already there. Nothing else is installed, and a CLI that starts is never touched.
+// version already there. Where the global install can't be written (npm refused in a second on one machine: a folder
+// owned by root, or one it couldn't replace), the same package goes into Concierge's own folder and this server's PATH
+// leads with it, so every `claude` it starts is that one. A CLI that starts is never touched.
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
+import { STATE_DIR } from './paths.ts'
 
 export const PACKAGE = '@anthropic-ai/claude-code'
 const BROKEN = /native binary not installed|install\.cjs/i
@@ -19,7 +22,22 @@ type Ran = { code: number; out: string }
 export type Shell = (cmd: string, args: string[], ms: number, cwd?: string) => Promise<Ran>
 const sh: Shell = (cmd, args, ms, cwd) => new Promise((res) => execFile(cmd, args, { timeout: ms, cwd, maxBuffer: 4 << 20 }, (e, out, err) =>
   res({ code: e ? (typeof (e as { code?: unknown }).code === 'number' ? (e as unknown as { code: number }).code : 1) : 0, out: `${out}\n${err}${e && !err ? e.message : ''}` })))
-const last = (out: string) => out.split('\n').map((l) => l.trim()).filter(Boolean).at(-1)?.slice(0, 200) ?? 'it said nothing'
+/** What npm said went wrong: its code and its first words on it, not the closing "a complete log of this run…". */
+export function npmWhy(out: string): string {
+  const said = out.split('\n').map((l) => l.trim().replace(/^npm (?:error|ERR!)\s*/i, '')).filter((l) => l && !/complete log of this run|_logs\//i.test(l))
+  const code = said.find((l) => /^code /i.test(l))
+  return [code, ...said.filter((l) => l !== code && !/^(?:syscall|errno|path|dest) /i.test(l)).slice(0, 2)].filter(Boolean).join(': ').slice(0, 240) || 'it said nothing'
+}
+
+// Concierge's own copy, for a machine whose global one can't be repaired
+const OWN = join(STATE_DIR, 'cli'), OWN_BIN = join(OWN, 'node_modules', '.bin')
+const lead = () => { if (!(process.env.PATH ?? '').split(delimiter).includes(OWN_BIN)) process.env.PATH = `${OWN_BIN}${delimiter}${process.env.PATH ?? ''}` }
+/** At start: a machine repaired this way before keeps using its own copy for as long as the global one stays broken. */
+export async function useOwnIfBroken(run: Shell = sh) {
+  if (!existsSync(join(OWN_BIN, 'claude'))) return
+  const v = await run('claude', ['--version'], 20_000)
+  if (v.code !== 0 || brokenCli(v.out)) lead()
+}
 
 /** The installed package's folder, from the `claude` on the PATH (a link into it), and its version. */
 export function installed(bin: string, exists: (f: string) => boolean = existsSync, read = (f: string) => readFileSync(f, 'utf8'), real = realpathSync as (p: string) => string): { dir: string; version?: string } | undefined {
@@ -47,7 +65,11 @@ export async function repairHere(run: Shell = sh, find: (bin: string) => { dir: 
   // the same version again (the one this machine had): a repair, not an upgrade
   said = (await run('npm', ['install', '-g', `${PACKAGE}${at?.version ? `@${at.version}` : ''}`], 300_000)).out
   if (await works()) return { ok: true, how: 'installed it again' }
-  return { ok: false, error: last(said) }
+  const globalWhy = npmWhy(said)
+  said = (await run('npm', ['install', '--prefix', OWN, '--no-fund', '--no-audit', `${PACKAGE}${at?.version ? `@${at.version}` : ''}`], 300_000)).out
+  lead()
+  if (await works()) return { ok: true, how: `installed a copy of its own (the global one couldn't be: ${globalWhy})` }
+  return { ok: false, error: npmWhy(said) }
 }
 
 // one repair at a time on a machine: ten runs that fail together wait for the same one

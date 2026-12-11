@@ -4410,6 +4410,8 @@ setTimeout(copyState, 10 * 60_000).unref(); every('state snapshot', copyState, 6
 // several machines (fleet.ts): their own alerts, such as the sync between them being down
 fleet.watch?.(condition)
 // several machines: this one also runs agents another machine (the control plane) sends it (machines.ts)
+// a machine whose claude CLI was repaired into Concierge's own folder keeps using that copy (cliRepair.ts)
+void import('./cliRepair.ts').then((m) => m.useOwnIfBroken()).catch(() => {})
 serveMachine(() => state.settings.maxJobs, ownUsage, {
   // the state and the files the other machines follow this one by (replica.ts)
   ...replicaExtras,
