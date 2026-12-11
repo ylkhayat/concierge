@@ -3,8 +3,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Load as LoadT, Target } from '../../server/load.ts'
 import type { Worktree } from '../../server/worktrees.ts'
 import { ago, api } from '../lib.ts'
-import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
-import { Button } from '../design/Button.tsx'
+import { ArmLabel, useArm } from '../arm.tsx'
+import { useAct } from '../act.ts'
+import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Meter as Bar } from '../design/Meter.tsx'
 
@@ -37,7 +38,6 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
   const { armed, arm } = useArm()
   // worktrees: read when the popover opens (it walks every repo), cleaned on a second click
   const [wts, setWts] = useState<Worktree[]>()
-  const [cleaning, setCleaning] = useState(false)
   useEffect(() => {
     if (!wts?.some((w) => w.mb == null)) return
     const t = setTimeout(() => readWts(), 4000)
@@ -45,37 +45,42 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
   }, [wts])
   const readWts = (fresh = false) => { api('/worktrees/auto').then(setAuto, () => {}); return api(`/worktrees${fresh ? '?fresh=1' : ''}`).then(setWts, () => setWts([])) }
   const [auto, setAuto] = useState<{ on: boolean; last?: { at: string; removed: number; mb: number; why: string } }>()
-  const toggleAuto = () => api('/worktrees/auto', { on: !auto?.on }).then(setAuto, (e: Error) => toast(e.message, 'error'))
-  const clean = (force = false) => arm(force ? 'worktrees-force' : 'worktrees', () => {
-    setCleaning(true)
-    api('/worktrees/clean', force ? { force: true } : {}).then((r: { removed: number; mb: number; failed: string[] }) => {
-      toast(r.removed ? `Removed ${r.removed} worktree${r.removed === 1 ? '' : 's'} · ${gb(r.mb)} freed${r.failed.length ? ` · ${r.failed.length} could not go` : ''}` : 'Nothing to remove', r.failed.length && !r.removed ? 'error' : 'ok')
-      return readWts(true)
-    }, (e: Error) => toast(e.message, 'error')).finally(() => setCleaning(false))
-  })
-  const stop = (what: 'crit' | 'runs' | 'all') => arm(what, () =>
-    api('/load/stop', { what }).then((r: { stopped: number }) => { toast(r.stopped ? `Stopped ${r.stopped}` : 'Nothing was running'); setTimeout(read, 1500) }, (e: Error) => toast(e.message, 'error')))
+  // the switch flips at once; if the write fails it goes back and says why
+  const toggleAuto = useAct(async () => {
+    const was = auto, on = !auto?.on
+    setAuto((a) => a && { ...a, on })
+    try { return await api('/worktrees/auto', { on }) } catch (e) { setAuto(was); throw e }
+  }, { onDone: setAuto, onError: (e) => toast(e.message, 'error') })
+  const cleanAct = useAct((force: boolean) => api('/worktrees/clean', force ? { force: true } : {}).then((r: { removed: number; mb: number; failed: string[] }) => {
+    toast(r.removed ? `Removed ${r.removed} worktree${r.removed === 1 ? '' : 's'} · ${gb(r.mb)} freed${r.failed.length ? ` · ${r.failed.length} could not go` : ''}` : 'Nothing to remove', r.failed.length && !r.removed ? 'error' : 'ok')
+    return readWts(true)
+  }), { onError: (e) => toast(e.message, 'error') })
+  const cleaning = cleanAct.pending
+  const clean = (force = false) => arm(force ? 'worktrees-force' : 'worktrees', () => void cleanAct.run(force))
+  const [stopping, setStopping] = useState<string>()
+  const stopAct = useAct((what: 'crit' | 'runs' | 'all') => api('/load/stop', { what }).then((r: { stopped: number }) => { toast(r.stopped ? `Stopped ${r.stopped}` : 'Nothing was running'); setTimeout(read, 1500) }), { onError: (e) => toast(e.message, 'error') })
+  const stop = (what: 'crit' | 'runs' | 'all') => arm(what, () => { setStopping(what); void stopAct.run(what) })
 
   // stopped runs (failed, killed by restarts, cancelled) go again: one, or all of them
   const again = (key?: string) => api('/load/again', key ? { key } : {}).then((r: { started: number; failed: string[] }) => {
     toast(`${r.started} back in the queue${r.failed.length ? ` · ${r.failed[0]}` : ''}`); void read()
-  }, (e: Error) => toast(e.message, 'error'))
+  })
   const stopped = load?.stopped ?? []
   const go = (t: Target) => { document.getElementById('load')?.hidePopover(); onOpen(t) }
   const agents = (load?.runs.length ?? 0) + (load?.strays ?? 0)
   const count = agents + (load?.crit.length ?? 0)
   const hot = (load?.total.cpu ?? 0) >= 150
   const btn = (what: 'crit' | 'runs' | 'all', label: string, n: number, danger = false) => (
-    <Button variant="bare" onClick={() => stop(what)} disabled={!n}
-            className={`relative inline-flex items-center justify-center gap-1.5 rounded-ctl text-meta font-medium transition-all disabled:pointer-events-none disabled:opacity-35 ${armed === what ? 'isolate overflow-hidden font-semibold' : ''} ${danger ? (n ? 'w-full bg-fail py-2 text-white shadow-sm hover:bg-rose-700' : 'w-full py-2 text-fg-3 ring-1 ring-line ') : 'px-2 py-0.5 text-fg-3 ring-1 ring-line-strong hover:text-fail-text hover:ring-fail/30'}`}>
-      {danger && <Power className="size-3.5" />}{armed === what ? <ArmLabel>{`Confirm ${label.toLowerCase()}`}</ArmLabel> : label}{armed === what && <ArmBar on={danger ? 'color' : 'plain'} />}
-    </Button>
+    <Btn variant="bare" onClick={() => stop(what)} disabled={!n} busy={stopAct.pending && stopping === what} armed={armed === what} why="none"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-ctl text-meta font-medium transition-all disabled:pointer-events-none disabled:opacity-35 ${armed === what ? 'font-semibold' : ''} ${danger ? (n ? 'w-full bg-fail py-2 text-white shadow-sm hover:bg-rose-700' : 'w-full py-2 text-fg-3 ring-1 ring-line ') : 'px-2 py-0.5 text-fg-3 ring-1 ring-line-strong hover:text-fail-text hover:ring-fail/30'}`}>
+      {danger && <Power className="size-3.5" />}{armed === what ? <ArmLabel>{`Confirm ${label.toLowerCase()}`}</ArmLabel> : label}
+    </Btn>
   )
 
   return (
     <>
       <Button variant="bare" popoverTarget="load" style={{ anchorName: '--load' } as CSSProperties} onClick={read}
-              title={load ? `${agents} agent${agents === 1 ? '' : 's'} · ${load.critOff && !load.crit.length ? '' : `${load.crit.length} crit · `}${load.total.cpu}% CPU · ${fmt(load.total.mb)}` : 'What is running'} aria-label="What is running"
+              tip={load ? `${agents} agent${agents === 1 ? '' : 's'} · ${load.critOff && !load.crit.length ? '' : `${load.crit.length} crit · `}${load.total.cpu}% CPU · ${fmt(load.total.mb)}` : 'What is running'} aria-label="What is running"
               className={`group relative rounded-ctl p-2 transition-all hover:bg-hover ${hot ? 'text-fail-text' : count ? 'text-fg-2 ' : 'text-fg-3'}`}>
         <Gauge className="size-4" />
         {!count && stopped.length > 0 && <span title={`${stopped.length} stopped`} className="absolute -right-0.5 -top-0.5 rounded-full bg-wait px-1 text-micro font-semibold tabular-nums leading-[14px] text-white">{stopped.length}</span>}
@@ -83,7 +88,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
       </Button>
       <div id="load" popover="auto" onToggle={(e) => (e as unknown as ToggleEvent).newState === 'open' && readWts()}
            style={{ positionAnchor: '--load', positionArea: 'right span-top', inset: 'auto' } as CSSProperties}
-           className="m-0 ml-2 max-h-[calc(100vh/var(--z)-24px)] w-[340px] overflow-y-auto overscroll-contain rounded-card border-0 bg-fill/60 p-0 text-fg-2 shadow-2xl ring-1 ring-line ">
+           className="m-0 ml-2 max-h-[calc(100vh/var(--z)-24px)] w-[min(340px,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-card border-0 bg-fill/60 p-0 text-fg-2 shadow-2xl ring-1 ring-line ">
         {!load ? <p className="p-4 text-small text-fg-3">Reading…</p> : (
           <div className="space-y-2.5 p-3 text-small">
             <header className="px-1">
@@ -115,7 +120,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
               )}
             </Card>
             {stopped.length > 0 && (
-              <Card icon={RotateCcw} title="Stopped" meta={String(stopped.length)} action={stopped.length > 1 && <button onClick={() => again()} className="btn-outline btn-sm">Run all again</button>}>
+              <Card icon={RotateCcw} title="Stopped" meta={String(stopped.length)} action={stopped.length > 1 && <ActBtn variant="outline" size="sm" run={() => again()}>Run all again</ActBtn>}>
                 <ul className="space-y-1.5">
                   {stopped.map((r) => (
                     <li key={r.key} className="flex items-start gap-2">
@@ -123,7 +128,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
                         <Item target={r.target} go={go} dot={r.state === 'cancelled' ? 'bg-fg-4' : 'bg-fail'}>{r.label}</Item>
                         <p className="truncate pl-3.5 text-meta text-fg-3" title={r.why}>{r.state === 'cancelled' ? 'Cancelled' : r.state === 'interrupted' ? 'Killed' : 'Failed'} {ago(r.at)}{r.why ? ` · ${r.why}` : ''}</p>
                       </div>
-                      <button onClick={() => again(r.key)} className="btn-ghost btn-sm shrink-0">Run again</button>
+                      <ActBtn variant="ghost" size="sm" run={() => again(r.key)} className="shrink-0">Run again</ActBtn>
                     </li>
                   ))}
                 </ul>
@@ -136,7 +141,7 @@ export function Load({ toast, onOpen }: { toast: (m: string, tone?: 'ok' | 'erro
                 ))}{load.crit.length > 3 && <li className="pl-3.5 text-fg-3">+{load.crit.length - 3} more</li>}</ul>
               ) : <p className="text-fg-3">None. Comments are kept; Restart crit brings a review back.</p>}
             </Card>}
-            <WorktreesSection wts={wts} cleaning={cleaning} armed={armed === 'worktrees'} armedForce={armed === 'worktrees-force'} onClean={() => clean()} onForce={() => clean(true)} auto={auto} onAuto={toggleAuto} />
+            <WorktreesSection wts={wts} cleaning={cleaning} armed={armed === 'worktrees'} armedForce={armed === 'worktrees-force'} onClean={() => clean()} onForce={() => clean(true)} auto={auto} onAuto={() => void toggleAuto.run()} />
             {btn('all', 'Stop everything', count + load.queued, true)}
           </div>
         )}
@@ -152,7 +157,7 @@ const short = (p: string) => p.replace(/^\/Users\/[^/]+/, '~').split('/').slice(
 function Item({ target, go, dot, aside, children }: { target?: Target; go: (t: Target) => void; dot: string; aside?: string; children: ReactNode }) {
   const body = <><span className={`size-1.5 shrink-0 rounded-full ${dot}`} /><span className="min-w-0 flex-1 truncate text-left">{children}</span>{aside && <span className="font-mono text-meta text-fg-3">{aside}</span>}</>
   return target
-    ? <Button variant="bare" onClick={() => go(target)} title="Open it" className="-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2 rounded-chip px-1.5 py-0.5 transition-colors hov hover:text-accent-text focus-visible:bg-fill">{body}</Button>
+    ? <Button variant="bare" onClick={() => go(target)} tip="Open it" className="-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2 rounded-chip px-1.5 py-0.5 transition-colors hov hover:text-accent-text focus-visible:bg-fill">{body}</Button>
     : <span className="flex items-center gap-2 py-0.5">{body}</span>
 }
 
@@ -183,7 +188,7 @@ export function LoadRibbon() {
         <span>{doing}{load.queued > 0 && `, ${load.queued} queued`}</span>
         {issues.length > 0 && <span className="text-fg-1">· {issues.join(', ')}</span>}
       </Button>
-      <span className="pointer-events-none absolute bottom-full right-0 z-50 mb-1.5 hidden w-64 space-y-2 rounded-card bg-surface-1 p-3 text-small text-fg-2 shadow-e2 group-hover/r:block">
+      <span className="pointer-events-none absolute bottom-full right-0 z-50 mb-1.5 hidden w-64 space-y-2 rounded-card bg-surface-1 p-3 text-small text-fg-2 shadow-e2 group-hover/r:block group-focus-within/r:block">
         {section('Agents', <>
           {load.runs.length ? load.runs.slice(0, 6).map((r) => <span key={r.key} className="flex items-center gap-1.5"><span className="size-1.5 shrink-0 animate-pulse rounded-full bg-run" /><span className="truncate">{r.label}</span></span>) : <span className="block text-fg-3">None running, {m.slots} can run at once.</span>}
           {load.runs.length > 6 && <span className="block text-fg-3">+{load.runs.length - 6} more</span>}
@@ -217,18 +222,17 @@ function WorktreesSection({ wts, cleaning, armed, armedForce, onClean, onForce, 
           <span className="block truncate text-meta text-fg-3">{!wts ? 'Reading the repos…' : `${go.length ? `${go.length} can go` : 'Nothing to clean up'}${stay.length ? ` · ${stay.length} stay` : ''}${auto?.on ? ' · auto' : ''}`}</span>
         </span>
         {!wts ? <Spinner size="sm" className="text-fg-3" /> : (
-          <Button variant="bare" onClick={onClean} disabled={!go.length || cleaning}
-                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-ctl px-2 py-0.5 text-meta font-medium text-fg-2 ring-1 ring-line-strong transition-all hover:text-fail-text hover:ring-fail/30 disabled:pointer-events-none disabled:opacity-35 ${armed ? 'isolate overflow-hidden font-semibold' : ''}`}>
-            {cleaning && <Spinner size="sm" />}
-            {armed ? <ArmLabel>{`Confirm: remove ${go.length}`}</ArmLabel> : `Clean up${go.length && !go.some((w) => w.mb == null) ? ` · ${gb(sum(go))}` : ''}`}{armed && <ArmBar on="plain" />}
-          </Button>
+          <Btn variant="bare" onClick={onClean} disabled={!go.length} busy={cleaning} armed={armed} why="none"
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-ctl px-2 py-0.5 text-meta font-medium text-fg-2 ring-1 ring-line-strong transition-all hover:text-fail-text hover:ring-fail/30 disabled:pointer-events-none disabled:opacity-35 ${armed ? 'font-semibold' : ''}`}>
+            {armed ? <ArmLabel>{`Confirm: remove ${go.length}`}</ArmLabel> : `Clean up${go.length && !go.some((w) => w.mb == null) ? ` · ${gb(sum(go))}` : ''}`}
+          </Btn>
         )}
         {/* by force: the ones that stay only for the work left in them (kept under refs/concierge/kept/ first) */}
         {wts && forced.length > 0 && (
-          <Button variant="bare" onClick={onForce} disabled={cleaning} title="Also the worktrees with work left in them (kept under refs/concierge/kept/ first), and the pool past its 5. Never one in use."
-                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-ctl px-2 py-0.5 text-meta font-medium text-fail-text ring-1 ring-fail/30 transition-all hover:bg-fail/10 disabled:pointer-events-none disabled:opacity-35 ${armedForce ? 'isolate overflow-hidden font-semibold' : ''}`}>
-            {armedForce ? <ArmLabel>{`Confirm: force ${forced.length}`}</ArmLabel> : `Force · ${forced.length}`}{armedForce && <ArmBar on="plain" />}
-          </Button>
+          <Btn variant="bare" onClick={onForce} busy={cleaning} armed={armedForce} why="none" tip="Also the worktrees with work left in them (kept under refs/concierge/kept/ first), and the pool past its 5. Never one in use."
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-ctl px-2 py-0.5 text-meta font-medium text-fail-text ring-1 ring-fail/30 transition-all hover:bg-fail/10 disabled:pointer-events-none disabled:opacity-35 ${armedForce ? 'font-semibold' : ''}`}>
+            {armedForce ? <ArmLabel>{`Confirm: force ${forced.length}`}</ArmLabel> : `Force · ${forced.length}`}
+          </Btn>
         )}
       </div>
       {wts && (
@@ -242,10 +246,10 @@ function WorktreesSection({ wts, cleaning, armed, armedForce, onClean, onForce, 
             <p className="text-meta text-fg-3">Force: also the ones with work left in them (kept under refs/concierge/kept/ first), and the pool past its 5. Never one in use.</p>
             {auto && (
               <div className="flex items-start gap-2">
-                <Button variant="bare" role="switch" aria-checked={auto.on} onClick={onAuto} aria-label="Clean up automatically"
+                <Btn variant="bare" role="switch" aria-checked={auto.on} onClick={onAuto} aria-label="Clean up automatically" why="none"
                         className={`relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors ${auto.on ? 'bg-ok' : 'bg-fill-strong'}`}>
                   <span className={`absolute top-0.5 size-3 rounded-full bg-white shadow transition-all ${auto.on ? 'left-3.5' : 'left-0.5'}`} />
-                </Button>
+                </Btn>
                 <span className="leading-snug text-fg-2 ">
                   Clean up automatically: when a PR closes, and every hour.
                   {auto.last && <span className="block text-fg-3">Last: {auto.last.removed ? `removed ${auto.last.removed} (${gb(auto.last.mb)})` : 'nothing to remove'} · {ago(auto.last.at)}</span>}

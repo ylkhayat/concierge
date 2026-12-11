@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, Bot, Check, CircleAlert, CircleCheck, Copy, ExternalLink, FolderGit2, GitPullRequestArrow, Layers, LayoutGrid, LoaderCircle, Monitor,
+  ArrowLeft, ArrowRight, Bot, Check, CircleAlert, CircleCheck, Copy, ExternalLink, FolderGit2, GitPullRequestArrow, Layers, LayoutGrid, Monitor,
   Lock, Moon, Network, Rocket, Search, Settings2, SquareTerminal, Sun, Wallet, Wand, X, Zap, type LucideIcon,
 } from 'lucide-react'
 import { ReviewIn } from './ReviewIn.tsx'
@@ -8,12 +8,18 @@ import type { SetupView } from '../../server/index.ts'
 import type { TailscaleView } from '../../server/tailscale.ts'
 import type { RepoFound } from '../../server/setup.ts'
 import { api, type Health, type Theme } from '../lib.ts'
-import { Agents, blocked, Exec as ExecSetup, forgetSkills, guessSkill, SkillSources, skillsFor, WorkflowCard, type FoundSkill, type ProvidersView } from './Settings.tsx'
+import { Agents, blocked, type ProvidersView } from '../settings/Accounts.tsx'
+import { Exec as ExecSetup } from '../settings/Limits.tsx'
+import { forgetSkills, SkillSources, skillsFor, type FoundSkill } from '../settings/Skills.tsx'
+import { WorkflowCard } from '../settings/Workflows.tsx'
+import { guessSkill } from '../skillGuess.ts'
 import { Toggle } from '../ui/settings.tsx'
 import { Tabs } from './Tabs.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { NearbyMachines } from './NearbyMachines.tsx'
-import { Button } from '../design/Button.tsx'
+import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
+import { useAct } from '../act.ts'
+import { Shell } from '../settings/Shell.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
 type Suggestion = { repo: string; prs: number; paths: string[]; watched: boolean }
@@ -52,7 +58,6 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
   const [picks, setPicks] = useState<Record<string, RepoPick>>({})
   const [commands, setCommands] = useState({ review: '', revise: '' })
   const [prefs, setPrefs] = useState({ autoStart: true, maxJobs: 2, budget: '', terminal: 'Terminal' as 'Terminal' | 'iTerm' })
-  const [saving, setSaving] = useState(false)
   const [spaces, setSpaces] = useState<('review' | 'exec')[]>(['review'])
   const [agents, setAgents] = useState<ProvidersView>()
   // the skills on this machine (yours, plugins', the org's), per kind of work: what onboarding offers and picks from
@@ -160,25 +165,19 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
     toast(list.length ? `${s.skills.length} skill${s.skills.length === 1 ? '' : 's'} from ${list.length} source${list.length === 1 ? '' : 's'}` : 'No skill sources')
   }, (e: Error) => { toast(e.message, 'error'); throw e })
 
-  const finish = async () => {
-    setSaving(true)
-    try {
-      await api('/config', {
-        repos: repoList,
-        workspaces: spaces,
-        review: commands.review,
-        revise: commands.revise,
-        terminal: prefs.terminal,
-      })
-      const budget = prefs.budget.trim() === '' ? null : Number(prefs.budget)
-      await api('/settings', { maxJobs: prefs.maxJobs, dailyBudgetUsd: budget })
-      await api('/auto-start', { on: prefs.autoStart })
-      toast(onClose ? 'Settings saved' : `Watching ${chosen.length} repo${chosen.length === 1 ? '' : 's'}. You're all set`)
-      onDone()
-    } catch (e) {
-      toast((e as Error).message, 'error')
-    } finally { setSaving(false) }
-  }
+  const finish = useAct(async () => {
+    await api('/config', {
+      repos: repoList,
+      workspaces: spaces,
+      review: commands.review,
+      revise: commands.revise,
+      terminal: prefs.terminal,
+    })
+    const budget = prefs.budget.trim() === '' ? null : Number(prefs.budget)
+    await api('/settings', { maxJobs: prefs.maxJobs, dailyBudgetUsd: budget })
+    await api('/auto-start', { on: prefs.autoStart })
+  }, { onDone: () => { toast(onClose ? 'Settings saved' : `Watching ${chosen.length} repo${chosen.length === 1 ? '' : 's'}. You're all set`); onDone() } })
+  const saving = finish.pending
 
   const c = setup?.checks
   const agentReady = !!agents?.accounts.some((a) => !blocked(a))
@@ -204,18 +203,14 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
   }[id]
   // the repos are saved on the way out of their step: Exec maps tickets to them, and onboarding resumed later (a
   // reload, another browser) finishes with them
-  const next = async () => {
-    if (id === 'repos') {
-      try { setSetup(await api('/config', { repos: Object.fromEntries(chosen.map(([r, p]) => [r, p.path])) })) }
-      catch (e) { return toast((e as Error).message, 'error') }
-    }
-    setStep(step + 1)
-  }
+  const next = useAct(async () => {
+    if (id === 'repos') setSetup(await api('/config', { repos: Object.fromEntries(chosen.map(([r, p]) => [r, p.path])) }))
+  }, { onDone: () => setStep((n) => n + 1) })
   const saveExec = (body: object, msg: string) => api('/config', body).then((s: SetupView) => { setSetup(s); toast(msg) }, (e: Error) => toast(e.message, 'error'))
   const toggleSpace = (w: 'review' | 'exec') => setSpaces((x) => (x.includes(w) ? x.filter((y) => y !== w) : [...x, w]))
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Set up Concierge" className="fixed inset-0 z-[60] flex items-center justify-center bg-fill/60 p-4 sm:p-8">
+    <Shell label="Set up Concierge" className="fixed inset-0 z-[60] flex items-center justify-center bg-fill/60 p-4 sm:p-8">
       <div className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,var(--accent-soft),transparent)]" />
       <div className="relative flex max-h-full w-full max-w-4xl animate-[toast-in_300ms_var(--ease-snappy)] flex-col overflow-hidden rounded-panel bg-surface-1 shadow-2xl ring-1 ring-line md:h-[min(680px,100%)] md:flex-row">
         {/* step rail */}
@@ -306,9 +301,9 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
                                        onBlur={(e) => e.target.value && check(s.repo, e.target.value)} className={`${field} font-mono`} />
                               )}
                               {!s.paths.length && p.status !== 'ok' && (
-                                <Button variant="bare" onClick={() => clone(s.repo)} disabled={p.status === 'checking'} title="Clone it into your code folder with the GitHub CLI"
-                                        className="shrink-0 rounded-ctl px-2.5 py-1.5 text-small font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10 disabled:opacity-50">
-                                  {p.status === 'checking' ? 'Cloning…' : 'Clone it'}</Button>
+                                <ActBtn variant="bare" run={() => clone(s.repo)} tip="Clone it into your code folder with the GitHub CLI" why="none"
+                                        className="shrink-0 rounded-ctl px-2.5 py-1.5 text-small font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10">
+                                  Clone it</ActBtn>
                               )}
                               <PathStatus status={p.status} />
                             </div>
@@ -392,16 +387,17 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
             <span className="flex-1 text-center text-meta text-fg-4 tabular-nums">Step {Math.min(step, steps.length - 1) + 1} of {steps.length}</span>
             {id === 'repos' && chosen.length > 0 && !reposReady && <span className="text-small text-fg-3">Each picked repo needs a valid checkout</span>}
             {id === 'exec' && !canNext && <span className="text-small text-fg-3">Save an exec command to continue</span>}
+            <Why className="max-w-72">{next.error ?? finish.error}</Why>
             {step < steps.length - 1
-              ? <Button variant="primary" size="lg" onClick={next} disabled={!canNext} className="shrink-0">Continue<ArrowRight className="size-4" /></Button>
+              ? <Btn variant="primary" size="lg" act={next} disabled={!canNext} className="shrink-0">Continue<ArrowRight className="size-4" /></Btn>
               : <>
                   {!reposReady && !saving && <Button variant="bare" onClick={() => setStep(steps.findIndex((x) => x.id === 'repos'))} className="text-small text-fg-3 underline decoration-line-strong underline-offset-2 hover:text-fg-1">Pick a repository to watch first</Button>}
-                  <Button variant="primary" size="lg" onClick={finish} disabled={saving || !reposReady} className="shrink-0">{onClose ? <><Check className="size-4" />Save</> : <>Let’s go{saving ? <Spinner size="md" /> : <ArrowRight className="size-4" />}</>}</Button>
+                  <Btn variant="primary" size="lg" act={finish} disabled={!reposReady} icon={onClose ? Check : undefined} className="shrink-0">{onClose ? 'Save' : <>Let’s go<ArrowRight className="size-4" /></>}</Btn>
                 </>}
           </footer>
         </section>
       </div>
-    </div>
+    </Shell>
   )
 }
 
@@ -438,7 +434,7 @@ function CopyCommand({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <Button variant="bare" onClick={() => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}
-            className="group flex max-w-full shrink-0 items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5 font-mono text-meta text-fg-2 transition-colors hover:bg-active" title="Copy">
+            className="group flex max-w-full shrink-0 items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5 font-mono text-meta text-fg-2 transition-colors hover:bg-active" tip="Copy">
       <span className="truncate">{text}</span>{copied ? <Check className="size-3 shrink-0 text-ok-text" /> : <Copy className="size-3 shrink-0 opacity-50 group-hover:opacity-100" />}
     </Button>
   )
@@ -557,15 +553,15 @@ function Pref({ icon: Icon, title, hint, children }: { icon: LucideIcon; title: 
 /** A key pasted into the page: checked by the server against GitHub or Linear, then kept for every machine. */
 function KeyField({ name, placeholder, hint, onSaved, toast, label, bare }: { name: string; placeholder: string; hint: ReactNode; onSaved: () => void; toast: (m: string, tone?: 'ok' | 'error') => void; label?: string; bare?: boolean }) {
   const [v, setV] = useState('')
-  const [busy, setBusy] = useState(false)
-  const save = () => { setBusy(true); api('/shared-keys', { name, value: v.trim() }).then((r: { who?: string }) => { toast(r.who ? `Connected as ${r.who}` : 'Connected'); setV(''); onSaved() }, (e: Error) => toast(e.message, 'error')).finally(() => setBusy(false)) }
+  const save = useAct(() => api('/shared-keys', { name, value: v.trim() }), { onDone: (r: { who?: string }) => { toast(r.who ? `Connected as ${r.who}` : 'Connected'); setV(''); onSaved() } })
   return (
     <div className={`space-y-1.5 ${bare ? '' : 'card p-3'}`}>
       {label && <p className="text-meta font-medium text-fg-3">{label}</p>}
       <div className="flex gap-2">
-        <input type="password" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && v.trim() && save()} placeholder={placeholder} aria-label={name} className={`${field} font-mono`} />
-        <button onClick={save} disabled={!v.trim() || busy} className="inline-flex shrink-0 items-center gap-1.5 btn-outline">{busy ? <Spinner size="md" /> : 'Connect'}</button>
+        <input type="password" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && v.trim() && void save.run()} placeholder={placeholder} aria-label={name} className={`${field} font-mono`} />
+        <Btn variant="outline" act={save} why="none" disabled={!v.trim()} className="shrink-0">Connect</Btn>
       </div>
+      <Why>{save.error}</Why>
       <p className="text-small text-fg-3">{hint}</p>
     </div>
   )
@@ -577,7 +573,6 @@ function KeyField({ name, placeholder, hint, onSaved, toast, label, bare }: { na
  */
 function GithubCard({ c, onSaved, toast }: { c: { ok: boolean; detail: string }; onSaved: () => void; toast: (m: string, tone?: 'ok' | 'error') => void }) {
   const [code, setCode] = useState<{ code: string; url: string }>()
-  const [busy, setBusy] = useState(false)
   const [paste, setPaste] = useState(false)
   useEffect(() => {
     if (!code) return
@@ -590,16 +585,16 @@ function GithubCard({ c, onSaved, toast }: { c: { ok: boolean; detail: string };
     }, 2000)
     return () => clearInterval(t)
   }, [code?.code]) // eslint-disable-line react-hooks/exhaustive-deps
-  const start = () => { setBusy(true); api('/github/login', {}).then(setCode, (e: Error) => toast(e.message, 'error')).finally(() => setBusy(false)) }
+  const start = useAct(() => api('/github/login', {}), { onDone: setCode })
   if (c.ok) return <ServiceCard icon={GithubMark} name="GitHub" ok detail={c.detail} />
   return (
     <ServiceCard icon={GithubMark} name="GitHub" ok={false} detail="Repositories, pull requests and their checks"
-                 action={!code && <Button variant="primary" size="lg" onClick={start} disabled={busy} className="shrink-0">{busy ? <Spinner size="md" /> : <GithubMark className="size-4" />}Sign in</Button>}>
+                 action={!code && <span className="flex items-center gap-2"><Why className="max-w-56">{start.error}</Why><Btn variant="primary" size="lg" act={start} why="none" className="shrink-0"><GithubMark className="size-4" />Sign in</Btn></span>}>
       {code ? (
         <div className="space-y-2.5">
           <p className="text-small text-fg-2">Open <a href={code.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">{code.url.replace('https://', '')}<ExternalLink className="size-3" /></a> and enter this code:</p>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="bare" onClick={() => void navigator.clipboard?.writeText(code.code).then(() => toast('Code copied'))} title="Copy the code" className="flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 font-mono text-title font-semibold tracking-widest text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}<Copy className="size-3.5 text-fg-3" /></Button>
+            <Button variant="bare" onClick={() => void navigator.clipboard?.writeText(code.code).then(() => toast('Code copied'))} tip="Copy the code" className="flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 font-mono text-title font-semibold tracking-widest text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}<Copy className="size-3.5 text-fg-3" /></Button>
             <span className="flex items-center gap-1.5 text-meta text-fg-3"><Spinner size="sm" />Waiting for you to approve it…</span>
           </div>
         </div>

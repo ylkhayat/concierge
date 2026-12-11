@@ -1,9 +1,25 @@
 // What a page of settings is made of: a titled group of rows, a row with its control, a labelled setting, the switch,
 // and the few button and field looks the pages share. Settings, the setup and the status bar's chips all take them
 // from here, so none of them has to import a 2,000-line page to draw a switch.
-import { Check, ChevronDown, Info, type LucideIcon } from 'lucide-react'
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { Check, Info, type LucideIcon } from 'lucide-react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { Button } from '../design/Button.tsx'
 import { Tabs } from '../components/Tabs.tsx'
+import { Select as KitSelect } from '../design/Menu.tsx'
+
+/** What a switch or a tick does while its write is under way: it shows the new state at once, and goes back to what the
+ *  page says when the write fails (when it succeeds the page's own state has followed). A handler that returns a
+ *  promise gets this; one that returns nothing behaves as it always did. */
+function useFlip() {
+  const [mine, setMine] = useState<Record<string, boolean>>({})
+  const flip = (key: string, next: boolean, r: unknown) => {
+    if (!r || typeof (r as Promise<unknown>).then !== 'function') return
+    setMine((m) => ({ ...m, [key]: next }))
+    const done = () => setMine((m) => { const rest = { ...m }; delete rest[key]; return rest })
+    void (r as Promise<unknown>).then(done, done)
+  }
+  return [mine, flip] as const
+}
 
 export function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -24,7 +40,7 @@ export function More({ children }: { children: ReactNode }) {
     <>
       <button popoverTarget={id} style={{ anchorName: `--${id}` } as CSSProperties} aria-label="What is this?" className="inline-flex align-[-2px] text-fg-4 transition-colors hover:text-accent-text"><Info className="size-3.5" /></button>
       <div id={id} popover="auto" style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
-           className="m-0 mt-1.5 w-72 rounded-ctl border-0 bg-surface-2 p-3 text-small leading-relaxed text-fg-2 shadow-e3">{children}</div>
+           className="m-0 mt-1.5 w-72 max-w-full rounded-ctl border-0 bg-surface-2 p-3 text-small leading-relaxed text-fg-2 shadow-e3">{children}</div>
     </>
   )
 }
@@ -42,12 +58,14 @@ export function Row({ icon: Icon, title, hint, more, children }: { icon: LucideI
   )
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ on: said, onChange, label }: { on: boolean; onChange: (v: boolean) => unknown; label: string }) {
+  const [mine, flip] = useFlip()
+  const on = mine.t ?? said
   return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-            className={`relative h-[22px] w-9 shrink-0 rounded-full transition-colors duration-300 ${on ? 'bg-accent' : 'bg-fill-strong'}`}>
+    <Button variant="bare" role="switch" aria-checked={on} aria-label={label} onClick={() => flip('t', !on, onChange(!on))}
+            className={`h-[22px] w-9 shrink-0 rounded-full transition-colors duration-300 ${on ? 'bg-accent' : 'bg-fill-strong'}`}>
       <span className={`absolute top-[3px] size-4 rounded-full bg-white shadow-sm transition-all duration-300 ease-[var(--ease-snappy)] ${on ? 'left-[17px]' : 'left-[3px]'}`} />
-    </button>
+    </Button>
   )
 }
 
@@ -72,14 +90,15 @@ export function Setting({ label, hint, children }: { label: string; hint?: strin
 }
 
 /** Any of several: each option a checkbox you can see is one, so it never reads as a single choice. */
-export function Checks<T extends string>({ label, value, options, onToggle }: { label: string; value: T[]; options: { value: T; label: ReactNode; sub?: string; locked?: string }[]; onToggle: (v: T, on: boolean) => void }) {
+export function Checks<T extends string>({ label, value, options, onToggle }: { label: string; value: T[]; options: { value: T; label: ReactNode; sub?: string; locked?: string }[]; onToggle: (v: T, on: boolean) => unknown }) {
+  const [mine, flip] = useFlip()
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-x-4 gap-y-1.5">
       {options.map((o) => {
-        const on = value.includes(o.value)
+        const on = mine[o.value] ?? value.includes(o.value)
         return (
           <label key={o.value} title={o.locked} className={`inline-flex items-center gap-2 text-small ${o.locked ? 'text-fg-3' : 'cursor-pointer text-fg-1'}`}>
-            <input type="checkbox" checked={on} disabled={!!o.locked} onChange={(e) => onToggle(o.value, e.target.checked)} className="peer sr-only" />
+            <input type="checkbox" checked={on} disabled={!!o.locked} onChange={(e) => flip(o.value, e.target.checked, onToggle(o.value, e.target.checked))} className="peer sr-only" />
             <span aria-hidden className={`flex size-4 shrink-0 items-center justify-center rounded-[5px] ring-1 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent ${on ? 'bg-accent text-on-accent ring-accent' : 'bg-surface-1 ring-line-strong'}`}>{on && <Check className="size-3" strokeWidth={3} />}</span>
             {o.label}{o.sub && <span className="text-meta text-fg-4">{o.sub}</span>}
           </label>
@@ -89,14 +108,7 @@ export function Checks<T extends string>({ label, value, options, onToggle }: { 
   )
 }
 
-/** One of many: a dropdown, for a choice with more options than fit a segmented control. */
+/** One of many: a dropdown, for a choice with more options than fit a segmented control (the kit's Select). */
 export function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
-  return (
-    <span className="relative inline-flex">
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className="field appearance-none py-1 pl-2.5 pr-8 text-small">
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-fg-3" />
-    </span>
-  )
+  return <KitSelect label={label} value={value} options={options} onChange={onChange} size="sm" />
 }

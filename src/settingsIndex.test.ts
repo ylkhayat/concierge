@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SETTINGS, type SettingsPage } from './copy.ts'
 import { SETTINGS_INDEX } from './settingsIndex.ts'
 
-const src = ['Settings', 'Connections', 'MachinesSettings', 'LiveUpdates', 'ReviewIn'].map((f) => readFileSync(new URL(`./components/${f}.tsx`, import.meta.url), 'utf8')).join('\n')
+// the pages: the dialog, the parts that stayed in components/, and one file per page under settings/
+const src = [...['Settings', 'Connections', 'MachinesSettings', 'LiveUpdates', 'ReviewIn'].map((f) => `components/${f}.tsx`), ...readdirSync(new URL('./settings/', import.meta.url)).filter((f) => f.endsWith('.tsx')).map((f) => `settings/${f}`)]
+  .map((f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')).join('\n')
 
 test('every setting the search offers is titled that way on a page of Settings', () => {
   const gone = SETTINGS_INDEX.filter((x) => !src.includes(x.has)).map((x) => `${x.say} → "${x.has}"`)
