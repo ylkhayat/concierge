@@ -303,8 +303,8 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
-           title={<><p className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${g.dot}`} />{g.title}<span className="font-mono">{t.id}</span><span>{t.team}</span></p>
-             <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{t.title}</h2></>}
+           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${g.dot}`} />{g.title}<span className="font-mono">{t.id}</span><span>{t.team}</span></span>
+             <span className="mt-1 block text-display font-semibold leading-snug tracking-tight">{t.title}</span></>}
            footer={t.busy
              ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
              : !asksOnLinear && t.repo ? <Btn variant="bare" act={starting} why="none" onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</Btn>
@@ -426,8 +426,8 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
   const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
-           title={<><p className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${m.dot}`} />{m.label}<span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</p>
-             <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{pr.title}</h2></>}
+           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${m.dot}`} />{m.label}<span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</span>
+             <span className="mt-1 block text-display font-semibold leading-snug tracking-tight">{pr.title}</span></>}
            footer={busy ? <Btn variant="bare" act={stopping} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn> : undefined}>
       <div className="space-y-5 pt-1">
         <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={busy} at={busy ? 1 : 2} why={pr.flow.why} />}
@@ -485,7 +485,7 @@ function TourSheet({ pr, prs, toast, onClose }: { pr: PrView; prs: PrView[]; toa
   const explaining = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}))
   useEffect(() => { api(`/prs/${enc(pr.id)}/explain`).then((d: { overlay?: Overlay }) => setO(d.overlay ?? null), () => setO(null)) }, [pr.id, pr.explain?.endedAt])
   return (
-    <Sheet tall onClose={onClose} title={<p className="truncate pt-1 text-reading font-semibold"><span className="font-mono text-fg-3">#{pr.number}</span> {pr.title}</p>}>
+    <Sheet tall onClose={onClose} title={<span className="block truncate text-reading font-semibold"><span className="font-mono text-fg-3">#{pr.number}</span> {pr.title}</span>}>
       <div data-noswipe className="-mx-5 -mb-5 h-full">
         {o === undefined ? <div className="flex h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
           : o === null ? <Empty>This explanation couldn't be loaded.</Empty>
@@ -586,7 +586,7 @@ function Menu({ health, toast, onClose }: { health: ReturnType<typeof useDeck>['
   const autoOn = autoSaid ?? health?.autoStart
   const auto = useAct((): Promise<{ autoStart: boolean }> => api('/auto-start', { on: !autoOn }), { apply: (h) => setAutoSaid(h.autoStart) })
   return (
-    <Sheet onClose={onClose} title={<p className="pt-1 text-title font-semibold">Concierge</p>}>
+    <Sheet onClose={onClose} title={<span className="text-title font-semibold">Concierge</span>}>
       <ol className="overflow-hidden rounded-card bg-fill/60 ring-1 ring-line [&>li+li]:border-t [&>li+li]:border-line">
         <li><Btn variant="bare" why="none" act={refresh} icon={RefreshCw} iconClass="size-5 text-fg-3" className={item}>Refresh<span className="ml-auto text-body text-fg-3">{health?.lastPollAt ? `synced ${ago(health.lastPollAt, Date.now())}` : ''}</span></Btn><Why className="px-4 pb-2">{refresh.error}</Why></li>
         <li><Btn variant="bare" why="none" act={auto} disabled={!health} icon={Zap} iconClass={`size-5 ${autoOn ? 'fill-accent text-accent' : 'text-fg-3'}`} className={item}>Auto-review<span className="ml-auto text-body text-fg-3">{autoOn ? 'on' : 'off'}</span></Btn><Why className="px-4 pb-2">{auto.error}</Why></li>
