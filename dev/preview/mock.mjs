@@ -120,21 +120,81 @@ const LIVE = process.env.MOCK_LIVE
 if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
 const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const ago = (m) => new Date(now - m * 60e3).toISOString()
-const cardsMock = {
-  understanding: { messages: [{ who: 'you', text: 'Does a paused seat still get product emails?', at: ago(2) }, { who: 'agent', text: 'No: `notify.ts` skips members whose seat is paused, the same check as sign-in.', at: ago(1) }], status: 'Pause keeps data, stops billing', stage: 'open', costUsd: 0.02, busy: false,
-    brief: { version: 'v1', status: 'Pause keeps data, stops billing', short: 'An admin can pause a seat: the member keeps their data, can\'t sign in, and isn\'t billed from the next cycle.', at: ago(5),
-      long: '**Before → after** Removing was the only way to stop paying for a seat; now a seat can be paused.\n**The path** …\n**Check this** Proration when a seat resumes mid-cycle.\n**Edges** A paused owner is refused; trials are left alone.',
-      diagram: { kind: 'path', before: 'Removing a member was the only way to stop paying for their seat', after: 'An admin pauses the seat: data kept, no sign-in, not billed from the next cycle', steps: [
-        { label: 'Admin clicks Pause on a member', detail: 'The members table gets a Pause action next to Remove.', file: 'web/members/MemberRow.tsx' },
-        { label: 'The seat is marked paused', detail: 'A pausedAt time on the seat; the member is signed out everywhere.', file: 'server/seats.ts' },
-        { label: 'Billing skips paused seats', detail: 'The next invoice counts active seats only; resuming prorates the rest of the cycle.', file: 'server/billing/invoice.ts' },
-      ] } } },
-  intent: { messages: [], status: 'Decided; 2 open', stage: 'open', costUsd: 0.02, busy: false,
-    brief: { version: 'v1', status: 'Decided; 2 open', short: 'Pause, not a cheaper seat tier.', at: ago(5), long: '**Problem** …\n**Decision** …\n**Constraints** Billing changes ship behind the seats flag, as agreed in AC-198.',
-      diagram: { kind: 'fork', problem: 'Teams removed members to save money and lost their data and history', chosen: { label: 'A paused state on the seat', why: 'Keeps everything the member made, and billing only has to skip it.' },
-        setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a pricing page change.' }, { label: 'Export, then remove', why: 'Loses history and comments; admins asked for less work, not more.' }],
-        open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'] } } },
+// --- the Intent and Understanding cards, in every state a tile has (by the PR's number, so each can be opened and
+// looked at): #100 ready (a quick card, with a question answered) · #101 not written · #102 being written (its first
+// words come in over a few seconds) · #103 out of date (a push since) · #104 failed, nothing written · #105 ready, an
+// agent's card with the review's findings · #106 being written again (the card it had stays) · #107 failed, the card
+// it had stays · #108 ready, with remarks left on its lines and suggestions for the agent · #109 answering a question.
+// Writes are kept in memory: Write both / Refresh goes writing → ready in 5s, a remark is saved, a question is answered.
+// The answers are what the server gives (discussions.ts viewOf): each brief with its one structured card (server/card.ts).
+const { cardOf } = await import('../../server/card.ts')
+const agentCards = {
+  understanding: { status: '3 behaviours change, tests cover 2', points: [
+    { text: 'An admin can pause a member: the seat keeps its data, the member is signed out, and billing skips it from the next cycle.', example: 'Mira goes on leave on the 3rd: she is billed this cycle and not the next.', file: 'server/seats.ts', lines: '17-41' },
+    { text: 'Pausing writes pausedAt on the seat and ends every session of that member.', file: 'server/seats.ts', lines: '44-60' },
+    { text: 'The invoice counts seats whose pausedAt is empty or after the cycle began.', example: 'Paused on day 3 of 30: counted. Paused the cycle before: skipped.', file: 'server/billing/invoice.ts', lines: '88-104' },
+    { text: 'Resuming clears pausedAt and charges the days left in the cycle, rounded to the cent.', file: 'server/billing/prorate.ts', lines: '9-27' }],
+    changed: 'Resume now prorates by days; it charged the whole cycle before.', edges: ['A team on a trial is not billed, so pausing there changes nothing.', 'Seats paused before this ships have no pausedAt and stay billed.'] },
+  intent: { status: 'Decided; 1 point to watch', problem: 'Admins removed members on leave to stop paying for them, and the member\'s drafts and history went with the seat (AC-198).',
+    chosen: { label: 'A paused state on the seat', why: 'It keeps everything the member made, and billing only has to skip it.' },
+    setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a change to the pricing page.' }, { label: 'Export, then remove', why: 'It loses history and comments, and admins asked for less work.' }],
+    watch: ['Whether invoices differ by a cent from the old rounding once resumes are prorated.'], sources: ['AC-198', 'the PR description', 'review thread on invoice.ts'] },
 }
+const quick = { // a card the quick call wrote: stored as a picture and labelled markdown, read as one card
+  understanding: { version: 'v1', status: 'Pause keeps data, stops billing', short: 'An admin can pause a seat: the member keeps their data, can\'t sign in, and isn\'t billed from the next cycle.', at: ago(5),
+    long: '**Before → after** Removing was the only way to stop paying for a seat; now a seat can be paused.\n**The path** …\n**Check this** Proration when a seat resumes mid-cycle.\n**Edges** A paused owner is refused; trials are left alone.',
+    diagram: { kind: 'path', before: 'Removing a member was the only way to stop paying for their seat', after: 'An admin pauses the seat: data kept, no sign-in, not billed from the next cycle', steps: [
+      { label: 'Admin clicks Pause on a member', detail: 'The members table gets a Pause action next to Remove.', file: 'web/members/MemberRow.tsx' },
+      { label: 'The seat is marked paused', detail: 'A pausedAt time on the seat; the member is signed out everywhere.', file: 'server/seats.ts' },
+      { label: 'Billing skips paused seats', detail: 'The next invoice counts active seats only; resuming prorates the rest of the cycle.', file: 'server/billing/invoice.ts' }] } },
+  intent: { version: 'v1', status: 'Decided; 2 open', short: 'Pause, not a cheaper seat tier.', at: ago(5), long: '**Problem** …\n**Decision** …\n**Constraints** Billing changes ship behind the seats flag, as agreed in AC-198.',
+    diagram: { kind: 'fork', problem: 'Teams removed members to save money and lost their data and history', chosen: { label: 'A paused state on the seat', why: 'Keeps everything the member made, and billing only has to skip it.' },
+      setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a pricing page change.' }, { label: 'Export, then remove', why: 'Loses history and comments; admins asked for less work, not more.' }],
+      open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'] } },
+}
+const TOPICS = ['intent', 'understanding']
+const blankCard = (target, topic) => ({ target, topic, messages: [], stage: 'new', status: 'not discussed', summary: '', costUsd: 0 })
+const readyCard = (target, topic, more = {}) => ({ ...blankCard(target, topic), stage: 'open', status: quick[topic].status, summary: quick[topic].short, costUsd: 0.02, brief: structuredClone(quick[topic]), ...more })
+const agentCard = (target, topic) => ({ ...blankCard(target, topic), stage: 'concluded', status: agentCards[topic].status, summary: '', costUsd: 0, brief: { version: 'v1', status: agentCards[topic].status, short: '', long: '', at: ago(12), by: 'agent', card: agentCards[topic] } })
+const DRAFT = { intent: ['Decided; 2 open', 'Pause, not a cheaper seat tier.\nBilling only has to skip a paused seat.'], understanding: ['Pause keeps data, stops billing', 'An admin can pause a seat: the member keeps their data, can\'t sign in, and isn\'t billed from the next cycle.'] }
+const cardStore = new Map() // target → { intent, understanding }, each with `writing` (when it began) while it is written
+function cardsOf(target) {
+  if (cardStore.has(target)) return cardStore.get(target)
+  const n = Number(/#(\d+)$/.exec(target)?.[1] ?? 100), of = (f) => Object.fromEntries(TOPICS.map((tp) => [tp, f(tp)]))
+  const made = n === 101 ? of((tp) => blankCard(target, tp))
+    : n === 102 ? of((tp) => ({ ...blankCard(target, tp), stage: 'open', writing: Date.now(), hold: true }))
+    : n === 103 ? of((tp) => readyCard(target, tp, { stale: true, staleWhy: 'push' }))
+    : n === 104 ? of((tp) => ({ ...blankCard(target, tp), stage: 'open', error: 'The card couldn\'t be written: Today\'s budget is reached: this waits until tomorrow or a higher budget' }))
+    : n === 105 ? of((tp) => agentCard(target, tp))
+    : n === 106 ? of((tp) => readyCard(target, tp, { writing: Date.now(), hold: true, stale: true, staleWhy: 'comments' }))
+    : n === 107 ? of((tp) => readyCard(target, tp, { stale: true, staleWhy: 'push', error: 'The card couldn\'t be written: it stopped (1)' }))
+    : n === 108 ? { intent: readyCard(target, 'intent', { steer: 'Refuse a pause that would take the team under its plan\'s minimum seats.', actions: [{ kind: 'ask-author', label: 'Ask whether 90 days was agreed', text: 'Was the 90-day limit on a pause agreed with support?' }],
+          remarks: { chosen: { text: 'Agreed. Billing said the same in AC-198.', on: 'A paused state on the seat. Keeps everything the member made, and billing only has to skip it.', at: ago(30), sentAt: ago(20) }, 'open:0': { text: 'It should not count: a paused seat is not a seat we bill.', on: 'Does a paused seat count toward the plan\'s minimum seats?', at: ago(3) },
+            'old:0': { text: 'Is this still true after the rebase?', on: 'Trials are billed from the day they convert.', at: ago(900) } } }), understanding: readyCard(target, 'understanding') }
+    : n === 109 ? { intent: readyCard(target, 'intent'), understanding: readyCard(target, 'understanding', { busy: true, phase: 'answering', messages: [{ who: 'you', text: 'Does a paused seat still get product emails?', at: ago(0.1) }] }) }
+    : { intent: readyCard(target, 'intent'), understanding: readyCard(target, 'understanding', { messages: [{ who: 'you', text: 'Does a paused seat still get product emails?', at: ago(2) }, { who: 'agent', text: 'No: `notify.ts` skips members whose seat is paused, the same check as sign-in.', at: ago(1) }] }) }
+  cardStore.set(target, made)
+  return made
+}
+/** A target's cards as the server answers: one being written shows its first words as they come, and is ready 5s after it began. */
+function cardsView(target) {
+  const all = cardsOf(target), out = {}
+  for (const tp of TOPICS) {
+    let d = all[tp]
+    if (d.writing) {
+      const ms = Date.now() - d.writing
+      if (ms > 5000 && !d.hold) { d = all[tp] = readyCard(target, tp, { messages: d.messages, remarks: d.remarks }) }
+      else { const { writing, hold, ...rest } = d; d = { ...rest, busy: true, phase: 'refreshing', error: undefined, ...(ms > 1200 && { draft: { status: DRAFT[tp][0], ...(ms > 2400 && { short: DRAFT[tp][1].slice(0, Math.round((ms - 2400) / 20)) }) } }) } }
+    }
+    const { writing: _w, hold: _h, ...shown } = d
+    out[tp] = { stale: false, ...shown, ...(d.brief && { brief: { ...d.brief, view: cardOf(tp, d.brief) } }) }
+  }
+  return out
+}
+const findingsMock = [
+  { id: 'f1', path: 'server/billing/prorate.ts', line: 21, end: 24, body: 'The days left are counted from **today**, not from the time of the resume: a resume at 23:50 UTC charges one day less in Sydney than in Lisbon.' },
+  { id: 'f2', path: 'server/seats.ts', line: 52, body: 'Sessions are ended after `pausedAt` is written. If ending them throws, the seat is paused and the member is still signed in.' },
+]
 const overlayMock = { headSha: 'abc1234', business: { risk: 'medium', riskWhy: 'Touches invoices.', why: '', what: '', who: '' }, levels: { v: 3, links: [], glossary: [{ term: 'seat', means: 'One paid place for a member on a team\'s plan.' }, { term: 'proration', means: 'Charging only for the part of the cycle a seat was active.' }],
   nodes: [
     { id: 'c1', level: 1, dim: 'behaviour', title: 'Teams pay per seat', after: 'A team\'s plan is billed for each member\'s seat, every cycle.', story: 'Acme has 12 seats: the invoice counts 12 each month.' },
@@ -154,10 +214,15 @@ const overlayMock = { headSha: 'abc1234', business: { risk: 'medium', riskWhy: '
     ],
     risks: [{ text: 'Proration rounding could differ by a cent from the old invoices.', level: 'medium' }, { text: 'Emails to paused members are skipped by the same check as sign-in.', level: 'low' }] } } }
 const json = (res, v, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
+// what changed is said to every open page, as the server does (live.ts stale): the pages showing it read it again
+const pages = new Set()
+const stale = (...paths) => { for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`) }
+const bodyOf = (req) => new Promise((done) => { let b = ''; req.on('data', (c) => { b += c }); req.on('end', () => { try { done(JSON.parse(b || '{}')) } catch { done({}) } }) })
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
   if (LIST && p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+    pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
     ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', [])
     return
@@ -166,8 +231,26 @@ http.createServer(async (req, res) => {
   // (and measured: layout shifts only show when the answers are not instant)
   if (process.env.MOCK_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_MS)))
   // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
-  if (LIST && p === '/discussions') return json(res, cardsMock)
-  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' ? {} : { overlay: overlayMock, stale: false })
+  if (LIST && p === '/discussions') return json(res, cardsView(new URL(req.url, 'http://x').searchParams.get('target') ?? ''))
+  if (LIST && p.startsWith('/discussions/') && req.method === 'POST') {
+    const b = await bodyOf(req), target = String(b.target ?? ''), all = cardsOf(target), said = () => stale(`/discussions?target=${encodeURIComponent(target)}`)
+    const d = all[b.topic]
+    if (p === '/discussions/refresh') { // both, written (again): their first words come in, each read again as they do
+      for (const tp of TOPICS) all[tp] = { ...(b.fresh ? { ...blankCard(target, tp), remarks: all[tp].remarks } : all[tp]), error: undefined, stage: 'open', writing: Date.now(), hold: false }
+      for (const ms of [1300, 2500, 3200, 4000, 5100]) setTimeout(said, ms)
+    } else if (!d) return json(res, { error: 'No such card' }, 400)
+    else if (p === '/discussions/remark') { d.remarks ??= {}; const text = String(b.text ?? '').trim(); if (!text) delete d.remarks[b.line]; else if (d.remarks[b.line]?.text !== text) d.remarks[b.line] = { text, on: b.on || d.remarks[b.line]?.on || '', at: new Date().toISOString() } }
+    else if (p === '/discussions/remarks/sent') { for (const r of Object.values(d.remarks ?? {})) r.sentAt ??= new Date().toISOString() }
+    else if (p === '/discussions/remarks/take') { d.remarks ??= {}; let n = 0; for (const [on, text] of Object.entries(b.notes ?? {})) if (!Object.values(d.remarks).some((r) => r.on === on)) d.remarks[`old:${n++}`] = { text, on, at: new Date().toISOString() } }
+    else if (p === '/discussions/ask' && b.text) { // answered from the card, two seconds later
+      d.messages = [...d.messages, { who: 'you', text: b.text, at: new Date().toISOString() }]; Object.assign(d, { busy: true, phase: 'answering' })
+      setTimeout(() => { d.messages = [...d.messages, { who: 'agent', text: 'From the card: it is paused, not removed, so nothing of theirs is deleted.', at: new Date().toISOString() }]; Object.assign(d, { busy: false, phase: undefined }); said() }, 2000)
+    } else if (p === '/discussions/sent') d.sentAt = new Date().toISOString()
+    return json(res, cardsView(target))
+  }
+  // MOCK_CARDS=bare: no explanation behind any card yet; an agent's card (#105) has none either, and has findings
+  if (LIST && /^\/prs\/.+#105\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: findingsMock })
+  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || /#10[1-5]\//.test(decodeURIComponent(p)) ? {} : { overlay: overlayMock, stale: false })
   if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '' })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)
   if (LIST && process.env.MOCK_WORKS && p === '/works') {
