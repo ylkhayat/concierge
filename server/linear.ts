@@ -68,7 +68,7 @@ function toTicket(n: any): Ticket {
 }
 
 /** How long a done or cancelled ticket (or a merged or closed PR) stays on the list, under Done. */
-export const DONE_DAYS = 3
+export const DONE_DAYS = 2
 
 // What the last whole read gave, by id: between whole reads a poll asks only which tickets are on the list and when each
 // last changed (a few bytes each), and reads in full only the ones that changed. Every ticket's whole description, last

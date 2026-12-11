@@ -213,8 +213,9 @@ function baseViews(): PrView[] {
   const roots = new Map(Object.values(state.execs).filter((r) => r.ids[0]?.startsWith('STACK-') && r.state === 'running').map((r) => [r.ids[0], { since: r.startedAt ?? r.queuedAt, branches: ownBranches(`exec:${r.id}`) }]))
   const onIt = new Map(Object.values(state.execs).filter((r) => r.ids[0]?.startsWith('STACK-') && r.state === 'running').map((r) => [r.ids[0], helpers(`exec:${r.id}`)]))
   return Object.values(state.prs)
-    // a merged or closed one stays a few days, under Done, so it doesn't vanish from under you
-    .filter((p) => !p.dismissed && (!p.closed || (!!p.closedAt && Date.now() - Date.parse(p.closedAt) < DONE_DAYS * 86_400_000)))
+    // a merged or closed one leaves the list at once (it stayed three days under Done, among the work still to do): its
+    // ticket keeps it in sight, under Done in Ship. One an agent is still working on (your words after the merge) stays until that ends
+    .filter((p) => !p.dismissed && (!p.closed || p.job?.state === 'running' || p.job?.state === 'queued'))
     .map((p) => {
       const repoPath = config.repos[p.repo]
       const crit = critOfView(p)

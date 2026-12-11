@@ -221,7 +221,7 @@ export type Pr = {
   closed: boolean
   madeTickets?: { id: string; at: string; title: string }[] // tickets a handover from this PR made (index.ts /handover/new): one is not made twice
   handoffs?: { to: number; text: string; at: string }[] // steps of this PR's agent you sent to another PR (its agent, or its author): never suggested here again
-  closedAt?: string // merged or closed: the list keeps it under Done for a few days (DONE_DAYS)
+  closedAt?: string // when it was merged or closed (it leaves the list then)
   merged?: boolean
   dismissed: boolean
   myReview?: { state: string; commitId: string; submittedAt: string }

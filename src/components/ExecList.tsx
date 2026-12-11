@@ -52,7 +52,7 @@ export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
  * The list's sections, by who acts next, so its top always says where to look: you, the agents, nobody yet. Each holds
  * some of the groups above (a ticket's colour and the home's counts), in this order.
  */
-const DONE_DAYS = 3 // as the server keeps them (linear.ts)
+const DONE_DAYS = 2 // as the server keeps them (linear.ts)
 export type Tier = { id: string; title: string; hint: string; icon: LucideIcon; tone: string; groups: string[] }
 // a state that only repeats its section ("Todo" under Ready, "In Progress" under In progress) is not said on the row: one signal per row
 const SAYS_GROUP = /^(to ?do|in progress|backlog|triage)$/i
