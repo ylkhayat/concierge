@@ -267,7 +267,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line px-4 py-1.5 label text-fg-4"><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-          {!v ? <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
+          {!v ? q.isError
+            ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs: {(q.error as Error).message}<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
+            : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
             <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 px-4 py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
               <span className="flex min-w-0 items-center gap-1.5">
