@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The image bin/update builds, and the one before it. Called by bin/update; by hand only as `bin/update --rollback`.
+#   bin/image keep      before a build: the image the container runs now is tagged concierge:previous
+#   bin/image rollback  swap back: concierge:local becomes the previous image (the one it replaces is kept as concierge:rolled-back),
+#                       the container is recreated from it, and the machine is pinned
+#   bin/image pin|resume|pinned   the pin: a file that stops every update (cron, the button, --force) until --resume
+# Needs in the environment: STATE (the state folder) and NAME (this machine, may be empty). DOCKER names the docker
+# command (a test puts a stand-in there). Nothing here deletes an image or a file but the pin.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+docker=${DOCKER:-docker}
+: "${STATE:?STATE is the state folder}"
+pin="$STATE/update-pinned${NAME:+.$NAME}"
+IMAGE=concierge:local PREV=concierge:previous
+have() { "$docker" image inspect "$1" >/dev/null 2>&1; }
+running_image() { local c; c=$("$docker" compose ps -q review-deck 2>/dev/null | head -1) && [[ -n $c ]] && "$docker" inspect -f '{{.Image}}' "$c" 2>/dev/null; }
+case ${1:-} in
+  keep)
+    # the image the container runs, not concierge:local: a build that waits for a quiet moment has already replaced
+    # local, and a second update before the swap must not make the unswapped build the "previous" one
+    img=$(running_image) || { echo "no container runs here: nothing to keep"; exit 0; }
+    [[ -n $img ]] || exit 0
+    "$docker" tag "$img" "$PREV" && echo "kept the running image as $PREV"
+    ;;
+  rollback)
+    have "$PREV" || { echo "bin/update --rollback: no $PREV here (it is kept from the second update on)" >&2; exit 1; }
+    mkdir -p "$STATE"
+    # exchange, so the one rolled back from is not lost: concierge:rolled-back
+    if have "$IMAGE"; then "$docker" tag "$IMAGE" concierge:rolled-back; fi
+    "$docker" tag "$PREV" "$IMAGE"
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$pin"
+    # where something else decides where it runs (DECK_RESTART=no, the fleet's standby) and it isn't running here, only the image changes
+    if cat .env .env.fleet 2>/dev/null | grep -q '^DECK_RESTART=no' && [[ -z $("$docker" compose ps --status running -q review-deck 2>/dev/null) ]]; then
+      echo "not running here: it starts from $PREV when it is started"
+    else
+      touch .swapping
+      trap 'rm -f .swapping' EXIT
+      "$docker" compose up -d --no-build --quiet-pull review-deck
+    fi
+    echo "rolled back to $PREV and pinned: no update runs here until bin/update --resume"
+    ;;
+  pin) mkdir -p "$STATE"; date -u +%Y-%m-%dT%H:%M:%SZ > "$pin" ;;
+  resume) rm -f "$pin"; echo "resumed: the next update runs as usual" ;;
+  pinned) [[ -f $pin ]] && cat "$pin" ;;
+  *) echo "usage: bin/image keep|rollback|pin|resume|pinned" >&2; exit 2 ;;
+esac
