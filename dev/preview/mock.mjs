@@ -254,6 +254,11 @@ http.createServer(async (req, res) => {
       for (const ms of [1300, 2500, 3200, 4000, 5100]) setTimeout(said, ms)
     } else if (!d) return json(res, { error: 'No such card' }, 400)
     else if (p === '/discussions/remark') { d.remarks ??= {}; const text = String(b.text ?? '').trim(); if (!text) delete d.remarks[b.line]; else if (d.remarks[b.line]?.text !== text) d.remarks[b.line] = { text, on: b.on || d.remarks[b.line]?.on || '', at: new Date().toISOString() } }
+    else if (p === '/discussions/remark/say') { // your words on a line, answered there a moment later (with a steer when they ask for a change)
+      const now = new Date().toISOString(), had = (d.remarks ??= {})[b.line]
+      const r = d.remarks[b.line] = { ...had, text: b.text, on: b.on ?? had?.on ?? '', at: now, sentAt: now, busy: true, said: [...(had?.said ?? []), { by: 'you', text: b.text, at: now }] }
+      setTimeout(() => { delete r.busy; r.said.push({ by: 'agent', text: /\?\s*$/.test(b.text) ? 'Yes: the pause keeps the data, and billing skips the seat from the next cycle.' : 'Right, the card missed that. It should be checked in the invoice filter.', at: new Date().toISOString() }); if (!/\?\s*$/.test(b.text)) r.steer = { text: 'Check that invoice.ts skips a paused seat in the current cycle too', at: new Date().toISOString() }; said() }, 1200)
+    }
     else if (p === '/discussions/remarks/sent') { for (const r of Object.values(d.remarks ?? {})) r.sentAt ??= new Date().toISOString() }
     else if (p === '/discussions/remarks/take') { d.remarks ??= {}; let n = 0; for (const [on, text] of Object.entries(b.notes ?? {})) if (!Object.values(d.remarks).some((r) => r.on === on)) d.remarks[`old:${n++}`] = { text, on, at: new Date().toISOString() } }
     else if (p === '/discussions/ask' && b.text) { // answered from the card, two seconds later
