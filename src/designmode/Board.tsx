@@ -100,7 +100,7 @@ export function useLayoutTick(frame: { current: HTMLIFrameElement | null }, read
 
 /**
  * The component lit on a screen: everything else falls back under a veil of the board's own surface, and the component
- * stays as drawn, at full strength, with a soft glow in the accent around its own shape. `scale`: drawn px per page px.
+ * stays as drawn, at full strength, lifted by a shadow under its own shape (no line around it). `scale`: drawn px per page px.
  */
 export function Spotlight({ lit, W, H, scale, on }: { lit: Lit[]; W: number; H: number; scale: number; on: boolean }) {
   const mask = `s${useId().replace(/\W/g, '')}`
@@ -109,13 +109,16 @@ export function Spotlight({ lit, W, H, scale, on }: { lit: Lit[]; W: number; H: 
     <div aria-hidden className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ease-out ${on ? 'opacity-100' : 'opacity-0'}`}>
       {lit.length > 0 && <>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
-          <mask id={mask}><rect width={W} height={H} fill="white" />{lit.map((b, i) => <rect key={i} x={(b.x / 100) * W} y={(b.y / 100) * H} width={(b.w / 100) * W} height={(b.h / 100) * H} rx={b.r} fill="black" />)}</mask>
-          <rect width={W} height={H} mask={`url(#${mask})`} style={{ fill: 'color-mix(in oklch, var(--surface-1) 80%, transparent)' }} />
+          {/* the veil's edge at the component is feathered (about a drawn pixel and a half): it reads as light falling off, not as a cut-out */}
+          <filter id={`${mask}f`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={1.5 / Math.max(scale, 0.05)} /></filter>
+          <mask id={mask}><rect width={W} height={H} fill="white" /><g filter={`url(#${mask}f)`}>{lit.map((b, i) => <rect key={i} x={(b.x / 100) * W} y={(b.y / 100) * H} width={(b.w / 100) * W} height={(b.h / 100) * H} rx={b.r} fill="black" />)}</g></mask>
+          <rect width={W} height={H} mask={`url(#${mask})`} style={{ fill: 'color-mix(in oklch, var(--surface-1) 72%, transparent)' }} />
         </svg>
         {lit.map((b, i) => (
           <span key={i} className="absolute" style={{
             left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, borderRadius: b.r * scale,
-            boxShadow: `0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent), 0 0 ${10 * g}px ${1 * g}px color-mix(in oklch, var(--accent) 50%, transparent), 0 ${6 * g}px ${36 * g}px ${6 * g}px color-mix(in oklch, var(--accent) 28%, transparent)`,
+            // lifted off the page: a close shadow and a wide one under it, no line around it
+            boxShadow: `0 ${2 * g}px ${6 * g}px rgb(0 0 0 / 0.22), 0 ${12 * g}px ${32 * g}px ${-2 * g}px rgb(0 0 0 / 0.38)`,
           }} />
         ))}
       </>}
@@ -377,17 +380,12 @@ export const Mini = memo(function Mini({ src, live, waiting, shot, mode, step, c
   // the lit component, on the page's own element when the page is there
   const moved = useLayoutTick(page, ready && shown.length > 0)
   const lit = useMemo(() => (shown.length ? snap(ready ? page.current?.contentDocument : undefined, shown, W, H) : []), [shown.map((m) => `${m.x},${m.y}`).join(), ready, W, H, moved]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pointAt = (e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return partAt(marks, ((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100)
-  }
   return (
     <figure className={`transition-opacity duration-500 ease-out [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${mode === 'dim' ? 'opacity-30' : ''}`}>
       <div ref={frame} style={live !== undefined || waiting ? { aspectRatio: `${W} / ${H}` } : undefined}
-           className={`group/mini relative overflow-hidden rounded-chip bg-surface-1 text-fg-2 shadow-e1 ring-1 transition-[box-shadow,transform] duration-300 ease-out hover:-translate-y-px ${litPart ? 'ring-accent/60' : 'ring-line-strong hover:ring-fg-4'}`}>
+           className={`group/mini relative overflow-hidden rounded-chip bg-surface-1 text-fg-2 shadow-e1 ring-1 ring-line-strong`}>
         {/* a screen on the board is a button (the pointer's place and a key press both open it); the page under it takes no pointer */}
-        <Btn variant="bare" label={`Open ${shot.name}${shot.note ? `: ${shot.note}` : ''}`} onMouseMove={(e) => onHover(pointAt(e), 1000)} onMouseLeave={() => onHover(undefined, 0)}
-             onClick={(e) => onOpen(shot, frame.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect())}
+        <Btn variant="bare" label={`Open ${shot.name}${shot.note ? `: ${shot.note}` : ''}`}              onClick={(e) => onOpen(shot, frame.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect())}
              className="absolute inset-0 z-10 cursor-zoom-in rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-accent" />
         {live !== undefined || waiting ? (!ready && <PageSkeleton />) : <img src={src} alt={shot.name} loading="lazy" decoding="async" draggable={false} className="block w-full select-none" />}
         {live && near && (
@@ -502,8 +500,7 @@ export function Focus({ pr, sha, shot, origin, live, target, lit: litPart, onPar
 
 /**
  * The blueprint of the app: every screen in small, grouped by application, a lane per domain and a column per step of
- * its storyline; every component on the left, by application. Rest on a component on the board for a second, or point
- * at it in the list (at once) and the board falls back softly, leaving it lit wherever it shows, with a card on where it is
+ * its storyline; every component on the left, by application. Point at a component in the list and the board falls back softly, leaving it lit wherever it shows, with a card on where it is
  * used. Passing over things does nothing. A click on a screen opens it large; a click on a component then glides to it.
  */
 export function Blueprint({ pr, set, screens, parts, numbers, onStates, fill }: { pr: string; set: VisualSet; screens: Shot[]; parts: Part[]; numbers: Map<string, number>; onStates: () => void; fill?: boolean }) {
