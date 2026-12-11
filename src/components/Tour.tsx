@@ -7,6 +7,7 @@ import type { Overlay, Shape, Tour as TourData } from '../../server/explain.ts'
 import type { StackTour } from '../../server/stackTour.ts'
 import { api, enc, isTyping, param, setParam, type PrView, smooth } from '../lib.ts'
 import { Md } from './Md.tsx'
+import { Button } from '../design/Button.tsx'
 
 type Step = { key: string; title: string; kicker: string } & (
   | { type: 'overview' } | { type: 'why' } | { type: 'solution' } | { type: 'contrast' } | { type: 'answers' }
@@ -51,10 +52,10 @@ export function Tour(props: { pr: PrView; o: Overlay; onExplain: () => void; bus
   const switcher = props.pr.stack && (
     <div role="tablist" aria-label="Tour scope" className="mx-3 mt-3 grid grid-cols-2 rounded-ctl bg-fill/60 p-0.5 text-meta font-semibold">
       {(['pr', 'stack'] as const).map((v) => (
-        <button key={v} role="tab" aria-selected={scope === v} onClick={() => setScope(v)}
+        <Button variant="bare" key={v} role="tab" aria-selected={scope === v} onClick={() => setScope(v)}
                 className={`rounded-chip py-1 transition-all ${scope === v ? 'sel text-fg-1 ' : 'text-fg-3 hover:text-fg-1'}`}>
           {v === 'pr' ? 'This PR' : `Whole stack · ${props.pr.stack!.length}`}
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -130,7 +131,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
   return (
     <div className="relative flex h-full min-h-0 flex-col md:flex-row">
       {/* on a phone: where you are in one slim bar; tapping it opens every stop */}
-      <button onClick={() => setStepsOpen(true)} className="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-2.5 text-left md:hidden ">
+      <Button variant="bare" onClick={() => setStepsOpen(true)} className="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-2.5 text-left md:hidden ">
         <Compass className="size-4 shrink-0 text-accent" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-small font-medium text-fg-2 ">{steps[Math.min(pos.i, steps.length - 1)]?.kicker}</span>
@@ -138,8 +139,8 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         </span>
         <span className="shrink-0 font-mono text-meta tabular-nums text-fg-3">{pos.i + 1}/{steps.length}</span>
         <ChevronDown className="size-4 shrink-0 text-fg-3" />
-      </button>
-      {stepsOpen && <button aria-label="Close the steps" onClick={() => setStepsOpen(false)} className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[2px] md:hidden" />}
+      </Button>
+      {stepsOpen && <Button variant="bare" aria-label="Close the steps" onClick={() => setStepsOpen(false)} className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[2px] md:hidden" />}
       {/* the route: every stop, where you are, what you have seen (a column; on a phone a sheet from the bottom) */}
       <nav aria-label="Tour steps" onClick={(e) => { if ((e.target as HTMLElement).closest('li button')) setStepsOpen(false) }}
            className={`${stepsOpen ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75dvh] animate-[sheet-in_260ms_var(--ease-snappy)] rounded-t-panel bg-fill/60 pb-[env(safe-area-inset-bottom)] shadow-2xl' : 'hidden'} flex-col md:static md:z-auto md:flex md:max-h-none md:w-[264px] md:shrink-0 md:animate-none md:rounded-none md:border-r md:border-line md:bg-fill/60 md:pb-0 md:shadow-none`}>
@@ -154,7 +155,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
             const on = i === pos.i, seen = pos.seen.has(i)
             return (
               <li key={s.key}>
-                <button onClick={() => go(i)} aria-current={on}
+                <Button variant="bare" onClick={() => go(i)} aria-current={on}
                         className={`group flex w-full items-start gap-2.5 rounded-chip px-2.5 py-2 text-left transition-all ${on ? 'sel ' : 'hover:bg-white/70 dark:hover:bg-zinc-900/50'}`}>
                   <span className={`mt-px flex size-5 shrink-0 items-center justify-center rounded-full text-micro font-semibold transition-colors ${on ? 'bg-accent text-on-accent' : seen ? 'bg-accent/15 text-accent-text' : 'bg-fill-strong text-fg-3'}`}>
                     {s.type === 'scope' ? <Flag className="size-3" /> : seen && !on ? <Check className="size-3" strokeWidth={3} /> : i + 1}
@@ -163,7 +164,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
                     <span className={`block text-meta font-semibold ${s.type === 'scope' ? 'text-wait-text' : 'text-fg-3'}`}>{s.kicker}</span>
                     <span className={`block text-small leading-snug ${on ? 'font-semibold text-fg-1 ' : 'text-fg-2 '}`}>{s.title}</span>
                   </span>
-                </button>
+                </Button>
               </li>
             )
           })}
@@ -175,7 +176,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         {!t.story && (
           <div className="flex shrink-0 items-center gap-2 border-b border-accent/15 bg-accent/5 px-6 py-1.5 text-small text-accent-text">
             <Sparkles className="size-3.5" />This tour can open with the story: why it exists, what was done, before and now.
-            <button onClick={onExplain} disabled={busy} className="font-semibold underline-offset-2 hover:underline disabled:opacity-50">{busy ? 'Explaining…' : 'Refresh it'}</button>
+            <Button variant="bare" onClick={onExplain} disabled={busy} className="font-semibold underline-offset-2 hover:underline disabled:opacity-50">{busy ? 'Explaining…' : 'Refresh it'}</Button>
           </div>
         )}
         <div id="tour-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" {...swipe}>
@@ -319,18 +320,18 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         </div>
 
         <footer className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2.5 sm:px-6 sm:py-3 ">
-          <button onClick={() => go(pos.i - 1)} disabled={pos.i === 0} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-2.5 text-reading font-medium sm:py-1.5 sm:text-body text-fg-2 transition-colors hov hover:text-fg-1 disabled:opacity-30 "><ArrowLeft className="size-4" />Back</button>
+          <Button variant="bare" onClick={() => go(pos.i - 1)} disabled={pos.i === 0} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-2.5 text-reading font-medium sm:py-1.5 sm:text-body text-fg-2 transition-colors hov hover:text-fg-1 disabled:opacity-30 "><ArrowLeft className="size-4" />Back</Button>
           <span className="hidden flex-1 text-center text-meta text-fg-3 sm:block"><kbd className="rounded bg-fill px-1 font-mono">←</kbd> <kbd className="rounded bg-fill px-1 font-mono">→</kbd> to move</span>
           <span className="flex-1 sm:hidden" />
           {pos.i === steps.length - 1 && onFinish && (
-            <button onClick={onFinish.go} className="inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-accent px-4 py-2.5 text-reading font-medium text-on-accent shadow-sm sm:py-1.5 sm:text-body">
+            <Button variant="bare" onClick={onFinish.go} className="inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-accent px-4 py-2.5 text-reading font-medium text-on-accent shadow-sm sm:py-1.5 sm:text-body">
               <span className="truncate">{onFinish.label}</span><ArrowRight className="size-4 shrink-0" />
-            </button>
+            </Button>
           )}
           {pos.i < steps.length - 1 && (
-            <button onClick={() => go(pos.i + 1)} className="group inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-accent px-4 py-2.5 text-reading sm:py-1.5 sm:text-body font-medium text-on-accent shadow-sm transition-all">
+            <Button variant="bare" onClick={() => go(pos.i + 1)} className="group inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-accent px-4 py-2.5 text-reading sm:py-1.5 sm:text-body font-medium text-on-accent shadow-sm transition-all">
               <span className="truncate">{pos.i === 0 ? 'Start the tour' : `Next: ${steps[pos.i + 1].title}`}</span><ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </button>
+            </Button>
           )}
         </footer>
       </div>
@@ -348,7 +349,7 @@ function FileCard({ pr, path, status, t, flag }: { pr: PrView; path: string; sta
   }
   return (
     <div className={`overflow-hidden rounded-card bg-surface-1 ring-1 ${flag ? 'ring-wait/30' : 'ring-line '}`}>
-      <button onClick={toggle} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-hover">
+      <Button variant="bare" onClick={toggle} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-hover">
         <FileCode className={`mt-0.5 size-4 shrink-0 ${status ? CHANGE[status as keyof typeof CHANGE] ?? 'text-fg-3' : 'text-fg-3'}`} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
@@ -359,7 +360,7 @@ function FileCard({ pr, path, status, t, flag }: { pr: PrView; path: string; sta
             : t && <span className={`mt-0.5 block text-small leading-relaxed text-fg-2 ${open ? '' : 'line-clamp-1'}`}>{t.after}{open && t.why && <span className="text-fg-3"> · {t.why}</span>}</span>}
         </span>
         <ChevronDown className={`mt-0.5 size-4 shrink-0 text-fg-3 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-      </button>
+      </Button>
       {open && (
         <div className="border-t border-line ">
           {diff === undefined ? <p className="flex items-center gap-2 px-4 py-3 text-small text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Loading the diff…</p> : <Diff text={diff} />}
@@ -447,7 +448,7 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
               const on = i === n, past = n < i, here = c?.number === pr.number, st = c ? explained(c.number) : 'ok'
               return (
                 <li key={c?.number ?? 'stack'}>
-                  <button onClick={() => setI(n)} disabled={!t} aria-current={on} title={c ? `#${c.number} ${c.title} · its explanation: ${st}` : 'The whole stack'}
+                  <Button variant="bare" onClick={() => setI(n)} disabled={!t} aria-current={on} title={c ? `#${c.number} ${c.title} · its explanation: ${st}` : 'The whole stack'}
                           className={`group flex w-full items-start gap-2.5 rounded-chip px-2.5 py-2 text-left transition-all disabled:opacity-50 ${on ? 'sel ' : 'hover:bg-white/70 dark:hover:bg-zinc-900/50'}`}>
                     <span className={`mt-px flex size-5 shrink-0 items-center justify-center rounded-full transition-colors ${on ? 'bg-accent' : past ? 'bg-accent/15' : 'bg-fill-strong'}`}>
                       {c ? <span className={`size-1.5 rounded-full ${on ? 'bg-white' : DOT[st]}`} /> : <Layers className={`size-3 ${on ? 'text-white' : 'text-fg-3'}`} />}
@@ -456,7 +457,7 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                       <span className="flex items-center gap-1 text-meta font-semibold text-fg-3"><span className="font-mono normal-case">{c ? `#${c.number}` : 'The stack'}</span>{here && <span className="rounded-full bg-accent/10 px-1 text-micro normal-case tracking-normal text-accent-text">you</span>}</span>
                       <span className={`line-clamp-2 text-small leading-snug ${on ? 'font-semibold text-fg-1 ' : 'text-fg-2 '}`}>{roleOf(c)}</span>
                     </span>
-                  </button>
+                  </Button>
                 </li>
               )
             })}
@@ -478,13 +479,13 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
             const st = c ? explained(c.number) : 'ok'
             return (
               <li key={c?.number ?? 'stack'} className="relative flex min-w-0 flex-1 flex-col items-center px-1.5 text-center">
-                <button onClick={() => setI(n)} disabled={!t} aria-current={on} title={c ? `#${c.number} ${c.title} · its explanation: ${st}` : 'The whole stack'}
+                <Button variant="bare" onClick={() => setI(n)} disabled={!t} aria-current={on} title={c ? `#${c.number} ${c.title} · its explanation: ${st}` : 'The whole stack'}
                         className="group flex flex-col items-center gap-1.5 disabled:opacity-50">
                   <span className={`relative flex size-[19px] items-center justify-center rounded-full transition-all duration-300 ${on ? 'bg-accent shadow-[0_0_0_5px_var(--accent-soft)]' : past ? 'bg-accent/80' : 'bg-surface-1 ring-1 ring-line-strong group-hover:ring-accent'}`}>
                     {c ? <span className={`size-1.5 rounded-full ${on || past ? 'bg-white' : DOT[st]}`} /> : <Layers className={`size-2.5 ${on || past ? 'text-white' : 'text-fg-3'}`} />}
                   </span>
                   {here && <span className="size-1 rounded-full bg-accent" aria-label="you" />}
-                </button>
+                </Button>
               </li>
             )
           })}
@@ -509,10 +510,10 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                 const lacking = chain.filter((c) => ['none', 'outdated'].includes(explained(c.number)))
                 const top = [...chain].reverse().map((c) => prs.find((x) => x.number === c.number && x.repo === pr.repo)).find(Boolean)
                 return lacking.length > 0 && top && (
-                  <button onClick={() => api(`/prs/${enc(top.id)}/explain-stack`, {}).then(() => toast('Explaining the stack bottom up'), (e: Error) => toast(e.message, 'error'))}
+                  <Button variant="bare" onClick={() => api(`/prs/${enc(top.id)}/explain-stack`, {}).then(() => toast('Explaining the stack bottom up'), (e: Error) => toast(e.message, 'error'))}
                           className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-medium text-accent-text ring-1 ring-accent/30 transition-all hover:bg-accent/10">
                     <Layers className="size-3.5" />{lacking.length} of {chain.length} not explained yet · explain them first
-                  </button>
+                  </Button>
                 )
               })()}
               <button onClick={write} disabled={writing} className="inline-flex items-center gap-1.5 btn-primary btn-lg shadow-sm transition-all disabled:opacity-50">
@@ -524,7 +525,7 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
               {stale && (
                 <p className="flex items-center gap-2 rounded-ctl bg-accent/5 px-3 py-2 text-small text-accent-text ring-1 ring-accent/15">
                   <RefreshCw className="size-3.5" />A PR in the stack changed since this was written.
-                  <button onClick={write} disabled={writing} className="font-semibold underline-offset-2 hover:underline">{writing ? 'Writing…' : 'Refresh it'}</button>
+                  <Button variant="bare" onClick={write} disabled={writing} className="font-semibold underline-offset-2 hover:underline">{writing ? 'Writing…' : 'Refresh it'}</Button>
                 </p>
               )}
               <p className="text-meta font-semibold uppercase tracking-[0.14em] text-accent-text">{i === 0 ? `A stack of ${chain.length}` : `Part ${i} of ${chain.length} · bottom to top`}</p>
@@ -537,10 +538,10 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                     {chain.map((c, n) => (
                       <li key={c.number} className="relative">
                         <span className="absolute -left-[26px] top-1 flex size-3 items-center justify-center rounded-full bg-surface-1 ring-2 ring-accent" />
-                        <button onClick={() => setI(n + 1)} className="group text-left">
+                        <Button variant="bare" onClick={() => setI(n + 1)} className="group text-left">
                           <span className="font-mono text-meta text-fg-3">#{c.number}</span>
                           <span className="block text-reading text-fg-2 transition-colors group-hover:text-accent-text">{t.parts.find((x) => x.number === c.number)?.role ?? c.title}</span>
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ol>
@@ -560,9 +561,9 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                     <p className="flex flex-wrap items-center gap-1.5 text-small text-fg-3">
                       <span className="font-medium">Relies on</span>
                       {chain.slice(0, i - 1).map((c) => (
-                        <button key={c.number} onClick={() => setI(chain.indexOf(c) + 1)} className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 font-mono transition-colors hover:text-accent-text">
+                        <Button variant="bare" key={c.number} onClick={() => setI(chain.indexOf(c) + 1)} className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 font-mono transition-colors hover:text-accent-text">
                           <span className={`size-1.5 rounded-full ${DOT[explained(c.number)]}`} />#{c.number}
-                        </button>
+                        </Button>
                       ))}
                     </p>
                   )}
@@ -572,9 +573,9 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {tracked && s.number !== pr.number && (
-                      <button onClick={() => openTour(tracked.id)} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-body font-medium text-accent-text ring-1 ring-accent/30 transition-all hover:bg-accent/10">
+                      <Button variant="bare" onClick={() => openTour(tracked.id)} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-body font-medium text-accent-text ring-1 ring-accent/30 transition-all hover:bg-accent/10">
                         <Compass className="size-4" />Its tour
-                      </button>
+                      </Button>
                     )}
                     {s.number === pr.number && <span className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small text-fg-3 ring-1 ring-line-strong">You are here: switch to “This PR” for its tour</span>}
                     <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-ctl px-3 py-1.5 text-body text-fg-2 ring-1 ring-line-strong transition-all">GitHub<ArrowUpRight className="size-3.5" /></a>
@@ -586,10 +587,10 @@ function StackTourView({ pr, prs, onSelect, toast, switcher }: { pr: PrView; prs
       </div>
       {t && (
         <footer className="flex shrink-0 items-center gap-3 border-t border-line px-6 py-3 ">
-          <button onClick={() => setI(i - 1)} disabled={i === 0} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-body font-medium text-fg-2 transition-colors hov disabled:opacity-30 "><ArrowLeft className="size-4" />Back</button>
+          <Button variant="bare" onClick={() => setI(i - 1)} disabled={i === 0} className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-body font-medium text-fg-2 transition-colors hov disabled:opacity-30 "><ArrowLeft className="size-4" />Back</Button>
           {/* where you are in the slides */}
           <span className="flex flex-1 items-center justify-center gap-1.5">
-            {slides.map((label, n) => <button key={label} onClick={() => setI(n)} aria-label={label} className={`h-1.5 rounded-full transition-all duration-300 ${n === i ? 'w-6 bg-accent' : 'w-1.5 bg-fill-strong hover:bg-fg-4'}`} />)}
+            {slides.map((label, n) => <Button variant="bare" key={label} onClick={() => setI(n)} aria-label={label} className={`h-1.5 rounded-full transition-all duration-300 ${n === i ? 'w-6 bg-accent' : 'w-1.5 bg-fill-strong hover:bg-fg-4'}`} />)}
           </span>
           {i < chain.length ? (
             <button onClick={() => setI(i + 1)} className="group inline-flex items-center gap-1.5 btn-primary shadow-sm transition-all">
