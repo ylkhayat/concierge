@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../lib.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { ago } from '../time.ts'
+import { Button } from '../design/Button.tsx'
 
 type M = {
   name: string; role?: string; control: boolean; work: boolean
@@ -30,7 +31,6 @@ function Version({ m, latest }: { m: M; latest?: View['latest'] }) {
 }
 type Key = { name: string; label: string; shared?: string; from?: string; here: boolean }
 
-const quiet = 'inline-flex shrink-0 items-center gap-1.5 btn-outline btn-sm'
 const gb = (mb: number) => `${(mb / 1024).toFixed(mb < 10240 ? 1 : 0)} GB`
 const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0)
 const ROLE: Record<string, string> = { primary: 'main', standby: 'standby', worker: 'worker' }
@@ -53,11 +53,11 @@ function Name({ id }: { id: string }) {
            className="h-7 w-48 rounded-chip bg-fill px-2 text-body font-semibold text-fg-1 outline-none ring-1 ring-accent/40" />
   )
   return (
-    <button type="button" onClick={() => setDraft(called(id))} title={called(id) === id ? 'Name this machine' : `${id}, named by you: click to rename`}
+    <Button variant="bare" type="button" onClick={() => setDraft(called(id))} title={called(id) === id ? 'Name this machine' : `${id}, named by you: click to rename`}
             className="group inline-flex items-center gap-1.5 rounded-chip text-body font-semibold text-fg-1 hover:text-accent-text">
       {called(id)}<Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60" />
       {err && <span className="text-meta font-normal text-fail-text">{err}</span>}
-    </button>
+    </Button>
   )
 }
 
@@ -142,7 +142,7 @@ export function MachinesSettings() {
             <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
               {ms.map((x) => (
                 <li key={x.name}>
-                  <button onClick={() => setTab(x.name)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-hover">
+                  <Button variant="bare" onClick={() => setTab(x.name)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-hover">
                     {x.work ? <Laptop className="size-4 text-fg-3" /> : <Server className="size-4 text-fg-3" />}
                     <span className="text-body font-medium text-fg-1">{called(x.name)}</span>
                     {x.control && <Badge tone="accent">control plane</Badge>}
@@ -152,7 +152,7 @@ export function MachinesSettings() {
                       <span title="CPU, whole machine">{x.cpu}% cpu</span><span title="Memory, whole machine">{pct(x.usedMb, x.mb)}% mem</span>
                       {x.diskGb ? <span title="Disk">{pct(x.diskUsedGb ?? 0, x.diskGb)}% disk</span> : null}<span>{x.running}/{x.room} agents</span>
                     </span>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -167,11 +167,11 @@ export function MachinesSettings() {
             <span className="text-meta text-fg-4">{m.cores} cores · {gb(m.mb)}</span>
             <Version m={m} latest={v.latest} />
             <span className="ml-auto flex flex-wrap items-center gap-1.5">
-              <button onClick={() => showLog(m.name)} className={quiet}>{log?.name === m.name ? 'Hide log' : 'Log'}</button>
-              <button onClick={() => arm(`restart:${m.name}`, () => void act(api(`/machines/${encodeURIComponent(m.name)}/restart`, {})))}
-                      title="Restart Concierge there (within ~10s): its runs continue where they left off" className={`${quiet} relative isolate overflow-hidden ${armed === `restart:${m.name}` ? 'text-fail-text' : ''}`}>
+              <Button variant="outline" size="sm" onClick={() => showLog(m.name)} className="shrink-0">{log?.name === m.name ? 'Hide log' : 'Log'}</Button>
+              <Button variant="outline" size="sm" onClick={() => arm(`restart:${m.name}`, () => void act(api(`/machines/${encodeURIComponent(m.name)}/restart`, {})))}
+                      title="Restart Concierge there (within ~10s): its runs continue where they left off" className={`relative isolate overflow-hidden ${armed === `restart:${m.name}` ? 'text-fail-text' : ''}`}>
                 {armed === `restart:${m.name}` ? <><ArmLabel>Confirm restart</ArmLabel><ArmBar on="plain" /></> : 'Restart'}
-              </button>
+              </Button>
             </span>
           </div>
           <Tiles m={m} />
@@ -185,9 +185,9 @@ export function MachinesSettings() {
               <>
                 <Tabs size="sm" label="Agents on the work machine at most" value={String(v.workSlots)} onChange={(n) => void act(api('/machines', { workSlots: Number(n) }))}
                       options={[0, 1, 2, 3, 4].map((n) => ({ id: String(n), label: n === 0 ? 'None' : String(n), title: n === 0 ? 'No agents here' : `${n} agent${n > 1 ? 's' : ''} at most` }))} />
-                <button onClick={() => void act(api('/machines', { workMachine: null }))} className={quiet}>Not my work machine</button>
+                <Button variant="outline" size="sm" onClick={() => void act(api('/machines', { workMachine: null }))} className="shrink-0">Not my work machine</Button>
               </>
-            ) : <button onClick={() => void act(api('/machines', { workMachine: m.name }))} className={quiet}>Make it my work machine</button>}
+            ) : <Button variant="outline" size="sm" onClick={() => void act(api('/machines', { workMachine: m.name }))} className="shrink-0">Make it my work machine</Button>}
           </div>
           {log?.name === m.name && (
             <pre className="max-h-80 overflow-auto rounded-ctl bg-zinc-950 p-3 font-mono text-micro leading-relaxed text-zinc-200">
@@ -236,12 +236,12 @@ export function SharedKeys() {
               <span className="flex items-center gap-1.5">
                 <input type="password" autoFocus autoComplete="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="New value…" aria-label={`${k.label}: new value`}
                        className="w-56 rounded-ctl bg-surface-1 px-2.5 py-1 font-mono text-small ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50" />
-                <button disabled={!draft.trim()} onClick={() => void put(k.name)} className={quiet}>Save</button>
-                <button onClick={() => { setOpen(undefined); setDraft('') }} className={quiet}>Cancel</button>
+                <Button variant="outline" size="sm" disabled={!draft.trim()} onClick={() => void put(k.name)} className="shrink-0">Save</Button>
+                <Button variant="outline" size="sm" onClick={() => { setOpen(undefined); setDraft('') }} className="shrink-0">Cancel</Button>
               </span>
             ) : <span className="flex items-center gap-1.5">
                 {k.name === 'GITHUB_TOKEN' && <GithubSignIn onDone={(text, bad) => { setMsg({ name: k.name, text, bad }); void read() }} />}
-                <button onClick={() => { setOpen(k.name); setDraft(''); setMsg(undefined) }} className={quiet}>{k.shared ? 'Replace' : 'Paste'}</button>
+                <Button variant="outline" size="sm" onClick={() => { setOpen(k.name); setDraft(''); setMsg(undefined) }} className="shrink-0">{k.shared ? 'Replace' : 'Paste'}</Button>
               </span>}
           </li>
         ))}
@@ -265,5 +265,5 @@ export function GithubSignIn({ onDone }: { onDone: (text: string, bad?: boolean)
     return () => clearInterval(t)
   }, [code?.code]) // eslint-disable-line react-hooks/exhaustive-deps
   if (code) return <a href={code.url} target="_blank" rel="noreferrer" title="Open it and enter this code" className="rounded-chip bg-fill px-2 py-0.5 font-mono text-small font-semibold tracking-wider text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}</a>
-  return <button onClick={() => void api('/github/login', {}).then(setCode, (e: Error) => onDone(e.message, true))} className={quiet}>Sign in</button>
+  return <Button variant="outline" size="sm" onClick={() => void api('/github/login', {}).then(setCode, (e: Error) => onDone(e.message, true))} className="shrink-0">Sign in</Button>
 }
