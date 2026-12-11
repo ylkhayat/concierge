@@ -274,4 +274,4 @@ http.createServer(async (req, res) => {
   if (p === '/roles') return json(res, { joined: ['developer', 'product', 'design'], setups: {}, base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' }, owners: {} })
   if (p === '/skills') return json(res, [{ name: 'concierge-plan' }])
   json(res, { error: 'mock' }, 404)
-}).listen(4799, () => console.log('mock API on 4799'))
+}).listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))
