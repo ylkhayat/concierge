@@ -1,0 +1,143 @@
+// A button that opens a short list, in two kinds. Menu: things to do ("Rebase", "Open in GitHub", "Remove"), each row
+// runs something. Select: one value among several (a machine, a model, a sort), the button shows the one chosen.
+// Both are the platform's popover beside their button (pop.ts), so Escape, a click outside and the top layer are the
+// browser's; what is added here is what a list needs from the keyboard (listNav.ts): Enter, Space or an arrow opens
+// it with the focus on a row, the arrows move and wrap, Home and End jump, letters go to the row that starts with
+// them, Enter chooses, Escape and Tab close it and the focus is back on the button.
+//
+// Which one for which job: two to five options that fit on a line are a Tabs or a Pick (all visible, one click);
+// more, or options that need a line of explanation each, are a Select. Actions that don't fit beside each other, or
+// that are rarely wanted, are a Menu. A native <select> only inside a form the browser fills in.
+import { Check, ChevronsUpDown, type LucideIcon } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Button, type ButtonProps } from './Button.tsx'
+import { move, navKey, typeTo } from './listNav.ts'
+import { anchorTo, hide, placeNow, type Place } from './pop.ts'
+
+export type MenuItem =
+  | { id: string; label: string; icon?: LucideIcon; /** a second line: what it does, or why it can't be chosen */ hint?: string; /** its shortcut, shown at the row's end */ keys?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
+  | { separator: true }
+  | { heading: string }
+const isRow = (i: MenuItem): i is Extract<MenuItem, { id: string }> => 'id' in i
+
+type Row = { key: string; text: string; disabled?: boolean; node: ReactNode; on?: boolean; danger?: boolean; run: () => void }
+
+/** The list both kinds share: its popover, its rows, the keys. `first`: the row that takes the focus when it opens. */
+function useList({ rows, place, fit, first = 0 }: { rows: Row[]; place: Place; fit?: boolean; first?: number }) {
+  const id = 'menu' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const button = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const typed = useRef({ text: '', at: 0 })
+  const els = () => [...(pop.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+  const focus = (i: number) => els()[i]?.focus()
+  useLayoutEffect(() => { if (pop.current && button.current) anchorTo(pop.current, button.current, place, { fit }) })
+  useEffect(() => {
+    const p = pop.current
+    if (!p) return
+    // beforetoggle, not toggle: it is sent as the popover opens or closes, every time, whoever closed it. `toggle`
+    // comes later, and a close followed at once by an open is merged into one that says nothing changed
+    const onToggle = (e: Event) => setOpen((e as ToggleEvent).newState === 'open')
+    p.addEventListener('beforetoggle', onToggle)
+    return () => p.removeEventListener('beforetoggle', onToggle)
+  }, [])
+  const close = () => hide(pop.current) // the browser puts the focus back on the button
+  /** Opens it with the focus on row `to`, all in the press's own turn: nothing waits on a timer or a frame, so the
+   *  next key already lands in the list. */
+  const show = (to = first) => {
+    const p = pop.current
+    if (!p || !button.current) return
+    try { if (!p.matches(':popover-open')) p.showPopover() } catch { return }
+    placeNow(p, button.current, place, { fit })
+    focus(to)
+  }
+  const onListKey = (e: KeyboardEvent) => {
+    const all = els(), at = all.indexOf(document.activeElement as HTMLElement), nav = navKey(e.key)
+    if (nav) { e.preventDefault(); focus(move(nav, at, all.length)); return }
+    if (e.key === 'Tab') { close(); return } // and the Tab goes on from the button
+    if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const now = Date.now()
+      typed.current = { text: (now - typed.current.at < 600 ? typed.current.text : '') + e.key.toLowerCase(), at: now }
+      const to = typeTo(typed.current.text, at, rows.map((r) => r.text))
+      if (to >= 0) focus(to)
+    }
+  }
+  const trigger = {
+    // popoverTarget ties the two for the browser (a press on the button isn't "outside" the open list); the press
+    // itself is answered here, so the list opens and takes the focus in the same turn
+    ref: button, popoverTarget: id, 'aria-expanded': open, 'aria-controls': id,
+    onClick: (e: MouseEvent) => { e.preventDefault(); if (pop.current?.matches(':popover-open')) close(); else show() },
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      e.preventDefault()
+      show(e.key === 'ArrowUp' ? rows.length - 1 : first)
+    },
+  }
+  return { id, pop, open, close, onListKey, trigger }
+}
+
+const rowCls = (r: Row) => `menu-item ${r.danger ? 'menu-danger' : ''}`
+
+/** A button that opens a list of things to do. The button is the kit's Button: give it its look and its words (or an
+ *  icon and `label`), as you would a Button. */
+export function Menu({ items, side = 'bottom', align = 'start', ...button }: ButtonProps & Place & { items: MenuItem[] }) {
+  const rows: Row[] = items.filter(isRow).map((i) => ({
+    key: i.id, text: i.label, disabled: i.disabled, danger: i.danger, run: i.onSelect,
+    node: <>
+      {i.icon && <i.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
+      <span className="min-w-0 flex-1"><span className="block truncate">{i.label}</span>{i.hint && <span className="block text-meta font-normal text-fg-3">{i.hint}</span>}</span>
+      {i.keys && <kbd className="shrink-0 font-sans text-meta text-fg-4">{i.keys}</kbd>}
+    </>,
+  }))
+  const l = useList({ rows, place: { side, align } })
+  let n = 0
+  return (
+    <>
+      <Button {...button} {...l.trigger} aria-haspopup="menu" />
+      <div ref={l.pop} id={l.id} popover="auto" role="menu" aria-label={button.label ?? (typeof button.children === 'string' ? button.children : undefined)} onKeyDown={l.onListKey} className="pop menu-pop">
+        {items.map((i, k) => {
+          if ('separator' in i) return <div key={k} role="separator" className="mx-1 my-1 border-t border-line" />
+          if ('heading' in i) return <div key={k} role="presentation" className="label px-2 pb-1 pt-1.5 text-fg-4">{i.heading}</div>
+          const r = rows[n++]
+          return <Button key={r.key} variant="bare" role="menuitem" data-row tabIndex={-1} aria-disabled={r.disabled || undefined} className={rowCls(r)}
+                         onClick={() => { if (r.disabled) return; l.close(); r.run() }}>{r.node}</Button>
+        })}
+      </div>
+    </>
+  )
+}
+
+export type SelectOption<T extends string> = { value: T; label: string; hint?: string; icon?: LucideIcon; disabled?: boolean }
+
+/** One value among several: the button shows the chosen one, the list opens under it at least as wide. `label` says
+ *  what is being chosen (to a screen reader, before the value). */
+export function Select<T extends string>({ label, value, options, onChange, placeholder = 'Choose', size = 'md', disabled, className = '', side = 'bottom', align = 'start' }: Place & {
+  label: string; value: T | undefined; options: SelectOption<T>[]; onChange: (v: T) => void
+  placeholder?: string; size?: 'sm' | 'md' | 'lg'; disabled?: boolean; className?: string
+}) {
+  const chosen = options.find((o) => o.value === value)
+  const rows: Row[] = options.map((o) => ({
+    key: o.value, text: o.label, disabled: o.disabled, on: o.value === value, run: () => onChange(o.value),
+    node: <>
+      {o.icon && <o.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
+      <span className="min-w-0 flex-1"><span className="block truncate">{o.label}</span>{o.hint && <span className="block text-meta font-normal text-fg-3">{o.hint}</span>}</span>
+      <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${o.value === value ? '' : 'invisible'}`} />
+    </>,
+  }))
+  const l = useList({ rows, place: { side, align }, fit: true, first: Math.max(0, options.findIndex((o) => o.value === value)) })
+  return (
+    <>
+      <Button variant="outline" size={size} disabled={disabled} {...l.trigger} aria-haspopup="listbox" className={`min-w-0 justify-between text-fg-1 ${className}`}>
+        <span className="sr-only">{label}: </span>
+        {chosen?.icon && <chosen.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
+        <span className={`min-w-0 flex-1 truncate text-left ${chosen ? '' : 'text-fg-3'}`}>{chosen?.label ?? placeholder}</span>
+        <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-fg-4" />
+      </Button>
+      <div ref={l.pop} id={l.id} popover="auto" role="listbox" aria-label={label} onKeyDown={l.onListKey} className="pop menu-pop">
+        {rows.map((r) => (
+          <Button key={r.key} variant="bare" role="option" data-row tabIndex={-1} aria-selected={!!r.on} aria-disabled={r.disabled || undefined} className={rowCls(r)}
+                  onClick={() => { if (r.disabled) return; l.close(); r.run() }}>{r.node}</Button>
+        ))}
+      </div>
+    </>
+  )
+}

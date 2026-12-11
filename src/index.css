@@ -48,7 +48,7 @@ html, body { overscroll-behavior: none; overflow-x: clip; -webkit-text-size-adju
 /* a thread just opened on another PR or ticket (ThreadLayout): it appears, nothing in it animates in */
 /* …except what says "working": a spinner, a busy button's (its ::after), a skeleton. This rule froze them for the
    half second a PR was opening, exactly while its parts were loading, so the page looked stuck */
-[data-still] *:not(.animate-spin, .skeleton), [data-still] *::before, [data-still] *:not([data-busy])::after { animation: none !important; transition: none !important; }
+[data-still] *:not(.animate-spin, .spinner, .skeleton), [data-still] *::before, [data-still] *:not([data-busy])::after { animation: none !important; transition: none !important; }
 /* Plans' stream: a stream draws itself in, its pebbles drop in after */
 @keyframes stream-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes pebble-in { from { opacity: 0; transform: scale(0.4); transform-box: fill-box; transform-origin: center; } }
@@ -69,6 +69,7 @@ html, body { overscroll-behavior: none; overflow-x: clip; -webkit-text-size-adju
   *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; }
   /* a spinner is the one sign that something is working: stopped, the page looks stuck. It keeps turning, slowly */
   .animate-spin { animation: spin 1.6s linear infinite !important; }
+  .spinner, [data-busy]::after { animation: busy-spin 1.6s linear infinite !important; }
 }
 /* No hover (a tablet, a phone): what a row shows on hover is simply shown, and what it hides on hover (the time the
    actions take the place of) is hidden, so no control is out of reach of a finger. */
@@ -79,7 +80,7 @@ html, body { overscroll-behavior: none; overflow-x: clip; -webkit-text-size-adju
 }
 
 /* GitHub-rendered PR body */
-.prose { font-size: 13.5px; line-height: 1.65; color: var(--color-zinc-700); overflow-wrap: anywhere; }
+.prose { font-size: var(--text-body); line-height: 1.65; color: var(--color-zinc-700); overflow-wrap: anywhere; }
 .prose > :first-child { margin-top: 0; }
 .prose :where(p, ul, ol, pre, blockquote, table, details) { margin: 0.75em 0; }
 .prose :where(h1, h2, h3, h4) { margin: 1.4em 0 0.5em; font-weight: 600; color: var(--color-zinc-900); letter-spacing: -0.01em; }

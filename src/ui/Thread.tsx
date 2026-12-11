@@ -8,16 +8,12 @@ import { CloudOff, LoaderCircle, MessageSquareQuote } from 'lucide-react'
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhone } from '../components/NextPanel.tsx'
 import { useOnce } from '../once.ts'
+import { Badge } from '../design/Badge.tsx'
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'quiet'
-const TONE: Record<Tone, string> = {
-  ok: 'bg-ok/12 text-ok-text', wait: 'bg-wait/14 text-wait-text', fail: 'bg-fail/12 text-fail-text', run: 'bg-run/12 text-run-text', quiet: 'bg-hover text-fg-3',
-}
 
-/** A short status, coloured by what it means. */
-export const Pill = ({ tone, children }: { tone: Tone; children: ReactNode }) => (
-  <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-px text-meta font-medium ${TONE[tone]}`}>{children}</span>
-)
+/** A short status, coloured by what it means: the kit's Badge (design/Badge.tsx), under the name the thread's parts use. */
+export const Pill = ({ tone, children }: { tone: Tone; children: ReactNode }) => <Badge tone={tone}>{children}</Badge>
 
 export type PaneTab<Id extends string = string> = {
   id: Id; label: string

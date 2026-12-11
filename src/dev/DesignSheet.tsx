@@ -1,5 +1,11 @@
 // The design system on one page (dev server: /?gallery=design): every token of src/design/tokens.css and every shape of
 // src/design/recipes.css, drawn from the live CSS. Change a token, save, and see every swatch and part follow.
+import { useEffect, useState } from 'react'
+import { Tabs } from '../components/Tabs.tsx'
+import { KitSheet } from './KitSheet.tsx'
+
+const q = new URLSearchParams(location.search)
+const only = q.get('only')
 const Swatch = ({ name, cls, text }: { name: string; cls: string; text?: string }) => (
   <div className="flex items-center gap-2.5"><span className={`size-9 shrink-0 rounded-ctl ring-1 ring-line ${cls}`} /><span><span className="block font-mono text-meta text-fg-1">{name}</span>{text && <span className="block text-micro text-fg-3">{text}</span>}</span></div>
 )
@@ -9,10 +15,15 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 const STATUS = ['run', 'wait', 'ok', 'fail'] as const
 
 export function DesignSheet() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (q.get('theme') === 'dark' || (!q.get('theme') && document.documentElement.classList.contains('dark')) ? 'dark' : 'light'))
+  useEffect(() => { document.documentElement.classList.toggle('dark', theme === 'dark') }, [theme])
   return (
-    <div className="mx-auto max-w-5xl space-y-10 px-6 py-10">
-      <header><h1 className="text-display font-semibold text-fg-1">Design system</h1>
-        <p className="mt-1 text-body text-fg-3">Tokens: <code className="font-mono">src/design/tokens.css</code> · shapes: <code className="font-mono">src/design/recipes.css</code>. Nothing else sets a colour, a corner or a size.</p></header>
+    <div className="mx-auto min-h-[100dvh] max-w-5xl space-y-10 bg-bg-app px-4 py-8 text-fg-1 sm:px-6 sm:py-10">
+      <header className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><h1 className="text-display font-semibold text-fg-1">Design system</h1>
+        <p className="mt-1 text-body text-fg-3">Tokens: <code className="font-mono">src/design/tokens.css</code> · shapes: <code className="font-mono">src/design/recipes.css</code> · parts: <code className="font-mono">src/design/*.tsx</code>. Nothing else sets a colour, a corner or a size.</p></div>
+        <Tabs label="Theme" size="sm" value={theme} onChange={setTheme} options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></header>
+      <KitSheet />
+      {(!only || only === 'tokens') && <>
       <Group title="Surfaces">
         <Swatch name="bg-bg-app" cls="bg-bg-app" text="the page" /><Swatch name="bg-surface-1" cls="bg-surface-1" text="cards" /><Swatch name="bg-surface-2" cls="bg-surface-2" text="raised panels" />
         <Swatch name="bg-fill" cls="bg-fill" text="quiet fills, tracks" /><Swatch name="bg-fill-strong" cls="bg-fill-strong" text="pressed, toggles" /><Swatch name="bg-hover" cls="bg-hover" text="under the pointer" /><Swatch name="bg-active" cls="bg-active" text="held down" />
@@ -50,6 +61,7 @@ export function DesignSheet() {
           <span className="sel rounded-ctl px-3 py-1.5 text-small">sel · the chosen one</span><span className="hov rounded-ctl px-3 py-1.5 text-small text-fg-2">hov · hover me</span>
         </div>
       </section>
+      </>}
     </div>
   )
 }
