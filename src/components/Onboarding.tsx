@@ -13,6 +13,7 @@ import { Toggle } from '../ui/settings.tsx'
 import { Tabs } from './Tabs.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { NearbyMachines } from './NearbyMachines.tsx'
+import { Button } from '../design/Button.tsx'
 
 type Suggestion = { repo: string; prs: number; paths: string[]; watched: boolean }
 type RepoPick = { on: boolean; path: string; status?: 'ok' | 'checking' | string }
@@ -230,7 +231,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
               const done = i < reached && i !== step, on = i === step
               return (
                 <li key={s.id} className="flex-1 md:flex-none">
-                  <button onClick={() => (i <= reached || onClose) && setStep(i)} disabled={i > reached && !onClose}
+                  <Button variant="bare" onClick={() => (i <= reached || onClose) && setStep(i)} disabled={i > reached && !onClose}
                           className={`group flex w-full items-center gap-3 rounded-chip px-2.5 py-2 text-left transition-colors ${on ? 'sel' : 'hover:bg-hover disabled:hover:bg-transparent'}`}>
                     <span className={`flex size-7 shrink-0 items-center justify-center rounded-ctl transition-colors ${done ? 'bg-accent text-on-accent' : on ? 'bg-accent/15 text-accent-text' : 'bg-fill text-fg-3'}`}>
                       {done ? <Check className="size-4" strokeWidth={3} /> : <s.icon className="size-4" />}
@@ -239,7 +240,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
                       <span className={`block text-body font-medium ${on || done ? 'text-fg-1 ' : 'text-fg-3'}`}>{s.title}</span>
                       <span className="block truncate text-meta text-fg-3">{s.hint}</span>
                     </span>
-                  </button>
+                  </Button>
                 </li>
               )
             })}
@@ -250,7 +251,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
         {/* step body */}
         <section className="flex min-h-0 min-w-0 flex-1 flex-col">
           {onClose && (
-            <button onClick={onClose} className="absolute right-4 top-4 rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close"><X className="size-4" /></button>
+            <Button variant="bare" onClick={onClose} className="absolute right-4 top-4 rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close"><X className="size-4" /></Button>
           )}
           <div key={step} className="min-h-0 flex-1 animate-[rise-in_260ms_var(--ease-snappy)] overflow-y-auto p-6 sm:p-8">
             {!setup ? <Loading text="Checking your setup" /> : id === 'github' ? (
@@ -304,9 +305,9 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
                                        onBlur={(e) => e.target.value && check(s.repo, e.target.value)} className={`${field} font-mono`} />
                               )}
                               {!s.paths.length && p.status !== 'ok' && (
-                                <button onClick={() => clone(s.repo)} disabled={p.status === 'checking'} title="Clone it into your code folder with the GitHub CLI"
+                                <Button variant="bare" onClick={() => clone(s.repo)} disabled={p.status === 'checking'} title="Clone it into your code folder with the GitHub CLI"
                                         className="shrink-0 rounded-ctl px-2.5 py-1.5 text-small font-medium text-accent-text ring-1 ring-accent/30 hover:bg-accent/10 disabled:opacity-50">
-                                  {p.status === 'checking' ? 'Cloning…' : 'Clone it'}</button>
+                                  {p.status === 'checking' ? 'Cloning…' : 'Clone it'}</Button>
                               )}
                               <PathStatus status={p.status} />
                             </div>
@@ -386,15 +387,15 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
           </div>
 
           <footer className="flex items-center gap-2 border-t border-line px-6 py-4 sm:px-8 ">
-            {step > 0 && <button onClick={() => setStep(step - 1)} className={quietBtn}><ArrowLeft className="size-4" />Back</button>}
+            {step > 0 && <Button variant="bare" onClick={() => setStep(step - 1)} className={quietBtn}><ArrowLeft className="size-4" />Back</Button>}
             <span className="flex-1 text-center text-meta text-fg-4 tabular-nums">Step {Math.min(step, steps.length - 1) + 1} of {steps.length}</span>
             {id === 'repos' && chosen.length > 0 && !reposReady && <span className="text-small text-fg-3">Each picked repo needs a valid checkout</span>}
             {id === 'exec' && !canNext && <span className="text-small text-fg-3">Save an exec command to continue</span>}
             {step < steps.length - 1
-              ? <button onClick={next} disabled={!canNext} className={primaryBtn}>Continue<ArrowRight className="size-4" /></button>
+              ? <Button variant="primary" size="lg" onClick={next} disabled={!canNext} className="shrink-0">Continue<ArrowRight className="size-4" /></Button>
               : <>
-                  {!reposReady && !saving && <button onClick={() => setStep(steps.findIndex((x) => x.id === 'repos'))} className="text-small text-fg-3 underline decoration-line-strong underline-offset-2 hover:text-fg-1">Pick a repository to watch first</button>}
-                  <button onClick={finish} disabled={saving || !reposReady} className={primaryBtn}>{onClose ? <><Check className="size-4" />Save</> : <>Let’s go{saving ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}</>}</button>
+                  {!reposReady && !saving && <Button variant="bare" onClick={() => setStep(steps.findIndex((x) => x.id === 'repos'))} className="text-small text-fg-3 underline decoration-line-strong underline-offset-2 hover:text-fg-1">Pick a repository to watch first</Button>}
+                  <Button variant="primary" size="lg" onClick={finish} disabled={saving || !reposReady} className="shrink-0">{onClose ? <><Check className="size-4" />Save</> : <>Let’s go{saving ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}</>}</Button>
                 </>}
           </footer>
         </section>
@@ -435,10 +436,10 @@ function ToolRow({ name, c, note }: { name: string; c: { ok: boolean; detail: st
 function CopyCommand({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <button onClick={() => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}
+    <Button variant="bare" onClick={() => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}
             className="group flex max-w-full shrink-0 items-center gap-1.5 rounded-ctl bg-fill px-2.5 py-1.5 font-mono text-meta text-fg-2 transition-colors hover:bg-active" title="Copy">
       <span className="truncate">{text}</span>{copied ? <Check className="size-3 shrink-0 text-ok-text" /> : <Copy className="size-3 shrink-0 opacity-50 group-hover:opacity-100" />}
-    </button>
+    </Button>
   )
 }
 
@@ -503,7 +504,7 @@ function RepoSearch({ onPick, picked }: { onPick: (f: RepoFound) => void; picked
             : list.map((f, i) => {
               const on = picked.includes(f.repo.toLowerCase())
               return (
-                <button key={f.repo} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => pick(f)}
+                <Button variant="bare" key={f.repo} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => pick(f)}
                         className={`flex w-full items-center gap-3 rounded-ctl px-3 py-2 text-left transition-colors ${i === at ? 'bg-hover' : ''}`}>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 font-mono text-body font-medium text-fg-1">
@@ -512,7 +513,7 @@ function RepoSearch({ onPick, picked }: { onPick: (f: RepoFound) => void; picked
                     {f.description && <span className="block truncate text-meta text-fg-3">{f.description}</span>}
                   </span>
                   <span className="shrink-0 text-meta text-fg-3">{on ? <span className="flex items-center gap-1 text-ok-text"><Check className="size-3.5" />Added</span> : f.paths.length ? 'On this machine' : 'Clone it'}</span>
-                </button>
+                </Button>
               )
             })}
         </div>
@@ -530,12 +531,12 @@ function PathStatus({ status }: { status?: string }) {
 
 function Choice({ on, onClick, icon: Icon, title, body }: { on: boolean; onClick: () => void; icon: LucideIcon; title: string; body: string }) {
   return (
-    <button onClick={onClick} aria-pressed={on}
+    <Button variant="bare" onClick={onClick} aria-pressed={on}
             className={`group flex flex-col rounded-card p-4 text-left ring-1 transition-all ${on ? 'bg-accent/5 ring-2 ring-accent' : 'ring-line hover:shadow-md hover:ring-line-strong'}`}>
       <span className={`mb-2.5 flex size-8 items-center justify-center rounded-ctl ${on ? 'bg-accent text-on-accent' : 'bg-fill text-fg-3'}`}><Icon className="size-4" /></span>
       <span className="block text-reading font-semibold">{title}</span>
       <span className="mt-1 block text-small leading-relaxed text-fg-3">{body}</span>
-    </button>
+    </Button>
   )
 }
 
@@ -592,12 +593,12 @@ function GithubCard({ c, onSaved, toast }: { c: { ok: boolean; detail: string };
   if (c.ok) return <ServiceCard icon={GithubMark} name="GitHub" ok detail={c.detail} />
   return (
     <ServiceCard icon={GithubMark} name="GitHub" ok={false} detail="Repositories, pull requests and their checks"
-                 action={!code && <button onClick={start} disabled={busy} className={`${primaryBtn} shrink-0`}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <GithubMark className="size-4" />}Sign in</button>}>
+                 action={!code && <Button variant="primary" size="lg" onClick={start} disabled={busy} className="shrink-0">{busy ? <LoaderCircle className="size-4 animate-spin" /> : <GithubMark className="size-4" />}Sign in</Button>}>
       {code ? (
         <div className="space-y-2.5">
           <p className="text-small text-fg-2">Open <a href={code.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">{code.url.replace('https://', '')}<ExternalLink className="size-3" /></a> and enter this code:</p>
           <div className="flex flex-wrap items-center gap-3">
-            <button onClick={() => void navigator.clipboard?.writeText(code.code).then(() => toast('Code copied'))} title="Copy the code" className="flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 font-mono text-title font-semibold tracking-widest text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}<Copy className="size-3.5 text-fg-3" /></button>
+            <Button variant="bare" onClick={() => void navigator.clipboard?.writeText(code.code).then(() => toast('Code copied'))} title="Copy the code" className="flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 font-mono text-title font-semibold tracking-widest text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}<Copy className="size-3.5 text-fg-3" /></Button>
             <span className="flex items-center gap-1.5 text-meta text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Waiting for you to approve it…</span>
           </div>
         </div>
@@ -605,7 +606,7 @@ function GithubCard({ c, onSaved, toast }: { c: { ok: boolean; detail: string };
         <KeyField bare label="A token with repo access" name="GITHUB_TOKEN" placeholder="ghp_… or github_pat_…" onSaved={onSaved} toast={toast}
                   hint={<>From <code className="font-mono">gh auth token</code>, or create one at github.com/settings/tokens. For an organisation that blocks the GitHub CLI’s sign-in.</>} />
       ) : (
-        <p className="text-small text-fg-3">A code to enter on github.com; no token to create. <button onClick={() => setPaste(true)} className="font-medium text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg-1">Use a token instead</button></p>
+        <p className="text-small text-fg-3">A code to enter on github.com; no token to create. <Button variant="bare" onClick={() => setPaste(true)} className="font-medium text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg-1">Use a token instead</Button></p>
       )}
     </ServiceCard>
   )
