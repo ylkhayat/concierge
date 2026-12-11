@@ -987,7 +987,7 @@ function Inspector({ card, o, d, pr, business, onPrimary, onClose }: { card: Car
   const changesInside = o.facts.changes.filter((c) => card.kind === 'system' ? (d.skeleton?.systems.find((s) => s.id === card.id)?.paths ?? [card.path ?? '']).some((p) => under(c.path, p)) : under(c.path, card.id))
   const ghUrl = card.kind === 'file' ? `https://github.com/${pr.repo}/blob/${pr.headSha}/${card.id}` : undefined
   return (
-    <aside className="z-10 flex w-[320px] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
+    <aside className="z-10 flex w-[min(320px,85vw)] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
       <header className="flex items-start gap-2 border-b border-line p-3 ">
         <card.icon className="mt-0.5 size-4 shrink-0 text-accent" />
         <div className="min-w-0 flex-1">

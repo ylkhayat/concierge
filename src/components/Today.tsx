@@ -1,5 +1,6 @@
 import { ArrowRight, CircleCheck, Coins, GitPullRequest, ListTodo, LoaderCircle, Sparkles, TriangleAlert } from 'lucide-react'
 import { ago, type Health, type PrView, type TicketView } from '../lib.ts'
+import { Empty } from '../design/Empty.tsx'
 import { groupOf, ticketWaits } from './ExecList.tsx'
 import { waiting } from './PrList.tsx'
 import { useHeld } from '../held.ts'
@@ -88,15 +89,15 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
             {rest.slice(0, 7).map((i) => (
               <Row key={i.key} onClick={() => go(i)} ref_={i.ref} title={i.title} meta={<>{i.what} · {ago(i.at, now)}</>} held={i.repo ? held[i.repo] : undefined} />
             ))}
-            {!rest.length && <Empty>{waitTickets ? 'Only the one above.' : waitPrs ? 'None: the PRs waiting on you are in the list.' : 'Nothing.'}</Empty>}
+            {!rest.length && <Empty quiet title={waitTickets ? 'Only the one above.' : waitPrs ? 'None: the PRs waiting on you are in the list.' : 'Nothing.'} />}
           </Section>
           <Section icon={LoaderCircle} spin={working.length > 0} title="Agents at work" n={working.length}>
             {working.slice(0, 7).map((w) => <Row key={w.key} onClick={w.go} ref_={w.ref} title={w.title} meta={w.what} held={w.repo ? held[w.repo] : undefined} />)}
-            {!working.length && <Empty>Idle. Runs you start show up here.</Empty>}
+            {!working.length && <Empty quiet title="Idle. Runs you start show up here." />}
           </Section>
           <Section icon={GitPullRequest} title="Shipped, waiting for review" n={shipped.length}>
             {shipped.slice(0, 5).map((t) => <Row key={t.id} onClick={() => onTicket(t.id)} ref_={t.id} title={t.title} meta={t.prs.length > 1 ? `${t.prs.length} PRs, CI green` : 'CI green, no threads'} held={t.repo ? held[t.repo] : undefined} />)}
-            {!shipped.length && <Empty>Nothing yet.</Empty>}
+            {!shipped.length && <Empty quiet title="Nothing yet." />}
           </Section>
           <Section icon={Coins} title="What it costs">
             <dl className="grid grid-cols-3 gap-3 px-1 py-1">
@@ -128,7 +129,6 @@ const Row = ({ onClick, ref_, title, meta, held }: { onClick: () => void; ref_: 
     <span className="text-meta text-fg-3">{meta}</span>
   </button>
 )
-const Empty = ({ children }: { children: React.ReactNode }) => <p className="px-2 py-1.5 text-small text-fg-3">{children}</p>
 const Stat = ({ label, value, sub }: { label: string; value: string; sub: string }) => (
   <div><dt className="text-meta text-fg-3">{label}</dt><dd className="text-title font-semibold tabular-nums text-fg-1 ">{value}</dd><dd className="text-meta text-fg-3">{sub}</dd></div>
 )

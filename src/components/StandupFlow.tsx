@@ -75,14 +75,14 @@ function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-meta text-fg-3"><span className="shrink-0 font-mono">{r.id}</span><span className="truncate">{r.lead}</span></span>
         </span>
         {/* talk about this one: picked stands out, the rest dims */}
-        <span role="button" tabIndex={0} aria-pressed={picked} title={picked ? 'Not talking about it' : 'Talk about this one: focus on it, dim the rest'}
+        <span role="button" tabIndex={0} aria-pressed={picked} aria-label={picked ? 'Not talking about it' : 'Talk about this one: focus on it, dim the rest'} title={picked ? 'Not talking about it' : 'Talk about this one: focus on it, dim the rest'}
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); focus.toggle(r.id) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); focus.toggle(r.id) } }}
               className={`shrink-0 rounded p-0.5 transition-colors ${picked ? 'text-accent-text' : 'invisible text-fg-4 hover:bg-hover hover:text-fg-1 group-hover/row:visible group-focus-visible/row:visible focus-visible:visible'}`}>
           <Crosshair className="size-3.5" />
         </span>
       </a>
       <div ref={card} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'right span-bottom', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
-           className="pointer-events-none m-0 ml-2 w-[320px] rounded-card border-0 bg-surface-2 p-3 text-left shadow-e2 ring-1 ring-line-strong">
+           className="pointer-events-none m-0 ml-2 w-[min(320px,calc(100vw/var(--z)-24px))] rounded-card border-0 bg-surface-2 p-3 text-left shadow-e2 ring-1 ring-line-strong">
         <p className="font-mono text-meta font-semibold text-fg-3">{r.id}</p>
         <p className="mt-0.5 text-small font-semibold leading-snug text-fg-1">{r.title}</p>
         <p className="mt-1.5 text-small text-fg-2">{r.lead}</p>

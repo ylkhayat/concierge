@@ -230,7 +230,7 @@ function PickMark({ p, pick, children, small = false }: { p: PrView; pick: Pick;
     <span role="checkbox" tabIndex={ok ? 0 : -1} aria-checked={at >= 0} aria-disabled={!ok} aria-label={`Pick #${p.number} for the next batch of reviews`}
           onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (ok) pick.toggle(p.id) } }} title={!ok ? 'Already running' : at >= 0 ? `Picked #${at + 1}` : 'Add to the next batch of reviews (or drag across rows)'}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (ok) pick.toggle(p.id) }} className="relative flex shrink-0 items-center justify-center">
-      {at >= 0 ? <span className={`flex ${small ? 'size-4 text-[9px]' : 'size-6 text-micro'} items-center justify-center rounded-full bg-accent font-semibold text-on-accent`}>{at + 1}</span>
+      {at >= 0 ? <span className={`flex ${small ? 'size-4 text-micro' : 'size-6 text-micro'} items-center justify-center rounded-full bg-accent font-semibold text-on-accent`}>{at + 1}</span>
         : <>
             <span className={`contents ${ok ? (pick.picked.length ? '[&>*]:opacity-0' : 'group-hover:[&>*]:opacity-0') : ''}`}>{children}</span>
             {ok && <span className={`absolute inset-0 m-auto flex ${small ? 'size-4' : 'size-6'} items-center justify-center rounded-full bg-surface-1 ring-1 ring-accent/70 transition-opacity ${pick.picked.length ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}><Plus className={`${small ? 'size-3' : 'size-3.5'} text-accent-text`} /></span>}

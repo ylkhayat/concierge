@@ -121,12 +121,6 @@ export const PRIORITY: Record<number, { icon: LucideIcon; label: string; tone: s
   4: { icon: SignalLow, label: 'Low', tone: 'text-fg-3' },
 }
 
-export const TEAM_TONE: Record<string, string> = {
-  BLI: 'bg-accent/10 text-accent-text ring-accent/20',
-  WA: 'bg-run/10 text-run-text ring-run/20',
-  AI: 'bg-fuchsia-500/10 text-fuchsia-700 ring-fuchsia-500/20 dark:text-fuchsia-300',
-  DA: 'bg-teal-500/10 text-teal-700 ring-teal-500/20 dark:text-teal-300',
-}
 // the team's mark where the Review list shows an avatar
 export const TEAM_MARK: Record<string, string> = {
   BLI: 'from-accent to-accent', WA: 'from-run to-run', AI: 'from-fuchsia-400 to-fuchsia-600', DA: 'from-teal-400 to-teal-600',
@@ -333,7 +327,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
                 <button onClick={() => fold(x.id)} aria-expanded={!shut} className={`group/fold flex w-full items-center gap-2 px-2.5 pb-1.5 pt-3 label transition-colors ${you ? 'text-wait-text' : 'text-fg-4 hover:text-fg-1'}`}>
                   <x.icon className={`size-3.5 ${x.tone} ${x.id === 'running' ? 'animate-spin' : ''}`} />{x.title}
                   <span className={`rounded-full px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal ${you ? 'bg-wait text-white' : 'bg-hover text-fg-3'}`}>{n}</span>
-                  <ChevronDown className={`ml-auto size-3.5 text-fg-3 transition-all duration-200 ${shut ? '-rotate-90' : 'opacity-0 group-hover/fold:opacity-100'}`} />
+                  <ChevronDown className={`ml-auto size-3.5 text-fg-3 transition-all duration-200 ${shut ? '-rotate-90' : 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100'}`} />
                 </button>
               </h2>
               {(shut ? units.filter((u) => u.some((t) => t.id === selected)) : units).map((u) => u.length > 1
@@ -385,6 +379,8 @@ export function StackEditor({ shape, onShape, planned, picked, repoOf, oneRepo, 
     <button key={label} onClick={() => onShape(s)} className={`rounded-chip px-2 py-0.5 text-meta font-medium ${same(shape, s) ? 'sel' : 'text-fg-3 hover:text-fg-1'}`}>{label}</button>
   )
   const lanes = shape.lanes.length
+  // a lane takes the picked ticket from the keyboard too (Enter on the lane, not on a ticket inside it)
+  const lane = (e: React.KeyboardEvent, to: number | 'alone') => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && sel) { e.preventDefault(); go(to) } }
   return (
     <div className="mb-2 space-y-2 rounded-ctl bg-accent/6 p-2.5 ring-1 ring-accent/15" onClick={() => setSel(undefined)}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -395,12 +391,12 @@ export function StackEditor({ shape, onShape, planned, picked, repoOf, oneRepo, 
       </div>
       <p className="text-meta leading-snug text-fg-3">With a plan, every ticket is built by its own agent, all at once. A stack only opens its PRs together, bottom first, once all of it is ready.</p>
       {shape.lanes.map((l, i) => (
-        <div key={i} onClick={(e) => { e.stopPropagation(); go(i) }} {...drop(i)} className={`rounded-ctl px-2 py-1.5 ${target(!!sel && fits(sel, l) && !l.includes(sel))}`}>
+        <div key={i} role="group" aria-label={`Stack ${i + 1}`} tabIndex={sel ? 0 : -1} onClick={(e) => { e.stopPropagation(); go(i) }} onKeyDown={(e) => lane(e, i)} {...drop(i)} className={`rounded-ctl px-2 py-1.5 ${target(!!sel && fits(sel, l) && !l.includes(sel))}`}>
           <p className="mb-1 flex items-center gap-1.5 text-micro font-semibold uppercase tracking-label text-fg-4">Stack {i + 1}<span className="font-normal normal-case tracking-normal">· {repoOf(l[0])?.split('/').pop()} · bottom first</span></p>
           <div className="flex flex-wrap items-center gap-1">{l.map((id, j) => <span key={id} className="flex items-center gap-1">{j > 0 && <span className="text-fg-4">→</span>}{chip(id, i)}</span>)}</div>
         </div>
       ))}
-      <div onClick={(e) => { e.stopPropagation(); go('alone') }} {...drop('alone')} className={`rounded-ctl px-2 py-1.5 ${target(!!sel && shape.lanes.some((l) => l.includes(sel)))}`}>
+      <div role="group" aria-label="On their own" tabIndex={sel ? 0 : -1} onClick={(e) => { e.stopPropagation(); go('alone') }} onKeyDown={(e) => lane(e, 'alone')} {...drop('alone')} className={`rounded-ctl px-2 py-1.5 ${target(!!sel && shape.lanes.some((l) => l.includes(sel)))}`}>
         <p className="mb-1 text-micro font-semibold uppercase tracking-label text-fg-4">On their own</p>
         <div className="flex flex-wrap gap-1">{shape.alone.map((id) => chip(id))}{!shape.alone.length && <span className="text-meta text-fg-4">None: every ticket is in a stack</span>}</div>
       </div>

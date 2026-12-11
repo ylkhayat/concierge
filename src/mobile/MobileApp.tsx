@@ -32,6 +32,7 @@ import { List as BackgroundList, useBackground } from '../components/Background.
 import { lastWorkday, Own, planOf, progressOf, useStandup, WrittenPanel } from '../components/Standup.tsx'
 import { Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { Empty } from '../design/Empty.tsx'
 
 type Tab = 'tickets' | 'prs' | 'read' | 'standup' | 'agents'
 type Open = { kind: 'pr' | 'ticket'; id: string }
@@ -198,7 +199,6 @@ function Row({ onClick, dot, top, title, meta, right }: { onClick: () => void; d
   )
 }
 
-const Empty = ({ children }: { children: ReactNode }) => <p className="px-8 py-16 text-center text-reading text-fg-3">{children}</p>
 
 // --- Standup: the three parts to say, as rows; your notes and the written summary under them --------------------------
 
@@ -217,7 +217,7 @@ function StandupTab({ tickets, toast, onOpen, onMenu, machine }: { tickets: Tick
         </div>
       </Head>
       {!s ? <div className="flex justify-center py-16"><LoaderCircle className="size-6 animate-spin text-fg-3" /></div> : <>
-        {empty && <Empty>Nothing on your tickets for this standup yet.</Empty>}
+        {empty && <Empty className="py-16" title="Nothing on your tickets for this standup yet." />}
         <Section title="Did" dot="bg-ok" n={done.length}>
           {done.map((d) => <Row key={d.id} onClick={() => onOpen(d.id)} dot="bg-ok" top={top(d.id, d.project)} title={d.title} meta={<span>{progressOf(d)}</span>} />)}
         </Section>
@@ -261,7 +261,7 @@ function Tickets({ tickets: all, now, onOpen, onMenu, machine }: { tickets: Tick
           { value: repo, onChange: setRepo, options: [{ id: 'all', label: 'Every repo' }, ...repos.map((r) => ({ id: r, label: r.split('/')[1] ?? r, n: inTeam.filter((t) => t.repo === r).length }))] },
         ]} />
       </Head>
-      {!list.length && <Empty>No tickets here.</Empty>}
+      {!list.length && <Empty className="py-16" title="No tickets here." />}
       {GROUPS.map((g) => {
         const rows = list.filter((t) => groupOf(t).id === g.id)
         return (
@@ -386,7 +386,7 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
           </div>
         </div>
       </Head>
-      {!list.length && <Empty>Nothing here.</Empty>}
+      {!list.length && <Empty className="py-16" title="Nothing here." />}
       <Section title="The agent asks you" dot="bg-accent" n={asks.length}>{asks.map(row)}</Section>
       <Section title="Waiting on you" dot="bg-wait" n={needs.length}>{needs.map(row)}</Section>
       <Section title="Agents at work" dot="bg-run" n={work.length}>{work.map(row)}</Section>
@@ -488,7 +488,7 @@ function TourSheet({ pr, prs, toast, onClose }: { pr: PrView; prs: PrView[]; toa
     <Sheet tall onClose={onClose} title={<span className="block truncate text-reading font-semibold"><span className="font-mono text-fg-3">#{pr.number}</span> {pr.title}</span>}>
       <div data-noswipe className="-mx-5 -mb-5 h-full">
         {o === undefined ? <div className="flex h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
-          : o === null ? <Empty>This explanation couldn't be loaded.</Empty>
+          : o === null ? <Empty className="py-16" title="This explanation couldn't be loaded." />
           : <Tour pr={pr} o={o} onExplain={() => void explaining.elsewhere(toast, 'Explaining the latest push')()}
                   busy={pr.explain?.state === 'running'} prs={prs} toast={toast} onFinish={{ label: 'Done', go: () => history.back() }} />}
       </div>

@@ -166,7 +166,7 @@ function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) 
           {quad(P.l + 6, P.t + 12, 'Healthy, rarely used', 'start')}
           {quad(P.l + 6, H - P.b - 6, 'Rarely used, struggling', 'start')}
           {judged.map((r) => (
-            <g key={r.name} className="cursor-pointer" onMouseEnter={() => setHover(r.name)} onMouseLeave={() => setHover(undefined)} onClick={() => onPick(r.name)}>
+            <g key={r.name} role="button" tabIndex={0} aria-label={`${r.name}: ${r.runs} runs, score ${Math.round(r.score)}`} className="cursor-pointer outline-none focus-visible:[&>circle:nth-of-type(2)]:stroke-accent" onMouseEnter={() => setHover(r.name)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(r.name)} onBlur={() => setHover(undefined)} onClick={() => onPick(r.name)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(r.name) } }}>
               <circle cx={x(r.runs)} cy={y(r.score)} r="12" fill="transparent" />
               <circle cx={x(r.runs)} cy={y(r.score)} r={hover === r.name ? 6 : 4.5} stroke="var(--surface-1)" strokeWidth="2"
                       fill={r.verdict === 'good' ? 'var(--st-ok)' : r.verdict === 'watch' ? 'var(--st-wait)' : 'var(--st-fail)'} />

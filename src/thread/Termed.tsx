@@ -44,7 +44,7 @@ function TermTip({ t, shown }: { t: Term; shown: string }) {
       <span tabIndex={0} onMouseEnter={() => show(true)} onMouseLeave={() => show(false)} onFocus={() => show(true)} onBlur={() => show(false)} style={{ anchorName: name } as CSSProperties}
             className="cursor-help underline decoration-fg-4 decoration-dotted underline-offset-[3px] outline-none focus-visible:decoration-accent">{shown}</span>
       <span ref={tip} popover="manual" role="tooltip" style={{ positionAnchor: name, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
-            className="pointer-events-none m-0 mt-1 w-[260px] rounded-card border-0 bg-surface-2 px-3 py-2 text-left shadow-e2 ring-1 ring-line-strong">
+            className="pointer-events-none m-0 mt-1 w-[min(260px,calc(100vw/var(--z)-24px))] rounded-card border-0 bg-surface-2 px-3 py-2 text-left shadow-e2 ring-1 ring-line-strong">
         <span className="block text-small font-semibold text-fg-1">{t.term}</span>
         <span className="mt-0.5 block text-small leading-snug text-fg-2">{t.means}</span>
       </span>

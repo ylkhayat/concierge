@@ -169,7 +169,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
                           <p className="mt-0.5 flex items-center gap-1.5">
                             <code className="min-w-0 flex-1 truncate font-mono text-meta text-fg-3" title={x.detail}>{x.detail}</code>
                             <button onClick={() => void navigator.clipboard.writeText(x.detail!)} title="Copy the command" aria-label="Copy the command"
-                                    className="shrink-0 rounded p-0.5 text-fg-4 opacity-0 transition-opacity hover:text-fg-1 group-hover/it:opacity-100"><Copy className="size-3" /></button>
+                                    className="shrink-0 rounded p-0.5 text-fg-4 opacity-0 transition-opacity hover:text-fg-1 focus-visible:opacity-100 group-hover/it:opacity-100 group-focus-within/it:opacity-100"><Copy className="size-3" /></button>
                           </p>
                         )}
                       </li>
@@ -193,7 +193,7 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
               {after?.(a)}
               {/* its time on hover, on a line of its own under it (as yours is): hung below it, it covered the next row,
                   and under a turn's last message the turn's paint containment (.cv) cut it off */}
-              <time className="mt-0.5 block font-mono text-micro leading-none tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
+              <time className="mt-0.5 block font-mono text-micro leading-none tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 group-focus-within/msg:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
             </li>
           )
           const [Icon] = iconFor(a)
@@ -416,7 +416,7 @@ function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
   if (g) return (
     <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
       <GoSaidBubble g={g} />
-      <time className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
+      <time className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
     </li>
   )
   return (
@@ -425,7 +425,7 @@ function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
       <p className="max-w-[85%] rounded-card rounded-br-chip bg-accent-soft px-3.5 py-2 text-body leading-relaxed text-fg-1">
         <span className={`block whitespace-pre-wrap break-words ${clamp ? 'line-clamp-3' : ''}`}>{go ? `You chose: ${go.title}` : a.text}</span>
       </p>
-      <time className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
+      <time className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100" title={stamp(a.at)}>{clock(a.at, true)}</time>
     </li>
   )
 }

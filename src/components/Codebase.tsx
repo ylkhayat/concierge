@@ -222,7 +222,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
           </div>
         )}
         {d && !business && open.size > 0 && (
-          <button onClick={() => setOpen(() => new Set())} title="Close every box" className="rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-1"><Minimize2 className="size-4" /></button>
+          <Btn variant="bare" icon={Minimize2} iconClass="size-4" label="Close every box" onClick={() => setOpen(() => new Set())} className="rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-1" />
         )}
         <span className="flex-1" />
         {d && (
@@ -313,7 +313,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
         </div>
 
         {card && card.kind !== 'more' && (
-          <aside className="flex w-[320px] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
+          <aside className="flex w-[min(320px,85vw)] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
             <header className="flex items-start gap-2 border-b border-line p-4 ">
               <card.icon className="mt-0.5 size-4 shrink-0 text-accent" />
               <div className="min-w-0 flex-1">

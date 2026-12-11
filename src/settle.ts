@@ -5,8 +5,6 @@
 // yourself (a filter, a tab, a bookmark) shows at once.
 import { useEffect, useReducer, useRef } from 'react'
 
-export type Sections<T> = { units: T[][] }[]
-
 /** The arrangement alone: each section's units, as ids. Same key, same rows in the same places. */
 export function shapeKey<S extends { units: T[][] }, T>(sections: S[], id: (t: T) => string, head: (s: S) => string): string {
   return sections.map((s) => `${head(s)}:${s.units.map((u) => u.map(id).join('+')).join(',')}`).join('|')

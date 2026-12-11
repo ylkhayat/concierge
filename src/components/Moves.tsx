@@ -77,7 +77,7 @@ function StepEnd({ m, st, at, retry, out, onOut }: { m: Move; st: Go['steps'][nu
   const S = STATE[st.state]
   return (
     <>
-      {st.log && <button onClick={(e) => { e.stopPropagation(); onOut() }} aria-expanded={out} title="Its output" className="btn-ghost btn-sm !px-1 !py-0 text-fg-3"><Terminal className="size-3" /></button>}
+      {st.log && <Btn variant="ghost" size="sm" icon={Terminal} iconClass="size-3" label="Its output" onClick={(e) => { e.stopPropagation(); onOut() }} aria-expanded={out} className="!px-1 !py-0 text-fg-3" />}
       {st.state === 'failed' && retry && (m.act === 'job' || m.act === 'watch') && (
         <ActBtn variant="ghost" size="sm" icon={RotateCcw} iconClass="size-3" className="!px-1.5 !py-0 text-micro text-fg-2" title="Run it again, as it was: its end wakes the agent"
                 run={() => api('/go/retry', { key: retry.key, text: m.text }) as Promise<{ go?: Go }>} onDone={(r) => retry.done(r.go)}>Retry</ActBtn>
