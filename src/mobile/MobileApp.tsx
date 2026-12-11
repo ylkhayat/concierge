@@ -30,6 +30,7 @@ import { ShippingVital, useLaneActions, Vitals } from '../thread/Vitals.tsx'
 import { useDiscussions } from '../thread/Discussion.tsx'
 import { List as BackgroundList, useBackground } from '../components/Background.tsx'
 import { lastWorkday, Own, planOf, progressOf, useStandup, WrittenPanel } from '../components/Standup.tsx'
+import { Button } from '../design/Button.tsx'
 
 type Tab = 'tickets' | 'prs' | 'read' | 'standup' | 'agents'
 type Open = { kind: 'pr' | 'ticket'; id: string }
@@ -100,7 +101,7 @@ export function MobileApp() {
       {/* the tabs: thumb height, clear of the home bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:bg-zinc-950/85">
         {([['tickets', TicketIcon, 'Tickets', ticketsWaiting], ['prs', GitPullRequest, 'Pull requests', prsWaiting], ['read', BookOpen, 'Read', toRead], ['standup', Megaphone, 'Standup', 0], ['agents', Bot, 'Agents', working]] as const).map(([k, Icon, label, n]) => (
-          <button key={k} onClick={() => setTab(k)} aria-current={tab === k} className="group relative flex h-[60px] items-center justify-center">
+          <Button variant="bare" key={k} onClick={() => setTab(k)} aria-current={tab === k} className="group relative flex h-[60px] items-center justify-center">
             <span className={`flex h-[52px] w-[64px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group- ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
             <span className="relative flex h-7 items-center justify-center">
               <Icon className="size-[22px]" />
@@ -108,7 +109,7 @@ export function MobileApp() {
             </span>
             <span className="text-micro font-semibold">{label === 'Pull requests' ? 'PRs' : label}</span>
             </span>
-          </button>
+          </Button>
         ))}
       </nav>
 
@@ -134,7 +135,7 @@ function Head({ title, sub, onMenu, machine, children }: { title: string; sub: s
           <h1 className={`origin-left truncate font-bold leading-tight tracking-tight transition-[font-size] duration-200 ease-[var(--ease-out)] ${slim ? 'text-title' : 'text-display'}`}>{title}</h1>
           {!slim && <p className="truncate text-body text-fg-3">{sub}{machine && <span className="text-fg-3"> · on {machine[0].toUpperCase() + machine.slice(1)}</span>}</p>}
         </div>
-        <button onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all ${slim ? 'size-8' : 'size-10 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></button>
+        <Button variant="bare" onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all ${slim ? 'size-8' : 'size-10 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></Button>
       </div>
       {children}
     </header>
@@ -152,10 +153,10 @@ function Chips({ groups }: { groups: ChipGroup[] }) {
       {shown.map((g, gi) => [
         gi > 0 && <span key={`d${gi}`} aria-hidden className="mx-1 h-5 w-px shrink-0 bg-fill-strong" />,
         ...g.options.map((o) => (
-          <button key={`${gi}:${o.id}`} onClick={() => g.onChange(o.id)} aria-pressed={g.value === o.id}
+          <Button variant="bare" key={`${gi}:${o.id}`} onClick={() => g.onChange(o.id)} aria-pressed={g.value === o.id}
                   className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-body font-medium transition-[background-color,color,scale] duration-150 ${g.value === o.id ? 'sel text-fg-1' : 'bg-surface-1 text-fg-2 ring-1 ring-line '}`}>
             {o.label}{o.n !== undefined && <span className="tabular-nums opacity-55">{o.n}</span>}
-          </button>
+          </Button>
         )),
       ])}
     </div>
@@ -168,12 +169,12 @@ function Section({ title, dot, n, folded, children }: { title: string; dot?: str
   if (!n) return null
   return (
     <section className="px-4 pt-4">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-1 pb-2 text-left">
+      <Button variant="bare" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-1 pb-2 text-left">
         {dot && <span className={`size-2 rounded-full ${dot}`} />}
         <h2 className="text-reading font-semibold text-fg-2 ">{title}</h2>
         <span className="text-body tabular-nums text-fg-3">{n}</span>
         <ChevronDown className={`ml-auto size-4 text-fg-3 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
-      </button>
+      </Button>
       {open && <ol className="overflow-hidden card ">{children}</ol>}
     </section>
   )
@@ -182,7 +183,7 @@ function Section({ title, dot, n, folded, children }: { title: string; dot?: str
 function Row({ onClick, dot, top, title, meta, right }: { onClick: () => void; dot: string; top: ReactNode; title: string; meta?: ReactNode; right?: ReactNode }) {
   return (
     <li className="border-b border-line last:border-0 ">
-      <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-hover">
+      <Button variant="bare" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-hover">
         <span className={`size-2.5 shrink-0 rounded-full ${dot}`} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 text-small text-fg-3">{top}</span>
@@ -191,7 +192,7 @@ function Row({ onClick, dot, top, title, meta, right }: { onClick: () => void; d
         </span>
         {right}
         <ChevronRight className="size-4 shrink-0 text-fg-4" />
-      </button>
+      </Button>
     </li>
   )
 }
@@ -304,7 +305,7 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
              <h2 className="mt-1 text-display font-semibold leading-snug tracking-tight">{t.title}</h2></>}
            footer={t.busy
              ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
-             : !asksOnLinear && t.repo ? <button onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</button>
+             : !asksOnLinear && t.repo ? <Button variant="bare" onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</Button>
              : undefined}>
       <div className="space-y-5 pt-1">
         <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={t.busy} at={t.busy ? 1 : run ? 2 : 1} />}
@@ -374,11 +375,11 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
         <div className="px-5 pb-3">
           <div className="grid grid-cols-2 rounded-ctl bg-fill/70 p-1">
             {(['review', 'mine'] as const).map((v) => (
-              <button key={v} onClick={() => setSide(v)} className={`h-9 rounded-ctl text-reading font-semibold transition-all ${side === v ? 'sel' : 'text-fg-3'}`}>
+              <Button variant="bare" key={v} onClick={() => setSide(v)} className={`h-9 rounded-ctl text-reading font-semibold transition-all ${side === v ? 'sel' : 'text-fg-3'}`}>
                 {v === 'review' ? 'To review' : 'Mine'} <span className="tabular-nums opacity-50">{open.filter((p) => !!p.mine === (v === 'mine')).length}</span>
                 {/* what waits on you on each side, so the other side's never hides */}
                 {((w) => w > 0 && <span className="ml-1.5 inline-block min-w-[18px] rounded-full bg-wait px-1 align-[1px] text-meta font-bold leading-[18px] text-white">{w}</span>)(open.filter((p) => !!p.mine === (v === 'mine') && !busyPr(p) && (p.flow.state === 'asks' || waiting(p))).length)}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -435,13 +436,13 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
         {!line && (
           pr.explain?.state === 'running' || pr.explain?.state === 'queued'
             ? <p className="flex items-center gap-3 rounded-card bg-accent/7 p-4 text-reading text-fg-2 ring-1 ring-accent/25 "><LoaderCircle className="size-5 shrink-0 animate-spin text-accent" />{pr.explain.state === 'queued' ? 'Its explanation waits its turn…' : 'Its explanation is being written…'}</p>
-            : line === null || !pr.explain ? <button onClick={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining this PR'), (e: Error) => toast(e.message, 'error'))}
+            : line === null || !pr.explain ? <Button variant="bare" onClick={() => api(`/prs/${enc(pr.id)}/explain`, {}).then(() => toast('Explaining this PR'), (e: Error) => toast(e.message, 'error'))}
                       className="flex w-full items-center gap-3 rounded-card bg-accent/7 p-4 text-left text-reading font-semibold text-accent-text ring-1 ring-accent/25">
-                <Sparkles className="size-5 shrink-0" />{pr.explain?.state === 'failed' ? 'Its explanation failed: try again' : 'Explain this PR'}</button>
+                <Sparkles className="size-5 shrink-0" />{pr.explain?.state === 'failed' ? 'Its explanation failed: try again' : 'Explain this PR'}</Button>
             : null
         )}
         {line && (
-          <button onClick={onTour} className="flex w-full items-start gap-3 rounded-card bg-accent/7 p-4 text-left ring-1 ring-accent/25">
+          <Button variant="bare" onClick={onTour} className="flex w-full items-start gap-3 rounded-card bg-accent/7 p-4 text-left ring-1 ring-accent/25">
             <BookOpen className="mt-0.5 size-5 shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
               <span className="block text-reading font-semibold leading-snug">{line.headline}</span>
@@ -449,7 +450,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
               {line.what && <span className="mt-1 line-clamp-3 block text-body leading-relaxed text-fg-2 ">{plain(line.what)}</span>}
               <span className="mt-2 inline-flex items-center gap-1 text-body font-semibold text-accent-text">Read the tour · {line.risk} risk<ChevronRight className="size-4" /></span>
             </span>
-          </button>
+          </Button>
         )}
         {/* Stop is the sheet's own button below, a thumb wide: the line doesn't carry a second one. The flow's own step
             (review, publish, merge) sits under what is offered */}
@@ -463,7 +464,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
         </div>
         {pr.job?.summary && !busy && <Said text={pr.job.summary} at={pr.job.endedAt} now={now} />}
         {pr.linked?.some((l) => l.kind === 'ticket') && (
-          <div className="flex flex-wrap gap-2">{pr.linked.filter((l) => l.kind === 'ticket').map((l) => <button key={l.id} onClick={() => onTicket(l.id)} className="flex h-9 items-center gap-1.5 rounded-full bg-fill px-3 text-body font-medium"><TicketIcon className="size-3.5" />{l.id}</button>)}</div>
+          <div className="flex flex-wrap gap-2">{pr.linked.filter((l) => l.kind === 'ticket').map((l) => <Button variant="bare" key={l.id} onClick={() => onTicket(l.id)} className="flex h-9 items-center gap-1.5 rounded-full bg-fill px-3 text-body font-medium"><TicketIcon className="size-3.5" />{l.id}</Button>)}</div>
         )}
         <div className="grid grid-cols-2 gap-2">
           <a href={pr.url} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-card bg-fill text-reading font-medium"><GitPullRequest className="size-4" />GitHub</a>
@@ -564,7 +565,7 @@ function Said({ text, at, now }: { text: string; at?: string; now: number }) {
     <div className="rounded-card bg-fill/60 p-4 ring-1 ring-line ">
       <p className="mb-1.5 flex items-center gap-2 text-body font-semibold text-fg-3"><Bot className="size-4" />What the agent said<span className="ml-auto font-normal normal-case tracking-normal">{ago(at, now)}</span></p>
       <div className={open ? '' : 'max-h-28 overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]'}><Md text={text} className="!text-reading [&_p]:!my-1" /></div>
-      <button onClick={() => setOpen(!open)} className="mt-1 text-body font-semibold text-accent-text">{open ? 'Show less' : 'Show all'}</button>
+      <Button variant="bare" onClick={() => setOpen(!open)} className="mt-1 text-body font-semibold text-accent-text">{open ? 'Show less' : 'Show all'}</Button>
     </div>
   )
 }
@@ -585,7 +586,7 @@ function Menu({ health, toast, onClose }: { health: ReturnType<typeof useDeck>['
       <ol className="overflow-hidden rounded-card bg-fill/60 ring-1 ring-line [&>li+li]:border-t [&>li+li]:border-line">
         <li><Btn variant="bare" why="none" act={refresh} icon={RefreshCw} iconClass="size-5 text-fg-3" className={item}>Refresh<span className="ml-auto text-body text-fg-3">{health?.lastPollAt ? `synced ${ago(health.lastPollAt, Date.now())}` : ''}</span></Btn><Why className="px-4 pb-2">{refresh.error}</Why></li>
         <li><Btn variant="bare" why="none" act={auto} disabled={!health} icon={Zap} iconClass={`size-5 ${autoOn ? 'fill-accent text-accent' : 'text-fg-3'}`} className={item}>Auto-review<span className="ml-auto text-body text-fg-3">{autoOn ? 'on' : 'off'}</span></Btn><Why className="px-4 pb-2">{auto.error}</Why></li>
-        <li><button className={item} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun className="size-5 text-fg-3" /> : <Moon className="size-5 text-fg-3" />}{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button></li>
+        <li><Button variant="bare" className={item} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun className="size-5 text-fg-3" /> : <Moon className="size-5 text-fg-3" />}{theme === 'dark' ? 'Light theme' : 'Dark theme'}</Button></li>
         <li><a className={item} href="/?desktop=1"><Monitor className="size-5 text-fg-3" />The full desktop view</a></li>
       </ol>
       {health && <p className="flex items-center gap-2 px-1 pt-4 text-body text-fg-3"><CheckCheck className="size-4" />AI spend today ${health.spentToday.toFixed(2)}{health.settings.dailyBudgetUsd ? ` of $${health.settings.dailyBudgetUsd}` : ''}</p>}
