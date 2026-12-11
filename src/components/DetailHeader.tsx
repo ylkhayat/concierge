@@ -26,7 +26,6 @@ export function StatusField({ label, tone = 'violet', icon: Icon, spin, steps, a
       <button popoverTarget={id} style={{ anchorName: `--${id}` } as CSSProperties} title="Where it stands"
               className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-2 pr-1.5 text-small font-semibold ring-1 ring-inset transition-all hover:shadow-sm ${TONE[tone]}`}>
         {Icon && <Icon className={`size-3.5 ${spin ? 'animate-spin' : ''}`} />}{label}
-        <span className="font-medium tabular-nums opacity-60">{Math.min(Math.max(at, 0) + 1, steps.length)}/{steps.length}</span>
         <ChevronDown className="size-3 opacity-50" />
       </button>
       <div id={id} popover="auto" style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
