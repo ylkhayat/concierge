@@ -94,3 +94,78 @@ test('the blind call leaves an agent\'s card alone: same version, or a newer one
   const d = discussionsOf(t).understanding
   assert.ok(!d.busy); assert.equal(d.brief?.by, 'agent'); assert.equal(d.brief?.version, 'abc1234:')
 })
+
+// --- how a page reads a card (viewOf), what is told to whom, and remarks -------------------------------------------
+import { remark, remarksSent, takeOldRemarks, viewOf, type Discussion } from './discussions.ts'
+import { live } from './live.ts'
+import { state } from './store.ts'
+
+test('a page always gets the one structured card, whoever wrote it; what is stored keeps its shape', () => {
+  const t = 'pr:o/r#20', k = `${t}|intent`
+  ;(state.discussions ??= {})[k] = { target: t, topic: 'intent', messages: [], stage: 'open', status: 'Decided', summary: '', costUsd: 0,
+    brief: { version: 'abc1234:', status: 'Decided', short: 's', at: 'T', long: '**Problem** Lost data\n**Decision** Pause the seat\n**Open** none' } }
+  const v = viewOf(state.discussions[k], 'abc1234:')
+  assert.deepEqual(v.brief?.view, { status: 'Decided', problem: 'Lost data', chosen: { label: '', why: 'Pause the seat' }, setAside: [], open: [], watch: [], sources: [] })
+  assert.equal(v.stale, false)
+  assert.equal(v.brief?.card, undefined); assert.deepEqual(Object.keys(state.discussions[k].brief!).sort(), ['at', 'long', 'short', 'status', 'version']) // read, not rewritten: an older machine, and a page from before this, read the same brief
+  const moved = viewOf(state.discussions[k], 'def5678:')
+  assert.equal(moved.stale, true); assert.equal(moved.staleWhy, 'push')
+  takeCards(t, { intent: I }, 'def5678:')
+  assert.equal(viewOf(discussionsOf(t).intent, 'def5678:').brief?.view, I)
+})
+
+test('busy that nobody is working on: still busy for as long as the work can take, then cut off, and said so', () => {
+  const d: Discussion = { target: 'pr:o/r#21', topic: 'intent', messages: [], stage: 'open', status: '', summary: '', costUsd: 0, busy: true, phase: 'refreshing', busyAt: '2026-01-01T00:00:00.000Z', draft: { status: 'left in the state by an older machine' } }
+  const t0 = Date.parse(d.busyAt!)
+  assert.equal(viewOf(d, undefined, t0 + 20_000).busy, true) // another machine may be writing it
+  const cut = viewOf(d, undefined, t0 + 10 * 60_000)
+  assert.equal(cut.busy, false); assert.equal(cut.phase, undefined); assert.match(cut.error!, /cut off/); assert.equal(cut.failed, 'card')
+  assert.equal(viewOf({ ...d, phase: 'answering' }, undefined, t0 + 10 * 60_000).failed, 'answer') // a question's failure is the chat's to say, not the tile's
+  assert.equal(cut.draft, undefined) // a draft is only ever the one being written now
+  // busy with no start time (set by the code before this): nobody's work here, and no failure to report either
+  const old = viewOf({ ...d, busyAt: undefined }, undefined, t0)
+  assert.equal(old.busy, false); assert.equal(old.error, undefined)
+  // an answer that reads the code is given longer
+  assert.equal(viewOf({ ...d, phase: 'reading' }, undefined, t0 + 10 * 60_000).busy, true)
+})
+
+test('a change to one target is told to the pages showing that target, not to every card on every page', () => {
+  const said: string[][] = []
+  const on = (p: string[]) => said.push(p)
+  live.on('stale', on)
+  try { takeCards('pr:o/r#22', { intent: I }, 'abc1234:'); remark('ticket:AB-1', 'intent', 'problem', 'why?', 'the line') } finally { live.off('stale', on) }
+  assert.deepEqual(said, [['/discussions?target=pr%3Ao%2Fr%2322'], ['/discussions?target=ticket%3AAB-1']])
+  // the page's own read starts with it (src/thread/Discussion.tsx), so its prefix match holds, with or without a member
+  assert.ok(`/discussions?target=${encodeURIComponent('pr:o/r#22')}&member=x`.startsWith(said[0][0]))
+})
+
+test('a remark is kept on its line\'s id: edited, sent, changed again, taken off; a card written again or started over keeps it', () => {
+  const t = 'pr:o/r#23'
+  takeCards(t, { intent: I }, 'abc1234:')
+  remark(t, 'intent', 'problem', '  Which ticket?  ', I.problem, 'T1')
+  assert.deepEqual(discussionsOf(t).intent.remarks, { problem: { text: 'Which ticket?', on: I.problem, at: 'T1' } })
+  remarksSent(t, 'intent', 'T2')
+  assert.equal(discussionsOf(t).intent.remarks!.problem.sentAt, 'T2')
+  remark(t, 'intent', 'problem', 'Which ticket?', I.problem, 'T3') // the same words: still sent
+  assert.equal(discussionsOf(t).intent.remarks!.problem.sentAt, 'T2')
+  remark(t, 'intent', 'problem', 'Which ticket exactly?', '', 'T4') // other words: new again, the line it was said on kept
+  assert.deepEqual(discussionsOf(t).intent.remarks!.problem, { text: 'Which ticket exactly?', on: I.problem, at: 'T4' })
+  // written again by a run, with other words: the remark is where it was said
+  takeCards(t, { intent: { ...I, problem: 'AB-1 wants one message per result.' } }, 'def5678:')
+  assert.equal(discussionsOf(t).intent.remarks!.problem.text, 'Which ticket exactly?')
+  // Start over forgets the questions and the card, never what the reader wrote
+  reset(t, 'intent'); reset(t, 'understanding')
+  assert.equal(discussionsOf(t).intent.brief, undefined); assert.equal(discussionsOf(t).intent.remarks!.problem.text, 'Which ticket exactly?')
+  remark(t, 'intent', 'problem', '')
+  assert.deepEqual(discussionsOf(t).intent.remarks, {})
+  remark(t, 'understanding', 'point:0', '') // nothing there: nothing made
+  assert.equal(state.discussions![`${t}|understanding`], undefined)
+})
+
+test('a browser\'s old remarks are taken once, onto the lines of the card as it is', () => {
+  const t = 'pr:o/r#24'
+  takeCards(t, { intent: I }, 'abc1234:')
+  const old = { [I.problem]: 'Is AB-1 the only ask?', 'A sentence the card no longer says': 'Check this' }
+  takeOldRemarks(t, 'intent', old, 'T'); takeOldRemarks(t, 'intent', old, 'T2')
+  assert.deepEqual(discussionsOf(t).intent.remarks, { problem: { text: 'Is AB-1 the only ask?', on: I.problem, at: 'T' }, 'old:0': { text: 'Check this', on: 'A sentence the card no longer says', at: 'T' } })
+})
