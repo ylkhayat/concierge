@@ -184,3 +184,13 @@ test('a reply sent on in a new conversation opens with what the agent said last,
   assert.ok(n.endsWith(')\n\nThe watch held: CI is green.'))
   assert.match(goneNote(['AB-1', 'AB-2']), /on AB-1, AB-2 isn't available any more, so this is a new one\. Read the current state/)
 })
+
+test('Stop ends a run marked running with no process behind it (it said "working" for hours and Stop killed nothing)', async () => {
+  const { cancelExec } = await import('./runner.ts'), { state } = await import('./store.ts')
+  const at = new Date().toISOString()
+  state.execs['zombie'] = { id: 'zombie', ids: ['AB-1'], repo: 'a/b', state: 'running', queuedAt: at, startedAt: at, prs: [] } as unknown as (typeof state.execs)[string]
+  cancelExec('zombie')
+  assert.equal(state.execs['zombie'].state, 'cancelled')
+  assert.ok(state.execs['zombie'].endedAt)
+  delete state.execs['zombie']
+})
