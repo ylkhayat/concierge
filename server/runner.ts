@@ -34,7 +34,8 @@ import { fleet } from './fleet.ts'
 import { mine, readLines } from './perMachine.ts'
 import { scrub } from './scrub.ts'
 import { busyUnder, newRun, watch as watchBackground } from './background.ts'
-import { heldWhy, lookAt, machines, markFull, onRoom, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
+import { ask as askMachine, heldWhy, lookAt, machines, markFull, onRoom, place, route, slotsHere, signInFor, token, whyNowhere } from './machines.ts'
+import { brokenCli, mayHeal, repairOnce, PACKAGE, type Repaired } from './cliRepair.ts'
 import { call, remoteAgent } from './worker.ts'
 import { drain, harvest, record, repair, type Harvest } from './fixes.ts'
 import { recordReplies, repliesIn, skippedOf } from './replies.ts'
@@ -555,6 +556,15 @@ function startOver(t: { sessionId: string; provider?: ProviderId; resumed?: bool
 }
 // which provider each running agent is on (none: Claude)
 const runningOn = new Map<string, ProviderId>()
+
+/** Repair the `claude` CLI where a run ran (cliRepair.ts): here, or on the machine that took it (its worker does it there). */
+async function repairCli(machine?: string): Promise<Repaired> {
+  if (!machine || machine === fleet.machine || !machines.has(machine)) return repairOnce()
+  const [answer] = await askMachine<Repaired>('repair-cli', {}, machine)
+  return answer?.[1] ?? { ok: false, error: `${machine} didn't answer (it may run an older Concierge)` }
+}
+const cliWhere = (machine?: string) => (machine && machine !== fleet.machine ? machine : 'this machine')
+const cliBroken = (where: string, why?: string) => `The claude CLI on ${where} can't start and Concierge couldn't repair it${why ? ` (${why})` : ''}. On that machine: npm install -g ${PACKAGE}`
 
 export function cancel(pr: Pr) {
   // queued, or marked running with no process behind it here (it died without its end being written, so Stop killed
@@ -1568,8 +1578,20 @@ function start(pr: Pr, on?: string) {
         ev('failed', 'ended without acting'); told('error', job.error)
       } else if ((e.code === 0 || e.resulted) && !job.error) {
         ev('done', 'result', isFollowUp(job.kind) ? {} : { reviewDone: true })
+      } else if ((brokenCli(e.stderr) || brokenCli(job.error)) && e.turns === 0 && mayHeal(pr.id)) {
+        // the CLI itself couldn't start: repaired where it ran, and this goes again (Stop meanwhile ends it: cancel())
+        const where = cliWhere(job.machine)
+        told('event', `The claude CLI on ${where} can't start (its native binary is missing). Concierge is repairing it, then runs this again.`)
+        save(); bus.emit('change')
+        void repairCli(job.machine).catch((err: Error): Repaired => ({ ok: false, error: err.message })).then((r) => {
+          if (pr.job !== job || job.state !== 'running') return
+          if (r.ok) { ev('queued', 'cli repaired', { error: undefined }); told('event', `Repaired (${r.how}). Running it again.`) }
+          else { job.error = cliBroken(where, r.error); ev('failed', 'cli broken'); told('error', job.error) }
+          save(); bus.emit('change'); if (!r.ok) bus.emit('finished', pr.id, job); pump()
+        })
+        return
       } else {
-        job.error ??= short(e.stderr, 400) || `claude exited with code ${e.code}`
+        job.error ??= brokenCli(e.stderr) ? cliBroken(cliWhere(job.machine)) : short(e.stderr, 400) || `claude exited with code ${e.code}`
         ev('failed', e.resulted ? 'error result' : `exit ${e.code}`); told('error', job.error)
       }
       save(); bus.emit('change'); bus.emit('finished', pr.id, job); pump()
@@ -2009,8 +2031,21 @@ function startExec(run: ExecRun, on?: string) {
         run.error ??= `The agent was killed (${e.signal}) before it finished: the machine ran out of memory, or something outside stopped it. Run it again.`
         ev('failed', `killed (${e.signal})`); told('error', run.error)
       } else if ((e.code === 0 || e.resulted) && !run.error && e.turns > 0) ev('done', 'result', { phase: 'done' })
+      else if ((brokenCli(e.stderr) || brokenCli(run.error)) && e.turns === 0 && mayHeal(key)) {
+        // (as a PR's job above: the CLI is repaired where the run ran, and the run goes again)
+        const where = cliWhere(run.machine)
+        told('event', `The claude CLI on ${where} can't start (its native binary is missing). Concierge is repairing it, then runs this again.`)
+        save(); bus.emit('exec')
+        void repairCli(run.machine).catch((err: Error): Repaired => ({ ok: false, error: err.message })).then((r) => {
+          if (state.execs[run.id] !== run || run.state !== 'running') return
+          if (r.ok) { ev('queued', 'cli repaired', { error: undefined }); told('event', `Repaired (${r.how}). Running it again.`); save(); bus.emit('exec'); pump(); return }
+          run.error = cliBroken(where, r.error); ev('failed', 'cli broken'); told('error', run.error)
+          finished()
+        })
+        return
+      }
       else {
-        run.error ??= short(e.stderr, 400) || `exited with code ${e.code}`
+        run.error ??= brokenCli(e.stderr) ? cliBroken(cliWhere(run.machine)) : short(e.stderr, 400) || `exited with code ${e.code}`
         ev('failed', e.resulted ? 'error result' : `exit ${e.code}`); told('error', run.error) // a failed exec run says so in its feed too
       }
       finished()
