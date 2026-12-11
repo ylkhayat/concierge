@@ -6,6 +6,8 @@
 #   bin/update --force     redeploy now, even if nothing was pulled and agents are working
 #   bin/update --if-asked  only if Settings → General → Update now asked for it (else exit at once)
 #   bin/update --upstream  a fork: merge the original repo's main first (CONCIERGE_UPSTREAM=merge in .env: every time)
+#   bin/update --rollback  run the image from before the last update, and pin this machine: no update runs until --resume
+#   bin/update --resume    lift the pin; the next update runs as usual (and rebuilds: what ran before the rollback is not "deployed")
 # crontab -e: twice a day, and every minute for the button
 #   0 7,19 * * * ~/code/concierge/bin/update >> ~/.local/state/concierge/update.log 2>&1
 #   * * * * * ~/code/concierge/bin/update --if-asked >> ~/.local/state/concierge/update.log 2>&1
@@ -29,7 +31,8 @@ d="$HOME/.local/state/$(envv CONCIERGE_DIRNAME)"; [[ $d == */ ]] && d="${d}conci
 mkdir -p "$d/no-links"; [[ -n $(envv CODE_DIR) ]] || mkdir -p "$d/codebases"
 force=0 asked=0 upstream=0
 envs | grep -q '^CONCIERGE_UPSTREAM=merge' && upstream=1
-for a in "$@"; do case $a in --force) force=1 ;; --if-asked) asked=1 ;; --upstream) upstream=1 ;; --when-idle) ;; *) echo "bin/update: unknown option $a" >&2; exit 2 ;; esac; done
+rollback=0 resume=0
+for a in "$@"; do case $a in --rollback) rollback=1 ;; --resume) resume=1 ;; --force) force=1 ;; --if-asked) asked=1 ;; --upstream) upstream=1 ;; --when-idle) ;; *) echo "bin/update: unknown option $a" >&2; exit 2 ;; esac; done
 # --when-idle: the default now, kept for old cron lines
 # a swap stops every agent mid-run (their background tests and evals die with it): it waits for a quiet moment unless
 # forced, or unless Update now was pressed as "restart now anyway" (the ask file then holds "now <epoch>"; the file
@@ -43,6 +46,15 @@ fi
 # the container leaves this file when you press the button: it can't rebuild itself. The state folder syncs between
 # machines, so each one notes which ask it handled instead of deleting it (a delete let one machine eat the other's ask)
 name=$(envv DECK_NAME)
+export STATE="$state" NAME="$name"
+# the pin (bin/image): after a rollback nothing updates this machine, not cron, not the button, not --force, until --resume
+if [[ $resume == 1 || $rollback == 1 ]] && [[ ! -x bin/image ]]; then echo "bin/update: bin/image is missing (pull first)" >&2; exit 1; fi
+if [[ $resume == 1 ]]; then
+  bin/image resume; rm -f "$state/deployed${name:+.$name}"  # what ran before is not what main is: the next update builds
+  exit 0
+fi
+if [[ $rollback == 1 ]]; then bin/image rollback && echo "rolled-back $(date +%s)" > "$state/deployed${name:+.$name}"; exit $?; fi
+if [[ -x bin/image ]] && pinned=$(bin/image pinned); then echo "$(date -u): pinned since $pinned (a rollback): bin/update --resume lifts it"; exit 0; fi
 # its own log per machine: the state folder syncs between machines, and one shared log mixed their updates, so each
 # one's Settings read the other's progress. Every line in UTC. (Cron's or the standby's own redirect still gets a copy.)
 # (one machine: cron already writes update.log, so only a run by hand in a terminal adds its copy)
@@ -156,6 +168,8 @@ fi
 rev() { git rev-parse HEAD; [[ -d fleet/.git ]] && git -C fleet rev-parse HEAD; true; }
 if [[ $(rev) == "$(cat "$deployed" 2>/dev/null)" && $force == 0 ]]; then echo "$(date -u): up to date ($(git rev-parse --short HEAD))"; exit 0; fi
 echo "$(date -u): building $(git log -1 --format='%h %s')"
+# the image that runs now stays as concierge:previous, for bin/update --rollback (the build below replaces concierge:local)
+[[ -x bin/image ]] && { bin/image keep || true; }
 # what this build is: a pull while it waits for agents moves HEAD, and the swap must not note that as deployed
 built=$(rev) built_short=$(git rev-parse --short HEAD)
 # what the image runs, for Settings → Machines to compare with the latest on GitHub: the commits, and their repos
