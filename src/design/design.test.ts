@@ -110,7 +110,7 @@ test('writes outside useAct: no more than there are', () => {
 // One live channel: the page hears about changes over /api/events, it doesn't ask on a timer. The polls and timers
 // left are counted, and the count only goes down.
 for (const [what, rx, most, use] of [
-  ['refetchInterval (a read on a timer)', /\brefetchInterval\b/g, 21, 'the live stream marks reads stale (query.ts staleNow, useLive)'],
+  ['refetchInterval (a read on a timer)', /\brefetchInterval\b/g, 20, 'the live stream marks reads stale (query.ts staleNow, useLive)'],
   ['setInterval(', /\bsetInterval\(/g, 25, 'an event, or useLive (query.ts) for a read that must follow changes'],
 ] as const) {
   test(`${what}: no more than there are`, () => {
