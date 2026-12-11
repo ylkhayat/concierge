@@ -422,6 +422,7 @@ function Facts({ p, children }: { p: PrView; children: ReactNode }) {
           <MessageSquareWarning className="size-3" />{p.unresolved}
         </span>
       )}
+      {!!p.replanning && <span className="flex shrink-0 items-center gap-1 rounded-full bg-run/10 px-1.5 font-medium text-run-text"><Spinner size="xs" />replanning</span>}
       {!!p.background && <span className="flex shrink-0 items-center gap-1 rounded-full bg-ok/10 px-1.5 font-medium text-ok-text" title={`${p.background} running in the background (open it to see what)`}><span className="size-1.5 animate-pulse rounded-full bg-ok" />{p.background} bg</span>}
       <span className="ml-auto shrink-0 tabular-nums"><Age at={p.mine ? p.updatedAt : p.firstSeenAt} /></span>
     </span>
