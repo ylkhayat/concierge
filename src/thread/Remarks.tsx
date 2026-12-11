@@ -131,7 +131,7 @@ export function Noted({ id, children }: { id: string; children: ReactNode }) {
                 </p>
               ))}
               {saved?.busy && <p className="text-meta text-fg-4"><span className="mr-1.5 label text-accent-text">Agent</span>answering…</p>}
-              {steer && <p className="rounded bg-accent/10 px-1.5 py-1 text-micro leading-snug text-accent-text" title="It is offered as a step in the Next card, until the agent has run">In the plan: {steer.text}</p>}
+              {steer && <p className="rounded bg-accent/10 px-1.5 py-1 text-micro leading-snug text-accent-text">In the plan: {steer.text}</p>}
               <div ref={end} />
             </div>
           )}
