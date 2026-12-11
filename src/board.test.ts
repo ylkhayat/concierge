@@ -22,6 +22,18 @@ test('the board groups screens by application, then domain, keeping the order th
   assert.deepEqual(lists.map((x) => [x.app, x.names]), [['Buffehgi', ['Pager (Buffehgi)']], ['Rumanna', ['RuleCard (Rumanna)', 'Pager (Rumanna)']], [undefined, ['Logo']]])
 })
 
+test('a row has a column per screen, and a screen holds its states: named by the capture, else read from the story, else one each', async () => {
+  const { layout } = await import('./board.ts')
+  const sh = (domain: string, variant: string, more: object = {}) => ({ name: `${domain} · ${variant}`, domain, variant, ...more })
+  const named = layout([sh('Courses', 'Empty', { screen: 'Course list' }), sh('Courses', 'Filled', { screen: 'Course list' }), sh('Courses', 'Step one', { screen: 'New course' })], [])
+  assert.deepEqual(named[0].domains[0].cols.map((c) => [c.name, c.variants.map((v) => v.variant)]), [['Course list', ['Empty', 'Filled']], ['New course', ['Step one']]])
+  const byStory = layout([sh('Courses', 'Empty', { book: 'rumanna', story: 'rumanna-courses-list--empty' }), sh('Courses', 'Filled', { book: 'rumanna', story: 'rumanna-courses-list--filled' }), sh('Courses', 'New', { book: 'rumanna', story: 'rumanna-courses-new--default' })], [])
+  assert.deepEqual(byStory[0].domains[0].cols.map((c) => [c.name, c.variants.length]), [['Courses list', 2], ['Courses new', 1]])
+  assert.deepEqual(layout([sh('Practice', 'Hub', { story: 'screens-practice--hub' }), sh('Practice', 'First card', { story: 'screens-review--default' })], [])[0].domains[0].cols.map((c) => c.name), ['Practice', 'Review'])
+  const old = layout([sh('Courses', 'Empty'), sh('Courses', 'Filled', { story: 's1' })], [])
+  assert.deepEqual(old[0].domains[0].cols.map((c) => [c.name, c.variants.length]), [['Empty', 1], ['Filled', 1]])
+})
+
 test('zooming to a component centres it, fills about three quarters of the view, and never shows past the screen', async () => {
   const { focusOn } = await import('./board.ts')
   assert.deepEqual(focusOn({ x: 0, y: 0, w: 100, h: 100 }), { s: 1, tx: 0, ty: 0 }) // the whole screen: as it is
