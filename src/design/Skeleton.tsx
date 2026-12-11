@@ -3,7 +3,14 @@
 const WIDTHS = ['92%', '78%', '85%', '60%', '88%', '70%']
 
 /** `lines` bars, each exactly one line of `size` text tall (the bar sits inside a 1.5em line box, as the text will). */
-export function Skeleton({ lines = 3, size = 'small', className = '' }: { lines?: number; size?: 'small' | 'meta' | 'body'; className?: string }) {
+export function Skeleton({ lines = 3, size = 'small', className = '', error, retry }: { lines?: number; size?: 'small' | 'meta' | 'body'; className?: string; error?: unknown; retry?: () => void }) {
+  // the read failed: said in the same place and at the same height (bars that move for ever say "wait" about nothing)
+  if (error) return (
+    <div role="alert" style={{ minHeight: `${lines * 1.5}em` }} className={`${size === 'meta' ? 'text-meta' : size === 'body' ? 'text-body' : 'text-small'} ${className}`}>
+      <span className="text-fail-text">Couldn’t load this: {error instanceof Error ? error.message : String(error)}</span>
+      {retry && <button type="button" onClick={retry} className="btn-quiet ml-2">Try again</button>}
+    </div>
+  )
   return (
     <div aria-busy="true" aria-label="Loading" className={`${size === 'meta' ? 'text-meta' : size === 'body' ? 'text-body' : 'text-small'} ${className}`}>
       {Array.from({ length: lines }, (_, i) => (

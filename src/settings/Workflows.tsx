@@ -190,7 +190,7 @@ export function RolesSettings() {
   const v = q.data
   const [err, setErr] = useState<string>()
   const post = (body: object) => { setErr(undefined); return api('/roles', body).then(() => refresh('/roles'), (e: Error) => setErr(e.message)) }
-  if (!v) return <Skeleton />
+  if (!v) return <Skeleton error={q.error} retry={() => void q.refetch()} />
   return (
     <>
       <Group title="Your roles" hint="Join the roles you work as; the switch at the top of the rail moves between them. Each keeps its own views and skills.">
