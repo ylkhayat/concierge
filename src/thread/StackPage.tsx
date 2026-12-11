@@ -24,6 +24,7 @@ import { StateBadge } from '../design/StateBadge.tsx'
 import { Helpers } from './Helpers.tsx'
 import { Circuit } from './Circuit.tsx'
 import { Composer, Pill, ThreadHeader, ThreadLayout, type Tone } from '../ui/Thread.tsx'
+import { Button } from '../design/Button.tsx'
 
 // what its agent asks you, once it has finished
 // the PRs that wait on you, by what they wait for (CI failing is one reason, whatever its sentence says)
@@ -151,9 +152,9 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
     </span>
   )
   const toggle = (on: boolean, set: (v: boolean) => void, label: string, title: string) => (
-    <button type="button" role="switch" data-act="switch" aria-checked={on} onClick={() => void set(!on)} title={title} className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}>
+    <Button variant="bare" type="button" role="switch" data-act="switch" aria-checked={on} onClick={() => void set(!on)} title={title} className={`inline-flex items-center gap-1 transition-colors ${on ? 'text-ok-text' : 'text-fg-3 hover:text-fg-1'}`}>
       <span className={`flex size-3 items-center justify-center rounded ${on ? 'bg-ok text-white' : 'ring-1 ring-line-strong'}`}>{on && <Tick className="size-2" strokeWidth={3} />}</span>{label}
-    </button>
+    </Button>
   )
   const stepOpts = mineHere.length > 0 && (
     <div className="flex flex-wrap items-center gap-3 text-meta">
@@ -235,10 +236,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         )
         : card && !readyN && !landingNow.length && !pubFailed ? undefined
         : asks.length === 1 && !readyN && !landingNow.length && !pubFailed ? (
-          <button onClick={() => onSelect(asks[0].id)} className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover">
+          <Button variant="bare" onClick={() => onSelect(asks[0].id)} className="card flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-small transition-colors hover:bg-hover">
             <span className="size-1.5 shrink-0 rounded-full bg-wait" /><span className="min-w-0 flex-1 truncate text-fg-1">Only #{asks[0].number} waits on you: {askOf(asks[0]) ?? asks[0].flow.why}</span>
             <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
-          </button>
+          </Button>
         )
         // nothing asks, nothing runs: say what's left, so a finished run never leaves you with a quiet page
         : mineHere.length > 0 || failed.length > 0 ? (
@@ -254,7 +255,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             </div>}
             {mineHere.length > 0 && !landingNow.length && <div className="pl-3.5">{stepOpts}</div>}
             {offered.some((a) => a.id !== 'smart-rebase') && <div className="flex flex-wrap items-center gap-1.5">
-              <button onClick={() => setMore(!more)} aria-expanded={more} className="text-meta text-fg-3 hover:text-fg-1">{more ? 'Less' : `More actions (${offered.filter((a) => a.id !== 'smart-rebase').length})`}</button>
+              <Button variant="bare" onClick={() => setMore(!more)} aria-expanded={more} className="text-meta text-fg-3 hover:text-fg-1">{more ? 'Less' : `More actions (${offered.filter((a) => a.id !== 'smart-rebase').length})`}</Button>
               {more && offered.filter((a) => a.id !== 'smart-rebase').map((a) => (
                 <button key={a.id} onClick={() => act(a)} title={a.confirm ? a.confirm.replace('{n}', `${a.counts.stack} PRs`) : a.hint} className={`relative btn-ghost btn-sm ${armed === a.id ? 'isolate overflow-hidden' : ''}`}>
                   {armed === a.id ? <ArmLabel>{`Confirm: ${a.label.toLowerCase()}`}</ArmLabel> : <>{a.label}<span className="ml-1 tabular-nums text-fg-3">{a.counts.stack}</span></>}{armed === a.id && <ArmBar on="plain" />}
@@ -262,10 +263,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               ))}
             </div>}
             {/* one line per failure, not per PR: a land that failed once fails on every PR it held */}
-            {failGroups.map(([why, ps]) => <button key={why} onClick={() => onSelect(ps[0].id)} title={ps.map((p) => `#${p.number}`).join(', ')} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
+            {failGroups.map(([why, ps]) => <Button variant="bare" key={why} onClick={() => onSelect(ps[0].id)} title={ps.map((p) => `#${p.number}`).join(', ')} className="flex w-full items-center gap-2 text-left hover:text-fg-1">
               <TriangleAlert className="size-3.5 shrink-0 text-fail-text" /><span className="min-w-0 flex-1 truncate text-fg-2">{ps.length > 1 ? `#${ps[0].number}–#${ps.at(-1)!.number} (${ps.length})` : `#${ps[0].number}`}: {why}</span>
               <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">Open<ArrowRight className="size-3.5" /></span>
-            </button>)}
+            </Button>)}
           </div>
         ) : undefined; return own && <div className="[&_.card]:bg-transparent [&_.card]:px-0 [&_.card]:shadow-none">{own}</div> })()} />}
       composer={members.length > 0 && (
@@ -297,7 +298,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
               <tr key={p.id} onClick={() => onSelect(p.id)} title={`${p.title}\n${ask ? `Asks: ${ask}` : p.flow.why}`} className="cursor-pointer transition-colors hover:bg-hover">
                 <td className="w-8 py-1.5 pl-4 align-top tabular-nums text-fg-4">{i + 1}</td>
                 <td className="max-w-0 px-2 py-1.5" style={{ paddingLeft: 8 + Math.min(s.depth, 3) * 14 }} title={s.depth ? `Built on #${p.below ?? '?'}` : 'On the base branch'}>
-                  <button onClick={(e) => { e.stopPropagation(); onSelect(p.id) }} className="block w-full truncate text-left"><span className="font-mono text-meta text-fg-3">#{p.number}</span> <span className="font-medium text-fg-1">{plain(p.title)}</span></button>
+                  <Button variant="bare" onClick={(e) => { e.stopPropagation(); onSelect(p.id) }} className="block w-full truncate text-left"><span className="font-mono text-meta text-fg-3">#{p.number}</span> <span className="font-medium text-fg-1">{plain(p.title)}</span></Button>
                   <span className={`block truncate text-meta ${ask ? 'text-wait-text' : 'text-fg-3'}`}>{ask ? `Asks: ${ask}` : p.flow.why}</span>
                 </td>
                 <td className="w-px whitespace-nowrap px-2 py-1.5 align-top"><StatusBadge status={p.status} mine={p.mine} /></td>
@@ -334,10 +335,10 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           <ul className="mt-2 space-y-1">
             {m.to.map((p) => { const j = p.job!, going = j.state === 'running' || j.state === 'queued'; return (
               <li key={p.id}>
-                <button onClick={() => onSelect(p.id)} className="flex w-full items-baseline gap-2 rounded-ctl px-1.5 py-0.5 text-left transition-colors hover:bg-hover">
+                <Button variant="bare" onClick={() => onSelect(p.id)} className="flex w-full items-baseline gap-2 rounded-ctl px-1.5 py-0.5 text-left transition-colors hover:bg-hover">
                   <span className="shrink-0 font-mono text-meta text-fg-3">#{p.number}</span>
                   <span className={`min-w-0 flex-1 truncate ${going ? 'text-run-text' : j.state === 'done' ? 'text-fg-2' : 'text-fail-text'}`}>{j.state === 'queued' ? 'Queued' : j.state === 'running' ? 'Working on it…' : j.state === 'done' ? (j.summary ?? 'Done').replace(/\s+/g, ' ').slice(0, 220) : `${j.state}${j.error ? `: ${j.error}` : ''}`}</span>
-                </button>
+                </Button>
               </li>
             ) })}
           </ul>
@@ -374,12 +375,12 @@ function TicketRow({ t, onOpen }: { t: TicketView; onOpen: () => void }) {
   const line = t.queued ? `Queued: ${t.queued.why}` : t.busy ? `Agent working${run?.phase ? `: ${run.phase}` : ''}` : t.waitsOn ? `Ready; submitted once ${t.waitsOn} ${t.waitsOn.includes(',') ? 'are' : 'is'} too` : run ? `${run.label ?? 'Ship'} ${run.state}` : 'No run yet'
   return (
     <li>
-      <button onClick={onOpen} className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-small transition-colors hover:bg-hover">
+      <Button variant="bare" onClick={onOpen} className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-small transition-colors hover:bg-hover">
         <span className="shrink-0 font-mono text-meta text-fg-3">{t.id}</span>
         <span className="min-w-0 flex-1 truncate text-fg-1">{t.title}</span>
         <span className={`shrink-0 text-meta ${t.busy ? 'text-run-text' : run?.state === 'failed' || run?.state === 'interrupted' ? 'text-fail-text' : 'text-fg-3'}`}>{line}</span>
         <span className="shrink-0 rounded-full bg-fill px-1.5 text-micro font-medium text-fg-2">{t.state}</span>
-      </button>
+      </Button>
     </li>
   )
 }
@@ -428,7 +429,7 @@ function Check({ path, sig, members, onSelect, toast }: { path: string; sig: str
           <h3 className="label text-accent-text" title="Every agent on these PRs is told to hold to it, and the stack’s answer is read against it">Direction</h3>
           {dir && <span className="text-micro text-fg-4">{dir.by === 'you' ? 'yours' : 'from the check'}</span>}
           <span className="flex-1" />
-          {draft === undefined ? <button onClick={() => setDraft(dir?.text ?? '')} title={dir ? 'Edit the direction' : 'Write the direction'} aria-label={dir ? 'Edit the direction' : 'Write the direction'} className="rounded-chip p-1 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"><Pencil className="size-3.5" /></button>
+          {draft === undefined ? <Button variant="bare" onClick={() => setDraft(dir?.text ?? '')} title={dir ? 'Edit the direction' : 'Write the direction'} aria-label={dir ? 'Edit the direction' : 'Write the direction'} className="rounded-chip p-1 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"><Pencil className="size-3.5" /></Button>
             : <span className="flex gap-1"><button onClick={() => setDraft(undefined)} className="btn-ghost btn-sm">Cancel</button><button onClick={() => void saveDir()} className="btn-primary btn-sm">Save</button></span>}
         </div>
         {draft !== undefined ? <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} placeholder={'- one rule or decision per line, that every PR of the stack holds to'} className="field mt-2 w-full resize-y font-mono text-meta leading-relaxed" />
@@ -449,7 +450,7 @@ function Check({ path, sig, members, onSelect, toast }: { path: string; sig: str
               const isOpen = openIssue === i, sent = fixing.includes(x.title)
               return (
                 <div key={i} className="overflow-hidden rounded-ctl ring-1 ring-line">
-                  <button onClick={() => setOpenIssue(isOpen ? undefined : i)} aria-expanded={isOpen} className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-hover">
+                  <Button variant="bare" onClick={() => setOpenIssue(isOpen ? undefined : i)} aria-expanded={isOpen} className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-hover">
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-wait-text" />
                     <span className="min-w-0 flex-1">
                       <span className="font-medium text-fg-1">{x.title}</span>
@@ -457,7 +458,7 @@ function Check({ path, sig, members, onSelect, toast }: { path: string; sig: str
                     </span>
                     <span className="flex shrink-0 gap-1">{x.prs.map((n) => <span key={n} className="rounded-full bg-fill px-1.5 font-mono text-micro text-fg-3">#{n}</span>)}</span>
                     <ChevronRight className={`mt-0.5 size-3.5 shrink-0 text-fg-4 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
-                  </button>
+                  </Button>
                   {isOpen && (
                     <div className="space-y-1.5 border-t border-line px-3 py-2.5 pl-8">
                       <p className="leading-relaxed text-fg-2">{x.why}</p>
