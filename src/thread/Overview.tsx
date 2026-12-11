@@ -186,7 +186,7 @@ export function TicketOverview({ t, why, onPr, onOpen, onStack }: {
       )}
 
       <Panel title="The ticket">
-        {t.description.trim() ? <div className="max-h-56 overflow-hidden text-small leading-relaxed text-fg-2 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"><Md text={t.description} /></div> : <p className="text-small text-fg-3">No description.</p>}
+        {t.description.trim() ? <div className="max-h-12 overflow-hidden text-small leading-relaxed text-fg-2 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]"><Md text={t.description} /></div> : <p className="text-small text-fg-3">No description.</p>}
         <button onClick={onOpen} className={`${more} mt-2`}>Read the whole ticket<ArrowRight className="size-3.5" /></button>
       </Panel>
     </div>
