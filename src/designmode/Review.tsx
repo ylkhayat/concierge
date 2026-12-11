@@ -96,14 +96,14 @@ export function Marked({ src, alt, marks, numbers, focus, onPart, compact }: {
   src: string; alt: string; marks: Mark[]; numbers: Map<string, number>; focus?: string; onPart?: (part: string) => void; compact?: boolean
 }) {
   return (
-    <span className="relative block">
+    <span className="relative block overflow-hidden rounded-chip bg-surface-1 shadow-e1 ring-1 ring-line">
       <img src={src} alt={alt} loading="lazy" className={`block w-full ${compact ? 'max-h-72 object-contain object-left-top' : ''}`} />
       {marks.map((m, i) => {
         const n = m.part ? numbers.get(m.part) : undefined, lit = !focus || focus === m.part
         return (
           <Button variant="bare" key={i} type="button" onClick={(e) => { e.preventDefault(); if (m.part) onPart?.(m.part) }} aria-label={[m.part, m.label].filter(Boolean).join(': ') || `Mark ${i + 1}`}
                   style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%`, animationDelay: `${i * 60}ms` }}
-                  className={`group/mark absolute animate-[mark-in_320ms_var(--ease-spring)_both] rounded-ctl ring-2 transition-[box-shadow,background-color,opacity] duration-200 ${lit ? 'bg-accent/8 ring-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'opacity-40 ring-accent/50'} hover:bg-accent/14 hover:opacity-100`}>
+                  className={`group/mark absolute animate-[mark-in_320ms_var(--ease-spring)_both] rounded-chip ring-1 transition-[box-shadow,background-color,opacity] duration-200 ${lit ? 'bg-accent/6 ring-accent/80' : 'opacity-40 ring-accent/50'} hover:bg-accent/12 hover:opacity-100`}>
             <span className="absolute -left-2.5 -top-2.5 flex size-5 items-center justify-center rounded-full bg-accent text-micro font-semibold text-on-accent shadow-e1 ring-2 ring-surface-1">{n ?? i + 1}</span>
             {m.label && <span className="pointer-events-none absolute left-0 top-full z-10 mt-1.5 hidden w-max max-w-56 rounded-ctl bg-surface-2 px-2 py-1 text-left text-micro text-fg-1 shadow-e2 ring-1 ring-line group-hover/mark:block"><b className="font-semibold">{m.part}</b>{m.part ? ' · ' : ''}{m.label}</span>}
           </Button>
@@ -118,13 +118,13 @@ export function ShotPair({ pr, sha, shot, compact, marks = true, numbers = new M
   pr: string; sha: string; shot: Shot; compact?: boolean; marks?: boolean; numbers?: Map<string, number>; focus?: string; onPart?: (part: string) => void
 }) {
   return (
-    <div className={`grid gap-px bg-line ${shot.before && shot.after ? 'sm:grid-cols-2' : ''}`}>
+    <div className={`grid min-w-0 gap-3 ${shot.before && shot.after ? 'sm:grid-cols-2' : ''}`}>
       {(['before', 'after'] as const).map((side) => shot[side] ? (
-        <figure key={side} className="bg-surface-1">
-          <figcaption className="flex items-center gap-2 px-3 pt-2 label text-fg-4">{side === 'before' ? 'Before' : shot.before ? 'After' : 'New'}{shot.viewport ? <span className="font-normal normal-case">{shot.viewport}{shot.width ? ` · ${shot.width}px` : ''}</span> : null}
+        <figure key={side} className="min-w-0 rounded-ctl bg-fill/45 ring-1 ring-line/60">
+          <figcaption className="flex items-center gap-2 px-3 pt-2.5 label text-fg-4">{/* a baseline's captures are all "new": the word says nothing there */}{side === 'before' ? 'Before' : shot.before ? 'After' : pr.startsWith('repo:') ? null : 'New'}{shot.viewport ? <span className="min-w-0 truncate font-normal normal-case">{shot.viewport}{shot.width ? ` · ${shot.width}px` : ''}</span> : null}
             <Tip text="Open full size" side="bottom"><a href={shotUrl(pr, sha, shot[side]!)} target="_blank" rel="noreferrer" aria-label="Open full size" className="ml-auto text-fg-4 hover:text-fg-1"><ExternalLink className="size-3" /></a></Tip>
           </figcaption>
-          <div className="p-2">
+          <div className="p-3 pt-2">
             <Marked src={shotUrl(pr, sha, shot[side]!)} alt={`${shot.name}, ${side}`} compact={compact} numbers={numbers} focus={focus} onPart={onPart}
                     marks={marks ? (shot.marks ?? []).filter((m) => (m.side ?? 'after') === side) : []} />
           </div>
@@ -170,7 +170,7 @@ export function Gallery({ pr, set }: { pr: string; set: VisualSet }) {
             <h3 className="text-small font-semibold text-fg-1">{s.name}</h3>
             {s.note && <p className="min-w-0 flex-1 text-meta text-fg-3">{s.note}</p>}
           </header>
-          <ShotPair pr={pr} sha={set.sha} shot={s} />
+          <div className="p-4"><ShotPair pr={pr} sha={set.sha} shot={s} /></div>
         </section>
       ))}
     </div>
@@ -229,12 +229,18 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
                   {users.length > 0 && <Button variant="bare" onClick={() => { setFocus(c.name); setLens('affected') }} className="ml-auto text-meta font-medium text-accent-text hover:underline">Used in {users.length}</Button>}
                   {c.file && <p className="w-full truncate font-mono text-micro text-fg-4" title={c.file}>{c.file}</p>}
                 </header>
-                {shots.length ? shots.map((x) => (
-                  <div key={`${x.name}:${x.viewport ?? ''}`}>
-                    {(x.note || shots.length > 1) && <p className="px-4 pt-2 text-meta text-fg-3"><span className="font-medium text-fg-2">{x.name}</span>{x.note ? ` · ${x.note}` : ''}</p>}
-                    <ShotPair pr={pr} sha={set.sha} shot={x} compact marks={marks} numbers={numbers} onPart={toPart} />
-                  </div>
-                )) : <p className="px-4 py-3 text-meta text-fg-3">Not captured on its own: see where it shows under Affected.</p>}
+                {shots.length ? [...shots.reduce((m, x) => m.set(x.name, [...(m.get(x.name) ?? []), x]), new Map<string, Shot[]>())].map(([name, xs]) => {
+                  const state = name.startsWith(`${c.name} · `) ? name.slice(c.name.length + 3) : name, note = xs.find((x) => x.note)?.note
+                  const widths = [...xs].sort((a, b) => (a.width ?? 0) - (b.width ?? 0)), beside = widths.length === 2 && !widths.some((x) => x.before && x.after)
+                  return (
+                    <div key={name} className="px-4 pb-4 pt-3">
+                      <p className="mb-2 text-meta text-fg-3"><span className="font-medium text-fg-1">{state}</span>{note ? ` · ${note}` : ''}</p>
+                      <div className={`grid items-start gap-3 ${beside ? 'grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]' : ''}`}>
+                        {widths.map((x) => <ShotPair key={x.viewport ?? ''} pr={pr} sha={set.sha} shot={x} compact marks={marks} numbers={numbers} onPart={toPart} />)}
+                      </div>
+                    </div>
+                  )
+                }) : <p className="px-4 py-3 text-meta text-fg-3">Not captured on its own: see where it shows under Affected.</p>}
               </section>
             )
           })}
@@ -273,7 +279,7 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
                       {shots.map((x) => (
                         <div key={`${x.name}:${x.viewport ?? ''}`} className="border-t border-line">
                           {x.note && <p className="px-4 pt-2 text-meta text-fg-3">{x.note}</p>}
-                          <ShotPair pr={pr} sha={set.sha} shot={x} marks={marks} numbers={numbers} focus={focus} onPart={setFocus} />
+                          <div className="px-4 pb-4 pt-2"><ShotPair pr={pr} sha={set.sha} shot={x} marks={marks} numbers={numbers} focus={focus} onPart={setFocus} /></div>
                         </div>
                       ))}
                       {!shots.length && <p className="border-t border-line px-4 py-2.5 text-meta text-fg-3">Not captured. Ask for it in the conversation: “capture {a.name}”.</p>}
