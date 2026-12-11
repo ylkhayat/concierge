@@ -454,7 +454,7 @@ export function Focus({ pr, sha, shot, origin, live, target, lit: litPart, onPar
   const page = useRef<HTMLIFrameElement>(null)
   useEffect(() => { try { const d = page.current?.contentDocument; if (d) d.documentElement.style.zoom = String(R) } catch { /* not the same origin: as drawn */ } }, [R, ready])
   // the component lit: the one rested on here, else the one pointed at in the list (or pinned, or glided to)
-  const showPart = hoverMark?.part ?? litPart ?? target
+  const showPart = litPart ?? target // resting on a component names it (the label), and lights nothing: only the list and a click do
   const lastPart = useRef<string | undefined>(undefined)
   if (showPart) lastPart.current = showPart
   const litMarks = useMemo(() => marks.filter((m) => m.part && m.part === lastPart.current), [marks, lastPart.current]) // eslint-disable-line react-hooks/exhaustive-deps
