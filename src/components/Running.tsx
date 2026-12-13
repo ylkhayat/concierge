@@ -256,7 +256,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-w-max items-center" style={{ gridTemplateColumns: `minmax(22rem,30rem) repeat(${slots.length}, 7.5rem) minmax(4.5rem,1fr)` }}>
             {/* the axis: machines, then their worktrees by number, each shaded by how recently it was used */}
-            <div className="sticky left-0 top-0 z-20 row-span-2 self-stretch bg-surface-1 px-3 py-2 text-micro text-fg-4">work, and what it started<span className="block">→ the worktree each holds</span></div>
+            <div className="sticky left-0 top-0 z-20 row-span-2 self-stretch bg-surface-1 px-3 py-2 text-micro text-fg-4">{slots.length > 0 && <>work, and what it started<span className="block">→ the worktree each holds</span></>}</div>
             {machines.map((m) => { const n = slots.filter((x) => x.machine === m), b = n.filter((x) => x.busy).length; return (
               <div key={m} style={{ gridColumn: `span ${n.length}` }} className="sticky top-0 z-10 flex items-center gap-1 overflow-hidden border-l border-line bg-surface-1 px-1.5 pt-2 text-micro">
                 <Server className="size-3 shrink-0 text-fg-3" /><span className="truncate font-medium text-fg-1">{m}</span><span className="ml-auto shrink-0 tabular-nums text-fg-3">{b}<span className="text-fg-4">/{n.length}</span></span>
@@ -320,10 +320,10 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
         </div>
       </section>
 
-      <p className="flex shrink-0 items-center gap-1.5 text-micro text-fg-4">
-        cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-run/15" /><span className="size-2.5 rounded-xs bg-run/30" /><span className="size-2.5 rounded-xs bg-run/50" /><span className="size-2.5 rounded-xs bg-run" />in use
-        <span className="ml-2">a worktree's shade: how recently it was used · a lit cell: the worktree that line holds · point at a run for its terminal, click it for its background work</span>
-      </p>
+      {slots.length > 0 && <p className="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-micro text-fg-4">
+        <span className="flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-run/15" /><span className="size-2.5 rounded-xs bg-run/30" /><span className="size-2.5 rounded-xs bg-run/50" /><span className="size-2.5 rounded-xs bg-run" />in use</span>
+        <span className="ml-2">a worktree's shade: how recently it was used · point at a run for its terminal, click it for its background work</span>
+      </p>}
       {sel && <section className="card max-h-[55vh] shrink-0 animate-[rise-in_260ms_var(--ease-out)] overflow-auto p-3.5">
         <p className="mb-2 flex items-center gap-2 text-meta font-medium text-fg-1"><span className="min-w-0 flex-1 truncate">{sel.label}</span><button onClick={() => setPicked(undefined)} className="btn-ghost btn-sm">Close</button></p>
         <Missions key={sel.key} r={sel} toast={toast} />
