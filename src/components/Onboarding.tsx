@@ -95,9 +95,9 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
       // the steps as this setup has them (before the state above is in)
       const list = STEPS.filter((x) => (x.id !== 'tailscale' || s.fleet) && (x.id !== 'skills' || s.config.workspaces.includes('review')) && (x.id !== 'exec' || s.config.workspaces.includes('exec')))
       const at = (k?: string) => Math.max(0, list.findIndex((x) => x.id === k))
-      // reopening from Settings starts at the workspaces: the sign-ins are done by then. A first setup goes back to
+      // reopening from Settings starts at the first step, like any tour. A first setup goes back to
       // where it was left (a GitHub sign-in that lapsed since comes first again)
-      setStep(onClose ? at('spaces') : s.checks && !s.checks.github.ok ? 0 : at(s.onboardingStep))
+      setStep(onClose ? 0 : s.checks && !s.checks.github.ok ? 0 : at(s.onboardingStep))
     }
     setSpaces(s.config.workspaces)
     setCommands({ review: s.config.review, revise: s.config.revise })
@@ -190,7 +190,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
   useEffect(() => { if (setup && !onClose) void api('/setup/step', { step: furthest }).catch(() => {}) }, [furthest, !!setup]) // eslint-disable-line react-hooks/exhaustive-deps
   // a sign-in that finishes while its step is open moves on by itself (the agents' step waits: you may add more; so does
   // Tailscale's, which then shows the machines it found)
-  const signedIn = id === 'github' ? !!c?.github.ok : undefined
+  const signedIn = id === 'github' && c ? !!c.github.ok : undefined // (nothing until it is read: a sign-in that was already there is no sign-in to move on from)
   const wasIn = useRef(signedIn)
   useEffect(() => {
     const before = wasIn.current; wasIn.current = signedIn
@@ -219,7 +219,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
             <span className="flex size-9 items-center justify-center rounded-ctl bg-accent text-white shadow-md shadow-accent/30"><GitPullRequestArrow className="size-5" /></span>
             <div>
               <div className="font-semibold tracking-tight">Concierge</div>
-              <div className="text-meta text-fg-3">{onClose ? 'Settings' : 'Let’s get you set up'}</div>
+              {!onClose && <div className="text-meta text-fg-3">Let’s get you set up</div>}
             </div>
           </div>
           <ol className="flex gap-1 md:flex-col">
@@ -273,9 +273,6 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
                             body={`Ship your Linear tickets: an agent runs your exec command and opens the PRs.${setup.linearKey ? ' Linear is connected.' : ''}`} />
                   </div>
                 </div>
-                {spaces.includes('exec') && !setup.linearKey && (
-                  <KeyField name="LINEAR_API_KEY" placeholder="lin_api_…" hint={<>A personal API key: Linear → Settings → Security &amp; access.</>} onSaved={load} toast={toast} />
-                )}
               </Step>
             ) : id === 'repos' ? (
               <Step title="Pick the repositories to watch" lead="Concierge reviews PRs in these repos, using a local checkout of each. Suggestions come from your recent PR activity and the clones it found on this machine.">
@@ -319,6 +316,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
               <div data-accent="exec">
                 <Step title="Set up Ship" lead="The command an agent runs to ship a ticket, and what its runs may use without asking. Save, then continue. Which repository each Linear team is worked in is set per workspace, in Settings.">
                   <div className="space-y-4">
+                    {!setup.linearKey && <KeyField name="LINEAR_API_KEY" placeholder="lin_api_…" hint={<>A personal API key: Linear → Settings → Security &amp; access.</>} onSaved={load} toast={toast} />}
                     <WorkflowCard work="exec" title="Ship a ticket" icon={Rocket} trigger="When you press Run on tickets; several are stacked in the order picked" value={setup.config.exec?.command ?? ''}
                                   suggested={guess.exec?.command} onSave={(v) => saveExec({ exec: { ...setup.config.exec, command: v } }, 'Ship command saved')} />
                     <ExecSetup setup={setup} saveConfig={saveExec} />
