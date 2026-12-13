@@ -355,6 +355,7 @@ function Worked({ items, until, open: start, live, render }: { items: Activity[]
           <span className="text-fg-4">{[steps && ` · ${steps} step${steps === 1 ? '' : 's'}`, notes && ` · ${notes} note${notes === 1 ? '' : 's'}`].filter(Boolean).join('')}{names.length > 0 && ` · ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` +${names.length - 4}` : ''}`}</span>
         </span>
         <ChevronRight className={`size-3.5 shrink-0 text-fg-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+        {!live && <time className="shrink-0 pl-1 font-mono text-micro tabular-nums text-fg-4" title={stamp(items[0].at)}>{clock(items[0].at)}</time>}
       </button>
       {open && <ol className="ml-[7px] mt-0.5 animate-[fade-in_160ms] border-l border-line pl-2.5">{items.map(render)}</ol>}
     </li>

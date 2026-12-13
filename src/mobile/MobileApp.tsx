@@ -12,7 +12,7 @@ import type { Overlay } from '../../server/explain.ts'
 import type { RunEvent } from '../../server/lifecycle.ts'
 import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
 import { useArm } from '../arm.tsx'
-import { groupOf, GROUPS } from '../components/ExecList.tsx'
+import { groupOf, GROUPS, ticketWaits } from '../components/ExecList.tsx'
 import { waiting } from '../components/PrList.tsx'
 import { Read, readingList } from '../components/Read.tsx'
 import type { Rules } from '../desk.ts'
@@ -252,7 +252,7 @@ function Tickets({ tickets: all, now, onOpen, onMenu, machine }: { tickets: Tick
   const repos = [...new Set(inTeam.map((t) => t.repo).filter((r): r is string => !!r))].sort()
   const [repo, setRepo] = useState('all')
   const list = repo === 'all' ? inTeam : inTeam.filter((t) => t.repo === repo)
-  const asks = list.filter((t) => groupOf(t).id === 'needs-you').length
+  const asks = list.filter(ticketWaits).length // one count everywhere (it said 3 where the desktop said 6: to fix is waiting on you too)
   return (
     <>
       <Head machine={machine} title="Tickets" sub={`${list.length} ticket${list.length === 1 ? '' : 's'}${asks ? ` · ${asks} waiting on you` : ''}`} onMenu={onMenu}>

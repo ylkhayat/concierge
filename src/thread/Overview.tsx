@@ -22,10 +22,10 @@ function VisualsPanel({ id }: { id: string }) {
   const open = () => { location.assign(`/design#${encodeURIComponent(id)}`) }
   return <VisualsGlance id={id}>{(strip) => <Panel title="What it looks like" aside={<button onClick={open} className={more}>Open in Design<ArrowRight className="size-3.5" /></button>}>{strip}</Panel>}</VisualsGlance>
 }
-const Panel = ({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) => (
-  <section className="card">
-    <div className="flex items-center gap-2 border-b border-line px-3.5 py-2"><h3 className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1">{title}</h3>{aside}</div>
-    <div className="px-3.5 py-3">{children}</div>
+const Panel = ({ title, aside, children, fill }: { title: string; aside?: ReactNode; children: ReactNode; fill?: boolean }) => (
+  <section className={`card ${fill ? 'flex min-h-0 flex-col' : 'shrink-0'}`}>
+    <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2"><h3 className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1">{title}</h3>{aside}</div>
+    <div className={`px-3.5 py-3 ${fill ? 'flex min-h-0 flex-col' : ''}`}>{children}</div>
   </section>
 )
 const Fact = ({ k, tone, children }: { k: string; tone: 'ok' | 'wait' | 'fail' | 'run' | 'idle'; children: ReactNode }) => (
@@ -156,17 +156,18 @@ export function TicketOverview({ t, why, onPr, onOpen, onStack }: {
   const run = t.run
   const said = t.lastComment
   return (
-    <div className="space-y-3 p-3.5">
-      {/* the facts only: its state is the header's (with its Linear state), and what happens next the Next panel's */}
-      <Panel title="Where it stands">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3.5">
+      {/* the facts only: its state is the header's (with its Linear state), and what happens next the Next panel's.
+          With nothing to say (no run, nobody commented) the card is left out: "No run yet, no comments" said the header again */}
+      {(run || t.queued || t.busy || t.waitsOn || t.agentWaiting || said) && <Panel title="Where it stands">
         <Fact k="Agent" tone={t.queued ? 'idle' : t.busy ? 'run' : run?.state === 'failed' ? 'fail' : run?.state === 'done' ? 'ok' : 'idle'}>
-          {t.queued ? `Queued: ${t.queued.why}` : t.busy ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}` : run ? `${run.label ?? 'Ship'} ${run.state}${run.costUsd ? ` · $${run.costUsd.toFixed(2)}` : ''}` : 'No run yet'}
+          {t.queued ? `Queued: ${t.queued.why}` : t.busy ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}` : run ? `${run.label ?? 'Ship'} ${run.state}${run.state === 'failed' && run.error ? `: ${run.error}` : ''}${run.costUsd ? ` · $${run.costUsd.toFixed(2)}` : ''}` : 'No run yet'}
         </Fact>
         {/* the one sign-in it waits for, made here (a <p> can't hold it: beside it, under its words) */}
         {t.queued?.signIn && <div className="pl-[6.625rem]"><SignInHere machine={t.queued.signIn.machine} account={t.queued.signIn.account} /></div>}
         {t.waitsOn && <Fact k="Stack" tone="wait">Ready; submitted once {t.waitsOn} {t.waitsOn.includes(',') ? 'are' : 'is'} too</Fact>}
         <Fact k="Linear" tone={t.agentWaiting ? 'wait' : 'idle'}>{t.agentWaiting ? 'The agent asked on the ticket' : said ? `${said.by} commented last` : 'No comments'}</Fact>
-      </Panel>
+      </Panel>}
 
       {t.prs.length > 0 && (
         <Panel title={t.prs.length > 1 ? 'Its pull requests' : 'Its pull request'} aside={onStack ? <button onClick={() => onStack(`stack:ticket:${t.id}`)} className={more}>Open the stack<ArrowRight className="size-3.5" /></button> : undefined}>
@@ -185,9 +186,11 @@ export function TicketOverview({ t, why, onPr, onOpen, onStack }: {
         </Panel>
       )}
 
-      <Panel title="The ticket">
-        {t.description.trim() ? <div className="max-h-12 overflow-hidden text-small leading-relaxed text-fg-2 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]"><Md text={t.description} /></div> : <p className="text-small text-fg-3">No description.</p>}
-        <button onClick={onOpen} className={`${more} mt-2`}>Read the whole ticket<ArrowRight className="size-3.5" /></button>
+      {/* what it asks for, all of it, scrolling inside the card where it is long (two lines of it sat over an empty
+          column); the Ticket tab has it with its comments */}
+      <Panel title="The ticket" fill>
+        {t.description.trim() ? <div className="min-h-12 overflow-y-auto text-small leading-relaxed text-fg-2"><Md text={t.description} /></div> : <p className="text-small text-fg-3">No description.</p>}
+        <button onClick={onOpen} className={`${more} mt-2 shrink-0 self-start`}>Open the ticket and its comments<ArrowRight className="size-3.5" /></button>
       </Panel>
     </div>
   )
