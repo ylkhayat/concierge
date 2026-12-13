@@ -116,6 +116,8 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),
   agentWaiting: false, prs: [], closedPrs: [], bucket: ['needs-you', 'tend', 'in-progress', 'todo', 'todo'][i % 5], repo: 'acme/app', busy: false, env: { env: 'unknown', source: 'none', detail: '' }, linked: [], background: 0 }))
+// two explained PRs (#100 and #108) so the phone's Read tab has something in it (MOCK_NOREAD=1: none)
+if (!process.env.MOCK_NOREAD) for (const p of listPrs) if (p.number === 100 || p.number === 108) p.explain = { state: 'done', headSha: p.headSha, endedAt: new Date(now - 1800e3).toISOString() }
 // MOCK_TEAMS=1: tickets over two teams and two repositories, one with a very long title (the phone's chips)
 if (process.env.MOCK_TEAMS) listTickets.forEach((t, i) => { if (i % 3 === 2) Object.assign(t, { team: 'BIL', repo: 'acme/api' }); if (i === 4) t.title = 'Make the proration path read the paused seat date before it changes the invoice and the reminder emails sent to every member of every team on a leave'.repeat(2) })
 // two tickets with a run, so the page's other states can be looked at: AC-202 at work, AC-207 failed

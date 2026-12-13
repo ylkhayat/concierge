@@ -12,7 +12,7 @@ import type { Overlay } from '../../server/explain.ts'
 import type { RunEvent } from '../../server/lifecycle.ts'
 import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
 import { useArm } from '../arm.tsx'
-import { groupOf, GROUPS, ticketWaits, WAITS } from '../components/ExecList.tsx'
+import { groupOf, GROUPS, ticketWaits } from '../components/ExecList.tsx'
 import { waiting } from '../components/PrList.tsx'
 import { Read, readingList } from '../components/Read.tsx'
 import type { Rules } from '../desk.ts'
@@ -47,6 +47,10 @@ function useShort() {
   return short
 }
 const busyPr = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
+/** What waits on you: the one count, for the tab's badge, the head's line and the two sides' badges. */
+const waitsOnYou = (p: PrView) => !p.closed && !busyPr(p) && (p.flow.state === 'asks' || waiting(p))
+/** A sheet keeps its height when its state changes while it is open (not started, running, failed). */
+const SHEET_MIN = { minHeight: '58dvh' }
 
 /**
  * Concierge on a phone: its own app, not the desktop one squeezed. Four tabs, Tickets (by team and repo), PRs
@@ -89,8 +93,8 @@ export function MobileApp() {
   const pr = open?.kind === 'pr' ? prs?.find((p) => p.id === open.id) : undefined
   const ticket = open?.kind === 'ticket' ? tickets.find((t) => t.id === open.id) : undefined
   const tourPr = tour ? prs?.find((p) => p.id === tour) : undefined
-  const ticketsWaiting = tickets.filter((t) => WAITS.includes(groupOf(t).id)).length
-  const prsWaiting = (prs ?? []).filter((p) => !p.closed && (waiting(p) || p.flow.state === 'asks')).length
+  const ticketsWaiting = tickets.filter(ticketWaits).length
+  const prsWaiting = (prs ?? []).filter(waitsOnYou).length
   const toRead = prs ? readingList(prs, tickets, RULES).flatMap((g) => g.prs).filter(waiting).length : 0
   const working = (prs ?? []).filter(busyPr).length + tickets.filter((t) => t.busy).length
 
@@ -103,7 +107,7 @@ export function MobileApp() {
           // the explanations, one PR after another (the desktop's Read): the list scrolls as a page like the other tabs;
           // a tour fills the screen down to the tabs (pinned to them: a height from 100dvh is off on an iPhone; a grid row, as
           // pinning alone gives the tour no height to fill and it would grow past the screen instead of scrolling)
-          : tab === 'read' ? <div data-noswipe={reading ? '' : undefined} className={reading ? `fixed inset-x-0 top-0 z-30 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-fill/60 pt-[env(safe-area-inset-top)] bottom-[calc(61px+env(safe-area-inset-bottom))]` : ''} style={reading && short ? { bottom: 'calc(49px + env(safe-area-inset-bottom))' } : undefined}><Read prs={prs} tickets={tickets} rules={RULES} selected={reading} onSelect={setReading} toast={toast} /></div>
+          : tab === 'read' ? <div data-noswipe={reading ? '' : undefined} className={reading ? `fixed inset-x-0 top-0 z-30 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-fill/60 pt-[env(safe-area-inset-top)] bottom-[calc(61px+env(safe-area-inset-bottom))]` : ''} style={reading && short ? { bottom: 'calc(49px + env(safe-area-inset-bottom))' } : undefined}>{reading ? <Read prs={prs} tickets={tickets} rules={RULES} selected={reading} onSelect={setReading} toast={toast} /> : <ReadTab prs={prs} tickets={tickets} onOpen={setReading} onMenu={() => setMenu(true)} machine={me?.machine} />}</div>
           : tab === 'standup' ? <StandupTab tickets={tickets} toast={toast} onOpen={(id) => setOpen({ kind: 'ticket', id })} onMenu={() => setMenu(true)} machine={me?.machine} />
           : <Agents prs={prs} tickets={tickets} alerts={alerts} now={now} onOpen={setOpen} onMenu={() => setMenu(true)} machine={me?.machine} />}
       </div>
@@ -158,7 +162,11 @@ function Head({ title, sub, onMenu, machine, children }: { title: string; sub: s
     <header className={`${short ? '' : 'sticky top-0'} z-20 pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-[background-color,box-shadow] duration-200 ${slim ? 'bg-fill/80 shadow-[0_1px_0_rgb(0_0_0/0.06)] dark:shadow-[0_1px_0_rgb(255_255_255/0.06)]' : 'bg-fill/60'}`}>
       <div className={`flex items-center gap-3 px-5 transition-[padding] duration-200 ${slim ? 'pb-1.5 pt-1.5' : 'pb-2 pt-3'}`}>
         <div className="min-w-0 flex-1">
-          <h1 className={`origin-left truncate font-bold leading-tight tracking-tight transition-[font-size] duration-200 ease-[var(--ease-out)] ${slim ? 'text-title' : 'text-display'}`}>{title}</h1>
+          {/* on its side the slim head keeps what the page holds (the waiting count), beside the title */}
+          <div className="flex min-w-0 items-baseline gap-3">
+            <h1 className={`origin-left shrink-0 truncate font-bold leading-tight tracking-tight transition-[font-size] duration-200 ease-[var(--ease-out)] ${slim ? 'text-title' : 'text-display'}`}>{title}</h1>
+            {short && <p className="min-w-0 truncate text-body text-fg-3">{sub}</p>}
+          </div>
           {!slim && <p className="truncate text-body text-fg-3">{sub}{machine && <span className="text-fg-3"> · on {machine[0].toUpperCase() + machine.slice(1)}</span>}</p>}
         </div>
         <Button variant="bare" onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all ${slim ? 'relative size-8 before:absolute before:-inset-2' : 'size-11 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></Button>
@@ -173,9 +181,19 @@ type ChipGroup = { value: string; options: { id: string; label: string; n?: numb
  *  scroll, so swipes there stay in it). */
 function Chips({ groups }: { groups: ChipGroup[] }) {
   const shown = groups.filter((g) => g.options.length > 2)
+  const row = useRef<HTMLDivElement>(null)
+  // a fade at the right edge says there is more to scroll to; with nothing cut off there is none
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const el = row.current
+    if (!el) return
+    const f = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+    f(); el.addEventListener('scroll', f, { passive: true }); addEventListener('resize', f)
+    return () => { el.removeEventListener('scroll', f); removeEventListener('resize', f) }
+  })
   if (!shown.length) return null
   return (
-    <div data-noswipe className="-mt-1 flex items-center gap-1.5 overflow-x-auto px-5 pb-2.5 pt-1 [mask-image:linear-gradient(90deg,#000_90%,transparent)] [scrollbar-width:none]">
+    <div ref={row} data-noswipe className={`-mt-1 flex items-center gap-1.5 overflow-x-auto px-5 pb-2.5 pt-1 [scrollbar-width:none] ${more ? '[mask-image:linear-gradient(90deg,#000_82%,transparent)]' : ''}`}>
       {shown.map((g, gi) => [
         gi > 0 && <span key={`d${gi}`} aria-hidden className="mx-1 h-5 w-px shrink-0 bg-fill-strong" />,
         ...g.options.map((o) => (
@@ -206,14 +224,14 @@ function Section({ title, dot, n, folded, children }: { title: string; dot?: str
   )
 }
 
-function Row({ onClick, dot, top, title, meta, right }: { onClick: () => void; dot: string; top: ReactNode; title: string; meta?: ReactNode; right?: ReactNode }) {
+function Row({ onClick, dot, top, text, meta, right }: { onClick: () => void; dot: string; top: ReactNode; text: string; meta?: ReactNode; right?: ReactNode }) {
   return (
     <li className="border-b border-line last:border-0 ">
       <Button variant="bare" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-hover">
         <span className={`size-2.5 shrink-0 rounded-full ${dot}`} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 text-small text-fg-3">{top}</span>
-          <span className="mt-0.5 line-clamp-2 text-reading font-medium leading-snug">{title}</span>
+          <span className="mt-0.5 line-clamp-2 text-reading font-medium leading-snug">{text}</span>
           {meta && <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small text-fg-3">{meta}</span>}
         </span>
         {right}
@@ -233,23 +251,21 @@ function StandupTab({ tickets, toast, onOpen, onMenu, machine }: { tickets: Tick
   const top = (id: string, project?: string) => <><span className="font-mono font-medium">{id}</span>{project && <span className="truncate">{project}</span>}</>
   return (
     <>
-      <Head machine={machine} title="Standup" sub={since ? `${day === new Date().toLocaleDateString('sv') ? 'Today' : 'Next'} · since ${since}` : 'Gathering what you did…'} onMenu={onMenu}>
+      <Head machine={machine} title="Standup" sub={since ? `What changed since ${since}` : 'Gathering what you did…'} onMenu={onMenu}>
         <div className="px-5 pb-2.5">
-          <button onClick={copy} disabled={!s} className="flex h-11 w-full items-center justify-center gap-2 rounded-full btn-primary text-body font-semibold disabled:opacity-40">
-            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}Copy the facts
-          </button>
+          <Button variant="quiet" size="sm" icon={copied ? Check : Copy} onClick={copy} disabled={!s}>Copy the facts</Button>
         </div>
       </Head>
       {!s ? <div className="flex justify-center py-16"><LoaderCircle className="size-6 animate-spin text-fg-3" /></div> : <>
         {empty && <Empty className="py-16" title="Nothing on your tickets for this standup yet." />}
         <Section title="Did" dot="bg-ok" n={done.length}>
-          {done.map((d) => <Row key={d.id} onClick={() => onOpen(d.id)} dot="bg-ok" top={top(d.id, d.project)} title={d.title} meta={<span>{progressOf(d)}</span>} />)}
+          {done.map((d) => <Row key={d.id} onClick={() => onOpen(d.id)} dot="bg-ok" top={top(d.id, d.project)} text={d.title} meta={<span>{progressOf(d)}</span>} />)}
         </Section>
         <Section title="Blocked" dot="bg-fail" n={blockers.length}>
-          {blockers.map((b) => <Row key={b.id} onClick={() => onOpen(b.id)} dot="bg-fail" top={top(b.id, b.project)} title={b.title} meta={<span className="text-fail-text">{b.why}</span>} />)}
+          {blockers.map((b) => <Row key={b.id} onClick={() => onOpen(b.id)} dot="bg-fail" top={top(b.id, b.project)} text={b.title} meta={<span className="text-fail-text">{b.why}</span>} />)}
         </Section>
         <Section title="Next" dot="bg-accent" n={plan.length}>
-          {plan.map((n) => <Row key={n.id} onClick={() => onOpen(n.id)} dot="bg-accent" top={top(n.id, n.project)} title={n.title} meta={<span>{planOf(n)}</span>} />)}
+          {plan.map((n) => <Row key={n.id} onClick={() => onOpen(n.id)} dot="bg-accent" top={top(n.id, n.project)} text={n.title} meta={<span>{planOf(n)}</span>} />)}
         </Section>
         <section className="space-y-3 px-4 pt-5">
           <h2 className="px-1 text-reading font-semibold text-fg-2">Your notes</h2>
@@ -269,6 +285,7 @@ function StandupTab({ tickets, toast, onOpen, onMenu, machine }: { tickets: Tick
 
 function Tickets({ tickets: all, now, onOpen, onMenu, machine }: { tickets: TicketView[]; now: number; onOpen: (id: string) => void; onMenu: () => void; machine?: string }) {
   const tickets = all.filter((t) => t.bucket !== 'closed') // kept only so what names them still opens
+  const manyRepos = new Set(tickets.map((t) => t.repo).filter(Boolean)).size > 1 // a repo is named on a row only when there is a choice
   const teams = [...new Set(tickets.map((t) => t.team))].sort()
   const [team, setTeamState] = useState<string>(() => kept('m-team', 'all'))
   const setTeam = (v: string) => { setTeamState(v); keep('m-team', v); setRepo('all') }
@@ -282,19 +299,21 @@ function Tickets({ tickets: all, now, onOpen, onMenu, machine }: { tickets: Tick
       <Head machine={machine} title="Tickets" sub={`${list.length} ticket${list.length === 1 ? '' : 's'}${asks ? ` · ${asks} waiting on you` : ''}`} onMenu={onMenu}>
         <Chips groups={[
           { value: team, onChange: setTeam, options: [{ id: 'all', label: 'All teams', n: tickets.length }, ...teams.map((x) => ({ id: x, label: x, n: tickets.filter((t) => t.team === x).length }))] },
-          { value: repo, onChange: setRepo, options: [{ id: 'all', label: 'Every repo' }, ...repos.map((r) => ({ id: r, label: r.split('/')[1] ?? r, n: inTeam.filter((t) => t.repo === r).length }))] },
+          { value: repo, onChange: setRepo, options: [{ id: 'all', label: 'All repos' }, ...repos.map((r) => ({ id: r, label: r.split('/')[1] ?? r, n: inTeam.filter((t) => t.repo === r).length }))] },
         ]} />
       </Head>
-      {!list.length && <Empty className="py-16" title="No tickets here." />}
+      {!list.length && (all.length
+        ? <Empty className="py-16" title="No tickets here" hint="Try another team or repo." />
+        : <Empty className="py-16" title="No tickets yet" hint="Tickets assigned to you in Linear show up here." />)}
       {GROUPS.map((g) => {
         const rows = list.filter((t) => groupOf(t).id === g.id)
         return (
           <Section key={g.id} title={g.title} dot={g.dot} n={rows.length} folded={['backlog', 'shipped', 'triage', 'handed'].includes(g.id)}>
             {rows.map((t) => (
               <Row key={t.id} onClick={() => onOpen(t.id)} dot={g.dot ?? 'bg-fg-4'}
-                   top={<><span className="font-mono font-medium">{t.id}</span>{t.repo && <span>{t.repo.split('/')[1]}</span>}</>}
-                   title={t.title}
-                   meta={<>{t.queued ? <span>Queued · {t.queued.why}</span> : t.busy ? <span className="text-run-text">agent at work{t.run?.phase ? ` · ${t.run.phase}` : ''}</span> : t.bucket === 'needs-you' ? <span className="font-medium text-wait-text">asked you</span> : t.bucket === 'tend' ? <span className="font-medium text-fail-text">needs fixing</span> : /^(to ?do|in progress|backlog|triage)$/i.test(t.state) ? null : <span>{t.state}</span>}
+                   top={<><span className="font-mono font-medium">{t.id}</span>{manyRepos && t.repo && <span>{t.repo.split('/')[1]}</span>}</>}
+                   text={t.title}
+                   meta={<>{t.queued ? <span>Queued · {t.queued.why}</span> : t.busy ? <span className="text-fg-2">agent at work{t.run?.phase ? ` · ${t.run.phase}` : ''}</span> : t.bucket === 'needs-you' ? <span className="font-medium text-wait-text">asked you</span> : t.bucket === 'tend' ? <span className="font-medium text-fail-text">needs fixing</span> : /^(to ?do|in progress|backlog|triage)$/i.test(t.state) ? null : <span>{t.state}</span>}
                      {t.prs.length > 0 && <span>{t.prs.length} PR{t.prs.length === 1 ? '' : 's'}</span>}<span>{ago(t.updatedAt, now)}</span></>} />
             ))}
           </Section>
@@ -327,14 +346,15 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
-           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{t.id}</span><span>{t.team}</span></span>
+           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{t.id}</span></span>
              <span className="mt-1 line-clamp-4 block text-display font-semibold leading-snug tracking-tight">{t.title}</span></>}
            footer={t.busy
              ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
              : !asksOnLinear && t.repo ? <Btn variant="bare" act={starting} why="none" onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</Btn>
              : undefined}>
-      <div className="space-y-5 pt-1">
-        <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={t.busy} at={t.busy ? 1 : run ? 2 : 1} />}
+      <div className="space-y-5 pt-1" style={SHEET_MIN}>
+        {/* the tile says the state in a word; the line under it says the rest (a failure's whole reason), once */}
+        <Vitals inline shipping={<ShippingVital title={t.busy ? (t.queued ? 'Queued' : 'Working') : handedBack ? (run!.state === 'failed' ? 'Failed' : 'Done') : g.id === 'needs-you' ? 'Asks you' : 'Not started'} tone={here.tone === 'idle' ? 'run' : here.tone} busy={t.busy} at={t.busy ? 1 : run ? 2 : 1} />}
                 topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, toast }} />
         {/* Stop is the sheet's own button below, a thumb wide: the line doesn't carry a second one */}
         <Dock next={nextQ} fallback={fallback} here={run ? [`exec:${run.id}`, run.id, target] : [target]} replyUrl={run ? `/exec/${run.id}/reply` : undefined} busy={t.busy} />
@@ -361,7 +381,7 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
             <p className="text-body font-semibold text-fg-3">Pull requests</p>
             <ol className="overflow-hidden rounded-card ring-1 ring-line ">
               {linked.map((p) => 'id' in p
-                ? <Row key={p.id} onClick={() => onPr(p.id)} dot={statusMeta(p.status, p.mine).dot} top={<span className="font-mono">#{p.number}</span>} title={p.title} meta={<span>{statusMeta(p.status, p.mine).label}</span>} />
+                ? <Row key={p.id} onClick={() => onPr(p.id)} dot={statusMeta(p.status, p.mine).dot} top={<span className="font-mono">#{p.number}</span>} text={p.title} meta={<span>{statusMeta(p.status, p.mine).label}</span>} />
                 : <li key={p.url} className="border-b border-line px-4 py-3 last:border-0 "><a href={p.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-reading"><span className="font-mono text-fg-3">#{p.number}</span><span className="min-w-0 flex-1 truncate">{p.title ?? p.url}</span><ArrowUpRight className="size-4 text-fg-3" /></a></li>)}
             </ol>
           </div>
@@ -369,6 +389,31 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
         <a href={t.url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-1 text-reading font-medium text-fg-3">Open on Linear<ArrowUpRight className="size-4" /></a>
       </div>
     </Sheet>
+  )
+}
+
+// --- Read: the explanations to go through ------------------------------------------------------------------------------
+
+function ReadTab({ prs, tickets, onOpen, onMenu, machine }: { prs: PrView[]; tickets: TicketView[]; onOpen: (id: string) => void; onMenu: () => void; machine?: string }) {
+  const order = readingList(prs, tickets, RULES).flatMap((g) => g.prs)
+  const unread = order.filter(waiting).length
+  return (
+    <>
+      <Head machine={machine} title="Read" sub={order.length ? `${order.length} explanation${order.length === 1 ? '' : 's'}${unread ? ` · ${unread} waiting on you` : ''}` : 'Nothing to read yet'} onMenu={onMenu} />
+      {!order.length && <Empty className="py-16" title="Nothing to read yet" hint="Explain a pull request to read it here." />}
+      {order.length > 0 && (
+        <section className="px-4 pt-3">
+          <ol className="overflow-hidden card ">
+            {order.map((p) => {
+              const m = statusMeta(p.status, p.mine)
+              const stale = p.explain?.headSha && p.explain.headSha !== p.headSha
+              return <Row key={p.id} onClick={() => onOpen(p.id)} dot={m.dot} top={<span className="font-mono font-medium">{p.repo.split('/')[1]}#{p.number}</span>} text={p.title}
+                          meta={<><span>{m.label}</span>{stale && <span className="text-wait-text">explained for an earlier push</span>}</>} />
+            })}
+          </ol>
+        </section>
+      )}
+    </>
   )
 }
 
@@ -387,30 +432,31 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
   const rest0 = list.filter((p) => ![...asks0, ...needs0, ...work0, ...done0].includes(p))
   // as on the desktop list (settle.ts): rows keep their section while updates still come in, then move once, so the
   // list under your thumb doesn't reshuffle on every patch
+  const waits = open.filter(waitsOnYou).length
   const [asks, needs, work, done, rest] = useSettled([asks0, needs0, work0, done0, rest0].map((ps, i) => ({ t: String(i), units: ps.map((x) => [x]) })), (x: PrView) => x.id, (x) => x.t, side).map((x) => x.units.flat())
   const row = (p: PrView) => {
     const m = statusMeta(p.status, p.mine)
     return <Row key={p.id} onClick={() => onOpen(p.id)} dot={m.dot}
                 top={<><span className="font-mono font-medium">{p.repo.split('/')[1]}#{p.number}</span>{p.stack && <span>{p.stack.findIndex((s) => s.number === p.number) + 1}/{p.stack.length} in stack</span>}</>}
-                title={p.title} meta={<><span>{m.label}</span><span className="text-ok-text">+{p.additions}</span><span className="text-fail-text">−{p.deletions}</span><span>{ago(p.updatedAt, now)}</span></>}
+                text={p.title} meta={<><span>{m.label}</span><span className="text-ok-text">+{p.additions}</span><span className="text-fail-text">−{p.deletions}</span><span>{ago(p.updatedAt, now)}</span></>}
                 right={p.explain?.state === 'done' ? <Sparkles className="size-4 shrink-0 text-accent" aria-label="explained" /> : undefined} />
   }
   return (
     <>
-      <Head machine={machine} title="Pull requests" sub={asks.length + needs.length ? `${asks.length + needs.length} waiting on you` : list.length ? 'Nothing waiting on you' : '0 open'} onMenu={onMenu}>
+      <Head machine={machine} title="Pull requests" sub={waits ? `${waits} waiting on you` : open.length ? 'Nothing waiting on you' : '0 open'} onMenu={onMenu}>
         <div className="px-5 pb-3">
           <div className="grid grid-cols-2 rounded-ctl bg-fill/70 p-1">
             {(['review', 'mine'] as const).map((v) => (
               <Button variant="bare" key={v} onClick={() => setSide(v)} className={`relative h-10 rounded-ctl text-reading font-semibold transition-all before:absolute before:-inset-y-0.5 before:inset-x-0 ${side === v ? 'sel' : 'text-fg-3'}`}>
                 {v === 'review' ? 'To review' : 'Mine'} <span className="tabular-nums opacity-50">{open.filter((p) => !!p.mine === (v === 'mine')).length}</span>
                 {/* what waits on you on each side, so the other side's never hides */}
-                {((w) => w > 0 && <span className="ml-1.5 inline-block min-w-[18px] rounded-full bg-wait px-1 align-[1px] text-meta font-bold leading-[18px] text-white">{w}</span>)(open.filter((p) => !!p.mine === (v === 'mine') && !busyPr(p) && (p.flow.state === 'asks' || waiting(p))).length)}
+                {((w) => w > 0 && <span className="ml-1.5 inline-block min-w-[18px] rounded-full bg-wait px-1 align-[1px] text-meta font-bold leading-[18px] text-white">{w}</span>)(open.filter((p) => !!p.mine === (v === 'mine') && waitsOnYou(p)).length)}
               </Button>
             ))}
           </div>
         </div>
       </Head>
-      {!list.length && <Empty className="py-16" title={mine ? 'None of your pull requests is open.' : 'No pull requests to review.'} />}
+      {!list.length && <Empty className="py-16" title={mine ? 'None of your pull requests is open' : 'No pull requests to review'} hint={mine ? 'Pull requests you open on GitHub show up here.' : 'Pull requests GitHub asks you to review show up here.'} />}
       <Section title="The agent asks you" dot="bg-accent" n={asks.length}>{asks.map(row)}</Section>
       <Section title="Waiting on you" dot="bg-wait" n={needs.length}>{needs.map(row)}</Section>
       <Section title="Agents at work" dot="bg-run" n={work.length}>{work.map(row)}</Section>
@@ -446,17 +492,20 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
   const nextUrl = `/prs/${enc(pr.id)}/next`, nextQ = useNext(nextUrl)
   const asks = pr.flow.state === 'asks'
   const fallback: Now = busy ? { who: 'agent', state: pr.status === 'queued' ? 'queued' : 'working', line: pr.status === 'queued' ? 'Queued' : 'The agent is working', since: pr.status === 'queued' ? undefined : pr.job?.startedAt, tone: 'run' }
-    : asks ? { who: 'you', state: 'asks', line: 'The agent asks you', tone: 'wait' } : { who: 'nobody', state: 'waiting', line: m.label, tone: 'idle' }
+    : asks ? { who: 'you', state: 'asks', line: 'The agent asks you', tone: 'wait' } : { who: 'nobody', state: 'waiting', line: pr.flow.why, tone: 'idle' }
   const here = nowOf(nextQ, fallback)
+  // the tile says where it stands, in a word; the line under it says why (the flow's reason), so neither repeats the other
+  const stands = busy ? (pr.status === 'queued' ? 'Queued' : 'Working') : asks ? 'Asks you' : m.label
+  // the step panel opens only when there is a step in it
+  const step = !busy && !asks && (pr.flow.next === 'crit' ? !!crit : ['post', 'publish', 'fix', 'finalize', 'retry', 'rerequest', 'merge'].includes(pr.flow.next ?? ''))
   return (
     <Sheet onClose={onClose}
            title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</span>
              <span className="mt-1 line-clamp-4 block text-display font-semibold leading-snug tracking-tight">{pr.title}</span></>}
            footer={busy ? <Btn variant="bare" act={stopping} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn> : undefined}>
-      <div className="space-y-5 pt-1">
-        <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={busy} at={busy ? 1 : 2} why={pr.flow.why} />}
+      <div className="space-y-5 pt-1" style={SHEET_MIN}>
+        <Vitals inline shipping={<ShippingVital title={stands} tone={here.tone === 'idle' ? 'run' : here.tone} busy={busy} at={busy ? 1 : 2} />}
                 topics={{ target, d: talks.d, onChange: talks.set, onSteer: steerMain, toast, here: pr.number }} />
-        <p className="text-reading leading-relaxed text-fg-2 ">{pr.flow.why}</p>
         {busy && <Live feed={feed} />}
         <Bg base={`/prs/${enc(pr.id)}`} count={pr.background} live={busy} toast={toast} />
         {/* an explanation always has a place: the one there is (while a newer one is written), it being written, or a way to start one */}
@@ -482,7 +531,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
         {/* Stop is the sheet's own button below, a thumb wide: the line doesn't carry a second one. The flow's own step
             (review, publish, merge) sits under what is offered */}
         <Dock next={nextQ} fallback={fallback} here={[pr.id, target]} replyUrl={`/prs/${enc(pr.id)}/reply`} replanUrl={pr.mine ? `/prs/${enc(pr.id)}/replan` : undefined} busy={busy}
-              own={!busy && !asks ? <Step pr={pr} post={post} /> : undefined} />
+              own={step ? <Step pr={pr} post={post} /> : undefined} />
         {/* you can always steer it, whatever is offered: while it works it reads this between steps; otherwise it starts a run with your words */}
         <div className="space-y-2">
           <p className="text-body font-semibold text-fg-3">Tell the agent</p>
@@ -536,24 +585,25 @@ function Agents({ prs, tickets, alerts, now, onOpen, onMenu, machine }: { prs: P
     <>
       <Head machine={machine} title="Agents" sub={`${workingPrs.length + workingTickets.length} at work · ${news.length} update${news.length === 1 ? '' : 's'}`} onMenu={onMenu} />
       <Section title="At work now" dot="bg-run" n={workingPrs.length + workingTickets.length}>
-        {workingPrs.map((p) => <Row key={p.id} onClick={() => onOpen({ kind: 'pr', id: p.id })} dot="bg-run animate-pulse" top={<><span className="font-mono">#{p.number}</span><span>{p.job?.kind}</span></>} title={p.title} meta={<span>{p.job?.startedAt ? `since ${ago(p.job.startedAt, now)}` : 'Waiting its turn'}</span>} />)}
-        {workingTickets.map((t) => <Row key={t.id} onClick={() => onOpen({ kind: 'ticket', id: t.id })} dot="bg-run animate-pulse" top={<span className="font-mono">{t.id}</span>} title={t.title} meta={<span>{t.run?.phase ?? 'working'}</span>} />)}
+        {workingPrs.map((p) => <Row key={p.id} onClick={() => onOpen({ kind: 'pr', id: p.id })} dot="bg-run animate-pulse" top={<><span className="font-mono">#{p.number}</span><span>{p.job?.kind}</span></>} text={p.title} meta={<span>{p.job?.startedAt ? `${statusMeta(p.status, p.mine).label} · since ${ago(p.job.startedAt, now)}` : statusMeta(p.status, p.mine).label}</span>} />)}
+        {workingTickets.map((t) => <Row key={t.id} onClick={() => onOpen({ kind: 'ticket', id: t.id })} dot="bg-run animate-pulse" top={<span className="font-mono">{t.id}</span>} text={t.title} meta={<span>{t.run?.phase ?? 'working'}</span>} />)}
       </Section>
       <Section title="Updates" dot="bg-wait" n={news.length}>
         {news.map((a) => (
           <Row key={a.key} onClick={() => openAlert(a)} dot={a.updates.at(-1)?.tone === 'you' ? 'bg-wait' : a.updates.at(-1)?.tone === 'warn' ? 'bg-fail' : 'bg-ok'}
-               top={<span>{ago(a.at, now)}</span>} title={a.title} meta={<span className="line-clamp-2">{a.updates.at(-1)?.text}</span>} />
+               top={<span>{ago(a.at, now)}</span>} text={a.title} meta={<span className="line-clamp-2">{a.updates.at(-1)?.text}</span>} />
         ))}
       </Section>
       <Section title="Recent runs" dot="bg-fg-4" n={runs?.length ?? 0}>
         {(runs ?? []).map((r) => (
           <Row key={`${r.entity}${r.id}${r.run}`} onClick={() => { if (r.entity === 'job' || r.entity === 'explain' || r.entity === 'op') onOpen({ kind: 'pr', id: r.id }) }}
                dot={tone[r.to as keyof typeof tone] ?? 'bg-fg-4'} top={<><span className="font-mono">{r.id.split('/').pop()}</span><span>{r.kind ?? r.entity}</span></>}
-               title={`${r.to}${r.cause && r.cause !== r.to ? ` · ${r.cause}` : ''}`}
+               text={`${r.to}${r.cause && r.cause !== r.to ? ` · ${r.cause}` : ''}`}
                meta={<><span>{ago(r.at, now)}</span>{r.costUsd ? <span>${r.costUsd.toFixed(2)}</span> : null}{r.refused ? <span className="text-wait-text">{r.refused} refused</span> : null}</>} />
         ))}
       </Section>
       {runs === undefined && <div className="flex justify-center py-8"><Spinner size="lg" className="text-fg-3" /></div>}
+      {runs && !runs.length && !workingPrs.length && !workingTickets.length && !news.length && <Empty className="py-16" title="No agents at work" hint="Agents you start on tickets and pull requests, and what they did, show up here." />}
     </>
   )
 }
