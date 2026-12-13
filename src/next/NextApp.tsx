@@ -41,8 +41,8 @@ import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'
 import { Home } from './inbox/Home.tsx'
 import { Inbox } from './inbox/Inbox.tsx'
-import { inboxFrom } from './inbox/useInbox.ts'
-import { atWork, type Item } from './inbox/waiting.ts'
+import { inboxFrom, needsOf } from './inbox/useInbox.ts'
+import type { Item } from './inbox/waiting.ts'
 import { OWN_BACK } from './pages.ts'
 import { Open, type Opened } from './shell/Open.tsx'
 import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
@@ -133,7 +133,7 @@ export function NextApp() {
     return {
       prs: !!prs, exec: exec && { configured: exec.configured, at: !!exec.at, hasKey: exec.hasKey },
       pr: p && { id: p.id, tab: tabOf(p) }, ticket: p ? undefined : t?.id, stack: stack && { key: stack.key, tab: stack.members[0] ? tabOf(stack.members[0]) : undefined },
-      needs: inbox?.length ?? 0, working: atWork(prs ?? NONE, tickets), execWaiting: tickets.filter(ticketWaits).length,
+      needs: needsOf(inbox), execWaiting: tickets.filter(ticketWaits).length,
       ticketRepos: [...new Set(tickets.map((x) => x.repo).filter((r): r is string => !!r))],
       selRepo: (prs ?? (NONE as PrView[])).find((x) => x.id === selected?.replace(/^stack:/, ''))?.repo ?? tickets.find((x) => x.id === selected?.replace(/^ticket:/, ''))?.repo,
     }
@@ -361,13 +361,13 @@ export function NextApp() {
                   <div className="flex min-h-0 flex-1">
                     <aside className={column} style={columnStyle}>
                       {/* the inbox stays mounted behind an open item: back on it, its rows are where they were */}
-                      {dest === 'inbox' ? <Inbox focus={focus} selected={selected} hrefOf={hrefOf} onOpen={openItem} onWork={() => go('work')} onAgents={() => go('agents')} onAllRepos={() => setFocus(undefined)} />
+                      {dest === 'inbox' ? <Inbox focus={focus} selected={selected} beside={beside} hrefOf={hrefOf} onOpen={openItem} onWork={() => go('work')} onAgents={() => go('agents')} onAllRepos={() => setFocus(undefined)} />
                         : <Work kind={kind} kinds={kinds} onKind={setWorkKind} focus={focus} selected={selected} onSelect={select} exec={shell.exec} waiting={shell.execWaiting} openTab={shell.pr?.tab ?? shell.stack?.tab}
                                 onAllRepos={() => setFocus(undefined)} onExecSettings={() => setSettingsOpen('exec')} toast={toast} onList={(l) => { workList.current = l }} />}
                     </aside>
                     <main data-detail data-work-back={beside ? 'hide' : 'show'} className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
                       <Open selected={selected} open={open} toast={toast} refreshing={refresh.pending} onSync={sync}
-                            home={beside ? <Home focus={focus} onOpen={openItem} /> : null}
+                            home={beside ? dest === 'inbox' ? <Home focus={focus} onOpen={openItem} onWork={() => go('work')} /> : <p className="flex h-full items-center justify-center px-8 text-body text-fg-3">Pick a pull request or a ticket</p> : null}
                             back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))} backLabel={backLabel} onBack={() => select(undefined)}
                             onPr={goPr} onTicket={goTicket} />
                     </main>

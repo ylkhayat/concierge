@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
-import { atWork, inboxOf, shippedToday, type Rules } from './waiting.ts'
+import { inboxOf, needsYou, shippedToday, type Rules } from './waiting.ts'
 
 // the lists' own rules, as they stand in PrList.tsx (waiting) and ExecList.tsx (groupOf)
 const rules: Rules = {
@@ -28,7 +28,7 @@ test('the order is who is asked first: a question, a failed run, your PR, a revi
 
 test('newest first within a rank, PRs and tickets together', () => {
   const prs = [pr(1, { status: 'ready', updatedAt: at(50) }), pr(2, { status: 'ready', updatedAt: at(5) }), pr(3, { status: 'in-review', updatedAt: at(20) })]
-  assert.deepEqual(keys(prs, []), ['pr:acme/app#2', 'pr:acme/app#3', 'pr:acme/app#1'])
+  assert.deepEqual(keys(prs, []), ['pr:acme/app#2', 'pr:acme/app#1', 'pr:acme/app#3'], 'a review you are partway through is up next, after the ones that wait')
   const asks = [ticket('AC-1', 'needs-you', { updatedAt: at(90), lastComment: { at: at(1) } as TicketView['lastComment'] }), ticket('AC-2', 'needs-you', { updatedAt: at(10) })]
   assert.deepEqual(keys([pr(4, { updatedAt: at(5), flow: { state: 'asks', step: 3, why: '', also: [] } })], asks), ['ticket:AC-1', 'pr:acme/app#4', 'ticket:AC-2'], 'a question is as new as the comment that asked it')
 })
@@ -73,10 +73,15 @@ test('a row says where it lives, short', () => {
   assert.deepEqual(inboxOf([pr(12, { status: 'ready' })], [ticket('AC-7', 'needs-you')], rules).map((i) => i.ref).sort(), ['AC-7', 'app#12'])
 })
 
-test('agents at work and what shipped today are counted from the same lists', () => {
+test('what shipped today is counted from the lists', () => {
   const now = Date.UTC(2026, 0, 10, 12, 0)
-  assert.equal(atWork([pr(1, { status: 'preparing' }), pr(2, { status: 'queued' }), pr(3, { status: 'posting', closed: true }), pr(4, { status: 'ready' })], [ticket('AC-1', 'in-progress', { busy: true }), ticket('AC-2', 'todo')]), 3)
   assert.equal(shippedToday(
     [pr(1, { mine: true, merged: true, closedAt: new Date(now - 3600e3).toISOString() }), pr(2, { mine: true, merged: true, closedAt: new Date(now - 3 * 86400e3).toISOString() }), pr(3, { merged: true, closedAt: new Date(now).toISOString() }), pr(4, { mine: true, closed: true, closedAt: new Date(now).toISOString() })],
     [ticket('AC-1', 'closed', { closed: true, doneAt: new Date(now - 60e3).toISOString(), stateType: 'completed' }), ticket('AC-2', 'closed', { closed: true, doneAt: new Date(now - 60e3).toISOString(), stateType: 'canceled' })], now), 2)
+})
+
+test('what is owed now is counted; what is up next is not', () => {
+  const items = inboxOf([pr(1, { status: 'ready' }), pr(2, { status: 'in-review' }), pr(3, { mine: true, status: 'approved' })], [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you')], rules)
+  assert.deepEqual(needsYou(items).map((i) => i.key), ['ticket:AC-2', 'pr:acme/app#3', 'pr:acme/app#1'])
+  assert.deepEqual(items.slice(3).map((i) => i.key), ['pr:acme/app#2', 'ticket:AC-1'], 'up next comes under, in rank order')
 })
