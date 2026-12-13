@@ -33,7 +33,7 @@ function Row({ a, now, onOpen, onDismiss }: { a: Alert; now: number; onOpen: () 
             <span className="min-w-0 flex-1 truncate text-fg-3">{a.title}</span>
             <span className="shrink-0 tabular-nums text-micro text-fg-3">{short(u.at, now)}</span>
           </span>
-          <span className="mt-0.5 line-clamp-2 block text-small leading-snug text-fg-1 ">{u.text}</span>
+          <span className="mt-0.5 line-clamp-2 whitespace-normal text-small leading-snug text-fg-1">{u.text}</span>
         </span>
       </button>
       <button onClick={onDismiss} aria-label={`Dismiss ${a.label}`} tabIndex={-1}
