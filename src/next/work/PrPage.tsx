@@ -19,7 +19,6 @@ import { Badge } from '../../design/Badge.tsx'
 import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import { OneLine } from '../../design/OneLine.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
@@ -39,6 +38,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { Asked, CardTab, cardMark, Details, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
+import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { chipOf, ledgerLabel, sayOf, sayText } from './state.ts'
 import { useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
@@ -272,12 +272,25 @@ export function NextPrThread(given: PrThreadProps) {
   // the header's quiet details, on one line: the ticket it ships, its run (time and cost), crit, its size, who it waits on.
   // (the hook's own row of chips, without its rebase button: that is a move, and moves are in the menu)
   const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null).filter((c) => !(isValidElement(c) && c.type === Btn))
-  const metaItems: ReactNode[] = [
-    ...(pr.draft ? [<Badge key="draft" tone="idle">Draft</Badge>] : []),
-    ...(pr.linked?.length ? [<span key="linked" className="inline-flex items-center gap-1.5"><LinkedPills linked={pr.linked} onOpen={props.onOpenLinked} /></span>] : []),
-    ...chipList,
-    <People key="people" pr={pr} />,
-    ...(work && work.members.length > 1 ? [<WorkStrip key="work" work={work} here={`pr:${pr.id}`} toast={toast} onOpen={(k) => (k.startsWith('pr:') ? props.onSelect(k.slice(3)) : x.onOpenLinked({ kind: 'ticket', id: k.slice(7), label: k.slice(7), title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' }))} />] : []),
+  // crit is its own tone here: it waits on you while findings are open, and fails when any of them blocks; its count
+  // is the Overview's, not repeated (only what blocks is said)
+  const chipItems: MetaItem[] = chipList.map((c, i) => {
+    const label = isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : ''
+    const name = nameOfChip(label)
+    if (name === 'Crit' && isValidElement(c)) {
+      const open = pr.crit?.unresolved ?? 0
+      const tone = blocking ? 'rose' : open || found ? 'amber' : (c.props as { tone?: string }).tone
+      const word = !/stopped|not started/.test(label) ? 'crit' : label
+      return { name, node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: blocking ? `${word} · ${blocking} blocking` : word }) }
+    }
+    return { name, node: c }
+  })
+  const metaItems: MetaItem[] = [
+    ...(pr.draft ? [{ name: 'Draft', node: <Badge key="draft" tone="idle">Draft</Badge> }] : []),
+    ...(pr.linked?.length ? [{ name: 'Linked work', node: <span key="linked" className="inline-flex items-center gap-1.5"><LinkedPills linked={pr.linked} onOpen={props.onOpenLinked} /></span> }] : []),
+    ...chipItems,
+    { name: 'Who reviews', node: <People key="people" pr={pr} /> },
+    ...(work && work.members.length > 1 ? [{ name: 'The work', node: <WorkStrip key="work" work={work} here={`pr:${pr.id}`} toast={toast} onOpen={(k) => (k.startsWith('pr:') ? props.onSelect(k.slice(3)) : x.onOpenLinked({ kind: 'ticket', id: k.slice(7), label: k.slice(7), title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' }))} /> }] : []),
   ]
 
   // --- the tabs ---------------------------------------------------------------------------------------------------
@@ -324,7 +337,7 @@ export function NextPrThread(given: PrThreadProps) {
         chip={{ ...chip, hint: why ?? sayText(sentence) }}
         say={<><b>{sentence.lead}</b>{sentence.rest && ` · ${sentence.rest}`}</>} sayTip={sayText(sentence)}
         ledger={busy ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
-        meta={narrow ? undefined : <OneLine>{metaItems}</OneLine>}
+        meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
         asked={asked ? <Asked questions={questions.length ? questions : flow.why ? [flow.why] : []} /> : undefined}
@@ -345,7 +358,7 @@ export function NextPrThread(given: PrThreadProps) {
       </Dialog>
       <Dialog {...named(pubLabel, stacked ? 'Lands the ready PRs of the stack, then posts the drafted replies on GitHub.' : 'Pushes the fixes and posts the drafted replies on GitHub.')} open={dlg === 'publish'} onClose={() => setDlg(undefined)} size="sm"
               footer={<><Button variant="quiet" onClick={() => setDlg(undefined)}>Not now</Button><Button variant="primary" icon={Upload} onClick={() => { setDlg(undefined); void act('publish', 'Publishing: Concierge pushes the fixes and posts the replies') }}>{pubLabel}</Button></>} />
-      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems}</Details>
+      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems.map((m, i) => <span key={i}>{m.node}</span>)}</Details>
       {submit && <PostDialog pr={pr} pick={submit} onClose={() => setSubmit(undefined)} toast={toast} />}
     </>
   )
