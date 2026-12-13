@@ -75,7 +75,7 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
   return (
     <div className="flex h-full min-h-0">
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="space-y-3 p-4">
+        <div className="space-y-3 p-4 max-lg:pb-16">
           <header className="card px-4 py-3.5">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
@@ -104,9 +104,9 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
                 {set && <DraftPreview repo={repo} set={set} books={books} changes={changes} />}
                 {books.map((b) => <TokenSheet key={b.book} book={b} changes={changes.filter((c) => c.book === b.book)} onEdit={edit} />)}
               </>
-              : <p className="card px-4 py-3 text-small text-fg-3">No tokens yet: they are read from the Storybook its map is built with. Make its map (the Map view), or ask in the conversation.</p>)
+              : <p className="card px-4 py-3 text-small text-fg-3">No tokens yet: they are read from the Storybook its map is built with. Make its map in the Map view.</p>)
             : !base.data ? (base.isError ? <ReadFailed what="components" again={() => void base.refetch()} /> : <BodyLoading />) : set ? <Impact key={set.sha} pr={baselineKey(repo)} set={set} noBoard />
-              : <p className="card px-4 py-3 text-small text-fg-3">No components yet: they are read with its map. Make its map (the Map view), or ask in the conversation.</p>}
+              : <p className="card px-4 py-3 text-small text-fg-3">No components yet: they are read with its map. Make its map in the Map view.</p>}
         </div>
       </div>
       {(talk || narrow) && view === 'tokens' && <DraftChat draft={draft} task={t} say={say} confirm={confirm} discard={discard} />}

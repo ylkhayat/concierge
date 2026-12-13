@@ -118,9 +118,13 @@ function Map_({ repo, repos, onRepo, health, toast }: {
 
   // refetch as each batch of 40 lands, so the map fills in while you watch
   const batch = Math.floor((task?.done ?? 0) / 40)
+  const [lost, setLost] = useState(false) // the read failed (not the same as "not mapped yet", which the server answers with a 404)
+  const [again, setAgain] = useState(0)
   useEffect(() => {
-    api(`/codebase?repo=${encodeURIComponent(repo)}`).then((x: Data) => { cache.set(repo, x); setD(x) }, () => setD(null))
-  }, [repo, batch, task?.endedAt])
+    api(`/codebase?repo=${encodeURIComponent(repo)}`).then((x: Data) => { cache.set(repo, x); setD(x); setLost(false) }, (e: Error) => {
+      if (/not mapped yet/.test(e.message)) { setD(null); setLost(false) } else { setLost(true); setD((p) => p ?? null) }
+    })
+  }, [repo, batch, task?.endedAt, again])
   const [plan, setPlan] = useState<Plan>()
   useEffect(() => {
     if (!mapping) api(`/base/plan?repo=${encodeURIComponent(repo)}`).then(setPlan).catch(() => {})
@@ -290,11 +294,12 @@ function Map_({ repo, repos, onRepo, health, toast }: {
             <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
               <span className="flex size-14 items-center justify-center rounded-card bg-fill text-accent-text ring-1 ring-line"><MapIcon className="size-7" /></span>
               <div>
-                <p className="font-semibold">{mapping ? 'Mapping this codebase' : `${repo} isn’t mapped yet`}</p>
+                <p className="font-semibold">{mapping ? 'Mapping this codebase' : lost ? `Couldn’t read the map of ${repo}` : `${repo} isn’t mapped yet`}</p>
                 {failed && <p className="mt-1 max-w-sm text-body text-wait-text">The last try didn’t finish: {task?.error ?? 'it failed'}</p>}
-                <p className="mt-1 max-w-sm text-body text-fg-3">{mapping ? (task?.step ?? 'Getting started') + (task?.total ? ` · ${task.done}/${task.total} folders` : '') : 'Map its default branch once to browse every system and folder, and to explain PRs against the whole picture.'}</p>
+                {lost && !mapping ? <p className="mt-1 max-w-sm text-body text-fg-3">Nothing was lost. Try reading it again.</p> : <p className="mt-1 max-w-sm text-body text-fg-3">{mapping ? (task?.step ?? 'Getting started') + (task?.total ? ` · ${task.done}/${task.total} folders` : '') : 'Map its default branch once to browse every system and folder, and to explain PRs against the whole picture.'}</p>}
               </div>
-              {!mapping && (
+              {lost && !mapping && <Btn variant="primary" size="lg" onClick={() => { setLost(false); setAgain((n) => n + 1) }}>Try again</Btn>}
+              {!mapping && !lost && (
                 <Btn variant="primary" size="lg" act={mapAct} why="none" icon={MapIcon} iconClass="size-4" onClick={() => startMap()}>{failed ? 'Try again' : 'Map the codebase'}</Btn>
               )}
             </div>
