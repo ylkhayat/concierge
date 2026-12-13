@@ -315,7 +315,7 @@ export function Vitals({ shipping, topics, scope, inline }: { shipping: ReactNod
   ))
   return (
     <div ref={box} className={`relative space-y-2.5 ${inline ? '' : 'px-3 py-2'}`}>
-      <div className="grid grid-cols-3 gap-2">{shipping}{TOPICS.map((tp) => <TopicTile key={tp} topic={tp} d={d?.[tp]} loading={!d} open={open === tp} onOpen={() => toggle(tp)} />)}</div>
+      <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1 max-sm:gap-1.5">{shipping}{TOPICS.map((tp) => <TopicTile key={tp} topic={tp} d={d?.[tp]} loading={!d} open={open === tp} onOpen={() => toggle(tp)} />)}</div>
       {scope && (
         <div className="flex items-center gap-2 px-1 text-small">
           <span className="text-fg-3">Intent and Understanding of</span>

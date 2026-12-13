@@ -2,7 +2,8 @@
 // conversation with its next step, and beside it what to check before trusting what was built.
 import { TicketOverview } from './Overview.tsx'
 import { queuedText } from '../time.ts'
-import { LoaderCircle, Play } from 'lucide-react'
+import { Button } from '../design/Button.tsx'
+import { ArrowLeft, LoaderCircle, Play } from 'lucide-react'
 import { Btn } from '../design/Button.tsx'
 import { useState } from 'react'
 import { ActivityFeed, FeedMode } from '../components/ActivityFeed.tsx'
@@ -133,14 +134,14 @@ export function TicketThread(given: TicketThreadProps) {
       held={held}
       subject={t.id}
       follow={`${t.id}:${count}:${t.busy}:${next}`}
-      header={<ThreadHeader crumb={<>{parentLinks}<WorkStrip work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work?.members.find((m) => m.key === k)?.label ?? k, title: work?.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /></>} title={t.title} status={statusField} meta={chips} links={<>{stackNav}{siblings && prItems.length > 0 && <StackNav items={prItems} onOpen={(x) => onOpenLinked(x.linked ?? { kind: 'pr', id: x.id, label: x.ref, title: x.title, agent: 'none' })} me={{ kind: 'ticket', id: t.id }} toast={toast} />}</>} actions={headerActions && <Off why={held} layout="flex items-center gap-0.5">{headerActions}</Off>} />}
+      header={<ThreadHeader back={props.onBack && <Button variant="ghost" size="sm" icon={ArrowLeft} className="-ml-2 lg:hidden" onClick={props.onBack}>All tickets</Button>} crumb={<>{parentLinks}<WorkStrip work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work?.members.find((m) => m.key === k)?.label ?? k, title: work?.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /></>} title={t.title} status={statusField} meta={chips} links={<>{stackNav}{siblings && prItems.length > 0 && <StackNav items={prItems} onOpen={(x) => onOpenLinked(x.linked ?? { kind: 'pr', id: x.id, label: x.ref, title: x.title, agent: 'none' })} me={{ kind: 'ticket', id: t.id }} toast={toast} />}</>} actions={headerActions && <Off why={held} layout="flex items-center gap-0.5">{headerActions}</Off>} />}
       next={dock}
       composer={<Composer>{steer}</Composer>}
       tabs={panes.map((p) => ({ id: p, label: p === 'overview' ? 'Overview' : p === 'ticket' ? 'Ticket' : role === 'design' ? 'Experience' : 'Domain', rail: p === 'overview' }))}
       tab={pane} onTab={setPane}
       onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       vitals={(<>
-          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={atWork ? (atWork.tone === 'fail' ? atWork.line.split(': ')[0] : atWork.line) /* a failure's reason is on the Now line and in the Overview: the tile has room for what happened */ : t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={atWork ? (atWork.tone === 'idle' ? 'quiet' : atWork.tone) : t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
+          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={atWork ? (atWork.tone === 'fail' ? (run?.phase && PHASE_LABEL[run.phase] ? `Failed while ${PHASE_LABEL[run.phase].toLowerCase()}` : 'Failed') : atWork.line) /* a failure's reason is on the Now line and in the Overview: the tile has room for what happened */ : t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={atWork ? (atWork.tone === 'idle' ? 'quiet' : atWork.tone) : t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
                                            why={t.queued ? queuedText(t.queued) : t.busy ? phase : !next ? 'Nothing waits on you here.' : undefined} />}
                   topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: asksOf(nextQ.data) }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />

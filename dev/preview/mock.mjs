@@ -98,7 +98,7 @@ const say = (i, n) => Array.from({ length: n }, (_, j) => words[(i * 7 + j) % wo
 const feedOf = (seed) => Array.from({ length: FEED }, (_, i) => {
   const at = new Date(now - (FEED - i) * 20e3).toISOString()
   if (i % RUN === 0) return { at, kind: 'section', text: i ? 'Revise' : 'Review' }
-  if (i % RUN === RUN - 1) return { at, kind: 'result', text: `## Done (${seed})\n\n- ${say(i, 9)}\n- ${say(i + 1, 11)}\n\n\`\`\`ts\nconst x = ${i}\n\`\`\``, costUsd: i / 100 }
+  if (i % RUN === RUN - 1) return { at, kind: 'result', text: `## Done\n\n- ${say(i, 9)}\n- ${say(i + 1, 11)}\n\n\`\`\`ts\nconst x = ${i}\n\`\`\``, costUsd: i / 100 }
   if (i % 5 === 0) return { at, kind: 'text', text: `**${say(i, 4)}**: ${say(i + 2, 24)}. See \`server/billing.ts\` and [the ticket](https://linear.app/x/issue/AC-${i}).` }
   return { at, kind: 'tool', tool: ['Bash', 'Read', 'Grep', 'Edit'][i % 4], text: i % 4 === 0 ? `git log --oneline -n ${i} -- server/billing.ts` : `server/${say(i, 1)}/${say(i + 3, 1)}.ts` }
 })
@@ -121,6 +121,9 @@ if (process.env.MOCK_TEAMS) listTickets.forEach((t, i) => { if (i % 3 === 2) Obj
 // two tickets with a run, so the page's other states can be looked at: AC-202 at work, AC-207 failed
 const mockRun = (id, more) => ({ id: `run-${id}`, ids: [id], repo: 'acme/app', sessionId: `mock-${id}`, queuedAt: new Date(now - 900e3).toISOString(), startedAt: new Date(now - 840e3).toISOString(), phases: {}, outcomes: {}, ...more })
 for (const t of listTickets) {
+  // the list's words and the page's agree: a ticket that "needs you" was asked on Linear, and one that "needs fixing" has a PR with open threads
+  if (t.bucket === 'needs-you') Object.assign(t, { agentWaiting: true, lastComment: { at: new Date(now - 1800e3).toISOString(), author: 'agent', body: 'Should a paused seat keep its add-ons?' } })
+  if (t.bucket === 'tend') { const pr = { repo: 'acme/app', number: 300 + Number(t.id.slice(3)) - 200, title: t.title, url: `https://github.com/acme/app/pull/${300 + Number(t.id.slice(3)) - 200}`, state: 'OPEN', merged: false, draft: false, ci: 'success', openThreads: 2, actionable: true, base: 'main', head: t.branch }; Object.assign(t, { state: 'In Review', stateType: 'started', prs: [pr], pr }) }
   if (t.id === 'AC-202') Object.assign(t, { busy: true, state: 'In Progress', run: mockRun(t.id, { state: 'running', phase: 'implementing' }) })
   if (t.id === 'AC-207') Object.assign(t, { state: 'In Progress', run: mockRun(t.id, { state: 'failed', phase: 'checking', endedAt: new Date(now - 300e3).toISOString(), error: 'pnpm test failed: 2 tests in server/billing.test.ts', outcomes: { [t.id]: { outcome: 'failed', note: 'pnpm test failed: 2 tests in server/billing.test.ts' } } }) })
 }

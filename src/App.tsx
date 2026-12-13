@@ -506,7 +506,7 @@ export function App() {
         {recentTickets.map((id) => (
           <Activity key={id} mode={!stackPage && id === ticket ? 'visible' : 'hidden'}>
           <Detail>
-            <TicketPageLive id={id} selected={selected} onSelect={select} toast={toast} onOpenLinked={(l) => (l.kind === 'pr' ? goPr(l.id) : select(l.id))} />
+            <TicketPageLive id={id} selected={selected} onSelect={select} onBack={() => select(undefined)} toast={toast} onOpenLinked={(l) => (l.kind === 'pr' ? goPr(l.id) : select(l.id))} />
           </Detail>
           </Activity>
         ))}

@@ -68,7 +68,7 @@ export type TicketThreadProps = {
   compact?: boolean // on the desk, under its own row
   onOpenLinked: (l: Linked) => void // a linked PR, in Review
   missing?: string[] // skills the exec command needs that this machine lacks
-  t: TicketView; actions: Action[]; feed: Activity[]; onSelect: (id: string) => void
+  t: TicketView; actions: Action[]; feed: Activity[]; onSelect: (id: string) => void; onBack?: () => void
   toast: (m: string, tone?: 'ok' | 'error') => void
   said?: import('../../server/contract.ts').Now // the Now line (its run's /next): the header's pill says the same in two words
 }
@@ -125,7 +125,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   const chips = (
     <OneLine>
       {run && (
-        <Chip icon={run.error ? TriangleAlert : run.denials?.length ? ShieldAlert : Bot} tone={run.error ? 'rose' : run.denials?.length ? 'amber' : 'zinc'} pulse={t.busy}
+        <Chip icon={run.denials?.length ? ShieldAlert : Bot} tone={run.denials?.length ? 'amber' : 'zinc'} pulse={t.busy}
               label={<>{/* (its state is the pill's beside it and the Now line's: said here too, the header read "Failed · Ship · failed") */}{run.label ?? 'Ship run'}{run.endedAt ? ` · ${duration(run.startedAt, run.endedAt)}` : ''}{run.costUsd != null ? ` · $${run.costUsd.toFixed(2)}` : ''}</>}>
           <dl className="space-y-2 text-small">
             <Meta label="Run"><span className="font-mono">{run.id}</span></Meta>

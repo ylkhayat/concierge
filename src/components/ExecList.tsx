@@ -322,10 +322,9 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
             // came and went as tickets moved and everything under it jumped. Your own collections (bookmarks, recent,
             // set aside) show only when they hold something, and nothing is kept while you filter or the list is empty
             : you || query || !list.length || x.id === 'recent' || x.id === 'pinned' || x.id === 'aside' ? null : (
-              <section key={x.id} className="mb-1.5" aria-label={`${x.title}: none`}>
-                <h2 className="flex w-full items-center gap-2 px-2.5 pb-1.5 pt-3 label text-fg-4/60" title={x.hint}>
-                  <x.icon className="size-3.5 opacity-60" />{x.title}
-                  <span className="rounded-full px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal">0</span>
+              <section key={x.id} aria-label={`${x.title}: none`}>
+                <h2 className="flex h-6 w-full items-center gap-2 px-2.5 label text-fg-4/60" title={x.hint}>
+                  <x.icon className="size-3.5 opacity-60" />{x.title}<span className="font-normal normal-case tracking-normal">· none</span>
                 </h2>
               </section>
             )
