@@ -87,32 +87,39 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
   const { failed, read, day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty } = useStandup(from, picked, toast, tickets)
 
   return (
-    // the page fits the window: the three parts scroll on their own, the side rail stays
-    <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-      <div className="mx-auto flex h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8">
+    // the page scrolls as one; wide, the summary and calendar stay in view beside it
+    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex min-h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8">
         <header className="flex flex-wrap items-end gap-3">
           <div className="min-w-0">
             <h1 className="text-title font-semibold tracking-tight">Standup</h1>
             <p className="text-small text-fg-3">{since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : failed ? '\u00a0' : 'Gathering what you did…'}</p>
           </div>
-          <button onClick={copy} disabled={!s} title={picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blocked, next) as a message. The written summary has its own Copy'}
+          {!failed && <button onClick={copy} disabled={!s || empty} title={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blocked, next) as a message. The written summary has its own Copy'}
                   className="ml-auto inline-flex items-center gap-1.5 btn-primary disabled:opacity-40">
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
-          </button>
+          </button>}
         </header>
         {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
-        {!s ? failed ? <p role="alert" className="mt-6 text-small text-fail-text">Couldn’t read your standup: {failed}<Button variant="quiet" onClick={() => void read()} className="ml-2">Try again</Button></p>
-          : <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : (
-          <div className="mt-5 grid min-h-0 flex-1 gap-5 max-xl:overflow-y-auto xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">
-            <div className="flex min-h-0 min-w-0 flex-col gap-3 max-xl:min-h-120">
+        {!s && !failed ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : !s ? (
+          <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">
+            <div role="alert" className="card flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-small text-fg-2 xl:self-start">
+              <span className="min-w-0 flex-1">Couldn’t read your standup. Nothing is lost; try again in a moment.</span>
+              <Button variant="quiet" onClick={() => void read()}>Try again</Button>
+            </div>
+            <aside className="min-w-0"><Calendar from={from} onPick={setFrom} busy={busy} /></aside>
+          </div>
+        ) : (
+          <div className="mt-5 grid flex-1 content-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-x-8">
+            <div className="flex min-w-0 flex-col gap-3">
               <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket} />
-              <div className="grid shrink-0 gap-3 md:grid-cols-3">
+              <div className="grid shrink-0 gap-3 lg:grid-cols-3">
                 <Own quiet title="Did · your notes" own={notes.did} onOwn={(l) => setNotes('did', l)} placeholder="Something you did (a call, a spike)" />
-                <Own quiet title="Blocked · your notes" own={notes.blockers} onOwn={(l) => setNotes('blockers', l)} placeholder="A blocker (design, an answer, access)" />
+                <Own quiet title="Blocked · your notes" own={notes.blockers} onOwn={(l) => setNotes('blockers', l)} placeholder="A blocker (an answer, access)" />
                 <Own quiet title="Next · your notes" own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
               </div>
             </div>
-            <aside className="min-h-0 min-w-0 space-y-4 overflow-y-auto pb-2">
+            <aside className="min-w-0 space-y-4 xl:sticky xl:top-4">
               <WrittenPanel w={s.written} day={day} writing={writing} onWrite={write} onCopy={copyWritten} onOpen={onOpenTicket} titles={titles} empty={empty} />
               <Calendar from={from} onPick={setFrom} busy={busy} />
             </aside>
@@ -273,8 +280,8 @@ export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles,
               : line.trim() ? <p key={i} className="pt-2 font-semibold first:pt-0">{body}</p> : null
           })}
         </div>
-      ) : (
-        <p className="mt-3 text-small text-fg-3">{empty ? 'Nothing to write from yet.' : `Not written yet. It's written at 07:00 on weekdays, or now with Write it. Until then, the three parts have it all.`}</p>
+      ) : empty ? null : (
+        <p className="mt-3 text-small text-fg-3">Not written yet. It's written at 07:00 on weekdays, or now with Write it. Until then, the three parts have it all.</p>
       )}
     </section>
   )
