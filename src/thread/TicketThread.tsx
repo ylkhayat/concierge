@@ -105,7 +105,7 @@ export function TicketThread(given: TicketThreadProps) {
   const steer = (
     <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
-               placeholder={handed ? handedPlaceholder(handed) : handedBack ? 'Tell the agent what to change, answer, or do next…' : t.busy ? 'Tell it something while it works: it reads it between steps, without stopping' : `What should ${t.id}’s implementation do differently?`} />
+               placeholder={handed ? handedPlaceholder(handed) : handedBack ? 'Tell the agent what to change, answer, or do next…' : t.busy ? 'Tell it something while it works: it reads it between steps, without stopping' : run ? `What should ${t.id}’s implementation do differently?` : `Tell the agent what to know or do for ${t.id}`} />
   )
   const phase = [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined
   // the page's own reading of now, for the moment before /next has said its own (and for a ticket with no run yet)

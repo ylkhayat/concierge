@@ -155,14 +155,17 @@ export function TicketOverview({ t, why, onPr, onOpen, onStack }: {
 }) {
   const run = t.run
   const said = t.lastComment
+  // the agent's line only for what the page says nowhere else (it waits in the queue and why; it ended, and what it cost):
+  // at work or failed, the Now line under this panel says it, with the reason
+  const done = !!run && !t.busy && !t.queued && run.state !== 'failed'
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3.5">
       {/* the facts only: its state is the header's (with its Linear state), and what happens next the Next panel's.
           With nothing to say (no run, nobody commented) the card is left out: "No run yet, no comments" said the header again */}
-      {(run || t.queued || t.busy || t.waitsOn || t.agentWaiting || said) && <Panel title="Where it stands">
-        <Fact k="Agent" tone={t.queued ? 'idle' : t.busy ? 'run' : run?.state === 'failed' ? 'fail' : run?.state === 'done' ? 'ok' : 'idle'}>
+      {(done || t.queued || t.waitsOn || t.agentWaiting || said) && <Panel title="Where it stands">
+        {(done || t.queued) && <Fact k="Agent" tone={t.queued ? 'idle' : t.busy ? 'run' : run?.state === 'failed' ? 'fail' : run?.state === 'done' ? 'ok' : 'idle'}>
           {t.queued ? `Queued: ${t.queued.why}` : t.busy ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}` : run ? `${run.label ?? 'Ship'} ${run.state}${run.state === 'failed' && run.error ? `: ${run.error}` : ''}${run.costUsd ? ` · $${run.costUsd.toFixed(2)}` : ''}` : 'No run yet'}
-        </Fact>
+        </Fact>}
         {/* the one sign-in it waits for, made here (a <p> can't hold it: beside it, under its words) */}
         {t.queued?.signIn && <div className="pl-[6.625rem]"><SignInHere machine={t.queued.signIn.machine} account={t.queued.signIn.account} /></div>}
         {t.waitsOn && <Fact k="Stack" tone="wait">Ready; submitted once {t.waitsOn} {t.waitsOn.includes(',') ? 'are' : 'is'} too</Fact>}
