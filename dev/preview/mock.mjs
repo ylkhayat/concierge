@@ -429,6 +429,7 @@ http.createServer(async (req, res) => {
     const row = (name, runs, score, verdict, k, extra = {}) => ({ name, runs, done: Math.round(runs * 0.9), failed: 1, cancelled: 0, costUsd: runs * 0.31, turns: 14, steers: runs, refusedRuns: 1, followed: 2, lastAt: new Date().toISOString(), kinds: {}, score, verdict, reasons: verdict === 'fix' ? ['Often run again', 'Tools refused'] : [], recent: [], perDay: per(k), before: 0, source: 'mine', tokens: 1800 + runs * 20, ...extra })
     const skills = [row('concierge-review', 64, 91, 'good', 2), row('concierge-revise', 41, 78, 'watch', 1.4), row('concierge-plan', 22, 62, 'fix', 0.8), row('concierge-exec-with-a-very-long-skill-name', 9, 88, 'good', 0.3, { source: 'company' }), row('commit', 2, 70, 'few', 0.1)]
     return json(res, { days: 30, runs: 160, withSkill: 138, skills, installed: [...skills.map((s) => ({ name: s.name, source: s.source, tokens: s.tokens })), { name: 'old-helper', source: 'mine', tokens: 900 }], perDay: per(5), advice: [{ kind: 'modify', skill: 'concierge-plan', title: 'Tighten concierge-plan', why: 'Runs are redone within two hours more than most; its steps ask for the same thing twice.' }] })
+  }
   // Settings pages with real content: accounts, machines, skills, connections (MOCK_SETTINGS=empty leaves them failing as before)
   if (process.env.MOCK_SETTINGS !== 'empty' && req.method === 'GET') {
     const now = Math.floor(Date.now() / 1000), day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10)
