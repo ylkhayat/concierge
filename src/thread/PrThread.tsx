@@ -66,12 +66,7 @@ export const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
 }
 const TAB: Record<Pane, string> = { overview: 'Overview', explain: 'Explain', description: 'Description', turns: 'Turns', ticket: 'Ticket', domain: 'Domain', stack: 'Stack' }
 
-// the next design's page under its flag (localStorage design = next), until the new shell mounts it itself (src/next/pages.ts)
-const NextPr = lazy(() => import('../next/work/PrPage.tsx').then((m) => ({ default: m.NextPrThread })))
-const nextDesign = (() => { try { return localStorage.getItem('design') === 'next' } catch { return false } })()
-export const PrThread = (p: PrThreadProps) => (nextDesign ? <Suspense fallback={null}><NextPr {...p} /></Suspense> : <ClassicPrThread {...p} />)
-
-function ClassicPrThread(given: PrThreadProps) {
+export function PrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
   const openPane = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a tab the page owns
   // what is happening and what comes next, read once for the page (the Now line, the Next card, the header's pill and
