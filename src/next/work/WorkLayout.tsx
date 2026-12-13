@@ -2,7 +2,7 @@
 //   row 1  back · id · the name on one line · the one action (a slot of one width) · "more"
 //   row 2  one status chip · one sentence (who has the move and why) · the run's steps while an agent works · quiet details
 //   tabs   Activity first; the others are what to read before trusting the work
-//   body   ONE region that scrolls (from 1500px the overview is a pane of its own at the right)
+//   body   ONE region that scrolls (from 960px the overview is a pane of its own at the right)
 //   floor  what the agent asked, when it asked, then the box
 // Every row has its height whatever it holds, and whatever a click opens (the menu, the steps, a dialog) opens over the
 // page. It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
@@ -18,7 +18,7 @@ import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import './work.css'
 
 export type Size = 'narrow' | 'mid' | 'wide'
-const NARROW = 700, WIDE = 1500
+const NARROW = 700, WIDE = 960
 const sizeOf = (w: number): Size => (w < NARROW ? 'narrow' : w >= WIDE ? 'wide' : 'mid')
 
 /** The page's own width as one of its three arrangements, known before the first paint (so nothing is drawn in one and

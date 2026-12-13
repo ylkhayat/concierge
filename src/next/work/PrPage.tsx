@@ -305,8 +305,8 @@ export function NextPrThread(given: PrThreadProps) {
     { id: 'intent', label: 'Intent', slot: true, ...cardMark(talks.d?.intent) },
     { id: 'understanding', label: 'Understanding', slot: true, ...cardMark(talks.d?.understanding) },
     ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
-    { id: 'explain', label: 'Explain', fill: open !== 'turns', ...(pr.explain?.state === 'running' || pr.explain?.state === 'queued' ? { dot: 'run' as const, tip: 'The explanation is being written' } : {}) },
-    ...(stack ? [{ id: 'stack' as const, label: 'Stack', ...(stackNext ? { dot: 'wait' as const, count: covers.length, tip: `${covers.length} PRs of the stack wait on you` } : {}) }] : []),
+    { id: 'explain', label: 'Explain', slot: true, fill: open !== 'turns', ...(pr.explain?.state === 'running' || pr.explain?.state === 'queued' ? { dot: 'run' as const, tip: 'The explanation is being written' } : {}) },
+    ...(stack ? [{ id: 'stack' as const, label: 'Stack', slot: true, ...(stackNext ? { dot: 'wait' as const, count: covers.length, tip: `${covers.length} PRs of the stack wait on you` } : {}) }] : []),
   ]
   const toOverview = () => setOpen(wide ? 'activity' : 'overview')
   const overview = open === 'description' ? <SubView back="Overview" onBack={toOverview}><Description pr={pr} /></SubView>

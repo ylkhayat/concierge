@@ -1,10 +1,10 @@
 // The parts both work pages share: what the agent asked (pinned over the box), the Intent and Understanding tabs, the
 // stack as a list, a view opened from the overview with its way back, and the small writes of the "more" menu.
-import { ArrowLeft, ArrowUpRight, MessageCircleQuestion } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, MessageCircleQuestion, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
-import { Button } from '../../design/Button.tsx'
+import { Btn, Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Skeleton } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
@@ -12,7 +12,7 @@ import { HoverCard } from '../../design/Tip.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
 import { api, isTyping } from '../../lib.ts'
-import { tileOf } from '../../thread/cards.ts'
+import { COST, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
 import { TopicCard } from '../../thread/Vitals.tsx'
 import { plainAsk } from './state.ts'
@@ -42,7 +42,7 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   const open = view && 'open' in view ? view.open?.length ?? 0 : 0
   const count = open || undefined, asks = open ? `${open} question${open === 1 ? '' : 's'} still open · ` : ''
   if (tile.state === 'writing') return { dot: 'run', count, tip: `${asks}Being written` }
-  if (tile.state === 'failed') return { dot: 'fail', count, tip: `${asks}${tile.why ?? 'Couldn’t be written'}` }
+  if (tile.state === 'failed') return { dot: 'wait', count, tip: `${asks}${tile.why ?? 'Couldn’t be written'}` }
   if (open) return { dot: 'wait', count, tip: `${asks}${tile.text}` }
   if (tile.state === 'stale') return { dot: 'idle', tip: `${tile.text} · ${tile.why ?? 'out of date'}` }
   return { tip: tile.text }
@@ -52,15 +52,25 @@ type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' 
 /** Intent's or Understanding's tab: the card as one page, in the tab's own scroll. A PR in a stack says first whether
  *  the cards are about this PR or the whole stack. */
 export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic; d?: Discussions; scope?: { size: number; stack: boolean; set: (stack: boolean) => void } }) {
+  // one cause is said once: the two cards fail together (a budget reached, a machine gone), so one line says why and one
+  // button writes both again; the cards' own copies of it are hidden by the stylesheet while it shows
+  const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
+  const why = [...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean))].join(' · ')
   return (
-    <div className="work-pane work-pane-pad space-y-3">
+    <div className="work-pane work-pane-pad space-y-3" data-failed={failed.length ? '' : undefined}>
+      {failed.length > 0 && (
+        <div role="alert" className="work-failed">
+          <p>{failed.length > 1 ? 'Intent and Understanding couldn’t be written' : 'The card couldn’t be written'}{why && `: ${why}`}</p>
+          {card.write && <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>Try again · {COST}</Btn>}
+        </div>
+      )}
       {scope && (
         <div className="flex h-7 items-center gap-2 text-small">
           <span className="text-fg-3">Intent and Understanding of</span>
           <Tabs size="sm" label="Scope" value={scope.stack ? 'stack' : 'pr'} onChange={(v) => scope.set(v === 'stack')} options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
         </div>
       )}
-      {d ? <TopicCard {...card} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />
+      {d ? (failed.includes(d[topic]) && !d[topic]?.brief ? null : <TopicCard {...card} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />)
         : <div className="card p-4"><Skeleton lines={7} size="body" /></div>}
     </div>
   )
