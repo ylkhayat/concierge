@@ -58,8 +58,8 @@ export function Open({ selected, open, home, back, backLabel, onBack, onPr, onTi
   return (
     <div className="flex h-full min-h-0 flex-col">
       {back && selected && !open.missing && (
-        <div className="flex h-10 shrink-0 items-center border-b border-line px-2">
-          <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onBack}>{backLabel}</Button>
+        <div className="flex h-11 shrink-0 items-center border-b border-line px-2">
+          <Button variant="ghost" icon={ArrowLeft} onClick={onBack} className="min-h-9">{backLabel}</Button>
         </div>
       )}
       <div className="relative min-h-0 flex-1">
