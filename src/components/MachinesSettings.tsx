@@ -141,13 +141,13 @@ export function MachinesSettings() {
             <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
               {ms.map((x) => (
                 <li key={x.name}>
-                  <Button variant="bare" onClick={() => setTab(x.name)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-hover">
+                  <Button variant="bare" onClick={() => setTab(x.name)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-left transition-colors hover:bg-hover">
                     {x.work ? <Laptop className="size-4 text-fg-3" /> : <Server className="size-4 text-fg-3" />}
                     <span className="text-body font-medium text-fg-1">{called(x.name)}</span>
-                    {x.control && <Badge tone="accent">control plane</Badge>}
-                    {x.work && <Badge>work machine</Badge>}
-                    <Version m={x} latest={v.latest} />
-                    <span className="ml-auto flex items-center gap-4 text-meta tabular-nums text-fg-3">
+                    {x.control && <span className="shrink-0 whitespace-nowrap"><Badge tone="accent">control plane</Badge></span>}
+                    {x.work && <span className="shrink-0 whitespace-nowrap"><Badge>work machine</Badge></span>}
+                    <span className="shrink-0 whitespace-nowrap"><Version m={x} latest={v.latest} /></span>
+                    <span className="ml-auto flex flex-wrap items-center gap-x-4 text-meta tabular-nums text-fg-3">
                       <span title="CPU, whole machine">{x.cpu}% cpu</span><span title="Memory, whole machine">{pct(x.usedMb, x.mb)}% mem</span>
                       {x.diskGb ? <span title="Disk">{pct(x.diskUsedGb ?? 0, x.diskGb)}% disk</span> : null}<span>{x.running}/{x.room} agents</span>
                     </span>
