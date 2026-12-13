@@ -1,4 +1,4 @@
-import { GitPullRequest, Layers, Send, Split } from 'lucide-react'
+import { ChevronDown, GitPullRequest, Layers, Send, Split } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
@@ -11,7 +11,7 @@ import { Btn, Why } from '../design/Btn.tsx'
 import { laned, sayNow, settle } from '../mine.ts'
 import { useMention, useSlash, type Command } from '../ui/Slash.tsx'
 import { refresh } from '../query.ts'
-import { Pick } from '../ui/Pick.tsx'
+import { Menu } from '../design/Menu.tsx'
 
 /**
  * The box: your own words to the agent, always there under the conversation. What the agent offers lives in the Next
@@ -219,13 +219,15 @@ function SentTo({ to, unsettled, busy, onMove }: { to: { lane: Lane; text: strin
  * the box is yours again at once) or a lane you pick, which sends them straight there. Kept until you change it.
  */
 function LanePicker({ pin, onPin }: { pin: Lane | 'auto'; onPin: (l: Lane | 'auto') => void }) {
+  // one quiet control: four chips under every box were four choices to read before typing, and the first is right
+  // almost every time
+  const name = (l: Lane | 'auto') => (l === 'auto' ? 'Pick for me' : l === 'ship' ? 'The agent' : LANE[l].label)
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <span className="mr-0.5 text-micro text-fg-4">Send to</span>
-      <Pick<Lane | 'auto'> label="Send to" ink value={pin} onChange={onPin}
-            options={[{ value: 'auto' as const, label: <span className="inline-flex items-center gap-1"><Split className="size-3" />Pick for me</span>, hint: 'Found for you from what you write (it sends at once, and says where it went)' },
-                      // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
-                      ...LANES.map((l) => ({ value: l, label: l === 'ship' ? 'The agent' : LANE[l].label, hint: LANE[l].hint }))]} />
-    </div>
+    <Menu variant="ghost" size="sm" align="start" side="top" label="Send to" className="-ml-1.5 text-fg-3"
+          items={[{ id: 'auto', label: 'Pick for me', icon: Split, hint: 'Found from what you write; it says where it went', onSelect: () => onPin('auto') },
+                  // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
+                  ...LANES.map((l) => ({ id: l, label: name(l), hint: LANE[l].hint, onSelect: () => onPin(l) }))]}>
+      Send to: <span className="font-medium text-fg-2">{name(pin)}</span><ChevronDown className="size-3" />
+    </Menu>
   )
 }
