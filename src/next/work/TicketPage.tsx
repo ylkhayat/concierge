@@ -1,0 +1,255 @@
+// The ticket page in the next design: everything the current one knows and can do (useTicketThread), said once. One
+// status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
+// the conversation in the page's one scroll, the box on the floor.
+import { ArrowUpRight, Bookmark, FileText, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
+import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
+import type { Now } from '../../../server/contract.ts'
+import { useAct } from '../../act.ts'
+import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
+import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from '../../components/ExecDetail.tsx'
+import { PHASE_LABEL } from '../../components/ExecList.tsx'
+import { handedPlaceholder } from '../../components/Handed.tsx'
+import { missingTitle } from '../../components/Missing.tsx'
+import { MovesCard, movesUnder, useNext } from '../../components/Moves.tsx'
+import { SectionHeadings } from '../../components/NextPanel.tsx'
+import { NextSteps } from '../../components/NextSteps.tsx'
+import { StackNav } from '../../components/StackNav.tsx'
+import { Btn, Button, Why } from '../../design/Button.tsx'
+import { Dialog } from '../../design/Dialog.tsx'
+import type { MenuItem } from '../../design/Menu.tsx'
+import { OneLine } from '../../design/OneLine.tsx'
+import { Spinner } from '../../design/Spinner.tsx'
+import { appendDraft } from '../../draft.ts'
+import { useHeld } from '../../held.ts'
+import { api, param, setParam, useFeedLoading, useNow, useWholeTicket } from '../../lib.ts'
+import { useMine } from '../../mine.ts'
+import { asksOf } from '../../now.ts'
+import { useRole } from '../../role.ts'
+import { useArm } from '../../arm.tsx'
+import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type Discussions } from '../../thread/Discussion.tsx'
+import { nowOf } from '../../thread/Dock.tsx'
+import { DomainView } from '../../thread/DomainView.tsx'
+import { TicketOverview } from '../../thread/Overview.tsx'
+import { YOURS } from '../../thread/TicketThread.tsx'
+import { useLaneActions } from '../../thread/Vitals.tsx'
+import { queuedText } from '../../time.ts'
+import { useToolCommands, type Command } from '../../ui/Slash.tsx'
+import { Asked, CardTab, cardMark, Details, named, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { chipOf, ledgerLabel, sayOf, sayText } from './state.ts'
+import { groups } from './menu.ts'
+import { useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
+
+type Tab = 'activity' | 'overview' | 'intent' | 'understanding' | 'domain'
+type Open = Tab | 'ticket' // 'ticket': the whole ticket, opened from the overview
+const OPEN: Open[] = ['activity', 'overview', 'intent', 'understanding', 'domain', 'ticket']
+let last: Open | undefined // the tab carries over to the next ticket
+
+export function NextTicketThread(given: TicketThreadProps) {
+  const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
+  // what is happening and what comes next, read once for the page from its run
+  const nextUrl = given.t.run ? `/exec/${given.t.run.id}/next` : undefined
+  const nextQ = useNext(nextUrl)
+  const said = nextQ.data?.now?.line ? nextQ.data.now : undefined
+  const x = useTicketThread({ ...props, said })
+  const { t, toast, run, siblings, prItems, onOpenLinked, runIt, running, act, missing, chips, openPr, stackNav, panelBody, ticketBody, asking, runAsks, next } = x
+  const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
+  const feedLoading = useFeedLoading(`ticket:${t.id}`)
+  const heldRepos = useHeld()
+  const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
+  const role = useRole()
+  const [frame, size] = useFrame()
+  const wide = size === 'wide', narrow = size === 'narrow'
+
+  const [openState, setOpenState] = useState<Open>(() => OPEN.find((p) => p === param('tpane')) ?? last ?? 'activity')
+  const setOpen = (p: Open) => { last = p; setOpenState(p); setParam('tpane', p === 'activity' ? null : p) }
+  // a tab this role or this width doesn't have: the activity
+  const has = (p: Open) => p !== 'domain' || role !== 'developer'
+  const open: Open = has(openState) ? openState : 'activity'
+  const overviewOpen = open === 'overview' || open === 'ticket'
+  const tab: Tab = overviewOpen ? (wide ? 'activity' : 'overview') : open
+
+  // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
+  const work = useWork(`ticket:${t.id}`)
+  const target = work && work.members.length > 1 ? work.target : `ticket:${t.id}`
+  const talks = useDiscussions(target, `ticket:${t.id}`)
+  const all = useWorkFeed(`ticket:${t.id}`, work, withTurns(feed, talks.d)) // one conversation: the run's work and the discussions' turns
+  const count = all.filter((a) => a.kind !== 'section').length
+  const intent = talks.d?.intent
+  const lastWords = () => [...feed].reverse().find((a) => (a.kind === 'result' || a.kind === 'text') && !a.lane)?.text.slice(-1500)
+  const route = { send: sayTo(target, talks.set), context: lastWords,
+    unsettled: intent?.messages.length && intent.stage !== 'concluded' ? `Intent still open: ${intent.status}` : undefined }
+  // what `/` in the box offers: its next steps, the ticket and its PRs, and every tool
+  const tools = useToolCommands(`/exec/tickets/${t.id}`, `${t.busy}:${run?.id}:${run?.state}`, toast, 'ticket')
+  const openItem = (p: (typeof prItems)[number]) => onOpenLinked(p.linked ?? { kind: 'pr', id: p.id, label: p.ref, title: p.title, agent: 'none' })
+  const canRun = !!t.repo && !missing.length
+  const commands: Command[] = [
+    ...(t.busy ? [{ id: 'cancel', group: 'Next', label: 'Stop the run', run: () => act('cancel', 'Run stopped') }]
+      : canRun ? [{ id: 'run', group: 'Next', label: run ? 'Run it again' : 'Run it', hint: `Starts the exec command on ${t.id}`, run: runIt }] : []),
+    { id: 'ticket', group: 'Read', label: `Read ${t.id}`, run: () => setOpen('ticket') },
+    ...prItems.map((p) => ({ id: `pr:${p.id}`, group: 'Open', label: `Open ${p.ref} in Review`, hint: p.title, run: () => openItem(p) })),
+    ...(run ? [{ id: 'resume', group: 'Open', label: 'Resume the session in Terminal', run: () => act('resume-terminal', 'Opened the session in Terminal') }] : []),
+    { id: 'linear', group: 'Open', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', run: () => open_(t.url) },
+    ...tools,
+  ]
+  // a ticket that ships as several PRs: a steer for one goes to that PR's own agent
+  const send = useSend()
+  const steerPr = (n: number, text: string) => { const p = t.prs.find((y) => y.number === n); return p ? send(`/prs/${encodeURIComponent(`${p.repo}#${p.number}`)}/reply`, { text }) : Promise.reject(new Error(`#${n} isn't one of ${t.id}'s PRs`)) }
+  const steerMain = (text: string) => send(t.busy || !run || !(run.state === 'done' || run.state === 'failed') ? `/exec/tickets/${t.id}/steer` : `/exec/${run.id}/reply`, { text })
+  const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, toast })
+  const handedBack = !!run && !t.busy && (run.state === 'done' || run.state === 'failed')
+  // handed over to its PR: new words are routed to the PR's agent or a new PR stacked on it
+  const handed = !t.busy ? t.handed : undefined
+  const asked = !t.busy && !handed && (runAsks || asking)
+  const onLinear = !!asking && !runAsks
+
+  const box = (
+    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+               replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
+               placeholder={handed ? handedPlaceholder(handed) : onLinear ? 'Or tell the agent what to do instead…' : asked ? 'Answer the agent…' : 'Tell the agent…'} />
+  )
+  const phase = [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined
+  // the page's own reading of now, for the moment before /next has said its own (and for a ticket with no run yet)
+  const fallback: Now = t.busy ? { who: 'agent', state: t.queued ? 'queued' : 'working', line: t.queued ? 'Queued' : 'The agent is working', detail: t.queued ? queuedText(t.queued) : phase, since: t.queued ? undefined : run?.startedAt, stop: true, tone: 'run' }
+    : handed ? { who: 'nobody', state: 'waiting', line: `Handed over to #${handed.main}${handed.to.length > 1 ? ' and its stack' : ''}`, tone: 'idle' }
+    : runAsks || asking ? { who: 'you', state: 'asks', line: onLinear ? 'The agent asks you on Linear' : 'The agent asks you', tone: 'wait' }
+    : run?.state === 'failed' && next === 'run' ? { who: 'nobody', state: 'failed', line: `The agent's run failed${run.error ? `: ${run.error}` : ''}`, tone: 'fail' }
+    : next ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
+    : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
+  const now = nowOf(nextQ, fallback), driver = nextQ.data?.driver
+  const here = run ? [`exec:${run.id}`, run.id, `ticket:${t.id}`] : [`ticket:${t.id}`]
+  const live = now.tone === 'run'
+  const at = useNow(now.since ? (live ? 1000 : 15_000) : 3_600_000)
+  const sentence = sayOf(now, at, driver && !here.includes(driver.key) ? driver.label : undefined)
+  const chip = chipOf(now)
+
+  // --- the one action, by where the ticket stands -------------------------------------------------------------------
+  const [dlg, setDlg] = useState<'ways' | 'step' | 'details'>()
+  const directions = nextQ.data?.steps?.directions ?? []
+  const questions = asksOf(nextQ.data)
+  const canStop = t.busy && !!now.stop && now.who !== 'concierge'
+  const stopping = useVia(() => act('cancel', 'Run stopped'))
+  const tending = t.bucket === 'tend' ? t.prs.find((p) => p.ci === 'failure') ?? t.prs.find((p) => p.openThreads) : undefined
+  const handedPr = handed && [...t.prs, ...t.closedPrs].find((p) => p.number === handed.main)
+  const local = localOnly(t)
+  const focusBox = () => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus()
+  const ways = !!nextUrl && !!run && (directions.length > 0 || !!nextQ.data?.go || !!nextQ.data?.gone?.length || !!nextQ.data?.pending || !!nextQ.data?.replan)
+  const primary: ReactNode = canStop ? <Btn variant="quiet" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" act={stopping} why="none" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>
+    : t.busy ? undefined
+    : handed ? handedPr && <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Its agent has the next steps: ${handedPr.title ?? ''}`} onClick={() => openPr(handedPr)}>Open #{handed.main}</Button>
+    : next === 'dock' && onLinear ? <Button variant="primary" size="sm" icon={Reply} tip="Its question, its choices, and the ways past it" onClick={() => setDlg('step')}>Answer</Button>
+    : next === 'dock' && runAsks ? <Button variant="primary" size="sm" icon={Reply} tip={directions.length ? 'Pick among what it offers, or write your answer in the box' : 'Write your answer in the box: it acts on it in the same session'} onClick={() => (directions.length ? setDlg('ways') : focusBox())}>Answer</Button>
+    : next === 'tend' && tending ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={tending.ci === 'failure' ? `#${tending.number} has failing CI` : `#${tending.number} has ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`} onClick={() => openPr(tending)}>Open #{tending.number}</Button>
+    : next === 'pr' && t.pr ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={`#${t.pr.number} ${t.pr.title ?? ''}`} onClick={() => openPr(t.pr!)}>{t.prs.length > 1 ? 'Review its PRs' : 'Open the PR'}</Button>
+    : next === 'run' ? <Btn variant="primary" size="sm" icon={run ? RotateCcw : Play} iconClass={run ? '' : 'fill-current'} act={running} why="none" disabled={!canRun}
+                             tip={missing.length ? missingTitle(missing) : t.repo ? 'Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket' : 'No repository mapped for this team'}>{run ? 'Run again' : 'Run'}</Btn>
+    : local && run ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Committed on ${local.branch}, not pushed: nobody can review it yet`} onClick={() => setDlg('step')}>Push it…</Button>
+    : ways && now.who === 'you' ? <Button variant="primary" size="sm" icon={Split} tip="What the agent offers as next moves" onClick={() => setDlg('ways')}>Choose next</Button>
+    : undefined
+
+  // --- everything else that is a button today, one click further ----------------------------------------------------
+  const pin = usePin(`ticket:${t.id}`, t.pinned, toast)
+  const undimming = useAct(() => api(`/exec/tickets/${encodeURIComponent(t.id)}/dim`, { on: false }), { onDone: () => toast('Back to normal') })
+  const off = held ? { disabled: true, hint: `Off: ${held}` } : {}
+  const copyResume = () => run && navigator.clipboard.writeText(`claude --resume ${run.sessionId}`).then(() => toast('Resume command copied'), () => toast('Could not copy', 'error'))
+  const more: MenuItem[] = groups(
+    [
+      ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
+      ...(!t.busy ? [{ id: 'step', label: 'The next step and the plan', icon: ListChecks, hint: 'Why this step, what else it could do, the run’s plan', onSelect: () => setDlg('step') }] : []),
+      ...(!t.busy && next !== 'run' && canRun ? [{ id: 'run', label: run ? 'Run again' : 'Run', icon: run ? RotateCcw : Play, hint: `Starts the exec command on ${t.id}`, onSelect: () => void runIt(), ...off }] : []),
+    ],
+    [
+      { id: 'read', label: `Read ${t.id}`, icon: FileText, hint: 'The whole ticket and its last comment', onSelect: () => setOpen('ticket') },
+      { id: 'linear', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', icon: ArrowUpRight, onSelect: () => open_(t.url) },
+      ...prItems.flatMap((p) => [
+        { id: `pr:${p.id}`, label: `Open ${p.ref} here`, icon: GitPullRequest, hint: [p.title, p.state].filter(Boolean).join(' · '), onSelect: () => openItem(p) },
+        ...(p.url ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }] : []),
+      ]),
+      ...(t.prs.length ? [{ id: 'stack', label: t.prs.length > 1 ? 'Open its PRs as a stack' : 'Open its PR as a stack', icon: Layers, onSelect: () => props.onSelect(`stack:ticket:${t.id}`) }] : []),
+      ...(siblings ?? []).filter((id) => id !== t.id).map((id) => ({ id: `sib:${id}`, label: `Open ${id}`, icon: SquareKanban, hint: 'Worked by the same run', onSelect: () => props.onSelect(id) })),
+    ],
+    run ? [
+      { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, hint: 'Continue this run’s own agent session by hand', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
+      { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
+    ] : [],
+    [
+      { id: 'pin', label: pin.on ? 'Remove the bookmark' : 'Bookmark', icon: Bookmark, hint: pin.on ? undefined : 'Keeps it on top of the list; each change of its state is an alert', onSelect: pin.toggle },
+      ...(t.dimmed ? [{ id: 'undim', label: 'Undim: back to normal in the list', icon: Moon, onSelect: () => void undimming.elsewhere(toast)() }] : []),
+      ...(narrow ? [{ id: 'details', label: 'Details', icon: Rows3, hint: 'Its repository, run, state on Linear and pull requests', onSelect: () => setDlg('details') }] : []),
+    ],
+  )
+
+  // the header's quiet details, on one line: where it lives, its run (time and cost), Linear, its PRs, the work's parts
+  const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null)
+  const metaItems: ReactNode[] = [
+    <span key="repo" className="work-meta-item">{t.repo ? t.repo.split('/').pop() : 'No repository mapped'}</span>,
+    ...chipList,
+    ...(stackNav ? [<span key="nav" className="contents">{stackNav}</span>] : []),
+    ...(siblings && prItems.length > 0 ? [<StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} />] : []),
+    ...(work && work.members.length > 1 ? [<WorkStrip key="work" work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work.members.find((m) => m.key === k)?.label ?? k, title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} />] : []),
+  ]
+
+  // --- the tabs ---------------------------------------------------------------------------------------------------
+  const pair = useArm()
+  const write = useAct((fresh?: boolean) => (api('/discussions/refresh', { target, member: `ticket:${t.id}`, fresh: !!fresh }) as Promise<Discussions>).then(talks.set))
+  const card = { target, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: questions }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined, write, pair }
+  const tabs: WorkTab<Tab>[] = [
+    { id: 'activity', label: 'Activity' },
+    ...(wide ? [] : [{ id: 'overview' as const, label: 'Overview' }]),
+    { id: 'intent', label: 'Intent', slot: true, ...cardMark(talks.d?.intent) },
+    { id: 'understanding', label: 'Understanding', slot: true, ...cardMark(talks.d?.understanding) },
+    ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
+  ]
+  const overview = open === 'ticket' ? <SubView back="Overview" onBack={() => setOpen(wide ? 'activity' : 'overview')}>{ticketBody}</SubView>
+    : <TicketOverview t={t} onPr={openPr} onOpen={() => setOpen('ticket')} onStack={props.onSelect} />
+  const pane = tab === 'overview' ? <div className="work-pane work-over">{overview}</div>
+    : tab === 'intent' || tab === 'understanding' ? <CardTab topic={tab} d={talks.d} {...card} />
+    : tab === 'domain' ? <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
+    : undefined
+  const body = <SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>
+  const since = feed.findLastIndex((a) => a.kind === 'section')
+  const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
+
+  return (
+    <>
+      <WorkLayout frame={frame} subject={t.id} loading={feedLoading} held={held}
+        follow={`${t.id}:${count}:${t.busy}:${next}`}
+        back={props.onBack && { label: 'All tickets', go: props.onBack }}
+        crumb={{ text: t.id, href: t.url, tip: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear' }}
+        name={t.title}
+        primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{running.error ?? stopping.error}</Why></>}
+        primaryWait={nextQ.loading}
+        more={more}
+        chip={{ ...chip, hint: `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
+        say={<><b>{sentence.lead}</b>{sentence.rest && ` · ${sentence.rest}`}</>} sayTip={sayText(sentence)}
+        ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
+        meta={narrow ? undefined : <OneLine>{metaItems}</OneLine>}
+        tabs={tabs} tab={tab} onTab={setOpen}
+        pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
+        asked={asked ? <Asked where={onLinear ? 'on Linear' : undefined} questions={onLinear ? (t.lastComment ? [t.lastComment.body] : []) : questions} /> : undefined}
+        box={box}
+        onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
+      >
+        <div className="flex h-5 items-center justify-between gap-3">
+          {t.busy && !t.queued ? <span className="flex items-center gap-1.5 text-meta text-run-text"><span className="size-1.5 animate-pulse rounded-full bg-run" />live</span> : <span />}
+          {count > 0 && <FeedMode />}
+        </div>
+        {siblings && <p className="rounded-ctl bg-hover px-3 py-2 text-small text-fg-3">One run works {siblings.join(' → ')} together, so their activity is the same. A reply here goes to that run too.</p>}
+        {run || all.length
+          ? <ActivityFeed after={movesUnder(all)} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
+          : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><Spinner size="md" />Loading the activity…</p>
+          : <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>}
+      </WorkLayout>
+      {nextUrl && run && (
+        <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
+          {dlg === 'ways' && <MovesCard next={nextQ} replyUrl={`/exec/${run.id}/reply`} busy={t.busy} headed idle={now.line} />}
+        </Dialog>
+      )}
+      <Dialog {...named(onLinear ? 'Answer the agent' : 'The next step', onLinear ? `It parked ${t.id} with a question on Linear` : sayText(sentence))} open={dlg === 'step'} onClose={() => setDlg(undefined)}>
+        {dlg === 'step' && body}
+      </Dialog>
+      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems}</Details>
+    </>
+  )
+}
+
+const open_ = (url: string) => { window.open(url, '_blank', 'noreferrer') }

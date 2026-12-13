@@ -47,7 +47,7 @@ const STAGE = { theirs: ['Review', 'Read the review', 'Decide', 'Done'], mine: [
 // (the stage's name alone: the status pill and its list of steps count them, so the page has one count and one vocabulary)
 const stageOf = (at: number, mine: boolean) => STAGE[mine ? 'mine' : 'theirs'][Math.min(Math.max(at, 1), 4) - 1]
 // the next step's headline, by what the flow says comes next
-const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
+export const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
   run: (m) => (m ? 'Have the agent work through the feedback' : 'Have the agent review it'),
   finalize: () => 'Finish the last comments',
   crit: (m) => (m ? 'Go through the fixes in crit' : 'Go through the review in crit'),
@@ -66,7 +66,12 @@ const TITLE: Partial<Record<FlowAction, (mine: boolean) => string>> = {
 }
 const TAB: Record<Pane, string> = { overview: 'Overview', explain: 'Explain', description: 'Description', turns: 'Turns', ticket: 'Ticket', domain: 'Domain', stack: 'Stack' }
 
-export function PrThread(given: PrThreadProps) {
+// the next design's page under its flag (localStorage design = next), until the new shell mounts it itself (src/next/pages.ts)
+const NextPr = lazy(() => import('../next/work/PrPage.tsx').then((m) => ({ default: m.NextPrThread })))
+const nextDesign = (() => { try { return localStorage.getItem('design') === 'next' } catch { return false } })()
+export const PrThread = (p: PrThreadProps) => (nextDesign ? <Suspense fallback={null}><NextPr {...p} /></Suspense> : <ClassicPrThread {...p} />)
+
+function ClassicPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
   const openPane = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a tab the page owns
   // what is happening and what comes next, read once for the page (the Now line, the Next card, the header's pill and

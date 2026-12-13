@@ -5,7 +5,7 @@ import { queuedText } from '../time.ts'
 import { Button } from '../design/Button.tsx'
 import { ArrowLeft, LoaderCircle, Play } from 'lucide-react'
 import { Btn } from '../design/Button.tsx'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ActivityFeed, FeedMode } from '../components/ActivityFeed.tsx'
 import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from '../components/ExecDetail.tsx'
 import { handedPlaceholder } from '../components/Handed.tsx'
@@ -30,7 +30,7 @@ import { useToolCommands, type Command } from '../ui/Slash.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 
 // the next step's headline, by what the ticket waits on
-const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> = {
+export const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> = {
   run: (t) => (t.run ? 'Run it again' : 'Run it'),
   pr: (t) => (t.prs.length > 1 ? 'Review its PRs' : 'Review the PR'),
   tend: () => 'The PR needs you',
@@ -38,7 +38,7 @@ const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> =
 }
 
 // the Now line for it: who has the move, in a sentence (the Next card under it holds the button)
-const YOURS: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> = {
+export const YOURS: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> = {
   run: (t) => (t.run ? 'Yours to run again' : 'Not started: yours to run'),
   pr: (t) => (t.prs.length > 1 ? 'Its PRs wait for your review' : 'Its PR waits for your review'),
   tend: TITLE.tend, dock: TITLE.dock,
@@ -52,7 +52,12 @@ const TICKET_STAGE = (at: number) => `${['Not started', 'Being built', 'In revie
 const PANES: Pane[] = ['overview', 'ticket', 'domain']
 let lastPane: Pane | undefined
 
-export function TicketThread(given: TicketThreadProps) {
+// the next design's page under its flag (localStorage design = next), until the new shell mounts it itself (src/next/pages.ts)
+const NextTicket = lazy(() => import('../next/work/TicketPage.tsx').then((m) => ({ default: m.NextTicketThread })))
+const nextDesign = (() => { try { return localStorage.getItem('design') === 'next' } catch { return false } })()
+export const TicketThread = (p: TicketThreadProps) => (nextDesign ? <Suspense fallback={null}><NextTicket {...p} /></Suspense> : <ClassicTicketThread {...p} />)
+
+function ClassicTicketThread(given: TicketThreadProps) {
   const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
   // what is happening and what comes next, read once for the page from its run (the Now line, the Next card, the
   // header's pill and the box's context): kept under the run alone, never under its end
