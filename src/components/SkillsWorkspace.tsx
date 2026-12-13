@@ -147,8 +147,6 @@ function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) 
   return (
     <figure className="card p-4">
       <figcaption className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-small font-medium text-fg-1">Usage and health</span>
-        <span className="text-meta text-fg-3">Each skill with 3 runs or more: how often it runs, against how well</span>
         <span className="ml-auto flex items-center gap-3 text-meta text-fg-3">{(['good', 'watch', 'fix'] as const).map((v) => <span key={v} className="inline-flex items-center gap-1"><span className={`size-2 rounded-full ${VERDICT[v].dot}`} />{VERDICT[v].label}</span>)}</span>
       </figcaption>
       <div className="relative">
@@ -209,6 +207,19 @@ function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void
       {by.length > 7 && <p className="mt-2 text-meta text-fg-4">and {by.length - 7} more, {pct(by.slice(7).reduce((t, x) => t + x.n, 0) / all)} together</p>}
     </section>
   )
+}
+
+/** A part of the Overview kept shut until you ask for it; shut or open is remembered in this browser. */
+function Fold({ id, title, note, children }: { id: string; title: string; note: string; children: React.ReactNode }) {
+  const key = `skills:open:${id}`
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
+  const flip = () => { setOpen(!open); try { localStorage.setItem(key, open ? '0' : '1') } catch { /* private window */ } }
+  return <>
+    <div className="card"><Button variant="bare" onClick={flip} aria-expanded={open} className="flex w-full items-baseline gap-2 px-4 py-3 text-left">
+      <span className="text-small font-medium text-fg-1">{title}</span><span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span><span className="shrink-0 text-meta text-fg-3">{open ? 'Hide' : 'Show'}</span>
+    </Button></div>
+    {open && children}
+  </>
 }
 
 const Kpi = ({ label, value, sub, children }: { label: string; value: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) => (
@@ -318,13 +329,12 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
       <Kpi label="In use" value={<>{v.skills.length}<span className="text-title font-normal text-fg-4"> / {v.installed.length}</span></>} sub={`${unused.length} unused · ${feature.size} run by Concierge`} />
       <Kpi label="Tokens loading skills" value={tok(loaded)} sub="their files, on every run" />
     </div>
-    <Matrix rows={v.skills} onPick={onPick} />
     <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" />
-    <div className="grid gap-4 lg:grid-cols-2">
-      <TokenShare rows={v.skills} onPick={onPick} />
-      {moving.length > 0 && (
+    <TokenShare rows={v.skills} onPick={onPick} />
+    {judged.length >= 2 && <Fold id="matrix" title="Usage and health" note="each skill with 3 runs or more: how often it runs, against how well"><Matrix rows={v.skills} onPick={onPick} /></Fold>}
+    {moving.length > 0 && (
+      <Fold id="moving" title="Moving" note="first half of the period → second">
         <section className="card p-4">
-          <div className="mb-3 flex items-baseline gap-2"><span className="text-small font-medium text-fg-1">Moving</span><span className="ml-auto truncate text-meta text-fg-3">first half of the period → second</span></div>
           <ul className="space-y-1.5">
             {[...moving].sort((a, b) => Math.abs(half(b)[1] - half(b)[0]) - Math.abs(half(a)[1] - half(a)[0])).slice(0, 7).map((s) => (
               <li key={s.name}><Button variant="bare" onClick={() => onPick(s.name)} className="group grid w-full grid-cols-[minmax(0,1fr)_56px_4.5rem_3.5rem] items-center gap-3 text-left text-small">
@@ -333,8 +343,8 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
             ))}
           </ul>
         </section>
-      )}
-    </div>
+      </Fold>
+    )}
     <section className="space-y-2">
       <h3 className="text-body font-semibold text-fg-1">What to do</h3>
       {advice.map((a, i) => (
