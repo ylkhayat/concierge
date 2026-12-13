@@ -31,11 +31,12 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
   const dialog = useRef<HTMLDialogElement>(null)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
+  const [sheet, setSheet] = useState(false) // the shortcut sheet, opened by ?: its box stays empty
   useEffect(() => {
-    const show = (text: string) => { setQ(text); setAt(0); dialog.current!.showModal() }
+    const show = (text: string, keys = false) => { setQ(text); setSheet(keys); setAt(0); dialog.current!.showModal() }
     const k = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (dialog.current!.open) dialog.current!.close(); else show('') }
-      else if (e.key === '?' && !isTyping(e) && !dialog.current!.open) { e.preventDefault(); show('?') }
+      else if (e.key === '?' && !isTyping(e) && !dialog.current!.open) { e.preventDefault(); show('', true) }
     }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
@@ -46,7 +47,7 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
     ...prs.filter((p) => !p.closed).map((p) => ({ key: p.id, icon: GitPullRequest, ref: `#${p.number}`, label: p.title, hint: `${p.repo.split('/')[1]} · ${p.mine ? 'yours' : p.author.login}`, group: 'Pull requests', run: () => onPr(p.id) })),
     ...tickets.map((t) => ({ key: t.id, icon: ListTodo, ref: t.id, label: t.title, hint: t.state, group: 'Tickets', run: () => onTicket(t.id) })),
   ]
-  const keys = q.trimStart().startsWith('?')
+  const keys = sheet || q.trimStart().startsWith('?')
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const hits: Entry[] = keys ? [] : words.length
     ? all.map((e) => [e, score(e, words)] as const).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).map(([e]) => e).slice(0, 50)
@@ -62,7 +63,7 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
             className="palette m-auto mt-[calc(12vh/var(--z))] w-[min(640px,calc(100vw/var(--z)-32px))] overflow-hidden rounded-card bg-surface-1 p-0 text-fg-1 shadow-e3 backdrop:bg-zinc-950/30 backdrop:backdrop-blur-[2px]">
       <label className="flex items-center gap-2.5 border-b border-line px-4 py-3">
         {keys ? <Keyboard className="size-4 text-fg-4" /> : <Search className="size-4 text-fg-4" />}
-        <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setAt(0) }} placeholder="Jump to a PR or ticket, or run a command… (? for shortcuts)"
+        <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setSheet(false); setAt(0) }} placeholder="Jump to a PR or ticket, or run a command… (? for shortcuts)"
                onKeyDown={(e) => {
                  if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(i + 1, hits.length - 1)) }
                  else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(i - 1, 0)) }
@@ -89,7 +90,7 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
               {!mixed && (i === 0 || hits[i - 1].group !== e.group) && <p className="px-3 pb-1 pt-2 text-meta font-medium text-fg-4">{e.group}</p>}
               <button onMouseMove={() => setAt(i)} onClick={() => pick(e)} ref={(el) => { if (i === at) el?.scrollIntoView({ block: 'nearest' }) }}
                       className={`flex w-full items-center gap-2.5 rounded-ctl px-3 py-2 text-left text-body ${i === at ? 'sel text-fg-1' : 'text-fg-2'}`}>
-                <e.icon className={`size-4 shrink-0 ${i === at ? 'text-accent-text' : 'text-fg-4'}`} />
+                <e.icon className="size-4 shrink-0 text-fg-4" />
                 {e.ref && <span className="shrink-0 text-small tabular-nums text-fg-4">{e.ref}</span>}
                 {/* a PR or ticket gives its title the room; a command keeps its name whole and lets its hint be cut */}
                 <span className={e.ref ? 'min-w-0 flex-1 truncate' : 'shrink-0'}>{e.label}</span>
