@@ -680,6 +680,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
               <button onClick={() => run()} disabled={!pr.repoPath} className="group inline-flex items-center gap-1.5 btn-primary btn-lg">
                 <Sparkles className="size-4 transition-transform group-hover:rotate-12" />Explain this PR
               </button>
+              {!pr.repoPath && <p className="max-w-sm text-small text-fg-3">{pr.repo} isn’t on this machine, so there is no code to read.</p>}
             </>
           )}
         </div>

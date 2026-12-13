@@ -108,7 +108,7 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
   return { id: `${repoOf(i)}#${100 + i}`, repo: repoOf(i), number: 100 + i, title: `${['feat', 'fix', 'chore'][i % 3]}(billing): ${say(i, 6 + (i % 5))}`, url: `https://github.com/acme/app/pull/${100 + i}`,
     author: { login: `dev${i % 6}`, avatar: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, draft: false, base: 'main', head: `b${i}`, headSha: `sha${i}`, additions: 10 + i * 3, deletions: i, changedFiles: 1 + (i % 9),
     createdAt: new Date(now - i * 3600e3).toISOString(), updatedAt: new Date(now - i * 600e3).toISOString(), firstSeenAt: new Date(now - i * 3600e3).toISOString(), ...(i === 1 && { replanning: '2 new comments from the reviewer' }),
-    requested: !mine, mine, ...(mine && { unresolved: [3, 0, 2, 0][(i >> 2) % 4], awaiting: [2, 0, 2, 0][(i >> 2) % 4], verdicts: [[], [], [{ who: 'dev2', state: 'CHANGES_REQUESTED' }], [{ who: 'dev1', state: 'APPROVED' }]][(i >> 2) % 4] }), closed: false, dismissed: false, hasBody: false, background: 0, status, missing: [], linked: [],
+    requested: !mine, mine, ...(mine && { unresolved: [3, 0, 2, 0][(i >> 2) % 4], awaiting: [2, 0, 2, 0][(i >> 2) % 4], verdicts: [[], [], [{ who: 'dev2', state: 'CHANGES_REQUESTED' }], [{ who: 'dev1', state: 'APPROVED' }]][(i >> 2) % 4] }), closed: false, dismissed: false, hasBody: false, background: 0, repoPath: '/code/app', status, missing: [], linked: [],
     flow: { state: mine ? 'feedback' : 'to-review', step: 0, why: 'Requested from you', next: 'run', also: [] } }
 })
 // your three PRs #103, #107 and #111 stand on each other as one stack (bottom to top)
@@ -132,6 +132,7 @@ for (const t of listTickets) {
 const LIVE = process.env.MOCK_LIVE
 if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
 const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
+const explained = new Set()
 const ago = (m) => new Date(now - m * 60e3).toISOString()
 // --- the Intent and Understanding cards, in every state a tile has (by the PR's number, so each can be opened and
 // looked at): #100 ready (a quick card, with a question answered) · #101 not written · #102 being written (its first
@@ -288,7 +289,9 @@ http.createServer(async (req, res) => {
   }
   // MOCK_CARDS=bare: no explanation behind any card yet; an agent's card (#105) has none either, and has findings
   if (LIST && /^\/prs\/.+#105\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: findingsMock })
-  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || /#10[1-5]\//.test(decodeURIComponent(p)) ? {} : { overlay: overlayMock, nodes: {}, stale: false })
+  // a start of Explain (the button on a PR with none): from then on its answer is the written one, so the Tour can be started
+  if (LIST && req.method === 'POST' && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) { explained.add(decodeURIComponent(p)); return json(res, { ok: true }) }
+  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: overlayMock, nodes: {}, stale: false })
   if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '' })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)
   if (LIST && process.env.MOCK_WORKS && p === '/works') {
