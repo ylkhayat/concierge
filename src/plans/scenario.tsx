@@ -38,7 +38,6 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh }: { p: 
         <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="inline-flex items-center gap-1.5 font-semibold text-accent-text"><Sparkles className="size-3.5" />Draft: {ops.length} change{ops.length === 1 ? '' : 's'}</Tip>
         <span className={first ? 'text-fg-2' : days < 0 ? 'font-medium text-ok-text' : days > 0 ? 'font-medium text-wait-text' : 'text-fg-2'}>{first ? `lands ~${landing}` : `${when} (~${landing})`}</span>
         {first && <span className="basis-full text-fg-2 sm:basis-auto">A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.</span>}
-        {i.fitsAfter !== undefined && <span className={i.fitsAfter ? 'text-ok-text' : 'text-fail-text'}>{i.fitsAfter ? (i.fitsBefore ? 'fits the appetite' : 'now fits the appetite') : 'over the appetite'}</span>}
         {i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
         {i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
         {i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}

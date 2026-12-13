@@ -118,7 +118,6 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
             (straight in the scroller: the feed keeps itself pinned to the newest line) */}
         {feed.length > 0 && <ActivityFeed feed={feed} live={!!p.busy} toast={toast} pin={false} after={(a) => a.turn && <TurnChanges id={p.id} turn={a.turn} onSelect={onSelect} onReplay={onReplay} />} />}
         <div className="flex flex-col gap-4 px-4 pb-4">
-          {p.busy && <p className="flex items-center gap-2 text-small text-accent-text"><Sparkles className="size-4 animate-pulse" />Drafting on the board…</p>}
           {p.error && <div className="flex flex-wrap items-center gap-2 rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">
             <span className="min-w-0 flex-1">{p.error}</span>
             {/* GitHub refused for want of its project permission: sign in again right here, the new sign-in asks for it */}
@@ -161,7 +160,7 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
               ))}
             </div>
           )}
-          {!asks.length && !suggest.length && <p className="text-small text-fg-3">{p.busy ? 'It is drafting: its questions and next steps come here.' : 'Nothing waits on you here.'}</p>}
+          {!asks.length && !suggest.length && !p.busy && <p className="text-small text-fg-3">Nothing waits on you here.</p>}
         </aside>
       </div>
     </div>

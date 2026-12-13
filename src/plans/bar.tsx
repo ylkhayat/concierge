@@ -35,7 +35,7 @@ export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stag
           <Button variant="bare" onClick={() => onStep(s)} tip={s.hint} aria-label={s.label} aria-current={i === current ? 'step' : undefined}
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium transition-colors ${i === current ? 'bg-accent text-on-accent shadow-[0_6px_16px_-8px_var(--accent)]' : s.done ? 'text-accent-text hover:bg-accent-soft' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}>
             <span className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-white/25' : s.done ? 'bg-accent-soft' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check className="size-3" /> : i + 1}</span>
-            <span className={i === current ? '' : 'max-sm:hidden'}>{s.label}</span>
+            <span className={i === current ? '' : 'max-xl:hidden'}>{s.label}</span>
           </Button>
         </li>
       ))}

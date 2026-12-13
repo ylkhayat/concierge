@@ -9,6 +9,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import type { ColorBy } from '../components/PlanStream.tsx'
 import { inSettings } from '../copy.ts'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
+import { Menu, type MenuItem } from '../design/Menu.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { api } from '../lib.ts'
 import { impact } from '../planDiff.ts'
@@ -22,7 +23,6 @@ import type { Toast } from './shared.tsx'
  * pebbles are coloured: by epic, by who works them, or by MoSCoW.
  */
 export function Plays({ p, whatIf, people, pace, busy, onTry, onAsk, colorBy, onColorBy }: { p: Plan; whatIf: Plan; people: number; pace: number; busy?: boolean; onTry: (ops: Op[]) => void; onAsk: (text: string) => void; colorBy: ColorBy; onColorBy: (c: ColorBy) => void }) {
-  const [hover, setHover] = useState<string>()
   const plays = playsFor(whatIf, people, pace)
   const preview = (ops: Op[]) => {
     const i = impact(whatIf, applyAll(whatIf, ops), people, pace)
@@ -35,19 +35,16 @@ export function Plays({ p, whatIf, people, pace, busy, onTry, onAsk, colorBy, on
     ['value', 'Sequence by value', 'Propose a scenario (one propose op, moves only, apply nothing): order the work by value to users and risk reduced per point (RICE), so every week delivers something usable. Say in two sentences how you ordered it.'],
   ]
   const chip = 'inline-flex items-center gap-1.5 rounded-full bg-fill px-2.5 py-1 text-meta font-medium text-fg-2 transition-colors hover:bg-accent-soft hover:text-accent-text disabled:opacity-40'
-  const shown = hover ? plays.find((x) => x.id === hover) : undefined
+  // one menu, not five chips: what each move would do to the date is its second line (it was a hover-only tip)
+  const items: MenuItem[] = [
+    { heading: 'Try it in the draft' },
+    ...plays.map((x): MenuItem => ({ id: x.id, label: x.label, icon: Zap, hint: preview(x.ops), onSelect: () => onTry(x.ops) })),
+    { separator: true }, { heading: 'Ask the planner' },
+    ...ASK.map(([id, label, text]): MenuItem => ({ id, label, icon: Sparkles, hint: 'It proposes a scenario to try', disabled: busy, onSelect: () => onAsk(text) })),
+  ]
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-small">
-      <span className="label text-fg-4">Moves</span>
-      {/* what a play would do floats under it: in the row it pushed Colour to the next line, and the board under the bar
-          jumped with every hover */}
-      {plays.map((x) => (
-        <span key={x.id} className="relative inline-flex">
-          <Button variant="bare" tip={x.hint} onMouseEnter={() => setHover(x.id)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(x.id)} onBlur={() => setHover(undefined)} onClick={() => onTry(x.ops)} className={chip}><Zap className="size-3" />{x.label}</Button>
-          {shown?.id === x.id && <span role="tooltip" className="pointer-events-none absolute left-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-ctl bg-surface-1 px-2.5 py-1.5 text-meta text-fg-2 shadow-e3 ring-1 ring-line animate-[detail-in_160ms_var(--ease-out)]">{preview(shown.ops)}</span>}
-        </span>
-      ))}
-      {ASK.map(([id, label, text]) => <Button variant="bare" key={id} disabled={busy} tip="The planner proposes it as a scenario to try" onClick={() => onAsk(text)} className={chip}><Sparkles className="size-3" />{label}</Button>)}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-small">
+      <Menu variant="bare" items={items} align="end" className={chip}><Zap className="size-3" />Moves</Menu>
       <span className="inline-flex items-center gap-1.5">
         <span className="label text-fg-4">Colour</span>
         <Tabs size="sm" label="Colour the tickets by" value={colorBy} onChange={onColorBy} options={[{ id: 'epic', label: 'Epic' }, { id: 'owner', label: 'Owner' }, { id: 'moscow', label: 'Priority' }]} />
