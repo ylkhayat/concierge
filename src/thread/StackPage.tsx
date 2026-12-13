@@ -93,8 +93,11 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
   // the server's pipeline (server/pipeline.ts) says where each PR stands and what the stack may do next: the page only
   // shows it, so the two can never disagree. The count is only the PRs pushed toward ready that still have a way to go
   const plan = members.find((p) => p.plan)?.plan
-  const tally = plan?.counts ?? { busy: 0, ready: 0, yours: 0, todo: 0, done: 0 }
-  const goal = plan?.goal ?? 0
+  // with no plan yet, the same counts read from the PRs the header and the table list, so the card never says "nothing"
+  // while the table shows work
+  const mineYours = mineHere.filter((p) => waiting(p) || !!askOf(p)).length, mineBusy = mineHere.filter((p) => busy(p) || !!p.stackWorking).length
+  const tally = plan?.counts ?? { busy: mineBusy, ready: 0, yours: mineYours, todo: 0, done: 0 }
+  const goal = plan?.goal ?? mineYours + mineBusy
   // who hasn't approved, on the PRs Publish takes: asked to review again once their fixes land (ticked here)
   // the switch flips with the click and goes back if the server refuses (settle.ts `pending`, PrList's overrides)
   // ponytail: the override is dropped when the list's value changes; an answer that says yes and changes nothing would keep it until the page is left
@@ -202,7 +205,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
         </>}
         actions={onGitHub?.url && <a href={onGitHub.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm inline-flex shrink-0 items-center gap-1 whitespace-nowrap" title="This stack on GitHub">GitHub<ArrowUpRight className="size-3.5" /></a>}
         />}
-      next={anchor && <Dock next={stackNext} fallback={{ who: 'nobody', state: 'done', line: 'Reading the stack…', tone: 'idle' }} replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
+      next={anchor && <Dock next={stackNext} fallback={asks.length ? { who: 'you', state: 'waiting', line: `Waits on you: ${asks.map((p) => `#${p.number}`).join(', ')}`, tone: 'wait' } : working.length ? { who: 'agent', state: 'working', line: `${working.length === 1 ? 'An agent is' : `${working.length} agents are`} working`, tone: 'run' } : { who: 'nobody', state: 'done', line: 'Nothing waits on you here', tone: 'idle' }} replyUrl={`/stacks/${encodeURIComponent(anchor.id)}/reply`}
         own={(() => { const own = stackAsk ? (
           <div className="card px-3.5 py-2.5 text-small">
             <p className="text-fg-1"><span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />The stack agent asks: {stackAsk}</p>
@@ -270,24 +273,7 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
             </Button>)}
           </div>
         ) : undefined; return own && <div className="[&_.card]:bg-transparent [&_.card]:px-0 [&_.card]:shadow-none">{own}</div> })()} />}
-      composer={members.length > 0 && (
-        <Composer>
-          {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
-          <div className="flex items-end gap-2">
-            <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); say() } }}
-                      placeholder="Tell the stack: one agent works it through, bottom first…" aria-label="A message to the whole stack"
-                      className="max-h-40 min-h-[52px] flex-1 resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line placeholder:text-fg-4 focus:ring-accent/50" />
-            <Btn variant="primary" icon={Send} iconClass="size-4" act={saying} why="none" disabled={!words.trim() || !to.length} onClick={say} title="Send (Enter)">Send</Btn>
-          </div>
-          <Why className="mt-1">{saying.error}</Why>
-        </Composer>
-      )}
-      tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'flow' as const, label: 'Circuit', rail: true }, { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
-      pane={<div className="flex h-full min-h-0 flex-col">{wipBar}<div className="min-h-0 flex-1 overflow-auto">{tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'flow' ? <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} /> : tab === 'tickets'
-        ? (tickets.length ? <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul> : <p className="p-4 text-small text-fg-3">No ticket of yours is linked to these pull requests.</p>)
-        : all.length > 1 && anchor ? <Check path={checkPath!} sig={checkSig} members={members} onSelect={onSelect} toast={toast} />
-        : <p className="p-4 text-small text-fg-3">A stack of one has nothing to compare with.</p>}</div></div>}>
-      {/* where the conversation is on a PR's page: the stack's PRs, bottom first, one compact row each */}
+      vitals={<div className="max-h-72 overflow-auto">
       {all.length === 0 && <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul>}
       <table className="w-full text-small">
         <tbody className="divide-y divide-line">
@@ -329,6 +315,24 @@ export function StackPage({ stack, prs, waiting, onSelect, onTicket, toast }: {
           })}
         </tbody>
       </table>
+      </div>}
+      composer={members.length > 0 && (
+        <Composer>
+          {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
+          <div className="flex items-end gap-2">
+            <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); say() } }}
+                      placeholder="Tell the stack: one agent works it through, bottom first…" aria-label="A message to the whole stack"
+                      className="max-h-40 min-h-[52px] flex-1 resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body outline-none ring-1 ring-line placeholder:text-fg-4 focus:ring-accent/50" />
+            <Btn variant="primary" icon={Send} iconClass="size-4" act={saying} why="none" disabled={!words.trim() || !to.length} onClick={say} title="Send (Enter)">Send</Btn>
+          </div>
+          <Why className="mt-1">{saying.error}</Why>
+        </Composer>
+      )}
+      tabs={[...(card ? [{ id: 'answer' as const, label: 'Waits on you', badge: <span className="ml-1.5 rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text">{asks.length}</span> }] : []), { id: 'flow' as const, label: 'Circuit', rail: true }, { id: 'check' as const, label: 'Agreement', rail: true }, { id: 'tickets' as const, label: 'Tickets', badge: tickets.length ? <span className="ml-1.5 rounded-full bg-fill px-1.5 text-micro font-semibold tabular-nums text-fg-2">{tickets.length}</span> : undefined, rail: true }]}
+      pane={<div className="flex h-full min-h-0 flex-col">{wipBar}<div className="min-h-0 flex-1 overflow-auto">{tab === 'answer' && card ? <div className="flex h-full min-h-0 flex-col p-3.5">{card}</div> : tab === 'flow' ? <Circuit members={members} base={anchor?.base ?? 'base'} onSelect={onSelect} /> : tab === 'tickets'
+        ? (tickets.length ? <ul className="divide-y divide-line">{tickets.map((t) => <TicketRow key={t.id} t={t} onOpen={() => onTicket(t.id)} />)}</ul> : <p className="p-4 text-small text-fg-3">No ticket of yours is linked to these pull requests.</p>)
+        : all.length > 1 && anchor ? <Check path={checkPath!} sig={checkSig} members={members} onSelect={onSelect} toast={toast} />
+        : <p className="p-4 text-small text-fg-3">A stack of one has nothing to compare with.</p>}</div></div>}>
       {/* the stack's conversation: what you told all of it, and where each agent is with that */}
       {chat.map((m) => (
         <div key={m.at + m.words} className="border-t border-line px-4 py-3 text-small">
