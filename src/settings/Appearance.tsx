@@ -1,7 +1,7 @@
-import { Check, Palette, ExternalLink, Monitor, Moon, Maximize, Sparkles, SquareTerminal, Sun, type LucideIcon } from 'lucide-react'
+import { Check, Palette, ExternalLink, FlaskConical, Monitor, Moon, Maximize, Sparkles, SquareTerminal, Sun, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { PALETTES, paletteNow, setPalette, setTexture, TEXTURES, textureNow, type Theme } from '../lib.ts'
+import { designNow, PALETTES, paletteNow, setDesign, setPalette, setTexture, TEXTURES, textureNow, type Theme } from '../lib.ts'
 import { Group, Row, Segmented, Toggle } from '../ui/settings.tsx'
 import { Button } from '../design/Button.tsx'
 import { type SaveConfig } from './shared.ts'
@@ -58,6 +58,9 @@ export function Textures() {
   )
 }
 
+// the switch to the new shell (src/next): its words, said once
+const NEW_DESIGN = { icon: FlaskConical, title: 'New design (preview)', hint: 'One inbox for everything that waits on you, and a quieter frame. The page reloads; switch back here at any time.' }
+
 export function Appearance({ setup, theme, onTheme, saveConfig }: { setup?: SetupView; theme: Theme; onTheme: (t: Theme) => void; saveConfig: SaveConfig }) {
   const [scale, setScale] = useState(() => { try { return localStorage.getItem('ui-scale') ?? 'auto' } catch { return 'auto' } })
   return (
@@ -75,6 +78,13 @@ export function Appearance({ setup, theme, onTheme, saveConfig }: { setup?: Setu
             setScale(v)
             try { localStorage.setItem('ui-scale', v) } catch { /* private window */ }
             dispatchEvent(new Event('resize')) // main.tsx applies it
+          }} />
+        </Row>
+        <Row {...NEW_DESIGN}>
+          <Toggle label="New design (preview)" on={designNow() === 'next'} onChange={(on) => {
+            setDesign(on ? 'next' : '')
+            // the page is drawn again in the other design; the new one's own addresses (/inbox, /work) mean nothing to today's
+            if (!on && /^\/(inbox|work|codebase)\b/.test(location.pathname)) location.assign('/' + location.search); else location.reload()
           }} />
         </Row>
       </Group>

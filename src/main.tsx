@@ -6,6 +6,7 @@ import '@fontsource-variable/inter/opsz.css' // Inter 4, variable weight and opt
 import './index.css'
 import './slowUi.ts' // the page's slow moments, into the server's log
 import { Caught } from './ui/Caught.tsx'
+import { designNow } from './lib.ts'
 
 // super-wide screens: everything scales up gently, as if the window were ~2400px wide (at most 1.4×).
 // Viewport units grow with zoom, so full-height and full-width sizes divide by --z (see index.css and the h-/w- calcs).
@@ -28,11 +29,13 @@ try { if (new URLSearchParams(location.search).has('desktop')) sessionStorage.se
 const wantsDesktop = () => { try { return sessionStorage.getItem('desktop') === '1' } catch { return false } }
 // a phone loads the phone's app and a desktop the desktop's: neither carries the other
 const App = lazy(() => import('./App.tsx').then((m) => ({ default: m.App })))
+// the new design (src/next), behind its switch (lib.ts designNow): the desktop's only, the phone's app is the same in both
+const NextApp = lazy(() => import('./next/NextApp.tsx').then((m) => ({ default: m.NextApp })))
 const MobileApp = lazy(() => import('./mobile/MobileApp.tsx').then((m) => ({ default: m.MobileApp })))
 function Root() {
   const [phone, setPhone] = useState(() => matchMedia(PHONE).matches && !wantsDesktop())
   useEffect(() => { const m = matchMedia(PHONE); const f = () => setPhone(m.matches && !wantsDesktop()); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
-  return <Caught what="Concierge"><Suspense fallback={null}>{phone ? <MobileApp /> : <App />}</Suspense></Caught>
+  return <Caught what="Concierge"><Suspense fallback={null}>{phone ? <MobileApp /> : designNow() === 'next' ? <NextApp /> : <App />}</Suspense></Caught>
 }
 
 // the dev server's gallery of parts (src/dev/Gallery.tsx): never in a build

@@ -602,7 +602,7 @@ export function App() {
 }
 
 /** The status bar's spend: the account in use and today's spend; the full meter opens above it. */
-function SpendChip({ health, onOpen }: { health: Health; onOpen: () => void }) {
+export function SpendChip({ health, onOpen }: { health: Health; onOpen: () => void }) {
   const cap = health.settings?.dailyBudgetUsd ?? null, today = health.spentToday
   const tone = cap != null && today >= cap ? 'text-fail-text' : cap != null && today >= cap * 0.75 ? 'text-wait-text' : 'text-fg-2'
   return (
@@ -621,7 +621,7 @@ function SpendChip({ health, onOpen }: { health: Health; onOpen: () => void }) {
 }
 
 /** AI spend at a glance: today against the daily budget, and the last 7 days. Click to set the budget. */
-function SpendMeter({ health, onOpen }: { health: Health; onOpen: () => void }) {
+export function SpendMeter({ health, onOpen }: { health: Health; onOpen: () => void }) {
   const today = health.spentToday
   const cap = health.settings?.dailyBudgetUsd ?? null
   const days = health.spendDays ?? []
@@ -655,7 +655,7 @@ function SpendMeter({ health, onOpen }: { health: Health; onOpen: () => void }) 
   )
 }
 
-function ExecSetupHint({ onOpen, hasKey }: { onOpen: () => void; hasKey: boolean }) {
+export function ExecSetupHint({ onOpen, hasKey }: { onOpen: () => void; hasKey: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
       <span className="flex size-12 items-center justify-center rounded-card bg-accent/10"><Rocket className="size-6 text-accent" /></span>
@@ -667,7 +667,7 @@ function ExecSetupHint({ onOpen, hasKey }: { onOpen: () => void; hasKey: boolean
 }
 
 /** The first load, before the setup check answers: the logo, as index.html draws it before any script runs. */
-const Boot = () => (
+export const Boot = () => (
   <div className="grain flex h-dvh items-center justify-center bg-bg-app">
     <span className="flex size-11 animate-pulse items-center justify-center rounded-ctl bg-accent text-on-accent"><GitPullRequestArrow className="size-6" /></span>
   </div>
@@ -676,7 +676,7 @@ const Boot = () => (
 /** An opened PR, stack or ticket: shown at once, no entrance (switching items is instant). What it holds (the chat's
  *  turns, the vitals) would fade in as its data lands; for the page's first moments that is held back (.fresh,
  *  index.css), so it just shows. What comes in after that still fades in. */
-function Detail({ children }: { children: React.ReactNode }) {
+export function Detail({ children }: { children: React.ReactNode }) {
   const [fresh, setFresh] = useState(true)
   // each time it is shown, not only the first: a page kept alive hidden (Activity) is drawn again when you come back to
   // it, and its entrances ran again then (the panel dipped and flashed on every return). Before the paint, so none shows
@@ -687,31 +687,31 @@ function Detail({ children }: { children: React.ReactNode }) {
 // ── the lists, read where they are shown ─────────────────────────────────────────────────────────────────────────────
 // The frame above holds no list: each part below reads its own share of the live state (live.ts) and is the only thing
 // drawn again when that share changes. A page kept alive but hidden doesn't listen until it is shown again.
-const NONE: never[] = []
+export const NONE: never[] = []
 /** Without the PRs of a repository that isn't on this machine (the open one stays). */
-const herePrs = (all: PrView[], away: Set<string>, selected?: string) => (away.size ? all.filter((p) => !away.has(p.repo) || p.id === selected) : all)
-const hereTickets = (all: TicketView[], away: Set<string>, selected?: string) => (away.size ? all.filter((t) => !t.repo || !away.has(t.repo) || t.id === selected) : all)
+export const herePrs = (all: PrView[], away: Set<string>, selected?: string) => (away.size ? all.filter((p) => !away.has(p.repo) || p.id === selected) : all)
+export const hereTickets = (all: TicketView[], away: Set<string>, selected?: string) => (away.size ? all.filter((t) => !t.repo || !away.has(t.repo) || t.id === selected) : all)
 /** Review under the focus: its PRs (the open one stays listed, even from a link into another repo, and an open stack's). */
-const focusedPrs = (prs: PrView[], tickets: TicketView[], focus?: string, selected?: string) => {
+export const focusedPrs = (prs: PrView[], tickets: TicketView[], focus?: string, selected?: string) => {
   if (!focus) return prs
   const stack = selected?.startsWith('stack:') ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined
   return prs.filter((p) => p.repo === focus || p.id === selected || stack?.members.includes(p))
 }
 /** The focused repo's tickets; the open one always stays listed, even from a link into another repo. */
-const scopedTickets = (tickets: TicketView[], focus?: string, selected?: string) => (focus ? tickets.filter((t) => t.repo === focus || t.id === selected) : tickets)
+export const scopedTickets = (tickets: TicketView[], focus?: string, selected?: string) => (focus ? tickets.filter((t) => t.repo === focus || t.id === selected) : tickets)
 
-type Lists = { mode: Mode; away: Set<string>; selected?: string; focus?: string; query: string; tab: Tab }
+export type Lists = { mode: Mode; away: Set<string>; selected?: string; focus?: string; query: string; tab: Tab }
 /** The ids of the list in view, in its order: what j and k walk, and what is read ahead. */
-function idsInView(all: PrView[] | undefined, exec: { tickets: TicketView[] } | undefined, v: Lists): string[] {
+export function idsInView(all: PrView[] | undefined, exec: { tickets: TicketView[] } | undefined, v: Lists): string[] {
   const tickets = hereTickets(exec?.tickets ?? NONE, v.away, v.selected)
   if (v.mode === 'exec') return orderedTickets(scopedTickets(tickets, v.focus, v.selected), v.query).map((t) => t.id)
   return v.mode === 'review' && all ? ordered(focusedPrs(herePrs(all, v.away, v.selected), tickets, v.focus, v.selected), v.query, v.tab).map((p) => p.id) : []
 }
 /** The same, from the lists as they are this instant (a key press). */
-const listedIds = (v: Lists) => idsInView(livePrs(), liveExec(), v)
+export const listedIds = (v: Lists) => idsInView(livePrs(), liveExec(), v)
 
 /** What the frame shows of the lists: whether they are in, what is open, and the counts on the rail. */
-function shellOf(all: PrView[] | undefined, exec: { tickets: TicketView[]; configured: boolean; at?: string; hasKey: boolean } | undefined, away: Set<string>, mode: Mode, selected?: string) {
+export function shellOf(all: PrView[] | undefined, exec: { tickets: TicketView[]; configured: boolean; at?: string; hasKey: boolean } | undefined, away: Set<string>, mode: Mode, selected?: string) {
   const prs = all && herePrs(all, away, selected), tickets = hereTickets(exec?.tickets ?? NONE, away, selected)
   const pr = mode !== 'exec' ? prs?.find((p) => p.id === selected) : undefined
   const stack = selected?.startsWith('stack:') && prs ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined
@@ -729,7 +729,7 @@ function shellOf(all: PrView[] | undefined, exec: { tickets: TicketView[]; confi
 
 /** The PRs and tickets this page lists, and the ones under the focus. Whoever calls it is drawn again when a PR or a
  *  ticket changes: the lists and the open page do, the frame never does. */
-function useView(selected?: string, focus?: string) {
+export function useView(selected?: string, focus?: string) {
   const away = useAway()
   const prs = usePrsOf((all) => herePrs(all, away, selected))
   const tickets: TicketView[] = useExecOf((e) => hereTickets(e.tickets, away, selected)) ?? NONE
@@ -738,25 +738,25 @@ function useView(selected?: string, focus?: string) {
   return { away, prs, tickets, focused, scoped }
 }
 
-function ReviewList({ focus, ...p }: Omit<ComponentProps<typeof PrList>, 'prs'> & { focus?: string }) {
+export function ReviewList({ focus, ...p }: Omit<ComponentProps<typeof PrList>, 'prs'> & { focus?: string }) {
   const { focused } = useView(p.selected, focus)
   return focused ? <PrList prs={focused} {...p} /> : <ListSkeleton tabs />
 }
-function ShipList({ focus, waiting: all, ...p }: Omit<ComponentProps<typeof ExecList>, 'tickets' | 'missing' | 'now' | 'elsewhere'> & { focus?: string; waiting: number }) {
+export function ShipList({ focus, waiting: all, ...p }: Omit<ComponentProps<typeof ExecList>, 'tickets' | 'missing' | 'now' | 'elsewhere'> & { focus?: string; waiting: number }) {
   const { scoped } = useView(p.selected, focus)
   const missing = useExecOf((e) => e.missing)
   return <ExecList tickets={scoped} missing={missing} now={useNow()} elsewhere={focus ? all - scoped.filter((t) => !t.dimmed && WAITS.includes(groupOf(t).id)).length : 0} {...p} />
 }
-function TodayLive({ selected, ...p }: Omit<ComponentProps<typeof Today>, 'prs' | 'tickets' | 'health' | 'now'> & { selected?: string }) {
+export function TodayLive({ selected, ...p }: Omit<ComponentProps<typeof Today>, 'prs' | 'tickets' | 'health' | 'now'> & { selected?: string }) {
   const { focused, scoped } = useView(selected, p.focus)
   return <Today prs={focused ?? NONE} tickets={scoped} health={useHealth()} now={useNow()} {...p} />
 }
-function ExecHomeLive({ selected, ...p }: Omit<ComponentProps<typeof ExecHome>, 'tickets' | 'prs' | 'now'> & { selected?: string }) {
+export function ExecHomeLive({ selected, ...p }: Omit<ComponentProps<typeof ExecHome>, 'tickets' | 'prs' | 'now'> & { selected?: string }) {
   const { prs, scoped } = useView(selected, p.repo)
   return <ExecHome tickets={scoped} prs={prs ?? NONE} now={useNow()} {...p} />
 }
 /** An open PR's page: the PR, its feed and the clock are read here, so they reach this page and no other. */
-function PrPageLive({ id, selected, refreshing, onSync, ...p }: Omit<ComponentProps<typeof PrThread>, 'pr' | 'feed' | 'now' | 'prs' | 'sync'> & { id: string; selected?: string; refreshing: boolean; onSync: () => void }) {
+export function PrPageLive({ id, selected, refreshing, onSync, ...p }: Omit<ComponentProps<typeof PrThread>, 'pr' | 'feed' | 'now' | 'prs' | 'sync'> & { id: string; selected?: string; refreshing: boolean; onSync: () => void }) {
   const { away, prs } = useView(selected)
   const feed = useFeed(id), now = useNow()
   const sync = useHealthOf((h) => ({ at: h.lastPollAt, polling: !!h.polling }))
@@ -765,7 +765,7 @@ function PrPageLive({ id, selected, refreshing, onSync, ...p }: Omit<ComponentPr
   return away.has(pr.repo) ? <NotHere repo={pr.repo} what="pull request" />
     : <PrThread pr={pr} feed={feed} now={now} prs={prs ?? NONE} sync={{ at: sync?.at, syncing: !!sync?.polling || refreshing, onSync }} {...p} />
 }
-function TicketPageLive({ id, selected, ...p }: Omit<ComponentProps<typeof TicketThread>, 't' | 'actions' | 'missing' | 'feed' | 'sync'> & { id: string; selected?: string }) {
+export function TicketPageLive({ id, selected, ...p }: Omit<ComponentProps<typeof TicketThread>, 't' | 'actions' | 'missing' | 'feed' | 'sync'> & { id: string; selected?: string }) {
   const { away, tickets } = useView(selected)
   const board = useExecOf((e) => ({ actions: e.actions, missing: e.missing, at: e.at, polling: !!e.polling }))
   const feed = useFeed(`ticket:${id}`)
@@ -775,13 +775,13 @@ function TicketPageLive({ id, selected, ...p }: Omit<ComponentProps<typeof Ticke
   return t.repo && away.has(t.repo) ? <NotHere repo={t.repo} what="ticket" />
     : <TicketThread t={t} actions={board?.actions ?? NONE} missing={board?.missing} feed={feed} sync={{ at: board?.at, syncing: !!board?.polling, onSync }} {...p} />
 }
-function StackLive({ selected, onSelect, onTicket }: { selected: string; onSelect: (id: string) => void; onTicket: (id: string) => void }) {
+export function StackLive({ selected, onSelect, onTicket }: { selected: string; onSelect: (id: string) => void; onTicket: (id: string) => void }) {
   const { prs, tickets } = useView(selected)
   const stack = useMemo(() => (prs ? stackAt(prs, tickets, selected.slice('stack:'.length)) : undefined), [prs, tickets, selected])
   return stack ? <StackPage stack={stack} prs={prs ?? NONE} waiting={waiting} onSelect={onSelect} onTicket={onTicket} toast={toast} /> : null
 }
 /** What the focus picker counts: the current workspace's work in each application. */
-function RepoPickerLive({ repos, mode, selected, ...p }: Omit<ComponentProps<typeof RepoPicker>, 'repos' | 'total' | 'unit'> & { repos: string[]; mode: Mode; selected?: string }) {
+export function RepoPickerLive({ repos, mode, selected, ...p }: Omit<ComponentProps<typeof RepoPicker>, 'repos' | 'total' | 'unit'> & { repos: string[]; mode: Mode; selected?: string }) {
   const away = useAway(), held = useHeld()
   const c = useLists((all, exec) => {
     const prs = all ? herePrs(all, away, selected) : (NONE as PrView[]), tickets = hereTickets(exec?.tickets ?? NONE, away, selected)
@@ -791,19 +791,19 @@ function RepoPickerLive({ repos, mode, selected, ...p }: Omit<ComponentProps<typ
   })
   return <RepoPicker repos={c.repos} total={c.total} unit={mode === 'exec' ? 'ticket' : 'PR'} {...p} />
 }
-const RepoListLive = (p: Omit<ComponentProps<typeof RepoList>, 'now' | 'version'>) => <RepoList {...p} now={useNow()} version={useHealthOf((h) => h.lastPollAt)} />
-const CodebaseLive = (p: Omit<ComponentProps<typeof CodebaseView>, 'health'>) => <CodebaseView {...p} health={useHealth()} />
-const OnboardingLive = (p: Omit<ComponentProps<typeof Onboarding>, 'health'>) => <Onboarding {...p} health={useHealth()} />
-const SettingsLive = (p: Omit<ComponentProps<typeof SettingsDialog>, 'health'>) => <SettingsDialog {...p} health={useHealth()} />
-function StandupLive({ selected, ...p }: Omit<ComponentProps<typeof Standup>, 'tickets'> & { selected?: string }) {
+export const RepoListLive = (p: Omit<ComponentProps<typeof RepoList>, 'now' | 'version'>) => <RepoList {...p} now={useNow()} version={useHealthOf((h) => h.lastPollAt)} />
+export const CodebaseLive = (p: Omit<ComponentProps<typeof CodebaseView>, 'health'>) => <CodebaseView {...p} health={useHealth()} />
+export const OnboardingLive = (p: Omit<ComponentProps<typeof Onboarding>, 'health'>) => <Onboarding {...p} health={useHealth()} />
+export const SettingsLive = (p: Omit<ComponentProps<typeof SettingsDialog>, 'health'>) => <SettingsDialog {...p} health={useHealth()} />
+export function StandupLive({ selected, ...p }: Omit<ComponentProps<typeof Standup>, 'tickets'> & { selected?: string }) {
   return <Standup {...p} tickets={useView(selected).tickets} />
 }
-function PaletteLive({ selected, ...p }: Omit<ComponentProps<typeof Palette>, 'prs' | 'tickets'> & { selected?: string }) {
+export function PaletteLive({ selected, ...p }: Omit<ComponentProps<typeof Palette>, 'prs' | 'tickets'> & { selected?: string }) {
   const { prs, tickets } = useView(selected)
   return <Palette prs={prs ?? NONE} tickets={tickets} {...p} />
 }
 /** Design reads the conversation of what is open in it (a capture's, a baseline's setup, a view's own). */
-function DesignLive(p: Omit<ComponentProps<typeof DesignWorkspace>, 'feedOf' | 'ticketRepo'>) {
+export function DesignLive(p: Omit<ComponentProps<typeof DesignWorkspace>, 'feedOf' | 'ticketRepo'>) {
   const { tickets } = useView(p.selected)
   const key = deckKey('design', p.selected, () => false, p.view)
   const feed = useFeed(key)
@@ -812,7 +812,7 @@ function DesignLive(p: Omit<ComponentProps<typeof DesignWorkspace>, 'feedOf' | '
 }
 /** The items either side of the open one, read ahead once the page is idle: j / k (or the next row down) opens them
  *  whole instead of empty for the time the fetch takes (a row the pointer rests on is read ahead by its list). */
-function ReadAhead(v: Omit<Lists, 'away'>) {
+export function ReadAhead(v: Omit<Lists, 'away'>) {
   const away = useAway(), { mode } = v
   const around = useLists((all, exec) => {
     if (!v.selected) return ''
@@ -831,7 +831,7 @@ function ReadAhead(v: Omit<Lists, 'away'>) {
 
 // ── the status bar's live parts ──────────────────────────────────────────────────────────────────────────────────────
 /** How the sync with GitHub (in Ship: Linear) stands; the only part of the bar the clock redraws. */
-function SyncState({ mode }: { mode: Mode }) {
+export function SyncState({ mode }: { mode: Mode }) {
   const health = useHealth(), connected = useConnected(), now = useNow()
   const execAt = useExecOf((e) => e.at)
   const paused = !!health?.traffic?.slowedUntil && health.traffic.slowedUntil > Date.now()
@@ -847,17 +847,17 @@ function SyncState({ mode }: { mode: Mode }) {
     </span>
   )
 }
-function AlertsLive({ onOpen }: { onOpen: (a: Alert) => void }) {
+export function AlertsLive({ onOpen }: { onOpen: (a: Alert) => void }) {
   const alerts = useAlerts()
   usePinNotifications(alerts, onOpen)
   return <AlertDock alerts={alerts} now={useNow()} onOpen={onOpen} />
 }
-function SpendLive({ onOpen }: { onOpen: () => void }) {
+export function SpendLive({ onOpen }: { onOpen: () => void }) {
   const health = useHealth()
   // its place is kept until the figures are in (the width of the bare amount), so nothing beside it is pushed
   return health ? <SpendChip health={health} onOpen={onOpen} /> : <span aria-hidden className="invisible inline-flex items-center gap-1 px-1.5 leading-[18px] tabular-nums">$0.00 today</span>
 }
-function BudgetBanner({ onAdjust }: { onAdjust: () => void }) {
+export function BudgetBanner({ onAdjust }: { onAdjust: () => void }) {
   const over = useHealthOf((h) => (h.overBudget ? { spent: h.spentToday, cap: h.settings.dailyBudgetUsd } : null))
   if (!over) return null
   return (
