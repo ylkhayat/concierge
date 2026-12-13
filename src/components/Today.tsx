@@ -1,6 +1,5 @@
 import { ArrowRight, CircleCheck, Coins, GitPullRequest, ListTodo, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { ago, type Health, type PrView, type TicketView } from '../lib.ts'
-import { Empty } from '../design/Empty.tsx'
 import { groupOf, ticketWaits } from './ExecList.tsx'
 import { waiting } from './PrList.tsx'
 import { useHeld } from '../held.ts'
@@ -49,8 +48,8 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
         <header>
           <h1 className="text-display font-semibold tracking-tight text-fg-1 ">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}{me ? `, ${me.split(' ')[0]}` : ''}</h1>
           <p className="mt-1 text-body text-fg-3">
-            {/* said as the rail's two badges say it, so the total isn't a third number to reconcile */}
-            {queue.length ? `${queue.length} thing${queue.length === 1 ? '' : 's'} wait on you (${[waitPrs && `${waitPrs} PR${waitPrs === 1 ? '' : 's'}`, waitTickets && `${waitTickets} ticket${waitTickets === 1 ? '' : 's'}`].filter(Boolean).join(', ')})` : 'Nothing waits on you'}
+            {/* said once, as the rail's two badges say it (PRs, tickets): no total, so there is no third number to reconcile */}
+            {queue.length ? [waitPrs && `${waitPrs} PR${waitPrs === 1 ? '' : 's'}`, waitTickets && `${waitTickets} ticket${waitTickets === 1 ? '' : 's'}`].filter(Boolean).join(' and ') + ' wait on you' : 'Nothing waits on you'}
             {/* (the agents at work and what shipped are the cards below: not said twice) */}
             <span className="ml-2 text-fg-3">· <kbd className="rounded-chip border border-line-strong px-1 font-mono text-micro">⌘K</kbd> to jump anywhere</span>
           </p>
@@ -83,27 +82,24 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
         <div className="grid gap-6 md:grid-cols-2">
           {/* the tickets: the PRs waiting on you are the list beside this page (its Needs you), so they aren't listed a
               second time here; what this page adds is the other half */}
-          <Section icon={ListTodo} title="Tickets waiting on you" n={rest.length}>
+          {rest.length > 0 && <Section icon={ListTodo} title={first?.kind === 'ticket' ? 'More tickets waiting on you' : 'Tickets waiting on you'} n={rest.length}>
             {rest.slice(0, 7).map((i) => (
               <Row key={i.key} onClick={() => go(i)} ref_={i.ref} title={i.title} meta={<>{i.what} · {ago(i.at, now)}</>} held={i.repo ? held[i.repo] : undefined} />
             ))}
-            {!rest.length && <Empty quiet title={waitTickets ? 'Only the one above.' : waitPrs ? 'None: the PRs waiting on you are in the list.' : 'Nothing.'} />}
-          </Section>
-          <Section icon={LoaderCircle} spin={working.length > 0} title="Agents at work" n={working.length}>
+          </Section>}
+          {working.length > 0 && <Section icon={LoaderCircle} spin title="Agents at work" n={working.length}>
             {working.slice(0, 7).map((w) => <Row key={w.key} onClick={w.go} ref_={w.ref} title={w.title} meta={w.what} held={w.repo ? held[w.repo] : undefined} />)}
-            {!working.length && <Empty quiet title="Idle. Runs you start show up here." />}
-          </Section>
-          <Section icon={GitPullRequest} title="Shipped, waiting for review" n={shipped.length}>
+          </Section>}
+          {shipped.length > 0 && <Section icon={GitPullRequest} title="Shipped, waiting for review" n={shipped.length}>
             {shipped.slice(0, 5).map((t) => <Row key={t.id} onClick={() => onTicket(t.id)} ref_={t.id} title={t.title} meta={t.prs.length > 1 ? `${t.prs.length} PRs, CI green` : 'CI green, no threads'} held={t.repo ? held[t.repo] : undefined} />)}
-            {!shipped.length && <Empty quiet title="Nothing yet." />}
-          </Section>
-          <Section icon={Coins} title="What it costs">
+          </Section>}
+          {(health?.spentToday != null || perReview != null || perTicket != null) && <Section icon={Coins} title="What it costs">
             <dl className="grid grid-cols-3 gap-3 px-1 py-1">
               <Stat label="Today" value={usd(health?.spentToday)} sub={health?.settings.dailyBudgetUsd ? `of $${health.settings.dailyBudgetUsd}` : 'no cap'} />
               <Stat label="Per review" value={usd(perReview)} sub="on average" />
               <Stat label="Per ticket" value={usd(perTicket)} sub="on average" />
             </dl>
-          </Section>
+          </Section>}
         </div>
       </div>
     </div>

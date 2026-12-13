@@ -130,6 +130,12 @@ for (const t of listTickets) {
 // MOCK_LIVE: the running PRs' runs. starting: it began a moment ago and has said nothing yet; talking: its newest line
 // is something it said, a few seconds ago, and it works on
 const LIVE = process.env.MOCK_LIVE
+// without MOCK_LIVE: #104 is reviewed with findings (2 blocking), #110 is being reviewed, #106 has a very long title
+{ const r = listPrs.find((x) => x.number === 104), b = listPrs.find((x) => x.number === 110), l = listPrs.find((x) => x.number === 106)
+  if (r) r.flow = { ...r.flow, state: 'to-review', next: 'post', why: 'Reviewed: your call' }
+  if (r) r.crit = { live: true, finishes: 1, known: true, findings: 14, open: 14, blocking: 2, aiComments: 14, myComments: 0, unresolved: 14 }
+  if (b && !LIVE) b.job = { kind: 'review', state: 'running', headSha: b.headSha, sessionId: 'mock-session-1', startedAt: new Date(now - 240e3).toISOString() }
+  if (l) l.title = 'feat(billing): make the proration path read the paused seat date before it changes the invoice and the reminder emails sent to every member of every team on a leave' }
 if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
 const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const explained = new Set()
@@ -289,6 +295,8 @@ http.createServer(async (req, res) => {
   }
   // MOCK_CARDS=bare: no explanation behind any card yet; an agent's card (#105) has none either, and has findings
   if (LIST && /^\/prs\/.+#105\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: findingsMock })
+  // #104: reviewed, with a long list of findings (and one with a very long body)
+  if (LIST && /^\/prs\/.+#104\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: Array.from({ length: 14 }, (_, i) => ({ ...findingsMock[i % 2], id: `m${i}`, line: 10 + i * 7, body: i === 3 ? findingsMock[0].body.repeat(4) : findingsMock[i % 2].body })) })
   // a start of Explain (the button on a PR with none): from then on its answer is the written one, so the Tour can be started
   if (LIST && req.method === 'POST' && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) { explained.add(decodeURIComponent(p)); return json(res, { ok: true }) }
   if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: overlayMock, nodes: {}, stale: false })
