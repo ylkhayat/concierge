@@ -52,6 +52,9 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
     ? all.map((e) => [e, score(e, words)] as const).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).map(([e]) => e).slice(0, 50)
     // nothing typed: what you opened last, then the commands
     : [...recent().map((k) => all.find((e) => e.key === k)).filter((e): e is Entry => !!e).map((e) => ({ ...e, group: 'Recent', icon: e.icon === Zap ? Zap : Clock })), ...all.filter((e) => e.group === 'Commands')]
+  // ranked results can alternate between kinds: then no headings (they would repeat), and each row ends in its kind
+  const mixed = new Set(hits.map((h) => h.group)).size < hits.filter((e, i) => i === 0 || hits[i - 1].group !== e.group).length
+  const KIND: Record<string, string> = { 'Pull requests': 'PR', Tickets: 'Ticket', Commands: 'Command' }
   const pick = (e?: Entry) => { if (!e) return; remember(e.key); dialog.current!.close(); e.run() }
 
   return (
@@ -83,7 +86,7 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
         <ul className="max-h-[calc(50vh/var(--z))] overflow-y-auto p-1.5">
           {hits.map((e, i) => (
             <li key={`${e.group}:${e.key}`}>
-              {(i === 0 || hits[i - 1].group !== e.group) && <p className="px-3 pb-1 pt-2 text-meta font-medium text-fg-4">{e.group}</p>}
+              {!mixed && (i === 0 || hits[i - 1].group !== e.group) && <p className="px-3 pb-1 pt-2 text-meta font-medium text-fg-4">{e.group}</p>}
               <button onMouseMove={() => setAt(i)} onClick={() => pick(e)} ref={(el) => { if (i === at) el?.scrollIntoView({ block: 'nearest' }) }}
                       className={`flex w-full items-center gap-2.5 rounded-ctl px-3 py-2 text-left text-body ${i === at ? 'sel text-fg-1' : 'text-fg-2'}`}>
                 <e.icon className={`size-4 shrink-0 ${i === at ? 'text-accent-text' : 'text-fg-4'}`} />
@@ -92,6 +95,7 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
                 <span className={e.ref ? 'min-w-0 flex-1 truncate' : 'shrink-0'}>{e.label}</span>
                 {!e.ref && !e.hint && <span className="flex-1" />}
                 {e.hint && <span className={e.ref ? 'shrink-0 text-meta text-fg-4' : 'min-w-0 flex-1 truncate text-right text-meta text-fg-4'}>{e.hint}</span>}
+                {mixed && KIND[e.group] && <span className="w-12 shrink-0 text-right text-micro text-fg-4">{KIND[e.group]}</span>}
                 {i === at && <CornerDownLeft className="size-3.5 shrink-0 text-fg-4" />}
               </button>
             </li>
