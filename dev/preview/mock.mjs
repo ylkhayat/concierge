@@ -243,6 +243,7 @@ http.createServer(async (req, res) => {
     pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
     ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', [])
+    if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '')) ev('health', { spentToday: 0, settings: { dailyBudgetUsd: 20 }, base: { 'acme/app': process.env.MOCK_CODEBASE === 'running' ? { state: 'running', queuedAt: new Date().toISOString(), startedAt: new Date().toISOString(), step: 'Reading apps/web', done: 41 } : { state: 'failed', queuedAt: new Date().toISOString(), endedAt: new Date().toISOString(), error: 'The checkout is missing: clone acme/app first' } } })
     // MOCK_PATCH_MS=n: every n ms one PR changes (the second of the list: its size grows), sent as the server sends a
     // change (prs-patch); MOCK_TALK_MS=n: every n ms the first PR's run says a line (activity). For counting what the
     // page draws again for each (dev/overhaul/client-bench.mjs)
@@ -380,6 +381,22 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=3600' })
     return res.end(sc ? draw(sc.boxes) : draw([[part ?? 'Button', 8, 14, 84, 72]], 640, 360))
   }
+  // MOCK_CODEBASE=1|running|failed: the codebase map of acme/app (none: not mapped yet); running/failed also say the task over health
+  if (p === '/base/plan') return json(res, { folders: 24, known: process.env.MOCK_CODEBASE ? 24 : 0, toMap: process.env.MOCK_CODEBASE ? 0 : 24, systems: true, estimateUsd: 0.8, complete: !!process.env.MOCK_CODEBASE, mapped: !!process.env.MOCK_CODEBASE })
+  if (p === '/codebase' && process.env.MOCK_CODEBASE && process.env.MOCK_CODEBASE !== 'nofail') {
+    const f = (files, children = [], summary) => ({ children, files, summary, deeper: 0 })
+    return json(res, { meta: { branch: 'main', sha: 'c0ffee1', mappedAt: new Date().toISOString(), folders: 24, costUsd: 0.8, complete: process.env.MOCK_CODEBASE === '1' },
+      skeleton: { signature: 'apps/web,apps/api,libs/ui', actors: [{ id: 'learner', name: 'Learner', description: 'Takes courses and sees their progress' }],
+        systems: [{ id: 'web', name: 'Web app', kind: 'app', paths: ['apps/web'], summary: 'The learner-facing site: courses, lessons and progress', businessRole: 'Where learners study' }, { id: 'api', name: 'API', kind: 'service', paths: ['apps/api'], summary: 'Courses, accounts and billing over HTTP' }, { id: 'ui', name: 'UI kit', kind: 'lib', paths: ['libs/ui'], summary: 'Shared components and tokens' }],
+        edges: [{ from: 'web', to: 'api', kind: 'http', label: 'calls' }, { from: 'web', to: 'ui', kind: 'import', label: 'uses' }] },
+      folders: { '': f(0, ['apps', 'libs', 'docs']), apps: f(0, ['apps/web', 'apps/api']), 'apps/web': f(120, ['apps/web/pages'], 'Pages and routes'), 'apps/web/pages': f(30, [], 'One file per route'), 'apps/api': f(80, [], 'Endpoints'), libs: f(0, ['libs/ui']), 'libs/ui': f(40, [], 'Components'), docs: f(12, [], undefined) },
+      edges: {}, systemEdges: [{ from: 'apps/web', to: 'apps/api', count: 14 }, { from: 'apps/web', to: 'libs/ui', count: 33 }] })
+  }
+  // MOCK_TOKENS=1|fail: the tokens page's read (a small book), or a read that fails
+  if (process.env.MOCK_TOKENS && p === '/visuals/tokens/ylkhayat/elbuffeh') return process.env.MOCK_TOKENS === 'fail' ? json(res, { error: 'Could not read the Storybook' }, 500) : json(res, { repo: 'ylkhayat/elbuffeh', sha: 'c0ffee1', books: [{ book: 'rumanna', themes: ['default', 'dark'], tokens: [
+    { name: '--accent', kind: 'color', values: { default: '#d6338a', dark: '#f06ab0' }, uses: 41 }, { name: '--surface', kind: 'color', values: { default: '#ffffff', dark: '#1b1b22' }, uses: 80 }, { name: '--text', kind: 'color', values: { default: '#1c1c24', dark: '#ececf1' }, uses: 120 },
+    { name: '--radius-card', kind: 'radius', values: { default: '14px' }, uses: 22 }, { name: '--space-3', kind: 'spacing', values: { default: '12px' }, uses: 60 }, { name: '--font-body', kind: 'font', values: { default: 'Inter, sans-serif' }, uses: 4 }] }] })
+  if (process.env.MOCK_TOKENS && p === '/visuals/tokens/ylkhayat/elbuffeh/draft') return json(res, { changes: [], turns: [] })
   if (p === '/setup') return json(res, setupMock)
   // MOCK_PLANS=none: no plans at all; =more: a third one being drafted (nothing on its board yet)
   const drafting = { id: 'p3', title: 'Referral programme', method: 'agile', at: new Date().toISOString(), costUsd: 0, brief: 'Let customers invite friends and both get a month free. Fraud must be handled.', links: [], nodes: [], busy: true, live: 'Reading the brief and how invites work in the code...', messages: [{ who: 'you', text: 'Break this down.', at: new Date().toISOString() }] }

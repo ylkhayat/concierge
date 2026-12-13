@@ -23,7 +23,7 @@ export function TalkFrame({ children }: { children: ReactNode }) {
   if (narrow) {
     return (
       <>
-        <Btn variant="primary" icon={MessageSquare} iconClass="size-4" onClick={() => setSheet(true)} className="fixed bottom-12 right-4 z-30 shadow-e2">Conversation</Btn>
+        <Btn variant="outline" icon={MessageSquare} iconClass="size-4" onClick={() => setSheet(true)} className="fixed bottom-12 right-4 z-30 bg-surface-1 shadow-e2">Conversation</Btn>
         <Sheet open={sheet} onClose={() => setSheet(false)} title="Conversation">
           <div className="-mx-5 -mb-5 flex h-[55dvh] min-h-0 flex-col">{children}</div>
         </Sheet>
