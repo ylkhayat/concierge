@@ -2,7 +2,8 @@
 // one-line subtitle, and at the right at most ONE primary button and one "more" menu. A fixed height (h-14, the
 // inbox's), one line, nothing wraps: the page below starts at the same y on every view.
 import { Ellipsis } from 'lucide-react'
-import type { ReactNode } from 'react'
+import './kit.css'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 
 /** The widest measure of a view's content with no list column (Agents, Standup); the heading and the content inside it both start 20px in. */
@@ -29,3 +30,22 @@ export function PageHead({ title, sub, primary, more, moreLabel = 'More', classN
     </header>
   )
 }
+
+/** The width of a view's own box, read from the box itself (not the window): `box` is its ref. 0 until measured. */
+export function useBoxWidth(box: { current: HTMLElement | null }, on = true) {
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    const el = box.current
+    if (!on || !el) return
+    const f = () => setW(el.clientWidth)
+    f()
+    const ro = new ResizeObserver(f); ro.observe(el)
+    return () => ro.disconnect()
+  }, [box, on])
+  return w
+}
+
+/** The width at which a view's list sits beside its item (the shell's 1100px, less its 80px rail). Under it the list is a pane of its own. */
+export const BESIDE = 1020
+/** The list column's width, as the inbox's. */
+export const LIST_W = { width: 'clamp(320px, 28%, 400px)' }
