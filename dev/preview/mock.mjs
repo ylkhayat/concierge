@@ -244,7 +244,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
-    ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', [])
+    ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', process.env.MOCK_ALERTS ? ALERTS_() : [])
     if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '')) ev('health', { spentToday: 0, settings: { dailyBudgetUsd: 20 }, base: { 'acme/app': process.env.MOCK_CODEBASE === 'running' ? { state: 'running', queuedAt: new Date().toISOString(), startedAt: new Date().toISOString(), step: 'Reading apps/web', done: 41 } : { state: 'failed', queuedAt: new Date().toISOString(), endedAt: new Date().toISOString(), error: 'The checkout is missing: clone acme/app first' } } })
     // MOCK_PATCH_MS=n: every n ms one PR changes (the second of the list: its size grows), sent as the server sends a
     // change (prs-patch); MOCK_TALK_MS=n: every n ms the first PR's run says a line (activity). For counting what the
@@ -355,6 +355,8 @@ http.createServer(async (req, res) => {
   }
   // Design: the list, a repository's baseline, a PR's capture, and the made-up screens themselves
   // Standup: three projects, one that skips "blocked" (its line crosses the empty stage), one with something in each
+  if (p === '/standup' && process.env.MOCK_STANDUP === 'fail') return json(res, { error: 'The server did not answer' }, 500)
+  if (p === '/standup' && process.env.MOCK_STANDUP === 'empty') return json(res, { since: new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: {}, did: [], blockers: [], next: [] })
   if (p === '/standup') return json(res, { since: new URL(req.url, 'http://x').searchParams.get('since') ?? new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: { did: ['Call with billing about proration'] },
     did: [{ id: 'AC-200', title: 'Read the diff and checked how billing handles a paused seat', lead: 'Opened the PR for', project: 'Seat pausing' }, { id: 'AC-201', title: 'Proration path before it changes', lead: 'Merged', project: 'Seat pausing' },
       { id: 'AC-310', title: 'Desktop: admin view of members', lead: 'Reviewed', project: 'Acme for Desktop', review: true }, { id: 'AC-405', title: 'Flaky checkout test', lead: 'Fixed' }],
@@ -470,3 +472,8 @@ http.createServer(async (req, res) => {
   }
   json(res, { error: 'mock' }, 404)
 }).listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))
+// MOCK_ALERTS=1: what happened, for the alerts panel
+function ALERTS_() { const at = (m) => new Date(Date.now() - m * 60_000).toISOString(); return [
+  { key: 'a1', kind: 'ticket', target: 'AC-205', label: 'AC-205', title: 'Paused member still gets product emails?', at: at(4), updates: [{ at: at(4), tone: 'you', text: 'The agent asks: should a paused member still get product emails, or only billing ones?' }] },
+  { key: 'a2', kind: 'pr', target: 'acme/app#101', label: '#101', title: 'fix(billing): how billing handles a paused seat before it changes the proration path', at: at(20), updates: [{ at: at(20), tone: 'warn', text: 'Its run failed: a tool was refused twice.' }] },
+  { key: 'a3', kind: 'pr', target: 'acme/app#107', label: '#107', title: 'fix(billing): paused seat', at: at(55), updates: [{ at: at(55), tone: 'ok', text: 'Review is ready.' }] }] }
