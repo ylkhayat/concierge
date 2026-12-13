@@ -3,12 +3,13 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { asHtml, asText, forTeams, linkWritten, standupDay, workdayBefore, type Blocker, type Did, type Next, type Notes, type Standup as StandupT } from '../../server/standup.ts'
 import type { Written } from '../../server/store.ts'
 import { ago } from '../time.ts'
-import { api, param, setParam, type TicketView } from '../lib.ts'
+import { api, designNow, param, setParam, type TicketView } from '../lib.ts'
 import { PRIORITY } from './ExecList.tsx'
 import { StandupFlow, type Lane } from './StandupFlow.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { PageHead, PAGE } from '../next/kit/PageHead.tsx'
 
 // days as YYYY-MM-DD in your own time zone: "did" counts from the start of one of them
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -86,11 +87,20 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
   const toggle = (t: string) => setPicked(picked.includes(t) ? picked.filter((x) => x !== t) : [...picked, t].sort())
   const { failed, read, day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty } = useStandup(from, picked, toast, tickets)
 
+  const nx = designNow() === 'next'
+  const subtitle = since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : failed ? '\u00a0' : 'Gathering what you did…'
   return (
     // the page scrolls as one; wide, the summary and calendar stay in view beside it
     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex min-h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8">
-        <header className="flex flex-wrap items-end gap-3">
+      <div className={nx ? `${PAGE} flex min-h-full flex-col` : 'mx-auto flex min-h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8'}>
+        {nx && <PageHead title="Standup" sub={subtitle} primary={!failed && (
+          <Button variant="primary" icon={copied ? Check : Copy} onClick={copy} disabled={!s || empty}
+                  tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blockers, next) as a message'}>
+            Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
+          </Button>
+        )} />}
+        <div className={nx ? 'flex flex-1 flex-col px-5 pb-4' : 'contents'}>
+        {!nx && <header className="flex flex-wrap items-end gap-3">
           <div className="min-w-0">
             <h1 className="text-title font-semibold tracking-tight">Standup</h1>
             <p className="text-small text-fg-3">{since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : failed ? '\u00a0' : 'Gathering what you did…'}</p>
@@ -99,7 +109,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
                   className="ml-auto inline-flex items-center gap-1.5 btn-primary disabled:opacity-40">
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
           </button>}
-        </header>
+        </header>}
         {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
         {!s && !failed ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : !s ? (
           <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">
@@ -125,6 +135,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
             </aside>
           </div>
         )}
+        </div>
       </div>
     </main>
   )

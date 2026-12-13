@@ -1,10 +1,11 @@
 // The Skills workspace: your skills and the company's, how much each is used and how well it works, what is trending,
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
-import { ArrowDownRight, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
+import { BESIDE, LIST_W, PageHead, useBoxWidth } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Tabs } from './Tabs.tsx'
@@ -249,7 +250,14 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const v = q.data
   const [scope, setScope] = useState<Scope>('all')
   const [sort, setSort] = useState<Sort>('used')
-  const [sel, setSel] = useState<string>()
+  const [sel, setSelState] = useState<string>()
+  // the new design: the list is its own pane when the view is too narrow to hold it beside the skill
+  const nx = designNow() === 'next'
+  const root = useRef<HTMLDivElement>(null)
+  const width = useBoxWidth(root, nx)
+  const beside = !nx || width >= BESIDE
+  const [pane, setPane] = useState<'list' | 'detail'>('list')
+  const setSel = (n?: string) => { setSelState(n); setPane('detail') }
   const load = () => refresh('/skills/view')
   useEffect(() => { if (q.error && v) toast((q.error as Error).message, 'error') }, [q.error]) // with nothing read yet the list says so itself
 
@@ -264,12 +272,13 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const cur = rows.find((r) => r.name === sel)
 
   return (
-    <div className="flex h-full min-h-0">
-      <aside className="flex w-full shrink-0 flex-col border-r border-line md:w-[360px]">
-        <div className="space-y-2.5 px-4 pb-2 pt-4">
-          <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
+    <div ref={root} className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+      <aside style={nx && beside ? LIST_W : undefined} className={nx ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}` : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'}>
+        {nx && <PageHead title="Skills" primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
+        <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
+          {!nx && <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
             <span className="ml-auto"><Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} /></span>
-          </div>
+          </div>}
           <Tabs as="tab" size="sm" full label="Skills to show" value={scope} onChange={setScope}
                 options={(['all', 'mine', 'company', 'others'] as const).map((s) => ({ id: s, title: s === 'others' ? 'Other roles\' skills: you can use them, not change them' : s === 'all' ? `Every skill you can use as ${ROLES[role].label}` : undefined, label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others' }))} />
           <div className="flex items-center gap-1 text-meta">
@@ -277,13 +286,14 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Tabs size="sm" label="Sort" value={sort} onChange={setSort} options={([['used', 'Runs'], ['trending', 'Trend'], ['work', 'Needs work'], ['tokens', 'Tokens']] as const).map(([k, l]) => ({ id: k, label: l }))} />
           </div>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line px-4 py-1.5 label text-fg-4"><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
+        <div className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 ${nx ? 'px-5' : 'px-4'}`}><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+          {nx && <Button variant="ghost" onClick={() => setSel(undefined)} aria-current={!sel} className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'bg-accent-soft/50' : ''}`}><span className="text-small font-medium text-fg-1">Overview</span><span className="text-meta text-fg-3">totals and what to do</span></Button>}
           {!v ? q.isError
             ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs.<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
             : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
             <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
-                    className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 px-4 py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
+                    className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 ${nx ? '!px-5' : 'px-4'} py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
                 {feature.has(r.name) && <Workflow className="size-3 shrink-0 text-fg-4" aria-label={`Concierge runs it: ${feature.get(r.name)}`} />}
@@ -296,8 +306,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
           ))}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[980px] space-y-4 p-4 sm:p-6">
+      <main className={`min-w-0 flex-1 overflow-y-auto ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}>
+        {nx && !beside && <div className="px-3 pt-2"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All skills</Button></div>}
+        <div className={nx ? 'max-w-4xl space-y-4 px-5 pb-6 pt-3' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
           {!v ? (q.isError ? <p className="pt-2 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
         </div>
       </main>
