@@ -203,9 +203,8 @@ export function PrThread(given: PrThreadProps) {
         next={<>{stackLine}{dock}</>}
         composer={<Composer>{steer}</Composer>}
         tabs={[...(props.ticket ? [{ id: 'ticket' as const, label: props.ticket.id }] : []), ...panes.map((p) => ({ id: p, label: p === 'domain' && role === 'design' ? 'Experience' : TAB[p], fill: p === 'explain', rail: p === 'overview' })),
-          // (a PR outside a stack has no Stack tab to leave off: a dead tab on every page said nothing)
-          ...(stack ? [{ id: 'stack' as const, label: 'Stack', ...(stackNext ? { badge: <span className="rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text" title={`${covers.length} PRs of the stack wait on you`}>{covers.length}</span> }
-            : { off: 'Fewer than two PRs of this stack wait on you: there is nothing to answer together' }) }] : [])]}
+          // (the Stack tab exists while the stack has answers waiting: a greyed-out one on every page said nothing; it comes last, so no tab moves)
+          ...(stackNext ? [{ id: 'stack' as const, label: 'Stack', badge: <span className="rounded-full bg-wait/15 px-1.5 text-micro font-semibold tabular-nums text-wait-text" title={`${covers.length} PRs of the stack wait on you`}>{covers.length}</span> }] : [])]}
         tab={shown === 'turns' ? 'explain' : shown} onTab={setPane}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
         vitals={(<>

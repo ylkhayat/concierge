@@ -104,11 +104,11 @@ const feedOf = (seed) => Array.from({ length: FEED }, (_, i) => {
 })
 const STATUSES = ['ready', 'in-review', 'new', 'preparing', 'reviewed', 'new', 'no-checkout']
 const listPrs = Array.from({ length: LIST }, (_, i) => {
-  const mine = i % 4 === 3, status = mine ? ['new', 'answered', 'clear', 'approved'][i % 4] : STATUSES[i % STATUSES.length]
+  const mine = i % 4 === 3, status = mine ? ['new', 'ci-failed', 'new', 'approved'][(i >> 2) % 4] : STATUSES[i % STATUSES.length]
   return { id: `${repoOf(i)}#${100 + i}`, repo: repoOf(i), number: 100 + i, title: `${['feat', 'fix', 'chore'][i % 3]}(billing): ${say(i, 6 + (i % 5))}`, url: `https://github.com/acme/app/pull/${100 + i}`,
     author: { login: `dev${i % 6}`, avatar: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, draft: false, base: 'main', head: `b${i}`, headSha: `sha${i}`, additions: 10 + i * 3, deletions: i, changedFiles: 1 + (i % 9),
     createdAt: new Date(now - i * 3600e3).toISOString(), updatedAt: new Date(now - i * 600e3).toISOString(), firstSeenAt: new Date(now - i * 3600e3).toISOString(), ...(i === 1 && { replanning: '2 new comments from the reviewer' }),
-    requested: !mine, mine, closed: false, dismissed: false, hasBody: false, background: 0, status, missing: [], linked: [],
+    requested: !mine, mine, ...(mine && { unresolved: [3, 0, 2, 0][(i >> 2) % 4], awaiting: [2, 0, 2, 0][(i >> 2) % 4], verdicts: [[], [], [{ who: 'dev2', state: 'CHANGES_REQUESTED' }], [{ who: 'dev1', state: 'APPROVED' }]][(i >> 2) % 4] }), closed: false, dismissed: false, hasBody: false, background: 0, status, missing: [], linked: [],
     flow: { state: mine ? 'feedback' : 'to-review', step: 0, why: 'Requested from you', next: 'run', also: [] } }
 })
 // your three PRs #103, #107 and #111 stand on each other as one stack (bottom to top)
