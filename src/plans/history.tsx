@@ -44,8 +44,8 @@ export function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn
     <div className="mt-2 flex flex-wrap items-center gap-1">
       {[...ids].slice(0, 12).map(([x, o]) => (
         <Button variant="bare" key={x} onClick={() => onSelect?.(x)} tip={o.because?.map((b) => `${b.source}: ${b.text}`).join(' · ') || undefined}
-                className="inline-flex max-w-60 items-center gap-1 rounded-full bg-accent-soft/70 px-2 py-0.5 text-meta text-fg-1 ring-1 ring-accent/20 transition-colors hover:bg-accent-soft">
-          <span className="font-mono text-accent-text">{verb(o)}</span><span className="truncate">{name(x)}</span>{o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-accent" /> : null}
+                className="inline-flex max-w-60 items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 transition-colors hover:bg-fill-strong">
+          <span className="font-mono text-fg-3">{verb(o)}</span><span className="truncate">{name(x)}</span>{o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-fg-3" /> : null}
         </Button>
       ))}
       {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}

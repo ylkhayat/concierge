@@ -12,6 +12,8 @@ import { PlanningRules } from '../components/PlanningRules.tsx'
 import { inSettings } from '../copy.ts'
 import { Btn, Button } from '../design/Button.tsx'
 import { Confirm } from '../design/Confirm.tsx'
+import { Dialog } from '../design/Dialog.tsx'
+import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { api } from '../lib.ts'
@@ -47,6 +49,19 @@ function pressCreate() {
   b?.focus(); b?.click()
 }
 
+/** A plan being read: its header, the board (the bar, the map) and the chat at the height they will have. */
+function PlanSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading the plan" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex items-center gap-4 border-b border-line px-4 py-2.5"><SkeletonBox className="h-6 w-48" /><SkeletonBox className="ml-auto h-6 w-60" /><SkeletonBox className="h-8 w-36" /></div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 bg-surface-2/40 px-4 py-3"><SkeletonBox className="h-7 w-2/3" /><SkeletonBox className="min-h-0 flex-1" delay={90} /></div>
+        <div className="h-1/3 min-h-65 max-h-115 shrink-0 space-y-3 border-t border-line px-4 py-3"><SkeletonBox className="h-6 w-full" /><SkeletonBox className="h-16 w-3/4" delay={90} /></div>
+      </div>
+    </div>
+  )
+}
+
 export function PlanView({ id, toast }: { id: string; toast: Toast }) {
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
@@ -56,8 +71,8 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
   const [selected, setSelected] = useState<string>()
   const skills = useApi<{ name: string }[]>('/skills', { staleTime: 5 * 60_000 })
   const [teamsOn, setTeamsOn] = useState(false)
-  const teams = useApi<{ teams: { id: string; key: string; name: string }[] }>(teamsOn || p?.team ? '/plans/teams' : undefined, { staleTime: 10 * 60_000 })
   const [cfg, setCfg] = useState<'open' | 'skill' | 'team'>()
+  const teams = useApi<{ teams: { id: string; key: string; name: string }[] }>(teamsOn || cfg || p?.team ? '/plans/teams' : undefined, { staleTime: 10 * 60_000 })
   // the writes: each one through useAct (src/act.ts), the new plan put in the cache from its answer. What can come faster than
   // the server answers (a move on the board, a stepper clicked again) is queued so none is lost (acts.ts)
   const fail = (e: Error) => toast(e.message, 'error')
@@ -106,7 +121,7 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
     if (l === 'streams') setOpen(new Set())
     if (l === 'tickets') setOpen('all')
   }, [p?.nodes.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!p) return <div className="flex flex-1 items-center justify-center"><Spinner size="lg" className="text-fg-4" /></div>
+  if (!p) return <PlanSkeleton />
   const ops = sendOps
   // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
   const tried = p.scenario?.ops ?? []
@@ -148,21 +163,21 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
   }
   const settings = (
     <div className="border-b border-line px-4 py-2 text-meta text-fg-3">
-      <Button variant="bare" onClick={() => setCfg(cfg ? undefined : 'open')} className="flex w-full items-center gap-1.5 text-left hover:text-fg-1">
+      <Button variant="bare" onClick={() => setCfg(cfg ? undefined : 'open')} aria-haspopup="dialog" className="flex w-full items-center gap-1.5 text-left hover:text-fg-1">
         <span className="min-w-0 flex-1 truncate">{checks.data?.org && <>{checks.data.org}{profile?.off ? ' (compliance off)' : ''} · </>}<span className="capitalize">{p.method}</span> · {p.skill || 'Your planning skill'} · {gh ? `issues in ${checks.data?.repo ?? 'its repository'}` : p.project ? p.project.name : teamName ?? 'no Linear team yet'}</span>
-        <span className="text-accent-text">{cfg ? 'Done' : 'Change'}</span>
+        <span className="text-accent-text">Change</span>
       </Button>
-      {cfg && (
-        <div className="space-y-2.5 pb-1 pt-2.5">
+      <Dialog open={!!cfg} onClose={() => setCfg(undefined)} title="How this plan is made" description="Its method, its planning skill and where its tickets go" size="md">
+        <div className="space-y-3 text-meta text-fg-3">
           {(orgsQ.data?.length ?? 0) > 1 && <Chips label="Organization" value={checks.data?.org ?? ''} options={(orgsQ.data ?? []).map((o): [string, string] => [o.owner, o.personal ? `${o.owner} (you)` : o.owner])} onChange={(o) => void set({ org: o })} />}
           <Chips label="Method" value={p.method} options={[['agile', 'Agile: epics of thin slices'], ['waterfall', 'Waterfall: phases in order']]} onChange={(m) => void set({ method: m })} />
           <div><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Planning skill</p>
             <InlineList value={p.skill ?? ''} options={[{ value: '', label: 'The one in Settings', hint: inSettings('skills', 'What each feature runs') }, ...(skills.data ?? []).map((x) => ({ value: x.name, label: x.name }))]} onPick={(v) => void set({ skill: v })} /></div>
-          {!p.project && !gh && <div onFocus={() => setTeamsOn(true)} onMouseEnter={() => setTeamsOn(true)}><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Linear team</p>
-            <InlineList value={p.team} empty={teams.isLoading || !teams.data ? 'Reading your Linear teams…' : 'No teams'} options={(teams.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.key }))} onPick={(v) => { void set({ team: v }); if (cfg === 'team') setCfg(undefined) }} /></div>}
-          {!gh && checks.data?.org && <div className="border-t border-line pt-2.5"><PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} /></div>}
+          {!p.project && !gh && <div><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Linear team</p>
+            <InlineList value={p.team} empty={teams.isError ? 'Could not read your Linear teams' : teams.isLoading || !teams.data ? 'Reading your Linear teams…' : 'No teams'} options={(teams.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.key }))} onPick={(v) => { void set({ team: v }); if (cfg === 'team') setCfg(undefined) }} /></div>}
+          {!gh && checks.data?.org && <div className="border-t border-line pt-3"><PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} /></div>}
         </div>
-      )}
+      </Dialog>
     </div>
   )
   return (
@@ -179,15 +194,15 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
             : <span className="inline-flex items-center gap-1 text-small font-medium text-ok-text"><Check className="size-4" />{gh ? 'On GitHub' : 'In Linear'}</span>)
           : gh || p.team
             // asks twice (Confirm), then creates; the reason it failed is beside the button
-            ? <Confirm id="plan-create" variant="bare" icon={Flag} disabled={!items.length || p.busy} tip={gh ? `As issues in ${checks.data?.repo ?? 'its repository'}` : undefined}
+            ? <Confirm id="plan-create" variant="bare" icon={Flag} disabled={!items.length || p.busy} tip={p.busy ? 'It is still drafting' : !items.length ? 'Nothing to create yet' : gh ? `As issues in ${checks.data?.repo ?? 'its repository'}` : undefined}
                        confirm={`Confirm: ${p.nodes.length - made} ${gh ? 'on GitHub' : 'in Linear'}`} run={() => api(`${path}/create`, {}) as Promise<Plan>} onDone={(r) => remember(path, r)}
                        className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40">{made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`}</Confirm>
-            : <Btn variant="bare" icon={Flag} disabled={!items.length || p.busy} tip={!p.project ? 'Pick the Linear team first' : undefined} onClick={() => { setTeamsOn(true); setCfg('team') }}
+            : <Btn variant="bare" icon={Flag} disabled={!items.length || p.busy} tip={p.busy ? 'It is still drafting' : !items.length ? 'Nothing to create yet' : !p.project ? 'Pick the Linear team first' : undefined} onClick={() => { setTeamsOn(true); setCfg('team') }}
                    className="inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40">{made ? `Create the other ${p.nodes.length - made}` : `Create in ${where}`}</Btn>}
       </header>
       {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
-      <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-[1.2] flex-col overflow-y-auto bg-surface-2/40 max-lg:border-b max-lg:border-line lg:flex-1">
+      <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto xl:overflow-hidden">
+        <section aria-label="The plan" className="relative flex min-h-min min-w-0 flex-[1.2] flex-col bg-surface-2/40 xl:min-h-0 xl:overflow-y-auto max-lg:flex-none max-lg:border-b max-lg:border-line lg:flex-1">
           {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
@@ -195,7 +210,7 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
           {!p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
           {tried.length > 0 && <ScenarioBar p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
           {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
-          <div className="relative min-h-56 flex-1 max-lg:h-85 max-lg:flex-none">
+          <div className="relative min-h-96 flex-1 xl:min-h-56 max-lg:h-110 max-lg:flex-none">
             {/* the plan, or the draft on top of it: a first draft (nothing applied yet) is drawn too, not only once applied */}
             {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
@@ -214,9 +229,9 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
           </div>
         </Tip>
         <section aria-label="Chat" style={dock ? ({ '--dock': `${dock}px` } as React.CSSProperties) : undefined}
-                 className={`flex min-h-0 flex-1 flex-col bg-surface-1/60 lg:flex-none ${dock ? 'lg:h-[var(--dock)]' : 'lg:h-[clamp(260px,34%,460px)]'}`}>
+                 className={`flex min-h-0 shrink-0 flex-col bg-surface-1/60 max-lg:h-110 lg:flex-none ${dock ? 'lg:h-[var(--dock)]' : 'lg:h-[clamp(340px,36%,460px)] xl:h-[clamp(260px,34%,460px)]'}`}>
           {p.vision && <VisionCard p={p} set={set} toast={toast} />}
-          <Chat p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
+          <Chat calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
         </section>
       </div>
     </div>

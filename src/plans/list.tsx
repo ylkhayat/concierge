@@ -51,7 +51,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
               <div><h2 className="text-title font-semibold tracking-tight text-fg-1">Pitch a new project</h2>
                 <p className="text-small text-fg-3">Write the brief. An agent breaks it down into a map while you watch; you shape it together, and it goes to Linear when you say so.</p></div>
             </div>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Its name: Seat pausing" className={`${field} font-semibold`} />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Name the project" className={`${field} font-semibold`} />
             <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={8} placeholder="The problem, who has it, what success looks like, the constraints and the deadline." className={`${field} resize-y`} />
             <div className="space-y-1.5">
               <p className="text-small font-medium text-fg-1">Appetite <span className="font-normal text-fg-3">· how much time it is worth; the plan fits its scope into it</span></p>
@@ -88,6 +88,8 @@ export function ProjectList({ busy, error, onPlan }: { busy?: string; error?: { 
   const where = q.data?.source === 'github' ? 'GitHub Projects' : 'Linear'
   const [find, setFind] = useState(''), [open, setOpen] = useState<string>(), [ask, setAsk] = useState('')
   const list = (q.data?.projects ?? []).filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase())).sort((a, b) => Number(b.mine) - Number(a.mine))
+  // nothing to pick from, and no other organization or tracker to try: the column would say only that, so it is not drawn
+  if (!orgsQ.isLoading && !q.isLoading && !q.error && !list.length && !find && (orgsQ.data?.length ?? 0) <= 1 && q.data?.source !== 'github') return null
   return (
     <aside aria-label="Your Linear projects" className="hidden w-90 shrink-0 flex-col border-l border-line lg:flex">
       <div className="space-y-2 px-4 pb-2 pt-5">

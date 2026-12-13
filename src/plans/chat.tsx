@@ -32,7 +32,7 @@ function Brief({ text }: { text?: string }) {
 
 
 // --- the chat: the planning partner, its questions as cards and what to do next one click away ------------------------
-export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angles, onExplore }: { p: Plan; toast: Toast; say: Act<[string], Plan>; stage?: Stage; settings: ReactNode; onSelect?: (id: string) => void; onReplay?: (from: number) => void; angles?: Gap[]; onExplore?: (g: Gap) => void }) {
+export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angles, onExplore, calm }: { calm?: boolean; p: Plan; toast: Toast; say: Act<[string], Plan>; stage?: Stage; settings: ReactNode; onSelect?: (id: string) => void; onReplay?: (from: number) => void; angles?: Gap[]; onExplore?: (g: Gap) => void }) {
   const [text, setText] = useState('')
   const [picks, setPicks] = useState<Record<number, number>>({})
   const scroll = useRef<HTMLDivElement>(null)
@@ -65,16 +65,16 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
   const answers = asks.map((a, i) => (picks[i] !== undefined ? `${a.q} ${a.options[picks[i]]}` : undefined)).filter(Boolean) as string[]
   const answer = () => send([...answers, text.trim()].filter(Boolean).join('\n'))
   const questions = asks.length > 0 && (
-    <div className="space-y-2.5 rounded-card bg-surface-1 p-3 shadow-e1 ring-1 ring-accent/20">
-      <p className="label text-accent-text">{asks.length === 1 ? 'A question' : `${asks.length} questions`}</p>
+    <div className="space-y-2.5 rounded-card bg-surface-1 p-3 shadow-e1 ring-1 ring-line">
+      <p className="label text-fg-3">{asks.length === 1 ? 'A question' : `${asks.length} questions`}</p>
       {asks.map((a, i) => (
         <div key={i} className="space-y-1.5">
           <p className="text-small font-medium text-fg-1">{a.q}</p>
-          <Pick wrap label={a.q} value={picks[i]} onChange={(j) => setPicks((x) => ({ ...x, [i]: j }))}
+          <Pick wrap ink label={a.q} value={picks[i]} onChange={(j) => setPicks((x) => ({ ...x, [i]: j }))}
                 options={a.options.map((o, j) => ({ value: j, label: <>{o}{a.pick === j && <span className="ml-1 text-micro opacity-70">its pick</span>}</> }))} />
         </div>
       ))}
-      <Btn variant="primary" icon={Send} act={say} why="none" onClick={() => void answer()} disabled={!answers.length}>Answer{answers.length > 1 ? ` all ${answers.length}` : ''}</Btn>
+      <Btn variant={calm ? 'outline' : 'primary'} icon={Send} act={say} why="none" onClick={() => void answer()} disabled={!answers.length}>Answer{answers.length > 1 ? ` all ${answers.length}` : ''}</Btn>
     </div>
   )
   // what to do next: the agent's suggestions, else the step the plan is at
@@ -143,12 +143,12 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
           <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder}
                     onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); if (asks.length) void answer(); else void send(text) } }}
                     className="max-h-50 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <Btn variant="bare" icon={ArrowUp} iconClass="size-4" label="Send" act={say} why="none" busy={p.busy || say.pending} onClick={() => void (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} className="flex size-9 shrink-0 items-center justify-center rounded-ctl bg-accent text-on-accent disabled:opacity-40" />
+          <Btn variant="bare" icon={ArrowUp} iconClass="size-4" label="Send" act={say} why="none" busy={p.busy || say.pending} onClick={() => void (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} className={`flex size-9 shrink-0 items-center justify-center rounded-ctl disabled:opacity-40 ${calm ? 'bg-fill-strong text-fg-1' : 'bg-accent text-on-accent'}`} />
         </div>
         <Why className="px-2">{say.error}</Why>
       </div>
         </div>
-        <aside aria-label="What to do" className="hidden w-[clamp(240px,26%,380px)] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line px-4 py-3 xl:flex">
+        <aside aria-label="What to do" className={`hidden w-[clamp(240px,26%,380px)] shrink-0 flex-col gap-4 overflow-y-auto px-4 py-3 xl:flex ${asks.length || suggest.length || !p.busy ? 'border-l border-line' : ''}`}>
           {questions}
           {suggest.length > 0 && !asks.length && (
             <div className="space-y-1.5" aria-label="What to do next">

@@ -33,7 +33,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
           <Button variant="bare" key={x.id} onClick={() => setOpen(x.id)} className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}>
             <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
             {/* what it is doing now, in words, where its counts are: the spinner alone said busy, not with what */}
-            {x.busy || x.creating ? <span className="block text-micro text-run-text">{x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…'}</span>
+            {(x.busy || x.creating) && current !== x.id ? <span className="block text-micro text-run-text">{x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…'}</span>
               : <span className="block text-micro text-fg-3">{x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}</span>}
           </Button>
         ))}
