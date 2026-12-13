@@ -84,8 +84,8 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
                 <p className={`mt-0.5 text-meta ${t?.state === 'failed' ? 'text-wait-text' : busy(t) ? 'text-run-text' : 'text-fg-3'}`}>
                   {t?.state === 'running' ? `Answering${t.machine ? ` on ${t.machine}` : ''}…` : t?.state === 'queued' ? 'Waiting for a machine with its checkout'
                     : t?.state === 'failed' ? `It didn't finish: ${t.error ?? 'it failed'}`
-                    : view === 'tokens' ? (books.length ? `${count} tokens in ${books.length} app${books.length === 1 ? '' : 's'}, read from its built Storybook` : tokens.data ? 'No tokens read yet' : 'Reading its tokens…')
-                    : set ? `${count} components, from its Storybook · ${new Date(set.at).toLocaleString()}` : base.data ? 'No components read yet' : 'Reading its components…'}
+                    : view === 'tokens' ? (books.length ? `${count} tokens in ${books.length} app${books.length === 1 ? '' : 's'}, read from its built Storybook` : tokens.data ? 'No tokens read yet' : tokens.isError ? 'Couldn’t read its tokens' : 'Reading its tokens…')
+                    : set ? `${count} components, from its Storybook · ${new Date(set.at).toLocaleString()}` : base.data ? 'No components read yet' : base.isError ? 'Couldn’t read its components' : 'Reading its components…'}
                 </p>
               </div>
               <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
@@ -100,12 +100,12 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
               </div>
             </div>
           </header>
-          {view === 'tokens' ? (!tokens.data ? <BodyLoading /> : books.length ? <>
+          {view === 'tokens' ? (!tokens.data ? (tokens.isError ? <ReadFailed what="tokens" again={() => void tokens.refetch()} /> : <BodyLoading />) : books.length ? <>
                 {set && <DraftPreview repo={repo} set={set} books={books} changes={changes} />}
                 {books.map((b) => <TokenSheet key={b.book} book={b} changes={changes.filter((c) => c.book === b.book)} onEdit={edit} />)}
               </>
               : <p className="card px-4 py-3 text-small text-fg-3">No tokens yet: they are read from the Storybook its map is built with. Make its map (the Map view), or ask in the conversation.</p>)
-            : !base.data ? <BodyLoading /> : set ? <Impact key={set.sha} pr={baselineKey(repo)} set={set} noBoard />
+            : !base.data ? (base.isError ? <ReadFailed what="components" again={() => void base.refetch()} /> : <BodyLoading />) : set ? <Impact key={set.sha} pr={baselineKey(repo)} set={set} noBoard />
               : <p className="card px-4 py-3 text-small text-fg-3">No components yet: they are read with its map. Make its map (the Map view), or ask in the conversation.</p>}
         </div>
       </div>
@@ -113,6 +113,16 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
       {(talk || narrow) && view !== 'tokens' && <Conversation id={`design-${view}:${repo}`} feed={feed} live={busy(t)} say={sayChat} toast={toast}
                              hint={'Ask about a component (its states, its props, where it is used), or for a change: a new state, a story, a fix. A change comes back as a PR.'}
                              placeholder={'Which states does RuleCard have?'} />}
+    </div>
+  )
+}
+
+/** A read that failed: said once, with the way to ask again (the header says what, this says it can be retried). */
+function ReadFailed({ what, again }: { what: string; again: () => void }) {
+  return (
+    <div className="card flex flex-wrap items-center gap-3 px-4 py-3">
+      <p className="min-w-0 flex-1 text-small text-wait-text">The {what} didn’t load. Nothing was lost; try again.</p>
+      <Btn variant="outline" size="sm" onClick={again}>Try again</Btn>
     </div>
   )
 }
@@ -190,9 +200,9 @@ export function TokenSheet({ book, changes, onEdit }: { book: TokenBook; changes
 // the app's own values only on the sample: on the row they would replace Concierge's tokens of the same name (--font-mono)
 export function TokenRow({ t, scope, value, onCommit }: { t: Token; scope: CSSProperties; value: string; onCommit: (v: string) => void }) {
   const v = `var(${t.name})`
-  const sample = t.kind === 'font' ? <span style={{ ...scope, fontFamily: v }} className="text-body text-fg-1">Aa Bb Cc 123</span>
+  const sample = t.kind === 'font' ? <span style={{ ...scope, fontFamily: v }} className="truncate whitespace-nowrap text-body text-fg-1">Aa Bb Cc 123</span>
     : t.kind === 'text' ? <span style={{ ...scope, fontSize: v }} className="leading-none text-fg-1">Aa</span>
-    : t.kind === 'weight' ? <span style={{ ...scope, fontWeight: v }} className="text-body text-fg-1">Aa Bb</span>
+    : t.kind === 'weight' ? <span style={{ ...scope, fontWeight: v }} className="truncate whitespace-nowrap text-body text-fg-1">Aa Bb</span>
     : t.kind === 'tracking' ? <span style={{ ...scope, letterSpacing: v }} className="text-small text-fg-1">TRACKING</span>
     : t.kind === 'radius' ? <span className="block text-accent"><span style={{ ...scope, borderRadius: v }} className="block size-9 bg-current opacity-35" /></span>
     : t.kind === 'shadow' ? <span style={{ ...scope, boxShadow: v }} className="block h-9 w-14 rounded-ctl bg-surface-1" />

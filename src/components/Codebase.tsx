@@ -114,6 +114,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
   const first = useRef(true)
   const task = health?.base?.[repo]
   const mapping = task?.state === 'running' || task?.state === 'queued'
+  const failed = task?.state === 'failed'
 
   // refetch as each batch of 40 lands, so the map fills in while you watch
   const batch = Math.floor((task?.done ?? 0) / 40)
@@ -245,7 +246,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
           </div>
         )}
         </div>
-      {d && (mapping || (plan && (plan.toMap > 0 || plan.systems))) && (
+      {d && (mapping || failed || (plan && (plan.toMap > 0 || plan.systems))) && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 py-2 text-small text-fg-2 ">
           <MapIcon className="size-3.5 shrink-0 text-accent" />
           {mapping ? (
@@ -260,6 +261,11 @@ function Map_({ repo, repos, onRepo, health, toast }: {
               </span>
               <span className="font-mono text-micro text-fg-3">${(task?.costUsd ?? 0).toFixed(2)}</span>
               <Btn variant="bare" act={stopAct} why="none" onClick={stopMap} className="ml-auto font-medium text-fg-3 underline-offset-2 hover:text-fail-text hover:underline">Stop</Btn>
+            </>
+          ) : failed ? (
+            <>
+              <span className="text-wait-text"><span className="font-medium">The last mapping didn’t finish:</span> {task?.error ?? 'it failed'}</span>
+              <Btn variant="primary" size="sm" act={mapAct} why="none" onClick={() => startMap(task?.under)} className="ml-auto">Try again</Btn>
             </>
           ) : plan && (
             <>
@@ -282,13 +288,14 @@ function Map_({ repo, repos, onRepo, health, toast }: {
             <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3"><Spinner size="md" className="text-accent" />Loading the map…</div>
           ) : d === null ? (
             <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-              <span className="flex size-14 items-center justify-center rounded-card bg-accent text-white shadow-lg shadow-accent/30"><MapIcon className="size-7" /></span>
+              <span className="flex size-14 items-center justify-center rounded-card bg-fill text-accent-text ring-1 ring-line"><MapIcon className="size-7" /></span>
               <div>
                 <p className="font-semibold">{mapping ? 'Mapping this codebase' : `${repo} isn’t mapped yet`}</p>
+                {failed && <p className="mt-1 max-w-sm text-body text-wait-text">The last try didn’t finish: {task?.error ?? 'it failed'}</p>}
                 <p className="mt-1 max-w-sm text-body text-fg-3">{mapping ? (task?.step ?? 'Getting started') + (task?.total ? ` · ${task.done}/${task.total} folders` : '') : 'Map its default branch once to browse every system and folder, and to explain PRs against the whole picture.'}</p>
               </div>
               {!mapping && (
-                <Btn variant="primary" size="lg" act={mapAct} why="none" icon={MapIcon} iconClass="size-4" onClick={() => startMap()} className="shadow-sm transition-all">Map the codebase</Btn>
+                <Btn variant="primary" size="lg" act={mapAct} why="none" icon={MapIcon} iconClass="size-4" onClick={() => startMap()}>{failed ? 'Try again' : 'Map the codebase'}</Btn>
               )}
             </div>
           ) : (
