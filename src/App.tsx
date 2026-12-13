@@ -382,7 +382,7 @@ export function App() {
   const rail = (
     // on a phone: a tab bar along the bottom, clear of the home bar; from md up the rail on the left
     <nav ref={railRef} aria-label="Views" style={{ viewTransitionName: 'rail' }}
-         className={`fixed inset-x-0 bottom-0 z-40 flex h-[calc(58px+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-line bg-surface-2/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:relative md:h-auto md:shrink-0 md:flex-col md:justify-start md:gap-1 md:border-r md:border-t-0 md:bg-bg-rail md:py-3 md:backdrop-blur-none md:transition-[width] md:duration-300 md:ease-[var(--ease-snappy)] ${W('md:w-[60px] md:items-center md:px-0', 'md:w-[232px] md:items-stretch md:px-2')}`}>
+         className={`fixed inset-x-0 bottom-0 z-40 flex h-[calc(58px+env(safe-area-inset-bottom))] items-stretch justify-around border-t border-line bg-surface-2/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:relative md:h-auto md:shrink-0 md:flex-col md:justify-start md:gap-1 md:overflow-y-auto md:border-r md:border-t-0 md:bg-bg-rail md:py-3 md:backdrop-blur-none md:transition-[width] md:duration-300 md:ease-[var(--ease-snappy)] ${W('md:w-[60px] md:items-center md:px-0', 'md:w-[232px] md:items-stretch md:px-2')}`}>
       {/* the role heads the rail: the workspaces below are that role's own */}
       <span className="hidden md:contents"><RoleSwitch wide={wide} onJoin={() => setSettingsOpen('roles')} /><span className={`my-1.5 hidden h-px bg-line md:block ${W('w-10', 'mx-2')}`} /></span>
       {/* then the focus (which application); the workspaces below are what you do in it */}
@@ -426,6 +426,8 @@ export function App() {
         </span>
       )}
       <span className="hidden md:block md:flex-1" />
+      {/* the foot stays in view when the window is too short for every view above it: those scroll, it does not */}
+      <span className={`contents md:sticky md:bottom-0 md:-mb-3 md:flex md:shrink-0 md:flex-col md:gap-1 md:bg-bg-rail md:pb-3 ${W('md:items-center', 'md:items-stretch')}`}>
       {/* the foot: every tool in one group, one size each (the machine's load, the theme, Settings, and
           the rail's own toggle last); then you. On a phone the ribbon has the load and Settings the theme */}
       <span className={`hidden md:flex md:items-center md:gap-0.5 ${W('md:flex-col', 'md:flex-row md:px-0.5')} [&>button]:flex [&>button]:size-9 [&>button]:shrink-0 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-ctl [&>button]:p-0`}>
@@ -447,6 +449,7 @@ export function App() {
         </a>
       )}
       {!me && <span title={`This tab runs Concierge ${label(VERSION)}${sha(VERSION) ? ` (commit ${sha(VERSION)})` : ''}`} className={`hidden pb-1 pt-1 font-mono text-micro tabular-nums text-fg-4 md:block ${W('text-center', 'md:px-2.5')}`}>{wide ? `Concierge ${label(VERSION)}` : label(VERSION)}</span>}
+      </span>
     </nav>
   )
 
