@@ -122,6 +122,10 @@
 /* the role you work as colours the whole app (after the modes: a role's own workspaces take its hue) */
 :root[data-role='product'] { --accent-h: 150; --accent-l: 0.515; }
 :root[data-role='design'] { --accent-h: 335; }
+/* the new design has ONE accent: the inbox's violet on every view and role. Plans' green and Design's pink stay only as
+   data colours (plan streams, capture thumbnails); selection, focus and primary buttons are one hue everywhere */
+:root[data-design='next'], :root[data-design='next'][data-role], :root[data-design='next'][data-mode], :root[data-design='next'] [data-accent] { --accent-h: 293; --accent-l: 0.56; }
+:root[data-design='next']:not(.dark), :root[data-design='next']:not(.dark) [data-accent] { --accent-text: oklch(0.48 0.18 var(--accent-h)); }
 [data-role-tile='developer'] { background: oklch(55% 0.2 276); }
 [data-role-tile='product'] { background: oklch(58% 0.16 150); }
 [data-role-tile='design'] { background: oklch(60% 0.2 335); }
