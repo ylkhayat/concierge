@@ -40,10 +40,10 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
   const pickItem = (id: string) => { onSelect(id); setListing(false) }
   // a blueprint wants the width (its list of components and its board): below a laptop's (a tablet) the list folds into the bar, as on a phone
   const roomy = !aspect && !!current?.startsWith('repo:')
-  const name = current?.startsWith('repo:') ? `${current.slice(5).split("/")[1]} · map` : ticket ? ticket.title : prs.find((p) => p.id === current)?.title
+  const name = current?.startsWith('repo:') ? `${current.slice(5).split("/")[1]} · ${aspect ? view : 'map'}` : ticket ? ticket.title : prs.find((p) => p.id === current)?.title
   return (
     <div className="flex h-full min-h-0">
-      <nav aria-label="Design" className={`${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'md:flex md:w-60'}`}>
+      <nav aria-label="Design" className={`${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'lg:flex lg:w-60'}`}>
         {aspect ? <>
           <p className="label px-2.5 pb-1 pt-2 text-fg-4">Projects</p>
           {!list.data && <NavLoading rows={2} tall={false} />}
@@ -99,9 +99,9 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         ))}
         </>}
       </nav>
-      <div className={`min-w-0 flex-1 flex-col ${listing ? (roomy ? 'hidden xl:flex' : 'hidden md:flex') : 'flex'}`}>
+      <div className={`min-w-0 flex-1 flex-col ${listing ? (roomy ? 'hidden xl:flex' : 'hidden lg:flex') : 'flex'}`}>
         {current && (
-          <Button variant="bare" onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${roomy ? 'xl:hidden' : 'md:hidden'}`}>
+          <Button variant="bare" onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${roomy ? 'xl:hidden' : 'lg:hidden'}`}>
             <ArrowLeft className="size-4 shrink-0 text-fg-3" /><span className="shrink-0 font-medium text-fg-1">All designs</span><span className="min-w-0 flex-1 truncate text-fg-3">{name}</span>
           </Button>
         )}

@@ -1,5 +1,5 @@
 // The conversations beside a page: where they sit, the draft's, the agent's.
-import { ArrowUp, Check, ExternalLink, MessageSquare } from 'lucide-react'
+import { ArrowUp, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualsTask } from '../../server/store.ts'
@@ -17,25 +17,31 @@ import { busy, useNarrow, type Toast } from './common.tsx'
  * window), a button over the page's corner that opens it as a sheet from the bottom (the kit's Sheet: the page behind it
  * is inert and dimmed, Escape and a pull down close it, the focus comes back). It is never out of reach.
  */
-export function TalkFrame({ children }: { children: ReactNode }) {
-  const [sheet, setSheet] = useState(false)
+export type Talk = { open?: boolean; onClose?: () => void; onHide?: () => void }
+export function TalkFrame({ children, open, onClose, onHide }: Talk & { children: ReactNode }) {
   const narrow = useNarrow()
   if (narrow) {
     return (
-      <>
-        <Btn variant="outline" icon={MessageSquare} iconClass="size-4" onClick={() => setSheet(true)} className="fixed bottom-12 right-4 z-30 bg-surface-1 shadow-e2">Conversation</Btn>
-        <Sheet open={sheet} onClose={() => setSheet(false)} title="Conversation">
-          <div className="-mx-5 -mb-5 flex h-[55dvh] min-h-0 flex-col">{children}</div>
-        </Sheet>
-      </>
+      <Sheet open={!!open} onClose={() => onClose?.()} title="Conversation">
+        <div className="-mx-5 flex h-[55dvh] min-h-0 flex-col">{children}</div>
+      </Sheet>
     )
   }
   return (
     <aside aria-label="Conversation" className="flex w-[clamp(300px,34%,460px)] shrink-0 flex-col border-l border-line">
-      <p className="label flex items-center border-b border-line px-4 py-2.5 text-fg-4">Conversation</p>
+      <div className="flex items-center border-b border-line pl-4 pr-2">
+        <p className="label flex-1 py-2.5 text-fg-4">Conversation</p>
+        {onHide && <Btn variant="ghost" size="sm" icon={X} iconClass="size-4" label="Hide the conversation" onClick={onHide} />}
+      </div>
       {children}
     </aside>
   )
+}
+
+/** The header's way to the conversation: on a narrow page it opens the sheet; on a wide one it opens the column, and is gone while that is open. */
+export function TalkButton({ narrow, open, onClick, tip }: { narrow: boolean; open: boolean; onClick: () => void; tip?: string }) {
+  if (!narrow && open) return null
+  return <Btn variant="ghost" size="sm" icon={MessageSquare} onClick={onClick} tip={tip}>Conversation</Btn>
 }
 
 /** The box a conversation is typed in: Enter sends (the sendKey of the page), a failed send puts the words back. */
@@ -49,7 +55,7 @@ function Compose({ say, placeholder }: { say: Act<[string]>; placeholder: string
   }
   const idle = !say.pending && !say.done
   return (
-    <div className="p-2.5">
+    <div className="p-2.5 max-lg:pb-4">
       <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder} aria-label="Your message"
                   onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); send() } }}
@@ -66,12 +72,12 @@ function Compose({ say, placeholder }: { say: Act<[string]>; placeholder: string
  * The Tokens view's conversation: each message comes back in seconds as the draft (drawn on the preview), not a PR.
  * "Make the PR" hands the draft to the agent, which changes the code to it.
  */
-export function DraftChat({ draft, task, say, confirm, discard }: { draft?: TokenDraft; task?: VisualsTask & { prUrl?: string }; say: Act<[string]>; confirm: Act; discard: Act }) {
+export function DraftChat({ draft, task, say, confirm, discard, talk }: { talk: Talk; draft?: TokenDraft; task?: VisualsTask & { prUrl?: string }; say: Act<[string]>; confirm: Act; discard: Act }) {
   const end = useRef<HTMLDivElement>(null)
   const turns = draft?.turns ?? [], n = draft?.changes.length ?? 0
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [turns.length, draft?.busy])
   return (
-    <TalkFrame>
+    <TalkFrame {...talk}>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
         {!turns.length && <p className="px-1 text-small text-fg-3">Say what to change: "a warmer accent", "rounder cards", "more contrast in dark". The preview shows it in seconds; nothing reaches the code until you make the PR.</p>}
         {turns.map((t, i) => (
@@ -96,10 +102,10 @@ export function DraftChat({ draft, task, say, confirm, discard }: { draft?: Toke
   )
 }
 
-export function Conversation({ id, feed, live, say, toast, hint, placeholder }: { id: string; feed: Activity[]; live: boolean; say: Act<[string]>; toast: Toast; hint?: string; placeholder?: string }) {
+export function Conversation({ id, feed, live, say, toast, hint, placeholder, talk }: { talk?: Talk; id: string; feed: Activity[]; live: boolean; say: Act<[string]>; toast: Toast; hint?: string; placeholder?: string }) {
   const shown = useMemo(() => feed, [feed])
   return (
-    <TalkFrame>
+    <TalkFrame {...talk}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {shown.length ? <ActivityFeed key={id} feed={shown} live={live} toast={toast} />
           : <p className="px-4 py-3 text-small text-fg-3">{hint ?? 'Say what to look at: a screen, a state, a width. The agent captures it, and keeps what you said for the next commits.'}</p>}

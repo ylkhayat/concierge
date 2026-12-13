@@ -1,5 +1,5 @@
 // A repository's map: its Storybook set up, and the way to make the blueprint.
-import { Check, ExternalLink, LayoutGrid, MessageSquare, Square, Wand } from 'lucide-react'
+import { Check, ExternalLink, LayoutGrid, Square, Wand } from 'lucide-react'
 import { useState } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualSet, VisualsMode } from '../../server/visuals.ts'
@@ -11,7 +11,7 @@ import { Btn } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { baselineKey, busy, PageLoading, useNarrow, type Toast } from './common.tsx'
 import { Blueprint } from './Board.tsx'
-import { Conversation } from './Conversation.tsx'
+import { Conversation, TalkButton } from './Conversation.tsx'
 
 /**
  * A repository's baseline: its Storybook set up (as a PR, by an agent through the Storybook skills) and the first shot
@@ -20,6 +20,7 @@ import { Conversation } from './Conversation.tsx'
 export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]; toast: Toast }) {
   const path = `/visuals/repos/${repo}`
   const [talk, setTalk] = useState<boolean>()
+  const [sheet, setSheet] = useState(false) // narrow: the conversation is a sheet, opened from the header
   const narrow = useNarrow() // no room for a column: the conversation is a sheet, always a tap away (a hook: before any early return)
   // its task's state comes over the live stream (the server says /visuals stale as a capture starts and ends), not on a timer
   const q = useApi<{ repo: string; mode: VisualsMode; task?: VisualsTask & { prUrl?: string }; sets: VisualSet[] }>(path)
@@ -41,6 +42,8 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
   const numbers = new Map(parts.map((c, i) => [c.name, i + 1]))
   // the conversation: a click away (the onboarding and the map say where things stand)
   const showTalk = talk ?? false
+  const talkOpen = narrow ? sheet : showTalk
+  const talkTo = { open: talkOpen, onClose: () => setSheet(false), onHide: () => setTalk(false) }
   // what the agent last said, for the onboarding's progress (the whole of it is the conversation)
   const said = busy(t) ? [...feed].reverse().find((x) => x.kind === 'text' || x.kind === 'result')?.text : undefined
   const making = !!(t as { board?: boolean } | undefined)?.board || !!set
@@ -65,8 +68,8 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
                 </p>
               </div>
               <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                <Btn variant="ghost" size="sm" icon={MessageSquare} onClick={() => setTalk(!showTalk)} aria-pressed={showTalk} tip={showTalk ? 'Hide the conversation' : 'Talk to the agent that set it up'} className={`max-lg:hidden ${showTalk ? 'text-accent-text' : ''}`}>Conversation</Btn>
-                {t?.prUrl && <a href={t.prUrl} target="_blank" rel="noreferrer" className="btn-outline btn-sm inline-flex items-center gap-1.5"><ExternalLink className="size-3.5" />Open the PR</a>}
+                <TalkButton narrow={narrow} open={talkOpen} onClick={() => (narrow ? setSheet(true) : setTalk(true))} tip="Talk to the agent that set it up" />
+                {t?.prUrl && <a href={t.prUrl} target="_blank" rel="noreferrer" className="btn-ghost btn-sm inline-flex items-center gap-1.5"><ExternalLink className="size-3.5" />Open the PR</a>}
                 {busy(t)
                   ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn>
                   : mapped && <Btn variant="outline" size="sm" icon={Wand} act={redraw}>Redraw the map</Btn>}
@@ -75,10 +78,10 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
           </header>
           {onMap ? <Blueprint pr={baselineKey(repo)} set={set!} screens={screens} parts={parts} numbers={numbers} onStates={goComponents} fill />
             : <MapOnboarding name={repo.split('/')[1]} has={set ? parts.length : 0} task={t} said={said}
-                             start={set ? makeMap : setUp} onComponents={set ? goComponents : undefined} onTalk={() => setTalk(true)} />}
+                             start={set ? makeMap : setUp} onComponents={set ? goComponents : undefined} />}
         </div>
       </div>
-      {(showTalk || narrow) && <Conversation id={baselineKey(repo)} feed={feed} live={busy(t)} say={say} toast={toast} />}
+      {(showTalk || narrow) && <Conversation talk={talkTo} id={baselineKey(repo)} feed={feed} live={busy(t)} say={say} toast={toast} />}
     </div>
   )
 }
@@ -87,8 +90,8 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
  * No map yet: what the blueprint is, drawn small, and the one thing to do. With stories already there (`has`), only
  * the map is left to make; while it is being made, the steps, and the agent's last words.
  */
-export function MapOnboarding({ name, has, task, said, start, onComponents, onTalk }: {
-  name: string; has: number; task?: VisualsTask & { board?: boolean }; said?: string; start: Act; onComponents?: () => void; onTalk: () => void
+export function MapOnboarding({ name, has, task, said, start, onComponents }: {
+  name: string; has: number; task?: VisualsTask & { board?: boolean }; said?: string; start: Act; onComponents?: () => void
 }) {
   const working = busy(task), failed = task?.state === 'failed'
   // a picture of it: three domains, their steps, one component lit across them
@@ -135,7 +138,6 @@ export function MapOnboarding({ name, has, task, said, start, onComponents, onTa
         <div className="mt-7 w-full max-w-md space-y-3">
           {said && <p className="line-clamp-3 rounded-card bg-fill/60 px-3.5 py-2.5 text-left text-small text-fg-2 ring-1 ring-line">{said}</p>}
           {task?.state !== 'queued' && <p className="text-meta text-fg-3">You can leave this page: the map shows here when it is done.</p>}
-          <p><Btn variant="outline" size="sm" icon={MessageSquare} onClick={onTalk}>Follow it</Btn></p>
         </div>
       ) : (
         <div className="mt-7 space-y-3">

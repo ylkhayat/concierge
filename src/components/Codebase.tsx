@@ -46,7 +46,7 @@ function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[];
     const canOpen = f.children.length > 0
     const isOpen = canOpen && open.has(p)
     const card: Card = {
-      id: p, kind: 'dir', icon: Folder, name: p.slice(within ? within.length + 1 : 0), sub: `${f.files} files`, summary: f.summary, plain: true, path: p, unmapped: !f.summary,
+      id: p, kind: 'dir', icon: Folder, name: p.slice(within ? within.length + 1 : 0), sub: `${f.files} files`, summary: f.summary ?? 'No summary', plain: true, path: p, unmapped: !f.summary,
       expandPath: canOpen ? p : undefined, expanded: isOpen,
       ...(!isOpen && canOpen && { inner: [...f.children].sort((a, b) => d.folders[b].files - d.folders[a].files).slice(0, 3).map((c) => ({ name: c.slice(p.length + 1), count: d.folders[c].files, mark: 'contains' as const })) }),
     }
@@ -197,6 +197,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
   const card = nodes.find((n) => n.id === selected)?.data
   const info = card?.path ? d?.folders[card.path] : undefined
   const sha = d?.meta.sha
+  const banner = !!d && (mapping || failed || !!(plan && (plan.toMap > 0 || plan.systems))) // the one line of state under the toolbar
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8">
@@ -205,7 +206,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
         <div className="flex flex-wrap items-center gap-2 text-body text-fg-3">
           <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-inset ring-accent/20"><MapIcon className="size-3" />Codebase map</span>
           {d && <span className="font-mono text-small">{d.meta.branch} @ {d.meta.sha.slice(0, 7)}</span>}
-          {d && <span className="text-small">· {d.meta.folders} folders · mapped {ago(d.meta.mappedAt)}</span>}
+          {d && <span className="text-small">· {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-mono text-title font-semibold tracking-tight text-fg-1 2xl:text-display ">{repo}</h1>
@@ -250,7 +251,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
           </div>
         )}
         </div>
-      {d && (mapping || failed || (plan && (plan.toMap > 0 || plan.systems))) && (
+      {banner && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 py-2 text-small text-fg-2 ">
           <MapIcon className="size-3.5 shrink-0 text-accent" />
           {mapping ? (
@@ -261,10 +262,10 @@ function Map_({ repo, repos, onRepo, health, toast }: {
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill-strong">
                   <span className="block h-full rounded-full bg-accent transition-all duration-700 ease-[var(--ease-snappy)]" style={{ width: `${task?.total ? Math.max(3, Math.round(((task.done ?? 0) / task.total) * 100)) : 3}%` }} />
                 </span>
-                <span className="shrink-0 font-mono text-micro tabular-nums text-fg-3">{task?.total ? `${task.done}/${task.total}` : '…'}</span>
+                <span className="shrink-0 font-mono text-micro tabular-nums text-fg-3">{task?.total ? `${task.done}/${task.total}` : task?.done ? `${task.done} folders` : ''}</span>
               </span>
-              <span className="font-mono text-micro text-fg-3">${(task?.costUsd ?? 0).toFixed(2)}</span>
-              <Btn variant="bare" act={stopAct} why="none" onClick={stopMap} className="ml-auto font-medium text-fg-3 underline-offset-2 hover:text-fail-text hover:underline">Stop</Btn>
+              {!!task?.costUsd && <span className="font-mono text-micro text-fg-3">${task.costUsd.toFixed(2)}</span>}
+              <Btn variant="outline" size="sm" tone="danger" act={stopAct} why="none" onClick={stopMap} className="ml-auto">Stop</Btn>
             </>
           ) : failed ? (
             <>
@@ -278,7 +279,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
                 : plan.complete
                 ? <><span className="font-medium">{plan.toMap} folder{plan.toMap === 1 ? '' : 's'} changed</span> on {d.meta.branch} since this map.</>
                 : <><span className="font-medium">Partly mapped:</span> {plan.known} of {plan.folders} folders, {plan.toMap} to go.</>}</span>
-              <Btn variant="primary" size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">
+              <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">
                 {!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~${plan.estimateUsd.toFixed(2)}
               </Btn>
             </>
@@ -335,7 +336,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
               <button onClick={() => setSelected(undefined)} className="rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close"><X className="size-3.5" /></button>
             </header>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-body leading-relaxed">
-              <p className="text-fg-2 ">{card.summary ?? <span className="italic text-fg-3">Not mapped yet</span>}</p>
+              <p className="text-fg-2 ">{card.summary ?? <span className="italic text-fg-3">No summary yet</span>}</p>
               {(info?.businessRole || (card.kind === 'system' && d?.skeleton?.systems.find((s) => s.id === card.id)?.businessRole)) && (
                 <p className="flex gap-1.5 text-fg-3"><Briefcase className="mt-0.5 size-3.5 shrink-0" />{info?.businessRole ?? d?.skeleton?.systems.find((s) => s.id === card.id)?.businessRole}</p>
               )}

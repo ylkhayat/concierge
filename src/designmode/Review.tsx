@@ -10,9 +10,9 @@ import { Tabs } from '../components/Tabs.tsx'
 import { useAct } from '../act.ts'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
-import { away, baselineKey, busy, PageLoading, shotUrl, standing, TONE, modeWord, KindChip, KIND_LABEL, type Toast, type Full } from './common.tsx'
+import { away, baselineKey, busy, PageLoading, shotUrl, useNarrow, standing, TONE, modeWord, KindChip, KIND_LABEL, type Toast, type Full } from './common.tsx'
 import { Blueprint } from './Board.tsx'
-import { Conversation } from './Conversation.tsx'
+import { Conversation, TalkButton } from './Conversation.tsx'
 
 /** One PR's visuals: its screens before and after (one capture at a time, newest first), its switch, and the conversation. */
 export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[]; toast: Toast }) {
@@ -20,6 +20,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   // its task's state comes over the live stream (the server says this read and /visuals stale as a capture starts and ends)
   const q = useApi<Full>(path)
   const p = q.data
+  const narrow = useNarrow(), [sheet, setSheet] = useState(false) // below a laptop the conversation is a sheet, opened from the header
   const [sha, setSha] = useState<string>()
   const set = p?.sets.find((s) => s.sha === sha) ?? p?.sets[0]
   // each control is its own write: the one pressed spins, ticks, or says why it failed beside it. The answer is the PR's
@@ -52,6 +53,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
                 {busy(p.task)
                   ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn>
                   : <Btn variant="primary" size="sm" icon={Camera} act={capture}>Capture now</Btn>}
+                {narrow && <TalkButton narrow open={sheet} onClick={() => setSheet(true)} />}
                 <Tip text="Open the PR on GitHub"><a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the PR on GitHub" className="btn-ghost btn-sm inline-flex items-center gap-1"><ExternalLink className="size-3.5" /></a></Tip>
               </div>
             </div>
@@ -76,7 +78,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
           )}
         </div>
       </div>
-      <Conversation id={id} feed={feed} live={busy(p.task)} say={say} toast={toast} />
+      <Conversation id={id} feed={feed} live={busy(p.task)} say={say} toast={toast} talk={{ open: sheet, onClose: () => setSheet(false) }} />
     </div>
   )
 }
@@ -121,7 +123,7 @@ export function ShotPair({ pr, sha, shot, compact, marks = true, numbers = new M
     <div className={`grid min-w-0 gap-3 ${shot.before && shot.after ? 'sm:grid-cols-2' : ''}`}>
       {(['before', 'after'] as const).map((side) => shot[side] ? (
         <figure key={side} className="min-w-0 rounded-ctl bg-fill/45 ring-1 ring-line/60">
-          <figcaption className="flex items-center gap-2 px-3 pt-2.5 label text-fg-4">{/* a baseline's captures are all "new": the word says nothing there */}{side === 'before' ? 'Before' : shot.before ? 'After' : pr.startsWith('repo:') ? null : 'New'}{shot.viewport ? <span className="min-w-0 truncate font-normal normal-case">{shot.viewport}{shot.width ? ` · ${shot.width}px` : ''}</span> : null}
+          <figcaption className="flex items-center gap-2 px-3 pt-2.5 label text-fg-4">{/* a baseline's captures are all "new": the word says nothing there */}{side === 'before' ? 'Before' : shot.before ? 'After' : pr.startsWith('repo:') ? null : 'New'}{shot.viewport ? <span className="min-w-0 truncate font-normal normal-case">{shot.viewport}{shot.width && !compact ? ` · ${shot.width}px` : ''}</span> : null}
             <Tip text="Open full size" side="bottom"><a href={shotUrl(pr, sha, shot[side]!)} target="_blank" rel="noreferrer" aria-label="Open full size" className="ml-auto text-fg-4 hover:text-fg-1"><ExternalLink className="size-3" /></a></Tip>
           </figcaption>
           <div className="p-3 pt-2">
@@ -206,17 +208,17 @@ export function Impact({ pr, set, noBoard }: { pr: string; set: VisualSet; noBoa
     <div className="space-y-3">
       {set.summary && <div className="card px-4 py-3 text-small text-fg-2"><Md text={set.summary} /></div>}
       <div className="flex flex-wrap items-center gap-2">
-        <LensSwitch value={lens} onChange={setLens}
-                    options={[...(screens.length ? [{ id: 'board' as const, label: 'Map', count: screens.length, icon: LayoutGrid }] : []), ...(lensed ? [{ id: 'changed' as const, label: 'Changed', count: changed.length, icon: Crosshair }, { id: 'affected' as const, label: 'Affected', count: affected.length, icon: LayoutTemplate }] : []), { id: 'all' as const, label: 'All', count: set.shots.length, icon: Images }]} />
+        {!noBoard && <LensSwitch value={lens} onChange={setLens}
+                    options={[...(screens.length ? [{ id: 'board' as const, label: 'Map', count: screens.length, icon: LayoutGrid }] : []), ...(lensed ? [{ id: 'changed' as const, label: 'Changed', count: changed.length, icon: Crosshair }, { id: 'affected' as const, label: 'Affected', count: affected.length, icon: LayoutTemplate }] : []), { id: 'all' as const, label: 'All', count: set.shots.length, icon: Images }]} />}
         {marked && lens !== 'board' && <Button variant="bare" onClick={() => setMarks(!marks)} aria-pressed={marks} tip={marks ? 'Hide the annotations' : 'Show where each change sits'}
                            className={`inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-meta font-medium transition-colors ${marks ? 'text-accent-text' : 'text-fg-3 hover:text-fg-1'}`}>{marks ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}Marks</Button>}
-        <span className="ml-auto text-meta text-fg-4">from {set.source === 'storybook' ? 'its Storybook stories' : 'the running app'} · {new Date(set.at).toLocaleString()}</span>
+        {!noBoard && <span className="ml-auto text-meta text-fg-4">from {set.source === 'storybook' ? 'its Storybook stories' : 'the running app'} · {new Date(set.at).toLocaleString()}</span>}
       </div>
       {/* each lens slides in from its side; the key restarts the motion on every switch */}
       <div key={lens} style={{ '--lens-from': from } as CSSProperties} className="animate-[lens-in_280ms_var(--ease-snappy)_both]">
 
       {lens === 'changed' && (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid items-start gap-3 xl:grid-cols-2">
           {!changed.length && <p className="card px-4 py-3 text-small text-fg-3">The capture named no changed component. Ask in the conversation to capture them in focus.</p>}
           {changed.map((c) => {
             const shots = shotsOf(c.name, 'changed'), users = usedIn(c.name)
