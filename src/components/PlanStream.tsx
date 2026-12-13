@@ -245,7 +245,12 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
                 </text>
                 )}
                 {/* listed: what the stream holds, after its band */}
-                {listing && <text x={x1 + 10} y={cy + 3.5} fontSize={10.5} className="fill-fg-3" pointerEvents="none">{st.slots.length} ticket{st.slots.length === 1 ? '' : 's'} · {st.points} pt · ~{fmt(st.end)}{st.slots.some((sl) => sl.refine) ? ` · ${st.slots.filter((sl) => sl.refine).length} to refine` : ''}</text>}
+                {listing && (() => {
+                  // its tickets are named below, so what needs refining is said there; the line goes after the band, or before it when the goal is in the way, or not at all
+                  const sum = `${st.slots.length} ticket${st.slots.length === 1 ? '' : 's'} · ${st.points} pt · ~${fmt(st.end)}`, tw = sum.length * 5.6
+                  const after = x1 + 10 + tw < gx - 30, before = !after && x0 - 10 - tw > GUTTER
+                  return after || before ? <text x={after ? x1 + 10 : x0 - 10} textAnchor={after ? 'start' : 'end'} y={cy + 3.5} fontSize={10.5} className="fill-fg-3" pointerEvents="none">{sum}</text> : null
+                })()}
                 {/* at a glance: how much of it is done, as a solid run along its line */}
                 {compact && (() => { const done = st.slots.filter((sl) => sl.done).reduce((a, sl) => a + sl.points, 0) / Math.max(1, st.points); return done > 0 ? <rect x={x0} y={cy - t / 2} width={Math.max(t, (x1 - x0) * done)} height={t} rx={t / 2} fill={col(h, 0.95)} style={{ transition: 'width 500ms var(--ease-snappy)' }} /> : null })()}
                 {/* open: every ticket on its own line, at its time, named */}
@@ -367,13 +372,16 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
             return <path key={l.from} d={`M ${ax} ${ay} C ${ax + 40} ${ay}, ${bx - 40} ${by}, ${bx} ${by}`} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="4 3" />
           })}
           {/* the goal they flow into */}
-          <circle cx={gx} cy={gy} r={46} fill="url(#goal-glow)" />
-          <circle cx={gx} cy={gy} r={20} fill="var(--accent)" />
-          <circle cx={gx} cy={gy} r={7} fill="none" stroke="var(--on-accent)" strokeWidth={2} />
-          <foreignObject x={gx - 70} y={gy + 26} width={140} height={60}>
-            <p className="text-center text-micro font-semibold leading-tight text-fg-1" title={goal?.title}>{labelOf(goal) ?? 'The goal'}</p>
-            <p className="text-center text-micro text-fg-3">lands ~{fmt(s.end)}</p>
-          </foreignObject>
+          <g>
+            <title>{goal?.title ?? 'The goal'}</title>
+            <circle cx={gx} cy={gy} r={46} fill="url(#goal-glow)" />
+            <circle cx={gx} cy={gy} r={20} fill="var(--accent)" />
+            <circle cx={gx} cy={gy} r={7} fill="none" stroke="var(--on-accent)" strokeWidth={2} />
+          </g>
+          {/* its name under it, where the tickets' labels do not reach it (a narrow map has no room: the name is on hover) */}
+          {w >= 640 && <foreignObject x={gx - 70} y={gy + 26} width={140} height={60}>
+            <p className="text-center text-micro font-semibold leading-tight text-fg-1">{labelOf(goal) ?? 'The goal'}</p>
+          </foreignObject>}
         </svg>
       )}
      </div>

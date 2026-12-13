@@ -8,7 +8,7 @@ import { Tip } from '../design/Tip.tsx'
 import { api } from '../lib.ts'
 import { impact } from '../planDiff.ts'
 import { remember } from '../query.ts'
-import { DAY, type SetPlan, type Toast } from './shared.tsx'
+import { type SetPlan, type Toast } from './shared.tsx'
 
 /**
  * The scenario being tried, over the map: how many moves, when the plan lands now and by how much that changed,
@@ -30,18 +30,18 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh }: { p: 
   const days = i.days, d = Math.abs(days)
   // a first draft: there is no plan yet to be earlier or later than, only when it would land
   const first = !p.nodes.some((n) => n.kind !== 'goal')
-  const landing = new Date(Date.now() + i.endAfter * 7 * DAY).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
   const when = first ? 'lands' : days === 0 ? 'lands the same day' : `lands ${d} day${d === 1 ? '' : 's'} ${days < 0 ? 'earlier' : 'later'}`
   return (
-    <div className="border-b border-line bg-accent-soft/50 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]">
+    <div className="relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="inline-flex items-center gap-1.5 font-semibold text-accent-text"><Sparkles className="size-3.5" />Draft: {ops.length} change{ops.length === 1 ? '' : 's'}</Tip>
-        <span className={first ? 'text-fg-2' : days < 0 ? 'font-medium text-ok-text' : days > 0 ? 'font-medium text-wait-text' : 'text-fg-2'}>{first ? `lands ~${landing}` : `${when} (~${landing})`}</span>
+        <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="inline-flex items-center gap-1.5 font-semibold text-fg-1"><Sparkles className="size-3.5" />Draft: {ops.length} change{ops.length === 1 ? '' : 's'}</Tip>
+        {/* the date itself is in the bar above: said once */}
+        {!first && <span className={days > 0 ? 'font-medium text-wait-text' : days < 0 ? 'font-medium text-fg-1' : 'text-fg-2'}>{when}</span>}
         {first && <span className="basis-full text-fg-2 sm:basis-auto">A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.</span>}
         {i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
         {i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
         {i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}
-        <Button variant="bare" onClick={() => setOpen(!open)} aria-expanded={open} className="text-meta font-medium text-accent-text hover:underline">{open ? 'Hide details' : 'Details'}</Button>
+        <Button variant="bare" onClick={() => setOpen(!open)} aria-expanded={open} className="text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline">{open ? 'Hide details' : 'Details'}</Button>
         <span className="ml-auto inline-flex items-center gap-1.5">
           <Button variant="bare" onClick={() => void onSet([])} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text">Discard</Button>
           {i.writes.length
@@ -50,7 +50,7 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh }: { p: 
         </span>
       </div>
       {open && (
-        <div className="mt-2 grid gap-3 border-t border-accent/15 pt-2 text-meta md:grid-cols-3">
+        <div className="absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 md:grid-cols-3">
           <div><p className="label mb-1 text-fg-4">Finishing later</p>{i.later.length ? <ul className="space-y-0.5">{i.later.slice(0, 8).map((x) => <li key={x.id} className="text-fg-2"><b className="font-medium text-fg-1">{x.title}</b> +{x.days}d{x.because && <span className="text-fg-3"> · waits for {x.because}</span>}</li>)}</ul> : <p className="text-fg-3">Nothing</p>}</div>
           <div><p className="label mb-1 text-fg-4">Cut and back</p>{i.cut.length || i.back.length ? <ul className="space-y-0.5">{i.cut.map((x) => <li key={x.id} className="text-fg-2">− {x.title} <span className="text-fg-4">{x.points} pt</span></li>)}{i.back.map((x) => <li key={x.id} className="text-fg-2">+ {x.title} <span className="text-fg-4">{x.points} pt</span></li>)}</ul> : <p className="text-fg-3">Nothing</p>}</div>
           <div><p className="label mb-1 text-fg-4">In Linear, on Apply</p>{i.writes.length ? <ul className="space-y-0.5">{i.writes.map((x) => <li key={x.id} className="text-fg-2"><span className="font-mono text-fg-1">{x.identifier}</span> {x.changes.join(', ')}</li>)}</ul> : <p className="text-fg-3">Nothing: these are only in the plan</p>}</div>

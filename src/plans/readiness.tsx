@@ -26,9 +26,9 @@ export function Plays({ p, whatIf, people, pace, busy, onTry, onAsk, colorBy, on
   const plays = playsFor(whatIf, people, pace)
   const preview = (ops: Op[]) => {
     const i = impact(whatIf, applyAll(whatIf, ops), people, pace)
-    return [i.days ? `lands ${Math.abs(i.days)} day${Math.abs(i.days) === 1 ? '' : 's'} ${i.days < 0 ? 'earlier' : 'later'}` : 'the same date',
-      i.cut.length && `cuts ${i.cut.length} (${i.cut.reduce((a, x) => a + x.points, 0)} pt)`, i.fitsAfter !== undefined && (i.fitsAfter ? 'fits the appetite' : 'still over the appetite'),
-      `${ops.length} move${ops.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
+    // one short line: the date, what it cuts, whether it then fits
+    return [i.days ? `${Math.abs(i.days)} day${Math.abs(i.days) === 1 ? '' : 's'} ${i.days < 0 ? 'earlier' : 'later'}` : 'same date',
+      i.cut.length && `cuts ${i.cut.reduce((a, x) => a + x.points, 0)} pt`, i.fitsAfter !== undefined && (i.fitsAfter ? 'fits' : 'still over')].filter(Boolean).join(' · ')
   }
   const ASK: [string, string, string][] = [
     ['mvp', 'MVP slice', 'Propose a scenario (one propose op, moves only, apply nothing): the smallest slice that still proves the goal for its users. Rank it first and cut the rest to Later. Say in two sentences what the MVP proves and what waits.'],
