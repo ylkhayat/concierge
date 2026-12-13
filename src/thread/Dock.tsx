@@ -90,11 +90,15 @@ export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, 
   return (
     <section aria-label="Now and next" className="card flex max-h-full min-h-0 flex-col">
       <NowLine now={now} stop={stop} ledger={ledger} fold={fold} driver={driver && !here?.includes(driver.key) ? driver.label : undefined} />
-      <div className={`min-h-0 space-y-2 overflow-y-auto border-t border-line px-3 pb-2.5 pt-2 @[1100px]/thread:block ${open ? '' : 'hidden'}`}>
+      {/* the page's own next step (Run, open the PR) is the one thing to do here: it stays in sight when the rest is folded.
+          Folded with it, the only action of the page was behind a "Next" nobody opened */}
+      <div className={`min-h-0 space-y-2 overflow-y-auto border-t border-line px-3 pb-2.5 pt-2 @[1100px]/thread:block ${open || own ? '' : 'hidden'}`}>
+        <div className={`space-y-2 @[1100px]/thread:block ${open ? '' : 'hidden'}`}>
         <p className="label text-fg-4">Next</p>
         {next.url && replyUrl
           ? <MovesCard next={next} replyUrl={replyUrl} replanUrl={replanUrl} busy={busy} headed idle={own ? undefined : now.line} hush={!!own} />
           : !own && <p role="status" className="next-note text-fg-3">Nothing to choose right now · {now.line}</p>}
+        </div>
         {own && <div className="space-y-1.5">{ownTitle && ownTitle !== now.line && <p className="text-small font-semibold text-fg-1">{ownTitle}</p>}{own}</div>}
       </div>
     </section>
