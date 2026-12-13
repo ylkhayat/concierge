@@ -1,5 +1,5 @@
 // Design's Components and Tokens views of a project, and the token sheet.
-import { Check, ExternalLink, Eye, MessageSquare, Square } from 'lucide-react'
+import { Check, ExternalLink, Eye, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Shot, VisualSet } from '../../server/visuals.ts'
@@ -13,7 +13,7 @@ import { useAct } from '../act.ts'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { baselineKey, BodyLoading, busy, useNarrow, type Toast } from './common.tsx'
 import { PageSkeleton } from './Board.tsx'
-import { DraftChat, Conversation } from './Conversation.tsx'
+import { DraftChat, Conversation, TalkButton } from './Conversation.tsx'
 import { Impact } from './Review.tsx'
 
 /**
@@ -31,6 +31,9 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
   const t = chat.data?.task
   const talkKey = `design-talk:${view}`
   const [talk, setTalkNow] = useState(() => { try { return localStorage.getItem(talkKey) !== '0' } catch { return true } })
+  const [sheet, setSheet] = useState(false) // narrow: the conversation is a sheet, opened from the header
+  const talkOpen = narrow ? sheet : talk
+  const talkTo = { open: talkOpen, onClose: () => setSheet(false), onHide: () => setTalk(false) }
   const setTalk = (on: boolean) => { setTalkNow(on); try { localStorage.setItem(talkKey, on ? '1' : '0') } catch { /* private window */ } }
   const told = (msg?: string) => ({ onDone: () => { void refresh(chatPath); if (msg) toast(msg) } })
   const stop = useAct(() => api(chatPath, { cancel: true }), told('Stopped'))
@@ -89,7 +92,7 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
                 </p>
               </div>
               <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                <Btn variant="ghost" size="sm" icon={MessageSquare} onClick={() => setTalk(!talk)} aria-pressed={talk} tip={talk ? 'Hide the conversation' : `Talk about its ${view}`} className={`max-lg:hidden ${talk ? 'text-accent-text' : ''}`}>Conversation</Btn>
+                <TalkButton narrow={narrow} open={talkOpen} onClick={() => (narrow ? setSheet(true) : setTalk(true))} tip={`Talk about its ${view}`} />
                 {view === 'tokens' && changes.length > 0 && <>
                   <Btn variant="ghost" size="sm" act={discard}>Discard</Btn>
                   <Btn variant="primary" size="sm" icon={Check} act={confirm} disabled={busy(t)} tip={busy(t) ? 'Its agent is still on the last one' : 'The agent changes the code to these values and opens a PR'}>Make the PR · {changes.length}</Btn>
@@ -109,8 +112,8 @@ export function Aspect({ view, repo, feed, toast }: { view: 'components' | 'toke
               : <p className="card px-4 py-3 text-small text-fg-3">No components yet: they are read with its map. Make its map in the Map view.</p>}
         </div>
       </div>
-      {(talk || narrow) && view === 'tokens' && <DraftChat draft={draft} task={t} say={say} confirm={confirm} discard={discard} />}
-      {(talk || narrow) && view !== 'tokens' && <Conversation id={`design-${view}:${repo}`} feed={feed} live={busy(t)} say={sayChat} toast={toast}
+      {(talk || narrow) && view === 'tokens' && <DraftChat talk={talkTo} draft={draft} task={t} say={say} confirm={confirm} discard={discard} />}
+      {(talk || narrow) && view !== 'tokens' && <Conversation talk={talkTo} id={`design-${view}:${repo}`} feed={feed} live={busy(t)} say={sayChat} toast={toast}
                              hint={'Ask about a component (its states, its props, where it is used), or for a change: a new state, a story, a fix. A change comes back as a PR.'}
                              placeholder={'Which states does RuleCard have?'} />}
     </div>

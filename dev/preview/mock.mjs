@@ -366,14 +366,14 @@ http.createServer(async (req, res) => {
     blockers: [{ id: 'AC-205', title: 'Paused member still gets product emails?', why: 'An answer is owed on Linear', kind: 'answer', project: 'Seat pausing' }],
     next: [{ kind: 'continue', id: 'AC-206', title: 'Owner pauses their own seat', project: 'Seat pausing' }, { kind: 'pickup', id: 'AC-311', title: 'Desktop: invite flow', project: 'Acme for Desktop' }, { kind: 'review', id: 'AC-312', title: 'Desktop: settings page', project: 'Acme for Desktop' }] })
   if (p === '/standup/days') return json(res, { at: [] })
-  if (p === '/visuals') return json(res, { joined: true, repos: [{ repo: 'ylkhayat/elbuffeh', mode: 'auto', baseline: { sha: baseline.sha, at: baseline.at, count: PARTS.length, thumb: 'board-s1.png', screens: SCREENS.length, domains: 3 }, fromApp: false }], prs: [{ ...prView, latest: { sha: prSet.sha, at: prSet.at, summary: prSet.summary, count: prSet.shots.length, thumb: 'board-s1.png' } }], tickets: [{ id: 'ELBU-3', title: 'Learner creates a course with a language and level', labels: ['design'], url: '#', prs: [prView.id] }] })
+  if (p === '/visuals') return json(res, { joined: true, repos: [{ repo: 'ylkhayat/elbuffeh', mode: 'auto', baseline: process.env.MOCK_MAP === 'none' ? undefined : { sha: baseline.sha, at: baseline.at, count: PARTS.length, thumb: 'board-s1.png', ...(process.env.MOCK_MAP ? {} : { screens: SCREENS.length, domains: 3 }) }, fromApp: false }], prs: [{ ...prView, latest: { sha: prSet.sha, at: prSet.at, summary: prSet.summary, count: prSet.shots.length, thumb: 'board-s1.png' } }], tickets: [{ id: 'ELBU-3', title: 'Learner creates a course with a language and level', labels: ['design'], url: '#', prs: [prView.id] }] })
   // MOCK_MAP: the blueprint's page before its map: none (nothing set up), stories (its components, no screens), running (the map being made)
   if (p === '/visuals/repos/ylkhayat/elbuffeh') {
     const m = process.env.MOCK_MAP, stories = { ...baseline, shots: baseline.shots.filter((x) => !x.domain) }
     return json(res, { repo: 'ylkhayat/elbuffeh', mode: 'auto', sets: m === 'none' ? [] : m ? [stories] : [baseline],
       task: m === 'none' ? undefined : m === 'running' ? { state: 'running', board: true, machine: 'macbookpro', prUrl: 'https://github.com/ylkhayat/elbuffeh/pull/22' } : { state: 'done', prUrl: 'https://github.com/ylkhayat/elbuffeh/pull/22' } })
   }
-  if (p === '/visuals/setup/ylkhayat/elbuffeh/activity' && process.env.MOCK_MAP === 'running') return json(res, [{ at: new Date().toISOString(), kind: 'text', text: 'Steps 1–3 are done: the stories are committed and pushed at c6343c9, and both Storybooks are built into the visuals folder. Checking that the branch is still current, then re-writing the board capture script.' }])
+  if (p === '/visuals/setup/ylkhayat/elbuffeh/activity' && process.env.MOCK_MAP === 'running') return json(res, [{ at: new Date().toISOString(), kind: 'text', text: 'Step 1 is done: the stories are committed and pushed at c6343c9. Now writing the screens as a storyline, domain by domain.' }])
   if (decodeURIComponent(p) === `/prs/${prView.id}/visuals`) return json(res, { ...prView, sets: [prSet] })
   if (p.startsWith('/visuals/') && p.endsWith('/activity')) return json(res, [])
   // a baseline's Storybook, made up: each story's page drawn live from the same boxes (a dot blinks: it is a page)
@@ -389,9 +389,11 @@ http.createServer(async (req, res) => {
     return res.end(sc ? draw(sc.boxes) : draw([[part ?? 'Button', 8, 14, 84, 72]], 640, 360))
   }
   // MOCK_CODEBASE=1|running|failed: the codebase map of acme/app (none: not mapped yet); running/failed also say the task over health
-  if (p === '/base/plan') return json(res, { folders: 24, known: process.env.MOCK_CODEBASE ? 24 : 0, toMap: process.env.MOCK_CODEBASE ? 0 : 24, systems: true, estimateUsd: 0.8, complete: !!process.env.MOCK_CODEBASE, mapped: !!process.env.MOCK_CODEBASE })
+  const cb = process.env.MOCK_CODEBASE && process.env.MOCK_CODEBASE !== 'none' // none: the 404 the real server sends before a first map
+  if (p === '/base/plan') return json(res, { folders: 24, known: cb ? 24 : 0, toMap: cb ? 0 : 24, systems: true, estimateUsd: 0.8, complete: !!cb, mapped: !!cb })
+  if (p === '/codebase' && process.env.MOCK_CODEBASE === 'none') return json(res, { error: 'acme/app is not mapped yet' }, 404)
   if (p === '/codebase' && process.env.MOCK_CODEBASE === 'err') return json(res, { error: 'git failed' }, 500)
-  if (p === '/codebase' && process.env.MOCK_CODEBASE && process.env.MOCK_CODEBASE !== 'nofail') {
+  if (p === '/codebase' && cb && process.env.MOCK_CODEBASE !== 'nofail') {
     const f = (files, children = [], summary) => ({ children, files, summary, deeper: 0 })
     return json(res, { meta: { branch: 'main', sha: 'c0ffee1', mappedAt: new Date().toISOString(), folders: 24, costUsd: 0.8, complete: process.env.MOCK_CODEBASE === '1' },
       skeleton: { signature: 'apps/web,apps/api,libs/ui', actors: [{ id: 'learner', name: 'Learner', description: 'Takes courses and sees their progress' }],
