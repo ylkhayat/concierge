@@ -264,7 +264,7 @@ export function Onboarding({ health, theme, onTheme, onDone, onClose, toast }: {
                 <Agents compact toast={toast} onConnections={() => {}} />
               </Step>
             ) : id === 'spaces' ? (
-              <Step title="What will you use it for?" lead="Each view is its own place in the app, with its own setup. Pick one or both; Settings can change it later. These are a developer’s views: if you plan or design, add that role afterwards (the + beside the roles in the sidebar) and it brings Plans, or the Map, Components and Tokens.">
+              <Step title="What will you use it for?" lead="Pick one or both; Settings can change it later. These are a developer’s views. To plan or design, add that role afterwards with the + beside the roles in the sidebar.">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Choice on={spaces.includes('review')} onClick={() => toggleSpace('review')} icon={GitPullRequestArrow} title="Review"
                           body="Review the PRs you are asked to, and revise your own from their threads. Prepared by an agent, finished by you." />

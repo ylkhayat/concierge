@@ -132,7 +132,7 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
         ))}
       </div>
 
-      <Group title="Last 7 days" hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
+      <Group title="By day" hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
         <div className="px-4 pb-3 pt-6">
           <div className="relative flex h-28 items-end gap-2">
             {budget != null && <span className="absolute inset-x-0 border-t border-dashed border-fail/70" style={{ bottom: `${(budget / peak) * 100}%` }} />}

@@ -114,14 +114,14 @@ export function HowItWorks({ setup, health, go }: { setup?: SetupView; health?: 
       {flows.filter((f) => f.on && SHOWN[role](f.name, own)).map((f) => (
         <section key={f.name} className="card p-4">
           <h3 className="mb-3 flex items-center gap-2 text-body font-semibold"><f.icon className="size-4 text-accent-text" />{f.name}</h3>
-          <ol className="grid gap-2 md:grid-cols-[repeat(4,minmax(0,1fr))]">
+          <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
             {f.steps.map((x, i) => (
               <li key={x.k} className="relative">
                 <Button variant="bare" onClick={() => go(x.at)} tip={x.tip} className="group h-full w-full rounded-ctl bg-hover px-3 py-2 text-left transition-colors hover:bg-active">
                   <span className="block label text-fg-4">{x.k}</span>
                   <span className={`mt-0.5 block text-small leading-snug text-fg-1 ${x.mono ? 'break-all font-mono' : ''}`}>{x.v}</span>
                 </Button>
-                {i < f.steps.length - 1 && <ArrowRight aria-hidden className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 md:block" />}
+                {i < f.steps.length - 1 && <ArrowRight aria-hidden className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 lg:block" />}
               </li>
             ))}
           </ol>
