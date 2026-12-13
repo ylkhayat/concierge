@@ -128,3 +128,8 @@
 .work-failed > p { min-width: 0; font-size: var(--text-small); color: var(--fg-1); }
 .work-failed > :not(p) { flex: none; }
 [data-failed] .card [role='alert'] { display: none; }
+
+/* the "more" menu: its height is capped by the kit; a fade at its foot says there is more below, and goes at the end */
+.work-row1 .menu-pop::after { content: ''; position: sticky; bottom: 0; display: block; height: 1.75rem; margin-top: -1.75rem; pointer-events: none; opacity: 0;
+  background: linear-gradient(to bottom, transparent, var(--surface-2)); animation: work-fade linear both; animation-timeline: scroll(self block); animation-range: calc(100% - 3rem) 100%; }
+@keyframes work-fade { from { opacity: 1; } to { opacity: 0; } }

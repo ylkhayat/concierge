@@ -152,30 +152,32 @@ export function NextTicketThread(given: TicketThreadProps) {
   const off = held ? { disabled: true, hint: `Off: ${held}` } : {}
   const copyResume = () => run && navigator.clipboard.writeText(`claude --resume ${run.sessionId}`).then(() => toast('Resume command copied'), () => toast('Could not copy', 'error'))
   const more: MenuItem[] = groups(
-    [
+    ['This ticket', [
       ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
       ...(!t.busy ? [{ id: 'step', label: 'The next step and the plan', icon: ListChecks, hint: 'Why this step, what else it could do, the run’s plan', onSelect: () => setDlg('step') }] : []),
       ...(!t.busy && next !== 'run' && canRun ? [{ id: 'run', label: run ? 'Run again' : 'Run', icon: run ? RotateCcw : Play, hint: `Starts the exec command on ${t.id}`, onSelect: () => void runIt(), ...off }] : []),
-    ],
-    [
       { id: 'read', label: `Read ${t.id}`, icon: FileText, hint: 'The whole ticket and its last comment', onSelect: () => setOpen('ticket') },
-      { id: 'linear', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', icon: ArrowUpRight, onSelect: () => open_(t.url) },
+    ]],
+    ['Pull requests', [
       ...prItems.flatMap((p) => [
         { id: `pr:${p.id}`, label: `Open ${p.ref} here`, icon: GitPullRequest, hint: [p.title, p.state].filter(Boolean).join(' · '), onSelect: () => openItem(p) },
         ...(p.url ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }] : []),
       ]),
       ...(t.prs.length ? [{ id: 'stack', label: t.prs.length > 1 ? 'Open its PRs as a stack' : 'Open its PR as a stack', icon: Layers, onSelect: () => props.onSelect(`stack:ticket:${t.id}`) }] : []),
       ...(siblings ?? []).filter((id) => id !== t.id).map((id) => ({ id: `sib:${id}`, label: `Open ${id}`, icon: SquareKanban, hint: 'Worked by the same run', onSelect: () => props.onSelect(id) })),
-    ],
-    run ? [
-      { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, hint: 'Continue this run’s own agent session by hand', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
-      { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
-    ] : [],
-    [
+    ]],
+    ['Open elsewhere', [
+      { id: 'linear', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', icon: ArrowUpRight, onSelect: () => open_(t.url) },
+      ...(run ? [
+        { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, hint: 'Continue this run’s own agent session by hand', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
+        { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
+      ] : []),
+    ]],
+    ['Keep', [
       { id: 'pin', label: pin.on ? 'Remove the bookmark' : 'Bookmark', icon: Bookmark, hint: pin.on ? undefined : 'Keeps it on top of the list; each change of its state is an alert', onSelect: pin.toggle },
       ...(t.dimmed ? [{ id: 'undim', label: 'Undim: back to normal in the list', icon: Moon, onSelect: () => void undimming.elsewhere(toast)() }] : []),
       ...(narrow ? [{ id: 'details', label: 'Details', icon: Rows3, hint: 'Its repository, run, state on Linear and pull requests', onSelect: () => setDlg('details') }] : []),
-    ],
+    ]],
   )
 
   // the header's quiet details, on one line: where it lives, its run (time and cost), Linear, its PRs, the work's parts

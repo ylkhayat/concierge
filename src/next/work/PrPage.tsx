@@ -237,36 +237,36 @@ export function NextPrThread(given: PrThreadProps) {
     ])]
   const moves = [...new Set(at2)].filter((id) => id !== chosen.id).map((id) => MOVE[id]).filter((r): r is Row => !!r).map((r) => (held ? { ...r, ...off } : r))
   const more: MenuItem[] = groups(
-    [
+    ['This PR', [
       ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
       ...(stackNext ? [{ id: 'stack-waits', label: `The stack waits on you (${covers.length} PRs)`, icon: Layers, hint: 'Answered at once, in the Stack tab', onSelect: () => setOpen('stack') }] : []),
       ...moves,
-    ],
-    [
+      { id: 'description', label: 'Read the description', icon: FileText, onSelect: () => setOpen('description') },
+      ...(props.ticket ? [{ id: 'ticket', label: `Read ${props.ticket.id}`, icon: SquareKanban, hint: props.ticket.title, onSelect: () => setOpen('ticket') }] : []),
+      { id: 'turns', label: 'How it changed direction', icon: History, onSelect: () => setOpen('turns') },
+    ]],
+    ['Stack', stack ? [
+      ...(down ? [{ id: 'down', label: `Down the stack: ${down.ref}`, icon: ChevronLeft, hint: down.title, keys: '[', onSelect: () => openItem(down) }] : []),
+      ...(up ? [{ id: 'up', label: `Up the stack: ${up.ref}`, icon: ChevronRight, hint: up.title, keys: ']', onSelect: () => openItem(up) }] : []),
+      { id: 'stack', label: `The whole stack (${items.length} PRs)`, icon: Layers, onSelect: () => setOpen('stack') },
+    ] : []],
+    ['Open elsewhere', [
       { id: 'github', label: 'Open on GitHub', icon: ArrowUpRight, keys: 'g h', onSelect: () => out(pr.url) },
       ...(url && !moves.some((m) => m.id === 'crit') && chosen.id !== 'crit' ? [MOVE.crit!] : []),
       ...(pr.linked ?? []).flatMap((l) => [
         { id: `l:${l.id}`, label: `Open ${l.label} here`, icon: l.kind === 'ticket' ? SquareKanban : GitPullRequest, hint: l.title, onSelect: () => props.onOpenLinked(l) },
         ...(l.url ? [{ id: `lu:${l.id}`, label: `${l.label} ${l.kind === 'ticket' && !/github\.com/.test(l.url) ? 'in Linear' : 'on GitHub'}`, icon: ArrowUpRight, onSelect: () => out(l.url!) }] : []),
       ]),
-      { id: 'description', label: 'Read the description', icon: FileText, onSelect: () => setOpen('description') },
-      ...(props.ticket ? [{ id: 'ticket', label: `Read ${props.ticket.id}`, icon: SquareKanban, hint: props.ticket.title, onSelect: () => setOpen('ticket') }] : []),
-      { id: 'turns', label: 'How it changed direction', icon: History, onSelect: () => setOpen('turns') },
-    ],
-    stack ? [
-      ...(down ? [{ id: 'down', label: `Down the stack: ${down.ref}`, icon: ChevronLeft, hint: down.title, keys: '[', onSelect: () => openItem(down) }] : []),
-      ...(up ? [{ id: 'up', label: `Up the stack: ${up.ref}`, icon: ChevronRight, hint: up.title, keys: ']', onSelect: () => openItem(up) }] : []),
-      { id: 'stack', label: `The whole stack (${items.length} PRs)`, icon: Layers, onSelect: () => setOpen('stack') },
-    ] : [],
-    resumeCmd ? [
-      { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, keys: 'r', hint: 'Opens the agent’s session in Terminal', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
-      { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
-    ] : [],
-    [
+      ...(resumeCmd ? [
+        { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, keys: 'r', hint: 'Opens the agent’s session in Terminal', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
+        { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
+      ] : []),
+    ]],
+    ['Keep', [
       { id: 'pin', label: pin.on ? 'Remove the bookmark' : 'Bookmark', icon: Bookmark, hint: pin.on ? undefined : 'Keeps it on top of the list; each change of its state is an alert', onSelect: pin.toggle },
       { id: 'dismiss', label: 'Hide until requested again', icon: EyeOff, onSelect: () => void act('dismiss', 'Hidden until requested again') },
       ...(narrow ? [{ id: 'details', label: 'Details', icon: Rows3, hint: 'Its size, its run, crit, who reviews it', onSelect: () => setDlg('details') }] : []),
-    ],
+    ]],
   )
 
   // the header's quiet details, on one line: the ticket it ships, its run (time and cost), crit, its size, who it waits on.
