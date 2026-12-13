@@ -74,7 +74,7 @@ function firstRoute(): Route {
 }
 
 export function NextApp() {
-  const root = useRef<HTMLDivElement>(null)
+  const [root, setRoot] = useState<HTMLDivElement | null>(null) // the app's own box: its width picks the arrangement
   const arr = useArrangement(root)
   const [route, setRoute] = useState<Route>(firstRoute)
   const { dest, selected, design: designView } = route
@@ -214,7 +214,9 @@ export function NextApp() {
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp'
     const filter = document.querySelector<HTMLInputElement>('input[data-filter]')
     const openPr = shell.pr && livePrs()?.find((p) => p.id === shell.pr!.id) // the open PR as it is now
-    if (listed && (down || up) && !document.querySelector(':popover-open')) {
+    // g then a place's key comes first: g k is Skills, not "up" (k)
+    if (chord.current && Date.now() - chord.current < 900 && e.key in chords) { chord.current = 0; chords[e.key]() }
+    else if (listed && (down || up) && !document.querySelector(':popover-open')) {
       if (dest === 'inbox') {
         // the inbox is walked with the focus (Enter opens the row it is on); with an item open beside or over the
         // list, walking shows the next one
@@ -233,7 +235,6 @@ export function NextApp() {
     }
     else if (e.key === '/' && filter) filter.focus()
     else if (openPr && e.key === 'o') { const u = critUrl(openPr); if (u) window.open(u, '_blank') }
-    else if (chord.current && Date.now() - chord.current < 900 && e.key in chords) { chord.current = 0; chords[e.key]() }
     else if (e.key === 'g') chord.current = Date.now()
     else if (openPr?.job && e.key === 'r') void resume.elsewhere(toast, 'Opened the session in Terminal')(openPr.id)
     else if (e.key === 'Escape' && !document.querySelector(':popover-open') && listed && selected) select(undefined)
@@ -332,7 +333,7 @@ export function NextApp() {
   const columnStyle = beside ? { width: 'clamp(320px, 28%, 400px)' } : undefined
 
   return (
-    <div ref={root} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
+    <div ref={setRoot} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
       {arr !== 'one' && (
         <Rail places={[...main, ...own]} more={moreItems} moreOn={moreOn} labelled={labelled} foot={<>
           <StatusButton pop={statusPop} labelled={labelled} />
@@ -366,7 +367,7 @@ export function NextApp() {
                     </aside>
                     <main data-detail className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
                       <Open selected={selected} open={open} toast={toast} refreshing={refresh.pending} onSync={sync}
-                            home={beside ? <Home focus={focus} onOpen={openItem} onWork={() => go('work')} /> : null}
+                            home={beside ? <Home focus={focus} onOpen={openItem} /> : null}
                             back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))} backLabel={backLabel} onBack={() => select(undefined)}
                             onPr={goPr} onTicket={goTicket} />
                     </main>
@@ -415,7 +416,7 @@ export function NextApp() {
         { id: 'theme', label: `Switch to ${dark ? 'light' : 'dark'} theme`, run: () => setTheme(dark ? 'light' : 'dark') },
         { id: 'old-design', label: 'Back to the old design', run: oldDesign },
       ]} />
-      {beside ? <Toaster position="bottom-left" offset={{ bottom: 16, left: 80 + 12 }} style={{ '--width': '296px' } as React.CSSProperties} theme={theme} {...TOASTER} />
+      {beside ? <Toaster position="bottom-left" offset={{ bottom: 56, left: 80 + 12 }} style={{ '--width': '296px' } as React.CSSProperties} theme={theme} {...TOASTER} />
         : <Toaster position="top-center" offset={8} theme={theme} {...TOASTER} />}
     </div>
   )

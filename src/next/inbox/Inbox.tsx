@@ -33,14 +33,16 @@ function Row({ item, on, href, now, onOpen }: { item: Item & { gone?: boolean };
     <li>
       <a href={href} data-inbox-row={item.id} aria-current={on ? 'true' : undefined} onClick={plainClick(onOpen)}
          className={`flex ${ROW} items-center gap-3 rounded-ctl px-3 outline-offset-0 ${on ? 'sel-row' : 'hov'} ${item.gone ? 'opacity-50' : ''}`}>
-        <span className="flex w-4 shrink-0 flex-col items-center gap-3">
+        <span className="flex w-4 shrink-0 flex-col items-center gap-2.5">
           <Kind aria-hidden className="size-3.5 text-fg-3" />
-          {item.gone ? <Check aria-hidden className="size-3 text-ok-text" /> : <span aria-hidden className={`size-2 rounded-full ${DOT[item.tone]}`} />}
+          {/* one box for the dot and for the check that replaces it: the swap moves nothing */}
+          <span aria-hidden className="grid size-3 place-items-center">{item.gone ? <Check className="size-3 text-ok-text" /> : <span className={`size-2 rounded-full ${DOT[item.tone]}`} />}</span>
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium leading-5 text-fg-1">{item.title}</span>
           <span className="flex items-baseline gap-1.5 text-small leading-5 text-fg-3">
-            <span className="truncate">{item.gone ? 'No longer waits on you' : item.why}</span>
+            {/* a row that stopped waiting keeps its words where they were (dimmed, with a check): nothing beside them moves */}
+            <span className="truncate">{item.why}{item.gone && <span className="sr-only"> (no longer waits on you)</span>}</span>
             <span className="shrink-0 font-mono text-meta text-fg-4">{item.ref}</span>
             <span className="ml-auto shrink-0 pl-2 text-meta tabular-nums text-fg-4">{short(item.at, now)}</span>
           </span>
@@ -50,9 +52,10 @@ function Row({ item, on, href, now, onOpen }: { item: Item & { gone?: boolean };
   )
 }
 
-/** The list being read: rows of the real height, still (nothing moves until the rows are there). */
+/** The list being read: rows of the real height where the rows will be (under the heading's place), and still: no
+ *  shimmer, and nothing moves when the rows arrive. */
 const Reading = () => (
-  <ul aria-busy="true" aria-label="Reading what needs you" className="px-2">
+  <ul aria-busy="true" aria-label="Reading what needs you" className="px-2 pt-8">
     {[72, 58, 80, 64, 50, 68].map((w, i) => (
       <li key={i} className={`flex ${ROW} items-center gap-3 px-3`}>
         <span className="size-4 shrink-0 rounded-chip bg-fill" />
@@ -108,7 +111,7 @@ export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAll
            onFocus={() => setWithin(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setWithin(false) }}>
         {/* what waits out: over the list, never in it, so pressing it is the only thing that moves a row */}
         <div aria-live="polite" className={`absolute inset-x-0 top-1 z-10 flex justify-center transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-          <Button variant="quiet" size="sm" icon={RotateCw} onClick={letIn} tabIndex={pill ? 0 : -1} className="rounded-full shadow-e2" tip="Show the list as it is now" tipSide="bottom">{pill || 'Up to date'}</Button>
+          <Button variant="quiet" size="sm" icon={RotateCw} onClick={letIn} tabIndex={pill ? 0 : -1} className="w-28 rounded-full shadow-e2" tip="Show the list as it is now" tipSide="bottom">{pill || 'Up to date'}</Button>
         </div>
         <div className="h-full overflow-y-auto pb-3" style={{ scrollbarGutter: 'stable' }}>
           {!live ? (lost ? (

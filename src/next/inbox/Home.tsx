@@ -2,18 +2,18 @@
 // first thing to take and the one button of the screen; under it three quiet numbers. Never blank, never more.
 import { Check } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
-import { plainClick, useSynced } from './Inbox.tsx'
+import { useSynced } from './Inbox.tsx'
 import { useCounts, useInbox } from './useInbox.ts'
 import type { Item } from './waiting.ts'
 
 const Count = ({ n, label, known }: { n: number; label: string; known: boolean }) => (
   <div className="min-w-0 flex-1">
-    <p className="h-8 text-display font-semibold tabular-nums text-fg-1">{known ? n : <span aria-hidden className="mt-2 block h-5 w-6 rounded-chip bg-fill" />}</p>
+    <p className="flex h-8 items-center text-display font-semibold tabular-nums text-fg-1">{known ? n : <span aria-hidden className="block h-5 w-6 rounded-chip bg-fill" />}</p>
     <p className="truncate text-small text-fg-3">{label}</p>
   </div>
 )
 
-export function Home({ focus, onOpen, onWork }: { focus?: string; onOpen: (item: Item) => void; onWork: () => void }) {
+export function Home({ focus, onOpen }: { focus?: string; onOpen: (item: Item) => void }) {
   const live = useInbox(focus), counts = useCounts(focus), synced = useSynced()
   const top = live?.[0]
   return (
@@ -35,9 +35,10 @@ export function Home({ focus, onOpen, onWork }: { focus?: string; onOpen: (item:
           ) : (
             <>
               <h2 className="label flex items-center gap-1.5 text-ok-text"><Check aria-hidden className="size-3.5" />All clear</h2>
-              <p className="mt-2 text-title font-semibold text-fg-1">Nothing needs you</p>
-              <p className="mt-1 h-5 text-body text-fg-3">{synced}</p>
-              <div className="mt-auto"><a href="/work" onClick={plainClick(onWork)} className="rounded-chip text-small font-medium text-accent-text hover:underline">See all work</a></div>
+              {/* the list beside it says "Nothing needs you" and offers the way to all work: not said twice */}
+              <p className="mt-2 text-title font-semibold text-fg-1">You are caught up</p>
+              <p className="mt-1 text-body text-fg-3">New questions, failed runs and reviews show here as they come.</p>
+              <p className="mt-auto h-5 text-small text-fg-4">{synced}</p>
             </>
           )}
         </section>
