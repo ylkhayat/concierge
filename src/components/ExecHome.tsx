@@ -33,7 +33,7 @@ export function ExecHome({ repo, tickets, prs, now, onTicket, onPr, onMap }: {
         <span className="flex size-10 items-center justify-center rounded-card bg-accent/10 text-accent-text"><Rocket className="size-5" /></span>
         <div className="min-w-0">
           <h1 className={`text-title font-semibold tracking-tight text-fg-1 ${repo ? 'font-mono' : ''}`}>{repo ?? 'All repositories'}</h1>
-          <p className="text-small text-fg-3">{assigned.length} ticket{assigned.length === 1 ? '' : 's'} assigned to you{repo ? ' here' : ''} · open one, or pick several in the list (the + on a row) to run them together, stacked where they depend on each other</p>
+          <p className="text-small text-fg-3">{assigned.length} ticket{assigned.length === 1 ? '' : 's'} assigned to you{repo ? ' here' : ''} · open one, or pick several by the mark on their rows to run them together, stacked where they depend on each other</p>
         </div>
         {repo && onMap && (
           <button onClick={onMap} className="btn-outline ml-auto inline-flex items-center gap-1.5">
@@ -49,7 +49,7 @@ export function ExecHome({ repo, tickets, prs, now, onTicket, onPr, onMap }: {
             <span className="block text-small font-semibold text-accent-text">Do this first · {nextWhat}</span>
             <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-fg-3">{next.id}</span> {next.title}</span>
           </span>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"><ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
+          <span className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 text-small font-semibold text-on-accent">Open it<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
         </button>
       )}
 

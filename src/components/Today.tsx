@@ -72,7 +72,7 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
               <span className="block text-small font-semibold text-accent-text">Do this first · {first.what}</span>
               <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-fg-3">{first.ref}</span> {first.title}</span>
             </span>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"><ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
+            <span className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 text-small font-semibold text-on-accent">Open it<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
           </button>
         ) : (
           <div className="flex items-center gap-4 rounded-panel bg-ok/7 p-5 ring-1 ring-ok/20">

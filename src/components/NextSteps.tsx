@@ -222,7 +222,7 @@ function LanePicker({ pin, onPin }: { pin: Lane | 'auto'; onPin: (l: Lane | 'aut
   return (
     <div className="flex flex-wrap items-center gap-1">
       <span className="mr-0.5 text-micro text-fg-4">Send to</span>
-      <Pick<Lane | 'auto'> label="Send to" value={pin} onChange={onPin}
+      <Pick<Lane | 'auto'> label="Send to" ink value={pin} onChange={onPin}
             options={[{ value: 'auto' as const, label: <span className="inline-flex items-center gap-1"><Split className="size-3" />Pick for me</span>, hint: 'Found for you from what you write (it sends at once, and says where it went)' },
                       // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
                       ...LANES.map((l) => ({ value: l, label: l === 'ship' ? 'The agent' : LANE[l].label, hint: LANE[l].hint }))]} />
