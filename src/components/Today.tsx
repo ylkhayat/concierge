@@ -51,8 +51,7 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
           <p className="mt-1 text-body text-fg-3">
             {/* said as the rail's two badges say it, so the total isn't a third number to reconcile */}
             {queue.length ? `${queue.length} thing${queue.length === 1 ? '' : 's'} wait on you (${[waitPrs && `${waitPrs} PR${waitPrs === 1 ? '' : 's'}`, waitTickets && `${waitTickets} ticket${waitTickets === 1 ? '' : 's'}`].filter(Boolean).join(', ')})` : 'Nothing waits on you'}
-            {working.length ? ` · ${working.length} agent${working.length === 1 ? '' : 's'} at work` : ''}
-            {shipped.length ? ` · ${shipped.length} shipped, green and quiet` : ''}
+            {/* (the agents at work and what shipped are the cards below: not said twice) */}
             <span className="ml-2 text-fg-3">· <kbd className="rounded-chip border border-line-strong px-1 font-mono text-micro">⌘K</kbd> to jump anywhere</span>
           </p>
         </header>
@@ -68,7 +67,7 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
         {first ? (
           <button onClick={() => go(first)}
                   className="group flex w-full items-center gap-4 rounded-panel bg-accent-soft p-5 text-left text-fg-1 ring-1 ring-accent/30 transition-colors hover:ring-accent/60">
-                        <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1">
               <span className="block text-small font-semibold text-accent-text">Do this first · {first.what}</span>
               <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-fg-3">{first.ref}</span> {first.title}</span>
             </span>
@@ -113,7 +112,7 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
 
 function Section({ icon: Icon, spin, title, n, children }: { icon: typeof ListTodo; spin?: boolean; title: string; n?: number; children: React.ReactNode }) {
   return (
-    <section className="rounded-card bg-white/70 p-2 ring-1 ring-line dark:bg-zinc-900/40 ">
+    <section className="rounded-card bg-surface-1 p-2 ring-1 ring-line">
       <h2 className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-small font-semibold text-fg-3">
         <Icon className={`size-3.5 text-fg-3 ${spin ? 'animate-spin' : ''}`} />{title}{n != null && <span className="tabular-nums text-fg-3">{n}</span>}
       </h2>
