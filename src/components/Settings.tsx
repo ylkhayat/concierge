@@ -65,7 +65,8 @@ const PAGES = NAV.flatMap((g) => g.pages)
  * Settings, as a page of its own: grouped navigation, a search over every setting, and "How it works" first, so what
  * runs when (and with which skill and account) is the first thing you read. Esc or Back returns to where you were.
  */
-export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast: shout, onSetup }: {
+export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast: shout, onSetup, embedded }: {
+  embedded?: boolean // inside the new shell's content area (its rail stays): no layer, no top bar; the sections are the list column
   open: boolean; tab?: SettingsTab; onTab?: (t: SettingsTab) => void; onClose: () => void; health?: Health; theme: Theme; onTheme: (t: Theme) => void; toast: Toast; onSetup: () => void
 }) {
   const [tab, setTabState] = useState<SettingsTab>(ALIAS[initial] ?? initial)
@@ -118,32 +119,39 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
     }, 320) // after the page has drawn (its rise-in)
   }
 
-  return (
-    <Shell label="Settings" className="grain fixed inset-0 z-50 flex animate-[fade-in_160ms] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-fg-1">
+  const search = (
+    <div className={embedded ? 'relative' : 'relative ml-auto w-[min(360px,50vw)]'}>
+      <label className="flex items-center gap-2 card px-3 py-1.5">
+        <Search className="size-4 text-fg-4" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting…" aria-label="Find a setting"
+               onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) find(hits[0]); if (e.key === 'Escape') { e.stopPropagation(); setQ('') } }}
+               className="w-full bg-transparent text-body outline-none placeholder:text-fg-4" />
+      </label>
+      {words.length > 0 && (
+        <ul className="absolute inset-x-0 top-full z-10 mt-1.5 overflow-hidden rounded-ctl bg-surface-2 p-1 shadow-e3">
+          {hits.map((x) => (
+            <li key={x.say}><Button variant="bare" onClick={() => find(x)} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov">
+              <span className="min-w-0 flex-1 truncate">{x.say}</span><span className="text-meta text-fg-4">{SETTINGS[x.page]}</span>
+            </Button></li>
+          ))}
+          {!hits.length && <li className="px-2.5 py-2 text-small text-fg-3">No setting matches “{q.trim()}”.</li>}
+        </ul>
+      )}
+    </div>
+  )
+
+  const body = (
+    <>
+      {!embedded && (
       <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 md:px-6">
         <Button variant="bare" onClick={onClose} className="inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-small font-medium text-fg-3 transition-colors hov hover:text-fg-1"><ArrowLeft className="size-4" />Back</Button>
         <h1 className="flex items-center gap-2 text-title font-semibold"><Settings2 className="size-4 text-fg-4" />Settings</h1>
-        <div className="relative ml-auto w-[min(360px,50vw)]">
-          <label className="flex items-center gap-2 card px-3 py-1.5">
-            <Search className="size-4 text-fg-4" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting…" aria-label="Find a setting"
-                   onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) find(hits[0]); if (e.key === 'Escape') { e.stopPropagation(); setQ('') } }}
-                   className="w-full bg-transparent text-body outline-none placeholder:text-fg-4" />
-          </label>
-          {words.length > 0 && (
-            <ul className="absolute inset-x-0 top-full z-10 mt-1.5 overflow-hidden rounded-ctl bg-surface-2 p-1 shadow-e3">
-              {hits.map((x) => (
-                <li key={x.say}><Button variant="bare" onClick={() => find(x)} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov">
-                  <span className="min-w-0 flex-1 truncate">{x.say}</span><span className="text-meta text-fg-4">{SETTINGS[x.page]}</span>
-                </Button></li>
-              ))}
-              {!hits.length && <li className="px-2.5 py-2 text-small text-fg-3">No setting matches “{q.trim()}”.</li>}
-            </ul>
-          )}
-        </div>
+        {search}
       </header>
+      )}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Settings sections" className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3 md:py-5`}>
+        <nav aria-label="Settings sections" className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3 ${embedded ? 'md:pb-5 md:pt-0' : 'md:py-5'}`} style={embedded ? { width: 'var(--settings-nav, 15rem)' } : undefined}>
+          {embedded && <div className="hidden shrink-0 space-y-2 pb-2 md:block"><h1 className="flex h-14 items-center px-2 text-title font-semibold">Settings</h1>{search}</div>}
           {NAV.map((g) => (
             <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
               <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>{g.group}</p>
@@ -203,6 +211,10 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
           </LoadFail.Provider></RowFail.Provider>
         </main>
       </div>
-    </Shell>
+    </>
   )
+  // embedded: in the new shell's content area (its rail stays); otherwise a layer over the whole window
+  return embedded
+    ? <section aria-label="Settings" className="flex h-full min-h-0 flex-col text-fg-1">{body}</section>
+    : <Shell label="Settings" className="grain fixed inset-0 z-50 flex animate-[fade-in_160ms] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-fg-1">{body}</Shell>
 }

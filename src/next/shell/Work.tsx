@@ -39,17 +39,21 @@ export function Work({ kind, kinds, onKind, focus, selected, onSelect, exec, wai
   })
   return (
     <section aria-label="Work" className="flex h-full min-h-0 flex-col">
-      {/* the place's name, and its switch as a small control beside it: the list below has its own tabs and filter */}
-      <header className="flex h-14 shrink-0 items-center gap-2 pl-5 pr-3">
+      {/* the place's name, and under it the two-way switch across the column: the list below has its own tabs and filter */}
+      <header className="flex h-14 shrink-0 items-center px-5">
         <h1 className="text-title font-semibold text-fg-1">Work</h1>
-        <span className="flex-1" />
-        {kinds.length > 1 && <Tabs as="tab" size="sm" label="What to list" value={kind} options={KINDS} onChange={onKind} />}
       </header>
-      <div className="min-h-0 flex-1">
+      {kinds.length > 1 && <div className="shrink-0 px-3 pb-2"><Tabs as="tab" full label="What to list" value={kind} options={KINDS} onChange={onKind} /></div>}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* the pull requests have a row of their own (To review, Mine) that tickets have not: its room is kept, so the
+            list's filter stands in the same place under either and the switch moves nothing */}
+        {kind === 'ticket' && <div aria-hidden className="shrink-0" style={{ height: 51.5 }} />}
+        <div className="min-h-0 flex-1">
         {kind === 'pr' ? <ReviewList focus={focus} selected={selected} onSelect={onSelect} query={query} onQuery={(q) => setQueries((x) => ({ ...x, pr: q }))} tab={tab} onTab={setTab} picked={pickedPrs} onPick={setPickedPrs} toast={toast} />
           : exec && !exec.configured ? <ExecSetupHint onOpen={onExecSettings} hasKey={exec.hasKey} />
           : exec?.at ? <ShipList focus={focus} selected={selected} onSelect={onSelect} picked={picked} onPick={setPicked} onRun={runPicked} query={query} onQuery={(q) => setQueries((x) => ({ ...x, ticket: q }))} toast={toast} waiting={waiting} onAllApps={onAllRepos} />
           : <ListSkeleton />}
+        </div>
       </div>
     </section>
   )

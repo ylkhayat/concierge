@@ -50,11 +50,15 @@ import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './s
 import { StatusButton, StatusPopover, toggleStatus } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, type WorkList } from './shell/Work.tsx'
+import './shell/shell.css'
 
 // each view's code comes when the view is first opened (as in the old shell)
 const Running = lazy(() => import('../components/Running.tsx').then((m) => ({ default: m.Running })))
 const SkillsWorkspace = lazy(() => import('../components/SkillsWorkspace.tsx').then((m) => ({ default: m.SkillsWorkspace })))
 const PlansWorkspace = lazy(() => import('../components/PlansWorkspace.tsx').then((m) => ({ default: m.PlansWorkspace })))
+/** The rail's word is the page's word: today's Running view heads itself "Running", so here its heading says "Agents".
+ *  (Until that view takes a `title`; then this goes.) */
+const AgentsName = () => <style>{'main h1 { font-size: 0 } main h1::after { content: "Agents"; font-size: var(--text-title) }'}</style>
 const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
 
 const NAMES: Record<Dest, string> = { inbox: 'Inbox', work: 'Work', agents: 'Agents', standup: 'Standup', skills: 'Skills', plans: 'Plans', design: 'Design', codebase: 'Codebase' }
@@ -157,6 +161,7 @@ export function NextApp() {
     u.pathname = path; u.hash = hash
     history[how === 'push' ? 'pushState' : 'replaceState'](null, '', u)
     setRoute(r)
+    if (settingsOpen) setSettingsOpen(false) // a place on the rail leaves Settings
   }
   /** To a place, with nothing open (or `sel`). */
   const go = (d: Dest, sel?: string, view: DesignView = designView) => { if (d === dest && sel === selected && view === designView) return; write({ dest: d, selected: sel, design: view }, 'push') }
@@ -210,6 +215,7 @@ export function NextApp() {
   const onKey = useStable((e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if (document.querySelector('dialog[open]')) return // a modal is up: Esc closes it, list keys wait
+    if (settingsOpen && !chord.current && e.key !== 'g') return // Settings has its own Esc; the lists behind it are not walked
     if (isTyping(e)) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return }
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp'
     const filter = document.querySelector<HTMLInputElement>('input[data-filter]')
@@ -244,7 +250,7 @@ export function NextApp() {
   useEffect(() => { addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey) }, [onKey])
 
   // ── the places: the rail, "More", the palette and the g keys all read these ─────────────────────────────────────
-  const place = (d: Dest, icon: LucideIcon, keys?: string, more: Partial<Place> = {}): Place => ({ key: d, label: NAMES[d], icon, href: pathOf(d), on: dest === d, go: () => go(d), keys, ...more })
+  const place = (d: Dest, icon: LucideIcon, keys?: string, more: Partial<Place> = {}): Place => ({ key: d, label: NAMES[d], icon, href: pathOf(d), on: dest === d && !settingsOpen, go: () => go(d), keys, ...more })
   const main: Place[] = [
     place('inbox', InboxIcon, 'g i', { badge: shell.needs }),
     place('work', Layers, 'g w'),
@@ -261,9 +267,9 @@ export function NextApp() {
     ...designItems,
     { id: 'standup', label: 'Standup', icon: ClipboardList, keys: `g ${chordOf('standup')}`, onSelect: () => go('standup') },
     { id: 'skills', label: 'Skills', icon: Library, keys: `g ${chordOf('skills')}`, onSelect: () => go('skills') },
-    ...(repos.length ? [{ id: 'codebase', label: 'Codebase map', icon: MapIcon, keys: 'g c', onSelect: () => goCodebase() }] : []),
+    ...(repos.length ? [{ id: 'codebase', label: 'Codebase', icon: MapIcon, keys: 'g c', onSelect: () => goCodebase() }] : []),
   ]
-  const moreOn = dest === 'standup' || dest === 'skills' || dest === 'codebase'
+  const moreOn = !settingsOpen && (dest === 'standup' || dest === 'skills' || dest === 'codebase')
   const chords: Record<string, () => void> = {
     i: () => go('inbox'), w: () => go('work'), u: () => go('agents'),
     r: () => { setWorkKind('pr'); go('work') }, e: () => { setWorkKind('ticket'); go('work') }, // the old shell's Review and Ship: Work, on that list
@@ -316,7 +322,7 @@ export function NextApp() {
     )
   }
 
-  const labelled = arr === 'three'
+  const labelled = true // a name under every icon, at every rail width (a tip is not there on touch)
   // what HeldBanner says: the open item's repository, else the focused one, else every one held (as the old shell)
   const heldInView = (): [string, string][] => {
     if (!listed) return []
@@ -325,7 +331,7 @@ export function NextApp() {
   }
   const beside = arr === 'three' // the list and the open item side by side
   const listShown = beside || !selected, itemShown = beside || !!selected
-  const backLabel = dest === 'inbox' ? 'Inbox' : kind === 'pr' ? 'All pull requests' : 'All tickets'
+  const backLabel = dest === 'inbox' ? 'Inbox' : 'Work' // where the way back goes: the list's own name
   const hrefOf = (id: string) => pathOf('inbox', id)
   const openItem = (i: Item) => select(i.id)
   const codebaseRepo = dest === 'codebase' ? selected ?? (focus && repos.includes(focus) ? focus : repos[0]) : undefined
@@ -337,7 +343,7 @@ export function NextApp() {
       {arr !== 'one' && (
         <Rail places={[...main, ...own]} more={moreItems} moreOn={moreOn} labelled={labelled} foot={<>
           <StatusButton pop={statusPop} labelled={labelled} />
-          <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={youItems} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'}`}>
+          <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={youItems} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
             {me ? <Avatar src={me.avatar} className="size-6" /> : <span aria-hidden className="size-6 rounded-full bg-fill" />}
             {labelled && <span className="text-micro font-medium">You</span>}
           </Menu>
@@ -353,7 +359,11 @@ export function NextApp() {
         )}
         <HeldBanner held={heldInView()} />
         <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
+        {settingsOpen && <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={{ '--settings-nav': beside ? 'clamp(320px, 28%, 400px)' : '15rem' } as React.CSSProperties}>
+          {settingsOpen && <Suspense fallback={null}><SettingsLive embedded open={!!settingsOpen} tab={settingsOpen || 'general'} onTab={(t) => { setParam('settings', t); try { localStorage.setItem('settings:last', t) } catch { /* private window */ } }} onClose={() => setSettingsOpen(false)} theme={theme} onTheme={setTheme} toast={toast} onSetup={() => setSetupOpen(true)} /></Suspense>}
+        </div>}
+        <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
           <Caught key={dest} what={NAMES[dest]}>
             <Suspense fallback={<Waiting />}>
               {listed && focus && away.has(focus) ? <AwayRepo repo={focus} onAllApps={() => setFocus(undefined)} />
@@ -365,7 +375,7 @@ export function NextApp() {
                         : <Work kind={kind} kinds={kinds} onKind={setWorkKind} focus={focus} selected={selected} onSelect={select} exec={shell.exec} waiting={shell.execWaiting} openTab={shell.pr?.tab ?? shell.stack?.tab}
                                 onAllRepos={() => setFocus(undefined)} onExecSettings={() => setSettingsOpen('exec')} toast={toast} onList={(l) => { workList.current = l }} />}
                     </aside>
-                    <main data-detail data-work-back={beside ? 'hide' : 'show'} className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
+                    <main data-detail data-work-back={beside ? 'hide' : 'show'} style={{ '--back-label': `"${dest === 'inbox' ? 'Inbox' : 'Work'}"` } as React.CSSProperties} className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
                       <Open selected={selected} open={open} toast={toast} refreshing={refresh.pending} onSync={sync}
                             home={beside ? dest === 'inbox' ? <Home focus={focus} onOpen={openItem} onWork={() => go('work')} /> : <p className="flex h-full items-center justify-center px-8 text-body text-fg-3">Pick a pull request or a ticket</p> : null}
                             back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))} backLabel={backLabel} onBack={() => select(undefined)}
@@ -373,7 +383,7 @@ export function NextApp() {
                     </main>
                   </div>
                 )
-                : dest === 'agents' ? <Settled fill><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled>
+                : dest === 'agents' ? <Settled fill><AgentsName /><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled>
                 : dest === 'standup' ? <Settled fill><StandupLive onOpenTicket={goTicket} toast={toast} selected={selected} /></Settled>
                 : dest === 'skills' ? <SkillsWorkspace toast={toast} />
                 : dest === 'plans' ? <PlansWorkspace toast={toast} />
@@ -405,11 +415,10 @@ export function NextApp() {
       <StatusPopover pop={statusPop} me={me} refresh={refresh} toast={toast} onAlert={openAlert} onSettings={setSettingsOpen}
                      onOpen={(t) => (t.kind === 'pr' ? goPr(t.id) : t.kind === 'ticket' ? goTicket(t.id) : goCodebase(t.id))} />
 
-      {settingsOpen && <Suspense fallback={null}><SettingsLive open={!!settingsOpen} tab={settingsOpen || 'general'} onTab={(t) => { setParam('settings', t); try { localStorage.setItem('settings:last', t) } catch { /* private window */ } }} onClose={() => setSettingsOpen(false)} theme={theme} onTheme={setTheme} toast={toast} onSetup={() => setSetupOpen(true)} /></Suspense>}
       <PaletteLive selected={selected} onPr={goPr} onTicket={goTicket} keys={keys} commands={[
         ...paletteViews.map((p) => ({ id: p.key, label: `Go to ${p.label}`, run: p.go })),
         ...moreItems.filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i).map((i) => ({ id: i.id, label: `Go to ${i.label}`, run: i.onSelect })),
-        ...repos.map((r) => ({ id: `map:${r}`, label: `Codebase map: ${r}`, run: () => goCodebase(r) })),
+        ...repos.map((r) => ({ id: `map:${r}`, label: `Codebase: ${r}`, run: () => goCodebase(r) })),
         { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', run: sync },
         { id: 'load', label: 'What is running', hint: 'agents, crit servers', run: () => go('agents') },
         { id: 'settings', label: 'Settings', run: openSettings },
