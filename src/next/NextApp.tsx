@@ -365,7 +365,7 @@ export function NextApp() {
                         : <Work kind={kind} kinds={kinds} onKind={setWorkKind} focus={focus} selected={selected} onSelect={select} exec={shell.exec} waiting={shell.execWaiting} openTab={shell.pr?.tab ?? shell.stack?.tab}
                                 onAllRepos={() => setFocus(undefined)} onExecSettings={() => setSettingsOpen('exec')} toast={toast} onList={(l) => { workList.current = l }} />}
                     </aside>
-                    <main data-detail className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
+                    <main data-detail data-work-back={beside ? 'hide' : 'show'} className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
                       <Open selected={selected} open={open} toast={toast} refreshing={refresh.pending} onSync={sync}
                             home={beside ? <Home focus={focus} onOpen={openItem} /> : null}
                             back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))} backLabel={backLabel} onBack={() => select(undefined)}

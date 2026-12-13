@@ -52,12 +52,7 @@ const TICKET_STAGE = (at: number) => `${['Not started', 'Being built', 'In revie
 const PANES: Pane[] = ['overview', 'ticket', 'domain']
 let lastPane: Pane | undefined
 
-// the next design's page under its flag (localStorage design = next), until the new shell mounts it itself (src/next/pages.ts)
-const NextTicket = lazy(() => import('../next/work/TicketPage.tsx').then((m) => ({ default: m.NextTicketThread })))
-const nextDesign = (() => { try { return localStorage.getItem('design') === 'next' } catch { return false } })()
-export const TicketThread = (p: TicketThreadProps) => (nextDesign ? <Suspense fallback={null}><NextTicket {...p} /></Suspense> : <ClassicTicketThread {...p} />)
-
-function ClassicTicketThread(given: TicketThreadProps) {
+export function TicketThread(given: TicketThreadProps) {
   const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
   // what is happening and what comes next, read once for the page from its run (the Now line, the Next card, the
   // header's pill and the box's context): kept under the run alone, never under its end
