@@ -1,9 +1,9 @@
-import { Check, Search, Workflow, GitPullRequestArrow, Layers, Minus, Plus, Rocket, Wand, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Check, ChevronRight, Search, Workflow, GitPullRequestArrow, Layers, Minus, Plus, Rocket, Wand, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, type Health } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
-import { ROLES, setRole, type Role, type RolesView } from '../role.ts'
+import { ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { Group, input, Row, Toggle } from '../ui/settings.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
@@ -53,6 +53,9 @@ export function Workflows({ part, health, setup, save, saveConfig }: { part: 'vi
 export function WorkflowCards({ setup, health, save, saveConfig, go }: { setup?: SetupView; health?: Health; save: Save; saveConfig: SaveConfig; go: (t: SettingsTab) => void }) {
   const [routing, setRouting] = useState<ProvidersView['routing']>([])
   useEffect(() => { api('/providers').then((v: ProvidersView) => setRouting(v.routing), () => {}) }, [])
+  const [found, setFound] = useState<Record<string, boolean | undefined>>({})
+  const seen = useCallback((w: string, f: boolean | undefined) => setFound((x) => (x[w] === f ? x : { ...x, [w]: f })), [])
+  const missing = Object.values(found).filter((f) => f === false).length
   if (!setup) return <Skeleton rows={4} />
   const who = (w: string) => routing.find((r) => r.work === w)?.label
   const uses = (w: 'review' | 'exec') => setup.config.workspaces.includes(w)
@@ -74,20 +77,25 @@ export function WorkflowCards({ setup, health, save, saveConfig, go }: { setup?:
   ]
   return (
     <div className="space-y-3">
-      {cards.map((c) => <WorkflowCard key={c.work} {...c} go={go} />)}
+      {notFound(missing)}
+      {cards.map((c) => <WorkflowCard key={c.work} {...c} go={go} onFound={seen} />)}
     </div>
   )
 }
+
+/** Said once above the cards: a command that is no skill on this setup runs as typed (its card keeps the yellow dot). */
+export const notFound = (n: number) => n > 0 && <p className="px-0.5 text-meta text-fg-3"><span className="mr-1.5 inline-block size-1.5 rounded-full bg-wait align-middle" />{n === 1 ? 'One command is' : `${n} commands are`} not a skill on this setup: {n === 1 ? 'it runs' : 'they run'} as typed.</p>
 
 /**
  * One kind of work: when it runs, the skill it runs (its command, found or not on this setup), what that comes to with
  * a real PR, and the account it runs on. Change opens, in place, the skills on this setup to pick from (a click saves)
  * and the command to adjust, with the placeholders it fills in.
  */
-export function WorkflowCard({ work, title, icon: Icon, value, trigger, account, onSave, optional, go, inherited, suggested }: {
+export function WorkflowCard({ work, title, icon: Icon, value, trigger, account, onSave, optional, go, inherited, suggested, onFound }: {
   work: string; title: string; icon: LucideIcon; value: string; trigger: ReactNode; account?: string; onSave: (v: string) => void; optional?: boolean; go?: (t: SettingsTab) => void
   inherited?: string // what runs when it has none of its own (a role's slot: the developer's)
   suggested?: string // a skill on this machine that looks like the one for this work: offered while it has none
+  onFound?: (work: string, found: boolean | undefined) => void // the page says once what is not found; the card only marks its dot
 }) {
   const [text, setText] = useState(value ?? '')
   const [all, setAll] = useState<FoundSkill[]>()
@@ -97,6 +105,7 @@ export function WorkflowCard({ work, title, icon: Icon, value, trigger, account,
   useEffect(() => { void skillsFor(work).then(setAll) }, [work])
   const head = (s: string) => s.trim().split(/\s+/)[0] ?? ''
   const skill = all?.find((x) => x.invoke === head(value))
+  useEffect(() => { onFound?.(work, !value ? undefined : all ? !!skill : undefined) }, [onFound, work, value, all, skill])
   const shown = (all ?? []).filter((x) => !q || x.invoke.toLowerCase().includes(q.toLowerCase()) || x.description?.toLowerCase().includes(q.toLowerCase())).slice(0, 40)
   const preview = (t: string) => Object.entries(SAMPLE).reduce((r, [k, v]) => r.split(k).join(v), t)
   const close = () => { setEditing(false); setQ(''); setText(value) }
@@ -119,7 +128,7 @@ export function WorkflowCard({ work, title, icon: Icon, value, trigger, account,
               <span className={`size-1.5 shrink-0 rounded-full ${!all ? 'bg-fg-4' : skill ? 'bg-ok' : 'bg-wait'}`} title={!all ? 'Checking' : skill ? `Found: ${skill.source}` : 'Not found on this setup: it runs as typed'} />
               <span className="truncate">{value}</span>
             </span>
-            <span className="min-w-0 flex-1 truncate text-fg-3" title={skill?.description}>{skill?.description ?? (all ? 'Not found on this setup: it runs as typed' : '')}</span>
+            <span className="min-w-0 flex-1 truncate text-fg-3" title={skill?.description}>{skill?.description ?? ''}</span>
           </> : inherited ? <span className="min-w-0 truncate text-fg-3">Uses the developer’s: <span className="font-mono text-fg-2">{inherited}</span></span>
             : suggested ? <span className="inline-flex min-w-0 items-center gap-2 text-fg-3">Not set. Found <span className="truncate font-mono text-fg-1">{suggested}</span> on this machine
                 <Button variant="bare" onClick={() => onSave(suggested)} className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text hover:bg-accent/20">Use it</Button></span>
@@ -188,6 +197,7 @@ export const SLOTS = [
 export function RolesSettings() {
   const q = useApi<RolesView>('/roles')
   const v = q.data
+  const me = useRole()
   const [err, setErr] = useState<string>()
   const post = (body: object) => { setErr(undefined); return api('/roles', body).then(() => refresh('/roles'), (e: Error) => setErr(e.message)) }
   if (!v) return <Skeleton error={q.error} retry={() => void q.refetch()} />
@@ -200,7 +210,7 @@ export function RolesSettings() {
             <Row key={r} icon={x.icon} title={x.label} hint={x.pending ? `${x.hint}. Not available yet.` : `${x.hint}. Views: ${x.rail.join(', ')}`}>
               {x.pending ? <span className="rounded-full bg-fill px-2 py-0.5 text-meta font-medium text-fg-3">Coming soon</span>
               : on ? <span className="flex items-center gap-1.5">
-                      {v.joined[0] === r && <span className="text-meta text-fg-3">signed up as</span>}
+                      {me === r && <span className="text-meta text-fg-3">you work as this</span>}
                       {v.joined.length > 1 && <Button variant="outline" onClick={() => post({ joined: v.joined.filter((y) => y !== r) })} className="shrink-0">Leave</Button>}
                     </span>
                   : <Button variant="outline" onClick={() => post({ joined: [...v.joined, r] }).then(() => setRole(r))} className="shrink-0 !text-accent-text">Join</Button>}
@@ -209,7 +219,7 @@ export function RolesSettings() {
         })}
         {err && <p role="alert" className="mx-3.5 mb-3 rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">{err}</p>}
       </Group>
-      {v.joined.filter((r) => r !== 'developer' && !ROLES[r].pending).map((r) => <RoleSlots key={r} role={r} v={v} onSaved={(x) => remember('/roles', { ...v, ...x })} />)}
+      {v.joined.filter((r) => r !== 'developer' && !ROLES[r].pending).sort((x, y) => Number(y === me) - Number(x === me)).map((r) => <RoleSlots key={r} role={r} v={v} onSaved={(x) => remember('/roles', { ...v, ...x })} />)}
     </>
   )
 }
@@ -219,14 +229,27 @@ export function RoleSlots({ role, v, onSaved }: { role: Role; v: RolesView; onSa
   const [err, setErr] = useState<string>()
   const save = (k: string, cmd: string) => { setErr(undefined); api('/roles', { role, setup: { slots: { ...Object.fromEntries(SLOTS.map(([x]) => [x, own[x as keyof typeof own] ?? ''])), [k]: cmd } } }).then((x: RolesView) => onSaved(x), (e: Error) => setErr(e.message)) }
   const ICONS: Record<string, LucideIcon> = { review: GitPullRequestArrow, revise: Wand, exec: Rocket, plan: Workflow }
+  const [found, setFound] = useState<Record<string, boolean | undefined>>({})
+  const seen = useCallback((w: string, f: boolean | undefined) => setFound((x) => (x[w] === f ? x : { ...x, [w]: f })), [])
+  // a slot with a command (its own, or the developer's) is a card; the ones with neither fold into one quiet line
+  const has = (k: string) => !!(own[k as keyof typeof own] || v.base[k as keyof typeof v.base])
+  const card = ([k, label, hint]: (typeof SLOTS)[number]) => <WorkflowCard key={k} work={k} title={label} icon={ICONS[k]} trigger={hint} value={own[k as keyof typeof own] ?? ''} inherited={v.base[k as keyof typeof v.base] || undefined} onSave={(cmd) => save(k, cmd)} onFound={seen} />
+  const unset = SLOTS.filter(([k]) => !has(k))
   return (
     <section className="space-y-2">
       <header className="px-0.5"><h3 className="text-small font-semibold text-fg-1">{ROLES[role].label}: what it runs</h3><p className="text-meta text-fg-3">Runs you start while working as this role use these; one left alone uses the developer’s.</p></header>
       {err && <p role="alert" className="rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">{err}</p>}
       <div className="space-y-3">
-        {SLOTS.map(([k, label, hint]) => (
-          <WorkflowCard key={k} work={k} title={label} icon={ICONS[k]} trigger={hint} value={own[k as keyof typeof own] ?? ''} inherited={v.base[k as keyof typeof v.base] || undefined} onSave={(cmd) => save(k, cmd)} />
-        ))}
+        {notFound(Object.values(found).filter((f) => f === false).length)}
+        {SLOTS.filter(([k]) => has(k)).map(card)}
+        {unset.length > 0 && (
+          <details className="group/unset">
+            <summary className="flex cursor-pointer list-none items-center gap-1 px-0.5 text-meta text-fg-3 hover:text-fg-1">
+              <ChevronRight className="size-3.5 transition-transform group-open/unset:rotate-90" />Not set: {unset.map(([, label]) => label).join(', ')}
+            </summary>
+            <div className="mt-2 space-y-3">{unset.map(card)}</div>
+          </details>
+        )}
       </div>
     </section>
   )
