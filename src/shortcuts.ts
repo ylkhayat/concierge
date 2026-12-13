@@ -7,7 +7,7 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
   const go = views.filter((v) => v.chord)
   return [
     ['⌘K', 'Jump anywhere, run a command'], ['?', 'These shortcuts'],
-    ...(go.length ? [[go.map((v) => `g ${v.chord}`).join(' · '), go.map((v) => v.label).join(', ')] as [string, string]] : []),
+    ...go.map((v) => [`g ${v.chord}`, v.label] as [string, string]),
     ...(codebase ? [['g c', 'Codebase map'] as [string, string]] : []),
     ['g h', 'Open the PR on GitHub'],
     ['j / k', 'Next and previous in the list (Review, Ship)'], ['/', 'Filter the list'], ['Esc', 'Clear the filter, close'],

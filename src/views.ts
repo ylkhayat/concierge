@@ -10,8 +10,8 @@ export const VIEWS: View[] = [
   { key: 'review', mode: 'review', label: 'Review', hint: 'Review pull requests', icon: GitPullRequestArrow, chord: 'r' },
   { key: 'exec', mode: 'exec', label: 'Ship', hint: 'Ship your Linear tickets', icon: Rocket, chord: 'e' },
   { key: 'standup', mode: 'standup', label: 'Standup', hint: 'What you did and what is next, for the standup', icon: ClipboardList, chord: 's' },
-  { key: 'running', mode: 'running', label: 'Running', hint: 'Every agent at work, what each left running in the background, and which worktree it holds where', icon: Activity, chord: 'u' },
-  { key: 'skills', mode: 'skills', label: 'Skills', hint: 'Your skills and the company’s: how much each is used, how well it works, and what to change', icon: Library, chord: 'k' },
+  { key: 'running', mode: 'running', label: 'Running', hint: 'Agents at work and the worktrees they hold', icon: Activity, chord: 'u' },
+  { key: 'skills', mode: 'skills', label: 'Skills', hint: 'How your skills are used and what to change', icon: Library, chord: 'k' },
   { key: 'plans', mode: 'plans', label: 'Plans', hint: 'Break a brief down into a project with an agent, then create it in Linear', icon: Network, chord: 'p' },
   // Design is the role already: on the rail it is its three views, each its own place
   { key: 'design:map', mode: 'design', design: 'map', label: 'Map', hint: 'The screens of each app, by domain and step, and what each PR changes', icon: MapIcon, chord: 'm' },
