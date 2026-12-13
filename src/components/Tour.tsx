@@ -212,7 +212,8 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
         <div id="tour-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" {...swipe}>
           <article key={cur.key} className="mx-auto max-w-3xl animate-[rise-in_260ms_var(--ease-snappy)] space-y-5 px-4 py-5 sm:px-6 sm:py-6">
             <header className="space-y-2">
-              <p className="text-meta font-semibold text-fg-3">Step {pos.i + 1} of {steps.length}{cur.type === 'step' && <span className={`ml-2 rounded-full px-2 py-0.5 normal-case tracking-normal ${KIND[cur.s.kind].tone}`}>{KIND[cur.s.kind].label}</span>}</p>
+              {/* what this stop is, once: the route beside it and the bar already count the steps */}
+              <p className="text-meta font-semibold text-fg-3">{cur.type === 'step' ? <span className={`rounded-full px-2 py-0.5 normal-case tracking-normal ${KIND[cur.s.kind].tone}`}>{KIND[cur.s.kind].label}</span> : cur.kicker}</p>
               <h2 className="text-balance text-display font-semibold sm:text-display leading-tight tracking-tight text-fg-1 ">{cur.type === 'overview' || cur.type === 'why' ? o.business.headline : cur.title}</h2>
             </header>
 

@@ -69,7 +69,7 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
           <Fact k="Threads" tone={pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok'}>{pr.unresolved ? `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} waiting on you` : ', none waiting on you'}` : 'None open'}</Fact>
         </> : <Fact k="Findings" tone={blocking ? 'fail' : findings ? 'wait' : 'idle'}>{findings ? `${findings} from the review${blocking ? `, ${blocking} blocking` : ', none blocking'}` : pr.job ? 'Nothing flagged' : 'Not reviewed yet'}</Fact>}
         {pr.behindBase && <Fact k="Base" tone="wait">Behind the PR below it: needs a rebase</Fact>}
-        <Fact k="Change" tone="idle"><span className="tabular-nums">{pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'} · <span className="text-ok-text">+{pr.additions}</span> <span className="text-fail-text">−{pr.deletions}</span></span> </Fact>
+        {/* (the size of the change is the header's, said once) */}
         <Fact k="Into" tone="idle"><span className="block truncate font-mono text-meta" title={pr.base}>{pr.base}</span></Fact>
       </Panel>
 
@@ -87,7 +87,7 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
         </> : reading ? <Skeleton lines={4} /> : (
           <div className="flex items-center gap-3">
             <p className="min-w-0 flex-1 text-small text-fg-3">{writing ? 'Being explained now…' : 'Not explained yet: what it means, and a tour of the change.'}</p>
-            {!writing && <Btn variant="primary" size="sm" className="shrink-0" icon={Sparkles} act={explain}>Explain</Btn>}
+            {!writing && <Btn variant="quiet" size="sm" className="shrink-0" icon={Sparkles} act={explain}>Explain</Btn>}
           </div>
         )}
         <button onClick={() => onOpen('description')} className={`${more} mt-2 ${b ? '' : 'block'}`}>The author’s description<ArrowRight className="size-3.5" /></button>

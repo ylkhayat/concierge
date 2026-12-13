@@ -111,6 +111,8 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
     requested: !mine, mine, closed: false, dismissed: false, hasBody: false, background: 0, status, missing: [], linked: [],
     flow: { state: mine ? 'feedback' : 'to-review', step: 0, why: 'Requested from you', next: 'run', also: [] } }
 })
+// your three PRs #103, #107 and #111 stand on each other as one stack (bottom to top)
+{ const st = listPrs.filter((p) => p.mine).slice(0, 3); const refs = st.map((p, i) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, head: p.head, base: i ? st[i - 1].head : 'main', author: 'me', draft: false })); st.forEach((p, i) => { p.stack = refs; p.base = refs[i].base }) }
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),
   agentWaiting: false, prs: [], closedPrs: [], bucket: ['needs-you', 'tend', 'in-progress', 'todo', 'todo'][i % 5], repo: 'acme/app', busy: false, env: { env: 'unknown', source: 'none', detail: '' }, linked: [], background: 0 }))
@@ -202,7 +204,10 @@ const findingsMock = [
   { id: 'f1', path: 'server/billing/prorate.ts', line: 21, end: 24, body: 'The days left are counted from **today**, not from the time of the resume: a resume at 23:50 UTC charges one day less in Sydney than in Lisbon.' },
   { id: 'f2', path: 'server/seats.ts', line: 52, body: 'Sessions are ended after `pausedAt` is written. If ending them throws, the seat is paused and the member is still signed in.' },
 ]
-const overlayMock = { headSha: 'abc1234', business: { risk: 'medium', riskWhy: 'Touches invoices.', why: '', what: '', who: '' }, levels: { v: 3, links: [], glossary: [{ term: 'seat', means: 'One paid place for a member on a team\'s plan.' }, { term: 'proration', means: 'Charging only for the part of the cycle a seat was active.' }],
+const overlayMock = { headSha: 'abc1234', iteration: 1, baseSha: 'base123', createdAt: new Date(now - 600e3).toISOString(), costUsd: 0.18, reused: 0, asked: 3, nodesAsked: 0, touched: [], impact: [], flows: [], tour: { story: { push: 'Admins could only remove a member to stop paying for them, and lost their work.', dimension: 'business', solution: 'A paused seat keeps its data and is skipped by billing from the next cycle.', before: { shapes: [{ label: 'Remove', tone: 'bad' }], caption: 'Remove, data gone' }, after: { shapes: [{ label: 'Pause', tone: 'ok' }, { label: 'Resume', tone: 'ok' }], caption: 'Pause and Resume' }, questions: [{ q: 'Does a paused member still get emails?', a: 'Only billing emails.' }] },
+    overview: { what: 'Pausing a seat', why: 'Leave should not cost data', who: 'Team admins' }, focus: 'The proration on resume.',
+    steps: [{ title: 'The seat remembers when it paused', kind: 'core', what: 'pausedAt on the seat.', why: 'Everything else reads it.', check: ['Empty means active'], paths: ['server/seats.ts'] }, { title: 'Billing skips paused seats', kind: 'core', what: 'The invoice filters on pausedAt.', why: 'The point for the customer.', check: ['A resume mid-cycle is prorated'], paths: ['server/billing/invoice.ts'] }, { title: 'Tests', kind: 'tests', what: 'Cover pause, resume, owner.', paths: ['server/billing/invoice.test.ts'] }], outOfScope: [{ path: 'package.json', reason: 'A lockfile bump' }] },
+  facts: { changes: [{ path: 'server/seats.ts', status: 'modified' }, { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' }], roots: ['server'], views: { server: { more: 0, children: [{ path: 'server/billing', name: 'billing', type: 'dir', touched: 'modified' }, { path: 'server/seats.ts', name: 'seats.ts', type: 'file', touched: 'modified' }] } }, edges: {}, systemEdges: [], dependents: [] }, business: { risk: 'medium', riskWhy: 'Touches invoices.', why: '', what: '', who: '' }, levels: { v: 3, links: [], glossary: [{ term: 'seat', means: 'One paid place for a member on a team\'s plan.' }, { term: 'proration', means: 'Charging only for the part of the cycle a seat was active.' }],
   nodes: [
     { id: 'c1', level: 1, dim: 'behaviour', title: 'Teams pay per seat', after: 'A team\'s plan is billed for each member\'s seat, every cycle.', story: 'Acme has 12 seats: the invoice counts 12 each month.' },
     { id: 'p1', level: 2, dim: 'behaviour', title: 'Saving money meant losing data', before: 'To stop paying for someone on leave, an admin removed them, and their work went with them.', after: 'Their seat pauses instead, and comes back as it was.', why: 'Three customers asked for it this quarter.', story: 'Mira goes on parental leave; her admin removes her and her drafts are gone.' },
@@ -275,7 +280,7 @@ http.createServer(async (req, res) => {
   }
   // MOCK_CARDS=bare: no explanation behind any card yet; an agent's card (#105) has none either, and has findings
   if (LIST && /^\/prs\/.+#105\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: findingsMock })
-  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || /#10[1-5]\//.test(decodeURIComponent(p)) ? {} : { overlay: overlayMock, stale: false })
+  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || /#10[1-5]\//.test(decodeURIComponent(p)) ? {} : { overlay: overlayMock, nodes: {}, stale: false })
   if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '' })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)
   if (LIST && process.env.MOCK_WORKS && p === '/works') {
