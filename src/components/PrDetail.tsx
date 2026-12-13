@@ -326,13 +326,14 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
             </>
   const stackNav = pr.stack && !compact ? <StackNav keys items={stackItems(pr, prs)} current={pr.id} onOpen={(x) => (x.url && !prs.some((p) => p.id === x.id) ? window.open(x.url, '_blank', 'noreferrer') : onSelect(x.id))} /> : undefined
   const headerActions = <>
-                <PinButton pinKey={`pr:${pr.id}`} on={pr.pinned} className={`${mini} px-1.5`} toast={toast} />
-                {!pr.critOff && <a href={url} target="_blank" rel="noreferrer" aria-disabled={!url} title={url ? 'Open crit (o)' : 'crit is not running for this PR'}
-                   className={`${mini} ${url ? '' : 'pointer-events-none opacity-40'}`}><MessagesSquare className="size-3.5" /><span className="hidden sm:inline">crit</span></a>}
-                <button className={mini} disabled={!resumeCmd} onClick={() => act('resume-terminal', 'Opened the session in Terminal')}
-                        title={resumeCmd ? 'Open the agent session in Terminal (r)' : 'No agent session yet'}><SquareTerminal className="size-3.5" /><span className="hidden sm:inline">Resume</span></button>
+                {url && <a href={url} target="_blank" rel="noreferrer" title="Open crit (o)"
+                   className={mini}><MessagesSquare className="size-3.5" /><span className="hidden sm:inline">crit</span></a>}
+                {resumeCmd && <button className={mini} onClick={() => act('resume-terminal', 'Opened the session in Terminal')}
+                        title="Open the agent session in Terminal (r)"><SquareTerminal className="size-3.5" /><span className="hidden sm:inline">Resume</span></button>}
                 <a href={pr.url} target="_blank" rel="noreferrer" className={mini} title="Open on GitHub (g h)"><GitPullRequest className="size-3.5" /><span className="hidden sm:inline">GitHub</span></a>
                 <button className={`${mini} px-1.5`} onClick={() => act('dismiss', 'Hidden until requested again')} title="Hide it until your review is requested again" aria-label="Hide until requested again"><EyeOff className="size-3.5" /></button>
+                {/* (last: what shows before it comes and goes to its left, and the bookmark stays where it is) */}
+                <PinButton pinKey={`pr:${pr.id}`} on={pr.pinned} className={`${mini} px-1.5`} toast={toast} />
             </>
   const people = <People pr={pr} />
   return { statusField, parentLinks, stackNav, headerActions, people, pr, feed, onBack, toast, prs, onOpenLinked, act, url, job, busy, critDown, restartCrit, submit, setSubmit, flow, next, asks, askFirst, fixThreads, resumeCmd, below, smartRebase, chips, runFinalize, markRead, BIG, alsoLine, doNext }
