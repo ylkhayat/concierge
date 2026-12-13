@@ -133,7 +133,7 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
       </div>
 
       <Group title="By day" hint={budget != null ? 'The dashed line is your daily budget.' : undefined}>
-        <div className="px-4 pb-3 pt-6">
+        {days.every((d) => d.usd === 0) ? <p className="flex h-40 items-center justify-center px-4 text-small text-fg-3">Nothing spent in the last 7 days</p> : <div className="px-4 pb-3 pt-6">
           <div className="relative flex h-28 items-end gap-2">
             {budget != null && <span className="absolute inset-x-0 border-t border-dashed border-fail/70" style={{ bottom: `${(budget / peak) * 100}%` }} />}
             {days.map((d, i) => (
@@ -147,7 +147,7 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
           <div className="mt-2 flex gap-2">
             {days.map((d, i) => <span key={d.day} className="flex-1 text-center text-micro text-fg-3">{i === days.length - 1 ? 'Today' : weekday(d.day + 'T12:00')}</span>)}
           </div>
-        </div>
+        </div>}
       </Group>
 
       <Runs />

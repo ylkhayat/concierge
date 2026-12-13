@@ -124,10 +124,10 @@ function Bank({ toast }: { toast: Toast }) {
         {b.file && <p className="px-3.5 py-2 text-meta text-fg-3">Secrets for these live in <code className="font-mono text-fg-2">{b.file.replace(/^\/(Users|home)\/[^/]+/, '~')}</code> on each machine: one <code className="font-mono">NAME=value</code> per line, named in a connection as <code className="font-mono">{'${NAME}'}</code>.</p>}
         {b.servers.length === 0 && <p className="px-3.5 py-3 text-small text-fg-3">No shared connections yet. A service Concierge has a key for (Linear, Sentry) is added by itself; add any other by its MCP address and key, or by the command that starts it.</p>}
         {b.servers.map((s) => (
-          <div key={s.name} className="flex items-center gap-2.5 px-3.5 py-2 text-small">
+          <div key={s.name} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2 text-small">
             <span className={`size-1.5 shrink-0 rounded-full ${s.how === 'key' ? 'bg-ok' : 'bg-wait'}`} />
             <span className="font-medium text-fg-1">{s.service}</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-4" title={s.target}>{s.target.replace(/^https:\/\//, '')}</span>
+            <span className="min-w-24 flex-1 truncate font-mono text-meta text-fg-4" title={s.target}>{s.target.replace(/^https:\/\//, '')}</span>
             {!!s.missing?.length && <span className="shrink-0 rounded-full bg-wait/15 px-1.5 text-micro font-medium text-wait-text" title={`Add ${s.missing.join(', ')} to ${b.file ?? 'mcp.env'} on this machine`}>needs {s.missing.join(', ')}</span>}
             <span className="shrink-0 text-meta text-fg-3" title={s.how === 'key' ? 'It signs in with a key Concierge holds: every tool can use it' : 'It signs in in the browser, into a Claude account: Codex and Copilot can’t use it'}>{s.how === 'key' ? 'Every tool' : 'Claude accounts only'}</span>
             {s.mine && s.edit && <Button variant="bare" onClick={() => setForm(s.edit!.kind === 'command' ? { kind: 'command', name: s.name, url: '', key: '', command: s.edit!.command, env: s.edit!.env.map((k) => `${k}=`).join('\n'), was: s.name } : { kind: 'address', name: s.name, url: s.edit!.url, key: '', command: '', env: '', was: s.name })} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Edit</Button>}
@@ -372,13 +372,12 @@ function ConnectorRow({ raw, tone, status, action, extra, hide }: { raw: string;
   return (
     <li className="group reveal-host flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
       <span className={`size-2 shrink-0 rounded-full ${TONE[tone]}`} aria-hidden />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2" title={raw}>
+      <span className="flex min-w-24 flex-1 items-baseline gap-2" title={raw}>
         <span className="truncate text-small font-medium text-fg-1">{name}</span>
         <span className="shrink-0 text-micro text-fg-4">{source}</span>
       </span>
       {extra}
-      <span className={`shrink-0 text-meta ${TEXT[tone]}`}>{status}</span>
-      {action && <span className="contents">{action}</span>}
+      <span className="flex w-44 shrink-0 items-center justify-end gap-2"><span className={`text-meta ${TEXT[tone]}`}>{status}</span>{action}</span>
       <span className="w-4 shrink-0 reveal">{hide}</span>
     </li>
   )

@@ -92,12 +92,12 @@ export function SkillSources({ list, skills, onSave }: { list: string[]; skills:
       })}
       <div className="space-y-1.5 px-3.5 py-3">
         <div className="flex gap-2">
-          <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="Skill repository links" placeholder={list.length ? 'Another repository of skills: its link' : 'A repository of skills: its link (paste several at once if you like)'}
+          <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="Skill repository links" placeholder={list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'}
                  onKeyDown={(e) => e.key === 'Enter' && links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])} className={`${input} min-w-0 flex-1 font-mono`} />
           <Btn variant="primary" icon={Plus} act={put} why="none" onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])} disabled={!links.length || !!bad.length} className="shrink-0">Add</Btn>
         </div>
         <Why>{put.error}</Why>
-        <p className={`text-meta ${bad.length ? 'text-fail-text' : 'text-fg-3'}`}>{bad.length ? `Not a git repository link: ${bad.join(', ')}` : 'A git repository (https:// or git@) whose skills/ folder holds one folder per skill.'}</p>
+        {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
       </div>
     </div>
   )
@@ -111,7 +111,7 @@ export function Skills({ setup, toast, saveConfig, reload }: { setup?: SetupView
   return (
     <>
       <OrgSkills toast={toast} />
-      <Group title="Skill sources" hint="Git repositories of skills, kept in Concierge's own folder and given to its agents beside yours: on the same name yours wins. Nothing is written into your ~/.claude.">
+      <Group title="Skill sources" hint="Git repositories of skills, kept in Concierge's own folder: on the same name yours wins. Nothing is written into ~/.claude.">
         <div className="p-3">
           <SkillSources list={setup.skillSources} skills={setup.skills} onSave={(list) => Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => { forgetSkills(); refresh('/method') })} />
           {setup.skillSources.length > 0 && <span className="mt-2 flex items-center gap-2"><ActBtn variant="outline" icon={Sparkles} run={install} className="shrink-0">{missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}</ActBtn></span>}
