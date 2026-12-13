@@ -1,7 +1,7 @@
 /* The work page of the next design (src/next/work): a PR or a ticket. Its measures are its own and said once, here:
    two header rows and a tab row of fixed heights, one region that scrolls, the box on the floor. Colours, sizes of
    type and corners are the tokens' (src/design/tokens.css). Arrangements follow the page's own width (its container),
-   never the window's: under 700px, 700 to 1499, 1500 and up. */
+   never the window's: under 700px, 700 to 959, 960 and up (the overview's pane). */
 .work { container: work / inline-size; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; }
 @container work (max-width: 699.98px) { .work-head, .work-tabs, .work-foot { --work-pad: 0.75rem; } }
 
@@ -65,27 +65,28 @@
 @container work (max-width: 699.98px) {
   .work-tabs { -webkit-mask-image: linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent); }
 }
-.work-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.375rem; height: 100%; padding: 0 0.625rem; font-size: var(--text-small); font-weight: 500; color: var(--fg-3); white-space: nowrap; outline: none; transition: color 150ms; }
+.work-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.25rem; height: 100%; padding: 0 0.625rem; font-size: var(--text-small); font-weight: 500; color: var(--fg-3); white-space: nowrap; outline: none; transition: color 150ms; }
 .work-tab:hover { color: var(--fg-1); }
 .work-tab[aria-selected='true'] { color: var(--fg-1); }
 .work-tab[aria-selected='true']::after { content: ''; position: absolute; left: 0.625rem; right: 0.625rem; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
 .work-tab:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); border-radius: var(--radius-chip); }
 .work-dot { display: inline-flex; align-items: center; gap: 0.25rem; font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg-3); }
-.work-dot-slot { min-width: 1.125rem; flex: none; }
+.work-dot-slot { width: 1.75rem; flex: none; }
 .work-dot > i { flex: none; width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: var(--dot, var(--fg-4)); }
 @container work (max-width: 699.98px) { .work-tab { min-width: 2.75rem; justify-content: center; } }
 
-/* --- the body: one region scrolls; from 1500px the overview is a pane of its own at the right --------------------- */
+/* --- the body: one region scrolls; from 960px the overview is a pane of its own at the right --------------------- */
 .work-body { display: grid; min-height: 0; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); }
 .work-main { display: flex; min-height: 0; min-width: 0; flex-direction: column; }
 .work-view { position: relative; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
 .work-view[hidden] { display: none; }
 .work-view > div { scrollbar-gutter: stable; }
 .work-side { display: none; min-height: 0; min-width: 0; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; border-left: 1px solid var(--line); background: color-mix(in oklch, var(--surface-2) 40%, transparent); }
-@container work (min-width: 1500px) {
-  .work-body { grid-template-columns: minmax(0, 1fr) 22.5rem; }
+@container work (min-width: 960px) {
+  .work-body { grid-template-columns: minmax(0, 1fr) 20rem; }
   .work-side { display: flex; }
 }
+@container work (min-width: 1280px) { .work-body { grid-template-columns: minmax(0, 1fr) 22.5rem; } }
 .work-pane { margin: 0 auto; width: 100%; max-width: 47.5rem; }
 .work-over { height: 100%; }
 .work-side .work-over { max-width: none; }
@@ -121,3 +122,9 @@
   .work-tabs { height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) { .work-tab { transition: none; } }
+
+/* the cards fail together: their one reason and one retry are said above them, so the card's own copy stays hidden */
+.work-failed { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-radius: var(--radius-ctl); background: color-mix(in oklch, var(--st-wait) 10%, transparent); padding: 0.5rem 0.75rem; box-shadow: inset 2px 0 0 var(--st-wait); }
+.work-failed > p { min-width: 0; font-size: var(--text-small); color: var(--fg-1); }
+.work-failed > :not(p) { flex: none; }
+[data-failed] .card [role='alert'] { display: none; }
