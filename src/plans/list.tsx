@@ -89,7 +89,7 @@ export function ProjectList({ busy, error, onPlan }: { busy?: string; error?: { 
   const [find, setFind] = useState(''), [open, setOpen] = useState<string>(), [ask, setAsk] = useState('')
   const list = (q.data?.projects ?? []).filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase())).sort((a, b) => Number(b.mine) - Number(a.mine))
   // nothing to pick from, and no other organization or tracker to try: the column would say only that, so it is not drawn
-  if (!orgsQ.isLoading && !q.isLoading && !q.error && !list.length && !find && (orgsQ.data?.length ?? 0) <= 1 && q.data?.source !== 'github') return null
+  if (!orgsQ.isLoading && !q.isLoading && !q.error && !list.length && !find && (orgsQ.data?.length ?? 0) <= 1 && q.data?.source !== 'github' && !o /* (an organization keeps its Linear / GitHub Projects switch within reach) */) return null
   return (
     <aside aria-label="Your Linear projects" className="hidden w-90 shrink-0 flex-col border-l border-line lg:flex">
       <div className="space-y-2 px-4 pb-2 pt-5">
