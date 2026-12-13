@@ -26,8 +26,20 @@ export function sayOf(n: Now, at: number, driver?: string): { lead: string; rest
   const working = (n.who === 'agent' || n.who === 'concierge') && (n.state === 'working' || n.state === 'running')
   const time = n.since ? elapsed(n.since, at) : ''
   const from = driver ? `driven from ${driver}` : ''
+  // the chip says "Failed": the sentence is the reason alone
+  if (n.state === 'failed') return { lead: reasonOf(n.line), rest: [n.detail, time, from].filter(Boolean).join(' · ') }
   if (working) return { lead: n.detail || n.line, rest: [time, from].filter(Boolean).join(' · ') }
   return { lead: n.line, rest: [n.detail, time, from].filter(Boolean).join(' · ') }
+}
+/** A failed Now line without the word the chip already says: "The agent's run failed: pnpm test failed" is "pnpm test failed". */
+export function reasonOf(line: string): string {
+  const run = /^The agent's run failed(?:: ([\s\S]+))?$/.exec(line)
+  if (run) return run[1] ?? 'It did not say why'
+  const cut = /^The agent's run was interrupted(?:: ([\s\S]+))?$/.exec(line)
+  if (cut) return cut[1] ? `Interrupted: ${cut[1]}` : 'Interrupted'
+  const op = /^(.+?) failed(?:: ([\s\S]+))?$/.exec(line)
+  if (op) return op[2] ? `${op[1]}: ${op[2]}` : op[1]
+  return line
 }
 export const sayText = (s: { lead: string; rest: string }) => [s.lead, s.rest].filter(Boolean).join(' · ')
 

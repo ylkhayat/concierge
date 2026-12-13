@@ -1,7 +1,7 @@
 // The ticket page in the next design: everything the current one knows and can do (useTicketThread), said once. One
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
-import { ArrowUpRight, Bookmark, FileText, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
+import { ArrowUpRight, Bookmark, FileText, FolderGit2, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
 import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import type { Now } from '../../../server/contract.ts'
 import { useAct } from '../../act.ts'
@@ -17,7 +17,6 @@ import { StackNav } from '../../components/StackNav.tsx'
 import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
-import { OneLine } from '../../design/OneLine.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
@@ -34,6 +33,7 @@ import { YOURS } from '../../thread/TicketThread.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
+import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { Asked, CardTab, cardMark, Details, named, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { chipOf, ledgerLabel, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
@@ -180,12 +180,12 @@ export function NextTicketThread(given: TicketThreadProps) {
 
   // the header's quiet details, on one line: where it lives, its run (time and cost), Linear, its PRs, the work's parts
   const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null)
-  const metaItems: ReactNode[] = [
-    <span key="repo" className="work-meta-item">{t.repo ? t.repo.split('/').pop() : 'No repository mapped'}</span>,
-    ...chipList,
-    ...(stackNav ? [<span key="nav" className="contents">{stackNav}</span>] : []),
-    ...(siblings && prItems.length > 0 ? [<StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} />] : []),
-    ...(work && work.members.length > 1 ? [<WorkStrip key="work" work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work.members.find((m) => m.key === k)?.label ?? k, title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} />] : []),
+  const metaItems: MetaItem[] = [
+    { name: 'Repository', node: <span key="repo" className="work-meta-item"><FolderGit2 aria-hidden className="size-3.5 shrink-0" />{t.repo ?? 'No repository mapped'}</span> },
+    ...chipList.map((c) => ({ name: nameOfChip(isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : ''), node: c })),
+    ...(stackNav ? [{ name: 'Same run', node: <span key="nav" className="contents">{stackNav}</span> }] : []),
+    ...(siblings && prItems.length > 0 ? [{ name: 'Pull requests', node: <StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} /> }] : []),
+    ...(work && work.members.length > 1 ? [{ name: 'The work', node: <WorkStrip key="work" work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work.members.find((m) => m.key === k)?.label ?? k, title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /> }] : []),
   ]
 
   // --- the tabs ---------------------------------------------------------------------------------------------------
@@ -217,12 +217,11 @@ export function NextTicketThread(given: TicketThreadProps) {
         crumb={{ text: t.id, href: t.url, tip: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear' }}
         name={t.title}
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{running.error ?? stopping.error}</Why></>}
-        primaryWait={nextQ.loading}
         more={more}
         chip={{ ...chip, hint: `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
         say={<><b>{sentence.lead}</b>{sentence.rest && ` · ${sentence.rest}`}</>} sayTip={sayText(sentence)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
-        meta={narrow ? undefined : <OneLine>{metaItems}</OneLine>}
+        meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
         asked={asked ? <Asked where={onLinear ? 'on Linear' : undefined} questions={onLinear ? (t.lastComment ? [t.lastComment.body] : []) : questions} /> : undefined}
@@ -247,7 +246,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       <Dialog {...named(onLinear ? 'Answer the agent' : 'The next step', onLinear ? `It parked ${t.id} with a question on Linear` : sayText(sentence))} open={dlg === 'step'} onClose={() => setDlg(undefined)}>
         {dlg === 'step' && body}
       </Dialog>
-      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems}</Details>
+      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems.map((m, i) => <span key={i}>{m.node}</span>)}</Details>
     </>
   )
 }
