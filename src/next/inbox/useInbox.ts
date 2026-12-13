@@ -14,10 +14,11 @@ export const RULES: Rules = { waiting, ticketGroup: (t) => groupOf(t).id }
 
 const under = <T extends { repo?: string }>(all: T[], focus?: string) => (focus ? all.filter((x) => x.repo === focus) : all)
 
-/** The ranked inbox of the lists as given; undefined until the pull requests are in (never "nothing" while reading). */
+/** The ranked inbox of the lists as given; undefined until both lists are in (never "nothing" while reading, and never
+ *  the pull requests alone for a moment with the tickets arriving after them: the stream sends one, then the other). */
 export function inboxFrom(prs: PrView[] | undefined, exec: ExecView | undefined, away: Set<string>, focus?: string): Item[] | undefined {
-  if (!prs) return undefined
-  return inboxOf(under(herePrs(prs, away), focus), under(hereTickets(exec?.tickets ?? NONE, away), focus), RULES)
+  if (!prs || !exec) return undefined
+  return inboxOf(under(herePrs(prs, away), focus), under(hereTickets(exec.tickets, away), focus), RULES)
 }
 
 export function useInbox(focus?: string): Item[] | undefined {
@@ -31,6 +32,6 @@ export function useCounts(focus?: string): Counts {
   const away = useAway()
   return useLists((prs, exec) => {
     const p = under(herePrs(prs ?? NONE, away), focus), t = under(hereTickets(exec?.tickets ?? NONE, away), focus)
-    return { known: !!prs, needs: inboxFrom(prs, exec, away, focus)?.length ?? 0, working: atWork(p, t), shipped: shippedToday(p, t, Date.now()) }
+    return { known: !!prs && !!exec, needs: inboxFrom(prs, exec, away, focus)?.length ?? 0, working: atWork(p, t), shipped: shippedToday(p, t, Date.now()) }
   })
 }

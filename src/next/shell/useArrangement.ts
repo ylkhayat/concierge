@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { arrangementOf, type Arrangement } from './route.ts'
 
 /**
@@ -6,18 +6,17 @@ import { arrangementOf, type Arrangement } from './route.ts'
  * screen's: the app in a narrow window or a split view arranges itself for the room it has). Read before the first
  * paint and again whenever the root's width changes; a resize is answered in the frame it happens in.
  */
-export function useArrangement(root: RefObject<HTMLElement | null>): Arrangement {
+export function useArrangement(root: HTMLElement | null): Arrangement {
   // before the root is there: the window's width in layout pixels (the page may be zoomed, main.tsx)
   const [arr, setArr] = useState<Arrangement>(() => arrangementOf(innerWidth / (Number(document.documentElement.style.zoom) || 1)))
   useLayoutEffect(() => {
-    const el = root.current
-    if (!el) return
-    const read = () => setArr((was) => { const now = arrangementOf(el.clientWidth); return now === was ? was : now })
+    if (!root) return
+    const read = () => setArr((was) => { const now = arrangementOf(root.clientWidth); return now === was ? was : now })
     read()
     const o = new ResizeObserver(read)
-    o.observe(el)
+    o.observe(root)
     return () => o.disconnect()
-  })
+  }, [root])
   return arr
 }
 

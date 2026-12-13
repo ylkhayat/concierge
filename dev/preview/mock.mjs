@@ -254,6 +254,8 @@ http.createServer(async (req, res) => {
     return json(res, { deployed: 'aaaaaaa', latest: { sha: 'bbbbbbbcccc', n: 812 }, status: phase === 'behind' ? { phase: 'idle', text: '', busy: false } : { phase, text: phase === 'draining' ? 'Built; waiting for 2 agents to finish' : 'Building v812', busy: true } })
   }
   if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {
+    // MOCK_EVENTS_MS=n: the lists arrive that late (what a page draws while it waits for them)
+    if (process.env.MOCK_EVENTS_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_EVENTS_MS)))
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
@@ -266,6 +268,9 @@ http.createServer(async (req, res) => {
     // page draws again for each (dev/overhaul/client-bench.mjs)
     const timers = []
     if (process.env.MOCK_PATCH_MS) { let k = 0; timers.push(setInterval(() => { const p = listPrs[1]; if (!p) return; listPrs[1] = { ...p, additions: p.additions + 1 }; k++; ev('prs-patch', { set: [listPrs[1]], del: [], order: listPrs.map((x) => x.id) }) }, Number(process.env.MOCK_PATCH_MS))) }
+    // MOCK_INBOX_MS=n: every n ms the fifth PR starts or stops waiting on you and the first ticket's question is answered
+    // or asked again: rows that arrive in and leave the new design's inbox while it is read (its "2 new" pill)
+    if (process.env.MOCK_INBOX_MS) { timers.push(setInterval(() => { const p = listPrs[4]; if (!p) return; listPrs[4] = { ...p, status: p.status === 'ready' ? 'reviewed' : 'ready', updatedAt: new Date().toISOString() }; ev('prs-patch', { set: [listPrs[4]], del: [], order: listPrs.map((x) => x.id) }); const t = listTickets[0]; listTickets[0] = { ...t, bucket: t.bucket === 'needs-you' ? 'in-progress' : 'needs-you' }; ev('exec-patch', { set: [listTickets[0]], del: [], order: listTickets.map((x) => x.id) }) }, Number(process.env.MOCK_INBOX_MS))) }
     if (process.env.MOCK_TALK_MS) { let k = 0; timers.push(setInterval(() => { if (listPrs[0]) ev('activity', { id: listPrs[0].id, a: { at: new Date().toISOString(), kind: 'tool', tool: 'Read', text: `server/billing/step-${k++}.ts` } }) }, Number(process.env.MOCK_TALK_MS))) }
     req.on('close', () => { for (const t of timers) clearInterval(t) })
     return
