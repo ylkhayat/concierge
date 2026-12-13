@@ -1,0 +1,151 @@
+// The parts both work pages share: what the agent asked (pinned over the box), the Intent and Understanding tabs, the
+// stack as a list, a view opened from the overview with its way back, and the small writes of the "more" menu.
+import { ArrowLeft, ArrowUpRight, MessageCircleQuestion } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import type { CardView } from '../../../server/discussions.ts'
+import { useAct } from '../../act.ts'
+import { Button } from '../../design/Button.tsx'
+import { Dialog } from '../../design/Dialog.tsx'
+import { Skeleton } from '../../design/Skeleton.tsx'
+import type { StatusTone } from '../../design/StateBadge.tsx'
+import { HoverCard } from '../../design/Tip.tsx'
+import { plain, type NavItem } from '../../components/StackNav.tsx'
+import { Tabs } from '../../components/Tabs.tsx'
+import { api, isTyping } from '../../lib.ts'
+import { tileOf } from '../../thread/cards.ts'
+import type { Discussions, Topic } from '../../thread/Discussion.tsx'
+import { TopicCard } from '../../thread/Vitals.tsx'
+import { plainAsk } from './state.ts'
+
+type Toast = (m: string, tone?: 'ok' | 'error') => void
+
+/** A kit Dialog's name, given as a spread: `{...named('Ways forward')}`. */
+export const named = (title: ReactNode, description?: ReactNode) => ({ title, description })
+
+/** What the agent asked, pinned as the last thing over the box: one block of one height, the question on two lines
+ *  at most and whole under the pointer or the keyboard's focus. */
+export function Asked({ where, questions }: { where?: string; questions: string[] }) {
+  const all = questions.map(plainAsk).filter(Boolean)
+  const first = all[0] ?? 'Its last message says what it needs from you.'
+  return (
+    <HoverCard focusable side="top" align="start" className="work-asked"
+               card={all.length ? <span className="block space-y-2 px-3 py-2.5">{all.map((q, i) => <span key={i} className="work-full block text-small leading-snug text-fg-1">{q}</span>)}</span> : undefined}>
+      <MessageCircleQuestion aria-hidden className="size-4 shrink-0 text-wait-text" />
+      <span className="work-asked-q"><b>The agent asks{where ? ` ${where}` : ''}</b>{first}{all.length > 1 ? ` (and ${all.length - 1} more)` : ''}</span>
+    </HoverCard>
+  )
+}
+
+/** What a card's tab shows beside its name: a dot while it is written, failed, or holds a question still open (and how many). */
+export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: number; tip?: string } {
+  const tile = tileOf(d), view = d?.brief?.view
+  const open = view && 'open' in view ? view.open?.length ?? 0 : 0
+  const count = open || undefined, asks = open ? `${open} question${open === 1 ? '' : 's'} still open · ` : ''
+  if (tile.state === 'writing') return { dot: 'run', count, tip: `${asks}Being written` }
+  if (tile.state === 'failed') return { dot: 'fail', count, tip: `${asks}${tile.why ?? 'Couldn’t be written'}` }
+  if (open) return { dot: 'wait', count, tip: `${asks}${tile.text}` }
+  if (tile.state === 'stale') return { dot: 'idle', tip: `${tile.text} · ${tile.why ?? 'out of date'}` }
+  return { tip: tile.text }
+}
+
+type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill'>
+/** Intent's or Understanding's tab: the card as one page, in the tab's own scroll. A PR in a stack says first whether
+ *  the cards are about this PR or the whole stack. */
+export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic; d?: Discussions; scope?: { size: number; stack: boolean; set: (stack: boolean) => void } }) {
+  return (
+    <div className="work-pane work-pane-pad space-y-3">
+      {scope && (
+        <div className="flex h-7 items-center gap-2 text-small">
+          <span className="text-fg-3">Intent and Understanding of</span>
+          <Tabs size="sm" label="Scope" value={scope.stack ? 'stack' : 'pr'} onChange={(v) => scope.set(v === 'stack')} options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
+        </div>
+      )}
+      {d ? <TopicCard {...card} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />
+        : <div className="card p-4"><Skeleton lines={7} size="body" /></div>}
+    </div>
+  )
+}
+
+/** A view opened from the overview (the description, the ticket, how it changed direction): its way back on a row of its own. */
+export function SubView({ back, onBack, children }: { back: string; onBack: () => void; children: ReactNode }) {
+  return (
+    <div>
+      <div className="work-sub"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onBack}>{back}</Button></div>
+      {children}
+    </div>
+  )
+}
+
+/** The stack, bottom to top, each with how it stands: a row opens it here (or on GitHub where it isn't tracked here). */
+export function StackList({ items, current, onOpen }: { items: NavItem[]; current?: string; onOpen: (x: NavItem) => void }) {
+  return (
+    <section aria-label="The stack, bottom to top" className="card p-2">
+      <p className="label px-2 pb-1 pt-1 text-fg-4">Bottom</p>
+      <ol className="work-stack">
+        {items.map((x, i) => (
+          <li key={x.id} className="work-stack-row" aria-current={x.id === current}>
+            <span className="w-4 shrink-0 text-right text-micro tabular-nums text-fg-4">{i + 1}</span>
+            <Button variant="ghost" size="sm" className="work-stack-open" tip={x.id === current ? 'You are here' : x.state} onClick={() => onOpen(x)}>
+              <span aria-hidden className={`size-2 shrink-0 rounded-full ${x.dot}`} />
+              <span className="shrink-0 font-mono font-semibold">{x.ref}</span>
+              <span className="work-stack-name">{plain(x.title)}</span>
+            </Button>
+            <span className="shrink-0 text-meta text-fg-3">{x.state}{x.threads ? ` · ${x.threads} open` : ''}</span>
+            {x.url && <Button variant="ghost" size="sm" icon={ArrowUpRight} label={`${x.ref} on GitHub`} onClick={() => open(x.url, '_blank', 'noreferrer')} />}
+          </li>
+        ))}
+      </ol>
+      <p className="label px-2 pb-1 pt-1 text-fg-4">Top</p>
+    </section>
+  )
+}
+
+/** [ and ] step down and up a stack, as the old header's stepper did. */
+export function useStackKeys(prev: (() => void) | undefined, next: (() => void) | undefined) {
+  useEffect(() => {
+    if (!prev && !next) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e) || document.querySelector('dialog[open]')) return
+      if (e.key === '[' && prev) { e.preventDefault(); prev() }
+      if (e.key === ']' && next) { e.preventDefault(); next() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }) // (every render: the two closures are the page's newest)
+}
+
+/** The bookmark, as a row of the menu: shown at once, back as it was if the server refuses. */
+export function usePin(key: string, given: boolean | undefined, toast: Toast) {
+  const [mine, setMine] = useState<boolean>()
+  useEffect(() => setMine(undefined), [given, key])
+  const on = mine ?? !!given
+  const pin = useAct((to: boolean) => api('/pins', { key, on: to }), { onError: () => setMine(undefined) })
+  const toggle = () => {
+    setMine(!on)
+    // the browser asks once, on this click: notifications need a gesture
+    if (!on && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+    void pin.elsewhere(toast, on ? 'Bookmark removed' : 'Bookmarked: it stays on top, and each change of its state is an alert')(!on)
+  }
+  return { on, toggle }
+}
+
+/** The header's quiet details, all of them, where the row has no room for them (narrow): opened from the menu. */
+export function Details({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  return <Dialog {...named('Details')} open={open} onClose={onClose} size="sm"><div className="work-details">{children}</div></Dialog>
+}
+
+/** An act started through one of the page's own commands (which say their result in a toast and never throw): pending
+ *  on the button for as long as it runs. */
+export const useVia = (run: () => unknown) => useAct(async () => { await run() })
+
+/** A write whose caller waits on it and says the result itself (a steer from a card, a remark sent on): through useAct,
+ *  one at a time, and rejecting with the reason as the bare call did, so the caller's own words stay true. */
+export function useSend() {
+  const why = useRef<Error>(undefined), busy = useRef(false)
+  const sending = useAct((url: string, body: unknown) => api(url, body), { onError: (e) => { why.current = e } })
+  return (url: string, body: unknown): Promise<unknown> => {
+    if (busy.current) return Promise.reject(new Error('Still sending the last one'))
+    busy.current = true; why.current = undefined
+    return sending.run(url, body).then((r) => { busy.current = false; if (why.current) throw why.current; return r })
+  }
+}

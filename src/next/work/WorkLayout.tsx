@@ -1,0 +1,169 @@
+// The work page's layout in the next design, for a PR and a ticket alike. It says its state once and offers one action:
+//   row 1  back · id · the name on one line · the one action (a slot of one width) · "more"
+//   row 2  one status chip · one sentence (who has the move and why) · the run's steps while an agent works · quiet details
+//   tabs   Activity first; the others are what to read before trusting the work
+//   body   ONE region that scrolls (from 1500px the overview is a pane of its own at the right)
+//   floor  what the agent asked, when it asked, then the box
+// Every row has its height whatever it holds, and whatever a click opens (the menu, the steps, a dialog) opens over the
+// page. It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
+import { ArrowLeft, CloudOff, ListChecks, MoreHorizontal } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Button } from '../../design/Button.tsx'
+import { move, navKey } from '../../design/listNav.ts'
+import { Menu, type MenuItem } from '../../design/Menu.tsx'
+import { anchorTo, hide, placeNow } from '../../design/pop.ts'
+import { StateBadge, type StatusTone } from '../../design/StateBadge.tsx'
+import { Tip } from '../../design/Tip.tsx'
+import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
+import './work.css'
+
+export type Size = 'narrow' | 'mid' | 'wide'
+const NARROW = 700, WIDE = 1500
+const sizeOf = (w: number): Size => (w < NARROW ? 'narrow' : w >= WIDE ? 'wide' : 'mid')
+
+/** The page's own width as one of its three arrangements, known before the first paint (so nothing is drawn in one and
+ *  redrawn in another). The stylesheet reads the same thresholds as container queries; this is for what a stylesheet
+ *  can't decide: which tabs exist, and what the menu lists. */
+export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
+  const ref = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState<Size>('mid')
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = () => setSize((was) => { const now = sizeOf(el.clientWidth); return was === now ? was : now })
+    read()
+    const o = new ResizeObserver(read)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+  return [ref, size]
+}
+
+export type WorkTab<Id extends string> = {
+  id: Id; label: string
+  dot?: StatusTone; count?: number // it holds something open: a dot in its tone, and how many
+  slot?: boolean // its mark arrives after the page (a card being read): its room is kept, so no tab moves when it does
+  tip?: string // where it stands, in a line
+  fill?: boolean // its content scrolls itself (a map)
+}
+const DOT: Record<StatusTone, string> = { idle: 'var(--fg-4)', run: 'var(--st-run)', wait: 'var(--st-wait)', ok: 'var(--st-ok)', fail: 'var(--st-fail)' }
+
+/** What floats beside a button of the header (the run's steps): the kit's popover, opened by a kit button. */
+export function Pop({ label, icon, tip, children }: { label: string; icon?: typeof ListChecks; tip?: string; children: ReactNode }) {
+  const id = 'wp' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const button = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
+  const place = { side: 'bottom', align: 'start' } as const
+  useLayoutEffect(() => { if (pop.current && button.current) anchorTo(pop.current, button.current, place) })
+  const toggle = () => {
+    const p = pop.current
+    if (!p || !button.current) return
+    if (p.matches(':popover-open')) return hide(p)
+    try { p.showPopover() } catch { return }
+    placeNow(p, button.current, place)
+  }
+  return (
+    <>
+      <Button ref={button} variant="ghost" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}</Button>
+      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop">{children}</div>
+    </>
+  )
+}
+
+function TabBar<Id extends string>({ tabs, tab, onTab, panel }: { tabs: WorkTab<Id>[]; tab: Id; onTab: (t: Id) => void; panel: string }) {
+  const row = useRef<HTMLDivElement>(null)
+  // one stop for the keyboard: Tab reaches the open one, the arrows (and Home, End) move along the row
+  const onKey = (e: KeyboardEvent) => {
+    const nav = navKey(e.key, 'row')
+    if (!nav) return
+    e.preventDefault()
+    const to = tabs[move(nav, tabs.findIndex((t) => t.id === tab), tabs.length)]
+    if (!to) return
+    onTab(to.id)
+    requestAnimationFrame(() => row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
+  }
+  // the open tab is in sight where the row scrolls sideways
+  useLayoutEffect(() => { row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [tab])
+  return (
+    <div ref={row} role="tablist" aria-label="What to read" className="work-tabs" onKeyDown={onKey}>
+      {tabs.map((t) => {
+        return (
+          <Button key={t.id} variant="ghost" role="tab" aria-selected={tab === t.id} aria-controls={panel} tabIndex={tab === t.id ? 0 : -1} tip={t.tip} tipSide="bottom" className="work-tab" onClick={() => onTab(t.id)}>
+            {t.label}
+            {(t.dot || !!t.count || t.slot) && <span className={t.slot ? 'work-dot work-dot-slot' : 'work-dot'} style={{ '--dot': DOT[t.dot ?? 'wait'] } as React.CSSProperties}>{(t.dot || !!t.count) && <i aria-hidden />}{!!t.count && <span>{t.count}</span>}<span className="sr-only">{t.count ? ' open' : ''}</span></span>}
+          </Button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function WorkLayout<Id extends string>({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, meta, tabs, tab, onTab, children, pane, side, asked, box, held, loading, follow, onAsk }: {
+  frame: RefObject<HTMLDivElement | null>
+  subject: string // the PR or ticket shown: another one simply appears
+  back?: { label: string; go: () => void } // to the list, where the list is not beside the page
+  crumb: { text: string; href: string; tip: string }
+  name: string
+  primary?: ReactNode // the one action, chosen by state; none when nothing waits
+  primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
+  more: MenuItem[]
+  chip: { tone: StatusTone; label: string; hint?: string }
+  say: ReactNode; sayTip: string // the sentence, and the same in full for the pointer and the keyboard
+  ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
+  canStop?: boolean // the header already has Stop: the ledger doesn't offer a second
+  meta?: ReactNode // quiet details, on one line
+  tabs: WorkTab<Id>[]; tab: Id; onTab: (t: Id) => void
+  children: ReactNode // the activity: the timeline
+  pane?: ReactNode // the open tab's content, when it isn't the activity
+  side?: ReactNode // wide: the overview, a pane of its own
+  asked?: ReactNode // what the agent asked: pinned over the box
+  box: ReactNode // the composer
+  held?: string // why no machine can work on its application now: the box says so instead
+  loading?: boolean; follow?: unknown
+  onAsk?: (quote: string) => void // a passage selected in a tab, quoted into the box
+}) {
+  const panel = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const current = tabs.find((t) => t.id === tab) ?? tabs[0]
+  const activity = current.id === 'activity'
+  return (
+    <div ref={frame} className="work" data-work={subject}>
+      <header className="work-head">
+        <div className="work-row1">
+          {back && <Button variant="ghost" size="sm" icon={ArrowLeft} label={back.label} tipSide="bottom" className="work-back" onClick={back.go} />}
+          <Tip text={crumb.tip} side="bottom"><a href={crumb.href} target="_blank" rel="noreferrer" className="work-crumb">{crumb.text}</a></Tip>
+          <Tip focusable text={name} side="bottom" align="start" className="work-name"><h1>{name}</h1></Tip>
+          <div className="work-primary">{primaryWait ? <span aria-hidden className="work-skel" /> : primary}</div>
+          <Menu variant="ghost" size="sm" icon={MoreHorizontal} label="More actions" tipSide="bottom" align="end" items={more} />
+        </div>
+        <div className="work-row2">
+          <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
+          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status">{say}</p></Tip>
+          {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
+          <div className="work-meta">{meta}</div>
+        </div>
+      </header>
+      <TabBar tabs={tabs} tab={current.id} onTab={onTab} panel={panel} />
+      <div className="work-body">
+        <div className="work-main">
+          {/* the activity stays drawn while another tab is read, so it is where you left it when you come back */}
+          <section id={activity ? panel : undefined} role="tabpanel" aria-label="Activity" hidden={!activity} className="work-view">
+            <Transcript follow={follow} subject={subject} loading={loading}>{children}</Transcript>
+          </section>
+          {!activity && (
+            <section id={panel} role="tabpanel" aria-label={current.label} className="work-view">
+              <Quotable key={current.id} onAsk={onAsk} fill={current.fill} once={`${subject}:${current.id}`}>{pane}</Quotable>
+            </section>
+          )}
+          <footer className="work-foot">
+            <div className="work-foot-in">
+              {asked}
+              {held
+                ? <p className="work-held"><CloudOff aria-hidden className="mt-0.5 size-3.5 shrink-0 text-wait-text" /><span>Actions are off here: no machine can work on this application now ({held}). Everything stays to read; they come back when a machine it is allowed on is online.</span></p>
+                : <div className="work-box">{box}</div>}
+            </div>
+          </footer>
+        </div>
+        {side && <aside aria-label="Overview" className="work-side">{side}</aside>}
+      </div>
+    </div>
+  )
+}
