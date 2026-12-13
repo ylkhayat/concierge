@@ -189,21 +189,20 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, on
           </div>
         )}
         {groups.map(({ group: g, units }) => {
-          // An empty section keeps its place as one quiet line (its name and a 0), nothing to open. They used to be left
+          // An empty section keeps its place as one quiet line (its name, 24px high, no count), nothing to open. They used to be left
           // out, so "CI failing" or "Running" appeared and vanished as PRs moved and every section under them jumped.
           // Not while you filter (the list is then yours to shape), nor when the whole list is empty (it says so above)
           if (!units.length) return query || !list.length ? null : (
-            <section key={g.title} className="mb-1.5" aria-label={`${g.title}: none`}>
-              <h2 className="flex w-full items-center gap-2 px-2.5 pb-1.5 pt-3 label text-fg-4/60">
+            <section key={g.title} aria-label={`${g.title}: none`}>
+              <h2 className="flex h-6 w-full items-center gap-2 px-2.5 label text-fg-4">
                 <span className="size-3.5" aria-hidden />{g.title}
-                <span className="rounded-full px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal">0</span>
               </h2>
             </section>
           )
           return (
             <section key={g.title} className="mb-1.5">
-              <h2 className="sticky top-0 z-10 backdrop-blur-xl">
-                <button type="button" onClick={() => fold(g.title)} aria-expanded={!isShut(g.title)} className="flex w-full items-center gap-2 px-2.5 pb-1.5 pt-3 label text-fg-4 hover:text-fg-2">
+              <h2>
+                <button type="button" onClick={() => fold(g.title)} aria-expanded={!isShut(g.title)} className="flex h-9 w-full items-center gap-2 px-2.5 pt-1.5 label text-fg-4 hover:text-fg-2">
                 <ChevronRight className={`size-3.5 transition-transform ${isShut(g.title) ? '' : 'rotate-90'}`} aria-hidden />
                 {g.aside && <Archive className="size-3.5" aria-hidden />}{g.pinned && <Bookmark className="size-3.5 fill-current text-accent" aria-hidden />}{g.title}
                 <span className="rounded-full bg-hover px-1.5 py-px text-micro font-medium normal-case tabular-nums tracking-normal text-fg-3">{g.pinned || g.aside ? units.length : units.flat().filter((p) => g.statuses.includes(p.status)).length}</span>

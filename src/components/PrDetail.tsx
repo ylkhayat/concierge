@@ -220,8 +220,8 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
           <button onClick={() => { setParam('view', 'norms'); setTab('explain') }} className="mt-2.5 inline-flex items-center gap-1.5 rounded-ctl px-2.5 py-1 text-small font-medium text-accent-text ring-1 ring-accent/30 hov">Open Norms</button>
         </Chip>
       )}
-      <Chip icon={FileDiff} tone={pr.mine && (pr.awaiting ?? pr.unresolved) ? 'amber' : 'zinc'}
-            label={<>{pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'} <span className="text-ok-text">+{pr.additions}</span> <span className="text-fail-text">−{pr.deletions}</span>{pr.mine && pr.unresolved ? ` · ${pr.awaiting ?? pr.unresolved} to answer${pr.awaiting != null && pr.awaiting < pr.unresolved ? ` of ${pr.unresolved} open` : ''}` : ''}</>}>
+      <Chip icon={FileDiff} tone="zinc"
+            label={<>{pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'} <span className="text-ok-text">+{pr.additions}</span> <span className="text-fail-text">−{pr.deletions}</span></>}>
         <dl className="space-y-2 text-small">
           <Meta label="Author">
             <a href={`https://github.com/${pr.author.login}`} target="_blank" rel="noreferrer" className="group/author flex items-center gap-1.5">
