@@ -15,7 +15,7 @@ import { Confirm } from '../design/Confirm.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { api } from '../lib.ts'
-import { explore, refineOf } from '../planLook.tsx'
+import { explore } from '../planLook.tsx'
 import { planStream } from '../planStream.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
@@ -135,7 +135,6 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
   const f = forecast(whatIf.nodes, people, pace, Date.now(), whatIf.links)
   const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
   const fits = appetiteEnd ? f.at <= appetiteEnd : undefined
-  const refining = whatIf.nodes.filter((n) => n.kind === 'ticket' && refineOf(n)).length
   const streamIds = planStream(p.nodes, p.links, people, pace).streams.map((x) => x.id)
   const openSet = open === 'all' ? new Set(planStream(shown.nodes, shown.links, people, pace).streams.map((x) => x.id)) : open
   const level: Level | undefined = compact ? 'overview' : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x))) ? 'tickets' : open.size === 0 ? 'streams' : undefined
@@ -189,7 +188,7 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
       {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
       <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-[1.2] flex-col overflow-y-auto bg-surface-2/40 max-lg:border-b max-lg:border-line lg:flex-1">
-          {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} say={sayTo} refining={refining} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
+          {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
                                      tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={addTried} onAsk={(t) => void sayTo(t)} colorBy={colorBy} onColorBy={setColorBy} />} />}

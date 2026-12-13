@@ -1,5 +1,5 @@
 import { Check, ExternalLink, RefreshCw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
@@ -34,7 +34,7 @@ export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stag
           {i > 0 && <span aria-hidden className={`h-px w-4 max-sm:w-2 ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`} />}
           <Button variant="bare" onClick={() => onStep(s)} tip={s.hint} aria-label={s.label} aria-current={i === current ? 'step' : undefined}
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium transition-colors ${i === current ? 'bg-accent text-on-accent shadow-[0_6px_16px_-8px_var(--accent)]' : s.done ? 'text-accent-text hover:bg-accent-soft' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}>
-            <span className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-white/25' : s.done ? 'bg-accent-soft' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check className="size-3" /> : i + 1}</span>
+            <span className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-white/25' : s.done ? 'bg-accent-soft' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <><Check className="size-3 max-xl:hidden" /><span className="xl:hidden">{i + 1}</span></> : i + 1}</span>
             <span className={i === current ? '' : 'max-xl:hidden'}>{s.label}</span>
           </Button>
         </li>
@@ -45,7 +45,7 @@ export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stag
 
 /** The plan's one bar: where it stands and the verdict, how much of it to show, and the three numbers the forecast
  *  rests on (people, pace, appetite), all in reach. */
-export function PlanBar({ p, set, say, refining, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools }: { p: Plan; set: SetPlan; say: (t: string) => unknown; refining: number; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
+export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools }: { p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1), pace = p.pace ?? 5
   const f = forecast(p.nodes, people, pace, Date.now(), p.links)
@@ -58,6 +58,9 @@ export function PlanBar({ p, set, say, refining, level, onLevel, legend, onLegen
   const bad = (over ?? late ?? 0) > 0, known = over !== undefined || late !== undefined
   const verdict = over !== undefined ? (over > 0 ? `${span(over)} over the ${p.appetite!.weeks}-week appetite` : `Fits the ${p.appetite!.weeks}-week appetite`)
     : late !== undefined ? (late > 0 ? `${span(late)} late` : 'On track') : `About ${Math.ceil(f.weeks)} week${Math.ceil(f.weeks) === 1 ? '' : 's'} of work left`
+  const [tune, setTune] = useState(false)
+  // below xl the tuning controls and the readiness wait behind Tune, so the bar is two rows and the map keeps its height
+  const hid = tune ? '' : 'max-xl:hidden'
   const pct = f.total ? Math.round((100 * f.done) / f.total) : 0
   const stepper = (v: number, on: (n: number) => void, label: string, unit: string) => (
     <span className="inline-flex items-center gap-1.5 text-fg-3">{label}
@@ -80,8 +83,7 @@ export function PlanBar({ p, set, say, refining, level, onLevel, legend, onLegen
           <span><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total}</span>
         </span>
         <span className="text-fg-3"><b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
-        {refining > 0 && <span className="rounded-full bg-wait/10 px-2 py-0.5 text-meta font-medium text-wait-text">{refining} to refine</span>}
-        {status && <span className="ml-auto">{status}</span>}
+                {status && <span className={`ml-auto ${hid}`}>{status}</span>}
         {pr && (
           <span className="ml-auto inline-flex items-center gap-2 text-meta text-fg-3">
             <Tip text={pr.lead ? 'You lead it: the plan may propose a new vision, applied when you accept it' : `Led by ${pr.leadName ?? 'someone else'}: the plan only adds tickets to it`}><a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-fg-2 hover:text-fg-1">{pr.lead ? 'You lead it' : 'Adds tickets only'}<ExternalLink className="size-3" /></a></Tip>
@@ -93,6 +95,8 @@ export function PlanBar({ p, set, say, refining, level, onLevel, legend, onLegen
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Tabs size="sm" as="tab" label="How much to show" value={level ?? 'streams'} onChange={onLevel}
               options={[{ id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' }, { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' }, { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' }]} />
+        <span className="xl:hidden"><PickPill on={tune} onClick={() => setTune(!tune)}>Tune</PickPill></span>
+        <div className={tune ? 'contents' : 'max-xl:hidden xl:contents'}>
         {stepper(people, (n) => void set({ people: n }), 'People', 'people')}
         {stepper(pace, (n) => void set({ pace: n }), 'Pace (pt/wk)', 'points a week')}
         {/* appetite: a stepper like People and Pace, a week a step; below one week it has none */}
@@ -106,6 +110,7 @@ export function PlanBar({ p, set, say, refining, level, onLevel, legend, onLegen
         <Tip text="What the marks on the map mean"><PickPill on={legend} onClick={onLegend}>Key</PickPill></Tip>
         <Tip text="The agreement: what product and engineering agreed (it wins), and the engineering decisions since"><PickPill on={prdOn} onClick={onPrd}>PRD</PickPill></Tip>
         {tools && <span className="ml-auto">{tools}</span>}
+        </div>
       </div>
     </div>
   )
