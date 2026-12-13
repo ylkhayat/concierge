@@ -116,6 +116,8 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),
   agentWaiting: false, prs: [], closedPrs: [], bucket: ['needs-you', 'tend', 'in-progress', 'todo', 'todo'][i % 5], repo: 'acme/app', busy: false, env: { env: 'unknown', source: 'none', detail: '' }, linked: [], background: 0 }))
+// MOCK_TEAMS=1: tickets over two teams and two repositories, one with a very long title (the phone's chips)
+if (process.env.MOCK_TEAMS) listTickets.forEach((t, i) => { if (i % 3 === 2) Object.assign(t, { team: 'BIL', repo: 'acme/api' }); if (i === 4) t.title = 'Make the proration path read the paused seat date before it changes the invoice and the reminder emails sent to every member of every team on a leave'.repeat(2) })
 // two tickets with a run, so the page's other states can be looked at: AC-202 at work, AC-207 failed
 const mockRun = (id, more) => ({ id: `run-${id}`, ids: [id], repo: 'acme/app', sessionId: `mock-${id}`, queuedAt: new Date(now - 900e3).toISOString(), startedAt: new Date(now - 840e3).toISOString(), phases: {}, outcomes: {}, ...more })
 for (const t of listTickets) {
@@ -238,7 +240,7 @@ http.createServer(async (req, res) => {
     const phase = updateNow ? 'restarting' : updateAsked && process.env.MOCK_UPDATE === 'behind' ? 'building' : process.env.MOCK_UPDATE
     return json(res, { deployed: 'aaaaaaa', latest: { sha: 'bbbbbbbcccc', n: 812 }, status: phase === 'behind' ? { phase: 'idle', text: '', busy: false } : { phase, text: phase === 'draining' ? 'Built; waiting for 2 agents to finish' : 'Building v812', busy: true } })
   }
-  if (LIST && p === '/events') {
+  if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)

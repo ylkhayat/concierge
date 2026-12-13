@@ -39,6 +39,13 @@ type Open = { kind: 'pr' | 'ticket'; id: string }
 const kept = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d } catch { return d } }
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window */ } }
 const RULES: Rules = { waiting, ticketGroup: (t) => groupOf(t).id }
+/** A phone on its side: little height, so the head scrolls away with the page and the tabs lose their words. */
+const SHORT = '(max-height: 480px)'
+function useShort() {
+  const [short, set] = useState(() => matchMedia(SHORT).matches)
+  useEffect(() => { const m = matchMedia(SHORT); const f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  return short
+}
 const busyPr = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 
 /**
@@ -56,6 +63,7 @@ export function MobileApp() {
   const [menu, setMenu] = useState(false)
   const { me, prs, exec, alerts, health, feed } = useDeck(open?.kind === 'pr' ? open.id : open?.kind === 'ticket' ? `ticket:${open.id}` : undefined)
   const now = useNow()
+  const short = useShort()
   const tickets = exec?.tickets ?? []
 
   // swipe sideways between the tabs (not inside a row of chips, and only a clearly sideways swipe)
@@ -87,15 +95,15 @@ export function MobileApp() {
   const working = (prs ?? []).filter(busyPr).length + tickets.filter((t) => t.busy).length
 
   return (
-    <div className="min-h-dvh bg-fill/60 pb-[calc(68px+env(safe-area-inset-bottom))] text-fg-1 antialiased ">
+    <div className={`min-h-dvh bg-fill/60 pb-[calc(68px+env(safe-area-inset-bottom))] text-fg-1 antialiased`} style={short ? { paddingBottom: 'calc(52px + env(safe-area-inset-bottom))' } : undefined}>
       <div ref={main}>
-        {!prs ? <div className="flex h-dvh items-center justify-center"><LoaderCircle className="size-6 animate-spin text-fg-3" /></div>
+        {!prs ? <First />
           : tab === 'tickets' ? <Tickets tickets={tickets} now={now} onOpen={(id) => setOpen({ kind: 'ticket', id })} onMenu={() => setMenu(true)} machine={me?.machine} />
           : tab === 'prs' ? <Prs prs={prs} now={now} onOpen={(id) => setOpen({ kind: 'pr', id })} onMenu={() => setMenu(true)} machine={me?.machine} />
           // the explanations, one PR after another (the desktop's Read): the list scrolls as a page like the other tabs;
           // a tour fills the screen down to the tabs (pinned to them: a height from 100dvh is off on an iPhone; a grid row, as
           // pinning alone gives the tour no height to fill and it would grow past the screen instead of scrolling)
-          : tab === 'read' ? <div data-noswipe={reading ? '' : undefined} className={reading ? 'fixed inset-x-0 top-0 z-30 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-fill/60 pt-[env(safe-area-inset-top)] bottom-[calc(61px+env(safe-area-inset-bottom))]' : ''}><Read prs={prs} tickets={tickets} rules={RULES} selected={reading} onSelect={setReading} toast={toast} /></div>
+          : tab === 'read' ? <div data-noswipe={reading ? '' : undefined} className={reading ? `fixed inset-x-0 top-0 z-30 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-fill/60 pt-[env(safe-area-inset-top)] bottom-[calc(61px+env(safe-area-inset-bottom))]` : ''} style={reading && short ? { bottom: 'calc(49px + env(safe-area-inset-bottom))' } : undefined}><Read prs={prs} tickets={tickets} rules={RULES} selected={reading} onSelect={setReading} toast={toast} /></div>
           : tab === 'standup' ? <StandupTab tickets={tickets} toast={toast} onOpen={(id) => setOpen({ kind: 'ticket', id })} onMenu={() => setMenu(true)} machine={me?.machine} />
           : <Agents prs={prs} tickets={tickets} alerts={alerts} now={now} onOpen={setOpen} onMenu={() => setMenu(true)} machine={me?.machine} />}
       </div>
@@ -103,13 +111,13 @@ export function MobileApp() {
       {/* the tabs: thumb height, clear of the home bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:bg-zinc-950/85">
         {([['tickets', TicketIcon, 'Tickets', ticketsWaiting], ['prs', GitPullRequest, 'Pull requests', prsWaiting], ['read', BookOpen, 'Read', toRead], ['standup', Megaphone, 'Standup', 0], ['agents', Bot, 'Agents', working]] as const).map(([k, Icon, label, n]) => (
-          <Button variant="bare" key={k} onClick={() => setTab(k)} aria-current={tab === k} className="group relative flex h-[60px] items-center justify-center">
-            <span className={`flex h-[52px] w-[64px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group- ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
+          <Button variant="bare" key={k} onClick={() => setTab(k)} aria-current={tab === k} className={`group relative flex items-center justify-center ${short ? 'h-12' : 'h-[60px]'}`}>
+            <span className={`flex ${short ? 'h-10' : 'h-[52px]'} w-[64px] flex-col items-center justify-center gap-0.5 rounded-card transition-[background-color,color,scale] duration-200 group- ${tab === k ? 'bg-accent/12 text-accent-text' : 'text-fg-3'}`}>
             <span className="relative flex h-7 items-center justify-center">
               <Icon className="size-[22px]" />
               {n > 0 && <span className={`absolute -right-3.5 -top-1 min-w-[18px] rounded-full px-1 text-center text-micro font-bold leading-[18px] text-white ring-2 ring-white dark:ring-zinc-950 ${k === 'agents' ? 'bg-run' : 'bg-wait'}`}>{n}</span>}
             </span>
-            <span className="text-micro font-semibold">{label === 'Pull requests' ? 'PRs' : label}</span>
+            <span className={`text-micro font-semibold ${short ? 'sr-only' : ''}`}>{label === 'Pull requests' ? 'PRs' : label}</span>
             </span>
           </Button>
         ))}
@@ -124,14 +132,30 @@ export function MobileApp() {
   )
 }
 
+/** Before the first read lands: a spinner, and after a few seconds the plain truth (the stream reconnects by itself). */
+function First() {
+  const [late, setLate] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setLate(true), 8000); return () => clearTimeout(t) }, [])
+  return (
+    <div className="flex h-dvh flex-col items-center justify-center gap-4 px-8 text-center">
+      {late ? <>
+        <p className="text-reading text-fg-2">Concierge isn’t answering. It keeps trying.</p>
+        <Button variant="bare" onClick={() => location.reload()} className="flex h-11 items-center rounded-full bg-fill px-5 text-reading font-semibold">Reload</Button>
+      </> : <LoaderCircle className="size-6 animate-spin text-fg-3" />}
+    </div>
+  )
+}
+
 // --- the shared pieces ------------------------------------------------------------------------------------------------
 
 /** A tab's head: its title (large, folding into a slim glass bar as the page scrolls), what it holds, and its filters. */
 function Head({ title, sub, onMenu, machine, children }: { title: string; sub: string; onMenu: () => void; machine?: string; children?: ReactNode }) {
-  const [slim, setSlim] = useState(() => scrollY > 36)
+  const short = useShort()
+  const [slim0, setSlim] = useState(() => scrollY > 36)
+  const slim = slim0 || short
   useEffect(() => { const f = () => setSlim(scrollY > 36); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f) }, [])
   return (
-    <header className={`sticky top-0 z-20 pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-[background-color,box-shadow] duration-200 ${slim ? 'bg-fill/80 shadow-[0_1px_0_rgb(0_0_0/0.06)] dark:shadow-[0_1px_0_rgb(255_255_255/0.06)]' : 'bg-fill/60'}`}>
+    <header className={`${short ? '' : 'sticky top-0'} z-20 pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-[background-color,box-shadow] duration-200 ${slim ? 'bg-fill/80 shadow-[0_1px_0_rgb(0_0_0/0.06)] dark:shadow-[0_1px_0_rgb(255_255_255/0.06)]' : 'bg-fill/60'}`}>
       <div className={`flex items-center gap-3 px-5 transition-[padding] duration-200 ${slim ? 'pb-1.5 pt-1.5' : 'pb-2 pt-3'}`}>
         <div className="min-w-0 flex-1">
           <h1 className={`origin-left truncate font-bold leading-tight tracking-tight transition-[font-size] duration-200 ease-[var(--ease-out)] ${slim ? 'text-title' : 'text-display'}`}>{title}</h1>
@@ -304,7 +328,7 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   return (
     <Sheet onClose={onClose}
            title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{t.id}</span><span>{t.team}</span></span>
-             <span className="mt-1 block text-display font-semibold leading-snug tracking-tight">{t.title}</span></>}
+             <span className="mt-1 line-clamp-4 block text-display font-semibold leading-snug tracking-tight">{t.title}</span></>}
            footer={t.busy
              ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
              : !asksOnLinear && t.repo ? <Btn variant="bare" act={starting} why="none" onClick={start} className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-accent text-reading font-semibold text-on-accent"><Play className="size-4 fill-current" />{armed === 'run' ? 'Tap again to start the agent' : run ? 'Run again' : 'Start the agent'}</Btn>
@@ -373,7 +397,7 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
   }
   return (
     <>
-      <Head machine={machine} title="Pull requests" sub={asks.length + needs.length ? `${asks.length + needs.length} waiting on you` : 'Nothing waiting on you'} onMenu={onMenu}>
+      <Head machine={machine} title="Pull requests" sub={asks.length + needs.length ? `${asks.length + needs.length} waiting on you` : list.length ? 'Nothing waiting on you' : '0 open'} onMenu={onMenu}>
         <div className="px-5 pb-3">
           <div className="grid grid-cols-2 rounded-ctl bg-fill/70 p-1">
             {(['review', 'mine'] as const).map((v) => (
@@ -386,7 +410,7 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
           </div>
         </div>
       </Head>
-      {!list.length && <Empty className="py-16" title="Nothing here." />}
+      {!list.length && <Empty className="py-16" title={mine ? 'None of your pull requests is open.' : 'No pull requests to review.'} />}
       <Section title="The agent asks you" dot="bg-accent" n={asks.length}>{asks.map(row)}</Section>
       <Section title="Waiting on you" dot="bg-wait" n={needs.length}>{needs.map(row)}</Section>
       <Section title="Agents at work" dot="bg-run" n={work.length}>{work.map(row)}</Section>
@@ -427,7 +451,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
   return (
     <Sheet onClose={onClose}
            title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</span>
-             <span className="mt-1 block text-display font-semibold leading-snug tracking-tight">{pr.title}</span></>}
+             <span className="mt-1 line-clamp-4 block text-display font-semibold leading-snug tracking-tight">{pr.title}</span></>}
            footer={busy ? <Btn variant="bare" act={stopping} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn> : undefined}>
       <div className="space-y-5 pt-1">
         <Vitals inline shipping={<ShippingVital title={here.line} tone={here.tone === 'idle' ? 'run' : here.tone} busy={busy} at={busy ? 1 : 2} why={pr.flow.why} />}
@@ -515,7 +539,6 @@ function Agents({ prs, tickets, alerts, now, onOpen, onMenu, machine }: { prs: P
         {workingPrs.map((p) => <Row key={p.id} onClick={() => onOpen({ kind: 'pr', id: p.id })} dot="bg-run animate-pulse" top={<><span className="font-mono">#{p.number}</span><span>{p.job?.kind}</span></>} title={p.title} meta={<span>{p.job?.startedAt ? `since ${ago(p.job.startedAt, now)}` : 'Waiting its turn'}</span>} />)}
         {workingTickets.map((t) => <Row key={t.id} onClick={() => onOpen({ kind: 'ticket', id: t.id })} dot="bg-run animate-pulse" top={<span className="font-mono">{t.id}</span>} title={t.title} meta={<span>{t.run?.phase ?? 'working'}</span>} />)}
       </Section>
-      {!workingPrs.length && !workingTickets.length && <p className="px-5 pt-4 text-reading text-fg-3">No agent is working right now.</p>}
       <Section title="Updates" dot="bg-wait" n={news.length}>
         {news.map((a) => (
           <Row key={a.key} onClick={() => openAlert(a)} dot={a.updates.at(-1)?.tone === 'you' ? 'bg-wait' : a.updates.at(-1)?.tone === 'warn' ? 'bg-fail' : 'bg-ok'}
