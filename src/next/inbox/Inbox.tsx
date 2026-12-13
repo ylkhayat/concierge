@@ -10,7 +10,7 @@ import { useConnected, useHealthOf } from '../../live.ts'
 import { short } from '../../time.ts'
 import { hold, pillOf } from './hold.ts'
 import { useCounts, useInbox } from './useInbox.ts'
-import type { Item, Tone } from './waiting.ts'
+import { isNext, type Item, type Tone } from './waiting.ts'
 
 /** A row's height, and its skeleton's: two lines, fixed. */
 const ROW = 'h-14'
@@ -28,6 +28,7 @@ export function useSynced(): string {
 export const plainClick = (go: () => void) => (e: MouseEvent) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go() }
 
 function Row({ item, on, href, now, onOpen }: { item: Item & { gone?: boolean }; on: boolean; href: string; now: number; onOpen: () => void }) {
+  const later = isNext(item) // "Up next": the same row, quieter
   const Kind = item.kind === 'pr' ? GitPullRequest : CircleDot
   return (
     <li>
@@ -39,7 +40,7 @@ function Row({ item, on, href, now, onOpen }: { item: Item & { gone?: boolean };
           <span aria-hidden className="grid size-3 place-items-center">{item.gone ? <Check className="size-3 text-ok-text" /> : <span className={`size-2 rounded-full ${DOT[item.tone]}`} />}</span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body font-medium leading-5 text-fg-1">{item.title}</span>
+          <span className={`block truncate text-body leading-5 ${later ? 'text-fg-2' : 'font-medium text-fg-1'}`}>{item.title}</span>
           <span className="flex items-baseline gap-1.5 text-small leading-5 text-fg-3">
             {/* a row that stopped waiting keeps its words where they were (dimmed, with a check): nothing beside them moves */}
             <span className="truncate">{item.why}{item.gone && <span className="sr-only"> (no longer waits on you)</span>}</span>
@@ -68,8 +69,8 @@ const Reading = () => (
   </ul>
 )
 
-export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAllRepos }: {
-  focus?: string; selected?: string
+export function Inbox({ focus, selected, beside, hrefOf, onOpen, onWork, onAgents, onAllRepos }: {
+  focus?: string; selected?: string; beside: boolean // the home pane stands beside the list: it says the sync time and offers all work
   hrefOf: (id: string) => string; onOpen: (item: Item) => void
   onWork: () => void; onAgents: () => void; onAllRepos: () => void
 }) {
@@ -97,6 +98,7 @@ export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAll
     return () => clearTimeout(t)
   }, [!!live, connected]) // eslint-disable-line react-hooks/exhaustive-deps
   const pill = pillOf(held), n = counts.needs
+  const owed = held.rows.filter((r) => !isNext(r)), later = held.rows.filter(isNext)
 
   return (
     <section aria-label="Inbox" className="flex h-full min-h-0 flex-col">
@@ -104,15 +106,14 @@ export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAll
         <h1 className="text-title font-semibold text-fg-1">Inbox</h1>
         {/* the one number: what the rail's badge and the tab's title say too */}
         <span className="min-w-5 text-body tabular-nums text-fg-3" aria-label={live ? `${n} need you` : undefined}>{live ? n || '' : ''}</span>
-        <span className="flex-1" />
+        {/* what waits out: in the heading's row, over nothing the list holds, so pressing it is the only thing that moves a row */}
+        <span aria-live="polite" className="flex min-w-0 flex-1 justify-end">
+          <Button variant="quiet" size="sm" icon={RotateCw} onClick={letIn} tabIndex={pill ? 0 : -1} className={`w-28 shrink-0 rounded-full transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`} tip="Show the list as it is now" tipSide="bottom">{pill || 'Up to date'}</Button>
+        </span>
         {focus && <Button variant="ghost" size="sm" icon={X} onClick={onAllRepos} tip={`Only ${focus} is listed. Show every repository`} tipSide="bottom">{focus.split('/')[1] ?? focus}</Button>}
       </header>
       <div className="relative min-h-0 flex-1" onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}
            onFocus={() => setWithin(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setWithin(false) }}>
-        {/* what waits out: over the list, never in it, so pressing it is the only thing that moves a row */}
-        <div aria-live="polite" className={`absolute inset-x-0 top-1 z-10 flex justify-center transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-          <Button variant="quiet" size="sm" icon={RotateCw} onClick={letIn} tabIndex={pill ? 0 : -1} className="w-28 rounded-full shadow-e2" tip="Show the list as it is now" tipSide="bottom">{pill || 'Up to date'}</Button>
-        </div>
         <div className="h-full overflow-y-auto pb-3" style={{ scrollbarGutter: 'stable' }}>
           {!live ? (lost ? (
             <div role="alert" className="flex items-center gap-3 px-5 py-4 text-small text-fg-2">
@@ -122,16 +123,27 @@ export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAll
           ) : <Reading />) : held.rows.length ? (
             <>
               <h2 className="label flex h-8 items-center px-5 text-fg-4">Needs you</h2>
-              <ul className="space-y-px px-2">
-                {held.rows.map((i) => <Row key={i.key} item={i} on={i.id === selected} href={hrefOf(i.id)} now={now} onOpen={() => onOpen(i)} />)}
-              </ul>
+              {owed.length ? (
+                <ul className="space-y-px px-2">
+                  {owed.map((i) => <Row key={i.key} item={i} on={i.id === selected} href={hrefOf(i.id)} now={now} onOpen={() => onOpen(i)} />)}
+                </ul>
+              ) : <p className="flex h-10 items-center px-5 text-small text-fg-3">Nothing needs you now</p>}
+              {later.length > 0 && (
+                <>
+                  <h2 className="label mt-2 flex h-8 items-center px-5 text-fg-4">Up next</h2>
+                  <ul className="space-y-px px-2">
+                    {later.map((i) => <Row key={i.key} item={i} on={i.id === selected} href={hrefOf(i.id)} now={now} onOpen={() => onOpen(i)} />)}
+                  </ul>
+                </>
+              )}
             </>
           ) : (
             <div className="flex flex-col items-center gap-1 px-6 pt-16 text-center">
               <span className="mb-2 grid size-9 place-items-center rounded-full bg-ok/10 text-ok-text"><Check aria-hidden className="size-4" /></span>
               <p className="text-body font-medium text-fg-1">Nothing needs you</p>
-              <p className="h-5 text-small text-fg-3">{synced}</p>
-              <a href="/work" onClick={plainClick(onWork)} className="mt-2 rounded-chip text-small font-medium text-accent-text hover:underline">See all work</a>
+              {/* beside the home pane, which says the sync time and holds the way to all work: not said twice */}
+              {!beside && <><p className="h-5 text-small text-fg-3">{synced}</p>
+              <a href="/work" onClick={plainClick(onWork)} className="mt-2 rounded-chip text-small font-medium text-accent-text hover:underline">See all work</a></>}
             </div>
           )}
         </div>
@@ -139,7 +151,8 @@ export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAll
       {/* the second and last section: the agents, as one line that goes to them */}
       <a href="/running" onClick={plainClick(onAgents)} className="group flex h-11 shrink-0 items-center gap-2.5 border-t border-line px-5 text-small text-fg-3 outline-offset-0 hov hover:text-fg-1">
         <Bot aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{!counts.known ? 'Agents' : counts.working ? `${counts.working} agent${counts.working === 1 ? '' : 's'} at work` : 'No agents at work'}</span>
+        {/* the words are the Agents page's number; until it is read, a bar the width of the words (not another word) */}
+        {counts.workingKnown ? <span className="min-w-0 flex-1 truncate">{counts.working ? `${counts.working} agent${counts.working === 1 ? '' : 's'} at work` : 'No agents at work'}</span> : <span className="flex min-w-0 flex-1"><span aria-hidden className="h-3 w-28 rounded-chip bg-fill" /><span className="sr-only">Reading the agents at work</span></span>}
         <ArrowRight aria-hidden className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
       </a>
     </section>

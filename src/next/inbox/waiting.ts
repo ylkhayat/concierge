@@ -19,10 +19,15 @@ export type Item = {
   rank: Rank
   ref: string // where it lives, short: app#12, AC-1
 }
-/** Who is asked first: the agent asks you; a run failed; your PR has feedback or red CI; a PR waits for your review;
- *  a ticket is yours to start. */
-export const RANKS = ['asks', 'failed', 'yours', 'review', 'start'] as const
+/** Who is asked first: the agent asks you; a run failed; your PR has feedback or red CI (or is approved: yours to merge);
+ *  a PR waits for your review; then, not counted, a review you are partway through and a ticket yours to start. */
+export const RANKS = ['asks', 'failed', 'yours', 'review', 'partway', 'start'] as const
 export type Rank = (typeof RANKS)[number]
+/** "Needs you" is what is owed now: it is the one number (badge, tab title, heading). "Up next" is what you could take
+ *  when you like: shown under it, quieter, and never counted. */
+export const UP_NEXT: readonly Rank[] = ['partway', 'start']
+export const isNext = (i: { rank: Rank }) => UP_NEXT.includes(i.rank)
+export const needsYou = <T extends { rank: Rank }>(items: T[]) => items.filter((i) => !isNext(i))
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
@@ -39,7 +44,7 @@ function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone: Tone }
     const threads = p.awaiting || p.unresolved || 0
     return { rank: 'yours', why: threads ? `${n(threads, 'review thread')} to answer` : p.status === 'approved' ? 'Approved: yours to merge' : 'New feedback to read', tone: 'wait' }
   }
-  if (!p.mine && rules.waiting(p)) return { rank: 'review', why: p.status === 'in-review' ? 'You are partway through this review' : 'Waits for your review', tone: 'run' }
+  if (!p.mine && rules.waiting(p)) return p.status === 'in-review' ? { rank: 'partway', why: 'You are partway through this review', tone: 'idle' } : { rank: 'review', why: 'Waits for your review', tone: 'run' }
   return undefined
 }
 
@@ -64,9 +69,6 @@ export function inboxOf(prs: PrView[], tickets: TicketView[], rules: Rules): Ite
   for (const t of tickets) { const r = ticketRow(t, rules); if (r) out.push({ key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.lastComment && r.rank === 'asks' ? t.lastComment.at : t.updatedAt, ref: t.id, ...r }) }
   return out.sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key))
 }
-
-/** How many agents are at work now: PRs being prepared, posted or queued, and tickets with a run. */
-export const atWork = (prs: PrView[], tickets: TicketView[]) => prs.filter((p) => !p.closed && busy(p)).length + tickets.filter((t) => t.busy).length
 
 /** What shipped today (local day of `now`): PRs of yours merged, and tickets done. */
 export function shippedToday(prs: PrView[], tickets: TicketView[], now: number) {
