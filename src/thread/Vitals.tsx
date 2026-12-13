@@ -192,7 +192,7 @@ type CardProps = {
 }
 /** The whole card, under the row: one page read top to bottom. What it shows follows its state: an offer to write it
  *  (what it will hold, and that it costs), its first words while it is written, the story, or why it failed. */
-function TopicCard({ topic, d, other, write, pair, fill, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */ }) {
+export function TopicCard({ topic, d, other, write, pair, fill, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */ }) {
   const t = TOPIC[topic], tile = tileOf(d), b = d?.brief, lane = `var(--vital-${topic})`
   // both cards are written (or caught up) together: whoever wants one wants the other. One button says which it is
   const can = pairAction(d, other)

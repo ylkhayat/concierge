@@ -1,0 +1,109 @@
+/* The work page of the next design (src/next/work): a PR or a ticket. Its measures are its own and said once, here:
+   two header rows and a tab row of fixed heights, one region that scrolls, the box on the floor. Colours, sizes of
+   type and corners are the tokens' (src/design/tokens.css). Arrangements follow the page's own width (its container),
+   never the window's: under 700px, 700 to 1499, 1500 and up. */
+.work { container: work / inline-size; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; }
+@container work (max-width: 699.98px) { .work-head, .work-tabs, .work-foot { --work-pad: 0.75rem; } }
+
+/* --- the header: two rows that never wrap and never change height ------------------------------------------------ */
+.work-head { flex: none; padding: 0.25rem var(--work-pad) 0; }
+.work-row1 { display: flex; height: 2.75rem; align-items: center; gap: 0.5rem; min-width: 0; }
+.work-row2 { display: flex; height: 2rem; align-items: center; gap: 0.625rem; min-width: 0; }
+.work-back { flex: none; margin-left: -0.375rem; }
+/* the list is beside the page from 1100px (the shell's own arrangement), so the way back to it is not needed there;
+   a shell that knows better says so on an ancestor: data-work-back="show" or "hide" */
+@media (min-width: 1100px) { .work-back { display: none; } }
+[data-work-back='show'] .work-back { display: inline-flex; }
+[data-work-back='hide'] .work-back { display: none; }
+.work-crumb { flex: none; display: inline-flex; align-items: center; gap: 0.25rem; font-family: var(--font-mono); font-size: var(--text-meta); color: var(--fg-3); border-radius: var(--radius-chip); outline: none; }
+.work-crumb:hover { color: var(--accent-text); }
+.work-crumb:focus-visible { box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-name { display: block; min-width: 0; flex: 1 1 0; }
+.work-name > h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-title); font-weight: 600; letter-spacing: -0.014em; line-height: 1.3; color: var(--fg-1); }
+@container work (max-width: 699.98px) { .work-name > h1 { font-size: var(--text-reading); letter-spacing: -0.01em; } }
+/* the one action: a slot of one width whatever its words, so the title's end never moves */
+.work-primary { position: relative; flex: none; width: 9.75rem; height: 1.875rem; }
+.work-primary button { width: 100%; height: 100%; white-space: nowrap; }
+.work-primary button > :not(svg):not([aria-hidden]) { overflow: hidden; text-overflow: ellipsis; }
+.work-primary fieldset { height: 100%; }
+.work-why { position: absolute; right: 0; top: calc(100% + 0.125rem); z-index: 5; max-width: 22rem; border-radius: var(--radius-chip); background: var(--surface-2); padding: 0.125rem 0.375rem; box-shadow: var(--e2); }
+.work-skel { display: block; height: 100%; width: 100%; border-radius: var(--radius-ctl); background: var(--fill); }
+@container work (max-width: 699.98px) {
+  .work-primary { width: 7.5rem; }
+  /* the button looks as it does everywhere and is 44px tall to a finger */
+  .work-primary button::after { content: ''; position: absolute; inset: -0.4375rem 0; }
+}
+
+.work-chip { flex: none; }
+.work-chip > span:not([popover]) { height: 1.375rem; padding: 0 0.5rem; font-size: var(--text-meta); }
+.work-say { display: block; min-width: 0; flex: 0 1 auto; max-width: 64%; }
+.work-say > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); color: var(--fg-2); }
+.work-say > p > b { font-weight: 600; color: var(--fg-1); }
+.work-meta { display: flex; min-width: 0; flex: 1 1 0; align-items: center; }
+.work-meta:not(:empty) { height: 1.5rem; padding-left: 0.625rem; border-left: 1px solid var(--line); }
+.work-meta-item { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; font-size: var(--text-meta); color: var(--fg-3); }
+/* narrow: the sentence has the row; the details wait in the menu */
+@container work (max-width: 699.98px) { .work-meta { display: none; } .work-say { max-width: none; flex: 1 1 0; } }
+
+/* --- the tabs: one row; narrow, it scrolls sideways under a fade at each edge ------------------------------------ */
+.work-tabs { flex: none; display: flex; height: 2.5rem; align-items: stretch; gap: 0.25rem; padding: 0 calc(var(--work-pad) - 0.625rem); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.work-tabs::-webkit-scrollbar { display: none; }
+@container work (max-width: 699.98px) {
+  .work-tabs { -webkit-mask-image: linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent); }
+}
+.work-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.375rem; height: 100%; padding: 0 0.625rem; font-size: var(--text-small); font-weight: 500; color: var(--fg-3); white-space: nowrap; outline: none; transition: color 150ms; }
+.work-tab:hover { color: var(--fg-1); }
+.work-tab[aria-selected='true'] { color: var(--fg-1); }
+.work-tab[aria-selected='true']::after { content: ''; position: absolute; left: 0.625rem; right: 0.625rem; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.work-tab:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); border-radius: var(--radius-chip); }
+.work-dot { display: inline-flex; align-items: center; gap: 0.25rem; font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.work-dot-slot { min-width: 1.125rem; flex: none; }
+.work-dot > i { flex: none; width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: var(--dot, var(--fg-4)); }
+@container work (max-width: 699.98px) { .work-tab { min-width: 2.75rem; justify-content: center; } }
+
+/* --- the body: one region scrolls; from 1500px the overview is a pane of its own at the right --------------------- */
+.work-body { display: grid; min-height: 0; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); }
+.work-main { display: flex; min-height: 0; min-width: 0; flex-direction: column; }
+.work-view { position: relative; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
+.work-view[hidden] { display: none; }
+.work-view > div { scrollbar-gutter: stable; }
+.work-side { display: none; min-height: 0; min-width: 0; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; border-left: 1px solid var(--line); background: color-mix(in oklch, var(--surface-2) 40%, transparent); }
+@container work (min-width: 1500px) {
+  .work-body { grid-template-columns: minmax(0, 1fr) 22.5rem; }
+  .work-side { display: flex; }
+}
+.work-pane { margin: 0 auto; width: 100%; max-width: 47.5rem; }
+.work-over { height: 100%; }
+.work-side .work-over { max-width: none; }
+.work-pane-pad { padding: 1rem var(--work-pad, 1.5rem) 1.5rem; }
+.work-sub { display: flex; height: 2.5rem; align-items: center; padding: 0 0.5rem; }
+
+/* --- the floor: what the agent asked (one fixed block), then the box ---------------------------------------------- */
+.work-foot { flex: none; border-top: 1px solid var(--line); padding: 0.5rem var(--work-pad) 0.875rem; background: var(--bg-app); }
+.work-foot-in { margin: 0 auto; display: flex; width: 100%; max-width: 47.5rem; flex-direction: column; gap: 0.5rem; }
+.work-box { max-height: min(40vh, 22rem); overflow-y: auto; border-radius: var(--radius-card); background: var(--surface-1); padding: 0.75rem; box-shadow: var(--e1); }
+.work-asked { display: flex; height: 3.5rem; align-items: center; gap: 0.625rem; border-radius: var(--radius-ctl); padding: 0 0.75rem; background: color-mix(in oklch, var(--st-wait) 9%, transparent); box-shadow: inset 2px 0 0 var(--st-wait); outline: none; cursor: default; width: 100%; }
+.work-asked:focus-visible { box-shadow: inset 2px 0 0 var(--st-wait), 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-asked-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; flex: 1 1 0; font-size: var(--text-small); line-height: 1.4; color: var(--fg-1); }
+.work-asked-q > b { margin-right: 0.375rem; font-weight: 600; color: var(--st-wait-text); }
+.work-held { display: flex; align-items: flex-start; gap: 0.5rem; border-radius: var(--radius-ctl); background: var(--fill); padding: 0.625rem 0.75rem; font-size: var(--text-small); color: var(--fg-3); }
+
+/* --- what opens over the page ------------------------------------------------------------------------------------ */
+.work-pop { width: min(27.5rem, 92vw); max-height: min(60vh, 32.5rem); overflow-y: auto; border-radius: var(--radius-card); background: var(--surface-2); padding: 0.75rem; box-shadow: var(--e2); }
+.work-details { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.work-full { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* the stack, bottom to top: a list of rows, each one height */
+.work-stack { display: flex; flex-direction: column; gap: 0.125rem; }
+.work-stack-row { display: flex; height: 2.25rem; align-items: center; gap: 0.5rem; border-radius: var(--radius-ctl); padding: 0 0.5rem; font-size: var(--text-small); color: var(--fg-2); }
+.work-stack-row[aria-current='true'] { background: var(--accent-soft, color-mix(in oklch, var(--accent) 10%, transparent)); color: var(--fg-1); }
+.work-stack-row .work-stack-open { min-width: 0; flex: 1 1 0; justify-content: flex-start; }
+.work-stack-row .work-stack-name { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+/* touch: every control of the header and the tabs is at least 44px under 700px */
+@container work (max-width: 699.98px) {
+  .work-row1 { height: 3rem; }
+  .work-row1 .btn-icon { width: 2.75rem; height: 2.75rem; }
+  .work-tabs { height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) { .work-tab { transition: none; } }

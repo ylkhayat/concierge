@@ -157,7 +157,7 @@ function TabBar<Id extends string>({ tabs, tab, onTab, chat, onChat }: { tabs: P
 }
 
 /** The open tab's content, faded in; select a passage in it and a button quotes it into the composer. */
-function Quotable({ children, onAsk, fill, page, once }: { children: ReactNode; onAsk?: (q: string) => void; fill?: boolean; page?: boolean; once: string }) {
+export function Quotable({ children, onAsk, fill, page, once }: { children: ReactNode; onAsk?: (q: string) => void; fill?: boolean; page?: boolean; once: string }) {
   // a tab fades in the first time it is opened on this PR or ticket; going back and forth between tabs replays nothing
   const first = useOnce(`tab:${once}`)
   const ref = useRef<HTMLDivElement>(null)
@@ -190,7 +190,7 @@ function Quotable({ children, onAsk, fill, page, once }: { children: ReactNode; 
 
 /** The scrolling conversation: oldest at the top, following what arrives while you are at the bottom; scrolled up,
  *  it stays where you are. */
-function Transcript({ children, follow, subject, outer, loading }: { children: ReactNode; follow?: unknown; subject?: string; outer?: React.RefObject<HTMLDivElement | null>; loading?: boolean }) {
+export function Transcript({ children, follow, subject, outer, loading }: { children: ReactNode; follow?: unknown; subject?: string; outer?: React.RefObject<HTMLDivElement | null>; loading?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   // what scrolls: the conversation itself, or (outer, a phone) the whole thread it reads in
   const box = () => outer?.current ?? ref.current
