@@ -191,7 +191,7 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
             })}
           </div>
         </div>
-      ) : <p className="p-6 text-small text-fg-3">Nothing on your tickets for this standup.</p>}
+      ) : <p className="px-4 py-3 text-small text-fg-3">Nothing on your tickets for this standup.</p>}
     </div>
     </FocusCtx.Provider>
   )
