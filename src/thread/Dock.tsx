@@ -90,7 +90,7 @@ export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, 
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [next.url])
   const ways = next.data?.steps?.directions?.length ?? 0
-  const fold = { open, toggle: () => setOpen(!open), yours: !!own || now.who === 'you', quick, label: ownTitle ?? (ways ? `Next · ${ways} ${ways === 1 ? 'way' : 'ways'}` : 'Next') }
+  const fold = { open, toggle: () => setOpen(!open), yours: !!own || now.who === 'you', quick, label: (ownTitle !== now.line && ownTitle) || (ways ? `Next · ${ways} ${ways === 1 ? 'way' : 'ways'}` : 'Next') }
   return (
     <section aria-label="Now and next" className="card flex max-h-full min-h-0 flex-col">
       <NowLine now={now} stop={stop} ledger={ledger} fold={fold} driver={driver && !here?.includes(driver.key) ? driver.label : undefined} />
