@@ -35,10 +35,18 @@ const TITLE: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> =
   dock: (t) => (t.agentWaiting ? 'Answer the agent on Linear' : localOnly(t) ? 'Open the PR' : 'Tell the agent what next'),
 }
 
+// the Now line for it: who has the move, in a sentence (the Next card under it holds the button)
+const YOURS: Record<'run' | 'pr' | 'tend' | 'dock', (t: TicketView) => string> = {
+  run: (t) => (t.run ? 'Yours to run again' : 'Not started: yours to run'),
+  pr: (t) => (t.prs.length > 1 ? 'Its PRs wait for your review' : 'Its PR waits for your review'),
+  tend: TITLE.tend, dock: TITLE.dock,
+}
+
 type Pane = 'overview' | 'ticket' | 'domain'
 // where the ticket is (the Shipping card): progress, while the Next panel says what to do. The card said the Next
 // panel's headline again, just above it
-const TICKET_STAGE = (at: number) => `Step ${at} of 4 · ${['Start it', 'Build it', 'Ship it', 'Shipped'][Math.min(Math.max(at, 1), 4) - 1]}`
+// (where it is, not an order: "Start it" on the card read as a second button)
+const TICKET_STAGE = (at: number) => `${['Not started', 'Being built', 'In review', 'Shipped'][Math.min(Math.max(at, 1), 4) - 1]} · step ${at} of 4`
 const PANES: Pane[] = ['overview', 'ticket', 'domain']
 let lastPane: Pane | undefined
 
@@ -104,7 +112,9 @@ export function TicketThread(given: TicketThreadProps) {
   const fallback: Now = t.busy ? { who: 'agent', state: t.queued ? 'queued' : 'working', line: t.queued ? 'Queued' : 'The agent is working', detail: t.queued ? queuedText(t.queued) : phase, since: t.queued ? undefined : run?.startedAt, stop: true, tone: 'run' }
     : handed ? { who: 'nobody', state: 'waiting', line: `Handed over to #${handed.main}${handed.to.length > 1 ? ' and its stack' : ''}`, tone: 'idle' }
     : runAsks || asking ? { who: 'you', state: 'asks', line: asking && !runAsks ? 'The agent asks you on Linear' : 'The agent asks you', tone: 'wait' }
-    : next ? { who: 'you', state: 'ready', line: TITLE[next](t), tone: 'wait' }
+    // as the server says it (now.ts), so the line doesn't change when its answer comes: a failed run read "Yours to run again"
+    : run?.state === 'failed' && next === 'run' ? { who: 'nobody', state: 'failed', line: `The agent's run failed${run.error ? `: ${run.error}` : ''}`, tone: 'fail' }
+    : next ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
     : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
   // the Shipping vital says the Now line while someone is at work (it said "All clear" while a job of Concierge's ran)
   const atWork = said?.line ? said : undefined // whenever /next has said it: the vital and the Now line are one sentence (a conflicting PR read "All clear" above "Ready for you")
@@ -128,7 +138,7 @@ export function TicketThread(given: TicketThreadProps) {
       tab={pane} onTab={setPane}
       onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       vitals={(<>
-          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={atWork ? atWork.line : t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={atWork ? (atWork.tone === 'idle' ? 'quiet' : atWork.tone) : t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
+          <Vitals shipping={<ShippingVital update={lastUpdate(feed)} title={atWork ? (atWork.tone === 'fail' ? atWork.line.split(': ')[0] : atWork.line) /* a failure's reason is on the Now line and in the Overview: the tile has room for what happened */ : t.queued ? 'Queued' : t.busy ? 'The agent is working' : handed ? `With #${handed.main}’s agent` : runAsks ? 'The agent asks you' : next ? TICKET_STAGE(next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : 3) : 'All clear'} tone={atWork ? (atWork.tone === 'idle' ? 'quiet' : atWork.tone) : t.busy ? 'run' : runAsks || asking ? 'wait' : next ? 'run' : 'ok'} busy={t.busy}
                                            at={t.busy ? 1 : next === 'run' ? (run ? 2 : 1) : next === 'dock' ? 2 : next ? 3 : 4}
                                            why={t.queued ? queuedText(t.queued) : t.busy ? phase : !next ? 'Nothing waits on you here.' : undefined} />}
                   topics={{ target, member: `ticket:${t.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: asksOf(nextQ.data) }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined }} />

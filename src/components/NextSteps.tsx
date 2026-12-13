@@ -1,4 +1,4 @@
-import { GitPullRequest, Layers, Send, Sparkles } from 'lucide-react'
+import { GitPullRequest, Layers, Send, Split } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
@@ -144,16 +144,16 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
                   onKeyDown={(e) => {
                     if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
                     if (sendKey(e)) { e.preventDefault(); fire() } }} maxLength={6000}
-                  placeholder={`${placeholder ?? 'Tell the agent what to do next…'}${commands ? '  ( / for actions, @ to link a ticket or PR )' : ''}`}
+                  placeholder={placeholder ?? 'Tell the agent what to do next…'}
                   className="max-h-[240px] min-h-10 w-full resize-none rounded-ctl bg-surface-1 px-3 py-2 text-body [field-sizing:content] @[1100px]/thread:min-h-[4.75rem] outline-none ring-1 ring-line transition-all duration-300 placeholder:text-fg-3 hover:ring-line-strong focus:ring-2 focus:ring-accent/50" />
       </div>
       {/* why a send failed: under the box that has your words again */}
       <Why>{send.error ?? routing.error ?? moving.error}</Why>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex-1" />
-        <kbd className="hidden font-sans text-micro text-fg-3 sm:inline" title="Enter sends · Shift+Enter for a new line">↵</kbd>
+        {/* the box's keys, under it (in the placeholder they were gone at the first letter, and a bare ↵ said nothing) */}
+        <span className="min-w-0 flex-1 truncate text-micro text-fg-3 max-sm:invisible">{commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send</span>
         <Btn variant="primary" icon={Send} act={send} why="none" disabled={blocked && !send.pending} onClick={fire}>{extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : 'Send'}</Btn>
-        {placing && !routed && <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"><Sparkles className="size-3 shrink-0 animate-pulse text-accent" /><span className="truncate">Sent · finding where “{placing.slice(0, 60)}{placing.length > 60 ? '…' : ''}” fits best…</span></span>}
+        {placing && !routed && <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"><Split className="size-3 shrink-0 animate-pulse text-accent" /><span className="truncate">Sent · finding where “{placing.slice(0, 60)}{placing.length > 60 ? '…' : ''}” fits best…</span></span>}
         {routed && <RouteBar d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />}
         {sentTo && !send.pending && <SentTo to={sentTo} unsettled={route?.unsettled} busy={moving.pending} onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined} />}
       </div>
@@ -223,8 +223,9 @@ function LanePicker({ pin, onPin }: { pin: Lane | 'auto'; onPin: (l: Lane | 'aut
     <div className="flex flex-wrap items-center gap-1">
       <span className="mr-0.5 text-micro text-fg-4">Send to</span>
       <Pick<Lane | 'auto'> label="Send to" value={pin} onChange={onPin}
-            options={[{ value: 'auto' as const, label: <span className="inline-flex items-center gap-1"><Sparkles className="size-3" />Auto</span>, hint: 'Found for you from what you write (it sends at once, and says where it went)' },
-                      ...LANES.map((l) => ({ value: l, label: LANE[l].label, hint: LANE[l].hint }))]} />
+            options={[{ value: 'auto' as const, label: <span className="inline-flex items-center gap-1"><Split className="size-3" />Pick for me</span>, hint: 'Found for you from what you write (it sends at once, and says where it went)' },
+                      // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
+                      ...LANES.map((l) => ({ value: l, label: l === 'ship' ? 'The agent' : LANE[l].label, hint: LANE[l].hint }))]} />
     </div>
   )
 }

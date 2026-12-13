@@ -114,6 +114,12 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),
   agentWaiting: false, prs: [], closedPrs: [], bucket: ['needs-you', 'tend', 'in-progress', 'todo', 'todo'][i % 5], repo: 'acme/app', busy: false, env: { env: 'unknown', source: 'none', detail: '' }, linked: [], background: 0 }))
+// two tickets with a run, so the page's other states can be looked at: AC-202 at work, AC-207 failed
+const mockRun = (id, more) => ({ id: `run-${id}`, ids: [id], repo: 'acme/app', sessionId: `mock-${id}`, queuedAt: new Date(now - 900e3).toISOString(), startedAt: new Date(now - 840e3).toISOString(), phases: {}, outcomes: {}, ...more })
+for (const t of listTickets) {
+  if (t.id === 'AC-202') Object.assign(t, { busy: true, state: 'In Progress', run: mockRun(t.id, { state: 'running', phase: 'implementing' }) })
+  if (t.id === 'AC-207') Object.assign(t, { state: 'In Progress', run: mockRun(t.id, { state: 'failed', phase: 'checking', endedAt: new Date(now - 300e3).toISOString(), error: 'pnpm test failed: 2 tests in server/billing.test.ts', outcomes: { [t.id]: { outcome: 'failed', note: 'pnpm test failed: 2 tests in server/billing.test.ts' } } }) })
+}
 // MOCK_LIVE: the running PRs' runs. starting: it began a moment ago and has said nothing yet; talking: its newest line
 // is something it said, a few seconds ago, and it works on
 const LIVE = process.env.MOCK_LIVE
@@ -278,6 +284,8 @@ http.createServer(async (req, res) => {
     return json(res, { id: `w${n}`, target: n % 2 ? `work:w${n}` : m, members: n % 2 ? [me, ...[{ key: 'ticket:AC-205', kind: 'ticket', label: 'AC-205', title: 'a ticket' }, { key: 'pr:acme/app#101', kind: 'pr', label: '#101', title: 'a PR' }].filter((x) => x.key !== m)] : [me], links: [], said: [] })
   }
   if (LIST && /^\/(prs\/[^/]+|exec\/tickets\/[^/]+)\/activity$/.test(p)) return feedJson(res, p)
+  if (p === '/exec/run-AC-207/next') return json(res, { now: { who: 'nobody', state: 'failed', line: "The agent's run failed: pnpm test failed: 2 tests in server/billing.test.ts", tone: 'fail' } })
+  if (p === '/exec/run-AC-202/next') return json(res, { now: { who: 'agent', state: 'working', line: 'The agent is working', detail: 'Implementing', since: new Date(now - 840e3).toISOString(), stop: true, tone: 'run' } })
   if (p === '/events') { res.writeHead(204); return res.end() }
   // settings saved: kept in memory (the company profile and the rest of config)
   if (p === '/config' && req.method === 'POST') { let b = ''; req.on('data', (c) => { b += c }); req.on('end', () => { const v = JSON.parse(b || '{}'); Object.assign(setupMock.config, v); json(res, setupMock) }); return }

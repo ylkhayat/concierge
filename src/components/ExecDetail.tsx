@@ -175,20 +175,21 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
   // one wording: where the Now line has spoken, the pill is its short form and its tone, not the list group's own word
   const short = shortNow(said)
   const statusField = <StatusField label={short ?? g.title} icon={short && g.id !== 'running' && said!.tone === 'run' ? undefined : g.icon} spin={g.id === 'running'} tone={short ? NOW_TONE[said!.tone] : GROUP_TONE[g.id] ?? 'zinc'} steps={STEPS.map((x) => STEP_LABEL[x])} {...stageOf(t)} />
-  const parentLinks = <span className="inline-flex items-center gap-1 font-mono text-fg-2 ">{t.priority ? <P.icon className={`size-3.5 ${P.tone}`} aria-label={P.label} /> : null}<a href={t.url} target="_blank" rel="noreferrer" title="Open in Linear" className="group/link inline-flex items-center gap-0.5 transition-colors hover:text-accent-text">{t.id}<ArrowUpRight className="size-3.5 opacity-50 transition-opacity group-hover/link:opacity-100" /></a></span>
+  const parentLinks = <span className="inline-flex items-center gap-1 font-mono text-fg-2 "><a href={t.url} target="_blank" rel="noreferrer" title="Open in Linear" className="group/link inline-flex items-center gap-0.5 transition-colors hover:text-accent-text">{t.id}<ArrowUpRight className="size-3.5 opacity-50 transition-opacity group-hover/link:opacity-100" /></a></span>
   const stackNav = siblings ? <StackNav keys noun="ticket" current={t.id} onOpen={(x) => onSelect(x.id)}
                                       items={siblings.map((id) => ({ id, kind: 'ticket', ref: id, title: id === t.id ? t.title : `${id} in this run`, ...RUN_OUTCOME[run!.outcomes[id]?.outcome ?? ''] ?? { dot: 'bg-fill-strong', state: 'not done yet' } }))} />
               : prItems.length > 0 ? <StackNav items={prItems} onOpen={(x) => onOpenLinked(x.linked ?? { kind: 'pr', id: x.id, label: x.ref, title: x.title, agent: 'none' })} me={{ kind: 'ticket', id: t.id }} toast={toast} /> : undefined
   const headerActions = <>
-            <PinButton pinKey={`ticket:${t.id}`} on={t.pinned} className={`${mini} px-1.5`} toast={toast} />
             {/* dimming is gone (Set aside does it): a ticket dimmed before keeps the way back */}
             {t.dimmed && <Btn variant="ghost" size="sm" icon={Moon} iconClass="size-3.5 fill-current text-accent" label="Undim: back to normal in the list" aria-pressed act={undimming} why="none" onClick={() => void undimming.elsewhere(toast)()} className="px-1.5" />}
-            <Btn variant="ghost" size="sm" icon={SquareTerminal} disabled={!run} tip={run ? 'Continue this run’s agent session in your terminal' : 'Not run yet'} act={resuming} why="none" onClick={() => void resuming.elsewhere(toast)()}><span className="hidden sm:inline">Resume</span></Btn>
+            {/* only once there is a run to continue (greyed out before, it read as broken); the bookmark is last, so it stays where it is when this comes */}
+            {run && <Btn variant="ghost" size="sm" icon={SquareTerminal} tip="Continue this run’s agent session in your terminal" act={resuming} why="none" onClick={() => void resuming.elsewhere(toast)()}><span className="hidden sm:inline">Resume</span></Btn>}
             {prs.length === 1 && !t.closedPrs.length && (
               <a href={prs[0].url} target="_blank" rel="noreferrer" className={mini} title={`#${prs[0].number} on GitHub: ${prs[0].title}`}>
                 <GitPullRequest className="size-3.5" /><span className="hidden sm:inline">GitHub</span>{dot(prs[0])}
               </a>
             )}
+            <PinButton pinKey={`ticket:${t.id}`} on={t.pinned} className={`${mini} px-1.5`} toast={toast} />
             </>
   // the Next panel's content (the next step, the run's plan, its question), the box to steer it, and the ticket itself
   const panelBody = <>
@@ -223,6 +224,8 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
                   {run ? 'Run again' : 'Run'}
                 </Btn>
                 <Missing names={missing} />
+                {/* what the click sets off, before it is clicked: it is the one outward act of this page */}
+                {t.repo && !missing.length && <p className="text-meta leading-snug text-fg-3">Starts an agent on its own copy of {t.repo.split('/').pop()}. It opens a pull request and comments on the ticket; your checkout stays as it is.</p>}
               </>
             ) : localOnly(t) && run ? (
               <>

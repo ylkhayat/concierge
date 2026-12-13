@@ -253,6 +253,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
                   {!!t.pr?.openThreads && <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-wait/10 px-1.5 font-medium text-wait-text" title={`${t.pr.openThreads} open threads`}><MessageSquareWarning className="size-3" />{t.pr.openThreads}</span>}
                 </>
               : g.id === 'needs-you' ? <span className="truncate font-medium text-wait-text">Asked you on Linear</span>
+              : g.id === 'tend' ? <span className="truncate font-medium text-fail-text">Needs fixing</span>
               : t.waitsOn ? <span className="truncate text-accent-text" title={`Done and pushed. Its stack is submitted in order once ${t.waitsOn} ${t.waitsOn.includes(',') ? 'are' : 'is'} ready too`}>Ready · waits on {t.waitsOn}</span>
               : SAYS_GROUP.test(t.state) ? null : <span className="truncate">{t.state}</span>}
             {!!t.replanning && !t.stack && <Spinner size="xs" label="Replanning" className="shrink-0 text-run-text" />}
