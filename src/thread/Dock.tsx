@@ -45,7 +45,8 @@ export function NowLine({ now, stop, ledger, driver, fold }: {
     <div className="now-line" style={{ '--now': DOT[now.tone] } as CSSProperties} data-now={`${now.who}:${now.state}`}>
       <span aria-hidden className={`now-dot ${live ? 'now-live' : ''}`} />
       <p role="status" className="flex min-w-0 flex-1 items-baseline gap-1.5">
-        <span className="max-w-full shrink-0 truncate font-semibold text-fg-1" title={now.line}>{now.line}</span>
+        {/* a failure keeps its reason whole, on two lines: cut to one, the file that failed was the part cut off */}
+        <span className={`max-w-full font-semibold text-fg-1 ${now.tone === 'fail' ? 'min-w-0 line-clamp-2' : 'shrink-0 truncate'}`} title={now.line}>{now.line}</span>
         {detail && <span className="min-w-0 truncate text-fg-3" title={detail}>{detail}</span>}
       </p>
       {now.since && <time className="shrink-0 font-mono text-micro tabular-nums text-fg-4" dateTime={now.since} title={`Since ${new Date(now.since).toLocaleString('en-GB')}`}>{elapsed(now.since, at)}</time>}

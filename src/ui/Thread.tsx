@@ -248,7 +248,7 @@ export function ThreadHeader({ crumb, title, status, meta, links, nav, actions, 
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-fg-3">{crumb}</div>
-          <h1 className="truncate text-reading font-semibold leading-snug tracking-tight text-fg-1" title={title}>{title}</h1>
+          <h1 className="truncate text-title font-semibold leading-snug tracking-tight text-fg-1" title={title}>{title}</h1>
         </div>
         {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
       </div>

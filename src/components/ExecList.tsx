@@ -244,7 +244,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
               : t.queued ? <span className="truncate text-fg-3" title={queuedText(t.queued)}>Queued · {t.queued.why}</span>
               : phase ? <span className="truncate text-run-text">{PHASE_LABEL[phase] ?? phase}</span>
               : g.id === 'stalled' ? <><span className="shrink-0 text-wait-text">Gone quiet</span>{pr ? <span className="shrink-0 font-mono">#{pr.number}</span> : <span className="truncate">{t.state}</span>}</>
-              : outcome && !pr ? <span className={`truncate ${outcome === 'shipped' || outcome === 'ready' ? 'text-ok-text' : outcome === 'refined' ? 'text-wait-text' : 'text-fail-text'}`}>{outcome}</span>
+              : outcome && !pr ? <span className={`truncate capitalize ${outcome === 'shipped' || outcome === 'ready' ? 'text-ok-text' : outcome === 'refined' ? 'text-wait-text' : 'text-fail-text'}`}>{outcome}</span>
               : asks ? <span className="truncate font-medium text-wait-text" title={asks}>Asks: {asks}</span>
               : pr ? <>
                   <span className="shrink-0 font-mono">#{pr.number}</span>
