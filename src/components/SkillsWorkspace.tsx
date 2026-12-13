@@ -139,7 +139,7 @@ function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) 
     if (labels.has(r.name)) continue
     const w = r.name.length * 6.2, cx = x(r.runs), cy = y(r.score), left = cx + 8 + w > W - P.r
     const lx = left ? cx - 8 - w : cx + 8
-    if (placed.some((p) => Math.abs(p.y - cy) < 13 && lx < p.x + p.w && lx + w > p.x)) continue
+    if (lx < P.l || placed.some((p) => Math.abs(p.y - cy) < 13 && lx < p.x + p.w && lx + w > p.x)) continue
     placed.push({ x: lx, y: cy, w }); labels.set(r.name, { x: left ? cx - 8 : cx + 8, anchor: left ? 'end' : 'start' })
   }
   const h = judged.find((r) => r.name === hover)
@@ -215,7 +215,7 @@ const Kpi = ({ label, value, sub, children }: { label: string; value: React.Reac
   <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
     <span className="label text-fg-4">{label}</span>
     <span className="text-display font-semibold tabular-nums tracking-tight text-fg-1">{value}</span>
-    {sub && <span className="truncate text-meta text-fg-3">{sub}</span>}
+    {sub && <span className="text-meta text-fg-3">{sub}</span>}
     {children}
   </div>
 )
@@ -239,7 +239,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const [sort, setSort] = useState<Sort>('used')
   const [sel, setSel] = useState<string>()
   const load = () => refresh('/skills/view')
-  useEffect(() => { if (q.error) toast((q.error as Error).message, 'error') }, [q.error])
+  useEffect(() => { if (q.error && v) toast((q.error as Error).message, 'error') }, [q.error]) // with nothing read yet the list says so itself
 
   const rows = useMemo(() => {
     if (!v) return []
@@ -311,7 +311,7 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
   const counts = (['good', 'watch', 'fix'] as const).map((k) => [k, judged.filter((s) => s.verdict === k).length] as const)
   return <>
     <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
-      <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.runs ? pct(v.withSkill / v.runs) : '–'} loaded a skill`}><Spark perDay={v.perDay} days={v.days} w={120} h={20} /></Kpi>
+      <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.runs ? pct(v.withSkill / v.runs) : '–'} loaded a skill`} />
       <Kpi label="Health" value={judged.length ? Math.round(health) : '–'} sub="score, weighted by runs">
         <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">{counts.map(([k, n]) => n > 0 && <span key={k} className={`${VERDICT[k].dot} border-r-2 border-surface-1 last:border-r-0`} style={{ width: `${(n / judged.length) * 100}%` }} title={`${VERDICT[k].label}: ${n}`} />)}</span>
       </Kpi>
@@ -358,8 +358,8 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
       )}
       <div className="card p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1"><p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p><p className="text-small text-fg-3">A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few cents.</p></div>
-          <Btn variant="primary" act={suggest} busy={asking || suggest.pending} icon={Sparkles}>{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</Btn>
+          <div className="min-w-60 flex-1"><p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p><p className="text-small text-fg-3">A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few cents.</p></div>
+          <Btn variant={ai ? 'quiet' : 'primary'} act={suggest} busy={asking || suggest.pending} icon={Sparkles}>{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</Btn>
         </div>
         {ai && <div className="mt-3 space-y-3 border-t border-line pt-3">
           <p className="text-meta text-fg-4">Written {ago(ai.at)} over {ai.days} days · from {ai.from} of your messages · ${ai.costUsd.toFixed(3)}</p>
@@ -391,7 +391,7 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
     <div className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 flex-1">
         <h2 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h2>
-        <p className="mt-0.5 text-small text-fg-3">{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''} · {OWNER_LABEL(owner)}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</p>
+        <p className="mt-0.5 text-small text-fg-3">{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</p>
       </div>
       {canRemove && <button onClick={() => arm('remove', remove)} className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"><Trash2 className="size-3.5" />{armed === 'remove' ? <><ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel><ArmBar on="plain" /></> : r.source === 'company' ? 'Turn off here' : 'Remove'}</button>}
     </div>
@@ -426,8 +426,8 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
     {r.runs > 0 && <DayChart perDay={r.perDay} days={days} label="Runs per day" />}
     <div className="card p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1"><p className="text-body font-medium text-fg-1">What to change</p><p className="text-small text-fg-3">A model reads the skill, how its runs went and what you told the agents in them: edits for the goal, and how to spend fewer tokens.</p></div>
-        <Btn variant="primary" act={improve} busy={asking || improve.pending} disabled={!mine} tip={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} icon={Wand}>{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</Btn>
+        <div className="min-w-60 flex-1"><p className="text-body font-medium text-fg-1">What to change</p><p className="text-small text-fg-3">A model reads the skill, how its runs went and what you told the agents in them: edits for the goal, and how to spend fewer tokens.</p></div>
+        <Btn variant={imp ? 'quiet' : 'primary'} act={improve} busy={asking || improve.pending} disabled={!mine} tip={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} icon={Wand}>{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</Btn>
       </div>
       {imp && <div className="mt-3 space-y-3 border-t border-line pt-3">
         <p className="text-small text-fg-1"><b className="font-semibold">{imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.</b> {imp.why}</p>
