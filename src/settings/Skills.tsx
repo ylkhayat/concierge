@@ -50,7 +50,7 @@ export function FeatureSkills({ saveConfig }: { saveConfig: SaveConfig }) {
                     </Button>
                   </li>
                 ))}
-                {all && !shown.length && <li className="px-2 py-1.5 text-small text-fg-3">No skill matches.</li>}
+                {all && !shown.length && <li className="px-2 py-1.5 text-small text-fg-3">{filter ? 'No skill matches.' : 'No skills found on this setup.'}</li>}
               </ul>
             </div>
           )}
@@ -122,11 +122,11 @@ export function Skills({ setup, toast, saveConfig, reload }: { setup?: SetupView
               {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}{s.name}
             </span>
           ))}
-          {!setup.skills.length && <span className="text-small text-fg-3">Can't read this source right now.</span>}
+          {!setup.skills.length && setup.skillSources.length > 0 && <span className="text-small text-fg-3">Can't read {setup.skillSources.length === 1 ? 'this source' : 'these sources'} right now.</span>}
         </div>
       </Group>
       <FeatureSkills saveConfig={saveConfig} />
-      <Group title="Skills this setup runs" hint="Every skill your settings name, and the ones they use. Each must exist on every machine.">
+      {setup.needed.some((s) => s.from === 'settings') && <Group title="Skills this setup runs" hint="Every skill your settings name, and the ones they use. Each must exist on every machine.">
         {setup.needed.filter((s) => s.from === 'settings').map((top) => {
           const uses = setup.needed.filter((s) => s.from === top.name)
           const pill = (s: typeof top, main?: boolean) => (
@@ -143,7 +143,7 @@ export function Skills({ setup, toast, saveConfig, reload }: { setup?: SetupView
             </div>
           )
         })}
-      </Group>
+      </Group>}
     </>
   )
 }
