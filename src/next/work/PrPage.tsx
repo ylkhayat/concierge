@@ -14,7 +14,7 @@ import { Md } from '../../components/Md.tsx'
 import { missingTitle } from '../../components/Missing.tsx'
 import { MovesCard, movesUnder, useNext } from '../../components/Moves.tsx'
 import { NextSteps } from '../../components/NextSteps.tsx'
-import { Description, People, stackItems, SubmitDialog, Turns, usePrThread, type PrThreadProps } from '../../components/PrDetail.tsx'
+import { Description, People, stackItems, Turns, usePrThread, type PrThreadProps } from '../../components/PrDetail.tsx'
 import { Badge } from '../../design/Badge.tsx'
 import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
@@ -39,6 +39,7 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { Asked, CardTab, cardMark, Details, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
+import { PostDialog, recommended } from './Post.tsx'
 import { chipOf, ledgerLabel, sayOf, sayText } from './state.ts'
 import { useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
 
@@ -117,6 +118,8 @@ export function NextPrThread(given: PrThreadProps) {
   const route = { send: sayTo(target, talks.set), context: lastWords,
     unsettled: intent?.messages.length && intent.stage !== 'concluded' ? `Intent still open: ${intent.status}` : undefined }
   const live = pr.status === 'preparing' || pr.status === 'posting'
+  // a review of someone else's PR waits on your verdict: the job says so once it is finished, the flow says so as soon as it has a review
+  const deciding = !pr.mine && (!!job?.reviewDone || next === 'post' || (flow.also as string[]).some((a) => a === 'post' || a === 'approve'))
 
   // what `/` in the box offers: the flow's steps, the views, and every tool
   const tools = useToolCommands(`/prs/${enc(pr.id)}`, `${pr.headSha}:${pr.status}:${job?.state}`, toast, 'PR')
@@ -126,7 +129,7 @@ export function NextPrThread(given: PrThreadProps) {
       ...(pr.mine && (pr.awaiting ?? pr.unresolved) ? [{ id: 'fix', group: 'Next', label: 'Fix the threads', hint: 'Fixes, commits locally and drafts replies; pushes nothing', run: fixThreads }] : []),
       ...(pr.mine && pr.awaiting ? [{ id: 'finalize', group: 'Next', label: 'Finish the last comments', run: runFinalize }] : []),
       ...(pr.mine && job ? [{ id: 'smart-publish', group: 'Next', label: 'Smart publish', hint: 'Pushes the fixes and posts the drafted replies', confirm: true, run: () => act('publish', 'Publishing: Concierge pushes the fixes and posts the replies') }] : []),
-      ...(!pr.mine && job?.reviewDone ? [
+      ...(deciding ? [
         { id: 'post', group: 'Next', label: 'Post the review', hint: 'Opens the dialog: your note, then the findings as comments', run: () => setSubmit({ event: 'COMMENT' }) },
         { id: 'approve', group: 'Next', label: 'Approve', hint: 'Opens the dialog before anything reaches GitHub', run: () => setSubmit({ event: 'APPROVE' }) },
       ] : []),
@@ -193,7 +196,7 @@ export function NextPrThread(given: PrThreadProps) {
     : busy ? { node: undefined }
     : ownStep && next === 'crit' && url ? { ...link(pr.mine ? 'Fix in crit' : 'Review in crit', MessagesSquare, () => out(url), why), id: 'crit' }
     : ownStep && next === 'merge' ? { ...link('Merge on GitHub', GitPullRequest, () => out(pr.url), why), id: 'merge' }
-    : ownStep && next === 'post' ? { ...link('Post review', Send, () => setSubmit(blocking ? { event: 'COMMENT', drop: !found } : { event: 'APPROVE' }), !found ? 'The review found nothing to flag: approve, with a note if you like' : blocking ? `${blocking} of the ${found} ${blocking === 1 ? 'is' : 'are'} blocking: posted as comments, your note first` : `None of the ${found} is blocking: approve, with the findings as comments`), id: blocking ? 'post' : 'approve' }
+    : ownStep && next === 'post' ? { ...link('Post review', Send, () => setSubmit(recommended(found, blocking)), !found ? 'The review found nothing to flag: approve, with a note if you like' : blocking ? `${blocking} of the ${found} ${blocking === 1 ? 'is' : 'are'} blocking: posted as comments, your note first` : `None of the ${found} is blocking: approve, with the findings as comments`), id: 'post' }
     : ownStep && next === 'read' ? { node: <Btn variant="primary" size="sm" icon={Check} act={reading} why="none" tip="None of it needs an answer: it stops waiting on you, without a run">Nothing to answer</Btn>, id: 'read' }
     : ownStep && next === 'dismiss-op' ? { node: <Btn variant="primary" size="sm" icon={Check} act={putAway} why="none" tip={why}>Put it away</Btn>, id: 'dismiss-op' }
     : ownStep && next && SHORT[next] ? { ...fit(BIG[next], SHORT[next]!, (next === 'run' || next === 'finalize') && lacks ? lacks : why), id: next }
@@ -219,9 +222,7 @@ export function NextPrThread(given: PrThreadProps) {
     fix: { id: 'fix', label: 'Fix the threads', icon: Wand, hint: 'Fixes, commits locally and drafts replies; pushes nothing', onSelect: () => void fixThreads() },
     finalize: { id: 'finalize', label: 'Finish the last comments', icon: Wand, onSelect: () => void runFinalize() },
     publish: { id: 'publish', label: `${pubLabel}…`, icon: Upload, hint: 'Pushes the fixes and posts the drafted replies; asks first', onSelect: () => setDlg(covered ? 'ways' : 'publish') },
-    post: { id: 'post', label: found ? `Post ${found === 1 ? 'it' : `the ${found}`} as comments` : 'Post a note', icon: Send, hint: 'A comment review: your note first, each finding on its line. No verdict', onSelect: () => setSubmit({ event: 'COMMENT', drop: !found }) },
-    approve: { id: 'approve', label: found ? 'Approve, with the findings' : 'Approve', icon: CheckCheck, hint: 'Opens the dialog before anything reaches GitHub', onSelect: () => setSubmit({ event: 'APPROVE' }) },
-    'approve-quiet': { id: 'approve-quiet', label: 'Approve without the findings', icon: Check, hint: 'Approves with only your note. The findings stay in crit, unposted', onSelect: () => setSubmit({ event: 'APPROVE', drop: true }) },
+    post: { id: 'post', label: 'Decide on the review…', icon: Send, hint: found ? `Post the ${found} as comments or approve: you choose in the dialog` : 'Approve, or post a note: you choose in the dialog', onSelect: () => setSubmit(recommended(found, blocking)) },
     rebase: { id: 'rebase', label: `Smart rebase onto #${below?.number}`, icon: Layers, hint: `#${below?.number} below moved past this branch. Nothing was pushed here`, onSelect: () => void smartRebase() },
     read: { id: 'read', label: 'Nothing to answer', icon: Check, hint: 'It stops waiting on you, without a run', onSelect: () => void markRead() },
     'dismiss-op': { id: 'dismiss-op', label: 'Put the failure away', icon: Check, onSelect: () => void act('op/dismiss', 'Put away') },
@@ -229,10 +230,10 @@ export function NextPrThread(given: PrThreadProps) {
     crit: url ? { id: 'crit', label: found && !pr.mine ? 'Go through them in crit first' : 'Open crit', icon: MessagesSquare, keys: 'o', onSelect: () => out(url) } : undefined,
     merge: { id: 'merge', label: 'Merge on GitHub', icon: GitPullRequest, onSelect: () => out(pr.url) },
   }
-  const at2 = [...flow.also as string[],
+  const at2 = [...(flow.also as string[]).map((id) => (id === 'approve' || id === 'approve-quiet' ? 'post' : id)),
     ...(busy ? [] : [
       'run', ...(pr.mine && waiting ? ['fix'] : []), ...(pr.mine && pr.awaiting ? ['finalize', 'read'] : []), ...(pr.mine && job ? ['publish'] : []),
-      ...(!pr.mine && job?.reviewDone ? ['post', 'approve', ...(found ? ['approve-quiet'] : [])] : []), ...(pr.behindBase && below ? ['rebase'] : []), ...(critDown ? ['restart-crit'] : []),
+      ...(deciding ? ['post'] : []), ...(pr.behindBase && below ? ['rebase'] : []), ...(critDown ? ['restart-crit'] : []),
     ])]
   const moves = [...new Set(at2)].filter((id) => id !== chosen.id).map((id) => MOVE[id]).filter((r): r is Row => !!r).map((r) => (held ? { ...r, ...off } : r))
   const more: MenuItem[] = groups(
@@ -319,7 +320,6 @@ export function NextPrThread(given: PrThreadProps) {
         crumb={{ text: `${pr.repo.split('/')[1]}#${pr.number}`, href: pr.url, tip: 'Open on GitHub' }}
         name={pr.title}
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{chosen.act?.error ?? reading.error ?? putAway.error}</Why></>}
-        primaryWait={nextQ.loading}
         more={more}
         chip={{ ...chip, hint: why ?? sayText(sentence) }}
         say={<><b>{sentence.lead}</b>{sentence.rest && ` · ${sentence.rest}`}</>} sayTip={sayText(sentence)}
@@ -346,7 +346,7 @@ export function NextPrThread(given: PrThreadProps) {
       <Dialog {...named(pubLabel, stacked ? 'Lands the ready PRs of the stack, then posts the drafted replies on GitHub.' : 'Pushes the fixes and posts the drafted replies on GitHub.')} open={dlg === 'publish'} onClose={() => setDlg(undefined)} size="sm"
               footer={<><Button variant="quiet" onClick={() => setDlg(undefined)}>Not now</Button><Button variant="primary" icon={Upload} onClick={() => { setDlg(undefined); void act('publish', 'Publishing: Concierge pushes the fixes and posts the replies') }}>{pubLabel}</Button></>} />
       <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems}</Details>
-      {submit && <SubmitDialog pr={pr} event={submit.event} drop={submit.drop} onClose={() => setSubmit(undefined)} toast={toast} />}
+      {submit && <PostDialog pr={pr} pick={submit} onClose={() => setSubmit(undefined)} toast={toast} />}
     </>
   )
 }
