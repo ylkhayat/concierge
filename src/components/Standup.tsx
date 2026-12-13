@@ -29,7 +29,8 @@ export function useStandup(from: string, picked: string[], toast: (m: string, to
   const [s, setS] = useState<StandupT & { notes?: Notes; written?: Written & { stale: boolean } }>()
   const [copied, setCopied] = useState(false)
   const [writing, setWriting] = useState(false)
-  const read = () => api(`/standup?since=${encodeURIComponent(dayOf(from).toISOString())}&day=${day}&teams=${picked.join(',')}`).then((x: StandupT) => setS({ ...x, blockers: x.blockers ?? [] }), () => {}) // an older server has no blockers yet
+  const [failed, setFailed] = useState<string>()
+  const read = () => api(`/standup?since=${encodeURIComponent(dayOf(from).toISOString())}&day=${day}&teams=${picked.join(',')}`).then((x: StandupT) => { setFailed(undefined); setS({ ...x, blockers: x.blockers ?? [] }) }, (e: Error) => setFailed(e.message)) // an older server has no blockers yet
   useEffect(() => {
     read()
     const t = setInterval(read, 60_000)
@@ -67,7 +68,7 @@ export function useStandup(from: string, picked: string[], toast: (m: string, to
   const copyWritten = () => s?.written && (({ md, html }) => copyOut(md, html, 'Written standup copied'))(linkWritten(s.written.text, urls))
   const since = s && new Date(s.since).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })
   const empty = !did.length && !next.length && !blockers.length && !Object.values(notes).some((x) => x?.length)
-  return { day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty }
+  return { failed, read, day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty }
 }
 
 /**
@@ -83,7 +84,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
   const [picked, setPickedState] = useState<string[]>(() => (param('teams') ?? '').split(',').filter(Boolean))
   const setPicked = (ts: string[]) => { setPickedState(ts); setParam('teams', ts.length ? ts.join(',') : null) }
   const toggle = (t: string) => setPicked(picked.includes(t) ? picked.filter((x) => x !== t) : [...picked, t].sort())
-  const { day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty } = useStandup(from, picked, toast, tickets)
+  const { failed, read, day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty } = useStandup(from, picked, toast, tickets)
 
   return (
     // the page fits the window: the three parts scroll on their own, the side rail stays
@@ -91,8 +92,8 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
       <div className="mx-auto flex h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8">
         <header className="flex flex-wrap items-end gap-3">
           <div className="min-w-0">
-            <h1 className="text-display font-semibold tracking-tight">Standup</h1>
-            <p className="text-small text-fg-3">{since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : 'Gathering what you did…'}</p>
+            <h1 className="text-title font-semibold tracking-tight">Standup</h1>
+            <p className="text-small text-fg-3">{since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : failed ? '\u00a0' : 'Gathering what you did…'}</p>
           </div>
           <button onClick={copy} disabled={!s} title={picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blocked, next) as a message. The written summary has its own Copy'}
                   className="ml-auto inline-flex items-center gap-1.5 btn-primary disabled:opacity-40">
@@ -100,14 +101,15 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
           </button>
         </header>
         {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
-        {!s ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : (
+        {!s ? failed ? <p role="alert" className="mt-6 text-small text-fail-text">Couldn’t read your standup: {failed}<Button variant="quiet" onClick={() => void read()} className="ml-2">Try again</Button></p>
+          : <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : (
           <div className="mt-5 grid min-h-0 flex-1 gap-5 max-xl:overflow-y-auto xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">
             <div className="flex min-h-0 min-w-0 flex-col gap-3 max-xl:min-h-120">
               <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket} />
               <div className="grid shrink-0 gap-3 md:grid-cols-3">
-                <Own title="Did · your notes" own={notes.did} onOwn={(l) => setNotes('did', l)} placeholder="Something you did (a call, a spike)" />
-                <Own title="Blocked · your notes" own={notes.blockers} onOwn={(l) => setNotes('blockers', l)} placeholder="A blocker (design, an answer, access)" />
-                <Own title="Next · your notes" own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
+                <Own quiet title="Did · your notes" own={notes.did} onOwn={(l) => setNotes('did', l)} placeholder="Something you did (a call, a spike)" />
+                <Own quiet title="Blocked · your notes" own={notes.blockers} onOwn={(l) => setNotes('blockers', l)} placeholder="A blocker (design, an answer, access)" />
+                <Own quiet title="Next · your notes" own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
               </div>
             </div>
             <aside className="min-h-0 min-w-0 space-y-4 overflow-y-auto pb-2">
@@ -159,12 +161,12 @@ function lanesOf(did: Did[], blockers: Blocker[], next: Next[], byId: Map<string
 }
 
 /** Your own lines for one part (what only you know), and a field to add one: said in the copy and the written one. */
-export function Own({ title, own = [], onOwn, placeholder }: { title: string; own?: string[]; onOwn: (lines: string[]) => void; placeholder: string }) {
+export function Own({ title, own = [], onOwn, placeholder, quiet }: { title: string; quiet?: boolean; own?: string[]; onOwn: (lines: string[]) => void; placeholder: string }) {
   const [draft, setDraft] = useState('')
   const add = () => { const v = draft.trim(); if (v) { onOwn([...own, v]); setDraft('') } }
   return (
     <section className="card px-3 py-2.5">
-      <p className="text-meta font-semibold text-fg-3">{title}</p>
+      <p className={quiet ? 'sr-only' : 'text-meta font-semibold text-fg-3'}>{title}</p>
       {own.map((x, i) => (
         <p key={i} className="group mt-1 flex items-baseline gap-2 text-small text-fg-1">
           <span className="min-w-0 flex-1">{x}</span>
@@ -272,7 +274,7 @@ export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles,
           })}
         </div>
       ) : (
-        <p className="mt-3 text-small text-fg-3">{empty ? 'Nothing on your tickets for this standup yet.' : `Not written yet. It's written at 07:00 on weekdays, or now with Write it. Until then, the three parts have it all.`}</p>
+        <p className="mt-3 text-small text-fg-3">{empty ? 'Nothing to write from yet.' : `Not written yet. It's written at 07:00 on weekdays, or now with Write it. Until then, the three parts have it all.`}</p>
       )}
     </section>
   )
