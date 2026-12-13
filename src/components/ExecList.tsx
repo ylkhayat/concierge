@@ -34,6 +34,8 @@ export const GROUPS: Group[] = [
   { id: 'running', dot: 'bg-run', badge: 'text-run-text bg-run/10 ring-run/30', title: 'Running', hint: 'An agent is working on it', icon: LoaderCircle, tone: 'text-run-text', card: 'bg-run/5 ring-run/15', match: (t) => t.busy },
   { id: 'needs-you', dot: 'bg-wait', badge: 'text-wait-text bg-wait/10 ring-wait/30', title: 'Needs you', hint: 'The agent asked you something: a question on Linear, or decisions it handed back', icon: MessageCircleQuestion, tone: 'text-wait-text', card: 'bg-wait/6 ring-wait/20', match: (t) => t.bucket === 'needs-you' },
   { id: 'tend', dot: 'bg-fail', badge: 'text-fail-text bg-fail/10 ring-fail/30', title: 'Needs fixing', hint: 'In review with red CI or open threads', icon: Wrench, tone: 'text-fail-text', card: 'bg-fail/5 ring-fail/15', match: (t) => t.bucket === 'tend' },
+  // its last run failed and nothing has moved since: yours to run again or steer (Linear still says In progress or Todo, where it sat unseen)
+  { id: 'failed', dot: 'bg-fail', badge: 'text-fail-text bg-fail/10 ring-fail/30', title: 'Run failed', hint: 'Its last run failed: run it again, or tell the agent what to change', icon: AlertTriangle, tone: 'text-fail-text', card: 'bg-fail/5 ring-fail/15', match: (t) => !t.busy && !t.queued && t.run?.state === 'failed' && ['in-progress', 'stalled', 'todo'].includes(t.bucket) },
   { id: 'stalled', dot: 'bg-wait', badge: 'text-wait-text bg-wait/10 ring-wait/30', title: 'Stalled', hint: 'In progress, untouched for a day', icon: Hourglass, tone: 'text-wait-text', card: 'bg-wait/5 ring-wait/15', match: (t) => t.bucket === 'stalled' },
   { id: 'in-progress', dot: 'bg-accent', badge: 'text-accent-text bg-accent-soft ring-accent/30', title: 'In progress', hint: 'Moving', icon: CircleDot, tone: 'text-accent-text', card: 'bg-accent/5 ring-accent/15', match: (t) => t.bucket === 'in-progress' },
   { id: 'todo', dot: 'bg-fg-2', badge: 'text-fg-2 bg-fill/60 ring-line-strong', title: 'Ready', hint: 'Ready to pick, by priority', icon: CircleDashed, tone: 'text-fg-2', card: 'bg-fg-3/4 ring-line', match: (t) => t.bucket === 'todo' },
@@ -45,7 +47,8 @@ export const GROUPS: Group[] = [
 ]
 /** A ticket that waits on you, as every count of them says it (the rail's badge, the page's chip, Today): it needs
  *  you or is to tend, and isn't dimmed or set aside. One definition, so the numbers agree wherever they are shown. */
-export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && ['needs-you', 'tend'].includes(groupOf(t).id)
+export const WAITS = ['needs-you', 'tend', 'failed']
+export const ticketWaits = (t: TicketView) => !t.dimmed && !t.aside && WAITS.includes(groupOf(t).id)
 export const groupOf = (t: TicketView) => GROUPS.find((g) => g.match(t))!
 
 /**
@@ -60,7 +63,7 @@ const PINNED: Tier = { id: 'pinned', title: 'Bookmarked', hint: 'Tickets you boo
 // what you set aside: out of the sections and the counts, one folded section at the foot until you bring it back
 const ASIDE: Tier = { id: 'aside', title: 'Set aside', hint: 'Tickets and stacks you set aside for now: out of the way until you bring them back', icon: Archive, tone: 'text-fg-3', groups: [] }
 export const TIERS: Tier[] = [
-  { id: 'you', title: 'Waiting on you', hint: 'Your move: the agent asked you something, or a PR has red CI or open threads', icon: MessageCircleQuestion, tone: 'text-wait-text', groups: ['needs-you', 'tend'] },
+  { id: 'you', title: 'Waiting on you', hint: 'Your move: the agent asked you something, a PR has red CI or open threads, or a run failed', icon: MessageCircleQuestion, tone: 'text-wait-text', groups: ['needs-you', 'tend', 'failed'] },
   { id: 'running', title: 'Running', hint: 'An agent is working on it', icon: LoaderCircle, tone: 'text-run-text', groups: ['running'] },
   { id: 'review', title: 'In review', hint: 'Its PR is open and green: nothing waits on you', icon: CircleCheck, tone: 'text-ok-text', groups: ['shipped'] },
   { id: 'flight', title: 'In progress', hint: 'Started; the ones untouched for a day first', icon: CircleDot, tone: 'text-accent-text', groups: ['stalled', 'in-progress'] },
@@ -113,12 +116,18 @@ const ticketId = (t: TicketView) => t.id, tierId = (g: { tier: Tier }) => g.tier
 /** List order, also used for j/k. */
 export const orderedTickets = (tickets: TicketView[], q: string): TicketView[] => groupedTickets(tickets, q).flatMap((g) => g.units.flat())
 
+// a priority's bars over all four, dimmed: the level reads against the full scale (two small bars alone looked like a stray mark)
+const bars = (Top: LucideIcon) => ((p: { className?: string; 'aria-label'?: string }) => (
+  <span role={p['aria-label'] ? 'img' : undefined} aria-label={p['aria-label']} aria-hidden={p['aria-label'] ? undefined : true} className={`relative inline-grid shrink-0 ${p.className ?? ''}`}>
+    <Signal className="size-full opacity-25" aria-hidden /><Top className="absolute inset-0 size-full" aria-hidden />
+  </span>
+)) as unknown as LucideIcon
 export const PRIORITY: Record<number, { icon: LucideIcon; label: string; tone: string }> = {
   0: { icon: Signal, label: 'No priority', tone: 'text-fg-4' },
   1: { icon: AlertTriangle, label: 'Urgent', tone: 'text-fail-text' },
-  2: { icon: SignalHigh, label: 'High', tone: 'text-wait-text' },
-  3: { icon: SignalMedium, label: 'Medium', tone: 'text-fg-3' },
-  4: { icon: SignalLow, label: 'Low', tone: 'text-fg-3' },
+  2: { icon: bars(SignalHigh), label: 'High', tone: 'text-wait-text' },
+  3: { icon: bars(SignalMedium), label: 'Medium', tone: 'text-fg-3' },
+  4: { icon: bars(SignalLow), label: 'Low', tone: 'text-fg-3' },
 }
 
 // the team's mark where the Review list shows an avatar
@@ -212,7 +221,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
     // what its agent waits on you for: said on the row, so the list is the overview
     const asks = !t.busy && t.run?.state === 'done' ? askLine(t.run.next) : undefined
     const pr = t.prs[0] ?? t.pr
-    const mine = g.id === 'needs-you' || g.id === 'tend' // waiting on you: the whole title, it's what you came for
+    const mine = WAITS.includes(g.id) // waiting on you: the whole title, it's what you came for
     const done = isDone(t)
     return (
       <a key={t.id} data-flip={t.id} ref={active ? activeRef : undefined} {...linkTo(hrefOf('ticket', t.id), () => onSelect(t.id), !!(t.repo && away.has(t.repo)))} data-away={(t.repo && away.has(t.repo)) || undefined} data-held={(!!t.repo && !!held[t.repo] && !away.has(t.repo)) || undefined} title={t.repo && held[t.repo] ? `Actions off: ${held[t.repo]}` : undefined} aria-disabled={(t.repo && away.has(t.repo)) || undefined} onMouseEnter={() => prefetchFeed(`ticket:${t.id}`)} {...drag(t.id, pickable)} aria-current={active} style={t.repo ? appColor(t.repo).style : undefined}
@@ -239,7 +248,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
         <span className={`min-w-0 flex-1 transition-opacity ${(t.dimmed || done) && !active ? 'opacity-45 group-hover:opacity-100' : quiet && !active ? 'opacity-60 group-hover:opacity-100' : ''}`}>
           <span className={`${mine ? 'line-clamp-2' : 'block truncate'} text-body ${quiet || done ? '' : 'font-medium'} ${done ? 'line-through decoration-fg-4/60' : ''} leading-snug transition-colors ${active ? 'text-fg-1 ' : 'text-fg-2 group-hover:text-fg-1'}`}>{t.title}</span>
           <span className="mt-0.5 flex items-center gap-2 whitespace-nowrap text-meta text-fg-3">
-            <span className="flex shrink-0 items-center gap-1 font-mono"><P.icon className={`size-3 ${P.tone}`} aria-label={P.label} />{t.id}</span>
+            <span className="flex shrink-0 items-center gap-1 font-mono"><P.icon className={`size-3.5 ${P.tone}`} aria-label={P.label} />{t.id}</span>
             {done ? <span className="flex shrink-0 items-center gap-1 font-medium text-ok-text"><CircleCheck className="size-3" />{t.state}</span>
               : t.queued ? <span className="truncate text-fg-3" title={queuedText(t.queued)}>Queued · {t.queued.why}</span>
               : phase ? <span className="truncate text-run-text">{PHASE_LABEL[phase] ?? phase}</span>

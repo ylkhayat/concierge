@@ -28,7 +28,7 @@ export const nowOf = (next: Next, fallback: Now): Now => (next.data?.now?.line ?
  */
 export function NowLine({ now, stop, ledger, driver, fold }: {
   now: Now
-  fold?: { open: boolean; toggle: () => void; label: string; yours: boolean } // one column: the Next card folds under this line
+  fold?: { open: boolean; toggle: () => void; label: string; yours: boolean; quick?: ReactNode } // one column: the Next card folds under this line
   stop?: () => unknown // ends the agent's run
   ledger?: ReactNode // the run's plan and steps
   driver?: string // another page's agent drives this one: said, so a Go or a message from here is understood to go there
@@ -51,6 +51,8 @@ export function NowLine({ now, stop, ledger, driver, fold }: {
       </p>
       {now.since && <time className="shrink-0 font-mono text-micro tabular-nums text-fg-4" dateTime={now.since} title={`Since ${new Date(now.since).toLocaleString('en-GB')}`}>{elapsed(now.since, at)}</time>}
       {canStop && <Btn variant="ghost" size="sm" icon={Square} iconClass="size-3 fill-current" className="shrink-0 hover:text-fail-text" act={stopping}>{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>}
+      {/* one column: the page's own step as a small button on this line, so it is in sight while the Next card is folded */}
+      {fold?.quick && !fold.open && <span className="shrink-0 @[1100px]/thread:hidden">{fold.quick}</span>}
       {fold && (
         <button onClick={fold.toggle} aria-expanded={fold.open} title={fold.open ? 'Fold what comes next' : 'Show what comes next'}
                 className={`btn-ghost btn-sm inline-flex max-w-[45%] shrink-0 items-center gap-1 !px-1.5 @[1100px]/thread:hidden ${fold.yours && !fold.open ? 'font-medium text-accent-text' : ''}`}>
@@ -73,12 +75,13 @@ export function NowLine({ now, stop, ledger, driver, fold }: {
  * offer: start a run, post the review, open the PR), under the offer; `fallback` is the page's reading of now, shown
  * until /next has said its own.
  */
-export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, busy, own, ownTitle }: {
+export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, busy, own, ownTitle, quick }: {
   next: Next; fallback: Now
   stop?: () => unknown; ledger?: ReactNode
   here?: string[] // this page's own keys (a PR's id, exec:<run>): a driver that is none of them is named on the Now line
   replyUrl?: string; replanUrl?: string; busy?: boolean
   own?: ReactNode; ownTitle?: string
+  quick?: ReactNode // the page's own step, small: on the Now line where the Next card is folded (one column)
 }) {
   const now = nowOf(next, fallback), driver = next.data?.driver
   // one column (the panel is a tab, the chat has the width): the conversation is what the page is for, so the Next card
@@ -87,13 +90,14 @@ export function Dock({ next, fallback, stop, ledger, here, replyUrl, replanUrl, 
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [next.url])
   const ways = next.data?.steps?.directions?.length ?? 0
-  const fold = { open, toggle: () => setOpen(!open), yours: !!own || now.who === 'you', label: ownTitle ?? (ways ? `Next · ${ways} ${ways === 1 ? 'way' : 'ways'}` : 'Next') }
+  const fold = { open, toggle: () => setOpen(!open), yours: !!own || now.who === 'you', quick, label: ownTitle ?? (ways ? `Next · ${ways} ${ways === 1 ? 'way' : 'ways'}` : 'Next') }
   return (
     <section aria-label="Now and next" className="card flex max-h-full min-h-0 flex-col">
       <NowLine now={now} stop={stop} ledger={ledger} fold={fold} driver={driver && !here?.includes(driver.key) ? driver.label : undefined} />
-      {/* the page's own next step (Run, open the PR) is the one thing to do here: it stays in sight when the rest is folded.
-          Folded with it, the only action of the page was behind a "Next" nobody opened */}
-      <div className={`min-h-0 space-y-2 overflow-y-auto border-t border-line px-3 pb-2.5 pt-2 @[1100px]/thread:block ${open || own ? '' : 'hidden'}`}>
+      {/* the page's own next step (Run, open the PR) is the one thing to do here: where it has a small form (`quick`) that
+          is on the Now line while this is folded; where it has none, it stays in sight under the line. Folded away whole,
+          the only action of the page was behind a "Next" nobody opened */}
+      <div className={`min-h-0 space-y-2 overflow-y-auto border-t border-line px-3 pb-2.5 pt-2 @[1100px]/thread:block ${open || (own && !quick) ? '' : 'hidden'}`}>
         <div className={`space-y-2 @[1100px]/thread:block ${open ? '' : 'hidden'}`}>
         <p className="label text-fg-4">Next</p>
         {next.url && replyUrl

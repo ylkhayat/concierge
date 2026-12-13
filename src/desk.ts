@@ -18,7 +18,7 @@ export type Rules = { waiting: (p: PrView) => boolean; ticketGroup: (t: TicketVi
 
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 const pos = (p: PrView) => (p.stack ? p.stack.findIndex((s) => s.number === p.number) : 0)
-const ASKS = ['needs-you', 'tend']
+const ASKS = ['needs-you', 'tend', 'failed'] // (ExecList's WAITS)
 
 /** Your open work as units, the one to do first first: waiting on you, then agents at work, then not started. */
 export function units(prs: PrView[], tickets: TicketView[], rules: Rules): Unit[] {

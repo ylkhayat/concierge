@@ -12,7 +12,7 @@ import type { Overlay } from '../../server/explain.ts'
 import type { RunEvent } from '../../server/lifecycle.ts'
 import { ago, api, critUrl, enc, useDeck, useNow, useTheme, type Activity, type PrView, type TicketView, useWholeTicket } from '../lib.ts'
 import { useArm } from '../arm.tsx'
-import { groupOf, GROUPS, ticketWaits } from '../components/ExecList.tsx'
+import { groupOf, GROUPS, ticketWaits, WAITS } from '../components/ExecList.tsx'
 import { waiting } from '../components/PrList.tsx'
 import { Read, readingList } from '../components/Read.tsx'
 import type { Rules } from '../desk.ts'
@@ -81,7 +81,7 @@ export function MobileApp() {
   const pr = open?.kind === 'pr' ? prs?.find((p) => p.id === open.id) : undefined
   const ticket = open?.kind === 'ticket' ? tickets.find((t) => t.id === open.id) : undefined
   const tourPr = tour ? prs?.find((p) => p.id === tour) : undefined
-  const ticketsWaiting = tickets.filter((t) => ['needs-you', 'tend'].includes(groupOf(t).id)).length
+  const ticketsWaiting = tickets.filter((t) => WAITS.includes(groupOf(t).id)).length
   const prsWaiting = (prs ?? []).filter((p) => !p.closed && (waiting(p) || p.flow.state === 'asks')).length
   const toRead = prs ? readingList(prs, tickets, RULES).flatMap((g) => g.prs).filter(waiting).length : 0
   const working = (prs ?? []).filter(busyPr).length + tickets.filter((t) => t.busy).length

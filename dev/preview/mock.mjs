@@ -153,7 +153,7 @@ const quick = { // a card the quick call wrote: stored as a picture and labelled
       { label: 'Admin clicks Pause on a member', detail: 'The members table gets a Pause action next to Remove.', file: 'web/members/MemberRow.tsx' },
       { label: 'The seat is marked paused', detail: 'A pausedAt time on the seat; the member is signed out everywhere.', file: 'server/seats.ts' },
       { label: 'Billing skips paused seats', detail: 'The next invoice counts active seats only; resuming prorates the rest of the cycle.', file: 'server/billing/invoice.ts' }] } },
-  intent: { version: 'v1', status: 'Decided; 2 open', short: 'Pause, not a cheaper seat tier.', at: ago(5), long: '**Problem** …\n**Decision** …\n**Constraints** Billing changes ship behind the seats flag, as agreed in AC-198.',
+  intent: { version: 'v1', status: 'Decided; 2 questions open', short: 'Pause, not a cheaper seat tier.', at: ago(5), long: '**Problem** …\n**Decision** …\n**Constraints** Billing changes ship behind the seats flag, as agreed in AC-198.',
     diagram: { kind: 'fork', problem: 'Teams removed members to save money and lost their data and history', chosen: { label: 'A paused state on the seat', why: 'Keeps everything the member made, and billing only has to skip it.' },
       setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a pricing page change.' }, { label: 'Export, then remove', why: 'Loses history and comments; admins asked for less work, not more.' }],
       open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'] } },
@@ -163,7 +163,7 @@ const TOPICS = ['intent', 'understanding']
 const blankCard = (target, topic) => ({ target, topic, messages: [], stage: 'new', status: 'not discussed', summary: '', costUsd: 0 })
 const readyCard = (target, topic, more = {}) => ({ ...blankCard(target, topic), stage: 'open', status: quick[topic].status, summary: quick[topic].short, costUsd: 0.02, brief: structuredClone(quick[topic]), ...more })
 const agentCard = (target, topic) => ({ ...blankCard(target, topic), stage: 'concluded', status: agentCards[topic].status, summary: '', costUsd: 0, brief: { version: 'v1', status: agentCards[topic].status, short: '', long: '', at: ago(12), by: 'agent', card: agentCards[topic] } })
-const DRAFT = { intent: ['Decided; 2 open', 'Pause, not a cheaper seat tier.\nBilling only has to skip a paused seat.'], understanding: ['Pause keeps data, stops billing', 'An admin can pause a seat: the member keeps their data, can\'t sign in, and isn\'t billed from the next cycle.'] }
+const DRAFT = { intent: ['Decided; 2 questions open', 'Pause, not a cheaper seat tier.\nBilling only has to skip a paused seat.'], understanding: ['Pause keeps data, stops billing', 'An admin can pause a seat: the member keeps their data, can\'t sign in, and isn\'t billed from the next cycle.'] }
 const cardStore = new Map() // target → { intent, understanding }, each with `writing` (when it began) while it is written
 function cardsOf(target) {
   if (cardStore.has(target)) return cardStore.get(target)
