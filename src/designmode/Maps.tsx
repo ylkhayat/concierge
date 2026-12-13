@@ -49,7 +49,7 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
   return (
     <div className="flex h-full min-h-0">
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="space-y-3 p-4">
+        <div className="space-y-3 p-4 max-lg:pb-16">
           <header className="card px-4 py-3.5">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">

@@ -385,6 +385,7 @@ http.createServer(async (req, res) => {
   }
   // MOCK_CODEBASE=1|running|failed: the codebase map of acme/app (none: not mapped yet); running/failed also say the task over health
   if (p === '/base/plan') return json(res, { folders: 24, known: process.env.MOCK_CODEBASE ? 24 : 0, toMap: process.env.MOCK_CODEBASE ? 0 : 24, systems: true, estimateUsd: 0.8, complete: !!process.env.MOCK_CODEBASE, mapped: !!process.env.MOCK_CODEBASE })
+  if (p === '/codebase' && process.env.MOCK_CODEBASE === 'err') return json(res, { error: 'git failed' }, 500)
   if (p === '/codebase' && process.env.MOCK_CODEBASE && process.env.MOCK_CODEBASE !== 'nofail') {
     const f = (files, children = [], summary) => ({ children, files, summary, deeper: 0 })
     return json(res, { meta: { branch: 'main', sha: 'c0ffee1', mappedAt: new Date().toISOString(), folders: 24, costUsd: 0.8, complete: process.env.MOCK_CODEBASE === '1' },

@@ -35,7 +35,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   return (
     <div className="flex h-full min-h-0">
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl space-y-3 p-4">
+        <div className="mx-auto max-w-5xl space-y-3 p-4 max-lg:pb-16">
           <header className="card px-4 py-3.5">
             <div className="flex flex-wrap items-start gap-3">
               {/* the title keeps a readable measure: the actions go under it before it is squeezed into a few words a line */}
@@ -43,7 +43,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
                 <p className="text-meta text-fg-3">{p.repo}#{p.number} · {p.author}{p.tickets.length ? ` · ${p.tickets.join(', ')}` : ''}</p>
                 <h2 className="text-title font-semibold text-fg-1">{p.title}</h2>
                 <p className={`mt-0.5 text-meta ${TONE[s.tone]}`}>{s.text}</p>
-                {p.ui && <p className="text-meta text-fg-4" title={p.ui.files.join('\n')}>{p.ui.is ? 'Changes what people see' : 'Doesn’t change what people see'}: {p.ui.why}</p>}
+                {p.ui?.is && <p className="text-meta text-fg-4" title={p.ui.files.join('\n')}>{p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Tabs size="sm" label="Visuals for this PR" value={p.override ?? 'repo'} onChange={(v) => void setting.run(v)}
