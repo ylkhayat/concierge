@@ -7,7 +7,7 @@ import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
 import { inSettings } from '../copy.ts'
 import { shortcuts } from '../shortcuts.ts'
-import { viewsFor } from '../views.ts'
+import { VIEWS, viewsFor } from '../views.ts'
 import { Group, Row } from '../ui/settings.tsx'
 import { Button } from '../design/Button.tsx'
 import { type SettingsTab, home } from './shared.ts'
@@ -108,20 +108,20 @@ export function HowItWorks({ setup, health, go }: { setup?: SetupView; health?: 
         </div>
       )}
       <p className="text-small text-fg-2">
-        As <b className="font-semibold text-fg-1">{ROLES[role].label}</b>: the views {ROLES[role].rail.join(', ')}; {mine} skill{mine === 1 ? '' : 's'} of its own and {shared} shared.
+        As <b className="font-semibold text-fg-1">{ROLES[role].label}</b> you see {ROLES[role].rail.map((k) => VIEWS.find((x) => x.key === k)?.label ?? `${k.charAt(0).toUpperCase()}${k.slice(1)}`).join(', ')}.{mine + shared > 0 && ` ${mine} skill${mine === 1 ? '' : 's'} of its own, ${shared} shared.`}
         {role !== 'developer' && !Object.keys(own).length && <> It runs the developer’s commands until you give it its own <Button variant="bare" onClick={() => go('roles')} className="text-accent-text hover:underline">under Roles</Button>.</>}
       </p>
       {flows.filter((f) => f.on && SHOWN[role](f.name, own)).map((f) => (
         <section key={f.name} className="card p-4">
           <h3 className="mb-3 flex items-center gap-2 text-body font-semibold"><f.icon className="size-4 text-accent-text" />{f.name}</h3>
-          <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
+          <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))]">
             {f.steps.map((x, i) => (
               <li key={x.k} className="relative">
                 <Button variant="bare" onClick={() => go(x.at)} tip={x.tip} className="group h-full w-full rounded-ctl bg-hover px-3 py-2 text-left transition-colors hover:bg-active">
                   <span className="block label text-fg-4">{x.k}</span>
                   <span className={`mt-0.5 block text-small leading-snug text-fg-1 ${x.mono ? 'break-all font-mono' : ''}`}>{x.v}</span>
                 </Button>
-                {i < f.steps.length - 1 && <ArrowRight aria-hidden className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 lg:block" />}
+                {i < f.steps.length - 1 && <ArrowRight aria-hidden className="absolute -right-2 top-1/2 z-10 hidden size-3 -translate-y-1/2 text-fg-4 xl:block" />}
               </li>
             ))}
           </ol>
