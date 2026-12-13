@@ -455,7 +455,8 @@ export function App() {
 
   const reviewFrame = (
     <div className="relative flex min-h-0 flex-1">
-      <aside className={`${LIST_COL} ${detailOpen ? 'hidden' : 'flex'}`}>
+      {/* the Codebase column picks a repository: with one or none there is nothing to pick */}
+      {(!codebaseRepo || repos.length > 1) && <aside className={`${LIST_COL} ${detailOpen ? 'hidden' : 'flex'}`}>
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pb-1 pt-4">
           <a href="#" onClick={(e) => { e.preventDefault(); select(undefined) }} className="text-title font-semibold tracking-tight">{codebaseRepo ? 'Codebase' : 'Review'}</a>
           {!codebaseRepo && waitingBadge(needsYou)}
@@ -465,7 +466,7 @@ export function App() {
           {codebaseRepo ? <RepoListLive selected={codebaseRepo} onSelect={(r) => { setFocus(r); select(`codebase:${r}`) }} />
             : <ReviewList focus={focus} selected={selected} onSelect={select} query={query} onQuery={setQuery} tab={tab} onTab={setTab} picked={pickedPrs} onPick={setPickedPrs} toast={toast} />}
         </div>
-      </aside>
+      </aside>}
       <main data-detail className={`min-w-0 flex-1 overflow-hidden lg:block ${detailOpen ? 'block' : 'hidden'}`}>
         {codebaseRepo ? (
           <div key="codebase" className="h-full animate-[detail-in_180ms_var(--ease-snappy)]">

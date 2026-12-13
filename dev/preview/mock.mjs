@@ -391,6 +391,8 @@ http.createServer(async (req, res) => {
     return res.end(sc ? draw(sc.boxes) : draw([[part ?? 'Button', 8, 14, 84, 72]], 640, 360))
   }
   // MOCK_CODEBASE=1|running|failed: the codebase map of acme/app (none: not mapped yet); running/failed also say the task over health
+  // the Codebase view's left column: one row per repository of the setup (several with MOCK_ORGS=1), the first one mapped
+  if (p === '/base') return json(res, Object.keys(setupMock.config.repos).map((repo, i) => ({ repo, ...(i === 0 ? { meta: { branch: 'main', sha: 'c0ffee1deadbeef', mappedAt: new Date(Date.now() - 36e5).toISOString(), folders: 24 } } : {}) })))
   const cb = process.env.MOCK_CODEBASE && process.env.MOCK_CODEBASE !== 'none' // none: the 404 the real server sends before a first map
   if (p === '/base/plan') return json(res, { folders: 24, known: cb ? 24 : 0, toMap: cb ? 0 : 24, systems: true, estimateUsd: 0.8, complete: !!cb, mapped: !!cb })
   if (p === '/codebase' && process.env.MOCK_CODEBASE === 'none') return json(res, { error: 'acme/app is not mapped yet' }, 404)
