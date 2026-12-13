@@ -249,6 +249,8 @@ http.createServer(async (req, res) => {
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
     ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', process.env.MOCK_ALERTS ? ALERTS_() : [])
     if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '')) ev('health', { spentToday: 0, settings: { dailyBudgetUsd: 20 }, base: { 'acme/app': process.env.MOCK_CODEBASE === 'running' ? { state: 'running', queuedAt: new Date().toISOString(), startedAt: new Date().toISOString(), step: 'Reading apps/web', done: 41 } : { state: 'failed', queuedAt: new Date().toISOString(), endedAt: new Date().toISOString(), error: 'The checkout is missing: clone acme/app first' } } })
+    // the sidebar meter's week: the same dollars the accounts' use panel counts (Claude: (n * 1.3) % 5 a day, Claude (work): 0.8)
+    if (!/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '') && process.env.MOCK_SETTINGS !== 'empty') ev('health', { spentToday: 0.8, settings: { dailyBudgetUsd: null }, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })) })
     // MOCK_PATCH_MS=n: every n ms one PR changes (the second of the list: its size grows), sent as the server sends a
     // change (prs-patch); MOCK_TALK_MS=n: every n ms the first PR's run says a line (activity). For counting what the
     // page draws again for each (dev/overhaul/client-bench.mjs)
@@ -407,7 +409,7 @@ http.createServer(async (req, res) => {
     { name: '--accent', kind: 'color', values: { default: '#d6338a', dark: '#f06ab0' }, uses: 41 }, { name: '--surface', kind: 'color', values: { default: '#ffffff', dark: '#1b1b22' }, uses: 80 }, { name: '--text', kind: 'color', values: { default: '#1c1c24', dark: '#ececf1' }, uses: 120 },
     { name: '--radius-card', kind: 'radius', values: { default: '14px' }, uses: 22 }, { name: '--space-3', kind: 'spacing', values: { default: '12px' }, uses: 60 }, { name: '--font-body', kind: 'font', values: { default: 'Inter, sans-serif' }, uses: 4 }] }] })
   if (process.env.MOCK_TOKENS && p === '/visuals/tokens/ylkhayat/elbuffeh/draft') return json(res, { changes: [], turns: [] })
-  if (p === '/setup') return json(res, setupMock)
+  if (p === '/setup') return json(res, { checks: { github: { ok: true, detail: 'Signed in as me' }, crit: { ok: true, detail: '' } }, ...setupMock })
   // MOCK_PLANS=none: no plans at all; =more: a third one being drafted (nothing on its board yet)
   const drafting = { id: 'p3', title: 'Referral programme', method: 'agile', at: new Date().toISOString(), costUsd: 0, brief: 'Let customers invite friends and both get a month free. Fraud must be handled.', links: [], nodes: [], busy: true, live: 'Reading the brief and how invites work in the code...', messages: [{ who: 'you', text: 'Break this down.', at: new Date().toISOString() }] }
   if (p === '/plans/p3') return json(res, drafting)
@@ -430,7 +432,7 @@ http.createServer(async (req, res) => {
         { key: 'pr:acme/web#5990', kind: 'pr', id: 'acme/web#5990', label: 'Flaky checkout test', state: 'done', since: ago(180), tasks: 0, ended: 1, role: 'side' }],
       slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'pr:acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat' }), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1, { busy: true, run: 'exec:AI-1114' }), slot('studio', 'acme/api', 1)] })
   }
-  if (p === '/method') return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
+  if (p === '/method' && process.env.MOCK_SETTINGS === 'empty') return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
   if (p === '/skills/advice') return json(res, { busy: false })
   if (p === '/skills/view' && process.env.MOCK_SKILLS !== 'fail') {
     const day = (i) => new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10), per = (k) => Object.fromEntries(Array.from({ length: 30 }, (_, i) => [day(i), Math.max(0, Math.round(k * (1 + Math.sin(i * 1.3)) * (i < 15 ? 1.4 : 0.7)))]).filter(([, n]) => n))
@@ -443,7 +445,7 @@ http.createServer(async (req, res) => {
     const now = Math.floor(Date.now() / 1000), day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10)
     const accounts = [
       { id: 'claude', label: 'Claude', kind: 'claude', builtIn: true, models: { large: 'Opus', small: 'Haiku' }, available: true, signedIn: true, plan: { which: 'five', w: { resetsAt: now + 7200 } }, who: { email: 'me@acme.com', org: 'Acme', tier: 'Max', byToken: false }, today: { usd: 4.2, input: 820000, output: 96000, runs: 7 } },
-      { id: 'claude-2', label: 'Claude (work)', kind: 'claude', builtIn: false, models: { large: 'Opus', small: 'Haiku' }, available: false, why: 'At its limit until 18:40', limitedUntil: now + 3600, signedIn: true, who: { email: 'me@work.io', tier: 'Pro', byToken: true, tokenSet: 'sk-ant-…x9' }, fallbackToken: { set: 'sk-ant-…x9', inUse: false, everywhere: true }, today: { usd: 1.1, input: 200000, output: 30000, runs: 3 } },
+      { id: 'claude-2', label: 'Claude (work)', kind: 'claude', builtIn: false, models: { large: 'Opus', small: 'Haiku' }, available: false, why: 'At its limit until 18:40', limitedUntil: now + 3600, signedIn: true, who: { email: 'me@work.io', tier: 'Pro', byToken: true, tokenSet: new Date(Date.now() - 9 * 864e5).toISOString() }, fallbackToken: { set: 'sk-ant-…x9', inUse: false, everywhere: true }, today: { usd: 1.1, input: 200000, output: 30000, runs: 3 } },
       { id: 'openai', label: 'OpenAI', kind: 'openai', builtIn: true, models: { large: 'gpt-5', small: 'gpt-5-mini' }, available: true, openai: 'chatgpt', signedIn: true, today: { usd: 0, input: 0, output: 0, runs: 0 } },
       { id: 'llama', label: 'Llama', kind: 'llama', builtIn: true, models: { small: 'llama3.1' }, available: true, llama: { up: false, models: [] }, signedIn: true, today: { usd: 0, input: 0, output: 0, runs: 0 } } ]
     if (p === '/providers') return json(res, { use: { review: 'claude', revise: 'claude', exec: 'claude-2', small: 'claude' }, fallback: ['claude', 'claude-2', 'openai'], budgets: { 'claude-2': 5 }, stopAt: 90, login: { claude: { done: true, ok: true } },
@@ -467,6 +469,8 @@ http.createServer(async (req, res) => {
       { name: 'acme-style', description: 'How Acme writes code: naming, error handling, tests. Used when reviewing or revising any Acme repository.', company: true, mode: 'on', updatedAt: new Date(Date.now() - 3 * 864e5).toISOString(), machines: { studio: 'current', 'macbook-air': 'mirror' }, used: { count: 12, lastFor: 'PR #110', lastAt: new Date(Date.now() - 36e5).toISOString() } },
       { name: 'release-notes', description: 'Drafts release notes from merged PRs.', company: true, mode: 'off', updatedAt: new Date(Date.now() - 20 * 864e5).toISOString(), machines: { studio: 'current' } },
       { name: 'pdf', description: 'Read and make PDFs.', company: false, mode: 'on', updatedAt: new Date(Date.now() - 40 * 864e5).toISOString(), machines: { studio: 'current' } } ])
+    if (p === '/hooks') return json(res, { control: true, machine: 'studio', listening: true, port: 4747, funnelPort: 8443, funnel: { on: true, url: 'https://studio.acme.ts.net/hook', fleet: true }, token: { source: 'shared', scopes: ['repo', 'admin:repo_hook'], canHook: true }, repos: [{ repo: 'acme/app', watched: true, id: 1, live: true, lastAt: Date.now() - 6e4 }, { repo: 'acme/web', watched: true }], lastAt: Date.now() - 6e4, today: 14, bad: 0 })
+    if (p === '/skills') return json(res, ['concierge-explain', 'concierge-brief', 'my-brief', 'concierge-plan', 'commit'].map((name) => ({ name, invoke: name, description: `What ${name} does, in a line`, source: name.startsWith('concierge') ? 'concierge' : 'yours', kind: 'skill', command: `/${name}`, args: [] })))
     if (p === '/connections') return json(res, [{ name: 'claude.ai Linear', status: 'connected' }, { name: 'claude.ai Notion', status: 'needs-auth' }, { name: 'sentry', status: 'connected' }, { name: 'postgres-staging', status: 'failed' }])
     if (p === '/connections/custom') return json(res, ['postgres-staging'])
     if (p === '/connections/where') return json(res, { machines: ['studio', 'macbook-air'], signedIn: { studio: true, 'macbook-air': true }, has: { 'claude.ai Linear': { studio: 'connected', 'macbook-air': 'connected' } } })

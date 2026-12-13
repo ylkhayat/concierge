@@ -82,7 +82,8 @@ export function whoText(a: AccountView): string {
   const tier = w.tier ? ` · ${w.tier.charAt(0).toUpperCase()}${w.tier.slice(1)}` : ''
   if (a.signedIn === false) return 'Not signed in'
   if (!w.byToken) return w.email ? `${w.email}${tier}` : 'Signed in (no email reported)'
-  const set = w.tokenSet ? `, set ${new Date(w.tokenSet).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${w.tokenFrom && w.tokenFrom !== 'you' ? ` from ${w.tokenFrom}` : ''}` : ''
+  const setOn = w.tokenSet ? new Date(w.tokenSet) : undefined
+  const set = setOn && !Number.isNaN(setOn.getTime()) ? `, set ${setOn.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${w.tokenFrom && w.tokenFrom !== 'you' ? ` from ${w.tokenFrom}` : ''}` : ''
   // Anthropic doesn't name a token's owner: only a match with another account's usage places it (the line below)
   return `Setup token${set} · Anthropic doesn't show whose it is`
 }
@@ -214,15 +215,15 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
       <section className="space-y-2">
         <header className="px-0.5"><h3 className="text-small font-semibold text-fg-1">Who does what</h3><p className="text-meta text-fg-3">The account each kind of work runs on. A continued session stays where it started.</p></header>
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[520px] border-collapse text-small">
+          <table className="w-full table-fixed border-collapse text-small">
             <thead>
               <tr className="border-b border-line">
-                <th className="w-[40%] px-4 py-2.5 text-left font-normal text-fg-4" />
+                <th className="w-[34%] px-4 py-2.5 text-left font-normal text-fg-4" />
                 {v.accounts.map((a) => (
-                  <th key={a.id} className="px-2 py-2.5 text-center font-medium text-fg-2">
-                    <span className="inline-flex flex-col items-center gap-1">
+                  <th key={a.id} className="min-w-0 px-1 py-2.5 text-center font-medium text-fg-2">
+                    <span className="inline-flex max-w-full flex-col items-center gap-1">
                       <span className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}>{KINDS.find(([k]) => k === a.kind)![1][0]}</span>
-                      <span className="max-w-24 truncate text-meta" title={a.label}>{a.label}</span>
+                      <span className="max-w-full truncate text-meta" title={a.label}>{a.label}</span>
                       <span className={`size-1.5 rounded-full ${blocked(a) ? 'bg-wait' : 'bg-ok'}`} title={blocked(a) || 'Can take work'} />
                     </span>
                   </th>
@@ -236,7 +237,7 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
                   <tr key={w} className="hover:bg-hover/50">
                     <td className="px-4 py-2.5">
                       <div className="font-medium text-fg-1">{title}</div>
-                      <div className="text-meta text-fg-3">{r && r.using !== r.chosen ? <span className="text-wait-text">On {r.label} for now: {r.chosenLabel} can’t run</span> : hint}</div>
+                      <div className="text-meta text-fg-3">{r && r.using !== r.chosen ? <span className="text-wait-text">Runs on {r.label} for now</span> : hint}</div>
                     </td>
                     {v.accounts.map((a) => {
                       const on = chosen === a.id, off = a.kind === 'openai' && a.openai === 'none' && !on
@@ -358,7 +359,6 @@ export function Agents({ toast, onConnections, compact }: { toast: Toast; onConn
               <span className="w-5 text-right font-semibold tabular-nums text-fg-3">{i + 1}.</span>
               <span className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}>{KINDS.find(([k]) => k === a.kind)![1]}</span>
               <span className="font-medium">{a.label}</span>
-              {blocked(a) && <span className="truncate text-meta text-wait-text">{blocked(a)}</span>}
               <Button variant="outline" onClick={() => set({ fallback: v.fallback.filter((x) => x !== id) }, `${a.label} is no fallback`)} aria-label={`Remove ${a.label} from the fallbacks`} className="ml-auto shrink-0"><X className="size-3.5" /></Button>
             </div>
           )
@@ -573,7 +573,7 @@ export function AccountUsage() {
         <div className="flex h-16 items-end gap-1.5" aria-label="Tokens per day, last 7 days">
           {a.days.map((d) => (
             <div key={d.day} className="flex flex-1 flex-col items-center gap-1" title={`${d.day}: ${tokensShort(d.input)} in, ${tokensShort(d.output)} out, ${d.runs} run${d.runs === 1 ? '' : 's'}${d.usd ? `, $${d.usd.toFixed(2)}` : ''}`}>
-              <div className={`w-full rounded-sm ${d.day === today.day ? 'bg-accent' : 'bg-fill-strong'}`} style={{ height: `${Math.max(4, ((d.input + d.output) / peak) * 48)}px` }} />
+              <div className={`w-full ${d.input + d.output === 0 ? 'bg-line-strong' : `rounded-sm ${d.day === today.day ? 'bg-accent' : 'bg-fill-strong'}`}`} style={{ height: d.input + d.output === 0 ? '1px' : `${Math.max(4, ((d.input + d.output) / peak) * 48)}px` }} />
               <span className="text-micro text-fg-3">{new Date(d.day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'narrow' })}</span>
             </div>
           ))}
