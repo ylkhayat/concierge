@@ -353,7 +353,7 @@ http.createServer(async (req, res) => {
   }
   // Design: the list, a repository's baseline, a PR's capture, and the made-up screens themselves
   // Standup: three projects, one that skips "blocked" (its line crosses the empty stage), one with something in each
-  if (p === '/standup') return json(res, { since: new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: { did: ['Call with billing about proration'] },
+  if (p === '/standup') return json(res, { since: new URL(req.url, 'http://x').searchParams.get('since') ?? new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: { did: ['Call with billing about proration'] },
     did: [{ id: 'AC-200', title: 'Read the diff and checked how billing handles a paused seat', lead: 'Opened the PR for', project: 'Seat pausing' }, { id: 'AC-201', title: 'Proration path before it changes', lead: 'Merged', project: 'Seat pausing' },
       { id: 'AC-310', title: 'Desktop: admin view of members', lead: 'Reviewed', project: 'Acme for Desktop', review: true }, { id: 'AC-405', title: 'Flaky checkout test', lead: 'Fixed' }],
     blockers: [{ id: 'AC-205', title: 'Paused member still gets product emails?', why: 'An answer is owed on Linear', kind: 'answer', project: 'Seat pausing' }],
@@ -409,5 +409,24 @@ http.createServer(async (req, res) => {
   if (p === '/plans/teams') return json(res, { teams: [{ id: 't1', key: 'WA', name: 'Web App' }] })
   if (p === '/roles') return json(res, { joined: ['developer', 'product', 'design'], setups: {}, base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' }, owners: {} })
   if (p === '/skills') return json(res, [{ name: 'concierge-plan', invoke: '/concierge-plan', source: 'yours', command: '/concierge-plan' }])
+  // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_SKILLS=fail: the read fails)
+  if (p === '/running') {
+    const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(), none = process.env.MOCK_RUNNING === 'none'
+    const slot = (machine, repo, n, o = {}) => ({ machine, repo, slot: n, path: `/wt/${machine}/${repo.split('/').pop()}/pool-${n}`, busy: false, since: ago(40 * n), ...o })
+    return json(res, none ? { runs: [], slots: [] } : { jobs: { on: 'macbookpro', hosts: [{ name: 'macbookpro', up: true, here: true }, { name: 'studio', up: true, here: false }] },
+      runs: [{ key: 'pr:acme/web#6001', kind: 'pr', id: 'acme/web#6001', label: 'Pause a seat without losing the proration history across a very long title that keeps going', state: 'running', since: ago(12), machine: 'macbookpro', tasks: 1, ended: 0, helpers: 1 },
+        { key: 'pr:acme/web#6002', kind: 'pr', id: 'acme/web#6002', label: 'Desktop: invite flow', state: 'queued', since: ago(3), tasks: 0, ended: 0 },
+        { key: 'exec:AI-1114', kind: 'exec', id: 'AI-1114', label: 'Paused member still gets product emails', state: 'running', since: ago(30), machine: 'studio', tasks: 0, ended: 0, watches: [{ id: 'w1', check: 'CI on #6001', then: 'revise', until: ago(-60), at: ago(5) }] },
+        { key: 'pr:acme/web#5990', kind: 'pr', id: 'acme/web#5990', label: 'Flaky checkout test', state: 'done', since: ago(180), tasks: 0, ended: 1, role: 'side' }],
+      slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'pr:acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat' }), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1, { busy: true, run: 'exec:AI-1114' }), slot('studio', 'acme/api', 1)] })
+  }
+  if (p === '/method') return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
+  if (p === '/skills/advice') return json(res, { busy: false })
+  if (p === '/skills/view' && process.env.MOCK_SKILLS !== 'fail') {
+    const day = (i) => new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10), per = (k) => Object.fromEntries(Array.from({ length: 30 }, (_, i) => [day(i), Math.max(0, Math.round(k * (1 + Math.sin(i * 1.3)) * (i < 15 ? 1.4 : 0.7)))]).filter(([, n]) => n))
+    const row = (name, runs, score, verdict, k, extra = {}) => ({ name, runs, done: Math.round(runs * 0.9), failed: 1, cancelled: 0, costUsd: runs * 0.31, turns: 14, steers: runs, refusedRuns: 1, followed: 2, lastAt: new Date().toISOString(), kinds: {}, score, verdict, reasons: verdict === 'fix' ? ['Often run again', 'Tools refused'] : [], recent: [], perDay: per(k), before: 0, source: 'mine', tokens: 1800 + runs * 20, ...extra })
+    const skills = [row('concierge-review', 64, 91, 'good', 2), row('concierge-revise', 41, 78, 'watch', 1.4), row('concierge-plan', 22, 62, 'fix', 0.8), row('concierge-exec-with-a-very-long-skill-name', 9, 88, 'good', 0.3, { source: 'company' }), row('commit', 2, 70, 'few', 0.1)]
+    return json(res, { days: 30, runs: 160, withSkill: 138, skills, installed: [...skills.map((s) => ({ name: s.name, source: s.source, tokens: s.tokens })), { name: 'old-helper', source: 'mine', tokens: 900 }], perDay: per(5), advice: [{ kind: 'modify', skill: 'concierge-plan', title: 'Tighten concierge-plan', why: 'Runs are redone within two hours more than most; its steps ask for the same thing twice.' }] })
+  }
   json(res, { error: 'mock' }, 404)
 }).listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))

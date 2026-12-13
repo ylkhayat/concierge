@@ -134,7 +134,7 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
           <Crosshair className={`size-3.5 ${picked ? 'text-accent-text' : 'text-fg-4'}`} />
           {picked ? <><span className="font-medium text-fg-1">Focusing on {picked}</span><span className="text-fg-3">· the rest is dimmed</span>
               <button onClick={focus.clear} title="Esc" className="ml-auto inline-flex items-center gap-1 rounded-ctl px-1.5 py-0.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1"><X className="size-3" />Clear<kbd className="ml-1 rounded border border-line-strong px-1 font-sans text-micro text-fg-4">Esc</kbd></button></>
-            : <span className="text-fg-3">Pick what to talk about: hover a ticket and press <kbd className="rounded border border-line-strong px-1 font-sans text-micro">Space</kbd> (or click its target); the rest dims</span>}
+            : <span className="text-fg-3">Hover a ticket and press <kbd className="rounded border border-line-strong px-1 font-sans text-micro">Space</kbd> to pick what to talk about</span>}
         </p>
       )}
       {shown.length ? (

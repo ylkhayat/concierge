@@ -102,7 +102,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
         {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
         {!s ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : (
           <div className="mt-5 grid min-h-0 flex-1 gap-5 max-xl:overflow-y-auto xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">
-            <div className="flex min-h-0 flex-col gap-3 max-xl:min-h-120">
+            <div className="flex min-h-0 min-w-0 flex-col gap-3 max-xl:min-h-120">
               <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket} />
               <div className="grid shrink-0 gap-3 md:grid-cols-3">
                 <Own title="Did · your notes" own={notes.did} onOwn={(l) => setNotes('did', l)} placeholder="Something you did (a call, a spike)" />
@@ -110,7 +110,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
                 <Own title="Next · your notes" own={notes.next} onOwn={(l) => setNotes('next', l)} placeholder="A plan for today" />
               </div>
             </div>
-            <aside className="min-h-0 space-y-4 overflow-y-auto pb-2">
+            <aside className="min-h-0 min-w-0 space-y-4 overflow-y-auto pb-2">
               <WrittenPanel w={s.written} day={day} writing={writing} onWrite={write} onCopy={copyWritten} onOpen={onOpenTicket} titles={titles} empty={empty} />
               <Calendar from={from} onPick={setFrom} busy={busy} />
             </aside>
@@ -225,9 +225,9 @@ function Calendar({ from, onPick, busy }: { from: string; onPick: (k: string) =>
             <span key={k} className={`relative py-0.5 ${band}`}>
               <Button variant="bare" onClick={() => onPick(k)} disabled={future} title={`${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${n ? ` · ${n} thing${n === 1 ? '' : 's'} done` : ''}`}
                       className={`mx-auto flex size-7 flex-col items-center justify-center rounded-ctl text-small tabular-nums transition-colors disabled:cursor-default disabled:opacity-30
-                        ${start ? 'bg-accent font-semibold text-on-accent' : end ? 'font-semibold text-accent-text ring-1 ring-accent/50' : sat || sun ? 'text-fg-3 hov ' : 'text-fg-2 hov '}`}>
+                        ${start ? 'bg-accent/25 font-semibold text-accent-text' : end ? 'font-semibold text-accent-text ring-1 ring-accent/50' : sat || sun ? 'text-fg-3 hov ' : 'text-fg-2 hov '}`}>
                 {d.getDate()}
-                <span className={`mt-px h-1 w-1 rounded-full ${n ? (n > 6 ? 'bg-accent' : n > 2 ? 'bg-accent/40' : 'bg-accent/40') : 'bg-transparent'} ${start ? 'bg-white/80' : ''}`} />
+                <span className={`mt-px h-1 w-1 rounded-full ${n ? (n > 6 ? 'bg-accent' : n > 2 ? 'bg-accent/40' : 'bg-accent/40') : 'bg-transparent'} ${start ? 'bg-accent-text' : ''}`} />
               </Button>
             </span>
           )
@@ -255,7 +255,7 @@ export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles,
         {w && <button onClick={onCopy} title="Copy the written summary" className="btn-ghost btn-sm inline-flex items-center gap-1"><Copy className="size-3.5" />Copy the summary</button>}
         {w && <span className="text-meta text-fg-3">{new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {ago(w.at, Date.now())} · from {w.tickets} ticket{w.tickets === 1 ? '' : 's'}</span>}
         <Button variant="bare" onClick={onWrite} disabled={writing || empty} title="Write it now from the facts as they are (a small model call)"
-                className={`${btn} ml-auto ${w && !w.stale ? 'text-fg-2 ring-1 ring-line-strong hover:text-fg-1' : 'bg-accent text-on-accent hover:bg-accent'}`}>
+                className={`${btn} ml-auto text-fg-2 ring-1 ring-line-strong hover:text-fg-1`}>
           {writing ? <Spinner size="sm" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}{w ? 'Rewrite' : 'Write it'}
         </Button>
       </div>
