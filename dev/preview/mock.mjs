@@ -111,6 +111,7 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
     requested: !mine, mine, ...(mine && { unresolved: [3, 0, 2, 0][(i >> 2) % 4], awaiting: [2, 0, 2, 0][(i >> 2) % 4], verdicts: [[], [], [{ who: 'dev2', state: 'CHANGES_REQUESTED' }], [{ who: 'dev1', state: 'APPROVED' }]][(i >> 2) % 4] }), closed: false, dismissed: false, hasBody: false, background: 0, repoPath: '/code/app', status, missing: [], linked: [],
     flow: { state: mine ? 'feedback' : 'to-review', step: 0, why: 'Requested from you', next: 'run', also: [] } }
 })
+if (listPrs[2]) listPrs[2].flow = { state: 'asks', step: 2, why: 'Its review stopped on a decision only you can make.', next: 'answer', also: ['run'] }
 // your three PRs #103, #107 and #111 stand on each other as one stack (bottom to top)
 { const st = listPrs.filter((p) => p.mine).slice(0, 3); const refs = st.map((p, i) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, head: p.head, base: i ? st[i - 1].head : 'main', author: 'me', draft: false })); st.forEach((p, i) => { p.stack = refs; p.base = refs[i].base }) }
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
@@ -310,6 +311,11 @@ http.createServer(async (req, res) => {
     return json(res, { id: `w${n}`, target: n % 2 ? `work:w${n}` : m, members: n % 2 ? [me, ...[{ key: 'ticket:AC-205', kind: 'ticket', label: 'AC-205', title: 'a ticket' }, { key: 'pr:acme/app#101', kind: 'pr', label: '#101', title: 'a PR' }].filter((x) => x.key !== m)] : [me], links: [], said: [] })
   }
   if (LIST && /^\/(prs\/[^/]+|exec\/tickets\/[^/]+)\/activity$/.test(p)) return feedJson(res, p)
+  // the next design's work page: a PR whose agent asks (#102: two ways, one with a decision), and one whose review is at work (#110)
+  if (LIST && decodeURIComponent(p) === '/prs/acme/app#102/next') return json(res, { turn: 't1', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'keep the seats flag?', tone: 'wait' }, steps: { source: 'agent', directions: [
+    { title: 'Keep the flag', by: 'agent', recommended: true, steps: [{ id: 'a', act: 'decide', text: 'Keep the seats flag for one more release, or remove it with this PR?', need: 'must', blocking: true, options: [{ label: 'Keep it one more release', recommended: true }, { label: 'Remove it now' }] }, { id: 'b', act: 'agent', text: 'Update the billing tests for a paused seat', need: 'should' }] },
+    { title: 'Ship without the flag', by: 'agent', steps: [{ id: 'c', act: 'agent', text: 'Remove the flag and the checks that read it', need: 'must' }] }] } })
+  if (LIST && decodeURIComponent(p) === '/prs/acme/app#110/next') return json(res, { now: { who: 'agent', state: 'working', line: 'The agent is working', detail: 'Reading the diff', since: new Date(now - 240e3).toISOString(), stop: true, tone: 'run' } })
   if (p === '/exec/run-AC-207/next') return json(res, { now: { who: 'nobody', state: 'failed', line: "The agent's run failed: pnpm test failed: 2 tests in server/billing.test.ts", tone: 'fail' } })
   if (p === '/exec/run-AC-202/next') return json(res, { now: { who: 'agent', state: 'working', line: 'The agent is working', detail: 'Implementing', since: new Date(now - 840e3).toISOString(), stop: true, tone: 'run' } })
   if (p === '/events') { res.writeHead(204); return res.end() }
