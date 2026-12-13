@@ -173,7 +173,8 @@ export function usePrThread({ pr, feed, now, onBack, toast, prs, onSelect, sync,
       </Chip>
       )}
 
-      {job && (
+      {/* while it runs, the status chip, the Shipping tile and the Now line already say so: the chip is for what it did */}
+      {job && job.state !== 'running' && job.state !== 'queued' && (
         <Chip icon={job.error ? TriangleAlert : job.denials?.length ? ShieldAlert : Bot} tone={job.error ? 'rose' : job.denials?.length ? 'amber' : 'zinc'}
               label={<>{KIND[job.kind]} · {job.state}{job.endedAt ? ` · ${duration(job.startedAt, job.endedAt)}` : ''}{job.costUsd != null ? ` · $${job.costUsd.toFixed(2)}` : ''}</>}>
           <dl className="space-y-2 text-small">
