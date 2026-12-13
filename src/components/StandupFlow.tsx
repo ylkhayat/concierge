@@ -28,6 +28,12 @@ const STAGES: { id: Stage; label: string; tone: string }[] = [
   { id: 'blockers', label: 'Blocked', tone: 'text-wait-text' },
   { id: 'next', label: 'Next', tone: 'text-accent-text' },
 ]
+/** Whether the window fits the three columns side by side; narrower, they stack, one stage under the other. */
+function useSideBySide() {
+  const [on, setOn] = useState(() => matchMedia('(min-width: 900px)').matches)
+  useEffect(() => { const m = matchMedia('(min-width: 900px)'), f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  return on
+}
 const ROWS = 6 // a box shows this many tickets, then says how many more
 /** A steady hue per project, from its name: the same colour every day, without a table to keep. */
 // Lanes take one of a few hues far apart on the wheel, kept away from the two row marks (violet: my work, amber:
@@ -110,6 +116,7 @@ const Wire = ({ hue, moving, className }: { hue?: number; moving?: boolean; clas
 export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]; counts: Record<Stage, number>; onOpen: (id: string) => void; focusKey?: string }) {
   const shown = lanes.filter((l) => STAGES.some((s) => l.rows[s.id].length))
   const picks = useFocus(focusKey)
+  const wide = useSideBySide()
   // Space over a ticket picks it (or lets it go); Esc lets every pick go. Never while typing
   const over = useRef<string>(undefined), latest = useRef(picks)
   latest.current = picks
@@ -128,7 +135,7 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
   const laneLit = (l: Lane) => !focus.on.size || STAGES.some((s) => l.rows[s.id].some((r) => focus.on.has(r.id)))
   return (
     <FocusCtx.Provider value={focus}>
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-[var(--bg-app)] ring-1 ring-line">
+    <div className="flex flex-col overflow-hidden rounded-card bg-[var(--bg-app)] ring-1 ring-line">
       {shown.length > 0 && (
         <p className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-meta">
           <Crosshair className={`size-3.5 ${picked ? 'text-accent-text' : 'text-fg-4'}`} />
@@ -137,9 +144,25 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
             : <span className="text-fg-3">Hover a ticket and press <kbd className="rounded border border-line-strong px-1 font-sans text-micro">Space</kbd> to pick what to talk about</span>}
         </p>
       )}
-      {shown.length ? (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className="grid min-w-[760px] grid-cols-3 gap-x-10 gap-y-5 p-4 pt-0">
+      {shown.length && !wide ? (
+        <div className="space-y-5 p-4">
+          {STAGES.map((stage, k) => { const here = shown.filter((l) => l.rows[stage.id].length); return here.length === 0 ? null : (
+            <section key={stage.id} className="space-y-2">
+              <p className="flex items-center gap-2 text-body font-semibold">
+                <span className={`flex size-6 items-center justify-center rounded-full bg-fill text-meta ${stage.tone}`}>{k + 1}</span>
+                <span className="text-fg-1">{stage.label}</span><span className="text-small tabular-nums text-fg-3">{counts[stage.id]}</span>
+                {k === 0 && <span className="ml-auto flex items-center gap-3 text-micro font-normal text-fg-3">
+                  <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ backgroundColor: MINE }} />My work</span>
+                  <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ backgroundColor: REVIEW }} />Reviews</span>
+                </span>}
+              </p>
+              {here.map((lane) => <BoxNode key={`${lane.name}:${stage.id}`} lane={lane} stage={stage.id} hue={lane.name ? hueOf(lane.name) : undefined} onOpen={onOpen} />)}
+            </section>
+          ) })}
+        </div>
+      ) : shown.length ? (
+        <div>
+          <div className="grid grid-cols-3 gap-x-10 gap-y-5 p-4 pt-0">
             {STAGES.map((stage, k) => (
               <p key={stage.id} className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-[var(--bg-app)] px-1 pb-1 pt-3.5 text-body font-semibold">
                 <span className={`flex size-6 items-center justify-center rounded-full bg-fill text-meta ${stage.tone}`}>{k + 1}</span>
