@@ -84,7 +84,7 @@ export function AlertDock({ alerts, now, onOpen }: { alerts: Alert[]; now: numbe
         if ((e as unknown as ToggleEvent).newState === 'open') panel.current?.querySelector<HTMLButtonElement>('[data-alert]')?.focus()
         else setAll(false)
       }} style={{ positionAnchor: '--alert-panel', positionArea: 'top span-left', inset: 'auto' } as CSSProperties}
-           className="m-0 mb-1.5 max-h-[calc(100vh/var(--z)-60px)] w-[min(400px,calc(100vw/var(--z)-24px))] overflow-y-auto overscroll-contain rounded-card border-0 bg-surface-1 p-1.5 text-fg-2 shadow-2xl ring-1 ring-line ">
+           className="m-0 mb-1.5 max-h-[calc(100vh/var(--z)-60px)] w-[min(400px,calc(100vw/var(--z)-24px))] overflow-y-auto overscroll-contain rounded-card border-0 bg-surface-1 p-1.5 text-fg-2 shadow-e2 ring-1 ring-line ">
         {section('Needs you', needs, SHOWN.needs, 'text-wait-text')}
         {section('Updates', updates, SHOWN.updates, 'text-fg-3')}
         <div className="mt-1 flex items-center gap-2 border-t border-line px-2.5 pb-1 pt-2 text-meta font-medium ">

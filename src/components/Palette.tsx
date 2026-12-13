@@ -70,7 +70,11 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
       </label>
       {keys ? (
         <dl className="grid max-h-[calc(55vh/var(--z))] grid-cols-[auto_1fr] gap-x-6 gap-y-2 overflow-y-auto px-5 py-4 text-body">
-          {allKeys.map(([k, what]) => [
+          {allKeys.flatMap(([k, what]) => {
+            // "g r · g e" for "Review, Ship": one row a key, so each key sits beside its own name
+            const ks = k.split(' · '), ws = what.split(', ')
+            return ks.length > 1 && ks.length === ws.length ? ks.map((x, i) => [x, ws[i]] as const) : [[k, what] as const]
+          }).map(([k, what]) => [
             <dt key={`k${k}`} className="text-right"><kbd className="rounded-chip bg-hover px-1.5 py-0.5 font-sans text-small text-fg-1 ring-1 ring-line">{k}</kbd></dt>,
             <dd key={`d${k}`} className="text-fg-2">{what}</dd>,
           ])}
@@ -84,8 +88,10 @@ export function Palette({ prs, tickets, commands, keys: allKeys, onPr, onTicket 
                       className={`flex w-full items-center gap-2.5 rounded-ctl px-3 py-2 text-left text-body ${i === at ? 'sel text-fg-1' : 'text-fg-2'}`}>
                 <e.icon className={`size-4 shrink-0 ${i === at ? 'text-accent-text' : 'text-fg-4'}`} />
                 {e.ref && <span className="shrink-0 text-small tabular-nums text-fg-4">{e.ref}</span>}
-                <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                {e.hint && <span className="shrink-0 text-meta text-fg-4">{e.hint}</span>}
+                {/* a PR or ticket gives its title the room; a command keeps its name whole and lets its hint be cut */}
+                <span className={e.ref ? 'min-w-0 flex-1 truncate' : 'shrink-0'}>{e.label}</span>
+                {!e.ref && !e.hint && <span className="flex-1" />}
+                {e.hint && <span className={e.ref ? 'shrink-0 text-meta text-fg-4' : 'min-w-0 flex-1 truncate text-right text-meta text-fg-4'}>{e.hint}</span>}
                 {i === at && <CornerDownLeft className="size-3.5 shrink-0 text-fg-4" />}
               </button>
             </li>
