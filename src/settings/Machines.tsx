@@ -64,7 +64,7 @@ export function Update() {
   // server code (bin/ only) is deployed without a rebuild, so the running version stays one behind it
   const same = (a?: string) => !!a && !!u?.latest && (u.latest.sha.startsWith(a) || a.startsWith(u.latest.sha))
   const behind = !!u?.latest && !!runs && !same(runs) && !same(u?.deployed)
-  const title = u?.version ? `Running ${label(u.version)} (${sha(u.version)})` : runs ? `Running ${runs}` : 'Update'
+  const title = u?.version ? `Running ${label(u.version)}${sha(u.version) ? ` (${sha(u.version)})` : ''}` : runs ? `Running ${runs}` : 'Update'
   const hint = gone && busy ? 'Restarting: this page reconnects by itself in a few seconds.'
     : st?.text ?? 'Pulls the latest Concierge and restarts it once no agent is working.'
   return (

@@ -318,12 +318,13 @@ function Services({ toast }: { toast: Toast }) {
       <ConnectCard toast={toast} />
       <Muting items={list} toneOf={(c) => (c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad')} row={(c, hide) => (
           <ConnectorRow key={c.name} raw={c.name} hide={hide}
-            extra={<>{custom.includes(c.name) && <ActBtn variant="bare" run={() => drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</ActBtn>}<OnMachines w={w} name={c.name} /><Uses name={c.name} isOn={isOn} toggle={toggle} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
+            extra={<><OnMachines w={w} name={c.name} /><Uses name={c.name} isOn={isOn} toggle={toggle} />{owners.length > 1 && <UsedBy owners={owners} on={scope[c.name] ?? []} onToggle={(o) => keep(c.name, o)} />}</>}
             tone={c.status === 'connected' || c.coveredBy ? 'ok' : c.status === 'needs-auth' ? 'warn' : 'bad'}
             status={c.coveredBy ? `Via ${nameOf(c.coveredBy).name}` : c.status === 'connected' ? 'Connected' : c.status === 'needs-auth' ? 'Needs sign-in' : 'Failed'}
             action={c.status === 'needs-auth' && !c.coveredBy && (c.name.startsWith('claude.ai ')
               ? <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer" title="On claude.ai, signed in with the agents' account" className={chip}>Connect</a>
-              : <Login name={c.name} toast={toast} onDone={setList} />)} />
+              : <Login name={c.name} toast={toast} onDone={setList} />)
+              || (custom.includes(c.name) && <ActBtn variant="bare" run={() => drop(c.name)} className="text-meta text-fg-4 hover:text-fail-text">Remove</ActBtn>)} />
         )} />
       <AddConnector />
     </div>
