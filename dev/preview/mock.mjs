@@ -381,7 +381,11 @@ http.createServer(async (req, res) => {
     return res.end(sc ? draw(sc.boxes) : draw([[part ?? 'Button', 8, 14, 84, 72]], 640, 360))
   }
   if (p === '/setup') return json(res, setupMock)
-  if (p === '/plans') return json(res, { plans: [plan, big].map((x) => ({ id: x.id, title: x.title, method: x.method, count: x.nodes.length, made: 0, at: x.at })) })
+  // MOCK_PLANS=none: no plans at all; =more: a third one being drafted (nothing on its board yet)
+  const drafting = { id: 'p3', title: 'Referral programme', method: 'agile', at: new Date().toISOString(), costUsd: 0, brief: 'Let customers invite friends and both get a month free. Fraud must be handled.', links: [], nodes: [], busy: true, live: 'Reading the brief and how invites work in the code...', messages: [{ who: 'you', text: 'Break this down.', at: new Date().toISOString() }] }
+  if (p === '/plans/p3') return json(res, drafting)
+  if (p === '/plans' && process.env.MOCK_PLANS === 'none') return json(res, { plans: [] })
+  if (p === '/plans') return json(res, { plans: [plan, big, ...(process.env.MOCK_PLANS === 'more' ? [drafting] : [])].map((x) => ({ id: x.id, title: x.title, method: x.method, count: x.nodes.length, made: 0, at: x.at, busy: x.busy })) })
   if (p === '/plans/p2') return json(res, big)
   if (p === '/plans/p1') return json(res, plan)
   if (p === '/plans/projects') return json(res, { projects: [{ id: 'a', name: 'Desktop: Administration', mine: true, targetDate: '2026-12-20' }, { id: 'b', name: 'A good MCP', lead: 'Jonas', mine: false }] })

@@ -188,7 +188,7 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
       </header>
       {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
       <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-[1.2] flex-col overflow-hidden bg-surface-2/40 max-lg:overflow-y-auto max-lg:border-b max-lg:border-line lg:flex-1">
+        <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-[1.2] flex-col overflow-y-auto bg-surface-2/40 max-lg:border-b max-lg:border-line lg:flex-1">
           {whatIf.nodes.length > 0 && <PlanBar p={whatIf} set={set} say={sayTo} refining={refining} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
@@ -196,13 +196,13 @@ export function PlanView({ id, toast }: { id: string; toast: Toast }) {
           {!p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
           {tried.length > 0 && <ScenarioBar p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
           {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
-          <div className="relative min-h-0 flex-1 max-lg:h-85 max-lg:flex-none">
+          <div className="relative min-h-56 flex-1 max-lg:h-85 max-lg:flex-none">
             {/* the plan, or the draft on top of it: a first draft (nothing applied yet) is drawn too, not only once applied */}
             {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                 <Sparkles className="size-7 text-accent-text" />
                 <p className="text-body font-semibold text-fg-1">{p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}</p>
-                <p className="max-w-sm text-small text-fg-3">Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the time it is worth marked.</p>
+                {!(p.busy || tried.length) && <p className="max-w-sm text-small text-fg-3">Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the time it is worth marked.</p>}
               </div>
             ) : <PlanStream p={board} noGaps={wide} base={tried.length ? p : undefined} draft={paced} fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined} onMove={p.creating ? undefined : move} colorBy={colorBy} people={people} pace={pace} selected={selected} onSelect={setSelected} onExplore={(g) => !p.busy && void sayTo(explore(g))} compact={compact} open={compact ? new Set() : openSet} onToggle={toggle} legend={legend} />}
             {selected && <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />}
