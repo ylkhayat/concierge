@@ -1,6 +1,6 @@
 import { useSettled } from '../settle.ts'
 import {
-  Activity as ActivityIcon, ArrowUpRight, BookOpen, Bot, CheckCheck, ChevronDown, ChevronRight, GitPullRequest, LoaderCircle,
+  ArrowUpRight, BookOpen, Bot, CheckCheck, ChevronDown, ChevronRight, GitPullRequest, LoaderCircle,
   Check, Copy, Megaphone, MessagesSquare, Moon, MoreHorizontal, Play, RefreshCw, Monitor, Sparkles, Square, Sun, Ticket as TicketIcon, Zap,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -137,7 +137,7 @@ function Head({ title, sub, onMenu, machine, children }: { title: string; sub: s
           <h1 className={`origin-left truncate font-bold leading-tight tracking-tight transition-[font-size] duration-200 ease-[var(--ease-out)] ${slim ? 'text-title' : 'text-display'}`}>{title}</h1>
           {!slim && <p className="truncate text-body text-fg-3">{sub}{machine && <span className="text-fg-3"> · on {machine[0].toUpperCase() + machine.slice(1)}</span>}</p>}
         </div>
-        <Button variant="bare" onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all ${slim ? 'size-8' : 'size-10 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></Button>
+        <Button variant="bare" onClick={onMenu} aria-label="More" className={`flex shrink-0 items-center justify-center rounded-full text-fg-2 transition-all ${slim ? 'relative size-8 before:absolute before:-inset-2' : 'size-11 bg-surface-1 shadow-sm ring-1 ring-line '}`}><MoreHorizontal className="size-5" /></Button>
       </div>
       {children}
     </header>
@@ -156,7 +156,7 @@ function Chips({ groups }: { groups: ChipGroup[] }) {
         gi > 0 && <span key={`d${gi}`} aria-hidden className="mx-1 h-5 w-px shrink-0 bg-fill-strong" />,
         ...g.options.map((o) => (
           <Button variant="bare" key={`${gi}:${o.id}`} onClick={() => g.onChange(o.id)} aria-pressed={g.value === o.id}
-                  className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-body font-medium transition-[background-color,color,scale] duration-150 ${g.value === o.id ? 'sel text-fg-1' : 'bg-surface-1 text-fg-2 ring-1 ring-line '}`}>
+                  className={`relative flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-body font-medium before:absolute before:-inset-y-1 before:inset-x-0 transition-[background-color,color,scale] duration-150 ${g.value === o.id ? 'sel text-fg-1' : 'bg-surface-1 text-fg-2 ring-1 ring-line '}`}>
             {o.label}{o.n !== undefined && <span className="tabular-nums opacity-55">{o.n}</span>}
           </Button>
         )),
@@ -171,7 +171,7 @@ function Section({ title, dot, n, folded, children }: { title: string; dot?: str
   if (!n) return null
   return (
     <section className="px-4 pt-4">
-      <Button variant="bare" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-1 pb-2 text-left">
+      <Button variant="bare" onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-2 px-1 text-left">
         {dot && <span className={`size-2 rounded-full ${dot}`} />}
         <h2 className="text-reading font-semibold text-fg-2 ">{title}</h2>
         <span className="text-body tabular-nums text-fg-3">{n}</span>
@@ -211,7 +211,7 @@ function StandupTab({ tickets, toast, onOpen, onMenu, machine }: { tickets: Tick
     <>
       <Head machine={machine} title="Standup" sub={since ? `${day === new Date().toLocaleDateString('sv') ? 'Today' : 'Next'} · since ${since}` : 'Gathering what you did…'} onMenu={onMenu}>
         <div className="px-5 pb-2.5">
-          <button onClick={copy} disabled={!s} className="flex h-10 w-full items-center justify-center gap-2 rounded-full btn-primary text-body font-semibold disabled:opacity-40">
+          <button onClick={copy} disabled={!s} className="flex h-11 w-full items-center justify-center gap-2 rounded-full btn-primary text-body font-semibold disabled:opacity-40">
             {copied ? <Check className="size-4" /> : <Copy className="size-4" />}Copy the facts
           </button>
         </div>
@@ -303,7 +303,7 @@ function TicketSheet({ t: given, prs, feed, now, toast, onClose, onPr }: { t: Ti
   const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
-           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${g.dot}`} />{g.title}<span className="font-mono">{t.id}</span><span>{t.team}</span></span>
+           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{t.id}</span><span>{t.team}</span></span>
              <span className="mt-1 block text-display font-semibold leading-snug tracking-tight">{t.title}</span></>}
            footer={t.busy
              ? <Btn variant="bare" act={stopping} disabled={!run} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn>
@@ -373,11 +373,11 @@ function Prs({ prs, now, onOpen, onMenu, machine }: { prs: PrView[]; now: number
   }
   return (
     <>
-      <Head machine={machine} title="Pull requests" sub={`${asks.length + needs.length} waiting on you · ${work.length} agent${work.length === 1 ? '' : 's'} at work`} onMenu={onMenu}>
+      <Head machine={machine} title="Pull requests" sub={asks.length + needs.length ? `${asks.length + needs.length} waiting on you` : 'Nothing waiting on you'} onMenu={onMenu}>
         <div className="px-5 pb-3">
           <div className="grid grid-cols-2 rounded-ctl bg-fill/70 p-1">
             {(['review', 'mine'] as const).map((v) => (
-              <Button variant="bare" key={v} onClick={() => setSide(v)} className={`h-9 rounded-ctl text-reading font-semibold transition-all ${side === v ? 'sel' : 'text-fg-3'}`}>
+              <Button variant="bare" key={v} onClick={() => setSide(v)} className={`relative h-10 rounded-ctl text-reading font-semibold transition-all before:absolute before:-inset-y-0.5 before:inset-x-0 ${side === v ? 'sel' : 'text-fg-3'}`}>
                 {v === 'review' ? 'To review' : 'Mine'} <span className="tabular-nums opacity-50">{open.filter((p) => !!p.mine === (v === 'mine')).length}</span>
                 {/* what waits on you on each side, so the other side's never hides */}
                 {((w) => w > 0 && <span className="ml-1.5 inline-block min-w-[18px] rounded-full bg-wait px-1 align-[1px] text-meta font-bold leading-[18px] text-white">{w}</span>)(open.filter((p) => !!p.mine === (v === 'mine') && !busyPr(p) && (p.flow.state === 'asks' || waiting(p))).length)}
@@ -426,7 +426,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
   const here = nowOf(nextQ, fallback)
   return (
     <Sheet onClose={onClose}
-           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className={`size-2 rounded-full ${m.dot}`} />{m.label}<span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</span>
+           title={<><span className="flex flex-wrap items-center gap-x-2 text-small text-fg-3"><span className="font-mono">{pr.repo.split('/')[1]}#{pr.number}</span>{pr.stack && <span>{pr.stack.findIndex((s) => s.number === pr.number) + 1}/{pr.stack.length} in stack</span>}</span>
              <span className="mt-1 block text-display font-semibold leading-snug tracking-tight">{pr.title}</span></>}
            footer={busy ? <Btn variant="bare" act={stopping} icon={Square} iconClass="size-4 fill-current" className="flex h-12 w-full items-center justify-center gap-2 rounded-card bg-fill text-reading font-semibold text-fg-2">{stopping.pending ? 'Stopping…' : 'Stop the agent'}</Btn> : undefined}>
       <div className="space-y-5 pt-1">
@@ -467,7 +467,7 @@ function PrSheet({ pr, feed, now, toast, onClose, onTour, onTicket }: { pr: PrVi
         </div>
         {pr.job?.summary && !busy && <Said text={pr.job.summary} at={pr.job.endedAt} now={now} />}
         {pr.linked?.some((l) => l.kind === 'ticket') && (
-          <div className="flex flex-wrap gap-2">{pr.linked.filter((l) => l.kind === 'ticket').map((l) => <Button variant="bare" key={l.id} onClick={() => onTicket(l.id)} className="flex h-9 items-center gap-1.5 rounded-full bg-fill px-3 text-body font-medium"><TicketIcon className="size-3.5" />{l.id}</Button>)}</div>
+          <div className="flex flex-wrap gap-2">{pr.linked.filter((l) => l.kind === 'ticket').map((l) => <Button variant="bare" key={l.id} onClick={() => onTicket(l.id)} className="relative flex h-9 items-center gap-1.5 rounded-full bg-fill px-3 text-body font-medium before:absolute before:-inset-y-1 before:inset-x-0"><TicketIcon className="size-3.5" />{l.id}</Button>)}</div>
         )}
         <div className="grid grid-cols-2 gap-2">
           <a href={pr.url} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-card bg-fill text-reading font-medium"><GitPullRequest className="size-4" />GitHub</a>
@@ -512,7 +512,7 @@ function Agents({ prs, tickets, alerts, now, onOpen, onMenu, machine }: { prs: P
     <>
       <Head machine={machine} title="Agents" sub={`${workingPrs.length + workingTickets.length} at work · ${news.length} update${news.length === 1 ? '' : 's'}`} onMenu={onMenu} />
       <Section title="At work now" dot="bg-run" n={workingPrs.length + workingTickets.length}>
-        {workingPrs.map((p) => <Row key={p.id} onClick={() => onOpen({ kind: 'pr', id: p.id })} dot="bg-run animate-pulse" top={<><span className="font-mono">#{p.number}</span><span>{p.job?.kind}</span></>} title={p.title} meta={<span>since {ago(p.job?.startedAt ?? p.job?.queuedAt, now)}</span>} />)}
+        {workingPrs.map((p) => <Row key={p.id} onClick={() => onOpen({ kind: 'pr', id: p.id })} dot="bg-run animate-pulse" top={<><span className="font-mono">#{p.number}</span><span>{p.job?.kind}</span></>} title={p.title} meta={<span>{p.job?.startedAt ? `since ${ago(p.job.startedAt, now)}` : 'Waiting its turn'}</span>} />)}
         {workingTickets.map((t) => <Row key={t.id} onClick={() => onOpen({ kind: 'ticket', id: t.id })} dot="bg-run animate-pulse" top={<span className="font-mono">{t.id}</span>} title={t.title} meta={<span>{t.run?.phase ?? 'working'}</span>} />)}
       </Section>
       {!workingPrs.length && !workingTickets.length && <p className="px-5 pt-4 text-reading text-fg-3">No agent is working right now.</p>}
@@ -553,8 +553,7 @@ function Live({ feed }: { feed: Activity[] }) {
   const steps = feed.slice(since + 1).filter((a) => a.kind === 'tool' || a.kind === 'text').slice(-4)
   return (
     <div className="rounded-card bg-run/6 p-4 ring-1 ring-run/20">
-      <p className="flex items-center gap-2 text-body font-semibold text-run-text"><ActivityIcon className="size-4 animate-pulse" />The agent is working</p>
-      <ol className="mt-2 space-y-1.5">
+      <ol className="space-y-1.5">
         {steps.length ? steps.map((a, i) => <li key={i} className={`line-clamp-2 text-body ${i === steps.length - 1 ? 'text-fg-1 ' : 'text-fg-3'}`}>{a.kind === 'tool' && <span className="mr-1.5 font-mono text-small text-run-text">{a.tool}</span>}{a.kind === 'tool' ? a.text : plain(a.text)}</li>)
           : <li className="text-body text-fg-3">Starting…</li>}
       </ol>
