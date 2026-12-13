@@ -66,7 +66,7 @@ export function Repositories({ setup, health, toast, saveConfig, reload }: { set
   const pickWs = (w: string) => { setWsPick(w); try { localStorage.setItem('settings:workspace', w) } catch { /* private window */ } }
   return (
     <>
-      <p className="px-0.5 text-small text-fg-3">Your workspaces are the organizations Concierge works with, and in each the repositories it watches: reviews, your PRs, plans, compliance and Ship act on these, never on every organization your GitHub account belongs to. Each machine keeps the repositories in its own working directory ({setup?.workDir ? home(setup.workDir) : 'its CODE_DIR'} here), and clones only the ones you allow on it.</p>
+      <p className="px-0.5 text-small text-fg-3">Reviews, your PRs, plans, compliance and Ship act only on these, not on every organization your GitHub account belongs to. Each machine keeps them in {setup?.workDir ? home(setup.workDir) : 'its CODE_DIR'} and clones only the ones you allow.</p>
       {owners.length > 0 && (
         <div className="overflow-x-auto [scrollbar-width:none]">
           <Tabs as="tab" label="Workspaces" value={shown ?? ''} onChange={pickWs}

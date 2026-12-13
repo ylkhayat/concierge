@@ -391,6 +391,6 @@ http.createServer(async (req, res) => {
   if (p === '/plans/projects') return json(res, { projects: [{ id: 'a', name: 'Desktop: Administration', mine: true, targetDate: '2026-12-20' }, { id: 'b', name: 'A good MCP', lead: 'Jonas', mine: false }] })
   if (p === '/plans/teams') return json(res, { teams: [{ id: 't1', key: 'WA', name: 'Web App' }] })
   if (p === '/roles') return json(res, { joined: ['developer', 'product', 'design'], setups: {}, base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' }, owners: {} })
-  if (p === '/skills') return json(res, [{ name: 'concierge-plan' }])
+  if (p === '/skills') return json(res, [{ name: 'concierge-plan', invoke: '/concierge-plan', source: 'yours', command: '/concierge-plan' }])
   json(res, { error: 'mock' }, 404)
 }).listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))

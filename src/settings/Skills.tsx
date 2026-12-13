@@ -97,7 +97,7 @@ export function SkillSources({ list, skills, onSave }: { list: string[]; skills:
           <Btn variant="primary" icon={Plus} act={put} why="none" onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])} disabled={!links.length || !!bad.length} className="shrink-0">Add</Btn>
         </div>
         <Why>{put.error}</Why>
-        <p className={`text-meta ${bad.length ? 'text-fail-text' : 'text-fg-3'}`}>{bad.length ? `Not a git repository link: ${bad.join(', ')}` : 'A git repository (https:// or git@) whose skills/ folder holds one folder per skill. Yours win on the same name.'}</p>
+        <p className={`text-meta ${bad.length ? 'text-fail-text' : 'text-fg-3'}`}>{bad.length ? `Not a git repository link: ${bad.join(', ')}` : 'A git repository (https:// or git@) whose skills/ folder holds one folder per skill.'}</p>
       </div>
     </div>
   )

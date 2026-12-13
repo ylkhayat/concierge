@@ -32,7 +32,7 @@ export function Workflows({ part, health, setup, save, saveConfig }: { part: 'vi
           })}
         </Group>
       )}
-      {part === 'runs' && <Group title="Runs" hint="How many agents work at once. Accounts has when to pause them (a share of the plan's limit).">
+      {part === 'runs' && <Group title="Runs" hint="When to pause them at a share of a plan's limit is under Accounts.">
         <Row icon={Layers} title="Parallel runs" hint="Agent runs at once; the rest wait in a queue."
              more="Counts every agent run: reviews, your PRs, tickets and explanations. A run past the limit waits its turn; a stack runs bottom first.">
           <div className="inline-flex items-center gap-1 rounded-ctl bg-fill p-1">
