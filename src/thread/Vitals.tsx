@@ -34,7 +34,7 @@ export function Vital({ name, status, lane, busy, idle, open, onOpen, more, mark
     <div className="group/v @container/tile relative min-w-0" style={{ '--lane': lane } as React.CSSProperties}>
       <section tabIndex={0} role={onOpen ? 'button' : undefined} aria-label={`${name}: ${loading ? 'loading' : status}${said ? `, ${said}` : ''}`} aria-expanded={onOpen ? !!open : undefined}
                onClick={() => onOpen?.()} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && onOpen) { e.preventDefault(); onOpen() } }}
-               className={`vital flex h-12 min-w-0 flex-col justify-center gap-0.5 ${onOpen ? 'cursor-pointer' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''}`}>
+               className={`vital flex h-12 min-w-0 flex-col justify-center gap-0.5 max-sm:h-16 ${onOpen ? 'cursor-pointer' : ''} ${busy ? 'vital-busy' : ''} ${idle ? 'vital-idle' : ''} ${open ? 'vital-open' : ''}`}>
         {/* its name over what is going on now: beside the name, the status had half the tile and was cut mid-sentence */}
         <span className="flex min-w-0 items-center gap-1.5 leading-none">
           <span className={`size-1.5 shrink-0 rounded-full bg-[var(--lane)] ${busy ? 'animate-pulse' : ''}`} />
@@ -42,7 +42,7 @@ export function Vital({ name, status, lane, busy, idle, open, onOpen, more, mark
           {mark && <span title={said} className="ml-auto inline-flex shrink-0 items-center gap-1 text-micro font-medium text-fg-3">{mark}</span>}
         </span>
         {loading ? <span className="ml-3 h-3 w-2/3 animate-pulse rounded-chip bg-fill-strong" aria-hidden />
-          : <span key={status} className={`block min-w-0 truncate pl-3 text-small font-medium leading-tight text-fg-1 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[fade-in_400ms_var(--ease-out)]' : ''}`}>{status}</span>}
+          : <span key={status} className={`block min-w-0 truncate pl-3 text-small font-medium leading-tight text-fg-1 max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:pl-0 ${settled.current && Date.now() - settled.current > 1500 ? 'animate-[fade-in_400ms_var(--ease-out)]' : ''}`}>{status}</span>}
       </section>
       {more && !open && (
         <div role="tooltip" className={`pointer-events-none invisible absolute ${side === 'right' ? 'right-0' : 'left-0'} top-full z-40 mt-2 w-[min(380px,85vw)] translate-y-1 rounded-card bg-surface-1 p-3 text-left opacity-0 shadow-e3 ring-1 ring-[color-mix(in_oklch,var(--lane)_35%,transparent)] transition-all delay-150 duration-200 group-hover/v:visible group-hover/v:translate-y-0 group-hover/v:opacity-100 group-focus-within/v:visible group-focus-within/v:translate-y-0 group-focus-within/v:opacity-100`}>

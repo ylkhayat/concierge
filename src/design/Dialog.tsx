@@ -121,7 +121,7 @@ function Modal({ open, onClose, title, description, children, footer, size = 'md
             <h2 id={`${id}t`} className="text-reading font-semibold text-fg-1">{title}</h2>
             {description && <p id={`${id}d`} className="mt-0.5 text-small text-fg-3">{description}</p>}
           </div>
-          {dismissable && <Button variant="ghost" size="sm" icon={X} label="Close" tipSide="bottom" className="-mr-1.5 -mt-0.5" onClick={() => box.current?.close()} />}
+          {dismissable && <Button variant="ghost" size="sm" icon={X} label="Close" tipSide="bottom" className="-mr-1.5 -mt-0.5 pointer-coarse:-m-2 pointer-coarse:size-11" onClick={() => box.current?.close()} />}
         </header>
         <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 text-body text-fg-2">{children}</div>
         {footer && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
