@@ -335,7 +335,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
             <div key={m} className="px-3 py-2">
               <p className="flex items-center gap-1.5 text-micro"><Server className="size-3 shrink-0 text-fg-3" /><span className="font-medium text-fg-1">{m}</span><span className="tabular-nums text-fg-3">{n.filter((x) => x.busy).length} of {n.length} in use</span></p>
               <ul className="mt-1.5 grid gap-1">
-                {n.map((x) => <li key={x.path} title={tip(x, slots.indexOf(x))} className="flex items-center gap-2 text-micro">
+                {n.map((x) => <li key={x.path} className="flex items-center gap-2 text-micro">
                   <span className={`block size-2.5 shrink-0 rounded-xs ${heat(x, false)}`} />
                   <span className="w-16 shrink-0 truncate font-mono font-medium text-fg-1">{x.adhoc ? colName(x) : `pool ${x.slot}`}</span>
                   <span className="min-w-0 flex-1 truncate text-fg-3">{x.repo.split('/').pop()}{x.adhoc ? ' · agent-made' : ''}{(x.label?.split(' ')[0] ?? x.ref?.replace(/^origin\//, '')) ? ` · ${x.label?.split(' ')[0] ?? x.ref?.replace(/^origin\//, '')}` : ''}</span>
