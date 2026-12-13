@@ -72,8 +72,8 @@ function Meter({ icon: Icon, label, used, agents, total, unit, of }: { icon: typ
     <div className="card p-3">
       <div className="flex items-center gap-1.5 text-meta text-fg-3"><Icon className="size-3.5" />{label}<span className={`ml-auto tabular-nums ${u >= 85 ? 'text-fail-text' : 'text-fg-2'}`}>{u}%</span></div>
       <Bar label={label} value={u} part={a} valueText={`${u}% used, ${a}% by agents`} className="mt-2" />
-      <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap text-micro tabular-nums text-fg-4">
-        <span className="truncate">{agents !== undefined && <><span className="text-accent-text">{unit(agents)} agents</span> · </>}{unit(used)} used</span>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-micro tabular-nums text-fg-4">
+        <span>{agents !== undefined && <><span className="text-accent-text">{unit(agents)} agents</span> · </>}{unit(used)} used</span>
         <span className="ml-auto">of {of}</span>
       </div>
     </div>
@@ -82,7 +82,7 @@ function Meter({ icon: Icon, label, used, agents, total, unit, of }: { icon: typ
 
 function Tiles({ m }: { m: Pick<M, 'cores' | 'cpu' | 'agentsCpu' | 'mb' | 'usedMb' | 'agentsMb' | 'diskGb' | 'diskUsedGb' | 'running' | 'room'> }) {
   return (
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       <Meter icon={Cpu} label="CPU" used={(m.cpu * m.cores) / 100} agents={(m.agentsCpu * m.cores) / 100} total={m.cores} unit={(n) => n.toFixed(1)} of={`${m.cores} cores`} />
       <Meter icon={MemoryStick} label="Memory" used={m.usedMb} agents={m.agentsMb} total={m.mb} unit={(n) => (n / 1024).toFixed(1)} of={gb(m.mb)} />
       {m.diskGb ? <Meter icon={HardDrive} label="Disk" used={m.diskUsedGb ?? 0} total={m.diskGb} unit={(n) => String(Math.round(n))} of={`${m.diskGb} GB`} /> : <div />}
@@ -113,7 +113,7 @@ export function MachinesSettings() {
   if (!v) return fail
     ? <p className="rounded-ctl px-3.5 py-3 text-small text-fail-text ring-1 ring-line">Couldn&apos;t read the machines: {fail}</p>
     : (
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4" aria-busy="true" aria-label="Loading">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading">
         {[0, 1, 2, 3].map((i) => <div key={i} className="h-[86px] animate-pulse card" style={{ animationDelay: `${i * 90}ms` }} />)}
       </div>
     )

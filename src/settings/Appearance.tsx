@@ -26,7 +26,7 @@ export function Palettes({ dark }: { dark: boolean }) {
                 <span className="mt-1 block h-1.5 w-1/2 rounded-full" style={{ background: ink, opacity: 0.35 }} />
               </span>
             </span>
-            <span className="block bg-surface-1 px-2 py-1.5">
+            <span className={`block px-2 py-1.5 ${on ? 'bg-accent-soft' : 'bg-surface-1'}`}>
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">{on && <Check className="size-3 text-accent-text" />}{p.label}</span>
               <span className="line-clamp-2 text-micro text-fg-3">{p.hint}</span>
             </span>
@@ -47,7 +47,7 @@ export function Textures() {
           <Button variant="bare" key={t.id || 'none'} role="radio" aria-checked={on} onClick={() => { setTexture(t.id); setNow(t.id) }} tip={t.hint}
                   className={`overflow-hidden rounded-card text-left ring-1 transition-shadow ${on ? 'ring-2 ring-accent' : 'ring-line hover:ring-line-strong'}`}>
             <span data-t={t.id} className="tex-tile block h-12 bg-bg-app" />
-            <span className="block bg-surface-1 px-2 py-1.5">
+            <span className={`block px-2 py-1.5 ${on ? 'bg-accent-soft' : 'bg-surface-1'}`}>
               <span className="flex items-center gap-1 text-small font-medium text-fg-1">{on && <Check className="size-3 text-accent-text" />}{t.label}</span>
               <span className="line-clamp-1 text-micro text-fg-3">{t.hint}</span>
             </span>
