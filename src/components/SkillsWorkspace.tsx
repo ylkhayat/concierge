@@ -87,7 +87,6 @@ function Spark({ perDay, days, w = 56, h = 16 }: { perDay: Record<string, number
 /** Runs per day: thin bars on a baseline, the busiest day as the scale, dates under it, the day's value on hover. */
 function DayChart({ perDay, days, label }: { perDay: Record<string, number>; days: number; label: string }) {
   const ds = dayList(days), max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
-  const total = ds.reduce((n, d) => n + (perDay[d] ?? 0), 0)
   const [at, setAt] = useState<number>()
   const [ref, W] = useWidth()
   const H = 120, gap = 2, bw = Math.max(1, W / ds.length - gap)
@@ -96,13 +95,14 @@ function DayChart({ perDay, days, label }: { perDay: Record<string, number>; day
     <figure className="card p-4">
       <figcaption className="mb-3 flex items-baseline gap-2">
         <span className="text-small font-medium text-fg-1">{label}</span>
-        <span className="ml-auto text-meta tabular-nums text-fg-3">{shown ? <><b className="font-semibold text-fg-1">{perDay[shown] ?? 0}</b> on {shortDay(shown)}</> : <>{total} in all · busiest {max} a day</>}</span>
+        <span className="ml-auto text-meta tabular-nums text-fg-3">{shown ? <><b className="font-semibold text-fg-1">{perDay[shown] ?? 0}</b> on {shortDay(shown)}</> : null}</span>
       </figcaption>
       <div ref={ref}>
-      <svg width={W} height={H + 18} className="block overflow-visible" role="img" aria-label={`${label}: ${total} runs, at most ${max} a day`} onMouseLeave={() => setAt(undefined)}>
+      <svg width={W} height={H + 32} className="block overflow-visible" role="img" aria-label={`${label}: at most ${max} a day`} onMouseLeave={() => setAt(undefined)}>
+        <text x={W} y="9" textAnchor="end" className="fill-fg-4 text-micro tabular-nums">{max} a day</text>
+        <g transform="translate(0 14)">
         <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} stroke="var(--line)" />
         <line x1="0" x2={W} y1="0.5" y2="0.5" stroke="var(--line)" strokeDasharray="2 4" />
-        <text x={W} y="11" textAnchor="end" className="fill-fg-4 text-micro tabular-nums">{max} a day</text>
         {ds.map((d, i) => {
           const v = perDay[d] ?? 0, bh = (v / max) * (H - 4)
           return <g key={d} onMouseEnter={() => setAt(i)}>
@@ -111,6 +111,7 @@ function DayChart({ perDay, days, label }: { perDay: Record<string, number>; day
           </g>
         })}
         {[0, Math.floor(ds.length / 2), ds.length - 1].map((i) => <text key={i} x={i * (bw + gap) + bw / 2} y={H + 14} textAnchor={i === 0 ? 'start' : i === ds.length - 1 ? 'end' : 'middle'} className="fill-fg-4 text-micro">{shortDay(ds[i])}</text>)}
+        </g>
       </svg>
       </div>
     </figure>
@@ -194,7 +195,7 @@ function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void
   if (!all) return null
   return (
     <section className="card p-4">
-      <div className="mb-3 flex items-baseline gap-2"><span className="whitespace-nowrap text-small font-medium text-fg-1">Where the tokens go</span><span className="ml-auto truncate text-meta tabular-nums text-fg-3">{tok(all)} in all</span></div>
+      <div className="mb-3 flex items-baseline gap-2"><span className="whitespace-nowrap text-small font-medium text-fg-1">Where the tokens go</span></div>
       <ul className="space-y-1.5">
         {by.slice(0, 7).map(({ r, n }) => (
           <li key={r.name}><Button variant="bare" onClick={() => onPick(r.name)} className="group grid w-full grid-cols-[minmax(0,8rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left">
@@ -279,7 +280,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         <div className="grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line px-4 py-1.5 label text-fg-4"><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {!v ? q.isError
-            ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs: {(q.error as Error).message}<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
+            ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs.<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
             : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
             <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 px-4 py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
@@ -297,7 +298,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[980px] space-y-4 p-4 sm:p-6">
-          {!v ? null : cur ? <Detail key={cur.name} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
+          {!v ? (q.isError ? <p className="pt-2 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
         </div>
       </main>
     </div>
