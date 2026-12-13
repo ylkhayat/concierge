@@ -74,8 +74,8 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
   }
   const stats: [string, number, string][] = [
     ['Today', today, budget != null ? `of a $${budget} budget` : 'no daily budget'],
-    ['Last 7 days', week, `$${(week / 7).toFixed(2)} a day on average`],
-    ['Codebase maps', mapped.reduce((n, b) => n + (b.meta?.costUsd ?? 0), 0), `${mapped.length} repo${mapped.length === 1 ? '' : 's'}, paid once`],
+    ['Last 7 days, all accounts', week, `$${(week / 7).toFixed(2)} a day on average`],
+    ...(mapped.length ? [['Codebase maps', mapped.reduce((n, b) => n + (b.meta?.costUsd ?? 0), 0), `${mapped.length} repo${mapped.length === 1 ? '' : 's'}, paid once`] as [string, number, string]] : []),
   ]
 
   if (part === 'limits') return (
@@ -84,7 +84,7 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
         <Row icon={Wallet} title="Daily budget" hint={budget != null ? `$${today.toFixed(2)} spent today` : 'Empty means no cap'}>
           <label className={`flex w-28 items-center gap-1 ${input}`}>
             <span className="text-fg-3">$</span>
-            <input inputMode="decimal" value={draft} placeholder="no cap" onChange={(e) => setDraft(e.target.value)}
+            <input inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)}
                    onBlur={saveBudget} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} className="w-full bg-transparent tabular-nums outline-none" />
           </label>
         </Row>
@@ -122,7 +122,7 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
   return (
     <>
       <AccountUsage />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={`grid gap-3 ${stats.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {stats.map(([label, usd, hint]) => (
           <div key={label} className="card p-4 ">
             <div className="text-small font-medium text-fg-3">{label}</div>
@@ -139,8 +139,8 @@ export function Usage({ part, health, setup, save, saveConfig }: { part: 'number
             {days.map((d, i) => (
               <div key={d.day} className="group relative flex h-full flex-1 flex-col justify-end">
                 <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 font-mono text-micro text-fg-3 opacity-0 transition-opacity group-hover:opacity-100">${d.usd.toFixed(2)}</span>
-                <span className={`w-full rounded-chip transition-all duration-500 ${i === days.length - 1 ? tone : 'bg-fill-strong group-hover:bg-fill-strong'}`}
-                      style={{ height: `${Math.max(3, (d.usd / peak) * 100)}%` }} />
+                <span className={`w-full transition-all duration-500 ${d.usd === 0 ? 'bg-line-strong' : i === days.length - 1 ? `rounded-chip ${tone}` : 'rounded-chip bg-fill-strong'}`}
+                      style={{ height: d.usd === 0 ? '1px' : `${Math.max(3, (d.usd / peak) * 100)}%` }} />
               </div>
             ))}
           </div>
