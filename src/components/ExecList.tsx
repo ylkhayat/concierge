@@ -253,7 +253,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
               : t.queued ? <span className="truncate text-fg-3" title={queuedText(t.queued)}>Queued · {t.queued.why}</span>
               : phase ? <span className="truncate text-run-text">{PHASE_LABEL[phase] ?? phase}</span>
               : g.id === 'stalled' ? <><span className="shrink-0 text-wait-text">Gone quiet</span>{pr ? <span className="shrink-0 font-mono">#{pr.number}</span> : <span className="truncate">{t.state}</span>}</>
-              : outcome && !pr ? <span className={`truncate capitalize ${outcome === 'shipped' || outcome === 'ready' ? 'text-ok-text' : outcome === 'refined' ? 'text-wait-text' : 'text-fail-text'}`}>{outcome}</span>
+              : outcome && !pr ? <span className={`truncate ${outcome === 'shipped' || outcome === 'ready' ? 'text-ok-text' : outcome === 'refined' ? 'text-wait-text' : 'text-fail-text'}`}>{outcome === 'failed' ? 'Run failed' : outcome[0].toUpperCase() + outcome.slice(1)}</span>
               : asks ? <span className="truncate font-medium text-wait-text" title={asks}>Asks: {asks}</span>
               : pr ? <>
                   <span className="shrink-0 font-mono">#{pr.number}</span>
@@ -262,7 +262,7 @@ export function ExecList({ tickets: given, selected, onSelect, picked, onPick, o
                   {!!t.pr?.openThreads && <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-wait/10 px-1.5 font-medium text-wait-text" title={`${t.pr.openThreads} open threads`}><MessageSquareWarning className="size-3" />{t.pr.openThreads}</span>}
                 </>
               : g.id === 'needs-you' ? <span className="truncate font-medium text-wait-text">Asked you on Linear</span>
-              : g.id === 'tend' ? <span className="truncate font-medium text-fail-text">Needs fixing</span>
+              : g.id === 'tend' ? <span className="truncate font-medium text-fail-text">PR needs fixing</span>
               : t.waitsOn ? <span className="truncate text-accent-text" title={`Done and pushed. Its stack is submitted in order once ${t.waitsOn} ${t.waitsOn.includes(',') ? 'are' : 'is'} ready too`}>Ready · waits on {t.waitsOn}</span>
               : SAYS_GROUP.test(t.state) ? null : <span className="truncate">{t.state}</span>}
             {!!t.replanning && !t.stack && <Spinner size="xs" label="Replanning" className="shrink-0 text-run-text" />}

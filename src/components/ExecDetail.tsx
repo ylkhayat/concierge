@@ -126,7 +126,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
     <OneLine>
       {run && (
         <Chip icon={run.error ? TriangleAlert : run.denials?.length ? ShieldAlert : Bot} tone={run.error ? 'rose' : run.denials?.length ? 'amber' : 'zinc'} pulse={t.busy}
-              label={<>{run.label ?? 'Ship'}{t.busy ? ` running${run.phase ? ` · ${PHASE_LABEL[run.phase] ?? run.phase}` : ''}` : run.state === 'done' ? '' : ` · ${run.state}`}{run.endedAt ? ` · ${duration(run.startedAt, run.endedAt)}` : ''}{run.costUsd != null ? ` · $${run.costUsd.toFixed(2)}` : ''}</>}>
+              label={<>{/* (its state is the pill's beside it and the Now line's: said here too, the header read "Failed · Ship · failed") */}{run.label ?? 'Ship run'}{run.endedAt ? ` · ${duration(run.startedAt, run.endedAt)}` : ''}{run.costUsd != null ? ` · $${run.costUsd.toFixed(2)}` : ''}</>}>
           <dl className="space-y-2 text-small">
             <Meta label="Run"><span className="font-mono">{run.id}</span></Meta>
             <Meta label="State">{run.state}{run.auto ? ' · auto' : ''}</Meta>
