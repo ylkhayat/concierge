@@ -10,9 +10,9 @@ web
 
 ## Users
 
-Primary: the author, a developer whose working day is reviews requested of them, their own stacked PRs taking feedback, and Linear tickets to ship. Concierge is built around that day first; others are welcome to install and fork it, but the author's workflow decides.
+Developers whose working day is reviews they're asked for, their own stacked PRs taking feedback, and Linear tickets to ship. It grew out of one developer's day, and that day still leads when choices conflict; anyone is welcome to install it and fork it.
 
-Secondary: other developers in the same situation, and the people behind the two other Roles (Product: plans, epics, roadmaps; Design: the Map of an app), who use the same app through their role.
+Also: product managers and designers, who use the same app through their Role (Product: plans, epics, roadmaps; Design: the Map of an app).
 
 ## Product Purpose
 
@@ -26,7 +26,7 @@ Success means:
 
 ## Positioning
 
-It brings the tools already in use together and replaces none of them: reviews still written in crit, Claude Code / Codex / Copilot / Llama still do the work, GitHub and Linear stay the source of truth. What it owns is the drive: every item moves itself to ready on the server, fixes and drafted replies are records Concierge holds (a fix ledger, a reply ledger), and one Publish lands them. Agents never push, post, rebase or merge; Concierge does, once, when the person says so. It runs on the person's own machines (any number, over their tailnet), not a hosted service.
+It brings the tools already in use together and replaces none of them: reviews still written in crit, Claude Code / Codex / Copilot / Llama still do the work, GitHub and Linear stay the source of truth. What it owns is the drive: every item moves itself to ready on the server, fixes and drafted replies are records Concierge holds (a fix ledger, a reply ledger), and one Publish lands them. Agents never push, post, rebase or merge; Concierge does, once, when the person says so. It runs on the person's own machines, not a hosted service.
 
 ## Operating Context
 
@@ -52,7 +52,7 @@ It brings the tools already in use together and replaces none of them: reviews s
 ## Evidence on Hand
 
 - README.md and docs/reference.md describe features truthfully; the landing page in `docs/index.html`.
-- No testimonials, usage metrics or customer logos exist; do not invent any.
+- There are no testimonials, usage numbers or customer logos. Design work never makes them up.
 
 ## Product Principles
 
