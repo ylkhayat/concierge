@@ -14,7 +14,7 @@ import type { Prep } from '../server/plan.ts'
 import { label, sha, VERSION } from './version.ts'
 import type { SettingsTab } from './components/Settings.tsx'
 import { ThemeButton, UpdateChip } from './components/StatusChips.tsx'
-import { ExecList, groupOf, orderedTickets, ticketWaits } from './components/ExecList.tsx'
+import { ExecList, groupOf, orderedTickets, ticketWaits, WAITS } from './components/ExecList.tsx'
 import { PrThread } from './thread/PrThread.tsx'
 import { TicketThread } from './thread/TicketThread.tsx'
 import { ROLES, currentRole, setRole, useRole, type Role } from './role.ts'
@@ -741,7 +741,7 @@ function ReviewList({ focus, ...p }: Omit<ComponentProps<typeof PrList>, 'prs'> 
 function ShipList({ focus, waiting: all, ...p }: Omit<ComponentProps<typeof ExecList>, 'tickets' | 'missing' | 'now' | 'elsewhere'> & { focus?: string; waiting: number }) {
   const { scoped } = useView(p.selected, focus)
   const missing = useExecOf((e) => e.missing)
-  return <ExecList tickets={scoped} missing={missing} now={useNow()} elsewhere={focus ? all - scoped.filter((t) => !t.dimmed && ['needs-you', 'tend'].includes(groupOf(t).id)).length : 0} {...p} />
+  return <ExecList tickets={scoped} missing={missing} now={useNow()} elsewhere={focus ? all - scoped.filter((t) => !t.dimmed && WAITS.includes(groupOf(t).id)).length : 0} {...p} />
 }
 function TodayLive({ selected, ...p }: Omit<ComponentProps<typeof Today>, 'prs' | 'tickets' | 'health' | 'now'> & { selected?: string }) {
   const { focused, scoped } = useView(selected, p.focus)
@@ -782,7 +782,7 @@ function RepoPickerLive({ repos, mode, selected, ...p }: Omit<ComponentProps<typ
   const c = useLists((all, exec) => {
     const prs = all ? herePrs(all, away, selected) : (NONE as PrView[]), tickets = hereTickets(exec?.tickets ?? NONE, away, selected)
     return { total: mode === 'exec' ? tickets.length : prs.length, repos: repos.map((r) => mode === 'exec'
-      ? { repo: r, tickets: tickets.filter((t) => t.repo === r).length, waiting: tickets.filter((t) => t.repo === r && ['needs-you', 'tend'].includes(groupOf(t).id)).length, away: away.has(r), held: held[r] }
+      ? { repo: r, tickets: tickets.filter((t) => t.repo === r).length, waiting: tickets.filter((t) => t.repo === r && WAITS.includes(groupOf(t).id)).length, away: away.has(r), held: held[r] }
       : { repo: r, tickets: prs.filter((x) => x.repo === r).length, waiting: prs.filter((x) => x.repo === r && waiting(x)).length, away: away.has(r), held: held[r] }) }
   })
   return <RepoPicker repos={c.repos} total={c.total} unit={mode === 'exec' ? 'ticket' : 'PR'} {...p} />

@@ -53,7 +53,7 @@ function stageOf(t: TicketView): { at: number; broken: boolean } {
   return { at, broken: tend || out === 'failed' || out === 'refined' || run?.state === 'failed' }
 }
 const NOW_TONE: Record<string, StatusTone> = { fail: 'rose', run: 'blue', ok: 'emerald', wait: 'amber', idle: 'zinc' }
-const GROUP_TONE: Record<string, StatusTone> = { running: 'blue', 'needs-you': 'amber', tend: 'rose', stalled: 'amber', 'in-progress': 'violet', shipped: 'emerald' }
+const GROUP_TONE: Record<string, StatusTone> = { running: 'blue', 'needs-you': 'amber', tend: 'rose', failed: 'rose', stalled: 'amber', 'in-progress': 'violet', shipped: 'emerald' }
 
 
 
@@ -183,7 +183,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
             {/* dimming is gone (Set aside does it): a ticket dimmed before keeps the way back */}
             {t.dimmed && <Btn variant="ghost" size="sm" icon={Moon} iconClass="size-3.5 fill-current text-accent" label="Undim: back to normal in the list" aria-pressed act={undimming} why="none" onClick={() => void undimming.elsewhere(toast)()} className="px-1.5" />}
             {/* only once there is a run to continue (greyed out before, it read as broken); the bookmark is last, so it stays where it is when this comes */}
-            {run && <Btn variant="ghost" size="sm" icon={SquareTerminal} tip="Continue this run’s agent session in your terminal" act={resuming} why="none" onClick={() => void resuming.elsewhere(toast)()}><span className="hidden sm:inline">Resume</span></Btn>}
+            {run && <Btn variant="ghost" size="sm" icon={SquareTerminal} tip="Continue this run’s own agent session by hand, in your terminal. Run again starts a new run here instead" act={resuming} why="none" onClick={() => void resuming.elsewhere(toast)()}><span className="hidden sm:inline">Resume in terminal</span></Btn>}
             {prs.length === 1 && !t.closedPrs.length && (
               <a href={prs[0].url} target="_blank" rel="noreferrer" className={mini} title={`#${prs[0].number} on GitHub: ${prs[0].title}`}>
                 <GitPullRequest className="size-3.5" /><span className="hidden sm:inline">GitHub</span>{dot(prs[0])}
@@ -279,7 +279,7 @@ export function useTicketThread({ t, actions, missing = [], feed, onSelect, toas
                   {t.description.trim() ? <Md text={t.description} /> : <p className="py-6 text-center text-reading text-fg-3">No description.</p>}
                 </div>
   )
-  return { panelBody, ticketBody, statusField, parentLinks, stackNav, headerActions, t, missing, feed, toast, onOpenLinked, run, runIt, act, siblings, prItems, asking, runAsks, next, openPr, chips }
+  return { panelBody, ticketBody, statusField, parentLinks, stackNav, headerActions, t, missing, feed, toast, onOpenLinked, run, runIt, running, act, siblings, prItems, asking, runAsks, next, openPr, chips }
 }
 
 

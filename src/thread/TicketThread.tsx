@@ -2,7 +2,8 @@
 // conversation with its next step, and beside it what to check before trusting what was built.
 import { TicketOverview } from './Overview.tsx'
 import { queuedText } from '../time.ts'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, Play } from 'lucide-react'
+import { Btn } from '../design/Button.tsx'
 import { useState } from 'react'
 import { ActivityFeed, FeedMode } from '../components/ActivityFeed.tsx'
 import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from '../components/ExecDetail.tsx'
@@ -58,7 +59,7 @@ export function TicketThread(given: TicketThreadProps) {
   const nextQ = useNext(nextUrl)
   const said = nextQ.data?.now?.line ? nextQ.data.now : undefined
   const x = useTicketThread({ ...props, said })
-  const { t, toast, run, siblings, prItems, onOpenLinked, runIt, act, missing, chips, openPr, statusField, parentLinks, stackNav, headerActions, panelBody, ticketBody, asking, runAsks, next } = x
+  const { t, toast, run, siblings, prItems, onOpenLinked, runIt, running, act, missing, chips, openPr, statusField, parentLinks, stackNav, headerActions, panelBody, ticketBody, asking, runAsks, next } = x
   const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()
@@ -123,7 +124,8 @@ export function TicketThread(given: TicketThreadProps) {
   const body = <SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>
   const dock = (
     <Dock next={nextQ} fallback={fallback} here={run ? [`exec:${run.id}`, run.id, `ticket:${t.id}`] : [`ticket:${t.id}`]} replyUrl={run ? `/exec/${run.id}/reply` : undefined} busy={t.busy}
-          stop={() => act('cancel', 'Run stopped')} ledger={t.busy ? body : undefined} own={t.busy ? undefined : body} />
+          stop={() => act('cancel', 'Run stopped')} ledger={t.busy ? body : undefined} own={t.busy ? undefined : body}
+          quick={!t.busy && next === 'run' && t.repo && !missing.length ? <Btn variant="primary" size="sm" icon={Play} iconClass="fill-current" act={running} why="none" tip="Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket">{run ? 'Run again' : 'Run'}</Btn> : undefined} />
   )
 
   return (

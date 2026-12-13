@@ -26,7 +26,7 @@ export function ExecHome({ repo, tickets, prs, now, onTicket, onPr, onMap }: {
   // the list's own sections, counted: both sides of the screen sort the same tickets the same way
   const inTier = (id: string) => tickets.filter((t) => !t.aside && tierOf(t)?.id === id)
   const waits = inTier('you'), next = waits[0] ?? inTier('next')[0]
-  const nextWhat = !next ? '' : waits.length ? (groupOf(next).id === 'needs-you' ? 'The agent asked you something' : 'Its PR needs fixing') : 'Ready to pick'
+  const nextWhat = !next ? '' : waits.length ? (groupOf(next).id === 'needs-you' ? 'The agent asked you something' : groupOf(next).id === 'failed' ? 'Its run failed' : 'Its PR needs fixing') : 'Ready to pick'
   return (
     <div className="h-full overflow-y-auto px-6 py-6 lg:px-8 2xl:px-10">
       <header className="mb-6 flex flex-wrap items-center gap-3">
@@ -44,12 +44,12 @@ export function ExecHome({ repo, tickets, prs, now, onTicket, onPr, onMap }: {
 
       {next && (
         // the one move (the list beside this holds the counts): what waits on you first, else what is ready to pick
-        <button onClick={() => onTicket(next.id)} className="group mb-8 flex w-full items-center gap-4 rounded-panel bg-accent p-4 text-left text-white transition-all hover:-translate-y-0.5">
+        <button onClick={() => onTicket(next.id)} className="group mb-8 flex w-full items-center gap-4 rounded-panel bg-accent-soft p-4 text-left text-fg-1 ring-1 ring-accent/30 transition-colors hover:ring-accent/60">
           <span className="min-w-0 flex-1">
-            <span className="block text-small font-semibold text-white/70">Do this first · {nextWhat}</span>
-            <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-white/70">{next.id}</span> {next.title}</span>
+            <span className="block text-small font-semibold text-accent-text">Do this first · {nextWhat}</span>
+            <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-fg-3">{next.id}</span> {next.title}</span>
           </span>
-          <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"><ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
         </button>
       )}
 

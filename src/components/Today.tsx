@@ -1,4 +1,4 @@
-import { ArrowRight, CircleCheck, Coins, GitPullRequest, ListTodo, LoaderCircle, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CircleCheck, Coins, GitPullRequest, ListTodo, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { ago, type Health, type PrView, type TicketView } from '../lib.ts'
 import { Empty } from '../design/Empty.tsx'
 import { groupOf, ticketWaits } from './ExecList.tsx'
@@ -10,7 +10,7 @@ type Item = { key: string; kind: 'pr' | 'ticket'; id: string; ref: string; title
 const prWhat = (p: PrView) => p.mine
   ? p.status === 'approved' ? 'Approved, a few comments to answer' : 'New feedback on your PR'
   : p.status === 'in-review' ? 'You are partway through this review' : 'The AI review is ready for you'
-const ticketWhat = (t: TicketView) => groupOf(t).id === 'needs-you' ? 'The agent asked you something' : t.pr?.ci === 'failure' ? 'CI is red on its PR' : 'Review threads to answer'
+const ticketWhat = (t: TicketView) => groupOf(t).id === 'needs-you' ? 'The agent asked you something' : groupOf(t).id === 'failed' ? 'Its run failed' : t.pr?.ci === 'failure' ? 'CI is red on its PR' : 'Review threads to answer'
 const avg = (xs: (number | undefined)[]) => { const v = xs.filter((x): x is number => !!x); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : undefined }
 const usd = (n?: number) => n == null ? '–' : n < 1 ? `${Math.round(n * 100)}¢` : `$${n.toFixed(2)}`
 
@@ -28,7 +28,7 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
     // the same things the rail's badges count (ticketWaits, waiting): the numbers agree
     ...tickets.filter((t) => ticketWaits(t) && groupOf(t).id === 'needs-you').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
     ...open.filter(waiting).map((p) => ({ key: p.id, kind: 'pr' as const, id: p.id, ref: `#${p.number}`, title: p.title, what: prWhat(p), at: p.updatedAt, repo: p.repo })),
-    ...tickets.filter((t) => ticketWaits(t) && groupOf(t).id === 'tend').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
+    ...tickets.filter((t) => ticketWaits(t) && groupOf(t).id !== 'needs-you').map((t) => ({ key: t.id, kind: 'ticket' as const, id: t.id, ref: t.id, title: t.title, what: ticketWhat(t), at: t.updatedAt, repo: t.repo })),
   ]
   const working = [
     ...open.filter((p) => p.status === 'preparing' || p.status === 'posting' || p.status === 'queued').map((p) => ({ key: p.id, go: () => onPr(p.id), ref: `#${p.number}`, title: p.title, what: p.status === 'queued' ? 'queued' : p.mine ? 'revising' : 'reviewing', repo: p.repo })),
@@ -67,13 +67,12 @@ export function Today({ missing = [], onSkills, me, prs, tickets, health, now, o
 
         {first ? (
           <button onClick={() => go(first)}
-                  className="group flex w-full items-center gap-4 rounded-panel bg-accent p-5 text-left text-white transition-all hover:-translate-y-0.5">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-card bg-white/15"><Sparkles className="size-5" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-small font-semibold text-white/70">Do this first · {first.what}</span>
-              <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-white/70">{first.ref}</span> {first.title}</span>
+                  className="group flex w-full items-center gap-4 rounded-panel bg-accent-soft p-5 text-left text-fg-1 ring-1 ring-accent/30 transition-colors hover:ring-accent/60">
+                        <span className="min-w-0 flex-1">
+              <span className="block text-small font-semibold text-accent-text">Do this first · {first.what}</span>
+              <span className="mt-0.5 block truncate text-title font-semibold"><span className="font-mono text-fg-3">{first.ref}</span> {first.title}</span>
             </span>
-            <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" />
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"><ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
           </button>
         ) : (
           <div className="flex items-center gap-4 rounded-panel bg-ok/7 p-5 ring-1 ring-ok/20">
