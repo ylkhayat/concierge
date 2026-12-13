@@ -2,6 +2,7 @@ import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, GitPullRequest, L
 import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import type { Linked } from '../../server/index.ts'
 import { isTyping } from '../lib.ts'
+import { Tabs } from './Tabs.tsx'
 import { DOT, STATE, type Me } from './Linked.tsx'
 
 /** One place in a stack: a PR (or the ticket a desk unit is about), how it stands, and its agent. */
@@ -21,11 +22,13 @@ export const plain = (t: string) => t.replace(/^\w+(\([^)]*\))?!?:\s*/, '').repl
  * opens the whole stack as a list with how each one stands. Without `current` (a ticket, which is not one of its PRs)
  * it is just the list behind "8 PRs ▾". Rows open here; ↗ opens GitHub (or Linear).
  */
-export function StackNav({ items, current, onOpen, me, toast, keys, noun = 'PR' }: {
+export function StackNav({ items, current, onOpen, me, toast, keys, noun = 'PR', scope }: {
   items: NavItem[]; current?: string; onOpen: (x: NavItem) => void
   me?: Me; toast?: (m: string, tone?: 'ok' | 'error') => void // for the hand-over card on each row
   keys?: boolean // [ and ] step through it (one stepper per page takes them)
   noun?: string
+  /** which of the two the Intent and Understanding cards are about: this PR, or the whole stack (one control, here, not a strip of its own) */
+  scope?: { size: number; stack: boolean; set: (stack: boolean) => void }
 }) {
   const id = 'stack' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const at = current ? items.findIndex((x) => x.id === current) : -1
@@ -80,6 +83,13 @@ export function StackNav({ items, current, onOpen, me, toast, keys, noun = 'PR' 
       {here && <button onClick={() => go(next)} disabled={!next} className={arrow} aria-label="Up the stack" title={next ? `${next.ref} ${plain(next.title)} (])` : 'The top of the stack'}><ChevronRight className="size-4" /></button>}
       <div ref={pop} id={id} popover="auto" style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-left', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
            className="m-0 mt-1.5 max-h-[calc(70vh/var(--z))] w-[min(460px,calc(100vw/var(--z)-24px))] overflow-y-auto rounded-card border-0 bg-surface-2 p-1.5 text-fg-2 shadow-e2 ">
+        {scope && (
+          <div className="mb-1 flex flex-wrap items-center gap-2 border-b border-line px-2 pb-2 pt-1 text-small">
+            <span className="text-fg-3">Intent and Understanding of</span>
+            <Tabs size="sm" label="Scope" value={scope.stack ? 'stack' : 'pr'} onChange={(v) => scope.set(v === 'stack')}
+                  options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
+          </div>
+        )}
         <List items={items} at={at} onOpen={go} me={me} toast={toast} />
       </div>
     </span>

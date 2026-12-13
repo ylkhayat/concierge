@@ -4,7 +4,7 @@ import { Overview } from './Overview.tsx'
 import { useStackNext } from './StackNext.tsx'
 import { queuedText } from '../time.ts'
 import { ArrowLeft, Layers } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { cloneElement, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FlowAction } from '../../server/flow.ts'
 import type { Now, OfferedStep } from '../../server/contract.ts'
 import { ActivityFeed, FeedMode } from '../components/ActivityFeed.tsx'
@@ -169,7 +169,7 @@ export function PrThread(given: PrThreadProps) {
   // the Shipping vital says the Now line while someone is at work (it said "All clear" while a tool of Concierge's ran)
   const atWork = said?.line ? said : undefined // whenever /next has said it: the vital and the Now line are one sentence (a conflicting PR read "All clear" above "Ready for you")
   const shipTitle = atWork ? atWork.line : busy && !pr.waiting ? (pr.status === 'queued' ? 'Queued' : pr.status === 'posting' ? 'Posting' : 'The agent is working') : pr.waiting ? 'Waiting for an account'
-    : asks && next === 'answer' ? 'The agent asks you' : next ? stageOf(STEP[next] ?? 1, !!pr.mine) : 'All clear'
+    : asks && next === 'answer' ? 'The agent asks you' : next && pr.mine && pr.awaiting && (STEP[next] ?? 1) === 1 ? `${pr.awaiting}${(pr.unresolved ?? 0) > pr.awaiting ? ` of ${pr.unresolved}` : ''} thread${pr.unresolved === 1 ? '' : 's'} to answer` : next ? stageOf(STEP[next] ?? 1, !!pr.mine) : 'All clear'
   const shipTone = atWork ? (atWork.tone === 'idle' ? 'quiet' as const : atWork.tone) : busy ? 'run' as const : asks || next === 'answer' ? 'wait' as const : next === 'retry' || next === 'retry-op' ? 'fail' as const : next ? 'run' as const : 'ok' as const
   // the stack's waiting steps live in the panel (its Stack tab); here only one line that opens it, so the chat stays the chat
   const stackLine = stackNext && pane !== 'stack' ? (
@@ -198,7 +198,7 @@ export function PrThread(given: PrThreadProps) {
         held={held}
         subject={pr.id}
         follow={`${pr.id}:${count}:${pr.status}:${next}`}
-        header={<ThreadHeader crumb={<>{parentLinks}<WorkStrip work={work} here={`pr:${pr.id}`} toast={toast} onOpen={(k) => k.startsWith('pr:') ? props.onSelect(k.slice(3)) : x.onOpenLinked({ kind: 'ticket', id: k.slice(7), label: k.slice(7), title: work?.members.find((m) => m.key === k)?.title ?? '', agent: 'none' })} /></>} title={pr.title} status={<>{statusField}{people}</>} meta={chips} links={stackNav} actions={headerActions && <Off why={held} layout="flex items-center gap-0.5">{headerActions}</Off>}
+        header={<ThreadHeader crumb={<>{parentLinks}<WorkStrip work={work} here={`pr:${pr.id}`} toast={toast} onOpen={(k) => k.startsWith('pr:') ? props.onSelect(k.slice(3)) : x.onOpenLinked({ kind: 'ticket', id: k.slice(7), label: k.slice(7), title: work?.members.find((m) => m.key === k)?.title ?? '', agent: 'none' })} /></>} title={pr.title} status={<>{statusField}{people}</>} meta={chips} links={stackNav && stack ? cloneElement(stackNav, { scope: { size: stack.length, stack: whole, set: (v: boolean) => { lastWhole = v; setWhole(v) } } }) : stackNav} actions={headerActions && <Off why={held} layout="flex items-center gap-0.5">{headerActions}</Off>}
                               back={<button onClick={onBack} className={`${ghost} -ml-2.5 lg:hidden`}><ArrowLeft className="size-4" />All reviews</button>} />}
         next={<>{stackLine}{dock}</>}
         composer={<Composer>{steer}</Composer>}
@@ -208,7 +208,7 @@ export function PrThread(given: PrThreadProps) {
         tab={shown === 'turns' ? 'explain' : shown} onTab={setPane}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
         vitals={(<>
-            <Vitals key={whole ? 'stack' : 'own'} scope={stack ? { size: stack.length, stack: whole, set: (v) => { lastWhole = v; setWhole(v) } } : undefined}
+            <Vitals key={whole ? 'stack' : 'own'}
                     shipping={<ShippingVital update={lastUpdate(feed)} title={shipTitle} tone={shipTone} busy={busy && !pr.waiting} at={next ? STEP[next] ?? 1 : busy ? 1 : 4} why={pr.status === 'queued' ? queuedText(pr.queued) : !next && !busy ? 'Nothing waits on you here.' : undefined} />}
                     topics={{ target, member: `pr:${pr.id}`, d: talks.d, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, onView: openView, toast, here: pr.number, prId: pr.id, facts: whole ? undefined : { awaiting: pr.mine ? pr.awaiting : undefined, url: pr.url, asks: asksOf(nextQ.data) }, explainPath: explainPath(pr), explaining: pr.explain?.state === 'running' || pr.explain?.state === 'queued' }} />
         </>)}
