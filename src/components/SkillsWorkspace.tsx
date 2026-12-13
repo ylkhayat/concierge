@@ -210,13 +210,13 @@ function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void
 }
 
 /** A part of the Overview kept shut until you ask for it; shut or open is remembered in this browser. */
-function Fold({ id, title, note, children }: { id: string; title: string; note: string; children: React.ReactNode }) {
+function Fold({ id, name, note, children }: { id: string; name: string; note: string; children: React.ReactNode }) {
   const key = `skills:open:${id}`
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
   const flip = () => { setOpen(!open); try { localStorage.setItem(key, open ? '0' : '1') } catch { /* private window */ } }
   return <>
-    <div className="card"><Button variant="bare" onClick={flip} aria-expanded={open} className="flex w-full items-baseline gap-2 px-4 py-3 text-left">
-      <span className="text-small font-medium text-fg-1">{title}</span><span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span><span className="shrink-0 text-meta text-fg-3">{open ? 'Hide' : 'Show'}</span>
+    <div className="card"><Button variant="ghost" onClick={flip} aria-expanded={open} className="flex w-full items-baseline justify-start gap-2 !px-4 !py-3 text-left">
+      <span className="text-small font-medium text-fg-1">{name}</span><span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span><span className="shrink-0 text-meta text-fg-3">{open ? 'Hide' : 'Show'}</span>
     </Button></div>
     {open && children}
   </>
@@ -331,9 +331,9 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
     </div>
     <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" />
     <TokenShare rows={v.skills} onPick={onPick} />
-    {judged.length >= 2 && <Fold id="matrix" title="Usage and health" note="each skill with 3 runs or more: how often it runs, against how well"><Matrix rows={v.skills} onPick={onPick} /></Fold>}
+    {judged.length >= 2 && <Fold id="matrix" name="Usage and health" note="each skill with 3 runs or more: how often it runs, against how well"><Matrix rows={v.skills} onPick={onPick} /></Fold>}
     {moving.length > 0 && (
-      <Fold id="moving" title="Moving" note="first half of the period → second">
+      <Fold id="moving" name="Moving" note="first half of the period → second">
         <section className="card p-4">
           <ul className="space-y-1.5">
             {[...moving].sort((a, b) => Math.abs(half(b)[1] - half(b)[0]) - Math.abs(half(a)[1] - half(a)[0])).slice(0, 7).map((s) => (
