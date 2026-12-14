@@ -21,7 +21,7 @@ export function prWhy(p: PrView, rules: Rules): { why: string; tone: Tone; quiet
   if (busy(p)) return { why: p.status === 'posting' ? 'An agent is posting its review' : p.status === 'queued' ? 'Queued for an agent' : 'An agent is reading it', tone: 'run' }
   switch (p.status) {
     case 'conflict': return { why: 'Needs a rebase', tone: 'wait' }
-    case 'ci-failed': { const k = p.awaiting || p.unresolved || 0; return { why: `CI is red${k ? `, ${k} review ${k === 1 ? 'thread' : 'threads'} to answer` : ''}`, tone: 'fail' } }
+    case 'ci-failed': { const k = p.awaiting || p.unresolved || 0; return { why: `CI is red${k ? ` · ${k} review ${k === 1 ? 'thread' : 'threads'} to answer` : ''}`, tone: 'fail' } }
     case 'approved': return { why: 'Approved: yours to merge', tone: 'ok' }
     case 'answered': return { why: 'Waits on its reviewers', tone: 'idle' }
     case 'clear': return { why: 'All clear', tone: 'ok', quiet: true }
@@ -30,6 +30,24 @@ export function prWhy(p: PrView, rules: Rules): { why: string; tone: Tone; quiet
     case 'ready': case 'in-review': return { why: p.status === 'ready' ? 'Ready for you' : 'Partway through', tone: 'wait' }
     default: return { why: p.mine ? 'New feedback to read' : 'Not started', tone: 'idle' }
   }
+}
+
+/** What each of Mine's sections is for: the pull request statuses that sit under it on their own, and what it says first.
+ *  A row whose own state is another (it rides along in its stack) says so, then its own words. */
+const MINE: Record<string, { statuses: PrView['status'][]; lead: string }> = {
+  'CI failing': { statuses: ['ci-failed'], lead: 'CI is red' },
+  'Needs a rebase': { statuses: ['conflict'], lead: 'Needs a rebase' },
+  'Approved · ready to merge': { statuses: ['approved'], lead: 'Approved' },
+}
+
+/** `prWhy`, under the heading the row sits in: the why-line states the reason it is in that section first, and its other
+ *  reasons after a dot (never a line that contradicts the heading over it). */
+export function prWhyIn(p: PrView, rules: Rules, section?: string): { why: string; tone: Tone; quiet?: boolean } {
+  const base = prWhy(p, rules), s = section ? MINE[section] : undefined
+  if (!s || !p.mine) return base
+  if (!s.statuses.includes(p.status)) return { ...base, why: `In this stack · ${base.why}` }
+  if (base.why.startsWith(s.lead)) return base
+  return { ...base, why: `${s.lead} · ${base.why}`, tone: base.tone === 'idle' ? 'wait' : base.tone }
 }
 
 /** Where a ticket stands, in words, with the colour of its dot. */
@@ -53,7 +71,7 @@ export function ticketWhy(t: TicketView, rules: Rules, doing: (phase?: string) =
 export function prRows(sections: { group: { title: string }; units: PrView[][] }[], rules: Rules): Rows {
   return sections.map((s) => ({
     title: s.group.title,
-    rows: s.units.flat().map((p): Line => ({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: s.group.title, ...prWhy(p, rules) })),
+    rows: s.units.flat().map((p): Line => ({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: s.group.title, ...prWhyIn(p, rules, s.group.title) })),
   })).filter((s) => s.rows.length)
 }
 
@@ -72,3 +90,6 @@ export function sectionsOf<T extends { section?: string }>(rows: T[]): { title: 
   for (const r of rows) { const last = out[out.length - 1]; if (last && last.title === (r.section ?? '')) last.rows.push(r); else out.push({ title: r.section ?? '', rows: [r] }) }
   return out
 }
+
+/** How many rows a list holds: the one number its tab, its headings and its rows all agree on. */
+export const rowCount = (sections: Rows) => sections.reduce((n, s) => n + s.rows.length, 0)

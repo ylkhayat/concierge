@@ -50,7 +50,7 @@ export function Tabs<T extends string>({ value, options, onChange, size = 'md', 
          }}
          className={`relative ${full ? 'flex w-full' : 'inline-flex'} shrink-0 rounded-ctl bg-fill p-1`}>
       {pill && <span aria-hidden className="absolute inset-y-1 rounded-ctl bg-surface-1 shadow-e1 transition-all duration-300 ease-snappy"
-                     style={{ left: pill.left, width: pill.width }} />}
+                     style={{ left: 0, width: pill.width, transform: `translateX(${pill.left}px)` }} />}
       {options.map((o) => {
         const on = o.id === value
         return (

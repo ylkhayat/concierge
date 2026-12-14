@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { ago, useNow } from '../../lib.ts'
 import { useConnected, useHealthOf } from '../../live.ts'
+import { usePublishHeld } from './heldStore.ts'
 import { useHeldList } from './useHeldList.ts'
 import { plainClick, Reading, Section } from './Rows.tsx'
 import { useCounts, useInbox } from './useInbox.ts'
@@ -33,15 +34,16 @@ export function Calm({ icon: Icon = Check, heading, line, action, onAction, tone
     </section>
   )
 }
-export const CaughtUp = ({ synced, onWork }: { synced?: string; onWork: () => void }) => <Calm heading="You are caught up" line={synced} action="See all work" onAction={onWork} />
+export const CaughtUp = ({ synced, onWork }: { synced?: string; onWork: () => void }) => <Calm heading="Nothing needs you" line={synced} action="See all work" onAction={onWork} />
 
-export function Inbox({ focus, selected, beside, hrefOf, onOpen, onWork, onAgents, onAllRepos }: {
-  focus?: string; selected?: string; beside: boolean // the home pane stands beside the list: it holds the message and the way on
+export function Inbox({ focus, selected, hrefOf, onOpen, onWork, onAgents, onAllRepos }: {
+  focus?: string; selected?: string; beside: boolean // the home pane stands beside the list
   hrefOf: (id: string) => string; onOpen: (item: Item) => void
   onWork: () => void; onAgents: () => void; onAllRepos: () => void
 }) {
   const live = useInbox(focus), counts = useCounts(focus), now = useNow(), synced = useSynced(), connected = useConnected()
   const { held, pill, letIn, bind } = useHeldList(live, focus ?? '')
+  usePublishHeld('inbox', live ? held.rows : undefined) // the home pane beside reads what is drawn
   // the lists never came and the connection is down: said, instead of rows that wait for ever
   const [lost, setLost] = useState(false)
   useEffect(() => {
@@ -78,10 +80,7 @@ export function Inbox({ focus, selected, beside, hrefOf, onOpen, onWork, onAgent
               {asked.length > 0 && <Section heading="To review" count={asked.filter((r) => !r.gone).length} rows={asked} {...sec} />}
               {later.length > 0 && <Section heading="Up next" rows={later} {...sec} />}
             </>
-          ) : beside ? (
-            // the home pane beside it holds the message and the way on: the list says only when it was read
-            <p className="h-5 px-5 pt-1 text-small text-fg-3">{synced}</p>
-          ) : <div className="flex h-full items-center justify-center px-6"><CaughtUp synced={synced} onWork={onWork} /></div>}
+          ) : <div className="flex h-full items-center justify-center px-4"><CaughtUp synced={synced} onWork={onWork} /></div>}
         </div>
       </div>
       {/* the second and last section: the agents, as one line that goes to them (a bar of the same size until the list and the count are in) */}

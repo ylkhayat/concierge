@@ -59,6 +59,8 @@ const NAV: { group: string; pages: Page[] }[] = [
 ]
 
 const PAGES = NAV.flatMap((g) => g.pages)
+// inside the new shell the list has three headings, not four: how it works sits with the work it explains
+const GROUPS_NEXT: typeof NAV = [{ group: 'Work', pages: [...NAV[0].pages, ...NAV[1].pages] }, ...NAV.slice(2)]
 
 /** Settings as a modal with tabs: a native <dialog>, so it sits above everything and Esc / backdrop close it. */
 /**
@@ -153,12 +155,13 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label="Settings sections" className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} ${single ? '' : 'md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3'} ${embedded ? 'md:pb-5 md:pt-0' : 'md:py-5'}`} style={embedded && !single ? { width: 'var(--settings-nav, 15rem)' } : undefined}>
           {embedded && <div className={`${single ? 'block' : 'hidden md:block'} shrink-0 space-y-2 pb-2`}><h1 className="flex h-14 items-center px-2 text-title font-semibold">Settings</h1>{search}</div>}
-          {NAV.map((g) => (
+          {(embedded ? GROUPS_NEXT : NAV).map((g) => (
             <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
-              <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>{g.group}</p>
+              {embedded ? <h2 className={`label h-8 items-center px-2.5 text-fg-4 md:flex ${list ? 'flex' : 'hidden'}`}>{g.group}</h2>
+                : <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>{g.group}</p>}
               {g.pages.filter((t) => t.id !== 'workflows' || uses('review') || uses('exec')).map((t) => (
                 <Button variant="bare" key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id} tip={t.hint}
-                        className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? 'min-h-11' : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}>
+                        className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}>
                   <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />{t.label}
                 </Button>
               ))}

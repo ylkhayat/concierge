@@ -21,14 +21,20 @@ export const REAL = 'h-16' // a skeleton row's height: between a one-line title'
 /** A plain left click goes through `go`; a modified one (new tab, new window) is the browser's. */
 export const plainClick = (go: () => void) => (e: MouseEvent) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go() }
 
-export function Row({ item, on, href, now, onOpen }: { item: Shown; on: boolean; href: string; now: number; onOpen: () => void }) {
+/** Select mode (Work): the row is a box to tick. `ok`: it can be run now (not one an agent already has). */
+export type Pick = { on: boolean; ok: boolean }
+
+export function Row({ item, on, href, now, onOpen, pick }: { item: Shown; on: boolean; href: string; now: number; onOpen: () => void; pick?: Pick }) {
   const Kind = item.kind === 'pr' ? GitPullRequest : CircleDot
   return (
     <li>
-      <a href={href} data-inbox-row={item.id} aria-current={on ? 'true' : undefined} onClick={plainClick(onOpen)}
-         className={`flex items-start gap-3 rounded-ctl px-3 py-2.5 outline-offset-0 ${on ? 'sel-row' : 'hov'} ${item.gone ? 'opacity-50' : ''}`}>
+      <a href={href} data-inbox-row={item.id} aria-current={on && !pick ? 'true' : undefined} onClick={plainClick(onOpen)}
+         role={pick ? 'checkbox' : undefined} aria-checked={pick ? pick.on : undefined} aria-disabled={pick && !pick.ok ? true : undefined}
+         className={`flex items-start gap-3 rounded-ctl px-3 py-2.5 outline-offset-0 ${on && !pick ? 'sel-row' : pick?.on ? 'bg-accent/10' : 'hov'} ${item.gone || (pick && !pick.ok) ? 'opacity-50' : ''}`}>
         <span className="flex w-4 shrink-0 flex-col items-center gap-2.5 pt-0.5">
-          <Kind aria-hidden className="size-3.5 text-fg-3" />
+          {/* the type icon, or in select mode the box that replaces it: one 14px place */}
+          {pick ? <span aria-hidden className={`grid size-3.5 place-items-center rounded-chip ring-1 ${pick.on ? 'bg-accent text-on-accent ring-accent' : 'ring-line-strong'}`}>{pick.on && <Check className="size-2.5" />}</span>
+            : <Kind aria-hidden className="size-3.5 text-fg-3" />}
           {/* one box for the dot and for the check that replaces it: the swap moves nothing */}
           <span aria-hidden className="grid size-3 place-items-center">{item.gone ? <Check className="size-3 text-ok-text" /> : <span className={`size-2 rounded-full ${DOT[item.tone]}`} />}</span>
         </span>
@@ -47,15 +53,15 @@ export function Row({ item, on, href, now, onOpen }: { item: Shown; on: boolean;
 }
 
 /** One section of a list: its heading (with its count) and its rows. */
-export function Section({ heading, count, rows, first, selected, hrefOf, now, onOpen }: {
+export function Section({ heading, count, rows, first, selected, hrefOf, now, onOpen, pickOf }: {
   heading: string; count?: number; rows: Shown[]; first?: boolean; selected?: string
-  hrefOf: (id: string) => string; now: number; onOpen: (item: Shown) => void
+  hrefOf: (id: string) => string; now: number; onOpen: (item: Shown) => void; pickOf?: (item: Shown) => Pick
 }) {
   return (
     <>
       <h2 className={`label flex h-8 items-center gap-2 px-5 text-fg-4 ${first ? '' : 'mt-2'}`}>{heading}{count !== undefined && <span className="tabular-nums text-fg-3">{count}</span>}</h2>
       <ul className="space-y-px px-2">
-        {rows.map((i) => <Row key={i.key} item={i} on={i.id === selected} href={hrefOf(i.id)} now={now} onOpen={() => onOpen(i)} />)}
+        {rows.map((i) => <Row key={i.key} item={i} on={i.id === selected} href={hrefOf(i.id)} now={now} onOpen={() => onOpen(i)} pick={pickOf?.(i)} />)}
       </ul>
     </>
   )
