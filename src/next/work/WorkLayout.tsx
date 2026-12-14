@@ -6,7 +6,7 @@
 //   floor  what the agent asked, when it asked, then the box
 // Every row has its height whatever it holds, and whatever a click opens (the menu, the steps, a dialog) opens over the
 // page. It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
-import { ArrowLeft, CloudOff, ListChecks, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ChevronDown, CloudOff, ListChecks, MoreHorizontal } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { move, navKey } from '../../design/listNav.ts'
@@ -49,28 +49,29 @@ export type WorkTab<Id extends string> = {
 const DOT: Record<StatusTone, string> = { idle: 'var(--fg-4)', run: 'var(--st-run)', wait: 'var(--st-wait)', ok: 'var(--st-ok)', fail: 'var(--st-fail)' }
 
 /** What floats beside a button of the header (the run's steps): the kit's popover, opened by a kit button. */
-export function Pop({ label, icon, tip, children }: { label: string; icon?: typeof ListChecks; tip?: string; children: ReactNode }) {
+export function Pop({ label, icon, tip, below, children }: { label: string; icon?: typeof ListChecks; tip?: string; below?: RefObject<HTMLElement | null>; children: ReactNode }) {
   const id = 'wp' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const button = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
   const place = { side: 'bottom', align: 'start' } as const
-  useLayoutEffect(() => { if (pop.current && button.current) anchorTo(pop.current, button.current, place) })
+  // it hangs from the row of tabs when it is given, so it opens under them and covers none
+  const anchor = () => below?.current ?? button.current
+  useLayoutEffect(() => { const a = anchor(); if (pop.current && a) anchorTo(pop.current, a, place) })
   const toggle = () => {
-    const p = pop.current
-    if (!p || !button.current) return
+    const p = pop.current, a = anchor()
+    if (!p || !a) return
     if (p.matches(':popover-open')) return hide(p)
     try { p.showPopover() } catch { return }
-    placeNow(p, button.current, place)
+    placeNow(p, a, place)
   }
   return (
     <>
-      <Button ref={button} variant="ghost" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}</Button>
+      <Button ref={button} variant="outline" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}<ChevronDown aria-hidden className="size-3 shrink-0 text-fg-4" /></Button>
       <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop">{children}</div>
     </>
   )
 }
 
-function TabBar<Id extends string>({ tabs, tab, onTab, panel }: { tabs: WorkTab<Id>[]; tab: Id; onTab: (t: Id) => void; panel: string }) {
-  const row = useRef<HTMLDivElement>(null)
+function TabBar<Id extends string>({ tabs, tab, onTab, panel, row }: { tabs: WorkTab<Id>[]; tab: Id; onTab: (t: Id) => void; panel: string; row: RefObject<HTMLDivElement | null> }) {
   // one stop for the keyboard: Tab reaches the open one, the arrows (and Home, End) move along the row
   const onKey = (e: KeyboardEvent) => {
     const nav = navKey(e.key, 'row')
@@ -121,6 +122,7 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
   loading?: boolean; follow?: unknown
   onAsk?: (quote: string) => void // a passage selected in a tab, quoted into the box
 }) {
+  const tabsRow = useRef<HTMLDivElement>(null)
   const panel = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const current = tabs.find((t) => t.id === tab) ?? tabs[0]
   const activity = current.id === 'activity'
@@ -137,11 +139,11 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
         <div className="work-row2">
           <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
           <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status">{say}</p></Tip>
-          {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
+          {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} below={tabsRow} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
           <div className="work-meta">{meta}</div>
         </div>
       </header>
-      <TabBar tabs={tabs} tab={current.id} onTab={onTab} panel={panel} />
+      <TabBar tabs={tabs} tab={current.id} onTab={onTab} panel={panel} row={tabsRow} />
       <div className="work-body">
         <div className="work-main">
           {/* the activity stays drawn while another tab is read, so it is where you left it when you come back */}
