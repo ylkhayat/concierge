@@ -3,9 +3,9 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  ArrowUpRight, Boxes, Briefcase, Check, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, Search, UserRound, X, ZoomIn,
+  ArrowLeft, ArrowUpRight, Boxes, Briefcase, Check, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, Search, UserRound, X, ZoomIn,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
 import { api, designNow, flowControls, useIsDark, type Health, calm } from '../lib.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
@@ -13,6 +13,8 @@ import { edgeTypes, layoutTree, nodeTypes, SYSTEM_ICON, viewportFor, type Card, 
 import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { Btn } from '../design/Btn.tsx'
+import { Button } from '../design/Button.tsx'
+import { RepoList } from './RepoList.tsx'
 import { useAct } from '../act.ts'
 
 type Plan = { folders: number; known: number; toMap: number; systems?: boolean; estimateUsd: number; complete: boolean; mapped: boolean }
@@ -96,7 +98,9 @@ function businessTree(d: Data): { roots: TNode[]; links: Link[] } {
   return { roots, links: (d.skeleton?.edges ?? []).filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => ({ from: e.from, to: e.to, label: e.label, weight: 1 })) }
 }
 
-function Map_({ repo, repos, onRepo, health, toast }: {
+function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
+  /** the new design, where the shell shows no list beside the map: the list is a pane of its own (kept above, since each repository is its own map) */
+  pane: 'list' | 'map'; setPane: (p: 'list' | 'map') => void
   repo: string; repos: string[]; onRepo: (r: string) => void; health?: Health; toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const [d, setD] = useState<Data | null | undefined>(() => cache.get(repo))
@@ -201,10 +205,30 @@ function Map_({ repo, repos, onRepo, health, toast }: {
   const banner = !!d && (mapping || failed || !!(plan && (plan.toMap > 0 || plan.systems))) // the one line of state under the toolbar
 
   const nx = designNow() === 'next'
+  // the shell shows the repositories in a column beside the map when there is room; where it doesn't (and there is more than one) this view lists them itself
+  const root = useRef<HTMLDivElement>(null)
+  const [shellList, setShellList] = useState(true)
+  useLayoutEffect(() => {
+    const m = root.current?.closest('main')
+    if (!nx || !m) return
+    const f = () => setShellList(!!m.previousElementSibling)
+    f()
+    const ro = new ResizeObserver(f)
+    if (m.parentElement) ro.observe(m.parentElement)
+    return () => ro.disconnect()
+  }, [nx])
+  const own = nx && !shellList && repos.length > 1
+  const [now] = useState(Date.now)
+  if (own && pane === 'list') return (
+    <div ref={root} className="flex h-full min-h-0 flex-col">
+      <PageHead name="Codebase" sub={`${repos.length} repositories`} />
+      <div className="min-h-0 flex-1 border-t border-line"><RepoList selected={repo} onSelect={(r) => { setPane('map'); onRepo(r) }} now={now} /></div>
+    </div>
+  )
   return (
-    <div className={nx ? 'flex h-full min-h-0 flex-col' : 'flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8'}>
-      {nx && <PageHead name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{repo}</h1>}
-                       sub={d ? <>{d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</> : undefined} 
+    <div ref={root} className={nx ? 'flex h-full min-h-0 flex-col' : 'flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8'}>
+      {nx && <PageHead name="Codebase" lead={own ? <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All repositories</Button> : undefined}
+                       sub={<><span className="font-mono text-fg-2">{repo}</span>{d ? <> · {d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</> : null}</>}
                        more={repos.length > 1 ? [{ heading: 'Codebase of' }, ...repos.map((r) => ({ id: `repo:${r}`, label: r, icon: r === repo ? Check : undefined, onSelect: () => onRepo(r) }))] : undefined} moreLabel="Other repositories" />}
       {/* heading, like a PR's: what you are looking at, and at which commit */}
       {!nx && <header className="shrink-0 space-y-2">
@@ -238,7 +262,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
         <span className="flex-1" />
         {d && (
           <div className="relative">
-            <label className="flex w-72 items-center gap-2 rounded-ctl bg-fill/60 px-3 py-1.5 text-body ring-1 ring-line transition-all hover:ring-line-strong focus-within:ring-2 focus-within:ring-accent/60 ">
+            <label className={`flex w-72 max-w-full items-center gap-2 rounded-ctl px-3 py-1.5 text-body transition-all focus-within:ring-2 focus-within:ring-accent/60 ${nx ? 'bg-fill' : 'bg-fill/60 ring-1 ring-line hover:ring-line-strong'}`}>
               <Search className="size-3.5 text-fg-3" />
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a folder or what it does" className="w-full bg-transparent outline-none placeholder:text-fg-3"
                      onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) reveal(results[0][0]); if (e.key === 'Escape') setQuery('') }} />
@@ -324,7 +348,7 @@ function Map_({ repo, repos, onRepo, health, toast }: {
             </ReactFlow>
           )}
           {d && (
-            <div className="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-micro text-fg-3 shadow-sm ring-1 ring-line backdrop-blur dark:bg-zinc-900/90 ">
+            <div className={nx ? 'pointer-events-none absolute bottom-3 left-16 right-4 truncate whitespace-nowrap text-right text-micro text-fg-4' : 'pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-micro text-fg-3 shadow-sm ring-1 ring-line backdrop-blur dark:bg-zinc-900/90 '}>
               {business ? 'who uses what · click a box for its role' : 'double-click a box to open it in place · search to jump to any folder'}
             </div>
           )}
@@ -356,8 +380,8 @@ function Map_({ repo, repos, onRepo, health, toast }: {
               )}
               {info && (
                 <dl className="grid grid-cols-2 gap-2 text-small">
-                  <div className="rounded-ctl bg-fill/60 p-2.5"><dt className="text-fg-3">Files</dt><dd className="text-reading font-semibold tabular-nums">{info.files}</dd></div>
-                  <div className="rounded-ctl bg-fill/60 p-2.5"><dt className="text-fg-3">Folders</dt><dd className="text-reading font-semibold tabular-nums">{info.children.length}</dd></div>
+                  <div className={nx ? 'py-1' : 'rounded-ctl bg-fill/60 p-2.5'}><dt className="text-fg-3">Files</dt><dd className="text-reading font-semibold tabular-nums">{info.files}</dd></div>
+                  <div className={nx ? 'py-1' : 'rounded-ctl bg-fill/60 p-2.5'}><dt className="text-fg-3">Folders</dt><dd className="text-reading font-semibold tabular-nums">{info.children.length}</dd></div>
                 </dl>
               )}
             </div>
@@ -387,7 +411,7 @@ function DeeperCard({ repo, path, count, busy, active, onMap }: { repo: string; 
     api(`/base/plan?repo=${encodeURIComponent(repo)}&under=${encodeURIComponent(path)}`).then((p: Plan) => setEst(p.estimateUsd)).catch(() => {})
   }, [repo, path])
   return (
-    <section className="space-y-2 rounded-ctl border border-dashed border-accent/40 bg-accent/4 p-3">
+    <section className={`space-y-2 ${designNow() === 'next' ? 'border-t border-line pt-3' : 'rounded-ctl border border-dashed border-accent/40 bg-accent/4 p-3'}`}>
       <p className="text-small text-fg-2 ">
         <span className="font-semibold text-fg-1 ">{count} subfolder{count === 1 ? '' : 's'}</span> below this one aren’t mapped yet.
       </p>
@@ -404,5 +428,7 @@ function DeeperCard({ repo, path, count, busy, active, onMap }: { repo: string; 
 }
 
 export default function CodebaseView(props: { repo: string; repos: string[]; onRepo: (r: string) => void; health?: Health; toast: (m: string, tone?: 'ok' | 'error') => void }) {
-  return <ReactFlowProvider><Map_ key={props.repo} {...props} /></ReactFlowProvider>
+  // the new design: with no list beside the map, the list comes first and the map has a way back to it (the map is keyed by repository, so the choice is kept here)
+  const [pane, setPane] = useState<'list' | 'map'>('list')
+  return <ReactFlowProvider><Map_ key={props.repo} {...props} pane={pane} setPane={setPane} /></ReactFlowProvider>
 }
