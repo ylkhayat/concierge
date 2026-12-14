@@ -121,6 +121,8 @@ export function NextTicketThread(given: TicketThreadProps) {
   const at = useNow(now.since ? (live ? 1000 : 15_000) : 3_600_000)
   const sentence = sayOf(now, at, driver && !here.includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
+  // while its question is pinned over the box the question is said there: the header only says that it was asked
+  const header = asked ? { lead: `Asked you a question${onLinear ? ' on Linear' : ''}`, rest: '' } : sentence
 
   // --- the one action, by where the ticket stands -------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'step' | 'details'>()
@@ -136,8 +138,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const primary: ReactNode = canStop ? <Btn variant="quiet" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" act={stopping} why="none" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>
     : t.busy ? undefined
     : handed ? handedPr && <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Its agent has the next steps: ${handedPr.title ?? ''}`} onClick={() => openPr(handedPr)}>Open #{handed.main}</Button>
-    : next === 'dock' && onLinear ? <Button variant="primary" size="sm" icon={Reply} tip="Its question, its choices, and the ways past it" onClick={() => setDlg('step')}>Answer</Button>
-    : next === 'dock' && runAsks ? <Button variant="primary" size="sm" icon={Reply} tip={directions.length ? 'Pick among what it offers, or write your answer in the box' : 'Write your answer in the box: it acts on it in the same session'} onClick={() => (directions.length ? setDlg('ways') : focusBox())}>Answer</Button>
+    : next === 'dock' && (onLinear || runAsks) ? <Button variant="primary" size="sm" icon={Reply} tip={onLinear ? 'Write your answer in the box: the agent reads it instead of waiting on Linear' : directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session'} onClick={focusBox}>Answer</Button>
     : next === 'tend' && tending ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={tending.ci === 'failure' ? `#${tending.number} has failing CI` : `#${tending.number} has ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`} onClick={() => openPr(tending)}>Open #{tending.number}</Button>
     : next === 'pr' && t.pr ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={`#${t.pr.number} ${t.pr.title ?? ''}`} onClick={() => openPr(t.pr!)}>{t.prs.length > 1 ? 'Review its PRs' : 'Open the PR'}</Button>
     : next === 'run' ? <Btn variant="primary" size="sm" icon={run ? RotateCcw : Play} iconClass={run ? '' : 'fill-current'} act={running} why="none" disabled={!canRun}
@@ -202,7 +203,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
   ]
   const overview = open === 'ticket' ? <SubView back="Overview" onBack={() => setOpen(wide ? 'activity' : 'overview')}>{ticketBody}</SubView>
-    : <TicketOverview t={t} onPr={openPr} onOpen={() => setOpen('ticket')} onStack={props.onSelect} />
+    : <TicketOverview t={asked ? { ...t, agentWaiting: false, lastComment: undefined } : t} onPr={openPr} onOpen={() => setOpen('ticket')} onStack={props.onSelect} />
   const pane = tab === 'overview' ? <div className="work-pane work-over">{overview}</div>
     : tab === 'intent' || tab === 'understanding' ? <CardTab topic={tab} d={talks.d} {...card} />
     : tab === 'domain' ? <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
@@ -221,7 +222,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{running.error ?? stopping.error}</Why></>}
         more={more}
         chip={{ ...chip, hint: `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
-        say={<><b>{sentence.lead}</b>{sentence.rest && ` · ${sentence.rest}`}</>} sayTip={sayText(sentence)}
+        say={<><b>{header.lead}</b>{header.rest && ` · ${header.rest}`}</>} sayTip={sayText(sentence)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}

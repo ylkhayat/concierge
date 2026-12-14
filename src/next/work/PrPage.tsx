@@ -162,6 +162,8 @@ export function NextPrThread(given: PrThreadProps) {
   const at = useNow(now.since ? (now.tone === 'run' ? 1000 : 15_000) : 3_600_000)
   const sentence = sayOf(now, at, driver && ![pr.id, `pr:${pr.id}`].includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
+  // while its question is pinned over the box the question is said there: the header only says that it was asked
+  const header = asked ? { lead: 'Asked you a question', rest: '' } : sentence
 
   // --- the one action, by the flow's next step ----------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'details' | 'publish'>()
@@ -202,7 +204,7 @@ export function NextPrThread(given: PrThreadProps) {
     : ownStep && next && SHORT[next] ? { ...fit(BIG[next], SHORT[next]!, (next === 'run' || next === 'finalize') && lacks ? lacks : why), id: next }
     : next === 'publish' && !covered && !busy ? { ...fit(BIG.publish, pubLabel, why), id: 'publish' }
     : (next === 'publish' || next === 'fix-ci') && covered ? { ...link(next === 'publish' ? 'Publish…' : 'Fix CI…', next === 'publish' ? Upload : Wand, () => setDlg('ways'), 'Concierge offers it with its steps: pick what goes along, then Go'), id: next }
-    : asked || next === 'answer' ? { ...link('Answer', Reply, () => (directions.length ? setDlg('ways') : focusBox()), directions.length ? 'Pick among what it offers, or write your answer in the box' : 'Write your answer in the box: it acts on it in the same session') }
+    : asked || next === 'answer' ? { ...link('Answer', Reply, focusBox, directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session') }
     : ways && now.who === 'you' ? { ...link('Choose next', Split, () => setDlg('ways'), 'What the agent offers as next moves') }
     : { node: undefined }
   const primary = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger' }) : chosen.node
@@ -335,7 +337,7 @@ export function NextPrThread(given: PrThreadProps) {
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{chosen.act?.error ?? reading.error ?? putAway.error}</Why></>}
         more={more}
         chip={{ ...chip, hint: why ?? sayText(sentence) }}
-        say={<><b>{sentence.lead}</b>{sentence.rest && ` · ${sentence.rest}`}</>} sayTip={sayText(sentence)}
+        say={<><b>{header.lead}</b>{header.rest && ` · ${header.rest}`}</>} sayTip={sayText(sentence)}
         ledger={busy ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
