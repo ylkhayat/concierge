@@ -1,4 +1,5 @@
 import { Bell, CheckCheck, ChevronUp, CircleAlert, CircleCheck, Hand, Info, X } from 'lucide-react'
+import { Button } from '../design/Button.tsx'
 import { useRef, useState, type CSSProperties } from 'react'
 import type { Alert, AlertTone } from '../../server/alerts.ts'
 import { api } from '../lib.ts'
@@ -14,6 +15,8 @@ const latest = (a: Alert) => a.updates.at(-1)!
 const unseen = (a: Alert) => !a.seen || a.seen < a.at
 
 const urgent = (a: Alert) => latest(a).tone === 'you' || latest(a).tone === 'warn'
+/** Marks alerts seen: the ones named, or all of them. */
+const seen = (keys?: string[]) => void api('/alerts/seen', keys ? { keys } : {}).catch(() => {})
 const SHOWN = { needs: 6, updates: 4 } // per section before "show all"; enough to act on without a wall of rows
 
 /**
@@ -54,7 +57,6 @@ export function AlertDock({ alerts, now, onOpen }: { alerts: Alert[]; now: numbe
   const panel = useRef<HTMLDivElement>(null)
   if (!fresh.length) return null
 
-  const seen = (keys?: string[]) => void api('/alerts/seen', keys ? { keys } : {}).catch(() => {})
   const close = () => panel.current?.hidePopover()
   const move = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -91,6 +93,31 @@ export function AlertDock({ alerts, now, onOpen }: { alerts: Alert[]; now: numbe
           {hidden > 0 && <button onClick={() => setAll(true)} className="rounded-chip px-1.5 py-0.5 text-fg-2 hov hover:text-fg-1 ">Show {hidden} more</button>}
           <button onClick={() => { seen(); close() }} className="ml-auto inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-fg-2 hov hover:text-fg-1 "><CheckCheck className="size-3.5" />Mark all seen</button>
         </div>
+      </div>
+    </>
+  )
+}
+
+/**
+ * The same alerts as a plain list, for a surface that is already a panel (the next design's rail opens it directly:
+ * no pill, no panel of its own): what needs you first, then the updates, and one way to mark them all seen.
+ */
+export function AlertList({ alerts, now, onOpen, onDone }: { alerts: Alert[]; now: number; onOpen: (a: Alert) => void; onDone?: () => void }) {
+  const fresh = alerts.filter(unseen).sort((a, b) => b.at.localeCompare(a.at))
+  const needs = fresh.filter(urgent), updates = fresh.filter((a) => !urgent(a))
+  const section = (name: string, list: Alert[], tone: string) => list.length > 0 && (
+    <section>
+      <h3 className={`px-2.5 pb-1 pt-2 label ${tone}`}>{name} <span className="tabular-nums opacity-70">{list.length}</span></h3>
+      <ul>{list.map((a) => <Row key={a.key} a={a} now={now} onOpen={() => { seen([a.key]); onDone?.(); onOpen(a) }} onDismiss={() => seen([a.key])} />)}</ul>
+    </section>
+  )
+  if (!fresh.length) return <p className="px-2.5 py-6 text-center text-small text-fg-3">Nothing new. What happens while you are away shows here.</p>
+  return (
+    <>
+      {section('Needs you', needs, 'text-wait-text')}
+      {section('Updates', updates, 'text-fg-3')}
+      <div className="mt-1 flex justify-end border-t border-line px-1 pt-1.5">
+        <Button variant="ghost" size="sm" icon={CheckCheck} onClick={() => { seen(); onDone?.() }}>Mark all seen</Button>
       </div>
     </>
   )

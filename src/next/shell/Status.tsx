@@ -4,22 +4,17 @@
 // shut, as they were in the bar (the alerts' notifications and the update's own check go on).
 import { Activity, RefreshCw, Server } from 'lucide-react'
 import type { RefObject } from 'react'
-import type { Alert } from '../../../server/alerts.ts'
-import type { Target } from '../../../server/load.ts'
-import { AlertsLive, SpendLive, SyncState } from '../../App.tsx'
+import { SpendMeter, SyncState } from '../../App.tsx'
 import type { Act } from '../../act.ts'
-import { Load, LoadRibbon } from '../../components/Load.tsx'
+import { useLoad } from '../../components/Load.tsx'
 import { ScopeSwitch } from '../../components/Machine.tsx'
 import { UpdateChip } from '../../components/StatusChips.tsx'
 import { Button } from '../../design/Button.tsx'
 import { hide, showAt, type Place } from '../../design/pop.ts'
-import { focusBlock } from '../../deskTime.ts'
 import type { Me } from '../../lib.ts'
-import { useAlerts, useConnected, useHealthOf } from '../../live.ts'
+import { useConnected, useHealth, useHealthOf } from '../../live.ts'
 import { useMachineName } from '../../machineNames.ts'
-import { useApi } from '../../query.ts'
 import { useScope } from '../../scope.ts'
-import type { Say } from '../../toast.ts'
 
 type Sync = { tone: 'ok' | 'wait' | 'fail' | 'idle'; says: string }
 const DOT = { ok: 'bg-ok', wait: 'bg-wait', fail: 'bg-fail', idle: 'bg-fg-4' }
@@ -34,8 +29,6 @@ function useSync(): Sync {
   if (h.error) return { tone: 'fail', says: 'The GitHub sync failed' }
   return { tone: 'ok', says: 'Synced' }
 }
-/** Alerts not seen yet (as the alerts' own pill counts them). */
-const useUnseen = () => useAlerts().filter((a) => !a.seen || a.seen < a.at).length
 
 /** Opens the status popover beside `anchor`, or shuts it when it is open. */
 export function toggleStatus(pop: HTMLElement | null, anchor: HTMLElement | null, place: Place) {
@@ -45,15 +38,14 @@ export function toggleStatus(pop: HTMLElement | null, anchor: HTMLElement | null
 
 /** The rail's button: an icon, the sync's colour as a dot, and how many alerts are unseen. */
 export function StatusButton({ pop, labelled }: { pop: RefObject<HTMLDivElement | null>; labelled: boolean }) {
-  const sync = useSync(), unseen = useUnseen()
+  const sync = useSync()
   return (
-    <Button variant="ghost" label="Status" tip={`Status: ${sync.says}${unseen ? `, ${unseen} alert${unseen === 1 ? '' : 's'}` : ''}`} tipSide="right" aria-haspopup="dialog"
+    <Button variant="ghost" label="Status" tip={`Status: ${sync.says}`} tipSide="right" aria-haspopup="dialog"
             onClick={(e) => toggleStatus(pop.current, e.currentTarget, { side: 'right', align: 'end' })}
             className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'}`}>
       <span className="relative">
         <Activity aria-hidden className="size-5" />
         <span aria-hidden className={`absolute -bottom-0.5 -right-1 size-2.5 rounded-full ring-2 ring-bg-app ${DOT[sync.tone]}`} />
-        {unseen > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-wait px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">{unseen}</span>}
       </span>
       {labelled && <span className="text-micro font-medium">Status</span>}
     </Button>
@@ -92,15 +84,28 @@ function MachineBlock({ me }: { me?: Me }) {
   )
 }
 
-/** The popover itself: one per shell, mounted for the page's life. */
-export function StatusPopover({ pop, me, refresh, toast, onAlert, onSettings, onOpen }: {
-  pop: RefObject<HTMLDivElement | null>; me?: Me; refresh: Act<[], unknown>; toast: Say
-  onAlert: (a: Alert) => void; onSettings: (tab: 'usage' | 'machines') => void
-  onOpen: (t: Target) => void
+/** What the agents are doing and what on this machine needs a look, in words (the bar's ribbon, without its panel). */
+function LoadWords() {
+  const load = useLoad()
+  if (!load) return <span className="text-fg-3">Reading…</span>
+  const { machine: m, total } = load, running = load.runs.length + load.strays
+  const issues = [total.cpu >= m.cores * 75 && 'machine busy', m.freeMb < 1024 && 'memory low', m.diskFreeGb != null && m.diskFreeGb < 10 && 'disk almost full'].filter(Boolean)
+  return (
+    <span className="truncate">
+      {running ? `${running} agent${running === 1 ? '' : 's'} working` : 'Agents idle'}{load.queued > 0 && `, ${load.queued} queued`}
+      {issues.length > 0 && <span className="text-wait-text"> · {issues.join(', ')}</span>}
+    </span>
+  )
+}
+
+/** The popover itself: one per shell, mounted for the page's life. Everything in it is read in place: nothing here
+ *  opens a second panel (the alerts have their own place on the rail; spend and load say their figure and link on). */
+export function StatusPopover({ pop, me, refresh, onSettings, onAgents }: {
+  pop: RefObject<HTMLDivElement | null>; me?: Me; refresh: Act<[], unknown>
+  onSettings: (tab: 'usage' | 'machines') => void; onAgents: () => void
 }) {
-  const sync = useSync(), unseen = useUnseen(), known = useHealthOf(() => true)
+  const sync = useSync(), health = useHealth()
   const { several } = useScope()
-  const load = useApi('/load', { retry: false }) // the ribbon speaks once the load is read; until then (or when it cannot be) the row says so
   const shut = () => hide(pop.current)
   return (
     <div ref={pop} popover="auto" role="dialog" aria-label="Status" className="pop w-88 overflow-visible rounded-card bg-surface-2 py-1 shadow-e2">
@@ -118,11 +123,12 @@ export function StatusPopover({ pop, me, refresh, toast, onAlert, onSettings, on
         <MachineBlock me={me} />
         {several && <div className="flex items-center justify-between gap-3 px-4 pb-3 text-meta"><span className="text-fg-3">Show</span><ScopeSwitch /></div>}
       </div>
+      {/* today's spend against the budget and the week, drawn here (the bar's chip opened a panel for it) */}
+      <div className="border-t border-line p-1.5">
+        {health ? <SpendMeter health={health} onOpen={() => { shut(); onSettings('usage') }} /> : <Row name="Spend"><span className="text-fg-3">Not read yet</span></Row>}
+      </div>
       <div className="border-t border-line py-1">
-        {/* in a focus block the alerts wait, faded, until it ends (as in the bar) */}
-        <Row name="Alerts"><span className={focusBlock() ? 'pointer-events-none opacity-30' : 'contents'}><AlertsLive onOpen={(a) => { shut(); onAlert(a) }} /></span>{!unseen && <span className="text-fg-3">Nothing unseen</span>}</Row>
-        <Row name="Spend"><SpendLive onOpen={() => { shut(); onSettings('usage') }} />{!known && <span className="text-fg-3">Not read yet</span>}</Row>
-        <Row name="Load"><Load toast={toast} onOpen={(t) => { shut(); onOpen(t) }} />{load.data ? <LoadRibbon /> : <span className="text-fg-3">{load.isError ? 'Not available' : 'Reading…'}</span>}</Row>
+        <Row name="Agents"><LoadWords /><Button variant="ghost" size="sm" onClick={() => { shut(); onAgents() }}>Open</Button></Row>
         <Row name="Version"><UpdateChip onOpen={() => { shut(); onSettings('machines') }} /></Row>
       </div>
     </div>
