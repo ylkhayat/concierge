@@ -14,7 +14,7 @@ export const MAP_HEAD = 36 // the board's head: the way back (root › Solution 
 const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 26, MINC = 110, MING = 124, MORE = 24, GAP = 12
 
 type Cfg = { d: number; tall: boolean; cap: number; cards: number }
-const ALL = 99, CARD_FULL = 66, CARD_LINE = 32, CARD_MID = 50, CARD_CHIP = 32, SIDE_MIN = 440, CG = 8, BUS = 30
+const ALL = 99, CARD_FULL = 52, CARD_LINE = 32, CARD_MID = 52, CARD_CHIP = 32, SIDE_MIN = 440, CG = 8, BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
 /** From the most to the least shown: depth first, then box height, then cards, then how many of a list. */
 const CFGS: Cfg[] = [

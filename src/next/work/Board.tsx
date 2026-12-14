@@ -9,7 +9,7 @@
 // the arrows move between boxes and Enter opens the exchange on the one you are on.
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
-  ArrowUpRight, Bot, ChevronDown, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
+  ArrowUpRight, Bot, ChevronDown, Repeat2, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
   Box, Boxes, CircleAlert, CircleDot, Clock, Flag, Footprints, Map as MapIcon, Scale, Split, UserRound, Zap, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
   MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
@@ -63,6 +63,12 @@ export const boardKeys = (subject: string) => drawnKeys.get(subject) ?? []
 const STATE_ICON: Record<ConcernState, LucideIcon> = { open: CircleDot, reopened: RotateCcw, marked: Wrench, published: Upload, answered: Reply, resolved: CircleCheck, outdated: Clock }
 const UPD_ICON: Record<Update['kind'], LucideIcon> = { asked: MessageSquare, replied: Reply, drafted: PenLine, marked: Wrench, published: Upload, resolved: CircleCheck, reviewer: MessageCircle }
 /** A reviewer: their picture, or their initial when there is none. */
+/** Your stance on a thread (Accept / Push back / Ask), kept per thread until its state changes. */
+export type Stance = 'accept' | 'push' | 'ask'
+export const stanceOf = (key: string, state: string): Stance | undefined => {
+  try { const v = JSON.parse(localStorage.getItem(`thread-stance:${key}`) ?? 'null') as { s: Stance; at: string } | null; return v && v.at === state ? v.s : undefined } catch { return undefined }
+}
+export const setStance = (key: string, state: string, s: Stance) => { try { localStorage.setItem(`thread-stance:${key}`, JSON.stringify({ s, at: state })) } catch { /* kept for this visit only */ } }
 const Face = ({ who, mark }: { who: { login: string; avatar?: string }; mark?: string }) => (
   <span className="xb-face" data-v={mark} aria-hidden>{who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}</span>
 )
@@ -478,13 +484,37 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const I = iconOf(n, !!p.open), kids = p.count ?? 0
     const lit = view.at === n.key
     const detail = p.big ? detailOf(n) : undefined
+    // a review thread: the whole card is the button; its severity and gist, then its state, its rounds and who stands by it
+    const th = map && p.type === 'card' && n.kind === 'thread' && n.state ? n.state : undefined
+    const two = p.h >= 44, rounds = n.rounds ?? 1, st = th && stanceOf(n.key, th)
+    const S = th ? STATE_ICON[th] : I
+    const threadBody = th && (
+      <>
+            <span className="xb-top">
+              <S aria-hidden className="size-3.5 shrink-0" />
+              {n.sev && <span className="xb-sev" data-sev={n.sev} data-dot={p.w < 230 ? '' : undefined}>{n.sev === 'blocker' ? 'Blocker' : n.sev === 'nit' ? 'Nit' : n.sev[0].toUpperCase() + n.sev.slice(1)}</span>}
+              <span className="xb-name">{n.title}</span>
+              {!two && <span className="xb-rounds"><Repeat2 aria-hidden className="size-3" />{rounds}</span>}
+            </span>
+            {two && (
+              <span className="xb-meta">
+                <span className="xb-state">{WORD[th]}</span>
+                <span className="xb-rounds"><Repeat2 aria-hidden className="size-3" />{rounds} round{rounds === 1 ? '' : 's'}</span>
+                {st && <span className="xb-stance" data-s={st}>{st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}</span>}
+                {n.endorse && <span className="xb-faces">{n.endorse.slice(0, p.w < 230 ? 1 : 3).map((w) => <Face key={w.login} who={w} />)}</span>}
+              </span>
+            )}
+      </>
+    )
     return (
-      <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
+      <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}${th ? ' xb-thread' : ''}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
+           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
            onPointerEnter={map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
-        <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
-             aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
+        <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
+             tip={th ? [n.who?.login, n.sub].filter(Boolean).join(' · ') || undefined : undefined}
+             aria-label={th ? `${n.sev ? `${n.sev}: ` : ''}${n.title}. ${WORD[th]}, ${rounds} round${rounds === 1 ? '' : 's'}${n.sub ? `, ${n.sub}` : ''}` : `${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
              onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
+          {threadBody || <>
           <span className="xb-top">
             {p.type === 'row' && (kids > 0 ? <ChevronRight aria-hidden className="xb-chev size-3 shrink-0" data-open={p.open ? '' : undefined} /> : <i className="xb-chev-gap" aria-hidden />)}
             <I aria-hidden className="size-3.5 shrink-0" />
@@ -506,6 +536,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           {p.type === 'card' && !n.state && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
           {detail && <span className="xb-detail">{detail}</span>}
           {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
+          </>}
         </Btn>
         <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={n.open.icon === 'run' ? Play : ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
       </div>

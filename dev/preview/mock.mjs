@@ -135,9 +135,9 @@ const mockDomain = { headSha: 'sha7', at: new Date(now - 3600e3).toISOString(), 
       hunk: o.hunk ?? `   const seat = seats.find((s) => s.id === id)\n-  if (seat.paused) return 0\n+  if (seat.paused && !seat.billable) return 0\n+  return prorate(seat, days)`,
       talk: [{ by, at: ago(600 - i * 20) }, ...(o.talk ?? []).map(([who, m]) => ({ by: who === 'me' ? me : who, at: ago(m), ...(who === 'me' && { mine: true }) }))] })
     const all = [
-      T(0, 'server/billing/invoice.ts', 48, 'dev2', 'The proration skips paused seats twice: once here and once in seats.ts. Keep one.', { start: 42, plus: ['dev1', 'dev3'] }),
-      T(1, 'server/billing/invoice.ts', 88, 'dev2', 'Round after summing, not per line: cents drift on long invoices.', { plus: ['dev3'], talk: [['me', 300], ['dev2', 120]] }),
-      T(2, 'server/billing/invoice.ts', 120, 'dev1', 'Name this rate, a bare 0.5 says nothing.'),
+      T(0, 'server/billing/invoice.ts', 48, 'dev2', 'MEDIUM Separate from the missing-history bug: asked = left0 once at the top of the loop, so a pause that ends mid-cycle is counted twice. The proration should read the pause window instead.', { start: 42, plus: ['dev1', 'dev3'], talk: [['me', 300], ['dev2', 90]] }),
+      T(1, 'server/billing/invoice.ts', 88, 'dev2', 'Round after summing, not per line: cents drift on long invoices.\n```suggestion\nconst total = round(lines.reduce(add, 0))\n```', { plus: ['dev3'], talk: [['me', 300], ['dev2', 120]] }),
+      T(2, 'server/billing/invoice.ts', 120, 'dev1', 'LOW Small follow-on: name this rate, a bare 0.5 says nothing about the half-month rule.'),
       T(3, 'server/seats.ts', 17, 'dev2', 'Paused seats should still count toward the plan minimum.', { start: 12, plus: ['dev1', 'dev3', 'dev4', 'dev5'] }),
       T(4, 'server/seats.ts', 33, 'dev1', 'Why not reuse the proration helper here?', { talk: [['me', 200]] }),
       T(5, 'server/seats.ts', 61, 'dev2', 'This guard is never reached after the early return.', { resolved: true, talk: [['me', 400]] }),
@@ -146,7 +146,7 @@ const mockDomain = { headSha: 'sha7', at: new Date(now - 3600e3).toISOString(), 
       T(8, 'server/billing/invoice.test.ts', 12, 'dev2', 'Add a case for a seat paused mid-cycle.'),
       T(9, 'server/billing/invoice.test.ts', 30, 'dev1', 'This test name says nothing about the paused case.', { resolved: true }),
       T(10, 'server/seats.ts', 75, 'dev2', 'Log when a pause ends by itself, support asks about it.'),
-      T(11, 'server/billing/invoice.ts', 140, 'dev1', 'Typo in the comment: prorration.', { talk: [['me', 500]] }),
+      T(11, 'server/billing/invoice.ts', 140, 'dev1', 'nit: typo in the comment, `prorration`.', { talk: [['me', 500]] }),
     ]
     const many = Array.from({ length: 24 }, (_, i) => ({ ...all[i % 12], thread: 8800 + i, url: `https://github.com/acme/app/pull/107#discussion_r${8800 + i}`, line: (all[i % 12].line ?? 1) + Math.floor(i / 12) * 3 }))
     p.threads = process.env.MOCK_FEW ? all.slice(0, 1) : process.env.MOCK_MANY ? many : all
