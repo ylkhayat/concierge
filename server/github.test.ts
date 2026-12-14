@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // its own state folder: what the store opens and writes must never reach the real one
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-github-'))
-const { dropStaleNext, bodyReviews, closedFrom } = await import('./github.ts')
+const { dropStaleNext, bodyReviews, closedFrom, threadsOf } = await import('./github.ts')
 import type { Pr } from './store.ts'
 
 test('a review that is only text waits on you until you answer or they review again', () => {
@@ -39,4 +39,14 @@ test("a PR's end is GitHub's word and GitHub's time: merged is merged, and the d
   // its repository left the watch list, or GitHub can't show it: closed here, as of GitHub's last change to it
   assert.deepEqual(closedFrom({ state: 'OPEN' }, p, false), { closed: true, merged: false, closedAt: '2026-11-03T09:00:00Z' })
   assert.deepEqual(closedFrom(undefined, p), { closed: true, merged: false, closedAt: '2026-11-03T09:00:00Z' })
+})
+
+test('every review thread for the board: where, who, first words, the critiqued lines, who spoke when', () => {
+  const [t, r] = threadsOf([
+    { isResolved: false, isOutdated: false, path: 'a.ts', line: 48, startLine: 42, first: { nodes: [{ databaseId: 7, author: { login: 'rev', avatarUrl: 'x' }, body: 'Keep **one** skip.', createdAt: '1', url: 'u', diffHunk: '@@ -1 +1 @@\n a\n-b\n+c' }] },
+      talk: { nodes: [{ author: { login: 'rev' }, createdAt: '1' }, { author: { login: 'me' }, createdAt: '2' }] }, comments: { nodes: [] } },
+    { isResolved: true, first: { nodes: [] }, comments: { nodes: [] } },
+  ] as never, 'me')
+  assert.deepEqual(t, { thread: 7, url: 'u', path: 'a.ts', line: 48, start: 42, resolved: false, by: 'rev', at: '1', said: 'Keep one skip.', hunk: ' a\n-b\n+c', talk: [{ by: 'rev', at: '1' }, { by: 'me', at: '2', mine: true }] })
+  assert.deepEqual(r, { resolved: true, talk: [] }) // an older answer without the new fields: fewer facts, never wrong ones
 })

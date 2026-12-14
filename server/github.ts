@@ -293,12 +293,26 @@ type MineNode = {
   createdAt: string; updatedAt: string; baseRefName: string; headRefName: string; headRefOid: string; mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: { login: string; avatarUrl: string }; repository: { nameWithOwner: string }
-  reviewThreads: { nodes: { isResolved: boolean; path?: string | null; line?: number | null; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
+  reviewThreads: { nodes: { isResolved: boolean; isOutdated?: boolean; path?: string | null; line?: number | null; startLine?: number | null; first: { nodes: { databaseId?: number; author: { login: string; avatarUrl?: string } | null; body?: string; createdAt?: string; url?: string; diffHunk?: string }[] }; talk?: { nodes: { author: { login: string } | null; createdAt?: string }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
   commits?: { nodes: { commit: { oid: string; statusCheckRollup: { contexts: { nodes: Check[] } } | null } }[] }
-  latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
+  latestOpinionatedReviews?: { nodes: { state: string; author: { login: string; avatarUrl?: string } | null }[] }
   reviews: { nodes: { databaseId: number; state: string; submittedAt?: string; body?: string; author: { __typename?: string; login: string } | null }[] }
   comments: { nodes: { id?: string; databaseId?: number; author: { __typename: string; login: string } | null; body: string; createdAt?: string }[] }
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
+}
+
+/** Every review thread of a PR, resolved ones too, as the board's feedback shows them (store.ts Pr.threads): where it
+ *  is, who asked, its first words and the lines it is about (the end of its diff hunk), and who spoke when since. */
+export function threadsOf(nodes: MineNode['reviewThreads']['nodes'], author: string): NonNullable<import('./store.ts').Pr['threads']> {
+  return nodes.slice(0, 60).map((t) => {
+    const f = t.first.nodes[0], hunk = f?.diffHunk?.split('\n').filter((l) => !l.startsWith('@@')).slice(-4).join('\n')
+    return {
+      ...(f?.databaseId && { thread: f.databaseId }), ...(f?.url && { url: f.url }), ...(t.path && { path: t.path }), ...(t.line && { line: t.line }),
+      ...(t.startLine && t.line && t.startLine < t.line && { start: t.startLine }), resolved: t.isResolved, ...(t.isOutdated && { outdated: true }),
+      ...(f?.author && { by: f.author.login }), ...(f?.createdAt && { at: f.createdAt }), ...firstWords(f?.body), ...(hunk && { hunk }),
+      talk: (t.talk?.nodes ?? []).map((c) => ({ by: c.author?.login ?? '', at: c.createdAt ?? '', ...(c.author?.login === author && { mine: true }) })),
+    }
+  })
 }
 
 /** A write to GitHub's REST API (create an issue, a milestone, a sub-issue link): its answer, or what GitHub said. */
@@ -343,10 +357,10 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
 
 const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt baseRefName headRefName headRefOid mergeable
   additions deletions changedFiles reviewDecision author{login avatarUrl} repository{nameWithOwner}
-  reviewThreads(first:100){nodes{isResolved path line first: comments(first:1){nodes{databaseId author{login}}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
+  reviewThreads(first:100){nodes{isResolved isOutdated path line startLine first: comments(first:1){nodes{databaseId author{login avatarUrl} body createdAt url diffHunk}} talk: comments(last:8){nodes{author{login} createdAt}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
   reviews(last:30){nodes{databaseId state submittedAt body author{__typename login}}}
-  latestOpinionatedReviews(first:20){nodes{state author{login}}}
+  latestOpinionatedReviews(first:20){nodes{state author{login avatarUrl}}}
   commits(last:1){nodes{commit{oid statusCheckRollup{contexts(last:100){nodes{__typename ... on CheckRun{name status conclusion startedAt} ... on StatusContext{context state createdAt}}}}}}}
   comments(last:20){nodes{id databaseId author{__typename login} body createdAt}}`
 let mineFullAt = 0
@@ -419,7 +433,10 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     if (prev && awaiting > was) { moreFeedback.push(id); dropStaleNext(prev) } // its next moves were for before this feedback
     // feedback newer than the last revise round: stamped when threads start (or grow) waiting on you
     const feedbackAt = awaiting > was ? new Date().toISOString() : awaiting ? prev?.feedbackAt : undefined
+    const threads = threadsOf(n.reviewThreads.nodes, n.author.login)
+    const avatars = Object.fromEntries([...n.reviewThreads.nodes.map((t) => t.first.nodes[0]?.author), ...(n.latestOpinionatedReviews?.nodes ?? []).map((r) => r.author)].flatMap((a) => (a?.avatarUrl ? [[a.login, a.avatarUrl]] : [])))
     upsertPr(id, {
+      threads, avatars,
       id, repo, number: n.number, title: n.title, body: n.body, bodyHtml: n.bodyHTML, url: n.url,
       author: { login: n.author.login, avatar: n.author.avatarUrl }, draft: n.isDraft,
       base: n.baseRefName, head: n.headRefName, headSha: n.headRefOid, mergeable: n.mergeable,
