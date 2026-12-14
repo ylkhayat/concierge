@@ -27,3 +27,6 @@ Tests for both: parsing/validation, stripping, derivation on the owner's actual 
 - Keys: script presses →, →, ←, Home, End, Esc and prints the step index after each; typing in the composer does not move the tour.
 - Tests as listed; typecheck; your tests; design.test.ts; server tests beside shared/board.ts and the reply routes. No full suite.
 Captures into /Users/youssef/.claude/jobs/dbf10c43/tmp/b28/. Worktree n28-tour, ports MOCK_PORT=4895, PREVIEW_PORT=5295, CDP_PORT=9395. Push in proven steps: (1) Tour model, derivation, popover, keys, motion on the derived tour (works with today's servers); (2) the agent protocol v2 with skew handling. Housekeeping as last time: no headless Chrome or shell may outlive your report. Report under 350 words to main with SendMessage: only what you saw in opened captures or measured; what is not done.
+
+## Change from the owner
+"no more than 4 steps": a tour has at most 4 steps everywhere (agent tours capped at 4, the hint asks for 2–4; a derived tour merges into at most 4, a merged step scrolling inside the popover).
