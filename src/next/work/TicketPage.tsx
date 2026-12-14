@@ -220,8 +220,8 @@ export function NextTicketThread(given: TicketThreadProps) {
   const tabs: WorkTab<Tab>[] = [
     { id: 'activity', label: 'Activity' },
     { id: 'overview' as const, label: 'Overview', tip: wide ? 'Beside the page: this takes you to it' : undefined },
-    { id: 'intent', label: 'Intent', slot: true, ...cardMark(talks.d?.intent) },
-    { id: 'understanding', label: 'Understanding', slot: true, ...cardMark(talks.d?.understanding) },
+    { id: 'intent', label: 'Intent', ...cardMark(talks.d?.intent) },
+    { id: 'understanding', label: 'Understanding', ...cardMark(talks.d?.understanding) },
     ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
   ]
   const overview = open === 'ticket' ? <SubView back="Overview" onBack={() => setOpen(wide ? 'activity' : 'overview')}>{ticketBody}</SubView>
