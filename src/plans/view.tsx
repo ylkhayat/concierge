@@ -225,7 +225,7 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
       {nx && <>
         <History p={p} onBack={back.elsewhere(toast)} keysOnly />
         <PageHead lead={onBack && <Button variant="ghost" size="sm" icon={ArrowLeft} label="All plans" onClick={onBack} />}
-                  title={<input defaultValue={p.title} key={p.id} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })} aria-label="Plan name"
+                  name={<input defaultValue={p.title} key={p.id} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })} aria-label="Plan name"
                                className="-mx-1.5 w-full rounded-chip bg-transparent px-1.5 text-title font-semibold text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50" />}
                   sub={whatIf.nodes.length ? <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>{v.verdict}</span> : undefined}
                   primary={p.creating ? create : tried.length ? <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} /> : create}

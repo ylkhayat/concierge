@@ -249,7 +249,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   return (
     <main ref={box} className={nx ? `flex min-h-0 min-w-0 flex-1 flex-col ${wide ? '' : 'overflow-y-auto'}` : `flex min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 pb-4 pt-6 md:px-8 ${wide ? '' : 'overflow-y-auto'}`}>
       <div className={nx ? `${PAGE} flex min-h-0 flex-1 flex-col` : 'contents'}>
-      {nx && <PageHead title="Agents" sub={facts} more={more} moreLabel="Where jobs run" />}
+      {nx && <PageHead name="Agents" sub={facts} more={more} moreLabel="Where jobs run" />}
       <div className={nx ? 'flex min-h-0 flex-1 flex-col gap-3 px-5 pb-4' : 'contents'}>
       {!nx && <header className="shrink-0 space-y-3">
         <h1 className="text-title font-semibold text-fg-1">Running</h1>

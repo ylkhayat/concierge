@@ -51,7 +51,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
     <div ref={root} className="flex h-full min-h-0">
       <nav aria-label="Design" style={beside ? LIST_W : undefined}
            className={nx ? `${beside ? 'flex' : listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col border-r border-line` : `${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'lg:flex lg:w-60'}`}>
-        {nx && <PageHead title="Design" />}
+        {nx && <PageHead name="Design" />}
         <div className={nx ? 'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3' : 'contents'}>
         {aspect ? <>
           <p className="label px-2.5 pb-1 pt-2 text-fg-4">Projects</p>

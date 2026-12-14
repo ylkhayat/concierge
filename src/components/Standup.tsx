@@ -93,7 +93,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
     // the page scrolls as one; wide, the summary and calendar stay in view beside it
     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className={nx ? `${PAGE} flex min-h-full flex-col` : 'mx-auto flex min-h-full max-w-[1280px] flex-col px-4 pb-4 pt-6 md:px-8'}>
-        {nx && <PageHead title="Standup" sub={subtitle} primary={!failed && (
+        {nx && <PageHead name="Standup" sub={subtitle} primary={!failed && (
           <Button variant="primary" icon={copied ? Check : Copy} onClick={copy} disabled={!s || empty}
                   tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blockers, next) as a message'}>
             Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
