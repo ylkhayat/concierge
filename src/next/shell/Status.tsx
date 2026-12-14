@@ -2,7 +2,7 @@
 // colour) with a count when alerts are unseen; its popover holds the footer's own parts, unchanged: the machine and
 // the scope, the sync and its refresh, the alerts, the spend, the load and the update. They stay mounted while it is
 // shut, as they were in the bar (the alerts' notifications and the update's own check go on).
-import { Activity, RefreshCw, Server } from 'lucide-react'
+import { Gauge, RefreshCw, Server } from 'lucide-react'
 import type { RefObject } from 'react'
 import { SpendMeter, SyncState } from '../../App.tsx'
 import type { Act } from '../../act.ts'
@@ -44,7 +44,7 @@ export function StatusButton({ pop, labelled }: { pop: RefObject<HTMLDivElement 
             onClick={(e) => toggleStatus(pop.current, e.currentTarget, { side: 'right', align: 'end' })}
             className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'}`}>
       <span className="relative">
-        <Activity aria-hidden className="size-5" />
+        <Gauge aria-hidden className="size-5" />
         <span aria-hidden className={`absolute -bottom-0.5 -right-1 size-2.5 rounded-full ring-2 ring-bg-app ${DOT[sync.tone]}`} />
       </span>
       {labelled && <span className="text-micro font-medium">Status</span>}
@@ -108,7 +108,7 @@ export function StatusPopover({ pop, me, refresh, onSettings, onAgents }: {
   const { several } = useScope()
   const shut = () => hide(pop.current)
   return (
-    <div ref={pop} popover="auto" role="dialog" aria-label="Status" className="pop w-88 overflow-visible rounded-card bg-surface-2 py-1 shadow-e2">
+    <div ref={pop} popover="auto" role="dialog" aria-label="Status" className="pop rail-pop w-88 overflow-visible rounded-card bg-surface-2 py-1 shadow-e2">
       {/* how the sync stands, said first and largest: the one thing the dot on the rail stands for */}
       <div className="flex min-h-12 items-center gap-2.5 px-4">
         <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${DOT[sync.tone]}`} />
