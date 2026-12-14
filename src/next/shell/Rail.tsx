@@ -30,9 +30,11 @@ function PlaceLink({ p, labelled, side = 'right' }: { p: Place; labelled: boolea
 }
 
 /** The rail, from 700 up. `foot`: the Status control and you. */
-export function Rail({ places, more, moreOn, moreName, moreIcon: MoreIcon = Ellipsis, labelled, foot }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; moreIcon?: LucideIcon; labelled: boolean; foot: ReactNode }) {
+export function Rail({ places, more, moreOn, moreName, moreIcon: MoreIcon = Ellipsis, labelled, head, foot }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; moreIcon?: LucideIcon; labelled: boolean; head?: ReactNode; foot: ReactNode }) {
   return (
     <nav aria-label="Places" className={`rail flex shrink-0 flex-col gap-1 border-r border-line bg-bg-rail px-2 py-3 ${labelled ? 'w-20' : 'w-16'}`}>
+      {/* which repository everything below is about: first on the rail, one click from anywhere */}
+      {head}
       {places.map((p) => <PlaceLink key={p.key} p={p} labelled={labelled} />)}
       {/* while one of its views is open, it names it (same icon, same width): the rail says where you are */}
       <Menu variant="ghost" label={moreName ? `${moreName}, in More` : 'More'} tip={labelled ? undefined : moreName ?? 'More'} tipSide="right" side="right" align="start" items={more} className={item(labelled, moreOn)}>
