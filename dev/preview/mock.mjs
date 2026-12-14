@@ -239,6 +239,39 @@ const quick = { // a card the quick call wrote: stored as a picture and labelled
       setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a pricing page change.' }, { label: 'Export, then remove', why: 'Loses history and comments; admins asked for less work, not more.' }],
       open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'] } },
 }
+// the picture beside the Board (src/next/work/Pair.tsx) at its extremes: #112 a rich pair (5 ways set aside, 2 questions
+// open, 12 steps, 3 edges, a check, limits), #113 a small one (1 way, 2 steps), #114 Intent only, #115 Understanding only
+const richCards = {
+  intent: { status: 'Decided; 2 questions open', problem: 'Admins removed members on leave to stop paying for them, and the member\'s drafts and history went with the seat (AC-198).',
+    chosen: { label: 'A paused state on the seat', why: 'It keeps everything the member made, and billing only has to skip it.' },
+    setAside: [{ label: 'A cheaper read-only seat', why: 'A new price needs finance and a change to the pricing page.' }, { label: 'Export, then remove', why: 'It loses history and comments, and admins asked for less work.' },
+      { label: 'A grace period before removal', why: 'It only delays the loss by 30 days.' }, { label: 'Archive the whole workspace', why: 'Too coarse: one member on leave freezes the team.' }, { label: 'Manual refunds by support', why: 'Support cannot keep up, and refunds are slow.' }],
+    open: ['Does a paused seat count toward the plan\'s minimum seats?', 'Should a pause end by itself after 90 days?'], within: 'Behind the seats flag, as agreed in AC-198.',
+    watch: ['Whether invoices differ by a cent from the old rounding once resumes are prorated.'], sources: ['AC-198', 'the PR description', 'review thread on invoice.ts'] },
+  understanding: { status: '12 steps, 2 not covered', before: 'Removing a member was the only way to stop paying for their seat.', check: 'Proration when a seat resumes mid-cycle, rounded to the cent.',
+    changed: 'Resume now prorates by days; it charged the whole cycle before.',
+    points: [{ text: 'An admin pauses a seat: data kept, no sign-in, not billed from the next cycle.' },
+      { label: 'Pause on the member row', text: 'The members table gets a Pause action next to Remove.', file: 'web/members/MemberRow.tsx', lines: '40-58' },
+      { label: 'Confirm the pause', text: 'A dialog says what pausing keeps and when billing stops.', file: 'web/members/PauseDialog.tsx' },
+      { label: 'The seat is marked paused', text: 'pausedAt is written on the seat.', file: 'server/seats.ts', lines: '17-41' },
+      { label: 'Sessions end', text: 'Every session of that member is ended, on every device.', file: 'server/auth/sessions.ts', lines: '12-30' },
+      { label: 'Sign-in refuses a paused seat', text: 'The sign-in check reads pausedAt and says the seat is paused.', file: 'server/auth/signin.ts' },
+      { label: 'Emails skip paused members', text: 'notify.ts skips members whose seat is paused, except billing emails.', file: 'server/notify.ts' },
+      { label: 'Invoice skips paused seats', text: 'The invoice counts seats whose pausedAt is empty or after the cycle began.', example: 'Paused on day 3 of 30: counted. Paused the cycle before: skipped.', file: 'server/billing/invoice.ts', lines: '88-104' },
+      { label: 'Resume clears the pause', text: 'Resuming clears pausedAt and lets the member sign in again.', file: 'server/seats.ts', lines: '62-80' },
+      { label: 'Resume is prorated', text: 'Resuming charges the days left in the cycle, rounded to the cent.', file: 'server/billing/prorate.ts', lines: '9-27' },
+      { label: 'Audit log entry', text: 'Pause and resume are written to the audit log with who did it.', file: 'server/audit.ts' },
+      { label: 'Usage counts paused seats apart', text: 'The usage page shows paused seats in their own column.', file: 'web/billing/Usage.tsx' },
+      { label: 'Tests for pause and resume', text: 'invoice.test.ts covers a pause, a resume mid-cycle and a paused owner.', file: 'server/billing/invoice.test.ts' }],
+    edges: ['A team on a trial is not billed, so pausing changes nothing.', 'Seats paused before this ships have no pausedAt and stay billed.', 'A paused owner is refused, not paused.'] },
+}
+const smallCards = {
+  intent: { status: 'Decided', problem: 'The members list was slow to open on big teams.', chosen: { label: 'Cache the member count', why: 'Counting every row on each open took two seconds.' }, setAside: [], watch: [], sources: ['AC-204'] },
+  understanding: { status: '2 steps', points: [{ text: 'The members list opens at once on a team of 5,000.' },
+    { label: 'Count on write', text: 'Adding or removing a member updates a stored count.', file: 'server/members.ts', lines: '20-34' },
+    { label: 'Read the stored count', text: 'The list reads the count instead of counting rows.', file: 'web/members/List.tsx' }], edges: [] },
+}
+const cardFrom = (target, topic, c) => ({ ...blankCard(target, topic), stage: 'concluded', status: c.status, summary: '', costUsd: 0.03, brief: { version: 'v1', status: c.status, short: '', long: '', at: ago(6), by: 'agent', card: c } })
 let updateAsked = false, updateNow = false
 const TOPICS = ['intent', 'understanding']
 const blankCard = (target, topic) => ({ target, topic, messages: [], stage: 'new', status: 'not discussed', summary: '', costUsd: 0 })
@@ -259,6 +292,10 @@ function cardsOf(target) {
     : n === 108 ? { intent: readyCard(target, 'intent', { steer: 'Refuse a pause that would take the team under its plan\'s minimum seats.', actions: [{ kind: 'ask-author', label: 'Ask whether 90 days was agreed', text: 'Was the 90-day limit on a pause agreed with support?' }],
           remarks: { chosen: { text: 'Agreed. Billing said the same in AC-198.', on: 'A paused state on the seat. Keeps everything the member made, and billing only has to skip it.', at: ago(30), sentAt: ago(20) }, 'open:0': { text: 'It should not count: a paused seat is not a seat we bill.', on: 'Does a paused seat count toward the plan\'s minimum seats?', at: ago(3) },
             'old:0': { text: 'Is this still true after the rebase?', on: 'Trials are billed from the day they convert.', at: ago(900) } } }), understanding: readyCard(target, 'understanding') }
+    : n === 112 ? of((tp) => cardFrom(target, tp, richCards[tp]))
+    : n === 113 ? of((tp) => cardFrom(target, tp, smallCards[tp]))
+    : n === 114 ? { intent: cardFrom(target, 'intent', richCards.intent), understanding: blankCard(target, 'understanding') }
+    : n === 115 ? { intent: blankCard(target, 'intent'), understanding: cardFrom(target, 'understanding', richCards.understanding) }
     : n === 109 ? { intent: readyCard(target, 'intent'), understanding: readyCard(target, 'understanding', { busy: true, phase: 'answering', messages: [{ who: 'you', text: 'Does a paused seat still get product emails?', at: ago(0.1) }] }) }
     : { intent: readyCard(target, 'intent'), understanding: readyCard(target, 'understanding', { messages: [{ who: 'you', text: 'Does a paused seat still get product emails?', at: ago(2) }, { who: 'agent', text: 'No: `notify.ts` skips members whose seat is paused, the same check as sign-in.', at: ago(1) }] }) }
   cardStore.set(target, made)
