@@ -72,7 +72,7 @@
 /* pointed at, on the keys, pinned, or marked from the Board: a fill, nothing else */
 .pp-node:is(:hover, [data-hot]) { --pp-fill: color-mix(in oklch, var(--fg-1) 6%, var(--surface-2)); }
 .pp-node:is([data-kind='aside'], [data-kind='asides'], [data-kind='open'], [data-kind='opens'], [data-kind='edge'], [data-kind='edges'], [data-kind='within'], [data-kind='watch'], [data-kind='watches'], [data-kind='before']):is(:hover, [data-hot]) { --pp-fill: color-mix(in oklch, var(--fg-1) 6%, transparent); }
-.pp-node[data-lit] { --pp-fill: color-mix(in oklch, var(--vital-understanding) 14%, var(--surface-2)); }
+.pp-node[data-lit] { --pp-fill: color-mix(in oklch, var(--fg-1) 11%, var(--surface-2)); }
 .pp-node[data-pinned] { --pp-fill: var(--accent-soft); }
 .pp-node:focus-visible .pp-box { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
 .pp-node[data-kind='step']:is(:hover, [data-hot], [data-pinned], [data-lit]) .pp-badge { background: color-mix(in oklch, var(--vital-understanding) 34%, var(--surface-2)); }
