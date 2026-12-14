@@ -9,13 +9,14 @@ import { elk } from '../elk.ts'
 import {
   AppWindow, ArrowUpRight, Boxes, Briefcase, ChevronRight, Compass, Cloud, Cpu, FileCode, Folder, GitCommitVertical, Globe,
   LoaderCircle, Maximize2, Minimize2, Eye, EyeOff, Package, RefreshCw, Route, Server, ShieldAlert, Sparkles, TriangleAlert, UserRound,
-  Workflow, X, ZoomIn, Map as MapIcon, Check, Radio, type LucideIcon, Scale,
+  Workflow, X, ZoomIn, Map as MapIcon, Check, Radio, MoreHorizontal, type LucideIcon, Scale,
 } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Facts, Mark, Overlay, Skeleton, System } from '../../server/explain.ts'
 import { useApi, explainPath, keepSame } from '../query.ts'
 import { param, setParam, api, enc, flowControls, isTyping, useIsDark, type PrView, calm } from '../lib.ts'
 import { Button } from '../design/Button.tsx'
+import { Menu } from '../design/Menu.tsx'
 import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
@@ -480,7 +481,7 @@ const openCache = new Map<string, Set<string>>()
 
 export type Lens = 'tour' | 'business' | 'technical' | 'norms'
 const LENSES: Lens[] = ['tour', 'business', 'technical', 'norms']
-function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void }) {
+function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns, lean }: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void; lean?: boolean }) {
   // a role sees only its views (Product and Design: the tour and business); one it doesn't see opens as the tour
   const asked = lenses.includes(param('view') as Lens) ? param('view') : null
   // which way you read it (Business, Technical or the Tour) is kept in the URL, so a reload lands on the same one
@@ -712,7 +713,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
               )
             })}
           </div>
-          {onTurns && <Button variant="bare" onClick={onTurns} className={ghost} title="How the PR changed direction, push by push"><GitCommitVertical className="size-3" />Turns</Button>}
+          {onTurns && !lean && <Button variant="bare" onClick={onTurns} className={ghost} title="How the PR changed direction, push by push"><GitCommitVertical className="size-3" />Turns</Button>}
           {!business && !tour && !norms && !codePath && (
             <>
               <Button variant="bare" onClick={openAllChanged} className={ghost} title="Open every box that has changes inside"><Maximize2 className="size-3" /><span className="hidden xl:inline">Open all changes</span></Button>
@@ -730,6 +731,16 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
               <Workflow className="size-3.5 transition-transform group-hover:rotate-12" />Flows<span className="rounded-full bg-fill/70 px-1.5 text-micro tabular-nums">{o.flows.length}</span>
             </Button>
           )}
+          {lean ? (
+            // (the next design) housekeeping is one "..." menu, so the toolbar holds the perspective and what the map shows, and the page one filled button
+            <Menu variant="ghost" size="sm" icon={MoreHorizontal} label="Explanation options" tipSide="bottom" align="end"
+                  items={[
+                    ...(onTurns ? [{ id: 'turns', label: 'How it changed direction', icon: GitCommitVertical, hint: 'Push by push', onSelect: onTurns }] : []),
+                    { id: 'follow', label: following ? 'Pause: keep this version' : 'Follow new commits', icon: Radio, hint: following ? 'New commits stop updating it' : 'Every push updates it', onSelect: () => { if (followAct.pending) return; setFollow(!following); void followAct.elsewhere(toast)(!following) } },
+                    { id: 'refresh', label: 'Explain the latest push', icon: RefreshCw, disabled: busy, hint: `Only what changed. Version ${o.iteration}: ${o.asked} changed files explained, $${o.costUsd.toFixed(2)}`, onSelect: () => run() },
+                    ...(!full ? [{ id: 'full', label: 'Full screen', icon: Maximize2, onSelect: () => setFull(true) }] : []),
+                  ]} />
+          ) : <>
           <Button variant="bare" onClick={() => { if (followAct.pending) return; setFollow(!following); void followAct.elsewhere(toast)(!following) }}
                   aria-pressed={following}
                   title={following ? 'Follows new commits: every push (yours, a rebase, a resolved conflict, someone else’s) updates it. Click to keep this version' : 'Kept as is: new commits don’t update it. Click to follow them'}
@@ -746,6 +757,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
               <Maximize2 className="size-3.5" />
             </Button>
           )}
+          </>}
         </div>
 
         {/* the technical side keeps the business answer one line away */}
@@ -796,7 +808,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns }: { p
           </div>
         )}
 
-        {norms ? <div className="min-h-0 flex-1 overflow-y-auto"><Norms pr={pr} toast={toast} /></div> : tour ? <div className="relative min-h-0 flex-1"><Tour pr={pr} o={o} onExplain={() => run()} busy={busy} prs={prs} onSelect={onSelect} toast={toast} /></div> : (
+        {norms ? <div className="min-h-0 flex-1 overflow-y-auto"><Norms pr={pr} toast={toast} /></div> : tour ? <div className="relative min-h-0 flex-1"><Tour quiet={lean} pr={pr} o={o} onExplain={() => run()} busy={busy} prs={prs} onSelect={onSelect} toast={toast} /></div> : (
         <div className="relative flex min-h-0 flex-1">
           {business && (
             <aside className="w-[min(400px,42%)] shrink-0 overflow-y-auto border-r border-line ">
@@ -1095,7 +1107,7 @@ function Legend({ business }: { business?: boolean }) {
   )
 }
 
-export default function Explain(props: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void }) {
+export default function Explain(props: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void; lean?: boolean }) {
   return <ReactFlowProvider><Canvas key={props.pr.id} {...props} /></ReactFlowProvider>
 }
 

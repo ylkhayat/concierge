@@ -192,7 +192,7 @@ type CardProps = {
 }
 /** The whole card, under the row: one page read top to bottom. What it shows follows its state: an offer to write it
  *  (what it will hold, and that it costs), its first words while it is written, the story, or why it failed. */
-export function TopicCard({ topic, d, other, write, pair, fill, quiet, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */; quiet?: boolean /* the page around it says why it failed and offers the retry: the card keeps to one line about it */ }) {
+export function TopicCard({ topic, d, other, write, pair, fill, quiet, sub, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { sub?: string /* (the next design) one line under the heading: what the card is for */; topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */; quiet?: boolean /* the page around it says why it failed and offers the retry: the card keeps to one line about it */ }) {
   const t = TOPIC[topic], tile = tileOf(d), b = d?.brief, lane = `var(--vital-${topic})`
   // both cards are written (or caught up) together: whoever wants one wants the other. One button says which it is
   const can = pairAction(d, other)
@@ -216,6 +216,7 @@ export function TopicCard({ topic, d, other, write, pair, fill, quiet, target, o
           )}
         </span>
       </div>
+      {sub && <p className="-mt-1.5 text-small text-fg-3">{sub}</p>}
       {/* why it failed, with the card it had (if any) kept under it */}
       {tile.state === 'failed' && !quiet && (
         <div role="alert" className="space-y-2 rounded-ctl bg-fail/10 px-3 py-2.5">

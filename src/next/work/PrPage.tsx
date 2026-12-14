@@ -223,6 +223,10 @@ export function NextPrThread(given: PrThreadProps) {
   const primary = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger', variant: 'outline' }) : chosen.node
 
   // --- everything else that is a button today, one click further ----------------------------------------------------
+  const since = feed.findLastIndex((a) => a.kind === 'section')
+  const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
+  // the run's steps: a button over them while it has some; with none, the one thing that button held (the next run) is in the menu
+  const steps = ledgerLabel({ todos, go: nextQ.data?.go }) !== 'Plan and steps'
   const pin = usePin(`pr:${pr.id}`, pr.pinned, toast)
   const off = held ? { disabled: true, hint: `Off: ${held}` } : {}
   const items = stack ? stackItems(pr, prs) : []
@@ -256,6 +260,7 @@ export function NextPrThread(given: PrThreadProps) {
       ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
       ...(stackNext ? [{ id: 'stack-waits', label: `The stack waits on you (${covers.length} PRs)`, icon: Layers, hint: 'Answered at once, in the Stack tab', onSelect: () => setOpen('stack') }] : []),
       ...moves,
+      ...(busy && !steps && next && MOVE[next] && !moves.some((m) => m.id === next) ? [held ? { ...MOVE[next]!, ...off } : MOVE[next]!] : []),
       { id: 'description', label: 'Read the description', icon: FileText, onSelect: () => setOpen('description') },
       ...(props.ticket ? [{ id: 'ticket', label: `Read ${props.ticket.id}`, icon: SquareKanban, hint: props.ticket.title, onSelect: () => setOpen('ticket') }] : []),
       { id: 'turns', label: 'How it changed direction', icon: History, onSelect: () => setOpen('turns') },
@@ -342,11 +347,9 @@ export function NextPrThread(given: PrThreadProps) {
     : open === 'turns' ? <SubView back="Explain" onBack={() => setOpen('explain')}><Turns pr={pr} /></SubView>
     : tab === 'explain' ? (
       <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner size="lg" className="text-fg-4" /></div>}>
-        <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
+        <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lean lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
       </Suspense>
     ) : undefined
-  const since = feed.findLastIndex((a) => a.kind === 'section')
-  const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
 
   return (
     <>
@@ -359,7 +362,7 @@ export function NextPrThread(given: PrThreadProps) {
         more={more}
         chip={{ ...chip, hint: asked ? undefined : why ?? sayText(sentence) }}
         say={header} sayTip={sayText(header)}
-        ledger={busy ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
+        ledger={busy && steps ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}

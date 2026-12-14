@@ -156,7 +156,7 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
       <Why>{send.error ?? routing.error ?? moving.error}</Why>
       <div className="flex flex-wrap items-center gap-2">
         {/* the box's keys, under it (in the placeholder they were gone at the first letter, and a bare ↵ said nothing) */}
-        <span className="min-w-0 flex-1 truncate text-micro text-fg-3 max-sm:invisible">{commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send</span>
+        <span className="min-w-0 flex-1 truncate text-micro text-fg-3 max-sm:invisible">{answering !== undefined ? 'c to write here · ' : ''}{commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send</span>
         <Btn variant={blocked && !send.pending ? 'quiet' : 'primary'} icon={Send} className={asking !== undefined ? 'work-send' : undefined} act={send} why="none" disabled={blocked && !send.pending} onClick={fire}>{extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}</Btn>
         {placing && !routed && <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"><Split className="size-3 shrink-0 animate-pulse text-accent" /><span className="truncate">Sent · finding where “{placing.slice(0, 60)}{placing.length > 60 ? '…' : ''}” fits best…</span></span>}
         {routed && <RouteBar d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />}
