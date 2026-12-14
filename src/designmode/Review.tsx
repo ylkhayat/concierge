@@ -1,9 +1,11 @@
 // One PR's visuals: its screens before and after, through the lenses (changed, affected, all).
-import { ChevronRight, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, Square, Camera, Wand } from 'lucide-react'
+import { Check, ChevronRight, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, Square, Camera, Wand } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Shot, VisualSet } from '../../server/visuals.ts'
-import { api, enc } from '../lib.ts'
+import { api, designNow, enc } from '../lib.ts'
+import { PageHead } from '../next/kit/PageHead.tsx'
+import type { MenuItem } from '../design/Menu.tsx'
 import { refresh, remember, useApi } from '../query.ts'
 import { Md } from '../components/Md.tsx'
 import { Tabs } from '../components/Tabs.tsx'
@@ -31,11 +33,43 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   const setting = useAct((v: 'repo' | 'on' | 'off'): Promise<Full> => api(path, { override: v === 'repo' ? null : v }).then((r: Full) => Object.assign(r, { asked: v })),
     told((r) => { const v = (r as Full & { asked?: string }).asked; return v === 'repo' ? `Follows ${r.repo}: ${modeWord[r.mode]}` : v === 'on' ? 'Captured for every commit' : 'Not captured' }))
   const say = useAct((text: string) => api(path, { say: text }), told())
+  const nx = designNow() === 'next'
   if (!p) return <PageLoading />
   const s = standing(p, set?.sha)
+  // the new design: one heading with the one primary; the switch, the way to GitHub and the rest are in its menu
+  const more: MenuItem[] = [
+    { heading: 'Visuals for this PR' },
+    ...([['repo', `Like its repository (${p.mode})`], ['on', 'On: every commit'], ['off', 'Off']] as const).map(([v, label]): MenuItem => ({ id: `set:${v}`, label, icon: (p.override ?? 'repo') === v ? Check : undefined, onSelect: () => void setting.run(v) })),
+    { separator: true },
+    { id: 'github', label: 'Open the PR on GitHub', icon: ExternalLink, onSelect: () => { window.open(p.url, '_blank', 'noopener') } },
+  ]
   return (
-    <div className="flex h-full min-h-0">
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+    <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+      {nx && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHead title={<h1 className="truncate text-title font-semibold text-fg-1">{p.title}</h1>}
+                  sub={<><span>{p.repo.split('/')[1]}#{p.number} · </span><span className={TONE[s.tone]}>{s.text}</span></>}
+                  primary={<>
+                    {narrow && <TalkButton narrow open={sheet} onClick={() => setSheet(true)} />}
+                    {busy(p.task) ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn> : <Btn variant="primary" size="sm" icon={Camera} act={capture}>Capture now</Btn>}
+                  </>} more={more} moreLabel="More about this PR" />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="max-w-5xl space-y-3 px-5 pb-6">
+            {setting.error && <Why>{setting.error}</Why>}
+            {p.ui?.is && <p className="truncate text-meta text-fg-3">{p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}</p>}
+            {p.sets.length > 1 && (
+              <Tabs size="sm" label="Capture" value={set!.sha} onChange={(x) => setSha(x)}
+                    options={p.sets.slice(0, 6).map((x) => ({ id: x.sha, label: `${x.sha.slice(0, 7)}${x.sha === p.headSha ? ' · latest' : ''}`, title: new Date(x.at).toLocaleString() }))} />
+            )}
+            {set ? <Impact key={set.sha} pr={p.id} set={set} /> : (
+              <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                <Images className="size-6 text-fg-4" />
+                <p className="text-small text-fg-3">{busy(p.task) ? 'Its screens show here as soon as they are captured.' : 'No screens yet. Capture now, or say below what to capture.'}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>}
+      {!nx && <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-3 p-4 max-lg:pb-16">
           <header className="card px-4 py-3.5">
             <div className="flex flex-wrap items-start gap-3">
@@ -77,7 +111,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
             </div>
           )}
         </div>
-      </div>
+      </div>}
       <Conversation id={id} feed={feed} live={busy(p.task)} say={say} toast={toast} talk={{ open: sheet, onClose: () => setSheet(false) }} />
     </div>
   )

@@ -4,7 +4,8 @@ import { useState } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { VisualSet, VisualsMode } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
+import { PageHead } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { useAct, type Act } from '../act.ts'
 import { Btn } from '../design/Button.tsx'
@@ -49,11 +50,25 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
   const making = !!(t as { board?: boolean } | undefined)?.board || !!set
   // a component's states: the Components view, a click on the rail away
   const goComponents = () => { history.pushState(null, '', `/design/components${location.search}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')) }
+  const nx = designNow() === 'next'
+  const statusLine = t?.state === 'running' ? `${making ? 'Making its map' : 'Setting its Storybook up'}${t.machine ? ` on ${t.machine}` : ''}…`
+    : t?.state === 'queued' ? 'Waiting for a machine with its checkout'
+    : t?.state === 'failed' ? `It didn't finish: ${t.error ?? 'it failed'}`
+    : mapped ? `${screens.length} screens in ${new Set(screens.map((x) => x.domain)).size} domains, ${parts.length} components · ${new Date(set!.at).toLocaleString()}`
+    : set ? `${parts.length} components in stories, ${new Date(set.at).toLocaleString()}` : undefined
   return (
-    <div className="flex h-full min-h-0">
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="space-y-3 p-4 max-lg:pb-16">
-          <header className="card px-4 py-3.5">
+    <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
+      <div className={nx ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-h-0 min-w-0 flex-1 overflow-y-auto'}>
+        {nx && <PageHead title={<h1 className="truncate text-title font-semibold text-fg-1">{mapped ? `The map of ${repo.split('/')[1]}` : `${repo.split('/')[1]}: no map yet`}</h1>}
+                         sub={statusLine && <span className={t?.state === 'failed' ? 'text-wait-text' : busy(t) ? 'text-run-text' : ''}>{statusLine}</span>}
+                         primary={<>
+                           <TalkButton narrow={narrow} open={talkOpen} onClick={() => (narrow ? setSheet(true) : setTalk(true))} tip="Talk to the agent that set it up" />
+                           {busy(t) ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn> : mapped && <Btn variant="primary" size="sm" icon={Wand} act={redraw}>Redraw the map</Btn>}
+                         </>}
+                         more={t?.prUrl ? [{ id: 'pr', label: 'Open the PR', icon: ExternalLink, onSelect: () => { window.open(t.prUrl, '_blank', 'noopener') } }] : undefined} moreLabel="More about this map" />}
+        <div className={nx ? 'min-h-0 flex-1 overflow-y-auto' : 'contents'}>
+        <div className={nx ? 'space-y-3 px-5 pb-6' : 'space-y-3 p-4 max-lg:pb-16'}>
+          {!nx && <header className="card px-4 py-3.5">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-meta text-fg-3">{repo} · map</p>
@@ -75,10 +90,11 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
                   : mapped && <Btn variant="outline" size="sm" icon={Wand} act={redraw}>Redraw the map</Btn>}
               </div>
             </div>
-          </header>
+          </header>}
           {onMap ? <Blueprint pr={baselineKey(repo)} set={set!} screens={screens} parts={parts} numbers={numbers} onStates={goComponents} fill />
             : <MapOnboarding name={repo.split('/')[1]} has={set ? parts.length : 0} task={t} said={said}
                              start={set ? makeMap : setUp} onComponents={set ? goComponents : undefined} />}
+        </div>
         </div>
       </div>
       {(showTalk || narrow) && <Conversation talk={talkTo} id={baselineKey(repo)} feed={feed} live={busy(t)} say={say} toast={toast} />}

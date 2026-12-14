@@ -1,6 +1,7 @@
 // What the Design parts share: the shapes the server answers, a few words about a capture's standing, the narrow-window hook.
 import { useEffect, useState } from 'react'
 import { SkeletonBox } from '../design/Skeleton.tsx'
+import { designNow } from '../lib.ts'
 import type { Kind, VisualSet, VisualsMode, UiCheck } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
 
@@ -35,9 +36,9 @@ export function standing(p: VisualsPr, latestSha?: string): { text: string; tone
 }
 export const TONE = { run: 'text-run-text', ok: 'text-ok-text', wait: 'text-wait-text', idle: 'text-fg-3' }
 
-/** Narrower than the room a side column needs (1024px): the conversation is a sheet, not a column. */
+/** Narrower than the room a side column needs (1024px; the new design, with its rail and its list column, 1600px): the conversation is a sheet, not a column. */
 export function useNarrow() {
-  const q = '(max-width: 1023px)'
+  const q = designNow() === 'next' ? '(max-width: 1599px)' : '(max-width: 1023px)'
   const [n, setN] = useState(() => matchMedia(q).matches)
   useEffect(() => { const m = matchMedia(q); const f = () => setN(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   return n
