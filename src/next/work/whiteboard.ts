@@ -14,6 +14,10 @@ export type Kind = 'component' | 'folder' | 'file' | 'check' | 'thread' | 'quest
 export type WNode = { key: string; parent?: string; kind: Kind; title: string; sub?: string; tone?: Tone; body?: string; points?: string[]; paths?: string[]; keep?: boolean; text?: string
   open?: { label: string; go: () => void; icon?: 'open' | 'run' } // where it leads (a ticket's PR: its page; none yet: the run that opens one)
   quiet?: boolean // a place for what is not there yet (dashed, faint)
+  // review feedback (feedback.ts): a concern's state and who asked, the file box it points at, what happened to it
+  state?: import('./feedback.ts').ConcernState; who?: { login: string; avatar?: string }; pointsAt?: string; upd?: import('./feedback.ts').Update['kind']
+  said?: string; hunk?: string; url?: string; thread?: number; lines?: string; draft?: string; log?: import('./feedback.ts').Update[]
+  bar?: import('./feedback.ts').ConcernState[]; people?: { login: string; avatar?: string; state: string }[] // the Review's head: one segment per concern, who reviews
 }
 
 // --- the components' boxes -------------------------------------------------------------------------------------------

@@ -154,3 +154,40 @@
 /* a place for what is not there yet (a ticket's pull request): dashed and faint, no fill */
 .xb-card[data-quiet] { background: transparent; box-shadow: none; outline: 1px dashed var(--line-strong); outline-offset: -1px; }
 .xb-card[data-quiet] .xb-name { color: var(--fg-3); font-weight: 500; }
+
+/* --- review feedback (feedback.ts): a concern's state as its icon's colour and one word; who asked; the Review's head --- */
+.xb-face { display: inline-grid; width: 1rem; height: 1rem; flex: none; place-items: center; border-radius: 9999px; background: var(--fill); font-size: 0.5625rem; font-weight: 600; color: var(--fg-3); position: relative; }
+.xb-face > img { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; }
+.xb-faces { display: inline-flex; flex: none; gap: 0.25rem; margin-left: auto; }
+/* a reviewer's word as a dot at the picture's corner (no ring) */
+.xb-face[data-v]::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 0.4375rem; height: 0.4375rem; border-radius: 9999px; background: var(--st-wait); box-shadow: 0 0 0 1.5px var(--surface-2); }
+.xb-face[data-v='CHANGES_REQUESTED']::after { background: var(--st-fail); }
+.xb-face[data-v='APPROVED']::after { background: var(--st-ok); }
+.xb-bar { display: inline-flex; flex: 0 1 8rem; min-width: 3rem; height: 0.25rem; gap: 2px; margin-left: 0.25rem; }
+.xb-bar > i { flex: 1 1 0; border-radius: 9999px; background: var(--fill-strong, var(--line-strong)); }
+.xb-bar > i[data-state='open'] { background: var(--st-wait); }
+.xb-bar > i[data-state='reopened'] { background: var(--st-fail); }
+.xb-bar > i[data-state='marked'] { background: var(--st-run); }
+.xb-bar > i:is([data-state='published'], [data-state='answered'], [data-state='resolved']) { background: var(--st-ok); }
+.xb-bar + .xb-faces { margin-left: 0.375rem; }
+.xb-state { margin-left: auto; flex: none; font-size: var(--text-micro); font-weight: 600; color: var(--fg-3); }
+[data-state] > .xb-hit .xb-top > svg:first-of-type { color: var(--fg-4); }
+[data-state='open'] > .xb-hit .xb-top > svg:first-of-type, [data-state='open'] > .xb-hit .xb-state { color: var(--st-wait-text, var(--st-wait)); }
+[data-state='reopened'] > .xb-hit .xb-top > svg:first-of-type, [data-state='reopened'] > .xb-hit .xb-state { color: var(--st-fail-text); }
+[data-state='marked'] > .xb-hit .xb-top > svg:first-of-type, [data-state='marked'] > .xb-hit .xb-state { color: var(--st-run-text, var(--st-run)); }
+:is([data-state='published'], [data-state='answered'], [data-state='resolved']) > .xb-hit .xb-top > svg:first-of-type { color: var(--st-ok-text, var(--st-ok)); }
+:is([data-state='resolved'], [data-state='outdated']) > .xb-hit .xb-name { color: var(--fg-3); }
+[data-tone='fail'][data-state] > .xb-hit .xb-top { color: inherit; }
+/* over a concern, the file box it is about; over a file box, its concerns (a fill only: nothing moves) */
+[data-rel]:is(.xb-region, .xb-line, .xb-card) { background: color-mix(in oklch, var(--st-wait) 12%, var(--surface-2)); }
+.xb-row[data-rel] { background: color-mix(in oklch, var(--st-wait) 14%, transparent); }
+/* the answer lane on a concern: the critiqued lines, your drafted reply, what happened to it */
+.xb-excerpt, .xb-draft { margin-top: 0.5rem; }
+.xb-excerpt-at { display: flex; align-items: center; gap: 0.25rem; font-size: var(--text-micro); color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.xb-excerpt pre { margin-top: 0.25rem; max-height: 6.5rem; overflow: hidden; font-size: var(--text-micro); }
+.xb-updates { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin-top: 0.625rem; font-size: var(--text-meta); color: var(--fg-3); }
+.xb-updates > li { display: inline-flex; align-items: center; gap: 0.25rem; }
+.xb-updates .xb-time { margin-left: 0.125rem; }
+.xb-sub-state { display: flex; gap: 0.5rem; }
+.xb-sub-state > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.xb-excerpt pre { max-height: 5rem; }

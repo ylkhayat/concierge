@@ -10,6 +10,7 @@
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
   ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
+  CircleDot, Clock, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
   MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -23,6 +24,7 @@ import { clock } from '../../time.ts'
 import { exchangesOf, firstQuestion, gist, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
 import { Tip } from '../../design/Tip.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
+import { UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import './board.css'
 
 const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
@@ -40,6 +42,8 @@ const QUESTIONS: [Question, string][] = [['what', 'What is this?'], ['changed', 
 const bus = new EventTarget()
 export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEvent('hover', { detail: exchange }))
 export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
+/** A component (or box) of the board, focused: the page's menu and links bring you to it (the review's feedback). */
+export const boardFocus = (key: string) => bus.dispatchEvent(new CustomEvent('focus', { detail: key }))
 // ...and the picture of Intent and Understanding beside it (Pair.tsx): a step pointed at marks its file's box (a fill),
 // a step's "Show on the board" opens that box, and the file box you are on marks its step there
 export const boardMark = (path?: string) => bus.dispatchEvent(new CustomEvent('mark', { detail: path }))
@@ -53,13 +57,20 @@ export function onBoardFile(f: (path?: string) => void) {
 const drawnKeys = new Map<string, string[]>()
 export const boardKeys = (subject: string) => drawnKeys.get(subject) ?? []
 
+const STATE_ICON: Record<ConcernState, LucideIcon> = { open: CircleDot, reopened: RotateCcw, marked: Wrench, published: Upload, answered: Reply, resolved: CircleCheck, outdated: Clock }
+const UPD_ICON: Record<Update['kind'], LucideIcon> = { asked: MessageSquare, replied: Reply, drafted: PenLine, marked: Wrench, published: Upload, resolved: CircleCheck, reviewer: MessageCircle }
+/** A reviewer: their picture, or their initial when there is none. */
+const Face = ({ who, mark }: { who: { login: string; avatar?: string }; mark?: string }) => (
+  <span className="xb-face" data-v={mark} aria-hidden>{who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}</span>
+)
 function iconOf(n: WNode, open: boolean): LucideIcon {
   if (n.kind === 'component') return n.key === 'change' ? GitPullRequest : n.key === 'ticket' ? SquareKanban : n.key === 'checks' ? (n.tone === 'fail' ? CircleX : CircleCheck)
     : n.key === 'review' ? MessagesSquare : n.key === 'agent' ? Bot : Target
   if (n.kind === 'folder') return open ? FolderOpen : Folder
   if (n.kind === 'file') return FileCode
   if (n.kind === 'check') return n.tone === 'fail' ? CircleX : CircleCheck
-  if (n.kind === 'thread') return MessageSquare
+  if (n.kind === 'thread') return n.state ? STATE_ICON[n.state] : MessageSquare
+  if (n.upd) return UPD_ICON[n.upd]
   if (n.kind === 'question') return n.key.includes('understanding') ? Compass : MessageCircleQuestion
   if (n.kind === 'drawn') return n.keep ? Square : SquareDashed
   return n.parent === 'ticket' ? GitPullRequest : Square
@@ -70,7 +81,8 @@ const readLocal = (s: string): Local => { try { const v = JSON.parse(localStorag
 type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
 type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
 
-export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo }: {
+export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress }: {
+  onAddress?: (n: WNode) => void // a review concern: have the agent address it (the page sends it through its reply route)
   nodes: WNode[] // the components and their boxes (the page's facts)
   known?: Known // the explanation's facts, when there is one: a folder or file answers from them
   feed: Activity[] // the conversation (your words included the moment you send them)
@@ -157,16 +169,25 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     }
   }, [step, hand, pick, tree])
   const laid = useMemo(() => layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }), [tree, folded.notes, view, fieldW, boardH])
+  // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
+  const [over, setOver] = useState<string>()
+  const concernLinks = useMemo(() => [...new Set([view.at, over])].flatMap((k) => {
+    const n = k ? tree.nodes.get(k) : undefined
+    if (n?.kind !== 'thread' || !n.pointsAt) return []
+    let to: string | undefined = n.pointsAt
+    while (to && !laid.rectOf(to)) to = tree.nodes.get(to)?.parent
+    return to ? [{ id: `about:${n.key}`, from: n.key, to, label: n.lines, keep: true, touched: 0 }] : []
+  }), [view.at, over, tree, laid])
   const routed = useMemo(() => {
     const boxes = laid.items.filter((p) => p.type !== 'region').map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }))
     for (const p of laid.items) if (p.type === 'region') boxes.push({ x: p.x, y: p.y, w: p.w, h: 34 })
-    return folded.links.flatMap((l) => {
+    return [...folded.links, ...concernLinks].flatMap((l) => {
       const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
       if (!a || !b || a === b) return []
       const own = (r: { x: number; y: number; w: number; h: number }) => (r.x === a.x && r.y === a.y) || (r.x === b.x && r.y === b.y)
       return [{ l, r: routeLink(a, b, l.label, boxes.filter((r) => !own(r)), { x: 0, y: 0, w: fieldW, h: boardH }) }]
     })
-  }, [laid, folded.links, fieldW, boardH])
+  }, [laid, folded.links, concernLinks, fieldW, boardH])
 
   // the pins: each exchange on the box it was about, gathered on the drawn box that stands for it
   const pins = useMemo(() => {
@@ -179,16 +200,19 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     return m
   }, [folded.pins, laid, talks])
   const [hot, setHot] = useState<string>()
+  const treeNow = useRef(tree); treeNow.current = tree
+  const talksNow = useRef(talks); talksNow.current = talks
   useEffect(() => {
     const over = (e: Event) => setHot((e as CustomEvent<string | undefined>).detail)
-    const open = (e: Event) => { setPick({ at: 'talk', key: (e as CustomEvent<string>).detail }); setHand((h) => ({ ...h, focus: undefined })) }
-    bus.addEventListener('hover', over); bus.addEventListener('open', open)
-    return () => { bus.removeEventListener('hover', over); bus.removeEventListener('open', open) }
+    // a row of the strip about the review's comments opens the feedback, focused
+    const open = (e: Event) => { const k = (e as CustomEvent<string>).detail, x = talksNow.current.find((t) => t.key === k); setPick({ at: 'talk', key: k }); setHand((h) => ({ ...h, focus: x && /\breview\b[^.\n]{0,40}\b(comments?|threads?)\b/i.test(`${x.ask} ${x.reply ?? ''}`.slice(0, 400)) && treeNow.current.nodes.has('review') ? 'review' : undefined })) }
+    const focus = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (treeNow.current.nodes.has(k)) { setHand((h) => ({ ...h, focus: k })); setCur(k); setPick({ at: 'node', key: k, q: 'what' }) } }
+    bus.addEventListener('hover', over); bus.addEventListener('open', open); bus.addEventListener('focus', focus)
+    return () => { bus.removeEventListener('hover', over); bus.removeEventListener('open', open); bus.removeEventListener('focus', focus) }
   }, [])
   const hotNode = hot ? [...pins].find(([, xs]) => xs.some((x) => x.key === hot))?.[0] : undefined
   // a step of the picture beside, pointed at: the deepest box on the board that holds its file
   const [marked, setMarked] = useState<string>()
-  const treeNow = useRef(tree); treeNow.current = tree
   useEffect(() => {
     const mark = (e: Event) => setMarked((e as CustomEvent<string | undefined>).detail)
     const show = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (treeNow.current.nodes.has(k)) { setCur(k); setPick({ at: 'node', key: k, q: 'what' }) } }
@@ -270,6 +294,14 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
         : thinking ? <p className="xb-p xb-wait"><Spinner size="sm" />The agent is on it…</p>
         : <p className="xb-p text-fg-3">{talk.failed ? 'It stopped before it answered.' : 'No reply yet.'}</p>}
     </>
+  ) : picked?.kind === 'thread' && picked.state ? (
+    <>
+      {head(<>{picked.who && <Face who={picked.who} />}{picked.who?.login ?? 'On the PR'} · {WORD[picked.state]}</>, picked.title)}
+      {picked.said && <p className="xb-p">{picked.said}</p>}
+      {picked.draft && <div className="xb-draft"><p className="xb-excerpt-at"><PenLine aria-hidden className="size-3" />Your reply, drafted: it is posted with Publish</p><Md text={picked.draft} className="xb-md" /></div>}
+      {picked.log && <ol className="xb-updates">{picked.log.map((u, i) => { const U = UPD_ICON[u.kind]; return <li key={i}><U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}{u.at && <span className="xb-time">{clock(u.at)}</span>}</li> })}</ol>}
+      {picked.hunk && <div className="xb-excerpt"><p className="xb-excerpt-at">{picked.paths?.[0]?.split('/').pop()} {picked.lines}</p><Md text={'```\n' + picked.hunk + '\n```'} className="xb-md" /></div>}
+    </>
   ) : picked ? (
     <>
       {head(picked.kind === 'drawn' ? (picked.keep ? 'Drawn by the agent' : 'Drawn for now') : pathTo(tree, picked.key).slice(0, -1).map((k) => tree.nodes.get(k)!.title).join(' › ') || 'This work',
@@ -283,15 +315,21 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       <p className="xb-p text-fg-3">Click a box to open it, or write below: the answer lands here, on the part it is about.</p>
     </>
   ) : null
+  const concernActs = picked?.kind === 'thread' && picked.state && pick?.at === 'node' && (
+    <>
+      {onAddress && picked.state !== 'resolved' && <Button variant="outline" size="sm" className="xb-chip" tip="Sends it to the agent: fix it if it asks for a change, draft the reply; nothing is pushed" onClick={() => onAddress(picked)}>Have the agent address it</Button>}
+      {picked.url && <Button variant="ghost" size="sm" icon={ArrowUpRight} className="xb-chip" onClick={() => window.open(picked.url, '_blank', 'noopener')}>Read on GitHub</Button>}
+    </>
+  )
   const chips = picked && (picked.kind === 'folder' || picked.kind === 'file') && known && pick?.at === 'node' && QUESTIONS.map(([k, label]) => (
     <Button key={k} variant="outline" size="sm" aria-pressed={pick.q === k} className="xb-chip" onClick={() => setPick({ ...pick, q: k })}>{label}</Button>
   ))
   const box = (
     <div className="xb-box-in">
       <div className="xb-scroll" key={pick ? (pick.at === 'talk' ? `${pick.key}:${!!talk?.reply}` : `${pick.key}:${pick.q}`) : 'start'}>{body}</div>
-      {(chips || long) && (
+      {(chips || long || concernActs) && (
         <div className="xb-chips">
-          {chips}
+          {chips}{concernActs}
           {long && <Button variant="ghost" size="sm" className="xb-chip" onClick={() => onGo?.(talk?.chapter)}>Read in Activity</Button>}
         </div>
       )}
@@ -394,6 +432,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             items={[...xs].reverse().slice(0, 14).map((x) => ({ id: x.key, label: plain(x.ask).slice(0, 60) || 'A run', hint: `${x.kind === 'you' ? 'You asked' : 'Run'} · ${clock(x.at)}`, onSelect: () => setPick({ at: 'talk', key: x.key }) }))}>{xs.length}</Menu>
     )
   }
+  // over a concern: the file box it is about lights; over a file box: its concerns
+  const overN = over ? tree.nodes.get(over) : undefined
+  const rel = (n: WNode) => !!overN && overN.key !== n.key && (overN.kind === 'thread' ? !!overN.pointsAt && (overN.pointsAt === n.key) : n.kind === 'thread' && !!n.pointsAt && (n.pointsAt === overN.key || n.pointsAt.startsWith(`${overN.key}/`)))
   const pathOn = useMemo(() => new Set(view.at ? pathTo(tree, view.at) : []), [view.at, tree])
   const item = (p: Placed) => {
     if (p.type === 'note') {
@@ -407,19 +448,25 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const detail = p.big ? detailOf(n) : undefined
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} style={at(p)}>
+           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-rel={rel(n) ? '' : undefined} style={at(p)}
+           onPointerEnter={n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
              aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
              onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
           <span className="xb-top">
             {p.type === 'row' && (kids > 0 ? <ChevronRight aria-hidden className="xb-chev size-3 shrink-0" data-open={p.open ? '' : undefined} /> : <i className="xb-chev-gap" aria-hidden />)}
             <I aria-hidden className="size-3.5 shrink-0" />
+            {n.who && p.type !== 'row' && <Face who={n.who} />}
             <span className="xb-name">{n.title}</span>
+            {n.state && p.type === 'card' && p.h < 40 && <span className="xb-state">{WORD[n.state]}</span>}
+            {n.bar && p.type !== 'line' && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
+            {n.people && p.type !== 'row' && p.type !== 'line' && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
             {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && <span className="xb-sub-inline">{n.sub}</span>}
             {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && <span className="xb-count">{kids}</span>}
-            {n.tone && n.kind !== 'component' && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
+            {n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
           </span>
-          {p.type === 'card' && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
+          {p.type === 'card' && n.state && p.h >= 40 && <span className="xb-sub xb-sub-state"><span>{n.sub}</span><span className="xb-state">{WORD[n.state]}</span></span>}
+          {p.type === 'card' && !n.state && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
           {detail && <span className="xb-detail">{detail}</span>}
           {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
         </Btn>
