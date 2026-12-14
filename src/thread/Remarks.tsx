@@ -15,7 +15,7 @@ import { api } from '../lib.ts'
 import type { Discussions } from './Discussion.tsx'
 
 type Notes = Record<string, Remark> // the line's id → what you said on it
-type Ctx = { notes: Notes; save: (line: string, text: string, on: string) => Promise<unknown>; say: (line: string, text: string, on: string) => Promise<unknown>; open?: string; setOpen: (line?: string) => void; see: (line: string, there: boolean) => void }
+type Ctx = { notes: Notes; save: (line: string, text: string, on: string) => Promise<unknown>; say: (line: string, text: string, on: string) => Promise<unknown>; open?: string; setOpen: (line?: string) => void; see: (line: string, there: boolean) => void; clickOnly?: boolean }
 const RemarksCtx = createContext<Ctx | null>(null)
 
 /** What the agent is sent: each new remark under the line it is about (as it read when the remark was made), and what to do with them. */
@@ -36,8 +36,9 @@ function oldNotes(target: string, topic: Topic): Record<string, string> | undefi
 }
 
 /** Around a card's story: holds its remarks, and shows the one button that sends them once there are new ones. */
-export function Remarks({ target, topic, notes = {}, onChange, onSend, children }: {
+export function Remarks({ target, topic, notes = {}, onChange, onSend, openOn = 'rest', children }: {
   target: string; topic: Topic; notes?: Notes; onChange: (all: Discussions) => void
+  openOn?: 'rest' | 'click' // 'click': a line's exchange opens only from its mark, and stays until closed (resting moves nothing)
   onSend?: (text: string) => Promise<unknown> // to the work's agent: it starts a run
   children: ReactNode
 }) {
@@ -61,7 +62,7 @@ export function Remarks({ target, topic, notes = {}, onChange, onSend, children 
   const sending = useAct(async () => { await onSend!(remarksMessage(card, notes)); onChange(await (api('/discussions/remarks/sent', { target, topic }) as Promise<Discussions>)) }, { onDone: () => setOpen(undefined) })
   const gone = counted ? Object.entries(notes).filter(([id, r]) => !seen.has(id) && r.text.trim()) : []
   return (
-    <RemarksCtx.Provider value={{ notes, save, say, open, setOpen, see }}>
+    <RemarksCtx.Provider value={{ notes, save, say, open, setOpen, see, clickOnly: openOn === 'click' }}>
       {children}
       {gone.length > 0 && (
         <section className="space-y-2 border-t border-line pt-4" aria-label="Remarks on lines this card no longer has">
@@ -122,12 +123,13 @@ export function Noted({ id, children }: { id: string; children: ReactNode }) {
   // resting on the line opens it (a pass over it on the way elsewhere does not); leaving folds it unless words are being typed
   // (a move counts as well as an entry: the pointer may already be on the line when it is drawn, or when its exchange was folded)
   const enter = () => {
+    if (c.clickOnly) return
     if (isOpen) { clearTimeout(rest.current); return }
     if (resting.current) return
     clearTimeout(rest.current); resting.current = true
     rest.current = setTimeout(() => { resting.current = false; c.setOpen(id) }, 280)
   }
-  const leave = () => { clearTimeout(rest.current); resting.current = false; if (isOpen && !draft.trim() && !send.pending) rest.current = setTimeout(() => c.setOpen(undefined), 350) }
+  const leave = () => { if (c.clickOnly) return; clearTimeout(rest.current); resting.current = false; if (isOpen && !draft.trim() && !send.pending) rest.current = setTimeout(() => c.setOpen(undefined), 350) }
   return (
     <div ref={wrap} data-remark="line" className="group/noted relative" onMouseEnter={enter} onMouseMove={enter} onMouseLeave={leave}>
       <div ref={ref}>{children}</div>

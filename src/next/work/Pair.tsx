@@ -49,7 +49,7 @@ export function PairCards({ d, onChange, onSteer }: Props) {
       </div>
       <section className="work-pair-card" data-topic="intent" aria-label="Intent: talking points">
         <p className="work-pair-sub">What it is meant to do</p>
-        <Remarks target={i.target} topic="intent" notes={i.remarks} onChange={onChange} onSend={onSteer}>
+        <Remarks target={i.target} topic="intent" notes={i.remarks} onChange={onChange} onSend={onSteer} openOn="click">
           <ol className="work-tps">
             {points.map((p) => {
               const goes = to.get(p.id) ?? []
@@ -74,7 +74,7 @@ export function PairCards({ d, onChange, onSteer }: Props) {
       </section>
       <section className="work-pair-card" data-topic="understanding" aria-label="Understanding">
         <p className="work-pair-sub">What to know before you trust it</p>
-        <Remarks target={u.target} topic="understanding" notes={u.remarks} onChange={onChange} onSend={onSteer}>
+        <Remarks target={u.target} topic="understanding" notes={u.remarks} onChange={onChange} onSend={onSteer} openOn="click">
           <ol ref={below} className="work-secs">
             {sections.map((s) => (
               <li key={s.id} data-section={s.id} tabIndex={-1} data-lit={lit.has(s.id) ? '' : undefined}>
