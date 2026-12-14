@@ -21,7 +21,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
-import { api, param, setParam, useFeedLoading, useNow, useWholeTicket } from '../../lib.ts'
+import { api, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
 import { useRole } from '../../role.ts'
@@ -122,9 +122,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
   const now = nowOf(nextQ, fallback), driver = nextQ.data?.driver
   const here = run ? [`exec:${run.id}`, run.id, `ticket:${t.id}`] : [`ticket:${t.id}`]
-  const live = now.tone === 'run'
-  const at = useNow(now.since ? (live ? 1000 : 15_000) : 3_600_000)
-  const sentence = sayOf(now, at, driver && !here.includes(driver.key) ? driver.label : undefined)
+  const sentence = sayOf(now, driver && !here.includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
   const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
@@ -199,7 +197,10 @@ export function NextTicketThread(given: TicketThreadProps) {
   // icon, never a button's look; what the primary button names (the PR it opens) is not said again here.
   const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null)
   const labelOf = (c: ReactNode) => (isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : '')
-  const linearText = labelOf(chipList.find((c) => nameOfChip(labelOf(c)) === 'Linear state')).replace(/^Linear · /, '').replace(next === 'tend' && now.who === 'you' ? / · (CI red|\d+ open threads?)/g : /$^/, '')
+  // (Linear's state is left out where the chip already says it: Todo for "Not started", In Progress for "Working")
+  const sameAsChip = (w: string) => (chip.label === 'Not started' && /^(to ?do|backlog|triage|unstarted)$/i.test(w)) || (chip.label === 'Working' && /^in progress$/i.test(w))
+  const linearRaw = labelOf(chipList.find((c) => nameOfChip(labelOf(c)) === 'Linear state')).replace(/^Linear · /, '').replace(next === 'tend' && now.who === 'you' ? / · (CI red|\d+ open threads?)/g : /$^/, '')
+  const linearText = sameAsChip(linearRaw) ? '' : linearRaw
   const linear: MetaItem[] = linearText ? [{ name: 'Linear', text: linearText, node: <Tip key="linear" text={`On Linear: ${t.state}${t.branch ? ` · branch ${t.branch}` : ''}`}><span className="work-meta-item"><SquareKanban aria-hidden className="size-3.5 shrink-0" />{linearText}</span></Tip> }] : []
   const repo = t.repo ?? 'No repository mapped'
   const names = !!primary && (handed || next === 'pr' || next === 'tend') // the primary button opens a PR
