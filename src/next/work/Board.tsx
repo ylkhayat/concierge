@@ -9,7 +9,7 @@
 // the arrows move between boxes and Enter opens the exchange on the one you are on.
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
-  ArrowUpRight, Bot, ChevronDown, Repeat2, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
+  ArrowUpRight, Bot, ChevronDown, Code, Repeat2, Shield, ThumbsUp, X, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
   Box, Boxes, CircleAlert, CircleDot, Clock, Flag, Footprints, Map as MapIcon, Scale, Split, UserRound, Zap, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
   MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
@@ -27,7 +27,8 @@ import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
 import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
-import { UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
+import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
+import { needsOf, wrongOf } from './brief.ts'
 import './board.css'
 
 const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
@@ -69,6 +70,9 @@ export const stanceOf = (key: string, state: string): Stance | undefined => {
   try { const v = JSON.parse(localStorage.getItem(`thread-stance:${key}`) ?? 'null') as { s: Stance; at: string } | null; return v && v.at === state ? v.s : undefined } catch { return undefined }
 }
 export const setStance = (key: string, state: string, s: Stance) => { try { localStorage.setItem(`thread-stance:${key}`, JSON.stringify({ s, at: state })) } catch { /* kept for this visit only */ } }
+const ROUND_WORD: Record<Update['kind'], string> = { asked: 'asked', replied: 'we replied', drafted: 'reply drafted', marked: 'fix marked', published: 'published', resolved: 'resolved', reviewer: 'replied' }
+/** "Thread invoice.ts:48 by dev2": how a steer names the thread it is about. */
+const threadRef = (n: WNode) => `Thread ${[n.paths?.[0]?.split('/').pop(), /L([\d–]+)/.exec(n.sub ?? '')?.[1]].filter(Boolean).join(':') || (n.thread ? `#${n.thread}` : 'on the PR')}${n.who ? ` by ${n.who.login}` : ''}`
 const Face = ({ who, mark }: { who: { login: string; avatar?: string }; mark?: string }) => (
   <span className="xb-face" data-v={mark} aria-hidden>{who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}</span>
 )
@@ -92,8 +96,9 @@ const readLocal = (s: string): Local => { try { const v = JSON.parse(localStorag
 type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
 type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
 
-export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress, map }: {
+export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress, onCompose, map }: {
   map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
+  onCompose?: (text: string) => void // words put in the composer (focused, not sent): a thread's Accept / Push back
   onAddress?: (n: WNode) => void // a review concern: have the agent address it (the page sends it through its reply route)
   nodes: WNode[] // the components and their boxes (the page's facts)
   known?: Known // the explanation's facts, when there is one: a folder or file answers from them
@@ -157,21 +162,19 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
 
   // --- where you are: the exchange shown (the newest, until you pick another), or a box you clicked; your own opening
   const last = talks.at(-1)
-  const [pick, setPick] = useState<Pick | undefined>(() => (last ? { at: 'talk', key: last.key } : undefined))
+  // (on the map an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is)
+  const fresh = (x?: Exchange) => !!x && (!map || Date.now() - Date.parse(x.at) < 120_000)
+  const [pick, setPick] = useState<Pick | undefined>(() => (last && fresh(last) ? { at: 'talk', key: last.key } : undefined))
   const [hand, setHand] = useState<Hand>({ open: new Set(), closed: new Set() })
   const [cur, setCur] = useState<string>()
   const was0 = useRef(subject)
   useEffect(() => {
     if (was0.current !== subject) { was0.current = subject; setHand({ open: new Set(), closed: new Set() }); setCur(undefined) }
-    if (!last) { setPick(undefined); return }
+    if (!last || (map && !fresh(last))) { setPick(undefined); return }
     setPick({ at: 'talk', key: last.key }) // a new question, or its reply: the agent turns to it, and your zoom gives way
     setHand((h) => ({ ...h, focus: undefined }))
   }, [subject, last?.key, !!last?.reply, last?.ops?.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const talk = pick?.at === 'talk' ? talks.find((x) => x.key === pick.key) : undefined
-  // on the map the answer is one line under it until there is one to read: a box clicked, a new exchange, or the line opened
-  const seen0 = useRef(last?.key), [unfolded, setUnfolded] = useState(false)
-  useEffect(() => { if (last && last.key !== seen0.current && Date.now() - Date.parse(last.at) < 120_000) setUnfolded(true); seen0.current = last?.key }, [last?.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { seen0.current = last?.key; setUnfolded(false) }, [subject]) // eslint-disable-line react-hooks/exhaustive-deps
   const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
   const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
@@ -301,6 +304,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       const to = from ? nearest(from, placed, dir) : placed[0]?.node
       if (to) { setCur(to); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(to)}"] > .xb-hit`)?.focus()) }
     } else if (e.key === 'f' && (cur ?? on)) { e.preventDefault(); focusOn(cur ?? on!) }
+    else if (e.key === 'Escape' && map && pick) { e.preventDefault(); e.stopPropagation(); setPick(undefined) }
     else if (e.key === 'Escape' && laid.zoom) { e.preventDefault(); e.stopPropagation(); back() }
     else if (e.key === '0') { e.preventDefault(); fitAll() }
     else if (map && (e.key === 'b' || e.key === 't')) { e.preventDefault(); map.setLens(e.key === 'b' ? 'business' : 'technical') }
@@ -321,6 +325,15 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const long = !!talk?.reply && (talk.reply.length > LONG || talk.reply.split('\n').filter((l) => l.trim()).length > 6)
   const own = useMemo(() => { const n = /#(\d+)$/.exec(subject ?? '')?.[1]; return subject ? (n ? [subject, `#${n}`] : [subject]) : [] }, [subject])
   const picked = pick?.at === 'node' ? tree.nodes.get(pick.key) : undefined
+  const [lines, setLines] = useState(false), [, setStanceTick] = useState(0)
+  useEffect(() => setLines(false), [pick?.key])
+  const steer = (n: WNode, st: Stance) => {
+    const ref = threadRef(n)
+    onCompose?.(st === 'accept' ? `${ref}: they are right. Fix it as asked and draft the reply.`
+      : st === 'push' ? `${ref}: I don't agree. Draft a reply that explains why we keep it, with the evidence; change no code for it.`
+      : `${ref}: is the reviewer right? Give me both sides in three lines.`)
+    setStance(n.key, n.state!, st); setStanceTick((t) => t + 1)
+  }
   const asked = pick?.at === 'node' ? pick.q : 'what'
   const body: ReactNode = talk ? (
     <>
@@ -329,15 +342,32 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
         : thinking ? <p className="xb-p xb-wait"><Spinner size="sm" />The agent is on it…</p>
         : <p className="xb-p text-fg-3">{talk.failed ? 'It stopped before it answered.' : 'No reply yet.'}</p>}
     </>
-  ) : picked?.kind === 'thread' && picked.state ? (
-    <>
-      {head(<>{picked.who && <Face who={picked.who} />}{picked.who?.login ?? 'On the PR'} · {WORD[picked.state]}</>, picked.title)}
-      {picked.said && <p className="xb-p">{picked.said}</p>}
-      {picked.draft && <div className="xb-draft"><p className="xb-excerpt-at"><PenLine aria-hidden className="size-3" />Your reply, drafted: it is posted with Publish</p><Md text={picked.draft} className="xb-md" /></div>}
-      {picked.log && <ol className="xb-updates">{picked.log.map((u, i) => { const U = UPD_ICON[u.kind]; return <li key={i}><U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}{u.at && <span className="xb-time">{clock(u.at)}</span>}</li> })}</ol>}
-      {picked.hunk && <div className="xb-excerpt"><p className="xb-excerpt-at">{picked.paths?.[0]?.split('/').pop()} {picked.lines}</p><Md text={'```\n' + picked.hunk + '\n```'} className="xb-md" /></div>}
-    </>
-  ) : picked ? (
+  ) : picked?.kind === 'thread' && picked.state ? (() => {
+    // a thread as a brief: what is wrong, what would settle it, the rounds it took; the code only when asked for
+    const said = picked.said ?? picked.title, need = needsOf(said, { draft: picked.draft }), rounds = picked.rounds ?? 1
+    const log = (picked.log ?? []).filter((u) => u.kind !== 'drafted')
+    return (
+      <>
+        {head(<>{picked.who && <Face who={picked.who} />}{picked.who?.login ?? 'On the PR'} · {WORD[picked.state]} · <Repeat2 aria-hidden className="size-3" />{rounds} round{rounds === 1 ? '' : 's'}</>,
+          <>{picked.sev && <span className="xb-sev" data-sev={picked.sev}>{picked.sev[0].toUpperCase() + picked.sev.slice(1)}</span>}{picked.title}</>)}
+        <dl className="xb-brief">
+          <dt>What's wrong</dt><dd>{wrongOf(said, { gist: picked.title, need: need?.from === 'reviewer' ? need.text : undefined }) || picked.title}</dd>
+          <dt>What it needs</dt>
+          <dd>{need ? <>{need.text}{need.from !== 'reviewer' && <span className="xb-from">{need.from === 'draft' ? 'our draft' : need.from === 'fix' ? 'the fix' : 'their suggestion'}</span>}</>
+            : <>Not said. {onCompose && <Button variant="ghost" size="sm" className="xb-link" onClick={() => onCompose(`${threadRef(picked)}: what would settle this thread?`)}>Ask the agent</Button>}</>}</dd>
+        </dl>
+        {log.length > 0 && <ol className="xb-rounds-list" aria-label="Rounds">{log.map((u, i) => {
+          const U = UPD_ICON[u.kind], theirs = u.kind === 'asked' || u.kind === 'reviewer'
+          const now = i === log.length - 1, who = theirs && picked.who ? <Face who={picked.who} /> : <span className="xb-you">You</span>
+          // the latest round in words; the earlier ones folded to their icon and who (the words in their tip)
+          return now ? <li key={i} data-now=""><U aria-hidden className="size-3" />{who}<span>{ROUND_WORD[u.kind]}</span>{u.at && <span className="xb-time">{clock(u.at)}</span>}</li>
+            : <li key={i}><Tip text={`${theirs ? picked.who?.login ?? 'They' : 'You'} ${ROUND_WORD[u.kind]}${u.at ? ` · ${clock(u.at)}` : ''}`} focusable><span className="xb-round-dot"><U aria-hidden className="size-3" />{who}</span></Tip>{<ChevronRight aria-hidden className="size-3 text-fg-4" />}</li>
+        })}</ol>}
+        {picked.draft && <p className="xb-p xb-quiet"><PenLine aria-hidden className="size-3" /> Reply drafted: posted with Publish</p>}
+        {picked.hunk && lines && <div className="xb-excerpt"><p className="xb-excerpt-at">{picked.paths?.[0]?.split('/').pop()} {picked.sub?.split(' · ').pop()}</p><Md text={'```\n' + picked.hunk + '\n```'} className="xb-md" /></div>}
+      </>
+    )
+  })() : picked ? (
     <>
       {head(picked.kind === 'drawn' ? (picked.keep ? 'Drawn by the agent' : 'Drawn for now') : pathTo(tree, picked.key).slice(0, -1).map((k) => tree.nodes.get(k)!.title).join(' › ') || 'This work',
         nodeAnswer(picked, asked, known).title)}
@@ -352,8 +382,14 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   ) : null
   const concernActs = picked?.kind === 'thread' && picked.state && pick?.at === 'node' && (
     <>
-      {onAddress && picked.state !== 'resolved' && <Button variant="outline" size="sm" className="xb-chip" tip="Sends it to the agent: fix it if it asks for a change, draft the reply; nothing is pushed" onClick={() => onAddress(picked)}>Have the agent address it</Button>}
-      {picked.url && <Button variant="ghost" size="sm" icon={ArrowUpRight} className="xb-chip" onClick={() => window.open(picked.url, '_blank', 'noopener')}>Read on GitHub</Button>}
+      {onCompose && !settled(picked.state) ? <>
+        <Button variant="outline" size="sm" icon={ThumbsUp} className="xb-chip" aria-pressed={stanceOf(picked.key, picked.state) === 'accept'} tip="Put in the box: fix it as asked and draft the reply. Sent with Enter" onClick={() => steer(picked, 'accept')}>Accept</Button>
+        <Button variant="outline" size="sm" icon={Shield} className="xb-chip" aria-pressed={stanceOf(picked.key, picked.state) === 'push'} tip="Put in the box: draft a reply that explains why we keep it; no code change. Sent with Enter" onClick={() => steer(picked, 'push')}>Push back</Button>
+        <Button variant="ghost" size="sm" className="xb-chip" tip="Put in the box: is the reviewer right? Both sides in three lines" onClick={() => steer(picked, 'ask')}>Ask the agent</Button>
+      </> : onAddress && picked.state !== 'resolved' && <Button variant="outline" size="sm" className="xb-chip" tip="Sends it to the agent: fix it if it asks for a change, draft the reply; nothing is pushed" onClick={() => onAddress(picked)}>Have the agent address it</Button>}
+      {picked.hunk && <Button variant="ghost" size="sm" icon={Code} label={lines ? 'Hide the lines' : 'Show the lines'} className="xb-chip" aria-pressed={lines}
+        onClick={() => { setLines((v) => !v); requestAnimationFrame(() => { const sc = boxRef.current?.querySelector('.xb-scroll'); sc?.scrollTo({ top: lines ? 0 : sc.scrollHeight, behavior: 'smooth' }) }) }} />}
+      {picked.url && <Button variant="ghost" size="sm" icon={ArrowUpRight} label="Read on GitHub" className="xb-chip" onClick={() => window.open(picked.url, '_blank', 'noopener')} />}
     </>
   )
   const chips = picked && (picked.kind === 'folder' || picked.kind === 'file') && known && pick?.at === 'node' && QUESTIONS.map(([k, label]) => (
@@ -494,6 +530,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
               <S aria-hidden className="size-3.5 shrink-0" />
               {n.sev && <span className="xb-sev" data-sev={n.sev} data-dot={p.w < 230 ? '' : undefined}>{n.sev === 'blocker' ? 'Blocker' : n.sev === 'nit' ? 'Nit' : n.sev[0].toUpperCase() + n.sev.slice(1)}</span>}
               <span className="xb-name">{n.title}</span>
+              {!two && st && <span className="xb-stance" data-s={st} aria-label={st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}>{st === 'accept' ? <ThumbsUp aria-hidden className="size-3" /> : st === 'push' ? <Shield aria-hidden className="size-3" /> : '?'}</span>}
               {!two && <span className="xb-rounds"><Repeat2 aria-hidden className="size-3" />{rounds}</span>}
             </span>
             {two && (
@@ -600,9 +637,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           </>
         )}
       </div>
-      {docked && (map && !unfolded && picked?.kind !== 'thread'
-        ? <section ref={boxRef} className="xb-dock" data-line aria-label="The agent"><Button variant="ghost" size="sm" icon={MessageSquare} className="xb-dockline" onClick={() => setUnfolded(true)}>{picked ? `${picked.title}${picked.sub ? `: ${plain(picked.sub)}` : ''}` : talk ? `${plain(talk.ask).slice(0, 120)}` : 'Click a box to read it, or ask below'}</Button></section>
-        : <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">{map && <Button variant="ghost" size="sm" label="Fold the answer to a line" icon={ChevronDown} className="xb-dockfold" onClick={() => { setUnfolded(false); if (last) setPick({ at: 'talk', key: last.key }) }} />}{box}</section>)}
+      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && <Button variant="ghost" size="sm" label="Close" keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}{box}</section>}
     </div>
   )
 }
