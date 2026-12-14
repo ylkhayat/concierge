@@ -1,0 +1,36 @@
+# Next design: checkpoint, 2026-12-14
+
+Where the redesign behind the toggle stands, and how to pick it up.
+
+## What it is
+- Flag: `localStorage design = next`; `?design=next|old`; Settings > Preferences "New design (preview)"; "Back to the old design" in the avatar menu. Desktop only: under 768px the phone app is unchanged. Flag off must change nothing.
+- Code: `src/next/` (NextApp.tsx, pages.ts, shell/, inbox/, work/, kit/). Spec: `next-spec.md` here.
+- Shape: rail (Inbox, Work, Agents, role view, More, Status, You); Inbox = Needs you / To review / Up next; Work = PRs and tickets; work page = one status line, one primary, "more" menu, tabs; one violet accent; views share `kit/PageHead`.
+
+## State on main
+- Last commit checked by the lead: `31eda51` (Status popover rebuilt). Full suite 874 pass, 0 fail.
+- Three rounds of fixes are in, each scored by independent reviewers (Nielsen, /40, target 36+):
+
+| Area | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Work pages | 27–30 | 32–35 | 33–36 (PR #107: 29) |
+| Shell and inbox | 26–35 | 29–35 | 30–38 |
+| Other views | 28–31 | 29–31 | 29–33 (Plans 29) |
+
+## Round 4, in flight when this was written
+Briefs: `next-r4-shell.md`, `next-r4-work.md`, `next-r4-views.md` (rules in `next-r2-common.md`). Worktrees `~/personal/concierge-wt/n4-{shell,work,views}`, branches `n4-*`; builders publish to main themselves. If a worktree holds uncommitted work and no agent is running, review it, test, and either commit or discard; remove the `node_modules` symlink before `git worktree remove --force`.
+- Shell: Work gets its own list from the Inbox's rows; even inbox row gaps; scannable summary pane; empty inbox said once; new names in Settings text.
+- Work pages: `TopicCard` prop to drop the doubled "Try again" (PR #107); composer becomes the answer box; state said once; "+N" placement; run age.
+- Views: Plans cut down and its panel a sheet below 1280; Agents 820 shift; Codebase back control; Design header; Skills names; 1920 max widths.
+
+## After round 4
+1. `pnpm typecheck && pnpm test` on main; look at each screen at 1920/1440/1100/820, dark and light, and flag off.
+2. Score again with independent reviewers (brief: the scoring addendum asks for the ten heuristics plus layout shift, flicker, empty screens, crowding, CTAs by name).
+3. Repeat until 36+ everywhere.
+
+## Known and not yet done
+- Phone app under the new design (not started).
+- Not seen with real data: Status popover with several machines, project sync in Plans, the publish confirm, the Codebase map.
+- Codebase flag-off was never confirmed by a reviewer.
+- Kit `Tabs` animates `left` (tiny measured shift on switches); animate `transform` instead.
+- Preview: `MOCK_PORT=4841 MOCK_LIST=16 MOCK_MS=250 MOCK_PLANS=1 MOCK_STANDUP=1 MOCK_SKILLS=1 MOCK_RUNNING=1 MOCK_CODEBASE=1 node dev/preview/mock.mjs`, then vite on 5241; `SHOT_LS='{"design":"next"}'` for captures; `MOCK_MACHINE=<name>` for the Status popover's machine block.
