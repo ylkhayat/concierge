@@ -16,9 +16,10 @@ export const StartRun = v.looseObject({ ids: v.optional(v.unknown()), stacks: v.
 /** POST /exec/action: do one thing with a ticket (note: what you added). */
 export const TicketAction = v.looseObject({ id: text, action: text, note: v.nullish(v.string()) })
 /** POST /exec/:run/steer, /exec/:run/reply, /prs/:id/reply: your words to the agent. */
-export const Words = v.looseObject({ text })
+// board: said on the Board slide (shared/board.ts boardHint); never refused, whatever it holds
+export const Words = v.looseObject({ text, board: v.optional(v.unknown()) })
 /** POST /exec/tickets/:id/steer: your words to the ticket's agent, and where they go (to: 'pr' or 'stack'; else the rules say). */
-export const TicketWords = v.looseObject({ text, to: text })
+export const TicketWords = v.looseObject({ text, to: text, board: v.optional(v.unknown()) })
 /** POST /settings: what Settings keeps (null for no daily budget). */
 export const SettingsBody = v.looseObject({ timezone: text, jobMachine: text, maxJobs: v.optional(v.number()), replanCapUsd: v.optional(v.number()), dailyBudgetUsd: v.nullish(v.number()) })
 /** POST /access: who may open it through the tailnet link. */
