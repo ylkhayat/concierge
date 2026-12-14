@@ -192,7 +192,7 @@ type CardProps = {
 }
 /** The whole card, under the row: one page read top to bottom. What it shows follows its state: an offer to write it
  *  (what it will hold, and that it costs), its first words while it is written, the story, or why it failed. */
-export function TopicCard({ topic, d, other, write, pair, fill, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */ }) {
+export function TopicCard({ topic, d, other, write, pair, fill, quiet, target, onChange, onSteer, onSteerPr, toast, here, prId, explainPath, facts }: CardProps & { topic: Topic; d?: D; other?: D; write: Act<[fresh?: boolean], unknown>; pair: ReturnType<typeof useArm>; fill?: boolean /* it takes its container's height and scrolls inside */; quiet?: boolean /* the page around it says why it failed and offers the retry: the card keeps to one line about it */ }) {
   const t = TOPIC[topic], tile = tileOf(d), b = d?.brief, lane = `var(--vital-${topic})`
   // both cards are written (or caught up) together: whoever wants one wants the other. One button says which it is
   const can = pairAction(d, other)
@@ -207,8 +207,8 @@ export function TopicCard({ topic, d, other, write, pair, fill, target, onChange
         {tile.state === 'stale' && <span className="text-meta text-fg-3">{tile.why}</span>}
         <span className="ml-auto inline-flex items-center gap-3 text-meta text-fg-3">
           {d && d.costUsd > 0 && <span className="tabular-nums text-fg-4" title="What this card has cost so far">${d.costUsd.toFixed(2)}</span>}
-          {(can === 'refresh' || can === 'retry') && b && <Btn variant="ghost" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()} title={`Writes Intent and Understanding again from the latest work, together: ${COST}`}>{can === 'retry' ? 'Try again' : 'Refresh both'} · {COST}</Btn>}
-          {can === 'over' && (
+          {!quiet && (can === 'refresh' || can === 'retry') && b && <Btn variant="ghost" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()} title={`Writes Intent and Understanding again from the latest work, together: ${COST}`}>{can === 'retry' ? 'Try again' : 'Refresh both'} · {COST}</Btn>}
+          {can === 'over' && !quiet && (
             <button onClick={() => pair.arm('start-over', () => void write.run(true))} title={`Both are up to date: forget them and what was asked, and write both from scratch (${COST}). Your remarks stay.`}
                     className={`relative inline-flex items-center gap-1 rounded-chip px-1 hover:text-fg-1 ${pair.armed === 'start-over' ? `${armedCls} font-medium text-fail-text` : ''}`}>
               {pair.armed === 'start-over' && <ArmBar on="plain" />}<RotateCcw className="size-3" /><ArmLabel>{pair.armed === 'start-over' ? `Confirm: start both over (${COST})` : 'Start over'}</ArmLabel>
@@ -217,7 +217,7 @@ export function TopicCard({ topic, d, other, write, pair, fill, target, onChange
         </span>
       </div>
       {/* why it failed, with the card it had (if any) kept under it */}
-      {tile.state === 'failed' && (
+      {tile.state === 'failed' && !quiet && (
         <div role="alert" className="space-y-2 rounded-ctl bg-fail/10 px-3 py-2.5">
           <p className="text-small text-fail-text">{tile.why}</p>
           {!b && <Btn variant="outline" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()}>Try again · {COST}</Btn>}
@@ -225,7 +225,8 @@ export function TopicCard({ topic, d, other, write, pair, fill, target, onChange
       )}
       {/* the card as one page, read top to bottom: on a PR it scrolls inside the card's full height */}
       <div className={fill ? '-mx-4 min-h-0 flex-1 overflow-y-auto px-4' : ''}>
-        {b ? <CardPage d={{ ...d!, brief: b }} prId={prId} explainPath={explainPath} facts={facts} onChange={onChange} onRemarks={onSteer} />
+        {quiet && tile.state === 'failed' ? <p className="text-small text-fg-3">{b ? 'The version it had is out of date and stays hidden until it is written again.' : 'Nothing has been written yet.'}</p>
+          : b ? <CardPage d={{ ...d!, brief: b }} prId={prId} explainPath={explainPath} facts={facts} onChange={onChange} onRemarks={onSteer} />
           : tile.state === 'writing' ? (
             <div className="max-w-[712px] space-y-3" aria-live="polite">
               <div className="min-h-[4.5rem]">
