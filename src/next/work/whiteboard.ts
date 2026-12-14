@@ -481,7 +481,7 @@ export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: num
   for (const o of c) {
     const r = { x: tip.x + o.x, y: tip.y + o.y, w, h }
     const out = r.x < board.x || r.y < board.y || r.x + w > board.x + board.w || r.y + h > board.y + board.h
-    const s = (out ? 1e9 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 4 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
+    const s = (out ? 1e9 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 60 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
     if (s < score) { score = s; best = o }
   }
   // never past the board's edge: kept inside it whatever else it covers

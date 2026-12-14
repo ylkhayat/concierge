@@ -57,9 +57,15 @@ export function mapOf(x: MapInput): Term {
     given: x.ticket ? `${x.ticket.id} ${x.ticket.title}` : undefined, does: line(i?.problem), gives: line(i?.within),
     parts: [
       ...(i?.problem ? [T('problem/statement', termOf(i.problem) || 'The problem', 'problem', { does: line(i.problem), given: x.ticket ? x.ticket.title : undefined })] : []),
-      ...(i?.watch ?? []).slice(0, 6).map((w, k) => T(`problem/watch/${k}`, termOf(w) || 'Watch', 'rule', { does: line(w), tone: 'wait' })),
-      ...(i?.setAside ?? []).slice(0, 4).map((s, k) => T(`problem/aside/${k}`, termOf(s.label) || 'Set aside', 'way', { does: line(s.label), gives: line(s.why), change: 'removed' })),
-      ...(i?.open ?? []).slice(0, 6).map((q, k) => T(`problem/open/${k}`, termOf(q) || 'Open question', 'rule', { does: line(q), tone: 'wait' })),
+      // the way chosen over the ones set aside, then what to watch and what is still open: three boxes at rest
+      ...(i?.chosen ? [T('problem/ways', `Chosen over ${(i.setAside ?? []).length}`, 'way', { does: line(i.chosen.label), gives: line(i.chosen.why), parts: [
+        T('problem/ways/chosen', termOf(i.chosen.label, 5) || 'Chosen', 'way', { does: line(i.chosen.label), gives: line(i.chosen.why), change: 'new' }),
+        ...(i.setAside ?? []).slice(0, 5).map((s, k) => T(`problem/aside/${k}`, termOf(s.label) || 'Set aside', 'way', { does: line(s.label), gives: line(s.why), change: 'removed' })),
+      ] })] : []),
+      ...((i?.watch?.length || i?.open?.length) ? [T('problem/watch', 'To watch', 'rule', { tone: 'wait', parts: [
+        ...(i?.watch ?? []).slice(0, 6).map((w, k) => T(`problem/watch/${k}`, termOf(w) || 'Watch', 'rule', { does: line(w), tone: 'wait' })),
+        ...(i?.open ?? []).slice(0, 6).map((q, k) => T(`problem/open/${k}`, termOf(q) || 'Open question', 'rule', { does: line(q), tone: 'wait' })),
+      ] })] : []),
     ],
   })
   // --- Solution: the root's Does, opened; its parts by lens

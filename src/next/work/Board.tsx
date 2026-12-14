@@ -480,8 +480,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const detail = p.big ? detailOf(n) : undefined
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
-           onPointerEnter={n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
+           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
+           onPointerEnter={map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
              aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
              onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
@@ -492,7 +492,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             <span className="xb-name">{n.title}</span>
             {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && <span className="xb-change" data-c={n.term.change}>{n.term.change}</span>}
             {!!n.red && p.type !== 'card' && <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>{n.red}</span>}
-            {n.endorse && p.type === 'card' && (() => { const most = map && p.h < 40 ? 2 : 3; return <span className="xb-faces">{n.endorse.slice(0, most).map((w) => <Face key={w.login} who={w} />)}{n.endorse.length > most && <span className="xb-more-faces">+{n.endorse.length - most}</span>}</span> })()}
+            {n.endorse && p.type === 'card' && (() => { const most = map && p.w < 230 ? 1 : map && p.h < 40 ? 2 : 3; return <span className="xb-faces">{n.endorse.slice(0, most).map((w) => <Face key={w.login} who={w} />)}{n.endorse.length > most && <span className="xb-more-faces">+{n.endorse.length - most}</span>}</span> })()}
             {n.state && p.type === 'card' && p.h < 40 && !map && <span className="xb-state">{WORD[n.state]}</span>}
             {n.bar && p.type !== 'line' && p.w > 320 && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
             {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
@@ -501,7 +501,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
           </span>
           {p.type === 'line' && map && p.h >= 44 && n.term?.proof?.[0] && !(n.term.kind === 'file' && !n.term.proof[0].lines) && <span className="xb-sub"><code className="xb-file">{n.term.kind === 'file' ? `lines ${n.term.proof[0].lines ?? ''}` : `${n.term.proof[0].file.split('/').pop()}${n.term.proof[0].lines ? ` ${n.term.proof[0].lines}` : ''}`}</code></span>}
-          {p.type === 'card' && n.state && p.h >= 40 && <span className="xb-sub xb-sub-state"><span>{n.sub}</span><span className="xb-state">{WORD[n.state]}</span></span>}
+          {p.type === 'card' && n.state && p.h >= 40 && !(map && p.h < 60) && <span className="xb-sub xb-sub-state"><span>{n.sub}</span><span className="xb-state">{WORD[n.state]}</span></span>}
           {p.type === 'card' && map && p.h >= 60 && !!n.log?.length && <span className="xb-iters" aria-label="What happened, in order">{n.log.slice(-4).map((u, i) => { const U = UPD_ICON[u.kind]; return <span key={i} className="xb-iter" data-kind={u.kind}>{i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}<U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}</span> })}</span>}
           {p.type === 'card' && !n.state && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
           {detail && <span className="xb-detail">{detail}</span>}
@@ -520,12 +520,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           <>
             <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => !cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
             {laid.items.filter((p) => p.type === 'region' || p.type === 'line' || p.type === 'text').map(item)}
-            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} data-dim={w.dim ? '' : undefined} markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
+            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} data-dim={w.dim ? '' : undefined} data-on={w.id === `wire:${over}` || (!!over && !!tree.nodes.get(w.id.slice(5))?.parent && (tree.nodes.get(w.id.slice(5))!.parent === over || tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) || w.id === `wire:${cur}` || (pick?.at === 'node' && w.id === `wire:${pick.key}`) ? '' : undefined} markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined} markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
             {laid.items.filter((p) => p.type === 'card').map(item)}
             {laid.items.filter((p) => p.type === 'row' || p.type === 'note' || p.type === 'more').map(item)}
             {ghosts.map((g) => <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />)}
             <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-              <defs><marker id="xb-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" /></marker><marker id="xb-arrow-red" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" /></marker></defs>
+              <defs><marker id="xb-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" /></marker><marker id="xb-arrow-red" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" /></marker><marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5"><circle cx="3" cy="3" r="3" className="xb-arrowhead-red" /></marker></defs>
               {routed.map(({ l, r }) => <path key={l.id} d={r.d} data-temp={l.keep ? undefined : ''} data-on={view.at === l.from || view.at === l.to ? '' : undefined} markerEnd="url(#xb-arrow)" />)}
             </svg>
             {routed.map(({ l, r }) => !l.label ? null : r.label
@@ -540,7 +540,13 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
               return (
                 <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
                   <nav className="xb-crumbs" aria-label="Where you are on the map">
-                    {crumbs.length > 1 && crumbs.map((c, i, cs) => <span key={c} className="xb-crumb">{i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}<Button variant="ghost" size="sm" aria-current={i === cs.length - 1 ? 'location' : undefined} aria-label={i === 0 ? tree.nodes.get(c)?.title : undefined} onClick={() => show(c)}><span className="truncate">{tree.nodes.get(c)?.title}</span></Button></span>)}
+                    {crumbs.length > 1 && (() => {
+                      // the middle of a long way back folds into one "…" menu before any word is cut
+                      const narrow = fieldW < 720, mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [], shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
+                      return shown.map((c, i) => <span key={c} className="xb-crumb">{i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}{c === '…'
+                        ? <Menu variant="ghost" size="sm" label={`${mid.length} more levels`} items={mid.map((m) => ({ id: m, label: tree.nodes.get(m)?.title ?? m, onSelect: () => show(m) }))}>…</Menu>
+                        : <Button variant="ghost" size="sm" aria-current={i === shown.length - 1 ? 'location' : undefined} onClick={() => show(c)}><span className="truncate">{tree.nodes.get(c)?.title}</span></Button>}</span>)
+                    })()}
                   </nav>
                   <Tabs size="sm" label="Lens" value={map.lens} onChange={(v) => map.setLens(v as Lens)} options={[{ id: 'business', label: 'Business' }, { id: 'technical', label: 'Technical' }]} />
                 </div>

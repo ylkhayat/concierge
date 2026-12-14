@@ -14,7 +14,7 @@ export const MAP_HEAD = 36 // the board's head: the way back (root › Solution 
 const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 26, MINC = 110, MING = 124, MORE = 24, GAP = 12
 
 type Cfg = { d: number; tall: boolean; cap: number; cards: number }
-const ALL = 99, CARD_FULL = 66, CARD_LINE = 30, CARD_CHIP = 28, SIDE_MIN = 720
+const ALL = 99, CARD_FULL = 66, CARD_LINE = 32, CARD_MID = 50, CARD_CHIP = 32, SIDE_MIN = 440, CG = 8, BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
 /** From the most to the least shown: depth first, then box height, then cards, then how many of a list. */
 const CFGS: Cfg[] = [
@@ -37,24 +37,30 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
   const settledN = (t.kids.get(SETTLED) ?? []).length, showSettled = settledN > 0 && view.open.has(SETTLED)
   const cardKeys = [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
   const side = W0 >= SIDE_MIN && cardKeys.length > 0
-  const cw = side ? Math.max(240, Math.min(340, W0 * 0.3)) : 0
-  const W = side ? W0 - cw - 28 : W0
-  const regionOf = (k: string) => k.split('/')[0]
+  const cw = side ? Math.max(168, Math.min(330, W0 * 0.36)) : 0
+  const W = side ? W0 - cw - BUS : W0
   const cards: Placed[] = []
   let H = H0
   if (side) {
-    const gaps = new Set(threads.map((k) => regionOf(t.nodes.get(k)!.parent!))).size * 10
-    const full = cardKeys.length * (CARD_FULL + 6) + gaps <= H0, ch = full ? CARD_FULL : CARD_LINE
-    const fits = Math.max(1, Math.floor((H0 - gaps + 6) / (ch + 6)))
-    let cy = PAD + MAP_HEAD, last = ''
-    for (const k of cardKeys.slice(0, fits)) {
-      const r = k === SETTLED || t.nodes.get(k)!.parent === SETTLED ? SETTLED : regionOf(t.nodes.get(k)!.parent!)
-      if (last && r !== last) cy += 10
-      last = r
-      cards.push({ id: k, node: k, type: k === SETTLED ? 'line' : 'card', x: PAD + W0 - cw, y: cy, w: cw, h: k === SETTLED ? CARD_LINE : ch, depth: 9 })
-      cy += (k === SETTLED ? CARD_LINE : ch) + 6
+    // one column, the board's gap between cards: full cards when they all fit, else one line each, else the most urgent
+    // ones and a "+N more" beside the settled box
+    const live = cardKeys.filter((k) => k !== SETTLED && t.nodes.get(k)!.parent !== SETTLED), rest = cardKeys.filter((k) => !live.includes(k))
+    const tail = settledN ? CARD_LINE + CG : 0, room = H0 - tail - rest.filter((k) => k !== SETTLED).length * (CARD_LINE + CG)
+    const ch = live.length * (CARD_FULL + CG) <= room ? CARD_FULL : live.length * (CARD_MID + CG) <= room ? CARD_MID : CARD_LINE
+    const fits = Math.max(1, Math.floor((room + CG) / (ch + CG)))
+    const URG: Record<string, number> = { reopened: 0, open: 1, marked: 2 }
+    const keep = live.length <= fits ? live : live.map((k, i) => ({ k, i, u: URG[t.nodes.get(k)!.state ?? ''] ?? 3 })).sort((a, b) => a.u - b.u || a.i - b.i).slice(0, fits - (settledN ? 0 : 1)).sort((a, b) => a.i - b.i).map((x) => x.k)
+    const x0 = PAD + W0 - cw
+    let cy = PAD + MAP_HEAD
+    for (const k of keep) { cards.push({ id: k, node: k, type: 'card', x: x0, y: cy, w: cw, h: ch, depth: 9 }); cy += ch + CG }
+    const more = live.length - keep.length
+    if (settledN || more) {
+      const half = more && settledN ? (cw - CG) / 2 : cw
+      if (more) items.push({ id: 'more:threads', type: 'more', x: x0, y: cy, w: half, h: CARD_LINE, depth: 9, text: `+${more} more` })
+      if (settledN) cards.push({ id: SETTLED, node: SETTLED, type: 'line', x: x0 + (more ? half + CG : 0), y: cy, w: half, h: CARD_LINE, depth: 9 })
+      cy += CARD_LINE + CG
     }
-    if (cardKeys.length > fits) cards.at(-1)!.text = `+${cardKeys.length - fits + 1}`
+    for (const k of rest.filter((k) => k !== SETTLED)) { if (cy + CARD_LINE > PAD + MAP_HEAD + H0) break; cards.push({ id: k, node: k, type: 'card', x: x0, y: cy, w: cw, h: CARD_LINE, depth: 9 }); cy += CARD_LINE + CG }
   } else if (cardKeys.length) {
     const cols = Math.max(1, Math.floor((W0 + 8) / (150 + 8))), rows = Math.max(1, Math.min(4, Math.ceil(cardKeys.length / cols), Math.floor((H0 - 256) / (CARD_CHIP + 6)))), bw = (W0 - (cols - 1) * 8) / cols
     const band = rows * (CARD_CHIP + 6)
@@ -71,7 +77,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
   const force = new Map<string, number>(opened ? parts(F).filter((c) => c !== opened).map((c) => [c, 0]) : [])
   const edgesFor = opened ?? (F === root ? undefined : F)
 
-  const boxH = (k: string, cfg: Cfg) => (cfg.tall && term(k)?.proof?.length ? TALL : BOX)
+  const boxH = (k: string, cfg: Cfg) => (cfg.tall && term(k)?.proof?.length && (term(k)!.kind !== 'file' || term(k)!.proof![0].lines) ? TALL : BOX)
   const eff = (k: string, d: number) => (k === opened || k === edgesFor ? Math.max(1, force.get(k) ?? d) : force.get(k) ?? d) // (what you opened is open, whatever the room)
   const isOpen = (k: string, d: number) => eff(k, d) > 0 && (parts(k).length > 0 || k === edgesFor)
   const capped = (ks: string[], cap: number) => (ks.length <= cap ? { show: ks, rest: 0 } : { show: ks.slice(0, Math.max(1, cap - 1)), rest: ks.length - Math.max(1, cap - 1) })
@@ -80,7 +86,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
     const rowMin = ps.reduce((s, c) => s + (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : MINC), 0) + (ps.length - 1) * AG
     // (an opened part in a row too tight to give it the room: one under the other instead)
     const tight = !!opened && ps.includes(opened) && w - (ps.length - 1) * (MINC + AG) < 320
-    if (flow === 'row' || (flow !== 'chain' && ps.some((c) => isOpen(c, kd)) && ps.length <= 4)) return w >= rowMin && !tight ? 'row' : flow === 'row' ? 'chain' : 'list'
+    if (flow === 'row' || (flow !== 'chain' && ps.some((c) => isOpen(c, kd)) && ps.length <= 4 && w / ps.length >= 200)) return w >= rowMin && !tight ? 'row' : flow === 'row' ? 'chain' : 'list'
     return flow === 'chain' ? 'chain' : 'list'
   }
   const widths = (ps: string[], w: number, kd: number) => {
@@ -195,7 +201,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
       const room = HR - (ps.length - 1) * AG
       const cfg = CFGS.find((c) => ps.reduce((s, p) => s + lay(p, 0, 0, w, c.d, c, false), 0) <= room) ?? CFGS.at(-1)!
       const hs = new Map(ps.map((p) => [p, lay(p, 0, 0, w, cfg.d, cfg, false)])), cfgs = new Map(ps.map((p) => [p, cfg]))
-      if (cfg.d === 0) {
+      if (cfg.d < 2) {
         // too little room for all three open: the Problem and the Outcome closed, the Solution (or what you opened) open
         const main = opened ?? ps[Math.floor(ps.length / 2)], rest = room - ps.filter((p) => p !== main).reduce((sum, p) => sum + hs.get(p)!, 0)
         const c2 = fit(main, w, rest, 2)
@@ -215,6 +221,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
   }
   const at = new Map(items.filter((i) => i.node).map((i) => [i.node!, i]))
   const branch = opened ?? (F === root ? undefined : F)
+  const blocks = items.filter((i) => i.type === 'line' || i.type === 'more').concat(items.filter((i) => i.type === 'region').map((i) => ({ ...i, h: 26 })))
   for (const c of cards) {
     items.push(c)
     const n = t.nodes.get(c.node!)!
@@ -223,11 +230,19 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
     if (branch && owner !== branch && !owner.startsWith(`${branch}/`)) c.dim = true
     let r: Placed | undefined
     for (let p: string | undefined = owner; p && !r; p = t.nodes.get(p)?.parent) r = at.get(p)
-    // onto the top of the box it criticises (from the side column), or its bottom (from the band under the map)
-    if (!r) { if (side) wires.push({ id: `wire:${c.node}`, d: `M ${c.x - 2} ${c.y + 14} C ${c.x - 16} ${c.y + 14}, ${c.x - 16} ${PAD + MAP_HEAD}, ${c.x - 16} ${PAD + MAP_HEAD - 4}`, kind: 'red', dim: true }); continue } // (up to the way back, which holds it)
-    const tx = r ? (side ? r.x + r.w + 2 : r.x + Math.max(16, Math.min(r.w - 20, r.w * 0.75))) : PAD + 24, ty = r ? (side ? r.y + Math.min(r.h / 2, 13) : r.y + (r.type === 'region' ? 26 : r.h) + 1) : PAD + MAP_HEAD / 2
-    const sx = side ? c.x - 2 : c.x + Math.min(40, c.w / 2), sy = side ? c.y + Math.min(c.h / 2, 16) : c.y - 2
-    const d = side ? `M ${sx} ${sy} C ${sx - 50} ${sy}, ${tx + 50} ${ty}, ${tx} ${ty}` : `M ${sx} ${sy} C ${sx} ${sy - 30}, ${tx} ${ty + 30}, ${tx} ${ty}`
+    // a right-angled pointer: from the card along the bus in the gap beside the map, then into the box it criticises at
+    // its right side, else just above or under it, along a line no box is on; cards on one box share that trunk
+    const busX = c.x - BUS / 2
+    if (!r) { wires.push({ id: `wire:${c.node}`, d: `M ${c.x - 1} ${c.y + 15} H ${busX} V ${PAD + MAP_HEAD - 6}`, kind: 'red', dim: true }); continue } // (up to the way back, which holds it)
+    const cy = c.y + Math.min(c.h / 2, 15)
+    if (!side) { const tx = r.x + Math.min(24, r.w / 2), ty = r.y + (r.type === 'region' ? 26 : r.h) + 2; wires.push({ id: `wire:${c.node}`, d: `M ${c.x + 16} ${c.y - 1} V ${c.y - 6} H ${tx} V ${ty}`, kind: 'red', ...(c.dim && { dim: true }) }); continue }
+    const head = r.type === 'region' ? 26 : r.h, ex = r.x + r.w
+    const clear = (y: number, x1: number) => !blocks.some((b) => b !== r && y > b.y - 2 && y < b.y + b.h + 2 && b.x + b.w > x1 && b.x < busX)
+    const mid = r.y + Math.min(head / 2, 15), up = r.y - 5, down = r.y + head + 5, sx = ex - 14
+    const d = clear(mid, ex) ? `M ${c.x - 1} ${cy} H ${busX} V ${mid} H ${ex + 2}`
+      : clear(up, sx) ? `M ${c.x - 1} ${cy} H ${busX} V ${up} H ${sx} V ${r.y - 1}`
+      : clear(down, sx) ? `M ${c.x - 1} ${cy} H ${busX} V ${down} H ${sx} V ${r.y + head + 1}`
+      : `M ${c.x - 1} ${cy} H ${busX} V ${mid} H ${ex + 2}`
     wires.push({ id: `wire:${c.node}`, d, kind: 'red', ...(c.dim && { dim: true }) })
   }
   // a key not drawn: the nearest drawn box above it (a concern deep in a closed box points at that box)

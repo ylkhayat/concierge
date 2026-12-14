@@ -108,18 +108,20 @@ test('every unsettled thread is one card, always on the board, where it is not c
   for (const l of places) {
     const cards = l.items.filter((i) => i.type === 'card').map((i) => i.node)
     assert.equal(new Set(cards).size, cards.length, 'one card per thread')
-    assert.deepEqual([...cards].sort(), [...live].sort().slice(0, cards.length))
+    assert.ok(cards.every((k) => live.includes(k!)), 'only unsettled threads as cards')
     assert.ok(cards.length >= Math.min(live.length, 10))
     assert.ok(l.items.some((i) => i.node === 'settled'), 'the settled ones: one box')
   }
-  for (const k of live) { const r = places.map((l) => l.items.find((i) => i.node === k)).filter(Boolean).map((i) => `${i!.x},${i!.y}`); assert.equal(new Set(r).size, 1, `${k} moved`) }
+  for (const k of live) { const r = places.map((l) => l.items.find((i) => i.node === k)).filter(Boolean).map((i) => `${i!.x},${i!.y}`); assert.ok(new Set(r).size <= 1, `${k} moved`) }
 })
 
 test("a card's pointer goes to the longest visible prefix of what owns it", () => {
-  const area = { w: 1400, h: 760 }
+  const area = { w: 1400, h: 1100 }
   const at = (v: { focus?: string; open?: string[] }, thread: string) => {
     const l = laidOf(tech, v, area), w = l.wires.find((x) => x.id === `wire:${thread}`)!
-    const end = w.d.trim().split(/[ ,]+/).slice(-2).map(Number)
+    // where the path ends (M x y, then H x / V y / L x y / C … x y)
+    const end = [0, 0]
+    for (const m of w.d.matchAll(/([MHVLC])([^MHVLC]*)/g)) { const n = m[2].trim().split(/[ ,]+/).map(Number); if (m[1] === 'H') end[0] = n[0]; else if (m[1] === 'V') end[1] = n[0]; else { end[0] = n.at(-2)!; end[1] = n.at(-1)! } }
     const hit = l.items.filter((i) => i.node && i.type !== 'card' && end[0] >= i.x - 3 && end[0] <= i.x + i.w + 3 && end[1] >= i.y - 3 && end[1] <= i.y + i.h + 3)
     return hit.map((i) => i.node!).sort((a, b) => b.length - a.length)[0]
   }
@@ -129,4 +131,31 @@ test("a card's pointer goes to the longest visible prefix of what owns it", () =
   assert.equal(at({ focus: 'solution/process', open: ['solution/process/0'] }, 'thread:3'), 'solution/process/1') // a sibling opened: the step, dimmed
   // thread:2 is on the PR as a whole: the Solution, at every depth it is drawn
   assert.equal(at({}, 'thread:2'), 'solution')
+})
+
+test('no thread pointer crosses a box: right angles along the gap, then into its own box', () => {
+  for (const area of [{ w: 1400, h: 900 }, { w: 640, h: 560 }]) for (const v of [{}, { open: ['solution'] }, { focus: 'solution/process', open: ['solution/process/1'] }]) {
+    const l = laidOf(tech, v, area)
+    const boxes = l.items.filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more')
+    for (const w of l.wires.filter((x) => x.kind === 'red')) {
+      const pts: number[][] = []; let p = [0, 0]
+      for (const m of w.d.matchAll(/([MHV])([^MHV]*)/g)) { const n = m[2].trim().split(/[ ,]+/).map(Number); p = m[1] === 'H' ? [n[0], p[1]] : m[1] === 'V' ? [p[0], n[0]] : [n[0], n[1]]; pts.push(p) }
+      const own = l.rectOf(w.id.slice(5).replace(/^wire:/, '')) // (the card itself)
+      for (let i = 1; i < pts.length - 1; i++) { // (the last segment enters its own box)
+        const [a, b] = [pts[i - 1], pts[i]]
+        for (const r of boxes) {
+          if (r === own) continue
+          const x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]), y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1])
+          assert.ok(!(x2 > r.x + 1 && x1 < r.x + r.w - 1 && y2 > r.y + 1 && y1 < r.y + r.h - 1), `${JSON.stringify(v)} @${area.w}: ${w.id} crosses ${r.id}`)
+        }
+      }
+    }
+  }
+})
+
+test('a thread that went back and forth is still one card, its rounds inside it', () => {
+  const c = { key: 'thread:x', path: 'server/seats.ts', line: 50, said: 'x', words: 'Keep one skip', state: 'reopened', updates: [{ kind: 'asked' }, { kind: 'marked' }, { kind: 'reviewer' }, { kind: 'replied' }] } as never
+  const ns = mapNodes(tech, [c], 'technical').nodes.filter((n) => n.key === 'thread:x')
+  assert.equal(ns.length, 1)
+  assert.deepEqual(ns[0].log?.map((u) => u.kind), ['asked', 'marked', 'reviewer', 'replied'])
 })
