@@ -4,7 +4,7 @@
 import { toast as sonner } from 'sonner'
 
 export type Tone = 'ok' | 'error'
-export type Say = (msg: string, tone?: Tone, opts?: { quiet?: boolean }) => void
+export type Say = (msg: string, tone?: Tone, opts?: { quiet?: boolean; undo?: () => void }) => void
 
 const counts = new Map<string, number>()
 /** The count a message is at once said again (1 the first time), and forgotten when its toast goes. */
@@ -16,7 +16,7 @@ export const toast: Say = (msg, tone = 'ok', opts) => {
   const gone = () => { counts.delete(key) }
   // the same id: sonner changes the toast in place and restarts its time, instead of adding one
   // an error stays long enough to be read: it is a sentence, and what went wrong is not on the page
-  ;(tone === 'ok' ? sonner.success : sonner.error)(n > 1 ? `${msg} (×${n})` : msg, { id: key, onDismiss: gone, onAutoClose: gone, duration: tone === 'ok' ? 4000 : 9000 })
+  ;(tone === 'ok' ? sonner.success : sonner.error)(n > 1 ? `${msg} (×${n})` : msg, { id: key, onDismiss: gone, onAutoClose: gone, duration: tone === 'ok' ? (opts?.undo ? 6000 : 4000) : 9000, ...(opts?.undo && { action: { label: 'Undo', onClick: opts.undo } }) })
 }
 /** How many show at once: the rest wait behind them. */
 export const TOASTS_AT_ONCE = 3

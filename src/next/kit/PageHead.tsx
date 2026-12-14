@@ -1,15 +1,53 @@
 // The one heading of every view in the new design: the title at the inbox's size, baseline and inset, an optional
 // one-line subtitle, and at the right at most ONE primary button and one "more" menu. A fixed height (h-14, the
 // inbox's), one line, nothing wraps: the page below starts at the same y on every view.
-import { Ellipsis } from 'lucide-react'
+import { CircleHelp, Ellipsis } from 'lucide-react'
 import './kit.css'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 
-/** The widest measure of a view's content with no list column (Agents, Standup): 1200px, centred; the heading and the content inside it both start 20px in. */
-export const PAGE = 'mx-auto w-full max-w-300'
+/** The widest measure of a view's BODY with no list column (Agents, Standup): 1200px, from the heading's own left inset (never centred). The heading itself is not inside it: it spans the content area, at the inbox's x. */
+export const PAGE = 'w-full max-w-300'
 
-export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, className = '' }: {
+/** What a view is for and its keys: two or three quiet lines behind the "?" in its heading. */
+export type Help = { what: ReactNode; keys?: [string, string][] }
+const HelpTip = ({ help }: { help: Help }) => (
+  <Button variant="ghost" size="sm" icon={CircleHelp} label="About this view" tipSide="bottom"
+          tip={<span className="flex max-w-72 flex-col gap-1 whitespace-normal text-left"><span>{help.what}</span>
+            {help.keys && help.keys.length > 0 && <span className="flex flex-col gap-0.5 opacity-80">{help.keys.map(([k, d]) => <span key={k}><kbd className="font-sans font-semibold">{k}</kbd> {d}</span>)}</span>}</span>} />
+)
+
+/** Keys for a view's rows: j / k walk the elements that say `data-row` inside the box, Esc (when `back` is given) goes back to the list. Never while typing, under a dialog or a popover. */
+export function useRowKeys(box: { current: HTMLElement | null }, back?: () => void, on = true) {
+  const latest = useRef(back)
+  latest.current = back
+  useEffect(() => {
+    if (!on) return
+    const f = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (document.querySelector('dialog[open], :popover-open')) return
+      if (e.key === 'Escape' && latest.current) { latest.current(); return }
+      const down = e.key === 'j', up = e.key === 'k'
+      if (!down && !up) return
+      const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].filter((r) => r.offsetParent !== null)
+      if (!rows.length) return
+      const at = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement))
+      const to = rows[Math.min(Math.max((at < 0 ? (down ? -1 : rows.length) : at) + (down ? 1 : -1), 0), rows.length - 1)]
+      to.focus(); to.scrollIntoView({ block: 'nearest' })
+      e.preventDefault()
+    }
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  }, [box, on])
+}
+
+export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, help, className = '' }: {
+  /** what the view is for and its real keys, behind a quiet "?" */
+  help?: Help
+
   /** the name and the one line under it are two lines of one block (a long title that gets the room, its status in full under it) */
   stack?: boolean
   /** a dot on the "more" menu: something in it waits for you (the label says what) */
@@ -37,6 +75,7 @@ export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot
       {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
       {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
       </>}
+      {help && <HelpTip help={help} />}
       {primary}
       {more && more.length > 0 && <span className="relative flex shrink-0">
         <Menu variant="ghost" icon={Ellipsis} label={moreLabel} items={more} side="bottom" align="end" />

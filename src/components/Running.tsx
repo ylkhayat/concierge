@@ -12,7 +12,7 @@ import { api, designNow } from '../lib.ts'
 import { Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
-import { PageHead, PAGE } from '../next/kit/PageHead.tsx'
+import { PageHead, PAGE, useRowKeys } from '../next/kit/PageHead.tsx'
 import { StopBtn } from './Background.tsx'
 
 type Watch = { id?: string; check: string; then: string; until: string; at?: string; run?: string; log?: string; on?: string; error?: string }
@@ -200,6 +200,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const nx = designNow() === 'next'
   const box = useRef<HTMLElement>(null)
   const wideWin = useWide(), wideBox = useBoxWide(box, nx)
+  useRowKeys(box, undefined, nx)
   const wide = nx ? wideBox : wideWin
   
   const [picked, setPicked] = useState<string>()
@@ -268,9 +269,8 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const facts = !d ? '\u00a0' : [`${working} at work`, bg ? `${bg} in the background` : '', slots.length ? `${inUse} of ${slots.length} worktrees in use` : ''].filter(Boolean).join(' · ')
   return (
     <main ref={box} className={nx ? `flex min-h-0 min-w-0 flex-1 flex-col ${wide ? '' : 'overflow-y-auto'}` : `flex min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 pb-4 pt-6 md:px-8 ${wide ? '' : 'overflow-y-auto'}`}>
-      <div className={nx ? `${PAGE} flex min-h-0 flex-1 flex-col` : 'contents'}>
-      {nx && <PageHead name="Agents" sub={facts} more={more} moreLabel="Where jobs run" />}
-      <div className={nx ? 'flex min-h-0 flex-1 flex-col gap-3 px-5 pb-4' : 'contents'}>
+      {nx && <PageHead name="Agents" sub={facts} more={more} moreLabel="Where jobs run" help={{ what: <>Who is working now, and where: each run with the worktree it holds. A worktree's shade is how recently it was used<span className="mt-1 flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-fg-4" /><span className="size-2.5 rounded-xs bg-fg-3" /><span className="size-2.5 rounded-xs bg-fg-2" /><span className="size-2.5 rounded-xs bg-fg-1" />in use</span></>, keys: [['j / k', 'walk the runs'], ['↵', 'open the PR or ticket'], ['/', 'filter'], ['point', 'at a run for its terminal']] }} />}
+      <div className={nx ? `${PAGE} flex min-h-0 flex-1 flex-col gap-3 px-5 pb-4` : 'contents'}>
       {!nx && <header className="shrink-0 space-y-3">
         <h1 className="text-title font-semibold text-fg-1">Running</h1>
         <div className="flex flex-wrap gap-2">
@@ -301,21 +301,18 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
         <div className={`flex shrink-0 items-center gap-2 border-b border-line py-2 ${nx ? 'pr-1' : 'px-3'}`}>
           <span className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-fg-4" />
-            <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Filter by PR or ticket: #6001, AI-1114, eval…" aria-label="Filter runs by PR or ticket"
+            <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Filter by PR or ticket: #6001, AI-1114, eval…" aria-label="Filter runs by PR or ticket" data-filter
                    className="w-full rounded-ctl bg-fill py-1 pl-8 pr-2.5 text-small text-fg-1 outline-none placeholder:text-fg-4 focus:ring-1 focus:ring-accent/60" />
           </span>
           <span className="flex gap-0.5">
             {(['active', 'all'] as const).map((f) => <button key={f} onClick={() => setShow(f)} aria-pressed={show === f} className={`btn-ghost btn-sm ${show === f ? 'bg-fill font-semibold text-fg-1' : 'text-fg-3'}`}>{f === 'active' ? `Active ${rows.filter(active).length}` : `All ${rows.length}`}</button>)}
           </span>
-          {nx && slots.length > 0 && <Tip side="bottom" align="end" text={<span className="flex flex-col gap-1.5"><span className="flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-fg-4" /><span className="size-2.5 rounded-xs bg-fg-3" /><span className="size-2.5 rounded-xs bg-fg-2" /><span className="size-2.5 rounded-xs bg-fg-1" />in use: a worktree's shade is how recently it was used</span><span>Point at a run for its terminal, click it for its background work</span></span>}>
-            <Button variant="ghost" size="sm" icon={CircleHelp} label="How to read this" />
-          </Tip>}
         </div>
         <div ref={scroller} style={nx && fadeEdge ? { maskImage: 'linear-gradient(to right, #000 calc(100% - 2.5rem), transparent)' } : undefined} className="min-h-0 flex-1 overflow-auto">
-          <div className={`grid items-center ${wide ? (nx ? 'w-full' : 'min-w-max') : ''}`} style={{ ...(nx && wide ? { minWidth: `calc(22rem + ${slots.length * 7.5}rem + 7rem)` } : undefined), gridTemplateColumns: wide ? (nx ? `minmax(22rem,4fr) repeat(${slots.length}, minmax(7.5rem,1fr)) 7rem` : `minmax(22rem,30rem) repeat(${slots.length}, 7.5rem) 7rem`) : 'minmax(0,1fr) 7rem' }}>
+          <div className={`grid items-center ${wide ? (nx ? 'w-full' : 'min-w-max') : ''}`} style={{ ...(nx && wide ? { minWidth: `calc(22rem + ${slots.length * 8}rem + 7rem)` } : undefined), gridTemplateColumns: wide ? (nx ? `minmax(22rem,4fr) repeat(${slots.length}, minmax(8rem,1fr)) 7rem` : `minmax(22rem,30rem) repeat(${slots.length}, 7.5rem) 7rem`) : 'minmax(0,1fr) 7rem' }}>
             {/* the axis: machines, then their worktrees by number, each shaded by how recently it was used */}
             {wide && (nx ? <div className="sticky top-0 z-20 col-span-full grid grid-cols-subgrid bg-bg-app">
-            <div className={`sticky left-0 top-0 z-20 row-span-2 self-stretch whitespace-nowrap ${sur} px-3 py-2 text-micro text-fg-4`}>{slots.length > 0 && <>work, and what it started<span className="block">→ the worktree each holds</span></>}</div>
+            <div className={`sticky left-0 top-0 z-20 row-span-2 self-stretch whitespace-nowrap ${sur} px-3 py-2 ${nx ? 'text-meta text-fg-3' : 'text-micro text-fg-4'}`}>{slots.length > 0 && <>work, and what it started<span className="block">→ the worktree each holds</span></>}</div>
             {machines.map((m) => { const n = slots.filter((x) => x.machine === m), b = n.filter((x) => x.busy).length; return (
               <div key={m} style={{ gridColumn: `span ${n.length}` }} className={`sticky top-0 z-10 flex items-center gap-1 overflow-hidden border-l border-line ${sur} px-1.5 pt-2 text-micro`}>
                 <Server className="size-3 shrink-0 text-fg-3" /><span className="truncate font-medium text-fg-1">{m}</span><span className="ml-auto shrink-0 tabular-nums text-fg-3">{b} of {n.length} in use</span>
@@ -336,7 +333,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
               </div>
             ))}
             </div> : <>
-            <div className={`sticky left-0 top-0 z-20 row-span-2 self-stretch whitespace-nowrap ${sur} px-3 py-2 text-micro text-fg-4`}>{slots.length > 0 && <>work, and what it started<span className="block">→ the worktree each holds</span></>}</div>
+            <div className={`sticky left-0 top-0 z-20 row-span-2 self-stretch whitespace-nowrap ${sur} px-3 py-2 ${nx ? 'text-meta text-fg-3' : 'text-micro text-fg-4'}`}>{slots.length > 0 && <>work, and what it started<span className="block">→ the worktree each holds</span></>}</div>
             {machines.map((m) => { const n = slots.filter((x) => x.machine === m), b = n.filter((x) => x.busy).length; return (
               <div key={m} style={{ gridColumn: `span ${n.length}` }} className={`sticky top-0 z-10 flex items-center gap-1 overflow-hidden border-l border-line ${sur} px-1.5 pt-2 text-micro`}>
                 <Server className="size-3 shrink-0 text-fg-3" /><span className="truncate font-medium text-fg-1">{m}</span><span className="ml-auto shrink-0 tabular-nums text-fg-3">{b} of {n.length} in use</span>
@@ -371,7 +368,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <st.icon className={`size-3.5 shrink-0 ${st.tone} ${st.spin ? 'animate-spin' : ''}`} aria-label={st.label} />
                       {r.role === 'side' && <span className="label shrink-0 text-fg-3">side quest</span>}
-                      <button onClick={() => open(r)} title={`Open ${ref}`} className="btn-ghost btn-sm shrink-0 !px-1 !py-0 font-mono text-meta font-semibold text-accent-text">{ref}</button>
+                      <button data-row onClick={() => open(r)} title={`Open ${ref}`} className="btn-ghost btn-sm shrink-0 !px-1 !py-0 font-mono text-meta font-semibold text-accent-text">{ref}</button>
                       <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} title={`${r.label}\n${st.detail}`} className="btn-ghost btn-sm min-w-0 flex-1 justify-start truncate !px-1 !py-0 text-left text-small font-normal text-fg-1">{title}</button>
                       {!!r.helpers && <span className={`shrink-0 rounded-full px-1.5 text-micro ${nx ? 'bg-fill text-fg-2' : 'bg-run/15 text-run-text'}`} title="Agents it fanned out, still at work">+{r.helpers} helper{r.helpers > 1 ? 's' : ''}</span>}
                       {r.tasks - (r.helpers ?? 0) > 0 && <span className="shrink-0 rounded-full bg-fill px-1.5 text-micro text-fg-3" title="Commands it left running in the background">{r.tasks - (r.helpers ?? 0)} bg</span>}
@@ -427,7 +424,6 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
         <p className="mb-2 flex items-center gap-2 text-meta font-medium text-fg-1"><span className="min-w-0 flex-1 truncate">{sel.label}</span><button onClick={() => setPicked(undefined)} className="btn-ghost btn-sm">Close</button></p>
         <Missions key={sel.key} r={sel} toast={toast} />
       </section>}
-      </div>
       </div>
     </main>
   )
