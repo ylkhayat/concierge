@@ -149,9 +149,13 @@ export function NextPrThread(given: PrThreadProps) {
   ]
   const asked = asks && !busy
   const questions = asksOf(nextQ.data)
+  // when it asks, the box is the answer box; one link tells the agent something else instead (and back)
+  const [tell, setTell] = useState(false)
+  useEffect(() => { if (!asked) setTell(false) }, [asked])
+  const answering = !!asked && !tell
   const box = (
-    <NextSteps thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
-               placeholder={asked ? 'Answer the agent…' : pr.closed ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR` : 'Tell the agent…'} />
+    <NextSteps thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+               placeholder={answering ? 'Your answer…' : pr.closed ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR` : 'Tell the agent…'} />
   )
   // the page's own reading of now, for the moment before /next has said its own (and when it can't be read)
   const fallback: Now = busy && !pr.waiting ? { who: 'agent', state: pr.status === 'queued' ? 'queued' : 'working', line: pr.status === 'queued' ? 'Queued' : pr.status === 'posting' ? 'Posting' : 'The agent is working', detail: pr.status === 'queued' ? queuedText(pr.queued) : pr.background ? `${pr.background} running in the background` : undefined, since: pr.status === 'queued' ? undefined : job?.startedAt, stop: true, tone: 'run' }
@@ -176,7 +180,7 @@ export function NextPrThread(given: PrThreadProps) {
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
   const stacked = (pr.stack?.length ?? 0) > 1, pubLabel = stacked ? 'Smart publish' : 'Push & reply'
   const found = pr.crit?.aiComments ?? 0, blocking = pr.crit?.blocking ?? 0
-  const focusBox = () => answerBox(frame)
+  const focusBox = () => { setTell(false); answerBox(frame) }
   const reading = useVia(markRead), putAway = useVia(() => act('op/dismiss', 'Put away'))
   // the flow's own button for a step (usePrThread's, with its write, its confirm and what it lacks), at the slot's size
   // and with the slot's words; armed for its second click it says its own
@@ -355,7 +359,7 @@ export function NextPrThread(given: PrThreadProps) {
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
-        asking={asked ? plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question' : undefined}
+        ask={asked ? { q: plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}
         box={box}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
       >

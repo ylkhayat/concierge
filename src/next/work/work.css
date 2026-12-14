@@ -110,12 +110,19 @@
 /* --- the floor: what the agent asked (one fixed block), then the box ---------------------------------------------- */
 .work-foot { flex: none; border-top: 1px solid var(--line); padding: 0.5rem var(--work-pad) 0.875rem; background: var(--bg-app); }
 .work-foot-in { margin: 0 auto; display: flex; width: 100%; max-width: 47.5rem; flex-direction: column; gap: 0.5rem; }
-.work-box { max-height: min(40vh, 22rem); overflow-y: auto; border-radius: var(--radius-card); background: var(--surface-1); padding: 0.75rem; box-shadow: var(--e1); }
-/* the box the agent waits on: a bar in the waiting tone at its edge; the ring where the cursor is */
-.work-box[data-asking] { box-shadow: var(--e1), inset 2px 0 0 var(--st-wait); }
-.work-box:focus-within { box-shadow: var(--e1), 0 0 0 1px color-mix(in oklch, var(--accent) 60%, transparent); }
-.work-box[data-asking]:focus-within { box-shadow: var(--e1), inset 2px 0 0 var(--st-wait), 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-box { max-height: min(40vh, 22rem); overflow-y: auto; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-card); background: var(--surface-1); padding: 0.75rem; box-shadow: var(--e1); }
+/* ONE border: the box's. The field inside has none of its own (the kit's ring on it was a second and a third outline) */
+.work-box textarea[data-composer] { box-shadow: none !important; background: transparent; padding-left: 0; padding-right: 0; }
+/* the box the agent waits on: its border in the waiting tone; where the cursor is, in the accent */
+.work-box[data-asking] { border-color: color-mix(in oklch, var(--st-wait) 75%, transparent); }
+.work-box:focus-within { border-color: var(--accent); }
 .work-box[data-pulse] { animation: work-pulse 900ms ease-out 1; }
+/* what it asks, the label of the answer box: one line, and the one link to say something else */
+.work-ask { display: flex; height: 1.75rem; align-items: center; gap: 0.375rem; margin: -0.25rem 0 0.25rem; color: var(--st-wait-text); font-size: var(--text-small); }
+.work-ask-q { display: block; min-width: 0; flex: 1 1 0; }
+.work-ask-q > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg-1); }
+.work-box:not([data-asking]) .work-ask-q > span { font-weight: 400; color: var(--fg-3); }
+.work-ask-switch { flex: none; color: var(--fg-3); }
 @keyframes work-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 10px color-mix(in oklch, var(--accent) 0%, transparent); } }
 .work-held { display: flex; align-items: flex-start; gap: 0.5rem; border-radius: var(--radius-ctl); background: var(--fill); padding: 0.625rem 0.75rem; font-size: var(--text-small); color: var(--fg-3); }
 

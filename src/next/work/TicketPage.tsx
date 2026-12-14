@@ -2,7 +2,7 @@
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
 import { ArrowUpRight, Bookmark, FileText, FolderGit2, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
-import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
+import { Children, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import type { Now } from '../../../server/contract.ts'
 import { useAct } from '../../act.ts'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
@@ -102,11 +102,15 @@ export function NextTicketThread(given: TicketThreadProps) {
   const handed = !t.busy ? t.handed : undefined
   const asked = !t.busy && !handed && (runAsks || asking)
   const onLinear = !!asking && !runAsks
+  // when it asks, the box is the answer box; one link tells the agent something else instead (and back)
+  const [tell, setTell] = useState(false)
+  useEffect(() => { if (!asked) setTell(false) }, [asked])
+  const answering = !!asked && !tell
 
   const box = (
-    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
-               placeholder={handed ? handedPlaceholder(handed) : onLinear ? 'Or tell the agent what to do instead…' : asked ? 'Answer the agent…' : 'Tell the agent…'} />
+               placeholder={handed ? handedPlaceholder(handed) : answering ? 'Your answer…' : onLinear ? 'Or tell the agent what to do instead…' : 'Tell the agent…'} />
   )
   const phase = [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined
   // the page's own reading of now, for the moment before /next has said its own (and for a ticket with no run yet)
@@ -138,7 +142,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     : next === 'tend' && tendWhy && now.who === 'you' ? { ...sentence, lead: tendWhy } : sentence
   const handedPr = handed && [...t.prs, ...t.closedPrs].find((p) => p.number === handed.main)
   const local = localOnly(t)
-  const focusBox = () => answerBox(frame)
+  const focusBox = () => { setTell(false); answerBox(frame) }
   // the PR the primary button opens, when it opens one
   const opens = handed ? handedPr && `${handedPr.repo}#${handedPr.number}` : next === 'tend' && tending ? `${tending.repo}#${tending.number}` : next === 'pr' && t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined
   const ways = !!nextUrl && !!run && (directions.length > 0 || !!nextQ.data?.go || !!nextQ.data?.gone?.length || !!nextQ.data?.pending || !!nextQ.data?.replan)
@@ -244,7 +248,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
-        asking={asked ? plainAsk(asking_[0] ?? '') || 'the agent’s question' : undefined}
+        ask={asked ? { q: plainAsk(asking_[0] ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}
         box={box}
         onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       >
