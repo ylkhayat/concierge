@@ -77,6 +77,7 @@ const SLIDE_KEYS: Record<string, Slide> = { 1: 'activity', 2: 'board', ArrowLeft
  *  the one button of the header (only where nothing has the focus: a focused control keeps its own Enter). Not while
  *  typing, with a modifier, with a sheet or anything else open over the page, or right after "g" (the chord's second key,
  *  "g c", is the codebase's). The slide keys are taken before anything else hears them ([ and ] stepped a stack before). */
+const TOUR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'h', 'l', 'Home', 'End', 'Escape'])
 function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide) => void, sheets: { key?: string; id: string }[], onSheet: (id: string) => void) {
   const latest = useRef({ onSlide, sheets, onSheet })
   latest.current = { onSlide, sheets, onSheet }
@@ -87,6 +88,8 @@ function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || isTyping(e) || document.querySelector('dialog[open], :popover-open:not([popover=manual])')) return // (a tooltip is not over the page)
       const root = frame.current
       if (!root || !root.isConnected || !root.checkVisibility() || root.querySelector('.work-sheet')) return
+      // a tour on the Board, under the pointer or holding the focus, takes its keys (Board.tsx)
+      if (TOUR_KEYS.has(e.key) && root.querySelector('[data-touring]:is(:hover, :focus-within)')) return
       const target = e.target as HTMLElement | null
       const to = SLIDE_KEYS[e.key]
       // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list)

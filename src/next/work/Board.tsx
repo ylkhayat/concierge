@@ -13,7 +13,7 @@ import {
   Box, Boxes, CircleAlert, CircleDot, Clock, Flag, Footprints, Map as MapIcon, Scale, Split, UserRound, Zap, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
   MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Md } from '../../components/Md.tsx'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Menu } from '../../design/Menu.tsx'
@@ -27,6 +27,8 @@ import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
 import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
+import { depthOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import { Kbd } from '../../design/Kbd.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import './board.css'
@@ -166,24 +168,82 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const last = talks.at(-1)
   // (on the map an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is)
   const fresh = (x?: Exchange) => !!x && (!map || Date.now() - Date.parse(x.at) < 120_000)
-  const [pick, setPick] = useState<Pick | undefined>(() => (last && fresh(last) ? { at: 'talk', key: last.key } : undefined))
+  const [pick, setPick] = useState<Pick | undefined>(() => (last && fresh(last) && !(map && last.reply) ? { at: 'talk', key: last.key } : undefined))
+  // the answers already read when the page opened: only one that arrives after starts its tour by itself
+  const seenReply = useRef(new Set(talks.filter((x) => x.reply).map((x) => x.key)))
+  const startRef = useRef<(x: Exchange) => void>(() => {})
   const [hand, setHand] = useState<Hand>({ open: new Set(), closed: new Set() })
   const [cur, setCur] = useState<string>()
   const was0 = useRef(subject)
   useEffect(() => {
     if (was0.current !== subject) { was0.current = subject; setHand({ open: new Set(), closed: new Set() }); setCur(undefined) }
+    if (was0.current === subject && map) setTour(undefined)
     if (!last || (map && !fresh(last))) { setPick(undefined); return }
+    // on the map an answer is a tour (tour.ts): it starts by itself when it arrives, whole; while it is written, Working
+    if (map && last.reply) {
+      // (whole: not while the run still writes, nor on a lane's placeholder)
+      if (!seenReply.current.has(last.key) && !working && !/^\s*(answering|thinking)…?\s*$/i.test(last.reply)) { seenReply.current.add(last.key); startRef.current(last) }
+      return
+    }
     setPick({ at: 'talk', key: last.key }) // a new question, or its reply: the agent turns to it, and your zoom gives way
     setHand((h) => ({ ...h, focus: undefined }))
-  }, [subject, last?.key, !!last?.reply, last?.ops?.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subject, last?.key, last?.reply, last?.ops?.length, working]) // eslint-disable-line react-hooks/exhaustive-deps
   const talk = pick?.at === 'talk' ? talks.find((x) => x.key === pick.key) : undefined
   const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
+  // --- the answer as a tour: at most four steps, each a place and a short text the pointer carries there --------------------
+  const [tour, setTour] = useState<{ key: string; i: number; steps: TourStep[]; ask: string; chapter?: string }>()
+  const places = useMemo<Place[]>(() => [...tree.nodes.values()].map((n) => {
+    const m = /L(\d+)(?:–(\d+))?/.exec(n.sub ?? '')
+    return { key: n.key, name: n.title, files: n.paths ?? n.term?.proof?.map((x) => x.file), thread: n.kind === 'thread', ...(m && (m[2] ? { start: +m[1], line: +m[2] } : { line: +m[1] })) }
+  }), [tree])
+  const startTour = (x: Exchange) => {
+    if (!x.reply || !map) return
+    const keys = new Set(tree.nodes.keys()), top = tree.roots[0]
+    const steps = tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({ ...s, at: resolveKey(s.at, keys) ?? top }))
+    if (!steps.length) return
+    setTour({ key: x.key, i: 0, steps, ask: x.ask, chapter: x.chapter }); setPick(undefined)
+  }
+  startRef.current = startTour
+  const stepOn = tour?.steps[tour.i]
+  // its keys: → ← (l h) to move, Home End, Esc to leave; while the board has the focus or the pointer, and nothing is being
+  // written in the composer (WorkLayout leaves these keys to the tour then)
+  useEffect(() => {
+    if (!tour) return
+    const on = (e: globalThis.KeyboardEvent) => {
+      const st = root.current?.parentElement, t = e.target as HTMLElement | null
+      if (!st || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (!(st.matches(':hover') || st.contains(document.activeElement))) return
+      if (t && (t.isContentEditable || ((t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && (t as HTMLInputElement).value !== ''))) return
+      const go = { ArrowRight: 1, l: 1, ArrowLeft: -1, h: -1 }[e.key]
+      if (go) goStep((tourNow.current?.i ?? 0) + go)
+      else if (e.key === 'Home') goStep(0)
+      else if (e.key === 'End') goStep(99)
+      else if (e.key === 'Escape') setTour(undefined)
+      else return
+      e.preventDefault(); e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', on, true)
+    return () => window.removeEventListener('keydown', on, true)
+  }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tourNow = useRef(tour); tourNow.current = tour
+  const goStep = (i: number) => setTour((t) => (t ? { ...t, i: Math.max(0, Math.min(t.steps.length - 1, i)) } : t))
   const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
   const since = working ? runSince ?? feed.findLast((a) => a.kind === 'section')?.at : undefined
   const ptr = pointerOf({ working, last: lastItem }, { thinking: thinking && !arriving, drawing: drawing || arriving })
 
   const view: View = useMemo(() => {
+    // a tour's step: the path to its place opened; deeper than the top, the map zooms to its part (the box and its
+    // siblings fill the board); a thread card or a look out: the whole map, fitted
+    if (map && stepOn && tree.nodes.has(stepOn.at)) {
+      const top = tree.roots[0], t = tree.nodes.get(stepOn.at)!, up = pathTo(tree, stepOn.at).filter((k) => k !== top && k !== stepOn.at)
+      const look = stepOn.look ?? (t.kind === 'thread' ? 'stay' : up.length ? 'in' : 'out')
+      const kids = (tree.kids.get(stepOn.at) ?? []).length > 0
+      // (a part alone in its parent, as a step's file is: its parent's parent, so the part shows among its neighbours)
+      let z = t.parent
+      while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top) z = tree.nodes.get(z)?.parent
+      return { focus: look === 'in' && z && z !== top ? z : undefined, at: stepOn.at, open: new Set([...up, ...(look !== 'out' && kids && t.kind !== 'thread' ? [stepOn.at] : [])]), closed: new Set() }
+    }
     // (on the map: the term the exchange is about, opened inside its parent)
     const mapAuto = map && step?.focus && tree.nodes.has(step.focus) && tree.nodes.get(step.focus)!.parent ? step.focus : undefined
     const auto = map ? (mapAuto && tree.nodes.get(mapAuto)!.parent !== tree.roots[0] ? tree.nodes.get(mapAuto)!.parent : undefined) : step?.focus && tree.nodes.has(step.focus) ? rootOf(tree, step.focus) : undefined
@@ -194,7 +254,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       open: new Set([...(step?.open ?? []), ...(map && hand.focus === undefined && mapAuto ? [mapAuto] : []), ...hand.open].filter((k) => !hand.closed.has(k))),
       closed: new Set([...(step?.closed ?? []).filter((k) => !hand.open.has(k)), ...hand.closed]),
     }
-  }, [step, hand, pick, tree, !!map]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, hand, pick, tree, !!map, stepOn]) // eslint-disable-line react-hooks/exhaustive-deps
   const laid = useMemo(() => (map ? layoutMap(tree, view, { w: fieldW, h: boardH }) : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH })), [tree, folded.notes, view, fieldW, boardH, !!map])
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
@@ -232,7 +292,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   useEffect(() => {
     const over = (e: Event) => setHot((e as CustomEvent<string | undefined>).detail)
     // a row of the strip about the review's comments opens the feedback, focused
-    const open = (e: Event) => { const k = (e as CustomEvent<string>).detail, x = talksNow.current.find((t) => t.key === k); setPick({ at: 'talk', key: k }); setHand((h) => ({ ...h, focus: x && /\breview\b[^.\n]{0,40}\b(comments?|threads?)\b/i.test(`${x.ask} ${x.reply ?? ''}`.slice(0, 400)) && treeNow.current.nodes.has('review') ? 'review' : undefined })) }
+    const open = (e: Event) => { const k = (e as CustomEvent<string>).detail, x = talksNow.current.find((t) => t.key === k); if (map && x?.reply) { startRef.current(x); return } setPick({ at: 'talk', key: k }); setHand((h) => ({ ...h, focus: x && /\breview\b[^.\n]{0,40}\b(comments?|threads?)\b/i.test(`${x.ask} ${x.reply ?? ''}`.slice(0, 400)) && treeNow.current.nodes.has('review') ? 'review' : undefined })) }
     const focus = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (treeNow.current.nodes.has(k)) { setHand((h) => ({ ...h, focus: k })); setCur(k); setPick({ at: 'node', key: k, q: 'what' }) } }
     bus.addEventListener('hover', over); bus.addEventListener('open', open); bus.addEventListener('focus', focus)
     return () => { bus.removeEventListener('hover', over); bus.removeEventListener('open', open); bus.removeEventListener('focus', focus) }
@@ -258,6 +318,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   // --- your hand: open and close, focus, step back out, fit all ---------------------------------------------------------
   const toggle = (k: string) => {
     const n = tree.nodes.get(k)
+    if (tour) setTour(undefined) // a box clicked during a tour: the tour ends, the box is yours
     setCur(k)
     if (map) {
       // one rule at every depth: a box with parts opens inside its parent (its siblings step aside); the open one, clicked
@@ -296,7 +357,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     setHand((h) => ({ ...h, focus: tree.nodes.get(z)?.parent ?? null })); setCur(z); refocus(z)
   }
   const fitAll = () => { setHand({ focus: null, open: new Set(), closed: new Set() }); refocus(cur ?? on) }
-  const openTalk = (k: string) => { const xs = pins.get(k); if (xs?.length) setPick({ at: 'talk', key: xs.at(-1)!.key }) }
+  const openTalk = (k: string) => { const xs = pins.get(k); if (!xs?.length) return; const x = xs.at(-1)!; if (map && x.reply) startTour(x); else setPick({ at: 'talk', key: x.key }) }
   const onKey = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('[role=menu], .xb-box, .xb-dock')) return
     const placed = laid.items.filter((i) => i.node && i.type !== 'note')
@@ -446,16 +507,32 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   ], [laid, zr0, routed])
   const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
   const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD }) // (inside the board's padding, never on its frame)
-  const [glide, setGlide] = useState(false)
-  const was = useRef(on)
+  // the tour's card: beside the pointer, on the side that covers neither its box nor the next step's (tagPlace)
+  const cardRef = useRef<HTMLElement>(null), [cardSize, setCardSize] = useState({ w: 340, h: 150 })
   useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!el) return
+    const read = () => setCardSize((z) => (z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight }))
+    read()
+    const o = new ResizeObserver(read); o.observe(el)
+    return () => o.disconnect()
+  }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nextRect = tour?.steps[tour.i + 1] ? laid.rectOf(tour.steps[tour.i + 1].at) : undefined
+  const cardAt = tagPlace(tip, cardSize, onRect, [...texts, ...(onRect ? [onRect, onRect, onRect] : []), ...(nextRect ? [nextRect, nextRect] : [])], { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD + (map && docked ? Math.max(0, boxH - 48) : 0) }) // (it may reach over the lane: its one line stays at the lane's foot)
+  const [glide, setGlide] = useState(0)
+  const was = useRef(on), wasTip = useRef(tip)
+  useLayoutEffect(() => {
+    const from = wasTip.current
+    wasTip.current = tip
     if (was.current === on) return
     was.current = on
     if (calm()) return
-    setGlide(true)
-    const t = setTimeout(() => setGlide(false), 420)
+    // the pointer travels: longer for a longer way (260–700ms), eased in and out
+    const ms = Math.round(Math.max(260, Math.min(700, 260 + Math.hypot(tip.x - from.x, tip.y - from.y) * 0.6)))
+    setGlide(ms)
+    const t = setTimeout(() => setGlide(0), ms + 60)
     return () => clearTimeout(t)
-  }, [on])
+  }, [on, tip.x, tip.y]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- every box moves to its new place (transform only); what is new fades in, what the agent drew in the order drawn ---
   const prev = useRef(new Map<string, Placed>())
@@ -585,8 +662,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined, zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
-    <div className="xb xb-talk" data-docked={docked ? '' : undefined}>
-      <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} data-board-keys onKeyDown={onKey}>
+    <div className="xb xb-talk" data-docked={docked ? '' : undefined} data-touring={tour ? '' : undefined}>
+      <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} style={glide ? { '--glide-ms': `${glide}ms` } as CSSProperties : undefined} data-board-keys onKeyDown={onKey}>
         {area.w > 0 && (
           <>
             <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => !cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
@@ -637,10 +714,31 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
               <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>
               {thinking && talk && <span className="xb-bubble">{plain(talk.ask).slice(0, 90)}</span>}
             </div>
+
           </>
         )}
       </div>
-      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}{map && !pick && rest ? rest : box}</section>}
+        {area.w > 0 && tour && stepOn && (
+          // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
+          <section ref={cardRef} className="xb-tourcard" aria-label={`The answer, step ${tour.i + 1} of ${tour.steps.length}`} aria-live="polite" style={{ transform: `translate(${tip.x + cardAt.x}px, ${tip.y + cardAt.y}px)`, ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}) }}>
+            <header className="xb-tour-head"><b>{stepOn.title ?? tree.nodes.get(stepOn.at)?.title ?? 'This work'}</b><span className="xb-tour-n">{tour.i + 1} / {tour.steps.length}</span></header>
+            <div className="xb-tour-say" key={tour.i}><Md text={stepOn.say} className="xb-md" /></div>
+            {tour.steps.length > 1 && (
+              <footer className="xb-tour-foot">
+                <Button variant="ghost" size="sm" className="xb-tour-key" aria-label="Back" disabled={tour.i === 0} onClick={() => goStep(tour.i - 1)}><Kbd keys="←" /></Button>
+                <span className="xb-tour-dots">{tour.steps.map((_, i) => <Button key={i} variant="ghost" size="sm" className="xb-tour-dot" aria-label={`Step ${i + 1}`} aria-current={i === tour.i ? 'step' : undefined} onClick={() => goStep(i)}><i /></Button>)}</span>
+                <Button variant="ghost" size="sm" className="xb-tour-key" aria-label="Next" disabled={tour.i === tour.steps.length - 1} onClick={() => goStep(tour.i + 1)}><Kbd keys="→" /></Button>
+                <Button variant="ghost" size="sm" className="xb-tour-key xb-tour-esc" aria-label="Leave the tour" onClick={() => setTour(undefined)}><Kbd keys="Esc" /></Button>
+              </footer>
+            )}
+          </section>
+        )}
+      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && !tour && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}
+        {map && tour ? (
+          <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span>
+            {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
+            <Button variant="ghost" size="sm" label="Leave the tour" keys="Esc" icon={X} onClick={() => setTour(undefined)} /></p>
+        ) : map && !pick && rest ? rest : box}</section>}
     </div>
   )
 }

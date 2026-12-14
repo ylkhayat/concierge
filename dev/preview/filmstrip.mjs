@@ -1,0 +1,78 @@
+// A Board tour, frame by frame: node dev/preview/filmstrip.mjs <url> <out-prefix> [w] [h]. Asks QUESTION on the Board (the
+// mock answers it), waits for the tour, then for each step: presses →, samples the pointer's and the map's places every
+// 40ms through the move (printed: pointer x,y and the transform of the box the step is on), captures three frames during
+// the move and one after it. Then presses ← back to the first step and prints each settled place again, to compare.
+// Also checks the keys: →, →, ←, Home, End, Esc, and that typing in the composer moves nothing. Closes its Chrome on exit.
+// Env: CDP_PORT (default 9395), THEME (dark), QUESTION ("Where's the problem?"), REPLY_MS (4500).
+import { spawn } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const [url, out, w = '1440', h = '900'] = process.argv.slice(2)
+const port = process.env.CDP_PORT ?? '9395'
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--window-size=${w},${h}`, `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'film-'))}`, 'about:blank'], { stdio: 'ignore' })
+const bye = () => { try { chrome.kill('SIGKILL') } catch { /* gone */ } }
+process.on('exit', bye); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let tabs; for (let i = 0; i < 40 && !tabs; i++) { await sleep(250); tabs = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).catch(() => undefined) }
+const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl)
+await new Promise((r) => ws.addEventListener('open', r))
+let id = 0; const wait4 = new Map()
+ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && wait4.has(m.id)) { wait4.get(m.id)(m.result); wait4.delete(m.id) } })
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait4.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
+const ev = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.value
+const shot = async (name) => { const x = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${out}-${name}.png`, Buffer.from(x.data, 'base64')) }
+const KEY = { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35, Escape: 27, Enter: 13 }
+const key = async (k) => { await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: KEY[k] ?? 0, ...(k === 'Enter' && { text: '\r' }) }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEY[k] ?? 0 }) }
+
+await send('Runtime.enable'); await send('Page.enable')
+await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+await send('Emulation.setDeviceMetricsOverride', { width: Number(w), height: Number(h), deviceScaleFactor: 1, mobile: false })
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('role','developer'); localStorage.setItem('send-lane','ship'); localStorage.setItem('design','next'); localStorage.setItem('theme', ${JSON.stringify(process.env.THEME ?? 'dark')}); localStorage.setItem('board-lens','technical') } catch {}` })
+await send('Page.navigate', { url }); await sleep(4500)
+await ev(`document.querySelector('textarea[data-composer]').focus()`)
+await send('Input.insertText', { text: process.env.QUESTION ?? "Where's the problem?" }); await key('Enter')
+await sleep(Number(process.env.REPLY_MS ?? 4500))
+// the pointer rests over the board (its keys work there), away from the card
+const stage = await ev(`(() => { const r = document.querySelector('.xb-stage').getBoundingClientRect(); return [r.x + 30, r.y + r.height - 30] })()`)
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: stage[0], y: stage[1] })
+const where = `(() => { const p = document.querySelector('.xb-pointer'), c = document.querySelector('.xb-tourcard'), lit = document.querySelector('[data-lit]'), m = (e) => e ? new DOMMatrix(getComputedStyle(e).transform) : undefined
+  const pm = m(p), lm = m(lit)
+  return { step: c?.querySelector('.xb-tour-n')?.textContent ?? '-', ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, card: c ? [Math.round(m(c).m41), Math.round(m(c).m42)] : null } })()`
+const lines = [], settled = []
+const n = Number((await ev(`document.querySelector('.xb-tour-n')?.textContent ?? '0 / 0'`)).split('/')[1])
+settled.push(await ev(where)); await shot('step1')
+lines.push(`steps: ${n}`, `step 1 settled: ${JSON.stringify(settled[0])}`)
+for (let s = 2; s <= n; s++) {
+  await key('ArrowRight')
+  const t0 = Date.now(), frames = []
+  for (let f = 0; f < 22; f++) {
+    frames.push({ t: Date.now() - t0, ...(await ev(where)) })
+    if (f === 2 || f === 5 || f === 8) await shot(`move${s}-${f}`)
+    await sleep(40)
+  }
+  await sleep(300)
+  settled.push(await ev(where)); await shot(`step${s}`)
+  lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')} box ${x.box?.slice(1).join(',')}`).join(' | ')}`)
+  lines.push(`step ${s} settled: ${JSON.stringify(settled.at(-1))}`)
+}
+// back: each step's place again, the same as going forward
+for (let s = n - 1; s >= 1; s--) {
+  await key('ArrowLeft'); await sleep(1100)
+  const back = await ev(where), fwd = settled[s - 1]
+  lines.push(`← step ${s}: ${JSON.stringify(back)} ${JSON.stringify(back.ptr) === JSON.stringify(fwd.ptr) && JSON.stringify(back.box) === JSON.stringify(fwd.box) ? 'SAME as forward' : `DIFFERS from forward ${JSON.stringify(fwd)}`}`)
+}
+// the keys, and typing in the composer
+const idx = async () => (await ev(`document.querySelector('.xb-tour-n')?.textContent ?? 'no tour'`))
+const seq = []
+for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End']) { await key(k); await sleep(700); seq.push(`${k} → ${await idx()}`) }
+await ev(`document.querySelector('textarea[data-composer]').focus()`)
+await send('Input.insertText', { text: 'typing' }); await key('ArrowLeft'); await key('ArrowLeft'); await sleep(700)
+seq.push(`typed "typing", ← ← in the composer → ${await idx()}`)
+await ev(`(() => { const t = document.querySelector('textarea[data-composer]'); t.blur() })()`)
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: stage[0], y: stage[1] + 1 })
+await key('Escape'); await sleep(700); seq.push(`Escape → ${await idx()}`)
+lines.push('keys: ' + seq.join(' ; '))
+console.log(lines.join('\n'))
+process.exit(0)
