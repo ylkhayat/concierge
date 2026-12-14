@@ -52,3 +52,14 @@ Briefs: `next-r4-shell.md`, `next-r4-work.md`, `next-r4-views.md` (rules in `nex
 - **Tips and keys** (in progress): one `Kbd` chip, themed Tip, key hints while ⌘/Ctrl is held. Brief: `next-r12-tips-keys.md`.
 - **Also landed:** repository switch at the top of the rail (`g 0`–`g 9`); the PR header flicker fix (`src/next/work/Meta.tsx`).
 - **Open with the owner:** what Explain becomes; a paid route for free questions on the board is not approved.
+
+## 14 Dec, evening: the work pages as they stand (974 pass at b7387d0)
+
+- **Tabs:** Activity · Board · Explain (`1` `2` `3`); Explain is still the tour in a sheet from the top; the owner has not decided what it becomes.
+- **Board slide:** left = the history as checkpoints (gists that end on a whole phrase; a request and its short result are one row); middle = the board (dotted ground; components "The change", "Checks", "Review", "Questions"; a ticket shows its PR as a card); right = Intent and Understanding as ONE picture (`src/next/work/Pair.tsx`, `pair.ts`): the decision fork leading into the path, no sentences at rest.
+- **The agent draws** on the board: ops (focus, expand, collapse, box, note, link, remove) carried by the reply; `shared/board.ts`; the prompt of the existing reply run gets one paragraph when the words come from the Board; no new paid call; the page sends `board` only to a server whose `/next` says `board: 1`.
+- **Kit:** `Kbd` (`src/design/Kbd.tsx`), themed `Tip`, key hints while ⌘/Ctrl is held (`KeyHints.tsx`, `hints.ts`); new design only.
+- **Agents graph:** an icon per kind and a legend in the overview.
+- **Owner's standing taste, learned today:** no coloured outlines, no box inside a box; hover moves nothing; visuals over text; keep the board's dotted look; never a literal whiteboard.
+- **Known rough edges:** check cards show only names (the page has no failing step); the Intent→Understanding pairing is by shared files/terms (an optional `explains` field on the Understanding card would make it exact: not approved); the linked-step highlight in light is a pink tint; old design keeps its old tooltip and top banner.
+- Briefs: `next-r10` … `next-r17-picture.md`.
