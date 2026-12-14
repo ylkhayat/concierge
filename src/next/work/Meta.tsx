@@ -65,9 +65,10 @@ export function Meta({ items }: { items: MetaItem[] }) {
   const leave = () => { clearTimeout(timer.current); if (!clicked.current) timer.current = setTimeout(close, 250) }
   return (
     <div ref={wrap} className="work-meta-in">
+      {/* (out of the flow it keeps its own width, w-max: squeezed to the row's it would measure narrower, "fit", come back and not fit, for ever) */}
       {/* every item stays in the row so its width is known; one that doesn't fit is unseen, out of reach and out of the flow */}
       <div ref={row} className="work-meta-row">
-        {items.map((c, i) => <span key={i} inert={i >= fit} className={`work-meta-cell ${i >= fit ? 'invisible absolute left-0 top-0' : ''}`}>{level === 1 && c.short ? c.short : c.node}</span>)}
+        {items.map((c, i) => <span key={i} inert={i >= fit} className={`work-meta-cell ${i >= fit ? 'invisible absolute left-0 top-0 w-max' : ''}`}>{level === 1 && c.short ? c.short : c.node}</span>)}
       </div>
       {rest.length > 0 && (
         <span className="contents" onPointerEnter={(e) => { if (e.pointerType === 'mouse') { clearTimeout(timer.current); timer.current = setTimeout(open, REST) } }}
