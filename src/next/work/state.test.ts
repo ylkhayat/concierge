@@ -10,6 +10,7 @@ test('the chip says the Now line in a word or two', () => {
   assert.equal(chipOf(now({ who: 'agent', state: 'queued', tone: 'run' })).label, 'Queued')
   assert.equal(chipOf(now({ who: 'you', state: 'asks', tone: 'wait' })).label, 'Asks you')
   assert.equal(chipOf(now({ who: 'you', state: 'ready', tone: 'wait' })).label, 'Your move')
+  assert.equal(chipOf(now({ who: 'you', state: 'ready', line: 'Not started: yours to run', tone: 'wait' })).label, 'Not started')
   assert.deepEqual(chipOf(now({ state: 'failed', tone: 'idle' })), { tone: 'fail', label: 'Failed' })
   assert.equal(chipOf(now({ state: 'done', line: 'It is merged', tone: 'ok' })).label, 'Merged')
   assert.equal(chipOf(now({ state: 'done', line: 'Nothing waits on you', tone: 'ok' })).label, 'All clear')
@@ -18,16 +19,16 @@ test('the chip says the Now line in a word or two', () => {
 
 test('while an agent works the sentence is the phase and how long; otherwise who has the move and why', () => {
   const since = new Date(1_000_000 - 840_000).toISOString()
-  assert.equal(sayText(sayOf(now({ who: 'agent', state: 'working', line: 'The agent is working', detail: 'Implementing', since, tone: 'run' }), 1_000_000)), 'Implementing · 14m')
-  assert.equal(sayText(sayOf(now({ who: 'agent', state: 'working', line: 'The agent is working', tone: 'run' }), 0)), 'The agent is working')
-  assert.equal(sayText(sayOf(now({ who: 'you', state: 'ready', line: 'Not started: yours to run', tone: 'wait' }), 0)), 'Not started: yours to run')
-  assert.equal(sayText(sayOf(now({ who: 'agent', state: 'queued', line: 'Queued', detail: 'behind 2 runs', tone: 'run' }), 0, '#12')), 'Queued · behind 2 runs · driven from #12')
+  assert.equal(sayText(sayOf(now({ who: 'agent', state: 'working', line: 'The agent is working', detail: 'Implementing', since, tone: 'run' }))), 'Implementing') // (no age: the list has one)
+  assert.equal(sayText(sayOf(now({ who: 'agent', state: 'working', line: 'The agent is working', tone: 'run' }))), 'The agent is working')
+  assert.equal(sayText(sayOf(now({ who: 'you', state: 'ready', line: 'Not started: yours to run', tone: 'wait' }))), 'Yours to run')
+  assert.equal(sayText(sayOf(now({ who: 'agent', state: 'queued', line: 'Queued', detail: 'behind 2 runs', tone: 'run' }), '#12')), 'Queued · behind 2 runs · driven from #12')
 })
 
 test('the ledger button counts the plan, else the phase, else names what it opens', () => {
-  assert.equal(ledgerLabel({ todos: [{ state: 'completed' }, { state: 'in_progress' }, { state: 'pending' }] }), '1 of 3 steps')
-  assert.equal(ledgerLabel({ phase: 'implementing' }), 'Step 3 of 7')
-  assert.equal(ledgerLabel({ go: { steps: [{ state: 'done' }, { state: 'running' }] } }), '1 of 2 steps')
+  assert.equal(ledgerLabel({ todos: [{ state: 'completed' }, { state: 'in_progress' }, { state: 'pending' }] }), '1 of 3')
+  assert.equal(ledgerLabel({ phase: 'implementing' }), '3 of 7')
+  assert.equal(ledgerLabel({ go: { steps: [{ state: 'done' }, { state: 'running' }] } }), '1 of 2')
   assert.equal(ledgerLabel({}), 'Plan and steps')
 })
 
@@ -36,7 +37,7 @@ test('a question reads as plain words', () => {
 })
 
 test('a failed run says its reason once: the chip already says failed', () => {
-  assert.equal(sayText(sayOf(now({ state: 'failed', tone: 'fail', line: "The agent's run failed: pnpm test failed: 2 tests in server/billing.test.ts" }), 0)), 'pnpm test failed: 2 tests in server/billing.test.ts')
+  assert.equal(sayText(sayOf(now({ state: 'failed', tone: 'fail', line: "The agent's run failed: pnpm test failed: 2 tests in server/billing.test.ts" }))), 'pnpm test failed: 2 tests in server/billing.test.ts')
   assert.equal(reasonOf("The agent's run failed"), 'It did not say why')
   assert.equal(reasonOf("The agent's run was interrupted: machine slept"), 'Interrupted: machine slept')
   assert.equal(reasonOf('Smart rebase failed: conflict in billing.ts'), 'Smart rebase: conflict in billing.ts')

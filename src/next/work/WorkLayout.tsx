@@ -83,7 +83,7 @@ export function Pop({ label, icon, tip, children }: { label: string; icon?: type
   }
   return (
     <>
-      <Button ref={button} variant="outline" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}<ChevronDown aria-hidden className="size-3 shrink-0 text-fg-4" /></Button>
+      <Button ref={button} variant="outline" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}{/^\d+ of \d+$/.test(label) && <span className="sr-only"> steps</span>}<ChevronDown aria-hidden className="size-3 shrink-0 text-fg-4" /></Button>
       <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop work-under">{children}</div>
     </>
   )
@@ -156,7 +156,7 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
         </div>
         <div className="work-row2">
           <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
-          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status"><b>{say.lead}</b>{say.rest && ` · ${say.rest}`}{say.time && <span className="work-time"> · {say.time}</span>}</p></Tip>
+          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status"><b>{say.lead}</b>{say.rest && ` · ${say.rest}`}</p></Tip>
           {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
           <div className="work-meta">{meta}</div>
         </div>

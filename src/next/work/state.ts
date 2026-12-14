@@ -2,9 +2,9 @@
 // both read from the Now line (the server's /next `now`, or the page's own reading until it has answered), so the two
 // can never say different things about the same moment.
 import type { Now } from '../../../server/contract.ts'
-import { elapsed } from '../../now.ts'
 import { PHASES } from '../../phases.ts'
 
+const NOT_STARTED = /^Not started:\s*/i
 export type ChipTone = 'idle' | 'run' | 'wait' | 'ok' | 'fail'
 
 /** The status chip: the Now line in a word or two, in its tone. */
@@ -15,22 +15,25 @@ export function chipOf(n: Now): { tone: ChipTone; label: string } {
   if (n.state === 'done') return { tone, label: /\bmerged\b/i.test(n.line) ? 'Merged' : /\bclosed\b/i.test(n.line) ? 'Closed' : 'All clear' }
   if (n.who === 'agent') return { tone, label: n.state === 'queued' ? 'Queued' : 'Working' }
   if (n.who === 'concierge') return { tone, label: n.state === 'queued' ? 'Queued' : 'Concierge at work' }
+  // a ticket nobody has started: the chip says so, and the sentence is who has the move (sayOf)
+  if (n.who === 'you' && NOT_STARTED.test(n.line)) return { tone, label: 'Not started' }
   if (n.who === 'you') return { tone, label: n.state === 'asks' ? 'Asks you' : 'Your move' }
   if (n.who === 'reviewers') return { tone, label: 'With reviewers' }
   return { tone, label: 'Waiting' }
 }
 
-/** The sentence beside the chip. While an agent works it is the phase and how long it has been going; otherwise who
- *  has the move and why. `driver`: another page's agent drives this one, and is named. */
-export function sayOf(n: Now, at: number, driver?: string): { lead: string; rest: string; time: string } {
+/** The sentence beside the chip. While an agent works it is the phase; otherwise who has the move and why. `driver`:
+ *  another page's agent drives this one, and is named. It carries no age: the list beside the page has one of its own
+ *  (when the item last moved), and a second age for the same thing (how long the run has gone) read as a mistake. */
+export function sayOf(n: Now, driver?: string): { lead: string; rest: string; time: string } {
   const working = (n.who === 'agent' || n.who === 'concierge') && (n.state === 'working' || n.state === 'running')
-  const time = n.since ? elapsed(n.since, at) : ''
   const from = driver ? `driven from ${driver}` : ''
   // the chip says "Failed": the sentence is the reason alone
-  // (the time is apart: the list beside the page has an age of its own, and two ages for one thing read as a mistake)
-  if (n.state === 'failed') return { lead: reasonOf(n.line), rest: [n.detail, from].filter(Boolean).join(' · '), time }
-  if (working) return { lead: n.detail || n.line, rest: from, time }
-  return { lead: n.line, rest: [n.detail, from].filter(Boolean).join(' · '), time }
+  if (n.state === 'failed') return { lead: reasonOf(n.line), rest: [n.detail, from].filter(Boolean).join(' · '), time: '' }
+  if (working) return { lead: n.detail || n.line, rest: from, time: '' }
+  // the chip says "Not started": the sentence is the rest ("Yours to run")
+  const line = n.who === 'you' && NOT_STARTED.test(n.line) ? n.line.replace(NOT_STARTED, '').replace(/^./, (c) => c.toUpperCase()) : n.line
+  return { lead: line, rest: [n.detail, from].filter(Boolean).join(' · '), time: '' }
 }
 /** A failed Now line without the word the chip already says: "The agent's run failed: pnpm test failed" is "pnpm test failed". */
 export function reasonOf(line: string): string {
@@ -50,13 +53,13 @@ export function askOf(questions: string[], fallback: { lead: string; rest: strin
   return q ? { lead: q, rest: '', time: '' } : fallback
 }
 
-/** The button that opens the run's ledger: how far its plan is where it has one ("3 of 7 steps"), else the phase's
- *  place among the run's phases, else just what it opens. */
+/** The button that opens the run's ledger: how far its plan is where it has one ("3 of 7": its icon says steps), else
+ *  the phase's place among the run's phases, else just what it opens. */
 export function ledgerLabel(o: { todos?: { state: string }[]; phase?: string; go?: { steps: { state: string }[] } }): string {
-  if (o.go?.steps.length) return `${o.go.steps.filter((x) => x.state === 'done').length} of ${o.go.steps.length} steps`
-  if (o.todos?.length) return `${o.todos.filter((t) => t.state === 'completed').length} of ${o.todos.length} steps`
+  if (o.go?.steps.length) return `${o.go.steps.filter((x) => x.state === 'done').length} of ${o.go.steps.length}`
+  if (o.todos?.length) return `${o.todos.filter((t) => t.state === 'completed').length} of ${o.todos.length}`
   const i = PHASES.findIndex((p) => p.id === o.phase)
-  if (i >= 0) return `Step ${i + 1} of ${PHASES.length}`
+  if (i >= 0) return `${i + 1} of ${PHASES.length}`
   return 'Plan and steps'
 }
 
