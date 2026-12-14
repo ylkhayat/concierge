@@ -2,7 +2,7 @@
 // and what to change, always weighing the goal against the cost (its runs, and the tokens it takes to load). Read from
 // /skills/view (server/skills.ts); changes are proposed by a model on demand, and nothing changes until you act.
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2, Wand, Workflow } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
 import { api, designNow } from '../lib.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth } from '../next/kit/PageHead.tsx'
@@ -256,7 +256,11 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const root = useRef<HTMLDivElement>(null)
   const width = useBoxWidth(root, nx)
   const beside = !nx || width >= BESIDE
+  // the new design: under 1280px of the view the list gives its room to the names (no sparkline), so two names never end alike
+  const compact = nx && width < 1280
+  const cols = compact ? { gridTemplateColumns: 'minmax(0,1fr) 2.5rem 2.25rem' } : undefined
   const [pane, setPane] = useState<'list' | 'detail'>('list')
+  const back = nx && !beside ? <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All skills</Button> : undefined
   const setSel = (n?: string) => { setSelState(n); setPane('detail') }
   const load = () => refresh('/skills/view')
   useEffect(() => { if (q.error && v) toast((q.error as Error).message, 'error') }, [q.error]) // with nothing read yet the list says so itself
@@ -286,38 +290,48 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Tabs size="sm" label="Sort" value={sort} onChange={setSort} options={([['used', 'Runs'], ['trending', 'Trend'], ['work', 'Needs work'], ['tokens', 'Tokens']] as const).map(([k, l]) => ({ id: k, label: l }))} />
           </div>
         </div>
-        <div className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 ${nx ? 'px-5' : 'px-4'}`}><span>Skill</span><span>{days}d</span><span className="text-right">Runs</span><span className="text-right">Score</span></div>
+        <div style={cols} className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 ${nx ? 'px-5' : 'px-4'}`}><span>Skill</span>{!compact && <span>{days}d</span>}<span className="text-right">Runs</span><span className="text-right">Score</span></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {nx && <Button variant="ghost" onClick={() => setSel(undefined)} aria-current={!sel} className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'bg-accent-soft/50' : ''}`}><span className="text-small font-medium text-fg-1">Overview</span><span className="text-meta text-fg-3">totals and what to do</span></Button>}
           {!v ? q.isError
             ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs.<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
             : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
-            <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
+            <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} style={cols} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 ${nx ? '!px-5' : 'px-4'} py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
                 {feature.has(r.name) && <Workflow className="size-3 shrink-0 text-fg-4" aria-label={`Concierge runs it: ${feature.get(r.name)}`} />}
                 {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}
               </span>
-              <Spark perDay={r.perDay} days={days} />
+              {!compact && <Spark perDay={r.perDay} days={days} />}
               <span className={`text-right text-small tabular-nums ${r.runs ? 'text-fg-1' : 'text-fg-4'}`}>{r.runs || '–'}</span>
               <span className="flex items-center justify-end gap-1">{r.runs >= 3 ? <><span className={`size-1.5 rounded-full ${VERDICT[r.verdict].dot}`} /><span className="text-small tabular-nums text-fg-2">{r.score}</span></> : <span className="text-meta text-fg-4">–</span>}</span>
             </Button>
           ))}
         </div>
       </aside>
-      <main className={`min-w-0 flex-1 overflow-y-auto ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}>
-        {nx && !beside && <div className="px-3 pt-2"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All skills</Button></div>}
-        <div className={nx ? 'max-w-4xl space-y-4 px-5 pb-6 pt-3' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
-          {!v ? (q.isError ? <p className="pt-2 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
+      <main className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}>
+        <div className={nx ? 'h-full' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
+          {!v ? (q.isError ? <p className="px-5 pt-3 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} lead={back} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview lead={back} v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
         </div>
       </main>
     </div>
   )
 }
 
+/** The new design: a skill's page and the overview have the same head (PageHead) and one scroll region under it. */
+function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
+  if (designNow() !== 'next') return <>{children}</>
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {head}
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"><div className="max-w-4xl space-y-4 px-5 pb-6">{children}</div></div>
+    </div>
+  )
+}
+
 /** Nothing picked: the totals, where each skill stands, what costs the most, what moves, and what to do. */
-function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; feature: Map<string, string>; onPick: (n: string) => void; toast: Toast }) {
+function Overview({ lead, v, rows, feature, onPick, toast }: { lead?: ReactNode; v: View; rows: Row[]; feature: Map<string, string>; onPick: (n: string) => void; toast: Toast }) {
   const loaded = v.skills.reduce((n, s) => n + (s.tokens ?? 0) * s.runs, 0)
   const judged = v.skills.filter((s) => s.runs >= 3)
   const health = judged.reduce((t, s) => t + s.score * s.runs, 0) / Math.max(1, judged.reduce((t, s) => t + s.runs, 0))
@@ -332,7 +346,7 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
   const suggest = useAct(() => api('/skills/suggest', { days: v.days }), { onDone: () => refresh('/skills/advice') })
   const advice = v.advice.filter((a) => a.kind !== 'remove' || a.skill) // the unused have their own row below
   const counts = (['good', 'watch', 'fix'] as const).map((k) => [k, judged.filter((s) => s.verdict === k).length] as const)
-  return <>
+  return <Page head={<PageHead lead={lead} name="Overview" sub="Totals, where each skill stands, and what to do" />}>
     <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
       <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.runs ? pct(v.withSkill / v.runs) : '–'} loaded a skill`} />
       <Kpi label="Health" value={judged.length ? Math.round(health) : '–'} sub="score, weighted by runs">
@@ -389,11 +403,11 @@ function Overview({ v, rows, feature, onPick, toast }: { v: View; rows: Row[]; f
         </div>}
       </div>
     </section>
-  </>
+  </Page>
 }
 
 /** One skill: its numbers against the period before, why it scores as it does, and what to change or cut. */
-function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; days: number; toast: Toast; onRemoved: () => void; owner: Owner; role: Role; feature?: string }) {
+function Detail({ lead, r, days, toast, onRemoved, owner, role, feature }: { r: Row; days: number; toast: Toast; onRemoved: () => void; owner: Owner; role: Role; feature?: string; lead?: ReactNode }) {
   // another role's skill: used as it is, changed only from that role
   const mine = owner === 'shared' || owner === role
   const own = (o: Owner) => api('/roles/skill', { name: r.name, owner: o }).then(() => { refresh('/roles'); toast(o === 'shared' ? 'Shared with every role' : `Now only ${ROLES[o].label}'s`) }, (e: Error) => toast(e.message, 'error'))
@@ -409,14 +423,15 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
   const canRemove = mine && r.source !== 'plugin' && r.mode !== 'off'
   const [early, late] = halves(r.perDay, days)
   const judged = r.runs >= 3
-  return <>
-    <div className="flex flex-wrap items-start gap-3">
+  const removeBtn = canRemove ? <button onClick={() => arm('remove', remove)} className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"><Trash2 className="size-3.5" />{armed === 'remove' ? <><ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel><ArmBar on="plain" /></> : r.source === 'company' ? 'Turn off here' : 'Remove'}</button> : undefined
+  return <Page head={<PageHead lead={lead} name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>} sub={<>{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</>} primary={removeBtn} />}>
+    {designNow() !== 'next' && <div className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 flex-1">
         <h2 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h2>
         <p className="mt-0.5 text-small text-fg-3">{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</p>
       </div>
-      {canRemove && <button onClick={() => arm('remove', remove)} className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"><Trash2 className="size-3.5" />{armed === 'remove' ? <><ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel><ArmBar on="plain" /></> : r.source === 'company' ? 'Turn off here' : 'Remove'}</button>}
-    </div>
+      {removeBtn}
+    </div>}
     {mine ? (
       <div className="flex flex-wrap items-center gap-2 text-small text-fg-3">
         <span>Belongs to</span>
@@ -486,5 +501,5 @@ function Detail({ r, days, toast, onRemoved, owner, role, feature }: { r: Row; d
         <p className="text-meta text-fg-4">Written {ago(imp.at)} over {imp.days} days · from {imp.from} of your messages · ${imp.costUsd.toFixed(3)}</p>
       </div>}
     </div>
-  </>
+  </Page>
 }

@@ -8,6 +8,7 @@ import { api, designNow } from '../lib.ts'
 import { remember } from '../query.ts'
 import { PickPill } from '../ui/Pick.tsx'
 import { Tabs } from '../components/Tabs.tsx'
+import { Pop } from '../next/kit/Pop.tsx'
 import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
 
 // --- where the plan stands: brief, shape, slice, fit, Linear -----------------------------------------------------------
@@ -25,6 +26,26 @@ export function stagesOf(p: Plan, fits: boolean | undefined, github = false): St
     { id: 'linear', label: github ? 'GitHub' : 'Linear', done: items.length > 0 && items.every((n) => n.created), hint: github ? 'Created as GitHub issues' : 'Created in Linear' },
   ]
 }
+/** The new design: where the plan stands as ONE chip ("Step 4 of 5: Fit"); the five steps, named, are in its popover. */
+export function StageChip({ stages, onStep }: { stages: Stage[]; onStep: (s: Stage) => void }) {
+  const current = stages.findIndex((s) => !s.done)
+  return (
+    <Pop label={current < 0 ? `All ${stages.length} steps done` : `Step ${current + 1} of ${stages.length}: ${stages[current].label}`} place={{ side: 'bottom', align: 'end' }}>
+      <ol aria-label="Where the plan stands" className="flex flex-col">
+        {stages.map((s, i) => (
+          <li key={s.id}>
+            <Button variant="ghost" onClick={(e) => { const pop = e.currentTarget.closest<HTMLElement>('[popover]'); if (pop) hide(pop); onStep(s) }} aria-current={i === current ? 'step' : undefined} aria-label={`${s.label}${s.done ? ', done' : ''}`}
+                    className={`flex w-full !items-start !justify-start gap-2 rounded-none !px-3 !py-1.5 text-left ${i === current ? 'bg-fill' : ''}`}>
+              <span className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-micro ${s.done ? 'bg-ok/15 text-ok-text' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check aria-hidden className="size-3" /> : i + 1}</span>
+              <span className="min-w-0"><span className={`block text-small ${i === current ? 'font-semibold text-fg-1' : 'text-fg-2'}`}>{s.label}</span><span className="block whitespace-normal text-meta font-normal text-fg-3">{s.hint}</span></span>
+            </Button>
+          </li>
+        ))}
+      </ol>
+    </Pop>
+  )
+}
+
 export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stage) => void }) {
   const current = stages.findIndex((s) => !s.done)
   return (
@@ -128,14 +149,11 @@ export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, 
   // the new design: the stage bar, the three views and Tune, in one row of a fixed height; the verdict is in the head
   if (nx) return (
     <div className="relative z-20 flex h-11 shrink-0 items-center gap-3 border-b border-line px-5 text-small">
-      {lead}
-      <span className="min-w-0 flex-1" />
       <Tabs size="sm" as="tab" label="How much to show" value={level ?? 'streams'} onChange={onLevel}
             options={[{ id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' }, { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' }, { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' }]} />
+      <span className="min-w-0 flex-1" />
+      {lead}
       <TunePanel>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${!known ? 'bg-fill text-fg-1' : bad ? 'bg-fail/10 text-fail-text' : 'bg-ok/10 text-ok-text'}`}>
-          <span className={`size-1.5 rounded-full ${!known ? 'bg-fg-3' : bad ? 'bg-fail' : 'bg-ok'}`} />{verdict}
-        </span>
         <span className="text-fg-2"><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} · <b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
         {status}{controls}{tools}
       </TunePanel>

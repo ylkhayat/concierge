@@ -3,7 +3,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  ArrowLeft, ArrowUpRight, Boxes, Briefcase, Check, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, Search, UserRound, X, ZoomIn,
+  ArrowLeft, ArrowUpRight, Boxes, Briefcase, Check, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, RefreshCw, Search, UserRound, X, ZoomIn,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
@@ -281,7 +281,7 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
         )}
         </div>
       {banner && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 py-2 text-small text-fg-2 ">
+        <div className={`flex shrink-0 items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 text-small text-fg-2 ${nx ? 'h-11 flex-nowrap overflow-hidden' : 'flex-wrap py-2'}`}>
           <MapIcon className="size-3.5 shrink-0 text-accent" />
           {mapping ? (
             <>
@@ -303,14 +303,14 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
             </>
           ) : plan && (
             <>
-              <span>{!plan.toMap
+              <span className={nx ? 'min-w-0 flex-1 truncate' : undefined}>{!plan.toMap
                 ? <><span className="font-medium">The system map needs redrawing:</span> it groups this repo's apps and libraries too coarsely.</>
                 : plan.complete
                 ? <><span className="font-medium">{plan.toMap} folder{plan.toMap === 1 ? '' : 's'} changed</span> on {d.meta.branch} since this map.</>
                 : <><span className="font-medium">Partly mapped:</span> {plan.known} of {plan.folders} folders, {plan.toMap} to go.</>}</span>
-              <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">
-                {!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~${plan.estimateUsd.toFixed(2)}
-              </Btn>
+              {(() => { const say = `${!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~$${plan.estimateUsd.toFixed(2)}`; return nx
+                ? <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" icon={RefreshCw} label={say} act={mapAct} why="none" onClick={() => startMap()} className="ml-auto" />
+                : <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">{say}</Btn> })()}
             </>
           )}
         </div>

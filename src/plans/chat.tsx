@@ -103,15 +103,15 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
       ) })}
     </div>
   )
+  const view = tab ?? (asks.length ? 'asks' : 'chat')
   const composer = (
         <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
-          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder}
+          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={nx ? (view === 'asks' ? 'Anything to add to your answers (optional)…' : 'Message the planner…') : placeholder}
                     onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); if (asks.length) void answer(); else void send(text) } }}
                     className="max-h-50 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
           <Btn variant="bare" icon={ArrowUp} iconClass="size-4" label="Send" act={say} why="none" busy={p.busy || say.pending} onClick={() => void (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} className={`flex size-9 shrink-0 items-center justify-center rounded-ctl disabled:opacity-40 ${calm ? 'bg-fill-strong text-fg-1' : 'bg-accent text-on-accent'}`} />
   </div>
   )
-  const view = tab ?? (asks.length ? 'asks' : 'chat')
   if (nx) return (
     <div className="flex min-h-0 flex-1 flex-col">
       {settings}
@@ -142,10 +142,10 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
           {view === 'brief' && <div className="space-y-4 px-4 pb-3"><Brief text={p.brief || p.project?.vision} />{gapsList}</div>}
         </div>
       </div>
-      <div className="shrink-0 space-y-1 px-3 pb-3 pt-1">
+      {view !== 'brief' && <div className="shrink-0 space-y-1 px-3 pb-3 pt-1">
         {composer}
         <Why className="px-2">{say.error}</Why>
-      </div>
+      </div>}
     </div>
   )
   return (
