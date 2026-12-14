@@ -269,3 +269,19 @@ test('at rest, little to show (a ticket): the first part at the centre with its 
   const on = (x: number, y: number) => boxes.some((b) => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1)
   for (const w of l.wires) { const n = w.d.match(/-?\d+(?:\.\d+)?/g)!.map(Number); assert.ok(on(n[0], n[1]) && on(n.at(-2)!, n.at(-1)!), `no stub: ${w.id}`) }
 })
+
+test('the agent tag stays inside the padded board, off the connectors and the boxes', () => {
+  const board = { x: 14, y: 14, w: 600, h: 400 }
+  const ticket = { x: 200, y: 20, w: 300, h: 80 }, wire = { x: 340, y: 100, w: 20, h: 60 } // a connector down from the ticket
+  // the agent points at the ticket's top edge: above it is outside the padding
+  const tip = { x: 350, y: 22 }, tag = { w: 90, h: 22 }
+  const o = tagPlace(tip, tag, ticket, [ticket, wire], board)
+  const r = { x: tip.x + o.x, y: tip.y + o.y, w: tag.w, h: tag.h }
+  assert.ok(r.y >= board.y && r.x >= board.x && r.x + r.w <= board.x + board.w && r.y + r.h <= board.y + board.h, JSON.stringify(r))
+  const meets = (a: typeof r, b: typeof r) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  assert.ok(!meets(r, wire) && !meets(r, ticket), JSON.stringify(r))
+  // with nowhere free, it is still kept inside the board
+  const all = { x: 0, y: 0, w: 700, h: 500 }
+  const o2 = tagPlace({ x: 16, y: 16 }, tag, undefined, [all], board)
+  assert.ok(16 + o2.x >= board.x && 16 + o2.y >= board.y)
+})

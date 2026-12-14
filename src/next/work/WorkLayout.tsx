@@ -9,8 +9,8 @@
 // Every row has its height whatever it holds; going from one slide to the other moves the track and nothing else, and a
 // sheet hangs over the page (Sheet.tsx). It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import {
-  Activity as ActivityIcon, ArrowLeft, ArrowUpRight, BadgeCheck, ChevronDown, CircleCheck, CircleX, CloudOff, Equal, GitBranch, GitCommitVertical, GitMerge, LayoutDashboard, ListChecks, MessageCircleQuestion,
-  MessagesSquare, MessageSquareText, MoreHorizontal, Reply, Upload, UserRound, type LucideIcon,
+  Activity as ActivityIcon, ArrowLeft, ArrowUpRight, BadgeCheck, ChevronDown, CircleCheck, CircleX, CloudOff, Compass, Equal, GitBranch, GitCommitVertical, GitMerge, LayoutDashboard, ListChecks, MessageCircleQuestion,
+  MessagesSquare, MessageSquareText, MoreHorizontal, Reply, Target, Upload, UserRound, type LucideIcon,
 } from 'lucide-react'
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Btn, Button } from '../../design/Button.tsx'
@@ -174,7 +174,7 @@ function Clock({ since }: { since: string }) {
 
 const CHECK: Record<CheckIcon, LucideIcon> = {
   done: CircleCheck, failed: CircleX, you: UserRound, asked: MessageCircleQuestion, replied: MessageSquareText, push: GitCommitVertical, rebase: GitBranch, publish: Upload,
-  'ci-red': CircleX, 'ci-green': CircleCheck, comments: MessagesSquare, approved: BadgeCheck, merged: GitMerge, working: ActivityIcon, nothing: Equal,
+  'ci-red': CircleX, 'ci-green': CircleCheck, comments: MessagesSquare, approved: BadgeCheck, merged: GitMerge, working: ActivityIcon, nothing: Equal, intent: Target, understanding: Compass,
 }
 const dayOf = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` }
 const dayLabel = (iso: string) => {
@@ -195,7 +195,18 @@ const ageOf = (iso?: string) => {
 function Checkpoints({ live, fresh, onBoard, onGo, subject }: { live: Live; fresh: number; onBoard: (exchange: string) => void; onGo: (c: Checkpoint) => void; subject: string }) {
   // the page's own ticket or PR, said in its own lines, says nothing there
   const own = useMemo(() => { const n = /#(\d+)$/.exec(subject)?.[1]; return n ? [subject, `PR #${n}`, `#${n}`] : [subject] }, [subject])
-  const all = useMemo(() => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own), [live.feed, live.working, live.since, own])
+  // the room a line has: the column's width (under 230px the time goes to the line's tip), so no line ends in "…"
+  const [w, setW] = useState(0), col = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = col.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const narrow = w > 0 && w < 230
+  const chars = w ? Math.max(14, Math.min(40, Math.floor((w - (narrow ? 58 : 96)) / 6.9))) : 30
+  const all = useMemo(() => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own, chars), [live.feed, live.working, live.since, own, chars])
   const totals = useMemo(() => totalsOf(live.feed), [live.feed])
   const seen = useRef<Set<string> | undefined>(undefined)
   const prev = seen.current
@@ -205,7 +216,7 @@ function Checkpoints({ live, fresh, onBoard, onGo, subject }: { live: Live; fres
   useLayoutEffect(() => { const b = box.current; if (b && atFoot.current) b.scrollTop = b.scrollHeight }, [all.length])
   const said = [ageOf(totals.since), totals.exchanges ? `${totals.exchanges} exchange${totals.exchanges === 1 ? '' : 's'}` : '', totals.cost ? `$${totals.cost.toFixed(2)}` : ''].filter(Boolean).join(' · ')
   return (
-    <div className="work-peek-in work-checks-in">
+    <div ref={col} className="work-peek-in work-checks-in" data-narrow={narrow ? '' : undefined}>
       <div className="work-peek-head"><span>Activity</span>{fresh > 0 && <span className="work-new">{fresh} new</span>}</div>
       <div ref={box} className="work-checks-scroll" onScroll={(e) => { const b = e.currentTarget; atFoot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24 }}>
         {said && <p className="work-checks-total">{said}</p>}
@@ -216,7 +227,7 @@ function Checkpoints({ live, fresh, onBoard, onGo, subject }: { live: Live; fres
               <li key={c.key} data-new={prev && !prev.has(c.key) ? '' : undefined} data-icon={c.icon}>
                 {newDay && day && <span className="work-check-day">{dayLabel(c.at)}</span>}
                 <span className="work-check-row" onMouseEnter={() => boardHover(c.exchange)} onMouseLeave={() => boardHover()}>
-                  <Tip text={c.full} side="right" align="start" className="work-check-tip">
+                  <Tip text={narrow && c.at && !c.live ? `${hhmm(c.at)} · ${c.full}` : c.full} side="right" align="start" className="work-check-tip">
                     <Btn variant="ghost" size="sm" className="work-check" onClick={() => (c.exchange ? onBoard(c.exchange) : onGo(c))}>
                       {c.live ? <Spinner size="sm" /> : <I aria-hidden className="size-3.5 shrink-0" />}
                       <span>{c.label}</span>
