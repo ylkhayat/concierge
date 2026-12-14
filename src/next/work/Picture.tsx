@@ -91,7 +91,7 @@ export function PicturePeek({ facts, minute, d }: { facts: Fact[]; minute: Minut
 }
 
 /** The Board's right column: Intent above Understanding, each half the height and scrolling inside itself, their
- *  questions answered in place. On a page under 1100px it is a rail of two icons (each with its open questions) that
+ *  questions answered in place. On a page under 900px it is a rail of two icons (each with its open questions) that
  *  opens the two as a panel over the board's right side; Esc, a click outside or the rail again closes it. */
 export function Vitals({ d, card, scope }: { d?: Discussions; card: CardProps; scope?: ReactNode }) {
   const [open, setOpen] = useState(false)

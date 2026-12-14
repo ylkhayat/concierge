@@ -232,7 +232,7 @@
 .work-ask-switch { flex: none; width: 15.5rem; justify-content: flex-end; color: var(--fg-3); }
 .work-send { min-width: 5.75rem; justify-content: flex-start; }
 @keyframes work-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 10px color-mix(in oklch, var(--accent) 0%, transparent); } }
-.work-held { display: flex; align-items: flex-start; gap: 0.5rem; border-radius: var(--radius-ctl); background: var(--fill); padding: 0.625rem 0.75rem; font-size: var(--text-small); color: var(--fg-3); }
+.work-held { display: flex; align-items: center; gap: 0.5rem; border-radius: var(--radius-ctl); background: var(--fill); padding: 0.625rem 0.75rem; font-size: var(--text-small); color: var(--fg-3); }
 
 /* --- what opens over the page ------------------------------------------------------------------------------------ */
 .work-pop { width: min(27.5rem, 92vw); max-height: min(60vh, 32.5rem); overflow-y: auto; border-radius: var(--radius-card); background: var(--surface-2); padding: 0.75rem; box-shadow: var(--e2); }
@@ -291,18 +291,31 @@
 
 /* --- the activity beside the Board: its checkpoints, the newest at the foot, the list filling from the bottom ------- */
 .work-checks-in { gap: 0.5rem; }
-.work-checks { position: relative; z-index: 2; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; justify-content: flex-end; overflow: hidden;
-  mask-image: linear-gradient(to bottom, transparent, #000 2.5rem); }
+.work-checks-scroll { position: relative; z-index: 2; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 0 -0.5rem; padding: 0 0.5rem; }
+.work-checks-total { flex: none; height: 1.5rem; padding: 0 0.5rem; font-size: var(--text-meta); font-variant-numeric: tabular-nums; color: var(--fg-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work-checks { display: flex; margin-top: auto; flex-direction: column; }
+.work-check-day { display: flex; height: 1.5rem; align-items: center; gap: 0.5rem; padding: 0 0.5rem; font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-4); }
+.work-check-day::after { content: ''; height: 1px; flex: 1 1 0; background: var(--line); }
+.work-check-row { position: relative; display: flex; min-width: 0; align-items: center; }
+.work-check-tip { display: flex; min-width: 0; flex: 1 1 0; }
+.work-check-at { margin-left: auto; flex: none; padding-left: 0.375rem; font-size: var(--text-micro); font-variant-numeric: tabular-nums; color: var(--fg-4); }
+.work-check-times { flex: none; font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.work-check-go { position: absolute; right: 0; width: 1.75rem; height: 1.75rem; min-height: 0; opacity: 0; background: var(--surface-1); transition: opacity 150ms; }
+.work-check-row:hover .work-check-go, .work-check-go:focus-visible { opacity: 1; }
+.work-held-go { flex: none; margin: -0.25rem -0.25rem -0.25rem 0; color: var(--st-wait-text); }
 .work-checks > li { flex: none; }
 .work-check { display: flex; width: 100%; height: 2rem; align-items: center; justify-content: flex-start; gap: 0.5rem; padding: 0 0.5rem; border-radius: var(--radius-ctl); font-size: var(--text-small); color: var(--fg-2); white-space: nowrap; outline: none; }
 .work-check:hover { background: var(--hover, color-mix(in oklch, var(--fg-1) 5%, transparent)); color: var(--fg-1); }
 .work-check:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
 .work-check > svg { color: var(--fg-3); }
 .work-check > span:not(.work-clock) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.work-check .spinner, .work-check > :first-child { flex: none; }
 .work-checks > li[data-icon='failed'] svg, .work-checks > li[data-icon='ci-red'] svg { color: var(--st-fail-text); }
 .work-checks > li[data-icon='done'] svg, .work-checks > li[data-icon='ci-green'] svg, .work-checks > li[data-icon='approved'] svg, .work-checks > li[data-icon='merged'] svg { color: var(--st-ok-text); }
 .work-checks > li[data-icon='asked'] svg { color: var(--st-wait-text); }
 .work-checks > li[data-icon='you'] svg, .work-checks > li[data-icon='replied'] svg { color: var(--accent-text); }
+.work-checks > li[data-icon='nothing'] .work-check { color: var(--fg-3); }
+.work-checks > li[data-icon='rebase'] svg, .work-checks > li[data-icon='publish'] svg, .work-checks > li[data-icon='push'] svg { color: var(--st-ok-text); }
 .work-checks > li[data-icon='working'] .work-check { color: var(--fg-1); font-weight: 600; }
 .work-checks > li[data-icon='working'] svg { color: var(--st-run-text); animation: work-breathe 1.6s ease-in-out infinite; }
 .work-checks > li[data-new] { animation: work-check-in 320ms var(--ease-out) both; }
@@ -311,6 +324,7 @@
 
 /* --- the Board slide: the board in the middle, Intent above Understanding at the right --------------------------- */
 .work-stage, .work-foot { --pv: 2.75rem; }
+@container work (min-width: 900px) { .work-stage, .work-foot { --pv: 16rem; } }
 @container work (min-width: 1100px) { .work-stage, .work-foot { --pv: 19rem; } }
 @container work (min-width: 1300px) { .work-stage, .work-foot { --pv: 22rem; } }
 .work-boardcols { position: relative; display: grid; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr) var(--pv); }
@@ -321,7 +335,7 @@
 .work-vitals-scope { flex: none; }
 .work-vitals-rail { display: none; }
 .work-vitals-count { font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--st-wait-text); }
-@container work (max-width: 1099.98px) {
+@container work (max-width: 899.98px) {
   .work-vitals-rail { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding-top: 0.625rem; }
   .work-vitals-pick { width: 2.25rem; height: auto; min-height: 2.25rem; flex-direction: column; gap: 0.125rem; padding: 0.375rem 0; }
   .work-vitals-in { position: absolute; top: 0; right: 100%; bottom: 0; z-index: 8; width: min(24rem, calc(100cqw - 6rem)); background: var(--surface-1); box-shadow: var(--e3);

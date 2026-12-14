@@ -62,6 +62,17 @@ export function ActivityFeed({ feed, live, since, queued, bg, toast, after, pin 
   const newest = chapters.at(-1)?.key
   if (newest !== lastKey.current) { if (lastKey.current && !pinned.current) kept.current.add(lastKey.current); lastKey.current = newest }
   const open = (ch: Chapter, i: number) => (i === chapters.length - 1 || kept.current.has(ch.key)) !== flipped.has(ch.key)
+  // asked to show one chapter (the new design's strip, by its key): it opens, and the asker brings it into view
+  const latestOpen = useRef({ chapters, open, toggle }); latestOpen.current = { chapters, open, toggle }
+  useEffect(() => {
+    const go = (e: Event) => {
+      const k = (e as CustomEvent<{ chapter?: string }>).detail?.chapter, { chapters: cs, open: isOpen, toggle: flip } = latestOpen.current
+      const i = cs.findIndex((c) => c.key === k)
+      if (i >= 0 && !isOpen(cs[i], i)) { pinned.current = false; flip(cs[i].key) }
+    }
+    window.addEventListener('feed-go', go)
+    return () => window.removeEventListener('feed-go', go)
+  }, [])
   // a page opening draws the newest lines of its run first (the feed is pinned to them, so they are what's in view),
   // and the rest just after, in a transition a click can interrupt: a run of a few hundred lines drew every message's
   // markdown inside the click that opened it
@@ -506,7 +517,7 @@ function TurnImpl({ ch, open, live, details, onToggle, until, before, entry, tai
   const from = tail && body.length > tail * 4 ? body.length - tail : 0
   const label = h.text === 'Your reply' ? (trigger ? 'You asked' : 'Your reply') : h.text
   return (
-    <li className={`list-none ${live ? '' : 'cv'}`}>
+    <li className={`list-none ${live ? '' : 'cv'}`} data-chapter={ch.key}>
       <button onClick={onToggle} aria-expanded={open} title={stamp(h.at)}
               className="group/turn mb-2 flex w-full items-center gap-2 text-left text-micro text-fg-4 transition-colors hover:text-fg-2">
         <span className="h-px w-3 shrink-0 bg-line" />

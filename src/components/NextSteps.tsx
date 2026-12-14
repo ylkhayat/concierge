@@ -30,8 +30,9 @@ const opened = new Set<string>()
 type Reply = { sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] } | undefined
 const HOW: Record<string, string> = { now: 'the agent reads it between steps', after: 'the agent takes it up as this turn ends', queued: 'it waits in the queue: the agent reads it the moment it starts' }
 
-export function NextSteps({ thread, replyUrl, toast, placeholder, commands, stepper, route, attach, handover, offered, nextUrl, answering, asking }: {
+export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder, commands, stepper, route, attach, handover, offered, nextUrl, answering, asking }: {
   thread: string // the PR or ticket ("pr:<id>", "ticket:<id>"): whose draft the box keeps, and whose conversation shows your words at once
+  more?: () => Record<string, unknown> | undefined // more for the reply's body (the new design's Board: what is drawn); none: as before
   replyUrl: string
   placeholder?: string
   asking?: string // (the next design) the question the agent waits on: the box keeps a slot of one height for it, which holds the question in full while answering and the Send-to picker otherwise, so the box does not change size between the two
@@ -66,7 +67,7 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
   // a handed ticket's words, routed and about to go: where, why, and how to settle the send that waits on it
   const [routed, setRouted] = useState<{ text: string; d: Routed; done: (r: unknown) => void; fail: (e: Error) => void }>()
   // words to the agent: straight to the reply URL, or on a handed ticket routed first and sent once the moment passes
-  const ship = (words: string): Promise<Reply> => !handover ? api(replyUrl, { text: words })
+  const ship = (words: string): Promise<Reply> => !handover ? api(replyUrl, { text: words, ...moreBody?.() })
     : api(handover.routeUrl, { text: words }).then((d: Routed) => new Promise<Reply>((done, fail) => setRouted({ text: words, d, done: done as (r: unknown) => void, fail })))
   // the routed words go (the moment passed, or you chose a way): a write of its own, so its buttons answer on themselves
   const routing = useAct((r: NonNullable<typeof routed>, to: RouteTo) => api(replyUrl, { text: r.text, to }).then((x: Reply) => { toast(to === 'pr' ? `Sent to #${r.d.pr}’s agent` : handover?.open ? `Starting a new PR stacked on #${r.d.pr}` : 'Starting a new PR'); r.done(x) }, r.fail))

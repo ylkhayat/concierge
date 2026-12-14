@@ -142,10 +142,65 @@ const LIVE = process.env.MOCK_LIVE
 if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
 // your words to an agent, and its canned answer a moment later (naming two paths, so the Board puts it on their area):
 // kept per feed, added to what the feed reads, and said to every open page as the server does (an 'activity' line)
+
+// MOCK_LONG=1: #107 has a long history, as a real PR of a few days does (~40 exchanges: runs, your words, its answers,
+// pushes, the checks), its /next says the server takes words said on the Board (board: 1), and a message sent from the
+// Board is answered with what the agent drew: a focus, a kept box inside a folder, a box for now with a note, a link;
+// the next one takes the box for now away (shared/board.ts)
+const LONG_PR = 'acme/app#107'
+const longFeed = () => {
+  const out = [], start = now - 3 * day
+  let m = 0
+  const at = () => new Date(start + (m += 37) * 60e3).toISOString()
+  const run = (label, result, cost) => { out.push({ at: at(), kind: 'section', text: label }); out.push({ at: at(), kind: 'tool', tool: 'Bash', text: 'git status' }); out.push({ at: at(), kind: 'result', text: result, costUsd: cost }) }
+  const talk = (you, reply, cost) => { out.push({ at: at(), kind: 'section', text: 'Your reply' }); out.push({ at: at(), kind: 'you', text: you }); out.push({ at: at(), kind: 'tool', tool: 'Read', text: 'server/billing/invoice.ts' }); out.push({ at: at(), kind: 'result', text: reply, costUsd: cost }) }
+  const ev = (text) => out.push({ at: at(), kind: 'event', text })
+  let c = 0.1
+  const k = () => (c = Math.round((c + 0.19) * 100) / 100)
+  run('Revise', 'I read the 18 review threads: 12 ask for changes in `server/billing/invoice.ts`, 6 are questions.', k())
+  ev('dev2 left 18 comments on the review')
+  talk('Which of them matter most?', 'The proration ones: `server/billing/invoice.ts` charges a paused seat for the rest of the cycle.', k())
+  talk('Fix those first.', 'The proration rule is fixed in `server/billing/invoice.ts` and tested in `server/billing/invoice.test.ts`.', k())
+  run('Smart publish', 'Smart publish: pushed 5 fixes and posted 5 replies.', k())
+  ev('CI failed: 1 test failing (test (unit))')
+  talk('Why is CI red?', 'CI is still red on the current PR head: `test (unit)` expects the old rounding in `server/billing/invoice.test.ts`.', k())
+  talk('You chose: Fix the test, publish, then refresh the PR body', 'The test now expects the new rounding; `test (unit)` passes here.', k())
+  run('Smart publish', 'Smart publish: pushed 1 fix.', k())
+  ev('CI passed on the head commit')
+  for (let d = 0; d < 6; d++) talk(d % 2 ? 'Anything new?' : 'Still waiting on dev2?', 'Nothing has changed since my last answer.', k())
+  ev('main moved: 4 commits')
+  run('Smart rebase', 'Smart rebase: rebased and pushed 6001', k())
+  talk('Did the rebase touch seats?', 'No: `server/seats.ts` is as it was; only `package.json` took main\'s bump.', k())
+  ev('dev2 left 3 new comments')
+  talk('What do the new comments want?', 'Two want the `meeting_done` guard in `server/seats.ts`; one asks about `web/members/MemberRow.tsx`.', k())
+  talk('Add the guard.', 'The meeting_done guard you chose is built, tested and committed.', k())
+  talk('How many evals should the suite run?', 'Should the eval suite run 40 or 80 cases?', k())
+  talk('40 is enough.', 'The eval is drafted with 40 cases in `server/billing/invoice.test.ts`.', k())
+  run('Smart publish', 'Smart publish: pushed 2 fixes and posted 3 replies.', k())
+  ev('CI failed: 1 check failing (lint)')
+  talk('Lint again?', 'Lint fails on an unused import in `web/members/MemberRow.tsx`.', k())
+  talk('Fix it.', 'Fixed and committed; lint passes here.', k())
+  for (let d = 0; d < 3; d++) talk('Anything new?', 'Nothing has changed since my last answer.', k())
+  talk('Summarise where it stands.', 'Two threads wait on dev2; CI is red on lint until the fix is pushed. Everything else is answered.', k())
+  return out
+}
+const LONG_ON = !!process.env.MOCK_LONG
+let drew = 0
+const boardReply = (keys) => {
+  const has = (k) => keys.includes(k)
+  drew++
+  if (drew % 2 === 1) return { text: 'The paused seat is skipped in `server/billing/invoice.ts`: the proration rule reads the pause date first, and `test (unit)` checks it.',
+    board: [{ op: 'focus', at: has('server/billing/invoice.ts') ? 'server/billing/invoice.ts' : 'change' },
+      { op: 'box', id: 'rule', in: has('server/billing') ? 'server/billing' : 'change', title: 'Proration rule', text: 'Reads the pause date before it charges', keep: true },
+      { op: 'box', id: 'why-red', in: has('server/billing') ? 'server/billing' : 'change', title: 'Why it was red', text: 'The test expected the old rounding' },
+      { op: 'note', at: 'why-red', text: 'Fixed in invoice.test.ts' },
+      { op: 'link', from: 'rule', to: 'why-red', label: 'tested by' }] }
+  return { text: 'That settles it: the rule stays as drawn, and the red check is behind us.', board: [{ op: 'remove', id: 'why-red' }, { op: 'focus', at: 'rule' }] }
+}
 const saidTo = new Map()
 const feedKeyOf = (path) => { const d = decodeURIComponent(path); const t = /^\/exec\/tickets\/([^/]+)\//.exec(d); return t ? `ticket:${t[1]}` : /^\/prs\/(.+)\/[a-z]+$/.exec(d)?.[1] ?? d }
 const sayTo_ = (key, a) => { saidTo.set(key, [...(saidTo.get(key) ?? []), a]); for (const r of pages) r.write(`event: activity\ndata: ${JSON.stringify({ id: key, a })}\n\n`) }
-const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(saidTo.get(feedKeyOf(seed)) ?? []), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
+const feedJson = (res, seed) => setTimeout(() => json(res, [...(LONG_ON && decodeURIComponent(seed).includes(LONG_PR) ? longFeed() : feedOf(seed)), ...(saidTo.get(feedKeyOf(seed)) ?? []), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const explained = new Set()
 const ago = (m) => new Date(now - m * 60e3).toISOString()
 // --- the Intent and Understanding cards, in every state a tile has (by the PR's number, so each can be opened and
@@ -291,7 +346,12 @@ http.createServer(async (req, res) => {
   if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
   if (req.method === 'POST' && /^\/(prs\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/steer)$/.test(p)) {
     const body = await bodyOf(req), key = feedKeyOf(p), text = String(body.text ?? '').trim()
-    if (text) {
+    if (text && Array.isArray(body.board?.keys)) {
+      // said on the Board: answered as the server serves it, the drawing beside the words (never in them)
+      sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })
+      const r = boardReply(body.board.keys)
+      setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: r.text, board: r.board }), Number(process.env.MOCK_REPLY_MS ?? 2200))
+    } else if (text) {
       sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })
       setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: /\?\s*$/.test(text)
         ? 'The pause lives in `server/seats.ts`: it marks the seat paused and keeps its data. `server/billing/invoice.ts` then skips a paused seat from the next cycle, so nobody pays for it.'
@@ -368,6 +428,7 @@ http.createServer(async (req, res) => {
   }
   if (LIST && /^\/(prs\/[^/]+|exec\/tickets\/[^/]+)\/activity$/.test(p)) return feedJson(res, p)
   // the next design's work page: a PR whose agent asks (#102: two ways, one with a decision), and one whose review is at work (#110)
+  if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/next`) return json(res, { board: 1, now: { who: 'you', state: 'ready', line: 'CI red on lint', tone: 'fail' }, steps: null })
   if (LIST && decodeURIComponent(p) === '/prs/acme/app#102/next') return json(res, { turn: 't1', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'keep the seats flag?', tone: 'wait' }, steps: { source: 'agent', directions: [
     { title: 'Keep the flag', by: 'agent', recommended: true, steps: [{ id: 'a', act: 'decide', text: 'Keep the seats flag for one more release, or remove it with this PR?', need: 'must', blocking: true, options: [{ label: 'Keep it one more release', recommended: true }, { label: 'Remove it now' }] }, { id: 'b', act: 'agent', text: 'Update the billing tests for a paused seat', need: 'should' }] },
     { title: 'Ship without the flag', by: 'agent', steps: [{ id: 'c', act: 'agent', text: 'Remove the flag and the checks that read it', need: 'must' }] }] } })

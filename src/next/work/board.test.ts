@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { answerFor, areasOf, blockAnswer, blockFor, blockOfExchange, blocksFor, checkpointsOf, exchangesOf, firstQuestion, layoutBoard, pathsIn, placeBox, pointerAt, stopsOf, type BoardBlock, type Known, type Rect } from './board.ts'
+import { answerFor, blockFor, blocksFor, checkpointsOf, exchangesOf, firstQuestion, firstSentence, gist, pathsIn, placeBox, pointerAt, stopsOf, totalsOf, type Known, type Rect } from './board.ts'
 
 const blocks = [
   { id: 'server', paths: ['server'] },
@@ -105,76 +105,77 @@ test('the tour stops: the story, each step, what does not belong', () => {
   assert.deepEqual((s[2] as { paths: string[] }).paths, ['package.json'])
 })
 
-const at = (m: number) => new Date(Date.UTC(2026, 11, 14, 10, m)).toISOString()
+test('a line says what it is about in a few words', () => {
+  const g: [string, string][] = [
+    ['Smart rebase: rebased and pushed 6001', 'Rebased, pushed'],
+    ['CI is still red on the current PR head', 'CI red'],
+    ['Nothing has changed since my last answer.', 'Nothing changed'],
+    ['You chose: Fix the test, publish, then refresh the PR body', 'You chose: fix test'],
+    ['The meeting_done guard you chose is built, tested and committed.', 'meeting_done guard built'],
+    ['Smart publish: pushed 5 fixes and posted 5 replies', 'Pushed 5 fixes'],
+    ['## Done\n\n- I drafted the eval for the checkout flow, 12 cases.', 'Drafted eval for checkout'],
+    ['CI is not green yet: lint fails.', 'CI not green'],
+  ]
+  for (const [text, want] of g) assert.equal(gist(text), want, text)
+  for (const [text] of g) assert.ok(gist(text).split(' ').length <= 4 && gist(text).length <= 32, `short: ${gist(text)}`)
+  assert.equal(firstSentence('## Done\n\nPushed it. Then more.'), 'Pushed it.')
+})
+
+const at = (m: number, d = 14) => new Date(Date.UTC(2026, 11, d, 10, m)).toISOString()
 const feed = [
   { at: at(0), kind: 'section', text: 'Review' },
   { at: at(1), kind: 'tool', text: 'server/seats.ts' },
   { at: at(2), kind: 'text', text: 'Reading the diff.' },
-  { at: at(3), kind: 'text', text: 'Keep the seats flag for one more release?' },
+  { at: at(3), kind: 'text', text: 'Should the seats flag stay for one more release?' },
   { at: at(4), kind: 'you', text: 'Keep it.' },
   { at: at(5), kind: 'text', text: 'Kept: `server/seats.ts` still reads it.' },
-  { at: at(6), kind: 'text', text: 'More words.' },
-  { at: at(7), kind: 'result', text: '## Done' },
+  { at: at(6), kind: 'text', text: 'The seats flag is kept for one more release.' },
+  { at: at(7), kind: 'result', text: '## Done', costUsd: 0.5 },
   { at: at(8), kind: 'event', text: 'dev2 pushed 2 commits' },
-  { at: at(9), kind: 'event', text: 'CI failed: test (unit)' },
-  { at: at(10), kind: 'event', text: 'CI failed again' },
-  { at: at(11), kind: 'section', text: 'Revise' },
-  { at: at(12), kind: 'error', text: 'It stopped' },
-  { at: at(13), kind: 'you', text: 'Why?', lane: 'understanding' },
-  { at: at(14), kind: 'text', text: 'Because.', lane: 'understanding' },
+  { at: at(9), kind: 'event', text: 'CI failed: 1 test failing' },
+  { at: at(10), kind: 'event', text: 'CI failed: 1 test failing' },
+  { at: at(11), kind: 'section', text: 'Smart rebase' },
+  { at: at(12), kind: 'result', text: 'Smart rebase: rebased and pushed 6001', costUsd: 0.8 },
+  { at: at(13), kind: 'section', text: 'Your reply' },
+  { at: at(14), kind: 'you', text: 'Anything new?' },
+  { at: at(15), kind: 'result', text: 'Nothing has changed since my last answer.', costUsd: 0.9 },
+  { at: at(16), kind: 'section', text: 'Your reply' },
+  { at: at(17), kind: 'you', text: 'And now?' },
+  { at: at(18), kind: 'result', text: 'Nothing has changed since my last answer.', costUsd: 1 },
+  { at: at(19), kind: 'section', text: 'Revise' },
+  { at: at(20), kind: 'error', text: 'It stopped' },
 ]
 
-test('the activity as checkpoints: a few words each, never a tool call, the same one twice in a row once', () => {
+test('the history as checkpoints: one line per thing that happened, its content in a few words, repeats counted', () => {
   const c = checkpointsOf(feed)
-  assert.deepEqual(c.map((x) => x.label), ['Review started', 'Asked you', 'You answered', 'Agent replied', 'Review done', 'Pushed 2 commits', 'CI red', 'Revise started', 'Revise failed', 'You asked', 'Understanding answered'])
-  assert.ok(c.every((x) => x.label.split(' ').length <= 3), 'at most three words')
-  assert.equal(c[6].index, 10) // the CI red twice: one checkpoint, at the later line
-  const live = checkpointsOf(feed, { since: at(15) })
-  assert.deepEqual(live.at(-1), { key: 'live', icon: 'working', label: 'Working', at: at(15), index: feed.length - 1, live: true })
+  assert.deepEqual(c.map((x) => [x.label, x.times ?? 1]), [
+    ['Asked you: seats flag', 1], ['You: keep it', 1], ['Seats flag kept', 1], ['Pushed 2 commits', 1], ['CI red: 1 test', 2], ['Rebased, pushed', 1],
+    ['You: anything new?', 1], ['Nothing changed', 2], ['Revise failed', 1]]) // (asked again and nothing again: one line, ×2)
+  assert.ok(!c.some((x) => /Your (done|started)|started$/.test(x.label)), 'a run is one line, never "Your done"')
+  assert.equal(c[5].icon, 'rebase')
+  assert.equal(c[5].chapter, `${at(11)}|Smart rebase`) // it goes to its chapter of the Activity
+  assert.equal(c[2].exchange, exchangesOf(feed)[1].key) // the reply's line is its exchange's
+  assert.equal(c[3].exchange, undefined)
+  // the run at work: one line with its name, a spinner
+  const live = checkpointsOf([...feed, { at: at(21), kind: 'section', text: 'Smart publish' }, { at: at(22), kind: 'tool', text: 'git push' }], { since: at(21) })
+  assert.deepEqual([live.at(-1)!.label, live.at(-1)!.live], ['Smart publish…', true])
   assert.deepEqual(checkpointsOf([]), [])
+  // the same "nothing changed" one after another: one line, ×2
+  const twice = checkpointsOf([{ at: at(0), kind: 'section', text: 'Check' }, { at: at(1), kind: 'result', text: 'Nothing changed.' }, { at: at(2), kind: 'section', text: 'Check' }, { at: at(3), kind: 'result', text: 'Nothing new here.' }])
+  assert.deepEqual(twice.map((x) => [x.label, x.times]), [['Nothing changed', 2]])
 })
 
-test('the chat as exchanges: your words and the agent’s latest words after them', () => {
+test('the chat as exchanges: your words and the agent’s latest words, a run nobody asked for, and what was drawn', () => {
   const x = exchangesOf(feed)
-  assert.deepEqual(x.map((e) => [e.n, e.ask, e.reply]), [[1, 'Keep it.', 'More words.'], [2, 'Why?', 'Because.']])
-  // asked, not answered yet: no reply (the agent is thinking)
+  assert.deepEqual(x.map((e) => [e.kind, e.n, e.reply]), [['run', 1, 'Should the seats flag stay for one more release?'], ['you', 2, 'The seats flag is kept for one more release.'],
+    ['run', 3, 'Smart rebase: rebased and pushed 6001'], ['you', 4, 'Nothing has changed since my last answer.'], ['you', 5, 'Nothing has changed since my last answer.'], ['run', 6, undefined]])
+  assert.equal(x[5].failed, true)
   assert.equal(exchangesOf([{ at: at(0), kind: 'you', text: 'Hello' }])[0].reply, undefined)
-  // a run's end says "Done" only when nothing was said before it
   assert.equal(exchangesOf([{ at: at(0), kind: 'you', text: 'Go' }, { at: at(1), kind: 'result', text: 'Done' }])[0].reply, 'Done')
+  const ops = [{ op: 'focus' as const, at: 'checks' }]
+  assert.deepEqual(exchangesOf([{ at: at(0), kind: 'you', text: 'Go' }, { at: at(1), kind: 'text', text: 'Done', board: ops }, { at: at(2), kind: 'result', text: 'Done', board: ops }])[0].ops, ops)
 })
 
-const blocksB: BoardBlock[] = [
-  { id: 'subject', kind: 'subject', title: '#107', paths: [] },
-  ...areasOf([{ path: 'server/seats.ts', status: 'modified' }, { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' }, { path: 'web/members/Row.tsx', status: 'modified' }, { path: 'package.json', status: 'modified' }]),
-  { id: 'checks', kind: 'checks', title: 'Checks', sub: '2 failing', tone: 'fail', paths: [] },
-  { id: 'q:intent', kind: 'question', title: 'Intent', sub: '2 open', paths: [], points: ['A?', 'B?'] },
-]
-
-test('the areas of a change: its files by folder, as deep as keeps them few', () => {
-  const a = areasOf([{ path: 'server/seats.ts', status: 'modified' }, { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' }, { path: 'web/members/Row.tsx', status: 'modified' }, { path: 'package.json', status: 'modified' }])
-  assert.deepEqual(a.map((b) => b.paths[0]), ['server/billing', 'server', 'web/members', 'package.json'])
-  assert.equal(a[0].sub, '2 files · server/billing')
-  assert.equal(areasOf(Array.from({ length: 20 }, (_, i) => ({ path: `d${i}/f.ts`, status: 'added' }))).length, 6)
-})
-
-test('a reply lands on the block it names, else where you asked, else on the work', () => {
-  const ex = { key: 'k', n: 1, ask: 'x', at: at(0), index: 0 }
-  assert.equal(blockOfExchange({ ...ex, reply: 'See `server/billing/invoice.ts`.' }, blocksB), 'area:server/billing')
-  assert.equal(blockOfExchange({ ...ex, reply: 'Nothing named.' }, blocksB, 'checks'), 'checks')
-  assert.equal(blockOfExchange({ ...ex, reply: 'Nothing named.' }, blocksB), 'subject')
-  assert.equal(blockOfExchange(ex, blocksB, 'gone'), 'subject')
-  assert.deepEqual(blockAnswer(blocksB.at(-1)!, 'what'), { title: 'Intent: 2 open', points: ['A?', 'B?'] })
-})
-
-test('the board: the work at the centre, every block on it, none over another, at every size', () => {
-  for (const area of [{ w: 1100, h: 700 }, { w: 700, h: 600 }, { w: 420, h: 480 }, { w: 900, h: 300 }]) {
-    const r = layoutBoard(blocksB, area)
-    assert.equal(r.size, blocksB.length)
-    const all = [...r.values()]
-    for (const x of all) assert.ok(x.x >= 0 && x.y >= 0 && x.x + x.w <= area.w + 0.5 && x.y + x.h <= area.h + 0.5, `off the board at ${area.w}x${area.h}: ${JSON.stringify(x)}`)
-    all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), `two blocks overlap at ${area.w}x${area.h}`)))
-    const c = r.get('subject')!
-    assert.ok(Math.abs(c.x + c.w / 2 - area.w / 2) < 1, 'centred across')
-    assert.ok(all.filter((x) => x !== c && x.y < c.y).length === 4 && all.filter((x) => x.y > c.y).length === 2, 'areas above, the rest below')
-  }
+test('the totals: since when, how many exchanges, what it cost', () => {
+  assert.deepEqual(totalsOf(feed), { since: at(0), exchanges: 3, cost: 1 })
 })

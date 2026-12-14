@@ -39,15 +39,16 @@ import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { Tabs } from '../../components/Tabs.tsx'
-import { cardMark, Details, ExplainSkeleton, named, questionBlocks, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { cardMark, Details, ExplainSkeleton, named, questionNodes, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
-import { Board } from './Board.tsx'
-import { areasOf, type BoardBlock, type Known } from './board.ts'
+import { Board, boardKeys } from './Board.tsx'
+import type { Known } from './board.ts'
+import { changeNodes, type WNode } from './whiteboard.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
-import { answerBox, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
+import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
 
 const Explain = lazy(() => import('../../components/Explain.tsx'))
 
@@ -162,9 +163,10 @@ export function NextPrThread(given: PrThreadProps) {
   const [tell, setTell] = useState(false)
   useEffect(() => { if (!asked) setTell(false) }, [asked])
   const answering = !!asked && !tell
-  const [about, setAbout] = useState<string>() // the Board's block you are on: the box asks about it
+  const [about, setAbout] = useState<string>() // the Board's box you are on: the box asks about it
+  const slideRef = useRef(slide); slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const box = (
-    <NextSteps thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question') : undefined} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(pr.id) } } : undefined)} thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question') : undefined} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                placeholder={answering ? 'Your answer…' : pr.closed ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR` : about && slide === 'board' ? `Ask about ${about}…` : 'Tell the agent…'} />
   )
   // the page's own reading of now, for the moment before /next has said its own (and when it can't be read)
@@ -357,19 +359,21 @@ export function NextPrThread(given: PrThreadProps) {
   const o = ex.data?.overlay
   const known: Known | undefined = useMemo(() => o && { nodes: ex.data?.nodes ?? {}, touched: o.touched, changes: o.facts.changes, impact: o.impact, dependents: o.facts.dependents }, [o, ex.data?.nodes])
   const ci = ciText(pr.ci, pr.status)
-  const blocks = useMemo((): BoardBlock[] => [
-    { id: 'subject', kind: 'subject', title: `#${pr.number} ${pr.title}`, sub: biz?.headline || facts.map((f) => f.text).slice(0, 2).join(' · '), paths: [],
+  const nodes = useMemo((): WNode[] => [
+    { key: 'change', kind: 'component', title: `#${pr.number} ${pr.title}`, sub: biz?.headline || facts.map((f) => f.text).slice(0, 2).join(' · '),
       body: biz?.what || undefined, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
-    ...(o ? areasOf(o.facts.changes) : []),
-    { id: 'checks', kind: 'checks', title: 'Checks', sub: ci.tone === 'fail' && pr.ci?.failing?.length ? `${pr.ci.failing.length} failing` : ci.text, tone: ci.tone, paths: [],
-      points: ci.tone === 'fail' ? pr.ci?.failing?.map((f) => `\`${f}\` fails`) : undefined, body: ci.tone === 'fail' ? undefined : `CI ${ci.text.toLowerCase()} on its head commit.` },
-    ...(pr.unresolved ? [{ id: 'threads', kind: 'threads' as const, title: 'Review threads', sub: `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} on you` : ''}`, tone: pr.awaiting ? 'wait' as const : 'idle' as const, paths: [],
-      body: pr.awaiting ? `${pr.awaiting} of them wait on your answer.` : 'None waits on you.' }] : []),
-    ...questionBlocks(talks.d),
-  ], [pr.number, pr.title, biz?.headline, biz?.what, o, ci.tone, ci.text, pr.ci?.failing, pr.unresolved, pr.awaiting, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
+    ...(o ? changeNodes(o.facts.changes) : []),
+    { key: 'checks', kind: 'component', title: 'Checks', sub: ci.tone === 'fail' && pr.ci?.failing?.length ? `${pr.ci.failing.length} failing` : ci.text, tone: ci.tone,
+      body: ci.tone === 'fail' ? undefined : `CI ${ci.text.toLowerCase()} on its head commit.` },
+    ...(ci.tone === 'fail' ? (pr.ci?.failing ?? []).map((f): WNode => ({ key: f, parent: 'checks', kind: 'check', title: f, sub: 'fails on the head commit', tone: 'fail', body: `\`${f}\` fails on the head commit.` })) : []),
+    { key: 'review', kind: 'component', title: 'Review', sub: pr.unresolved ? `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} on you` : ''}` : 'No open threads', tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok',
+      body: pr.awaiting ? `${pr.awaiting} of them wait on your answer.` : pr.unresolved ? 'None waits on you.' : undefined },
+    ...(pr.waitingRefs ?? []).slice(0, 40).map((r): WNode => ({ key: `thread:${r.thread ?? r.db ?? r.id}`, parent: 'review', kind: 'thread', title: r.thread || r.db ? `Thread ${r.thread ?? r.db}` : 'On the PR', sub: 'waits on you', tone: 'wait' })),
+    ...questionNodes(talks.d),
+  ], [pr.number, pr.title, biz?.headline, biz?.what, o, ci.tone, ci.text, pr.ci?.failing, pr.unresolved, pr.awaiting, pr.waitingRefs, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (
     <div className="work-boardcols">
-      <Board blocks={blocks} known={known} feed={all} working={working} onAbout={setAbout} />
+      <Board nodes={nodes} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} />
       <Vitals key={whole ? 'stack' : 'own'} d={talks.d} card={card} scope={scopeSwitch} />
     </div>
   )
