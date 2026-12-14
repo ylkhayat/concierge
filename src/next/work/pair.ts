@@ -123,7 +123,7 @@ const DOT_GAP = 5, FOOT = 22, GAP_H = 64, DOTS_LINE = 18, TIGHT = 22
 const CH = 6.7 // an average character of the small text, in px: whether a few words fit on one line (an estimate)
 const SIDE_MIN = 124 // narrower than this, the ways set aside go under the way chosen instead of beside it
 
-type Opts = { mode: Mode; fold: boolean; tight: boolean; extra: number }
+type Opts = { mode: Mode; fold: boolean; tight: boolean; extra: number; squeeze?: boolean }
 /** Where every node goes, from the counts and the column's size. Tries comfortable (words and file chip on two lines),
  *  compact (one line each), compact with the ways set aside folded ("5 set aside"), the same with the steps closer, then
  *  dense (the steps as numbered dots); the first that fits is it. With room to spare the gaps grow, within a limit, so
@@ -131,7 +131,9 @@ type Opts = { mode: Mode; fold: boolean; tight: boolean; extra: number }
 export function layoutOf(d: Diagram, size: { w: number; h: number }): Layout {
   const tries: Opts[] = [
     { mode: 'comfortable', fold: false, tight: false, extra: 0 }, { mode: 'compact', fold: false, tight: false, extra: 0 },
-    { mode: 'compact', fold: true, tight: false, extra: 0 }, { mode: 'compact', fold: true, tight: true, extra: 0 }, { mode: 'dense', fold: true, tight: false, extra: 0 },
+    { mode: 'compact', fold: true, tight: false, extra: 0 }, { mode: 'compact', fold: true, tight: true, extra: 0 },
+    { mode: 'compact', fold: true, tight: true, extra: 0, squeeze: true }, // still a line per step: smaller gaps, the open questions folded
+    { mode: 'dense', fold: true, tight: false, extra: 0 },
     { mode: 'dense', fold: true, tight: true, extra: 0 }, // the last resort (a peek): without before and the limits, which are in the cards
   ]
   let at = tries[0], out = place(d, size.w, at)
@@ -143,13 +145,13 @@ export function layoutOf(d: Diagram, size: { w: number; h: number }): Layout {
   return out
 }
 
-function place(d: Diagram, w: number, { mode, fold, tight, extra }: Opts): Layout {
-  const S = SIZE[mode], gap = S.gap + extra
+function place(d: Diagram, w: number, { mode, fold, tight, extra, squeeze }: Opts): Layout {
+  const S = squeeze ? { ...SIZE.compact, node: 26, gap: 4, row: 2 } : SIZE[mode], gap = S.gap + extra
   const boxes: Box[] = [], wires: Wire[] = []
   // the spine's stops (a badge's middle), each saying how the segment into it is drawn
   const stops: { y: number; look?: 'strong' | 'faint' }[] = []
   let y = 0
-  const two = (n: DNode, bw: number) => mode !== 'dense' && n.label.length * CH > bw - 22
+  const two = (n: DNode, bw: number) => mode !== 'dense' && !squeeze && n.label.length * CH > bw - 22
   const onSpine = (n: DNode, h: number, look?: 'strong' | 'faint', after = gap) => {
     const wrap = (n.kind === 'why' || n.kind === 'chosen' || n.kind === 'after') && two(n, w - IN)
     const hh = wrap ? h + 15 : h
@@ -166,7 +168,7 @@ function place(d: Diagram, w: number, { mode, fold, tight, extra }: Opts): Layou
   else {
     if (d.why) onSpine(d.why, S.node)
     const asides: DNode[] = fold && d.aside.length > 1 ? [{ id: 'aside:all', kind: 'asides', topic: 'intent', label: `${d.aside.length} set aside`, text: d.aside.map((x) => x.text).join(' · '), of: d.aside }] : d.aside
-    const opens: DNode[] = mode === 'dense' && d.open.length > 2 ? [{ id: 'open:all', kind: 'opens', topic: 'intent', label: `${d.open.length} open`, text: d.open.map((x) => x.text).join(' '), of: d.open }] : d.open
+    const opens: DNode[] = (mode === 'dense' || squeeze) && d.open.length > 1 ? [{ id: 'open:all', kind: 'opens', topic: 'intent', label: `${d.open.length} open`, text: d.open.map((x) => x.text).join(' '), of: d.open }] : d.open
     const side = [...asides, ...opens]
     const sideW = Math.floor((w - IN) * 0.46)
     const beside = !!d.chosen && side.length > 0 && sideW >= SIDE_MIN
@@ -204,9 +206,11 @@ function place(d: Diagram, w: number, { mode, fold, tight, extra }: Opts): Layou
     if (d.before && !(mode === 'dense' && tight)) onSpine(d.before, one, look())
     if (d.steps.length) {
       if (mode === 'dense') {
-        const per = Math.max(1, Math.floor((w - IN + DOT_GAP) / (DOT + DOT_GAP))), rows = Math.ceil(d.steps.length / per)
+        // as many rows as it takes, balanced (12 on two rows: 6 and 6, never 11 and 1), the dots evenly spaced
+        const most = Math.max(1, Math.floor((w - IN + DOT_GAP) / (DOT + DOT_GAP))), rows = Math.ceil(d.steps.length / most), per = Math.ceil(d.steps.length / rows)
+        const step = per > 1 ? Math.min(DOT + 12, (w - IN - DOT) / (per - 1)) : 0
         const l = look()
-        d.steps.forEach((s, k) => boxes.push({ id: s.id, kind: 'step', x: IN + (k % per) * (DOT + DOT_GAP), y: y + Math.floor(k / per) * (DOT + DOT_GAP), w: DOT, h: DOT, node: s }))
+        d.steps.forEach((s, k) => boxes.push({ id: s.id, kind: 'step', x: Math.round(IN + (k % per) * step), y: y + Math.floor(k / per) * (DOT + DOT_GAP), w: DOT, h: DOT, node: s }))
         stops.push({ y: y + DOT / 2, look: l })
         y += rows * DOT + (rows - 1) * DOT_GAP + 3
         boxes.push({ id: 'dots:line', kind: 'stepdots', x: IN, y, w: w - IN, h: DOTS_LINE })
@@ -245,9 +249,8 @@ export function stepIn(order: string[], at: string | undefined, by: 1 | -1): str
   return order[Math.max(0, Math.min(order.length - 1, i + by))]
 }
 
-/** The step a file on the Board stands for: the one at that file, else one at a file under that folder. */
-export function stepAt(d: Diagram, path?: string): string | undefined {
-  if (!path) return undefined
-  const all = [...d.steps, ...(d.after ? [d.after] : [])]
-  return (all.find((s) => s.file === path) ?? all.find((s) => s.file?.startsWith(`${path}/`)))?.id
+/** The steps a box on the Board stands for: every one at that file, or at a file under that folder. */
+export function stepsAt(d: Diagram, path?: string): string[] {
+  if (!path) return []
+  return [...d.steps, ...(d.after ? [d.after] : [])].filter((s) => s.file === path || s.file?.startsWith(`${path}/`)).map((s) => s.id)
 }

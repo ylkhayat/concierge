@@ -21,7 +21,7 @@ import type { Discussions } from '../../thread/Discussion.tsx'
 import { Noted, Remarks } from '../../thread/Remarks.tsx'
 import type { TopicCard } from '../../thread/Vitals.tsx'
 import { boardMark, boardShow, onBoardFile } from './Board.tsx'
-import { diagramOf, DOT, IN, layoutOf, stepAt, stepIn, type Box, type Diagram, type DNode, type Kind, type Topic } from './pair.ts'
+import { diagramOf, DOT, IN, layoutOf, stepsAt, stepIn, type Box, type Diagram, type DNode, type Kind, type Topic } from './pair.ts'
 import './pair.css'
 
 type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill' | 'quiet' | 'sub'>
@@ -135,7 +135,7 @@ const badge = (b: Box) => {
 }
 
 function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; diagram: Diagram; lay: ReturnType<typeof layoutOf>; size: { w: number; h: number }; still?: boolean; card?: CardProps; tiles: Record<Topic, string> }) {
-  const [cur, setCur] = useState<string>(), [hot, setHot] = useState<string>(), [pin, setPin] = useState<string>(), [lit, setLit] = useState<string>()
+  const [cur, setCur] = useState<string>(), [hot, setHot] = useState<string>(), [pin, setPin] = useState<string>(), [lit, setLit] = useState<string[]>([])
   const stage = useRef<HTMLDivElement>(null), pop = useRef<HTMLDivElement>(null)
   const order = useMemo(() => lay.order.filter((id) => !id.startsWith('gap:')), [lay])
   const byId = useMemo(() => new Map(lay.boxes.filter((b) => b.node).map((b) => [b.id, b])), [lay])
@@ -145,19 +145,29 @@ function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; 
   const fileOf = (id?: string) => (id ? byId.get(id)?.node?.file : undefined)
   useEffect(() => { if (!still) boardMark(fileOf(hot ?? pin)) }, [hot, pin, still]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => (still ? undefined : () => { boardMark(undefined) }), [still])
-  useEffect(() => (still ? undefined : onBoardFile((p) => setLit(stepAt(diagram, p)))), [diagram, still])
+  // the Board's file box you are on (selected) or pointing at: every step at that file lights
+  const [onBox, setOnBox] = useState<string>(), [overBox, setOverBox] = useState<string>()
+  useEffect(() => (still ? undefined : onBoardFile(setOnBox)), [still])
+  useEffect(() => {
+    if (still) return
+    const over = (e: PointerEvent) => { const k = (e.target as Element).closest?.('.xb-stage [data-node]')?.getAttribute('data-node') ?? undefined; setOverBox((o) => (o === k ? o : k)) }
+    document.addEventListener('pointerover', over)
+    return () => document.removeEventListener('pointerover', over)
+  }, [still])
+  useEffect(() => setLit(stepsAt(diagram, overBox ?? onBox)), [diagram, overBox, onBox])
   // a card pinned: beside its node, one at a time; Esc or a press outside closes it, the keys go back to the node
   useLayoutEffect(() => {
     const p = pop.current, a = pin ? nodeEl(pin) : undefined
     if (!p) return
     if (!pin || !a) { hide(p); return }
-    showAt(p, a, { side: 'left', align: 'start' })
-    if (byId.get(pin)?.kind === 'open') requestAnimationFrame(() => p.querySelector<HTMLElement>('[data-remark="mark"][aria-expanded="false"]')?.click()) // an open question: its answer field, ready
+    showAt(p, a, placeOf(a))
+    if (byId.get(pin)?.kind === 'open' || byId.get(pin)?.kind === 'opens') requestAnimationFrame(() => p.querySelector<HTMLElement>('[data-remark="mark"][aria-expanded="false"]')?.click()) // an open question: its answer field, ready
   }, [pin]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!pin) return
     const out = (e: PointerEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !nodeEl(pin)?.contains(t)) setPin(undefined) }
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopImmediatePropagation(); const was = pin; setPin(undefined); nodeEl(was)?.focus({ preventScroll: true }) } }
+    // Esc folds an open remark field first (the field's own Esc), then closes the card
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !pop.current?.querySelector('[data-remark="box"]')) { e.preventDefault(); e.stopImmediatePropagation(); const was = pin; setPin(undefined); nodeEl(was)?.focus({ preventScroll: true }) } }
     document.addEventListener('pointerdown', out, true); window.addEventListener('keydown', esc, true)
     return () => { document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true) }
   }, [pin]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -175,7 +185,7 @@ function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; 
   const repo = card?.prId?.split('#')[0], sha = /^[0-9a-f]{7,40}$/.exec(d.understanding?.brief?.version.split(':')[0] ?? '')?.[0]
   const href = (f: string, lines?: string) => { const [a, z] = (lines ?? '').split(/[-–]/).map((x) => Number(x.trim())); return repo && sha ? `https://github.com/${repo}/blob/${sha}/${f}${a ? `#L${a}${z ? `-L${z}` : ''}` : ''}` : undefined }
   const pinned = pin ? byId.get(pin)?.node : undefined
-  const dotsAt = (hot && byId.get(hot)?.kind === 'step' ? hot : undefined) ?? (cur && byId.get(cur)?.kind === 'step' ? cur : undefined) ?? (lit && byId.get(lit)?.kind === 'step' ? lit : undefined)
+  const dotsAt = (hot && byId.get(hot)?.kind === 'step' ? hot : undefined) ?? (cur && byId.get(cur)?.kind === 'step' ? cur : undefined) ?? lit.find((x) => byId.get(x)?.kind === 'step')
   const dotStep = dotsAt ? byId.get(dotsAt)?.node : undefined
 
   const item = (b: Box) => {
@@ -185,27 +195,30 @@ function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; 
     const said = !!notes(n.topic)[n.id]?.text?.trim() || !!n.of?.some((x) => notes(x.topic)[x.id]?.text?.trim())
     const inner = <>{badge(b)}<NodeWords b={b} />{n.changed && <i className="pp-new" aria-hidden />}{said && <i className="pp-said" aria-hidden />}</>
     const style = { transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }
-    const attrs = { 'data-id': b.id, 'data-kind': b.kind, 'data-mode': lay.mode, 'data-hot': hot === b.id ? '' : undefined, 'data-lit': lit === b.id ? '' : undefined, 'data-pinned': pin === b.id ? '' : undefined }
+    const attrs = { 'data-id': b.id, 'data-kind': b.kind, 'data-mode': lay.mode, 'data-hot': hot === b.id ? '' : undefined, 'data-lit': lit.includes(b.id) ? '' : undefined, 'data-pinned': pin === b.id ? '' : undefined }
     if (still) return <span key={b.id} className="pp-node" {...attrs} style={style}>{inner}</span>
     const said2 = `${KICK[n.kind] ?? `Step ${n.n}`}: ${n.text}${n.file ? `, in ${base(n.file)}` : ''}${n.changed ? ', new since you last looked' : ''}`
     return (
-      <HoverCard key={b.id} side="left" align="start" off={pin === b.id} card={<NodeCard n={n} sources={n.kind === 'why' || n.kind === 'chosen' ? diagram.sources : undefined} hint />}>
+      // (its card lines up with the column's right edge, whatever the node's own width: --pp-dx, pair.css)
+      <span key={b.id} className="contents" style={{ '--pp-dx': `${Math.max(0, Math.round(size.w - b.x - b.w))}px` } as React.CSSProperties}>
+      <HoverCard {...placeAt(b, lay.height)} off={pin === b.id} card={<NodeCard n={n} sources={n.kind === 'why' || n.kind === 'chosen' ? diagram.sources : undefined} hint />}>
         <Btn variant="ghost" size="sm" className="pp-node" {...attrs} style={style} aria-label={said2} aria-expanded={pin === b.id} tabIndex={(cur ?? order[0]) === b.id ? 0 : -1}
              onPointerEnter={() => setHot(b.id)} onPointerLeave={() => setHot((h) => (h === b.id ? undefined : h))}
              onFocus={() => { setCur(b.id); setHot(b.id) }} onBlur={() => setHot((h) => (h === b.id ? undefined : h))}
              onClick={() => { setCur(b.id); setPin(pin === b.id ? undefined : b.id) }}>{inner}</Btn>
       </HoverCard>
+      </span>
     )
   }
   return (
     <>
-      <div ref={stage} className="pp-stage" role={still ? undefined : 'group'} aria-label={still ? undefined : 'The picture: arrows walk it, Enter pins a node'} onKeyDown={still ? undefined : onKey}
-           style={{ width: size.w, height: lay.height, transform: `translateY(${top}px)` }}>
+      <div ref={stage} className="pp-stage" data-col role={still ? undefined : 'group'} aria-label={still ? undefined : 'The picture: arrows walk it, Enter pins a node'} onKeyDown={still ? undefined : onKey}
+           style={{ width: size.w, height: lay.height, transform: `translateY(${top}px)`, '--pp-col': `${size.w}px` } as React.CSSProperties}>
         <Wires lay={lay} w={size.w} />
         {lay.boxes.map(item)}
       </div>
       {!still && (
-        <div ref={pop} popover="manual" role="dialog" aria-label={pinned ? `${KICK[pinned.kind] ?? `Step ${pinned.n}`}, pinned` : undefined} className="pop hover-card pp-pin">
+        <div ref={pop} popover="manual" role="dialog" aria-label={pinned ? `${KICK[pinned.kind] ?? `Step ${pinned.n}`}, pinned` : undefined} className="pop hover-card pp-pin" style={{ '--pp-col': `${size.w}px`, '--pp-dx': `${pin && byId.get(pin) ? Math.max(0, Math.round(size.w - byId.get(pin)!.x - byId.get(pin)!.w)) : 0}px` } as React.CSSProperties}>
           {pinned && (
             <Remarks target={d[pinned.topic]!.target} topic={pinned.topic} notes={notes(pinned.topic)} onChange={card?.onChange ?? (() => {})} onSend={card?.onSteer} openOn="click">
               <NodeCard n={pinned} sources={pinned.kind === 'why' || pinned.kind === 'chosen' ? diagram.sources : undefined} noted />
@@ -221,6 +234,13 @@ function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; 
     </>
   )
 }
+
+/** Where a node's card opens: inside the column, at the column's width (pair.css), under the node in the picture's upper
+ *  half and over it in its lower half, so it covers other nodes of the picture and not the board's answer box beside it
+ *  (the browser flips it when the window has no room there). */
+const placeAt = (b: Box, height: number) => ({ side: b.y + b.h / 2 < height / 2 ? 'bottom' : 'top', align: 'end' }) as const
+/** A pinned card opens under its node (folding its remark field then only moves its foot); the browser flips it up when the window has no room. */
+function placeOf(_a: HTMLElement) { return { side: 'bottom', align: 'end' } as const }
 
 /** A node's few words, by its kind and the layout's size: a step's file as a small chip, on its own line when there is room. */
 function NodeWords({ b }: { b: Box }) {
