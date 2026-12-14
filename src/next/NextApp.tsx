@@ -5,7 +5,7 @@
 //
 // It keeps its own place in the address (shell/route.ts) and reads the live lists through the same hooks and the
 // same `*Live` parts as the old shell (App.tsx), which is untouched and is what shows when the switch is off.
-import { Activity as Pulse, Check, ClipboardList, Component, Inbox as InboxIcon, Layers, Library, Map as MapIcon, Monitor, Moon, Network, RefreshCw, Settings2, Sun, SwatchBook, Undo2, type LucideIcon } from 'lucide-react'
+import { Activity as Pulse, Check, ClipboardList, Component, Inbox as InboxIcon, Layers, LayoutGrid, Library, Map as MapIcon, Monitor, Moon, Network, RefreshCw, Settings2, Sun, SwatchBook, Undo2, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
 import type { Alert } from '../../server/alerts.ts'
@@ -28,6 +28,7 @@ import { useHeld } from '../held.ts'
 import { api, critUrl, isTyping, param, setDesign, setParam, useStable, useTheme, type PrView } from '../lib.ts'
 import { liveExec, livePrs, useLists, useMe, useStream } from '../live.ts'
 import { setMachineNames } from '../machineNames.ts'
+import { appColor } from '../appColor.ts'
 import { designOn, workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
 import { useApi } from '../query.ts'
 import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
@@ -274,15 +275,25 @@ export function NextApp() {
     r: () => { setWorkKind('pr'); go('work') }, e: () => { setWorkKind('ticket'); go('work') }, // the old shell's Review and Ship: Work, on that list
     s: () => go('standup'), k: () => go('skills'), c: () => { if (repos.length) goCodebase() },
     h: () => { const p = shell.pr && livePrs()?.find((x) => x.id === shell.pr!.id); if (p?.url) window.open(p.url, '_blank') },
+    '0': () => { if (focusRepos.length > 1) pickRepo(undefined) },
+    ...Object.fromEntries(focusRepos.slice(0, 9).map((r, i) => [String(i + 1), () => { if (focusRepos.length > 1) pickRepo(r) }])),
     ...(role === 'product' && { p: () => go('plans') }),
     ...(role === 'design' && { m: () => go('design', undefined, 'map'), t: () => go('design', undefined, 'tokens') }),
   }
   const dark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'))
   const oldDesign = () => { setDesign(''); location.assign('/' + location.search) }
+  // the repository switch: the rail's first control, and g 0 (every one) / g 1…9 (the nth) from anywhere
+  const repoName = (r: string) => r.split('/')[1] ?? r
+  const repoItems: MenuItem[] = [
+    { heading: 'Show' },
+    { id: 'repo:', label: 'Every repository', icon: focus ? LayoutGrid : Check, keys: 'g 0', onSelect: () => pickRepo(undefined) },
+    ...focusRepos.map((r, i) => ({ id: `repo:${r}`, label: r, icon: r === focus ? Check : undefined, keys: i < 9 ? `g ${i + 1}` : undefined, hint: away.has(r) ? 'Not on this machine' : held[r] ? 'No machine can work on it now' : undefined, onSelect: () => pickRepo(r) })),
+  ]
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
     ...(joined.length > 1 ? [...joined.map((r) => ({ id: `role:${r}`, label: `Work as ${ROLES[r].label}`, icon: r === role ? Check : ROLES[r].icon, onSelect: () => setRole(r) })), { separator: true as const }] : []),
-    ...(focusRepos.length > 1 ? [
+    // the rail's first control switches the repository; without a rail (a narrow window) it is here
+    ...(focusRepos.length > 1 && arr === 'one' ? [
       { heading: 'Repository' },
       { id: 'repo:', label: 'Every repository', icon: focus ? undefined : Check, onSelect: () => pickRepo(undefined) },
       ...focusRepos.map((r) => ({ id: `repo:${r}`, label: r, icon: r === focus ? Check : undefined, hint: away.has(r) ? 'Not on this machine' : held[r] ? 'No machine can work on it now' : undefined, onSelect: () => pickRepo(r) })),
@@ -345,7 +356,13 @@ export function NextApp() {
   return (
     <div ref={setRoot} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
       {arr !== 'one' && (
-        <Rail places={[...main, ...own]} more={plain(moreItems)} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} moreIcon={moreOn ? MORE_ICON[dest] : undefined} labelled={labelled} foot={<>
+        <Rail places={[...main, ...own]} more={plain(moreItems)} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} moreIcon={moreOn ? MORE_ICON[dest] : undefined} labelled={labelled} head={focusRepos.length > 1 && (
+          <Menu variant="ghost" label={focus ? `Repository: ${focus}. Switch` : 'Every repository. Switch'} tip={labelled ? undefined : focus ?? 'Every repository'} tipSide="right" side="right" align="start" items={plain(repoItems)} className={`mb-2 w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'}`}>
+            {focus ? <span aria-hidden className={`grid size-6 place-items-center rounded-ctl text-micro font-semibold uppercase ${appColor(focus).tile}`}>{repoName(focus).slice(0, 2)}</span>
+              : <span aria-hidden className="grid size-6 place-items-center rounded-ctl bg-fill text-fg-2"><LayoutGrid className="size-3.5" /></span>}
+            {labelled && <span className="max-w-full truncate px-1 text-micro font-medium">{focus ? repoName(focus) : 'All'}</span>}
+          </Menu>
+        )} foot={<>
           <AlertsButton pop={alertsPop} labelled={labelled} />
           <StatusButton pop={statusPop} labelled={labelled} />
           <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={plain(youItems)} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
