@@ -6,7 +6,7 @@ import { Button } from '../design/Button.tsx'
 import { planStream } from '../planStream.ts'
 import { Pick } from '../ui/Pick.tsx'
 
-export type Toast = (m: string, tone?: 'ok' | 'error') => void
+export type Toast = import('../toast.ts').Say
 // a change to a plan's own fields (its appetite in weeks; none: null)
 export type SetPlan = (v: Omit<Partial<Plan>, 'appetite'> & { appetite?: number | null }) => void
 export type Summary = { id: string; title: string; method: Plan['method']; count: number; made: number; busy?: boolean; creating?: boolean; at: string }

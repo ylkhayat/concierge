@@ -26,22 +26,34 @@ export function stagesOf(p: Plan, fits: boolean | undefined, github = false): St
     { id: 'linear', label: github ? 'GitHub' : 'Linear', done: items.length > 0 && items.every((n) => n.created), hint: github ? 'Created as GitHub issues' : 'Created in Linear' },
   ]
 }
-/** The new design: where the plan stands as ONE chip ("Step 4 of 5: Fit"); the five steps, named, are in its popover. */
-export function StageChip({ stages, onStep }: { stages: Stage[]; onStep: (s: Stage) => void }) {
+/** The new design's one "Plan" chip: where the plan stands (the five steps), the forecast it rests on (Tune) and the work cut from it, in one panel. */
+export function PlanChip({ stages, onStep, tune, cut, onRestore, onSelect }: { stages: Stage[]; onStep: (s: Stage) => void; tune?: ReactNode; cut?: { id: string; title: string }[]; onRestore?: (id: string) => void; onSelect?: (id: string) => void }) {
   const current = stages.findIndex((s) => !s.done)
+  const head = (t: string) => <p className="label px-3 pb-1 pt-2 text-fg-4">{t}</p>
   return (
-    <Pop label={current < 0 ? `All ${stages.length} steps done` : `Step ${current + 1} of ${stages.length}: ${stages[current].label}`} place={{ side: 'bottom', align: 'end' }}>
+    <Pop wide label={<span>Plan<span className="text-fg-3">{current < 0 ? ' · done' : ` · ${stages[current].label}`}</span></span>} place={{ side: 'bottom', align: 'end' }}>
+      {head(current < 0 ? `All ${stages.length} steps done` : `Step ${current + 1} of ${stages.length}`)}
       <ol aria-label="Where the plan stands" className="flex flex-col">
         {stages.map((s, i) => (
           <li key={s.id}>
             <Button variant="ghost" onClick={(e) => { const pop = e.currentTarget.closest<HTMLElement>('[popover]'); if (pop) hide(pop); onStep(s) }} aria-current={i === current ? 'step' : undefined} aria-label={`${s.label}${s.done ? ', done' : ''}`}
                     className={`flex w-full !items-start !justify-start gap-2 rounded-none !px-3 !py-1.5 text-left ${i === current ? 'bg-fill' : ''}`}>
               <span className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-micro ${s.done ? 'bg-ok/15 text-ok-text' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check aria-hidden className="size-3" /> : i + 1}</span>
-              <span className="min-w-0"><span className={`block text-small ${i === current ? 'font-semibold text-fg-1' : 'text-fg-2'}`}>{s.label}</span><span className="block whitespace-normal text-meta font-normal text-fg-3">{s.hint}</span></span>
+              <span className="min-w-0"><span className={`block text-small ${i === current ? 'font-semibold text-fg-1' : 'text-fg-2'}`}>{s.label}</span>{i === current && <span className="block whitespace-normal text-meta font-normal text-fg-3">{s.hint}</span>}</span>
             </Button>
           </li>
         ))}
       </ol>
+      {tune && <>{head('Tune the forecast')}<div className="flex flex-col items-start gap-3 px-3 pb-2 text-small">{tune}</div></>}
+      {cut && cut.length > 0 && <>
+        {head(`Cut from this plan · ${cut.length}`)}
+        <ul>{cut.map((n) => (
+          <li key={n.id} className="flex items-center gap-2 px-3 py-1 hover:bg-hover">
+            <Button variant="bare" onClick={() => onSelect?.(n.id)} className="min-w-0 flex-1 truncate text-left text-small text-fg-1">{n.title}</Button>
+            <Button variant="ghost" size="sm" onClick={() => onRestore?.(n.id)} tip="Bring it back" className="shrink-0 !text-accent-text">Restore</Button>
+          </li>
+        ))}</ul>
+      </>}
     </Pop>
   )
 }
@@ -106,7 +118,7 @@ export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'non
 
 /** The plan's one bar: where it stands and the verdict, how much of it to show, and the three numbers the forecast
  *  rests on (people, pace, appetite), all in reach. */
-export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools, lead, after }: { lead?: ReactNode; /** the new design: at the end of the row */ after?: ReactNode; p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
+export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools, lead, after, chip }: { lead?: ReactNode; /** the new design: the "Plan" chip's own parts (the steps, the work cut) */ chip?: { stages: Stage[]; onStep: (s: Stage) => void; cut: { id: string; title: string }[]; onRestore: (id: string) => void; onSelect: (id: string) => void }; /** the new design: at the end of the row */ after?: ReactNode; p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
   const nx = designNow() === 'next'
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1), pace = p.pace ?? 5
@@ -152,11 +164,14 @@ export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, 
       <Tabs size="sm" as="tab" label="How much to show" value={level ?? 'streams'} onChange={onLevel}
             options={[{ id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' }, { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' }, { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' }]} />
       <span className="min-w-0 flex-1" />
-      {lead}
+      {chip ? <PlanChip stages={chip.stages} onStep={chip.onStep} cut={chip.cut} onRestore={chip.onRestore} onSelect={chip.onSelect} tune={<>
+        <span className="text-fg-2"><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} · <b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
+        {status}{controls}{tools}
+      </>} /> : <>{lead}
       <TunePanel>
         <span className="text-fg-2"><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} · <b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
         {status}{controls}{tools}
-      </TunePanel>
+      </TunePanel></>}
       {after}
     </div>
   )

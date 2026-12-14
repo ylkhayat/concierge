@@ -15,7 +15,6 @@ import { LATER, type Because, type Gap, type Op, type Plan } from '../../server/
 import { ChevronRight } from 'lucide-react'
 import { Btn } from '../design/Button.tsx'
 import { designNow } from '../lib.ts'
-import { Pop } from '../next/kit/Pop.tsx'
 import { areaOf, initials } from '../planLook.tsx'
 import { planStream, ranksOf, sizeFor, type Slot } from '../planStream.ts'
 
@@ -115,7 +114,7 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
     while (k < 1.4) { k += 0.05; if (layout(gap, 0).end > room) { k -= 0.05; break } }
     L = layout(gap, 0)
     gap = Math.min(72, gap + (room - L.end) / Math.max(1, n + 1)); L = layout(gap, 0)
-    top = Math.max(0, (room - L.end) / 2); L = layout(gap, top)
+    top = nxd ? 0 : Math.max(0, (room - L.end) / 2); L = layout(gap, top) // the new design starts at the top: no void above the first stream
   }
   const { rows } = L
   let y = L.end - 10
@@ -405,17 +404,8 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
       )}
       {nxd && (
         <div ref={laterRef} className={`mx-5 mb-2 mt-1 flex h-9 shrink-0 items-center gap-3 rounded-ctl px-1 text-meta transition-colors ${drag?.moved ? (drag.overLater ? 'bg-fail/10 text-fail-text' : 'bg-hover text-fg-2') : 'text-fg-4'}`}>
-          {onMove && (cutNodes.length ? (
-            <Pop label={`${cutNodes.length} cut from this plan`} disabled={!!drag?.moved}>
-              {cutNodes.map((n) => (
-                <div key={n.id} className="group/c flex items-center gap-2 px-3 py-1.5 hover:bg-hover focus-within:bg-hover">
-                  <Btn variant="bare" onClick={() => onSelect(n.id)} className="min-w-0 flex-1 truncate text-left text-small text-fg-1">{n.created?.identifier ? `${n.created.identifier} ` : ''}{n.title}</Btn>
-                  <Btn variant="bare" onClick={() => onMove({ op: 'move', id: n.id, cut: false })} tip="Bring it back" className={`shrink-0 text-meta font-medium text-accent-text hover:underline focus-visible:opacity-100 pointer-coarse:opacity-100 ${narrow ? '' : 'opacity-0 group-hover/c:opacity-100'}`}>Restore</Btn>
-                </div>
-              ))}
-            </Pop>
-          ) : <span className="px-2">{drag?.moved ? 'Drop here to cut it' : 'Drag a ticket here to cut it from the plan'}</span>)}
-          {cutNodes.length > 0 && drag?.moved && <span>{drag.overLater ? 'Drop here to cut it' : 'Drag here to cut it'}</span>}
+          {/* what was cut, and Restore, is in the page's "Plan" chip; this is where a ticket is dropped to cut it */}
+          {onMove && <span className="px-2">{drag?.moved ? 'Drop here to cut it' : 'Drag a ticket here to cut it from the plan'}</span>}
           <span className="flex-1" />
           {foot}
         </div>

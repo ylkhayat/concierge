@@ -33,11 +33,12 @@ function Brief({ text }: { text?: string }) {
 
 
 // --- the chat: the planning partner, its questions as cards and what to do next one click away ------------------------
-export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angles, onExplore, calm, narrow }: { calm?: boolean; /** the new design: the panel is a sheet (under 820 or so): per-item controls stay in view */ narrow?: boolean; p: Plan; toast: Toast; say: Act<[string], Plan>; stage?: Stage; settings: ReactNode; onSelect?: (id: string) => void; onReplay?: (from: number) => void; angles?: Gap[]; onExplore?: (g: Gap) => void }) {
+export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angles, onExplore, calm, narrow, tab: shownTab, onTab, shown = true }: { /** false while it is kept hidden (the sheet shut): its tabs measure again when it shows */ shown?: boolean; /** the new design: the open tab is kept by the page (the sheet's title says it) */ tab?: 'chat' | 'asks' | 'brief'; onTab?: (t: 'chat' | 'asks' | 'brief') => void; calm?: boolean; /** the new design: the panel is a sheet (under 820 or so): per-item controls stay in view */ narrow?: boolean; p: Plan; toast: Toast; say: Act<[string], Plan>; stage?: Stage; settings: ReactNode; onSelect?: (id: string) => void; onReplay?: (from: number) => void; angles?: Gap[]; onExplore?: (g: Gap) => void }) {
   const [text, setText] = useState('')
   const [picks, setPicks] = useState<Record<number, number>>({})
   const nx = designNow() === 'next'
-  const [tab, setTab] = useState<'chat' | 'asks' | 'brief'>()
+  const [ownTab, setOwnTab] = useState<'chat' | 'asks' | 'brief'>()
+  const tab = onTab ? shownTab : ownTab, setTab = onTab ?? setOwnTab
   const scroll = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   // pinned to the newest line, also as replies render and grow; scrolling up unpins, back down pins again
@@ -116,7 +117,7 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
     <div className="flex min-h-0 flex-1 flex-col">
       {settings}
       <div className="flex h-11 shrink-0 items-center gap-3 px-4">
-        <Tabs size="sm" as="tab" label="What the panel shows" value={view} onChange={setTab}
+        <Tabs key={String(shown)} size="sm" as="tab" label="What the panel shows" value={view} onChange={setTab}
               options={[{ id: 'chat', label: 'Chat' }, { id: 'asks', label: asks.length ? `Questions ${asks.length}` : 'Questions' }, { id: 'brief', label: 'Brief' }]} />
       </div>
       <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">

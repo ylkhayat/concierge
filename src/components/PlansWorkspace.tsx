@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { designNow } from '../lib.ts'
-import { BESIDE, LIST_W, PageHead, useBoxWidth } from '../next/kit/PageHead.tsx'
+import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { useApi } from '../query.ts'
 import { Settled } from '../ui/Settled.tsx'
 import { NewPlan } from '../plans/list.tsx'
@@ -29,13 +29,15 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   const beside = width >= BESIDE
   const [pane, setPane] = useState<'list' | 'detail'>(() => (new URLSearchParams(location.search).get('plan') ? 'detail' : 'list'))
   const choose = (id: string) => { setOpen(id); setPane('detail') }
+  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
   if (nx) return (
     <div ref={root} className="flat flex h-full min-h-0">
       <nav aria-label="Plans" style={beside ? LIST_W : undefined} className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}>
-        <PageHead name="Plans" primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
+        <PageHead name="Plans" sub={list.data ? `${plans.length} plan${plans.length === 1 ? '' : 's'}` : undefined}
+                  help={{ what: 'Your plans: a brief broken down with an agent into streams and tickets, sent to Linear when you say so.', keys: [['j / k', 'walk the plans'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {plans.map((x) => (
-            <Button variant="ghost" key={x.id} onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
+            <Button variant="ghost" key={x.id} data-row onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
               <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
               <span className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}>
                 {(x.busy || x.creating) && current !== x.id ? (x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…') : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''} · ${x.method}`}
@@ -45,7 +47,8 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
         </div>
       </nav>
       <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${beside || pane === 'detail' ? '' : 'hidden'}`}>
-        {current === 'new' ? <>
+        {/* not mounted while hidden: a Tabs measured at zero width keeps its pill there (a stray bar) */}
+        {!beside && pane === 'list' ? null : current === 'new' ? <>
           {!beside && <div className="shrink-0 px-3 pt-2"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All plans</Button></div>}
           <NewPlan onMade={choose} toast={toast} />
         </> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} asSheet={width < SHEET} onBack={beside ? undefined : () => setPane('list')} /></Settled> : null}
