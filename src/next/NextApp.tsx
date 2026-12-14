@@ -54,7 +54,7 @@ import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
 
 // each view's code comes when the view is first opened (as in the old shell)
-const Running = lazy(() => import('../components/Running.tsx').then((m) => ({ default: m.Running })))
+const Agents = lazy(() => import('./agents/Agents.tsx').then((m) => ({ default: m.Agents })))
 const SkillsWorkspace = lazy(() => import('../components/SkillsWorkspace.tsx').then((m) => ({ default: m.SkillsWorkspace })))
 const PlansWorkspace = lazy(() => import('../components/PlansWorkspace.tsx').then((m) => ({ default: m.PlansWorkspace })))
 const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
@@ -166,7 +166,7 @@ export function NextApp() {
   const go = (d: Dest, sel?: string, view: DesignView = designView) => { if (d === dest && sel === selected && view === designView) return; write({ dest: d, selected: sel, design: view }, 'push') }
   /** Opens an item in the place you are in (the inbox or Work), or shuts it. The first one opened is a step Back
    *  returns from; walking from one to the next is not. */
-  const select = (id?: string) => { if (id === selected) return; write({ dest: listed || dest === 'design' || dest === 'standup' ? dest : 'work', selected: id, design: designView }, id && !selected ? 'push' : 'replace') }
+  const select = (id?: string) => { if (id === selected) return; write({ dest: listed || dest === 'design' || dest === 'standup' || dest === 'agents' ? dest : 'work', selected: id, design: designView }, id && !selected ? 'push' : 'replace') }
   const goPr = (id: string) => { if (listed) select(id); else { setWorkKind('pr'); go('work', id) } }
   const goTicket = (id: string) => { if (listed) select(id); else { setWorkKind('ticket'); go('work', id) } }
   const goCodebase = (repo = (focus && repos.includes(focus) ? focus : undefined) ?? (dest === 'codebase' ? selected : undefined) ?? repos[0]) => go('codebase', repo)
@@ -388,7 +388,7 @@ export function NextApp() {
                     </main>
                   </div>
                 )
-                : dest === 'agents' ? <Settled fill><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled>
+                : dest === 'agents' ? <Agents selected={selected} onSelect={select} onOpenPr={goPr} onOpenTicket={goTicket} onWork={() => go('work')} toast={toast} />
                 : dest === 'standup' ? <Settled fill><StandupLive onOpenTicket={goTicket} toast={toast} selected={selected} /></Settled>
                 : dest === 'skills' ? <SkillsWorkspace toast={toast} />
                 : dest === 'plans' ? <PlansWorkspace toast={toast} />

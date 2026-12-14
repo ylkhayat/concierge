@@ -21,11 +21,11 @@ type Held = Slot & { pr?: string; label?: string; run?: string }
 type Row = Run & { group: Group }
 type Group = typeof GROUPS[number]
 type Toast = (m: string, tone?: 'ok' | 'error') => void
-type Task = BgTask & { alive: boolean; cpu: number; mb: number; tail?: string }
+export type Task = BgTask & { alive: boolean; cpu: number; mb: number; tail?: string }
 const GROUPS = ['Working', 'Side missions', 'Holding a worktree'] as const
 const GROUP_ICON = { Working: Zap, 'Side missions': Layers, 'Holding a worktree': FolderGit2 }
 const colName = (x: Held) => x.path.split('/').pop() ?? x.path
-const baseOf = (r: Run) => (r.kind === 'pr' ? `/prs/${encodeURIComponent(r.id)}` : `/exec/${r.key.slice(5)}`)
+export const baseOf = (r: Pick<Run, 'kind' | 'id' | 'key'>) => (r.kind === 'pr' ? `/prs/${encodeURIComponent(r.id)}` : `/exec/${r.key.slice(5)}`)
 const MIN = 60_000
 /** Whether the window is wide enough for the worktree grid beside the runs; narrower, the worktrees are listed below them. */
 function useWide() {
@@ -114,7 +114,7 @@ const JobLine = ({ r, w, children }: { r: Run; w: Watch; children: ReactNode }) 
   return w.run ? <Terminal r={r} only={w}>{row}</Terminal> : row
 }
 /** One command in the terminal: its prompt line, then the last lines it printed, scrolled to the end. */
-function TermBlock({ cmd, meta, live, text, tall }: { cmd: string; meta: string; live: boolean; text?: string; tall?: boolean }) {
+export function TermBlock({ cmd, meta, live, text, tall, preClass }: { cmd: string; meta: string; live: boolean; text?: string; tall?: boolean; preClass?: string }) {
   const ref = useRef<HTMLPreElement>(null)
   // eslint-disable-next-line no-control-regex
   const lines = (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n').slice(tall ? -200 : -18).join('\n')
@@ -126,7 +126,7 @@ function TermBlock({ cmd, meta, live, text, tall }: { cmd: string; meta: string;
         <code className="min-w-0 flex-1 truncate text-term-cmd" title={cmd}>{cmd}</code>
         <span className={`shrink-0 tabular-nums ${live ? 'text-term-prompt' : 'text-term-dim'}`}>{live && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-term-prompt" />}{meta}</span>
       </p>
-      <pre ref={ref} className={`mt-1 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg ${tall ? 'h-[min(28rem,50vh)]' : 'max-h-48'}`}>{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
+      <pre ref={ref} className={`mt-1 overflow-auto leading-relaxed whitespace-pre-wrap break-all text-term-fg ${preClass ?? (tall ? 'h-[min(28rem,50vh)]' : 'max-h-48')}`}>{text === undefined ? <span className="text-term-dim">reading…</span> : lines || <span className="text-term-dim">nothing printed yet</span>}</pre>
     </div>
   )
 }

@@ -71,6 +71,7 @@ import { belongsTo, cleanWorktrees, worktrees } from './worktrees.ts'
 import { poolAll, poolHere } from './pool.ts'
 import { ciRed, flowInOf, flowOf, saidOf, viewFlow, workLeft, type Flow } from './flow.ts'
 import { ciAsk } from './ci.ts'
+import { phaseDoing } from '../src/phases.ts'
 import { planStacks, valid, validPrep, type Prep } from './plan.ts'
 import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, reloadConfig, fill, makeClones, CLONES, saveConfig, userConfig, workspaces } from './config.ts'
 import { accountOf, accounts, kindOf, available, identityOf, loginText, markLimited, setIdentity, providerFor, envOf as accountEnv, limitedUntil, llamaPulling, modelOf, ollamaOf, readCodexWindows, watchOllamas, ollamaState, openaiAuth, openaiLoginState, prepareHome, readOpenaiAuth, startOpenaiLogin, geminiSignedIn } from './providers.ts'
@@ -2217,23 +2218,25 @@ connectionsRoutes(app, { execBoard, pushConnectors: () => pushConnectors() }) //
 app.get('/pool', async (c) => c.json(await poolAll()))
 // The Running view: every agent at work or queued, any run something it started still runs for (or ended unread), and
 // the worktrees they hold (pool.ts). Each background list itself is read from the run's own /background.
+// what kind of work a PR's run is at, in the words the Agents view shows under its row
+const JOB_DOING: Record<string, string> = { review: 'Reviewing', revise: 'Revising', post: 'Posting the review', approve: 'Approving', publish: 'Publishing', reply: 'Replying' }
 app.get('/running', async (c) => {
   // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
   const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt))
   const watchesOf = (k: string) => Object.entries(state.watches ?? {}).filter(([, w]) => w.key === k).map(([id, w]) => ({ id, check: w.check, then: w.then, until: w.until, at: w.at, ...(w.job && { run: w.job.cmd, ...(w.job.log && { log: w.job.log }), ...(w.on && { on: w.on }), ...(w.job.error && { error: w.job.error }) }) }))
-  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf>; parent?: string; role?: string; helpers?: number }[] = []
+  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf>; parent?: string; role?: string; helpers?: number; doing?: string; costUsd?: number }[] = []
   // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
-  const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string, parent?: string, role?: string) => {
+  const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string, parent?: string, role?: string, doing?: string, costUsd?: number) => {
     const l = live(key), helpers = l.filter((t) => t.kind === 'agent' && !t.endedAt).length
-    runs.push({ key, kind, id, label, state: st, since, machine, ...(parent && { parent }), ...(role && { role }), ...(helpers && { helpers }), tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key) })
+    runs.push({ key, kind, id, label, state: st, since, machine, ...(parent && { parent }), ...(role && { role }), ...(helpers && { helpers }), ...(doing && { doing }), ...(costUsd && { costUsd: Math.round(costUsd * 100) / 100 }), tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key) })
   }
   for (const p of Object.values(state.prs)) {
     const j = p.job, on = j && (j.state === 'running' || j.state === 'queued')
-    if (on || live(p.id).length || watchesOf(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine)
+    if (on || live(p.id).length || watchesOf(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine, undefined, undefined, on ? JOB_DOING[j!.kind] : undefined, j?.sessionCostUsd)
   }
   for (const r of Object.values(state.execs)) {
     const on = r.state === 'running' || r.state === 'queued', k = `exec:${r.id}`
-    if (on || live(k).length || watchesOf(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine, r.parent, r.role)
+    if (on || live(k).length || watchesOf(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine, r.parent, r.role, on && r.state === 'running' && r.phase ? phaseDoing(r.phase) : undefined, r.costUsd)
   }
   // each worktree with the PR it is held for (by branch), when one is known
   const open = Object.values(state.prs).filter((p) => !p.closed)

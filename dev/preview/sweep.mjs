@@ -24,6 +24,7 @@ const SCREENS = [
   ['work', 'pr-110', pr(110), 'developer'],
   ['work', 'pr-111', pr(111), 'developer'],
   ['views', 'agents', '/running', 'developer'],
+  ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],
   ['views', 'codebase', '/codebase', 'developer'],
