@@ -13,9 +13,8 @@ const pr = (n) => `/review#acme/app%23${n}`
 const SCREENS = [
   // group, name, path, role
   ['shell', 'inbox', '/', 'developer'],
-  ['shell', 'inbox-item', '/#AC-200', 'developer'],
+  ['shell', 'inbox-item', '/inbox#AC-200', 'developer'],
   ['shell', 'work', '/work', 'developer'],
-  ['shell', 'settings', '/settings', 'developer'],
   ['work', 'ticket-200', '/ship#AC-200', 'developer'],
   ['work', 'ticket-202', '/ship#AC-202', 'developer'],
   ['work', 'ticket-207', '/ship#AC-207', 'developer'],
