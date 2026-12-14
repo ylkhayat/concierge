@@ -4,7 +4,7 @@ import type { Plan } from '../../server/plans.ts'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { anchorTo, hide, showAt } from '../design/pop.ts'
 import { Tip } from '../design/Tip.tsx'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
 import { remember } from '../query.ts'
 import { PickPill } from '../ui/Pick.tsx'
 import { Tabs } from '../components/Tabs.tsx'
@@ -32,11 +32,11 @@ export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stag
     <ol aria-label="Where the plan stands" className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
       {stages.map((s, i) => (
         <li key={s.id} className="flex items-center gap-1">
-          {i > 0 && <span aria-hidden className={`h-px w-4 max-sm:w-2 ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`} />}
+          {i > 0 && <span aria-hidden className={`h-px ${designNow() === 'next' ? 'w-2' : 'w-4 max-sm:w-2'} ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`} />}
           <Button variant="bare" onClick={() => onStep(s)} tip={`${s.label}: ${s.hint}`} aria-label={`${s.label}${s.done ? ', done' : ''}`} aria-current={i === current ? 'step' : undefined}
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-medium transition-colors ${i === current ? 'bg-fill-strong text-fg-1 ring-1 ring-line-strong' : s.done ? 'text-fg-2 hover:bg-hover hover:text-fg-1' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}>
             <span className={`flex size-4 items-center justify-center rounded-full text-micro ${i === current ? 'bg-surface-1' : s.done ? 'bg-ok/15 text-ok-text' : 'ring-1 ring-fg-4/40'}`}>{s.done ? <Check aria-hidden className="size-3" /> : i + 1}</span>
-            <span className={i === current ? '' : 'max-xl:hidden'}>{s.label}</span>
+            <span className={i === current ? '' : designNow() === 'next' ? 'hidden' : 'max-xl:hidden'}>{s.label}</span>
           </Button>
         </li>
       ))}
@@ -68,9 +68,25 @@ function TunePanel({ children }: { children: ReactNode }) {
   )
 }
 
+/** Where the plan stands in one phrase and its tone (the page's head says it; the Tune panel says the rest). */
+export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'none' } {
+  const pr = p.project
+  const people = p.people ?? Math.max(1, pr?.members ?? 1), pace = p.pace ?? 5
+  const f = forecast(p.nodes, people, pace, Date.now(), p.links)
+  const target = Date.parse(pr?.targetDate ?? '') || undefined
+  const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
+  const late = target ? Math.ceil((f.at - target) / DAY) : undefined
+  const over = appetiteEnd ? Math.ceil((f.at - appetiteEnd) / DAY) : undefined
+  const span = (d: number) => (d >= 10 ? ((w) => `${w} week${w === 1 ? '' : 's'}`)(Math.round(d / 7)) : `${d} day${d === 1 ? '' : 's'}`)
+  if (over !== undefined) return { verdict: over > 0 ? `${span(over)} over the ${p.appetite!.weeks}-week appetite` : `Fits the ${p.appetite!.weeks}-week appetite`, tone: over > 0 ? 'bad' : 'ok' }
+  if (late !== undefined) return { verdict: late > 0 ? `${span(late)} late` : 'On track', tone: late > 0 ? 'bad' : 'ok' }
+  return { verdict: `About ${Math.ceil(f.weeks)} week${Math.ceil(f.weeks) === 1 ? '' : 's'} of work left`, tone: 'none' }
+}
+
 /** The plan's one bar: where it stands and the verdict, how much of it to show, and the three numbers the forecast
  *  rests on (people, pace, appetite), all in reach. */
-export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools }: { p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
+export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools, lead }: { lead?: ReactNode; p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
+  const nx = designNow() === 'next'
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1), pace = p.pace ?? 5
   const f = forecast(p.nodes, people, pace, Date.now(), p.links)
@@ -105,9 +121,25 @@ export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, 
             <Button variant="bare" onClick={() => void set({ appetite: (p.appetite?.weeks ?? 0) + 1 })} aria-label="More time" className="rounded-r-ctl px-2 py-1 text-fg-3 hover:bg-fill-strong hover:text-fg-1">+</Button>
           </span>
         </span></Tip>
-        <Tip text="What the marks on the map mean"><PickPill on={legend} onClick={onLegend}>Key</PickPill></Tip>
-        <Tip text="The agreement: what product and engineering agreed (it wins), and the engineering decisions since"><PickPill on={prdOn} onClick={onPrd}>PRD</PickPill></Tip>
+        {!nx && <Tip text="What the marks on the map mean"><PickPill on={legend} onClick={onLegend}>Key</PickPill></Tip>}
+        {!nx && <Tip text="The agreement: what product and engineering agreed (it wins), and the engineering decisions since"><PickPill on={prdOn} onClick={onPrd}>PRD</PickPill></Tip>}
     </>
+  )
+  // the new design: the stage bar, the three views and Tune, in one row of a fixed height; the verdict is in the head
+  if (nx) return (
+    <div className="relative z-20 flex h-11 shrink-0 items-center gap-3 border-b border-line px-5 text-small">
+      {lead}
+      <span className="min-w-0 flex-1" />
+      <Tabs size="sm" as="tab" label="How much to show" value={level ?? 'streams'} onChange={onLevel}
+            options={[{ id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' }, { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' }, { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' }]} />
+      <TunePanel>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${!known ? 'bg-fill text-fg-1' : bad ? 'bg-fail/10 text-fail-text' : 'bg-ok/10 text-ok-text'}`}>
+          <span className={`size-1.5 rounded-full ${!known ? 'bg-fg-3' : bad ? 'bg-fail' : 'bg-ok'}`} />{verdict}
+        </span>
+        <span className="text-fg-2"><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} · <b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
+        {status}{controls}{tools}
+      </TunePanel>
+    </div>
   )
   return (
     <div className="relative z-20 space-y-1.5 border-b border-line px-4 py-2 text-small">

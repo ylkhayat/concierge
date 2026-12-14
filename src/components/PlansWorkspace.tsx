@@ -2,10 +2,12 @@
 // the right one map of the project (PlanStream): where it stands, what is done, going on, still to refine, and the
 // angles not explored yet, faint, one click from the planner. Not another Linear: the tickets themselves live there.
 // The parts are in src/plans/: this file is the list of plans and the choice between them; one plan is plans/view.tsx.
-import { Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowLeft, Plus } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import { designNow } from '../lib.ts'
+import { BESIDE, LIST_W, PageHead, useBoxWidth } from '../next/kit/PageHead.tsx'
 import { useApi } from '../query.ts'
 import { Settled } from '../ui/Settled.tsx'
 import { NewPlan } from '../plans/list.tsx'
@@ -17,6 +19,36 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   const [open, setOpen] = useState<string | 'new' | undefined>(() => new URLSearchParams(location.search).get('plan') ?? undefined)
   const plans = useMemo(() => list.data?.plans ?? [], [list.data])
   const current = open ?? (list.data ? (plans[0]?.id ?? 'new') : undefined)
+  // the new design: the list as the inbox's column; when the view is too narrow for it beside the plan it is a pane of its own
+  const nx = designNow() === 'next'
+  const root = useRef<HTMLDivElement>(null)
+  const width = useBoxWidth(root, nx)
+  const beside = width >= BESIDE
+  const [pane, setPane] = useState<'list' | 'detail'>(() => (new URLSearchParams(location.search).get('plan') ? 'detail' : 'list'))
+  const choose = (id: string) => { setOpen(id); setPane('detail') }
+  if (nx) return (
+    <div ref={root} className="flat flex h-full min-h-0">
+      <nav aria-label="Plans" style={beside ? LIST_W : undefined} className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}>
+        <PageHead title="Plans" primary={<Button variant="ghost" size="sm" icon={Plus} onClick={() => choose('new')}>New plan</Button>} />
+        <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+          {plans.map((x) => (
+            <Button variant="ghost" key={x.id} onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
+              <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
+              <span className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}>
+                {(x.busy || x.creating) && current !== x.id ? (x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…') : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''} · ${x.method}`}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </nav>
+      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${beside || pane === 'detail' ? '' : 'hidden'}`}>
+        {current === 'new' ? <>
+          {!beside && <div className="shrink-0 px-3 pt-2"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All plans</Button></div>}
+          <NewPlan onMade={choose} toast={toast} />
+        </> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} onBack={beside ? undefined : () => setPane('list')} /></Settled> : null}
+      </div>
+    </div>
+  )
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       {/* no room for the list beside the plan (a narrow window): the same choice as one line on top */}
