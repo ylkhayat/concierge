@@ -48,7 +48,7 @@ export function PostDialog({ pr, pick, onClose, toast }: { pr: PrView; pick?: Ve
   return (
     <Dialog {...named(`Decide on #${pr.number}`, found ? `${found} finding${found === 1 ? '' : 's'} from the review. Nothing reaches GitHub before you press one of the three.` : 'The review found nothing to flag. Nothing reaches GitHub before you press.')}
             open onClose={onClose} size="lg"
-            footer={<>{rest.map((c) => button(c, false))}{button(first, true)}</>}>
+            footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>{rest.map((c) => button(c, false))}{button(first, true)}</>}>
       <div className="space-y-3">
         <label className="block space-y-1.5">
           <span className="text-small font-medium text-fg-2">Your note <span className="font-normal text-fg-3">(optional, opens the review body)</span></span>

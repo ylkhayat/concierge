@@ -22,14 +22,14 @@ type Toast = (m: string, tone?: 'ok' | 'error') => void
 export const named = (title: ReactNode, description?: ReactNode) => ({ title, description })
 
 /** What a card's tab shows beside its name: a dot while it is written, failed, or holds a question still open (and how many). */
-export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: number; tip?: string } {
+export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: number; tip?: string; word?: string } {
   const tile = tileOf(d), view = d?.brief?.view
   const open = view && 'open' in view ? view.open?.length ?? 0 : 0
-  const count = open || undefined, asks = open ? `${open} question${open === 1 ? '' : 's'} still open · ` : ''
-  if (tile.state === 'writing') return { dot: 'run', count, tip: `${asks}Being written` }
-  if (tile.state === 'failed') return { dot: 'wait', count, tip: `${asks}${tile.why ?? 'Couldn’t be written'}` }
-  if (open) return { dot: 'wait', count, tip: `${asks}${tile.text}` }
-  if (tile.state === 'stale') return { dot: 'idle', tip: `${tile.text} · ${tile.why ?? 'out of date'}` }
+  const count = open || undefined, asks = open ? `${open} question${open === 1 ? '' : 's'} still open · ` : '', q = open ? `${open} question${open === 1 ? '' : 's'} still open` : ''
+  if (tile.state === 'writing') return { dot: 'run', count, tip: `${asks}Being written`, word: [q, 'being written'].filter(Boolean).join(', ') }
+  if (tile.state === 'failed') return { dot: 'wait', count, tip: `${asks}${tile.why ?? 'Couldn’t be written'}`, word: [q, 'could not be written'].filter(Boolean).join(', ') }
+  if (open) return { dot: 'wait', count, tip: `${asks}${tile.text}`, word: q }
+  if (tile.state === 'stale') return { dot: 'idle', tip: `${tile.text} · ${tile.why ?? 'out of date'}`, word: 'out of date' }
   return { tip: tile.text }
 }
 

@@ -60,7 +60,7 @@ export function answerBox(frame: RefObject<HTMLElement | null>) {
 export type WorkTab<Id extends string> = {
   id: Id; label: string
   dot?: StatusTone; count?: number // it holds something open: a dot in its tone, and how many
-  slot?: boolean // its mark arrives after the page (a card being read): its room is kept, so no tab moves when it does
+  word?: string // what its dot means, in words for who can't see it (the tab's tip says it in a line)
   tip?: string // where it stands, in a line
   fill?: boolean // its content scrolls itself (a map)
 }
@@ -108,7 +108,8 @@ function TabBar<Id extends string>({ tabs, tab, onTab, panel, row }: { tabs: Wor
         return (
           <Button key={t.id} variant="ghost" role="tab" aria-selected={tab === t.id} aria-controls={panel} tabIndex={tab === t.id ? 0 : -1} tip={t.tip} tipSide="bottom" className="work-tab" onClick={() => onTab(t.id)}>
             {t.label}
-            {(t.dot || !!t.count || t.slot) && <span className={t.slot ? 'work-dot work-dot-slot' : 'work-dot'} style={{ '--dot': DOT[t.dot ?? 'wait'] } as React.CSSProperties}>{(t.dot || !!t.count) && <i aria-hidden />}{!!t.count && <span>{t.count}</span>}<span className="sr-only">{t.count ? ' open' : ''}</span></span>}
+            {/* every tab keeps the dot's room (a dot, or a dot and a count), so no tab moves when a mark arrives and the gaps are even */}
+            <span className="work-dot" style={{ '--dot': DOT[t.dot ?? 'wait'] } as React.CSSProperties}>{(t.dot || !!t.count) && <i aria-hidden />}{!!t.count && <span aria-hidden>{t.count}</span>}{(t.dot || !!t.count) && <span className="sr-only"> {t.word ?? t.tip ?? 'open'}</span>}</span>
           </Button>
         )
       })}
