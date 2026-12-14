@@ -38,7 +38,7 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
-import { CardTab, cardMark, Details, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
+import { CardTab, cardMark, Details, ExplainSkeleton, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
@@ -341,15 +341,15 @@ export function NextPrThread(given: PrThreadProps) {
   const toOverview = () => setOpen(wide ? 'activity' : 'overview')
   const overview = open === 'description' ? <SubView back="Overview" onBack={toOverview}><Description pr={pr} /></SubView>
     : open === 'ticket' && props.ticket ? <SubView back="Overview" onBack={toOverview}><div className="space-y-3 px-5 pb-5"><p className="text-body font-semibold text-fg-1">{props.ticket.title}</p>{props.ticket.description.trim() ? <Md text={props.ticket.description} /> : <p className="text-small text-fg-3">No description.</p>}</div></SubView>
-    : <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setOpen(t)} ci={ciText(pr.ci, pr.status)} />
+    : <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setOpen(t)} ci={ciText(pr.ci, pr.status)} steady />
   const pane = tab === 'overview' ? <div className="work-pane work-over">{overview}</div>
     : tab === 'intent' || tab === 'understanding' ? <CardTab key={whole ? 'stack' : 'own'} topic={tab} d={talks.d} scope={scope} {...card} />
     : tab === 'domain' ? <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
     : tab === 'stack' ? <div className="work-pane work-pane-pad space-y-3">{stackNext}<StackList items={items} current={pr.id} onOpen={openItem} /></div>
     : open === 'turns' ? <SubView back="Explain" onBack={() => setOpen('explain')}><Turns pr={pr} /></SubView>
     : tab === 'explain' ? (
-      <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner size="lg" className="text-fg-4" /></div>}>
-        <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lean lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
+      <Suspense fallback={<ExplainSkeleton />}>
+        <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lean loading={<ExplainSkeleton />} lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
       </Suspense>
     ) : undefined
 

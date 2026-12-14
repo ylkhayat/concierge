@@ -7,7 +7,7 @@ import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
-import { Skeleton } from '../../design/Skeleton.tsx'
+import { Skeleton, SkeletonBox } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
@@ -153,4 +153,27 @@ export function useSend() {
     busy.current = true; why.current = undefined
     return sending.run(url, body).then((r) => { busy.current = false; if (why.current) throw why.current; return r })
   }
+}
+
+/** The Explain tab before it is read: the tour's own layout (the perspective switch, the steps beside the step) at the
+ *  sizes it will have, so what loads lands on it. */
+export function ExplainSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading the explanation" className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-3 py-2"><SkeletonBox className="h-11 w-full max-w-sm rounded-ctl" /></div>
+      <div className="flex min-h-0 flex-1 md:flex-row">
+        <div className="hidden min-h-0 flex-col gap-0.5 overflow-hidden border-r border-line bg-fill/60 p-2 md:flex md:w-66 md:shrink-0">
+          <SkeletonBox className="mb-3 h-9 rounded-ctl" />
+          {Array.from({ length: 8 }, (_, i) => <SkeletonBox key={i} delay={i * 60} className="h-11 shrink-0 rounded-chip" />)}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 px-8 py-6">
+            <SkeletonBox className="h-4 w-20" /><SkeletonBox className="h-8 w-28 rounded-full" />
+            <Skeleton lines={3} size="body" />
+          </div>
+          <div className="flex h-14 shrink-0 items-center justify-end px-6"><SkeletonBox className="h-9 w-36 rounded-ctl" /></div>
+        </div>
+      </div>
+    </div>
+  )
 }

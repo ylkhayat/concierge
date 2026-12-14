@@ -481,7 +481,7 @@ const openCache = new Map<string, Set<string>>()
 
 export type Lens = 'tour' | 'business' | 'technical' | 'norms'
 const LENSES: Lens[] = ['tour', 'business', 'technical', 'norms']
-function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns, lean }: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void; lean?: boolean }) {
+function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns, lean, loading }: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void; lean?: boolean; loading?: ReactNode }) {
   // a role sees only its views (Product and Design: the tour and business); one it doesn't see opens as the tour
   const asked = lenses.includes(param('view') as Lens) ? param('view') : null
   // which way you read it (Business, Technical or the Tour) is kept in the URL, so a reload lands on the same one
@@ -651,6 +651,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns, lean 
   const o = d?.overlay
 
   if (!d) {
+    if (loading) return <>{loading}</>
     return (
       <div className="relative h-full overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle,rgb(161_161_170/0.25)_1px,transparent_1px)] [background-size:18px_18px] opacity-60" />
@@ -788,7 +789,7 @@ function Canvas({ pr, toast, prs = [], onSelect, lenses = LENSES, onTurns, lean 
               <>
                 <span>Explained without a codebase map, so only folders earlier PRs touched were known.</span>
                 <Button variant="bare" onClick={afterMap} className="font-semibold text-accent-text underline-offset-2 hover:underline">
-                  Map the codebase{plan ? ` (~$${plan.estimateUsd.toFixed(2)})` : ''} and re-explain
+                  Map the codebase{plan ? ` (~$${plan.estimateUsd.toFixed(2)})` : lean ? <span aria-hidden className="invisible"> (~$0.00)</span> : ''} and re-explain
                 </Button>
               </>
             ) : (
@@ -1107,7 +1108,7 @@ function Legend({ business }: { business?: boolean }) {
   )
 }
 
-export default function Explain(props: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void; lean?: boolean }) {
+export default function Explain(props: { pr: PrView; toast: (m: string, tone?: 'ok' | 'error') => void; prs?: PrView[]; onSelect?: (id: string) => void; lenses?: Lens[]; onTurns?: () => void; lean?: boolean; loading?: ReactNode }) {
   return <ReactFlowProvider><Canvas key={props.pr.id} {...props} /></ReactFlowProvider>
 }
 

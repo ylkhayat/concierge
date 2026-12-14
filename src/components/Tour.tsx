@@ -100,6 +100,8 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish, quiet }: { quiet?:
     },
   }
   const [stepsOpen, setStepsOpen] = useState(false)
+  // (the next design) the step you are on stays in view in the list, down to the last ones
+  useEffect(() => { if (quiet) document.querySelector('nav[aria-label="Tour steps"] [aria-current=true]')?.scrollIntoView({ block: 'nearest' }) }, [quiet, pos.i])
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (isTyping(e) || e.metaKey || e.ctrlKey || document.querySelector('dialog[open]')) return
@@ -150,7 +152,7 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish, quiet }: { quiet?:
           <div className="flex items-center gap-2 text-meta font-semibold text-fg-3"><Compass className="size-3.5 text-accent" />Tour<span className="ml-auto tabular-nums">{pos.seen.size}/{steps.length}</span></div>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-fill-strong"><div className="h-full rounded-full bg-accent transition-all duration-500 ease-[var(--ease-snappy)]" style={{ width: `${pct}%` }} /></div>
         </div>
-        <ol className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+        <ol className={`min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3 ${quiet ? 'tour-more' : ''}`}>
           {steps.map((s, i) => {
             const on = i === pos.i, seen = pos.seen.has(i)
             return (
