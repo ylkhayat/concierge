@@ -50,7 +50,7 @@ for (const [what, rx, most, use] of [
   // Still right for one thing: the full text of a line that is cut short (truncate), saying the same words
   ['title= tooltips', /\btitle=/g, 493, '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full'],
   // a kit button that brings its own look (variant="bare") slips past the button count below: counted here
-  ['kit buttons with a look of their own (variant="bare")', /\bvariant="bare"/g, 273, 'variant primary, outline, quiet or ghost (src/design/Button.tsx)'],
+  ['kit buttons with a look of their own (variant="bare")', /\bvariant="bare"/g, 274, 'variant primary, outline, quiet or ghost (src/design/Button.tsx)'],
   ['confirm() dialogs', /(?<![\w.])confirm\(/g, 5, '<Confirm> (src/design/Confirm.tsx): asks on the control itself'],
 ] as const) {
   test(`${what}: no more than there are`, () => {

@@ -429,6 +429,11 @@ let standupWritten
 const json = (res, v, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
 // what changed is said to every open page, as the server does (live.ts stale): the pages showing it read it again
 const pages = new Set()
+let kept
+const alertsNow = () => (kept ??= process.env.MOCK_ALERTS ? ALERTS_() : [])
+let STATUS = process.env.MOCK_STATUS
+const healthOf = () => ({ spentToday: STATUS === 'degraded' ? 18.4 : 6.1, settings: { maxJobs: 4, dailyBudgetUsd: 20 }, lastPollAt: new Date(Date.now() - 95e3).toISOString(), polling: false, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })), ...(process.env.MOCK_PUBLISH && { publish: process.env.MOCK_PUBLISH }) })
+const pushAlerts = () => { for (const r of pages) r.write(`event: alerts\ndata: ${JSON.stringify(alertsNow())}\n\n`) }
 const stale = (...paths) => { for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`) }
 const bodyOf = (req) => new Promise((done) => { let b = ''; req.on('data', (c) => { b += c }); req.on('end', () => { try { done(JSON.parse(b || '{}')) } catch { done({}) } }) })
 http.createServer(async (req, res) => {
@@ -458,6 +463,17 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && p === '/exec/plan') { const b = await bodyOf(req); return json(res, { stacks: (b.ids ?? []).map((i) => [i]), why: 'Nothing builds on another' }) }
   if (req.method === 'POST' && p === '/exec') { const b = await bodyOf(req); return json(res, { stacks: b.stacks ?? (b.ids ?? []).map((i) => [i]) }) }
+  // alerts the page changes or the test pushes: /alerts/seen marks them, /mock/alert?action=&tone=&who=&detail=&pr= adds an update to a PR's alert and tells every open page
+  if (p === '/alerts/seen') { const b = await bodyOf(req); const list = alertsNow(); for (const a of list) if (!b.keys || b.keys.includes(a.key)) a.seen = new Date().toISOString(); pushAlerts(); return json(res, { ok: true }) }
+  if (p.startsWith('/mock/alert')) {
+    const q = new URL(req.url, 'http://x').searchParams, list = alertsNow(), n = q.get('pr') ?? '6100', key = `pr:acme/app#${n}`
+    const a = list.find((x) => x.key === key) ?? (list.unshift({ key, kind: 'pr', target: `acme/app#${n}`, label: `#${n}`, title: q.get('title') ?? 'A pushed alert', updates: [], at: '' }), list[0])
+    const at = new Date().toISOString(); a.updates.push({ at, tone: q.get('tone') ?? 'info', action: q.get('action') ?? 'run-finished', source: { kind: q.get('kind') ?? 'agent', name: q.get('who') ?? 'Review' }, detail: q.get('detail') ?? undefined, needs: q.get('needs') === '1' || undefined, pin: q.get('pin') === '1' || undefined, text: `${q.get('who') ?? 'Review'} ${q.get('action')}` }); a.at = at; delete a.seen
+    pushAlerts(); return json(res, { ok: true })
+  }
+  if (p === '/mock/reset-alerts') { kept = undefined; pushAlerts(); return json(res, { ok: true }) }
+  if (p === '/mock/status') { STATUS = new URL(req.url, 'http://x').searchParams.get('state') ?? 'good'; for (const r of pages) r.write(`event: health\ndata: ${JSON.stringify(healthOf())}\n\n`); return json(res, { ok: true }) }
+  if (req.method === 'POST' && p.startsWith('/machines/joins/')) return json(res, { ok: true })
   // MOCK_HELD=1: no machine can work on acme/app now (the work pages are read only)
   if (process.env.MOCK_HELD && p === '/repos/held') return json(res, { 'acme/app': 'the studio is offline' })
   if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {
@@ -466,10 +482,12 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     pages.add(res); req.on('close', () => pages.delete(res))
     const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
-    ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', process.env.MOCK_ALERTS ? ALERTS_() : [])
+    ev('prs', listPrs); ev('exec', { actions: [], missing: [], tickets: listTickets, at: new Date().toISOString(), polling: false, configured: true, hasKey: true }); ev('alerts', alertsNow())
     if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '')) ev('health', { spentToday: 0, settings: { dailyBudgetUsd: 20 }, base: { 'acme/app': process.env.MOCK_CODEBASE === 'running' ? { state: 'running', queuedAt: new Date().toISOString(), startedAt: new Date().toISOString(), step: 'Reading apps/web', done: 41 } : { state: 'failed', queuedAt: new Date().toISOString(), endedAt: new Date().toISOString(), error: 'The checkout is missing: clone acme/app first' } } })
     // the sidebar meter's week: the same dollars the accounts' use panel counts (Claude: (n * 1.3) % 5 a day, Claude (work): 0.8)
-    if (!/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '') && process.env.MOCK_SETTINGS !== 'empty') ev('health', { spentToday: 0.8, settings: { dailyBudgetUsd: null }, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })) })
+    // MOCK_STATUS=good|degraded (/mock/status?state= changes it live): the Status panel's data (a budget near its cap, a machine down); /load below says the machines
+    if (STATUS) ev('health', healthOf())
+    else if (!/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '') && process.env.MOCK_SETTINGS !== 'empty') ev('health', { spentToday: 0.8, settings: { dailyBudgetUsd: null }, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })) })
     // MOCK_PATCH_MS=n: every n ms one PR changes (the second of the list: its size grows), sent as the server sends a
     // change (prs-patch); MOCK_TALK_MS=n: every n ms the first PR's run says a line (activity). For counting what the
     // page draws again for each (dev/overhaul/client-bench.mjs)
@@ -757,6 +775,7 @@ http.createServer(async (req, res) => {
     if (p === '/providers') return json(res, { use: { review: 'claude', revise: 'claude', exec: 'claude-2', small: 'claude' }, fallback: ['claude', 'claude-2', 'openai'], budgets: { 'claude-2': 5 }, stopAt: 90, login: { claude: { done: true, ok: true } },
       routing: [['review', 'Claude'], ['revise', 'Claude'], ['exec', 'Claude (work)'], ['small', 'Claude']].map(([work, label]) => ({ work, chosen: work === 'exec' ? 'claude-2' : 'claude', using: work === 'exec' ? 'claude' : 'claude', label: work === 'exec' ? 'Claude' : label, chosenLabel: label, stuck: false, ...(work === 'exec' ? { why: 'At its limit until 18:40', until: now + 3600 } : {}) })), accounts })
     if (p === '/usage/accounts') return json(res, accounts.map((a, i) => ({ id: a.id, label: a.label, kind: a.kind, using: i === 0, windows: a.kind === 'claude' ? { five: { used: i ? 0.96 : 0.41, resetsAt: now + 7200 }, seven: { used: i ? 0.62 : 0.33, resetsAt: now + 4 * 86400 } } : undefined, days: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: day(n), usd: i === 0 ? (n * 1.3) % 5 : i === 1 ? 0.8 : 0, input: 1e5, output: 2e4, runs: i < 2 ? 3 : 0 })) })))
+    if (p === '/load' && STATUS) { const bad = STATUS === 'degraded'; return json(res, { tools: 0, runs: [{ key: 'a', label: 'Review #102', machine: 'studio' }, { key: 'b', label: 'Ship AC-200', machine: 'studio' }, { key: 'c', label: 'Revise #103', machine: 'macbook-air' }], strays: 0, queued: bad ? 3 : 0, crit: [], machine: { cores: 12, freeMb: bad ? 900 : 9000, diskFreeGb: 380, diskGb: 994 }, total: { cpu: bad ? 1000 : 310, usedMb: 19000, cores: 12, mb: 32768, freeMb: 9000 }, machines: [{ name: 'studio', up: true, slots: 3, running: 2, freeMb: 9000 }, { name: 'macbook-air', up: true, slots: 2, running: 1, freeMb: 4000 }, { name: 'mini-server', up: !bad, slots: 2, running: 0, freeMb: 2000 }, ...(process.env.MOCK_MACHINES ? ['ci-1', 'ci-2', 'ci-3', 'gpu-box', 'old-imac'].map((name) => ({ name, up: true, slots: 2, running: 1, freeMb: 3000 })) : [])] }) }
     if (p === '/claude-auth') return json(res, { loggedIn: true, method: 'claude.ai', email: 'me@acme.com', usingLogin: true })
     if (p === '/machines/stats') return json(res, { workSlots: 2, several: true, latest: { app: { sha: 'bbbbbbb1111', at: new Date(Date.now() - 36e5).toISOString() } }, machines: [
       { name: 'studio', role: 'primary', control: true, work: true, cores: 12, cpu: 31, agentsCpu: 18, mb: 32768, usedMb: 19000, agentsMb: 6000, diskGb: 994, diskUsedGb: 610, running: 2, slots: 3, room: 1, version: '811-aaaaaaa', behind: ['app'] },
@@ -787,8 +806,38 @@ http.createServer(async (req, res) => {
   }
   json(res, { error: 'mock' }, 404)
 }).listen(+(process.env.MOCK_PORT ?? 4799), () => console.log(`mock API on ${process.env.MOCK_PORT ?? 4799}`))
-// MOCK_ALERTS=1: what happened, for the alerts panel
-function ALERTS_() { const at = (m) => new Date(Date.now() - m * 60_000).toISOString(); return [
-  { key: 'a1', kind: 'ticket', target: 'AC-205', label: 'AC-205', title: 'Paused member still gets product emails?', at: at(4), updates: [{ at: at(4), tone: 'you', text: 'The agent asks: should a paused member still get product emails, or only billing ones?' }] },
-  { key: 'a2', kind: 'pr', target: 'acme/app#101', label: '#101', title: 'fix(billing): how billing handles a paused seat before it changes the proration path', at: at(20), updates: [{ at: at(20), tone: 'warn', text: 'Its run failed: a tool was refused twice.' }] },
-  { key: 'a3', kind: 'pr', target: 'acme/app#107', label: '#107', title: 'fix(billing): paused seat', at: at(55), updates: [{ at: at(55), tone: 'ok', text: 'Review is ready.' }] }] }
+// MOCK_ALERTS=1: what happened, for the alerts panel: every action and every kind of source, some grouped, some seen,
+// system ones with their actions (MOCK_ALERTS=empty: none). /mock/alert?action=ci-red pushes one more, live, to every open page.
+function ALERTS_() {
+  if (process.env.MOCK_ALERTS === 'empty') return []
+  const at = (m) => new Date(Date.now() - m * 60_000).toISOString()
+  const U = (m, action, tone, source, detail, extra = {}) => ({ at: at(m), tone, action, source, detail, text: `${source?.name ?? ''} ${action}${detail ? `: ${detail}` : ''}`, ...extra })
+  const pr = (n, title, updates, seen) => ({ key: `pr:acme/app#${n}`, kind: 'pr', target: `acme/app#${n}`, label: `#${n}`, title, updates, at: updates.at(-1).at, ...(seen && { seen: at(seen) }) })
+  const tk = (id, title, updates, seen) => ({ key: `ticket:${id}`, kind: 'ticket', target: id, label: id, title, updates, at: updates.at(-1).at, ...(seen && { seen: at(seen) }) })
+  const sys = (id, label, updates) => ({ key: `system:${id}`, kind: 'system', target: id, label, title: label, updates, at: updates.at(-1).at })
+  const agent = (name) => ({ kind: 'agent', name }), person = (name) => ({ kind: 'person', name, avatar: `https://i.pravatar.cc/32?u=${name}` })
+  return [
+    // one item with several fresh updates: a group
+    pr(6001, 'fix(billing): how billing handles a paused seat before it changes the proration path', [
+      U(70, 'run-started', 'info', agent('Revise')), U(64, 'run-finished', 'ok', agent('Revise')), U(40, 'ci-red', 'warn', { kind: 'ci' }, 'unit, e2e', { needs: true }),
+      U(22, 'review-posted', 'info', person('martin'), 'asked for changes'), U(9, 'comment', 'you', person('lee'), '2 new comments', { needs: true }), U(4, 'asks-you', 'you', agent('Revise'), 'keep the paused seat free?', { needs: true })]),
+    tk('WA-1524', 'Paused member still gets product emails?', [U(11, 'asks-you', 'you', agent('Ship'), 'only billing emails, or all?', { needs: true })]),
+    pr(6002, 'chore(ui): tidy the seat table', [U(15, 'review-requested', 'you', person('nadia'), undefined, { needs: true })]),
+    pr(6003, 'feat(export): stream large exports', [U(18, 'run-failed', 'warn', agent('Review'), 'a tool was refused twice', { needs: true })]),
+    pr(6004, 'fix(auth): refresh the token earlier', [U(26, 'ci-green', 'ok', { kind: 'ci' }), U(19, 'published', 'ok', { kind: 'concierge', name: 'Publish' }, '3 PRs')]),
+    pr(6005, 'refactor(db): split the pool', [U(31, 'job-finished', 'ok', { kind: 'job', name: 'pnpm test:e2e' }, 'rerun the failed jobs'), U(30, 'watch-fired', 'ok', { kind: 'concierge', name: 'Watch' }, 'merge it')]),
+    pr(6006, 'fix(api): retry on 502', [U(33, 'job-failed', 'warn', { kind: 'job', name: 'pnpm eval' }, 'exit code 1', { needs: true })]),
+    pr(6007, 'chore(deps): bump', [U(36, 'merged', 'ok', { kind: 'github', name: 'martin' }), U(45, 'pushed', 'info', person('lee'), 'a1b2c3d')]),
+    pr(6008, 'docs: runbook', [U(41, 'closed', 'info', person('nadia')), U(48, 'run-stuck', 'warn', agent('Review'), 'no output for 15 minutes')]),
+    pr(6009, 'feat(ui): bookmarks', [U(50, 'status-changed', 'info', { kind: 'concierge', name: 'Bookmark' }, 'Ready to merge', { pin: true }), U(55, 'handed-over', 'info', agent('Ship'), 'to AC-210')]),
+    tk('AC-210', 'Handover target', [U(58, 'publish-failed', 'warn', { kind: 'concierge', name: 'Publish' }, 'the push was rejected', { needs: true }), U(61, 'refused', 'warn', agent('Ship'), 'a tool was refused')]),
+    pr(6010, 'old: already seen', [U(300, 'run-finished', 'ok', agent('Review'))], 280),
+    pr(6011, 'old: seen too', [U(500, 'review-posted', 'info', person('martin'), 'approved')], 480),
+    pr(101, 'An older alert with only its text', [{ at: at(75), tone: 'warn', text: 'Its run failed: a tool was refused twice.' }]),
+    sys('join-x1', 'A machine asks to join', [U(6, 'machine-asks', 'warn', { kind: 'machine', name: 'mini-server' }, undefined, { needs: true })]),
+    sys('claude-login', 'Claude sign-in', [U(8, 'signin-broken', 'warn', { kind: 'concierge', name: 'Claude' }, 'agents use the token instead', { needs: true })]),
+    sys('upstream', 'Concierge updates', [U(80, 'update-available', 'info', { kind: 'concierge' }, '12 new commits')]),
+    sys('machine:studio', 'Machines', [U(90, 'machine-online', 'info', { kind: 'machine', name: 'studio' })]),
+    sys('accounts', 'Accounts', [U(95, 'degraded', 'warn', { kind: 'concierge', name: 'Accounts' }, 'Claude (work) is at its limit')]),
+  ].sort((x, y) => y.at.localeCompare(x.at))
+}

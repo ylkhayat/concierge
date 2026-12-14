@@ -1,5 +1,6 @@
 // The parts both work pages share: what the agent asked (pinned over the box), the Intent and Understanding tabs, the
 // stack as a list, a view opened from the overview with its way back, and the small writes of the "more" menu.
+import { askOnBookmark } from '../shell/notify.ts'
 import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
@@ -145,8 +146,8 @@ export function usePin(key: string, given: boolean | undefined, toast: Toast) {
   const pin = useAct((to: boolean) => api('/pins', { key, on: to }), { onError: () => setMine(undefined) })
   const toggle = () => {
     setMine(!on)
-    // the browser asks once, on this click: notifications need a gesture
-    if (!on && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+    // the browser asks once, on this click (notifications need a gesture): through the Alerts panel's own switch
+    if (!on) askOnBookmark()
     void pin.elsewhere(toast, on ? 'Bookmark removed' : 'Bookmarked: it stays on top, and each change of its state is an alert')(!on)
   }
   return { on, toggle }
