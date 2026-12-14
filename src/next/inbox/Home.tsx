@@ -1,6 +1,5 @@
 // The home pane: what stands beside the list when nothing is open (wide windows). One card, "Start here", with the
 // first thing to take and the one button of the screen; under it two quiet numbers. Never blank, never more.
-import { Check } from 'lucide-react'
 import { Button } from '../../design/Button.tsx'
 import { useSynced } from './Inbox.tsx'
 import { useCounts, useInbox } from './useInbox.ts'
@@ -37,7 +36,6 @@ export function Home({ focus, onOpen, onWork }: { focus?: string; onOpen: (item:
         ) : (
           // the list beside it says "Nothing needs you": here only when it was read and the way on
           <section aria-label="Caught up" className="flex h-44 flex-col items-center justify-center gap-2 text-center">
-            <span className="grid size-9 place-items-center rounded-full bg-ok/10 text-ok-text"><Check aria-hidden className="size-4" /></span>
             <p className="h-5 text-small text-fg-3">{synced}</p>
             <Button variant="quiet" onClick={onWork}>See all work</Button>
           </section>

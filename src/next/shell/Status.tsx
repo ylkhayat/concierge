@@ -16,6 +16,7 @@ import { hide, showAt, type Place } from '../../design/pop.ts'
 import { focusBlock } from '../../deskTime.ts'
 import type { Me } from '../../lib.ts'
 import { useAlerts, useConnected, useHealthOf } from '../../live.ts'
+import { useApi } from '../../query.ts'
 import type { Say } from '../../toast.ts'
 
 type Sync = { tone: 'ok' | 'wait' | 'fail' | 'idle'; says: string }
@@ -71,6 +72,7 @@ export function StatusPopover({ pop, me, refresh, toast, onAlert, onSettings, on
   onOpen: (t: Target) => void
 }) {
   const unseen = useUnseen(), known = useHealthOf(() => true)
+  const load = useApi('/load', { retry: false }) // the ribbon speaks once the load is read; until then (or when it cannot be) the row says so
   const shut = () => hide(pop.current)
   return (
     <div ref={pop} popover="auto" role="dialog" aria-label="Status" className="pop w-80 overflow-visible rounded-card bg-surface-2 p-3 shadow-e2">
@@ -84,7 +86,7 @@ export function StatusPopover({ pop, me, refresh, toast, onAlert, onSettings, on
       {/* in a focus block the alerts wait, faded, until it ends (as in the bar) */}
       <Line name="Alerts"><span className={focusBlock() ? 'pointer-events-none opacity-30' : 'contents'}><AlertsLive onOpen={(a) => { shut(); onAlert(a) }} /></span>{!unseen && <span>Nothing unseen</span>}</Line>
       <Line name="Spend"><SpendLive onOpen={() => { shut(); onSettings('usage') }} />{!known && <span>Not read yet</span>}</Line>
-      <Line name="Load"><Load toast={toast} onOpen={(t) => { shut(); onOpen(t) }} /><LoadRibbon /></Line>
+      <Line name="Load"><Load toast={toast} onOpen={(t) => { shut(); onOpen(t) }} />{load.data ? <LoadRibbon /> : <span>{load.isError ? 'Not available' : 'Reading…'}</span>}</Line>
       <Line name="Update"><UpdateChip onOpen={() => { shut(); onSettings('machines') }} /></Line>
     </div>
   )
