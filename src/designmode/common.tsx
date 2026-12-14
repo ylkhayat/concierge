@@ -5,7 +5,7 @@ import { designNow } from '../lib.ts'
 import type { Kind, VisualSet, VisualsMode, UiCheck } from '../../server/visuals.ts'
 import type { VisualsTask } from '../../server/store.ts'
 
-export type Toast = (msg: string, tone?: 'ok' | 'error') => void
+export type Toast = import('../toast.ts').Say
 export type Override = 'on' | 'off' | undefined
 export type VisualsPr = {
   id: string; repo: string; number: number; title: string; url: string; author: string; mine: boolean; draft: boolean; headSha: string
