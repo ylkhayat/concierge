@@ -3,6 +3,8 @@
 // composer); a key added there is added here.
 import type { View } from './views.ts'
 
+const nextDesign = () => { try { return localStorage.getItem('design') === 'next' } catch { return false } }
+
 export const shortcuts = (views: View[], codebase: boolean): [string, string][] => {
   const go = views.filter((v) => v.chord)
   return [
@@ -15,5 +17,7 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
     ['o', 'Open crit, the line-by-line review'], ['r', 'Resume the agent’s session in your terminal'],
     ['↵', 'Send to the agent (Shift+↵: a new line)'],
     ['Alt ↑ / ↓', 'Move an account in the fallback order (Settings)'],
+    // the work page's own keys (src/next/work/WorkLayout.tsx), only where they work
+    ...(nextDesign() ? [['1 – 6', 'Open a tab of a PR or ticket'], ['c', 'Write in the box of a PR or ticket'], ['.', 'Open the “…” menu of a PR or ticket'], ['Enter', 'With nothing focused: press the main button of a PR or ticket']] as [string, string][] : []),
   ]
 }

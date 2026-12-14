@@ -33,6 +33,8 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   return { tip: tile.text }
 }
 
+const SUB: Record<Topic, string> = { intent: 'What this change is meant to do, as the agent understood it', understanding: 'What you should know before you approve' }
+const NAME: Record<Topic, string> = { intent: 'Intent', understanding: 'Understanding' }
 type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill'>
 /** Intent's or Understanding's tab: the card as one page, in the tab's own scroll. A PR in a stack says first whether
  *  the cards are about this PR or the whole stack. */
@@ -45,9 +47,10 @@ export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic
   const over = pairAction(d?.intent, d?.understanding) === 'over' && !!d?.[topic]?.brief
   return (
     <div className="work-pane work-pane-pad space-y-3">
-      {failed.length > 0 && (
+      {/* said on the tab of the card that failed (and on both when both did, naming the other) */}
+      {failed.includes(d?.[topic] as CardView) && (
         <div role="alert" className="work-failed">
-          <p>{failed.length > 1 ? 'Intent and Understanding couldn’t be written' : 'The card couldn’t be written'}{why && `: ${why}`}</p>
+          <p>{failed.length > 1 ? `${NAME[topic]} couldn’t be written, nor could ${NAME[topic === 'intent' ? 'understanding' : 'intent']}` : `${NAME[topic]} couldn’t be written`}{why && `: ${why}`}</p>
           {card.write && <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>Try again · {COST}</Btn>}
         </div>
       )}
@@ -59,7 +62,7 @@ export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic
       )}
       {d ? (
         <>
-          <TopicCard {...card} quiet topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />
+          <TopicCard {...card} quiet sub={SUB[topic]} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />
           {over && <div className="flex h-8 items-center justify-end"><Confirm variant="ghost" size="sm" icon={RotateCcw} className="work-startover" confirm={`Confirm: start both over (${COST})`} run={() => card.write.run(true)} detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay.">Start over</Confirm></div>}
         </>
       )

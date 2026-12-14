@@ -7,10 +7,11 @@
 // Every row has its height whatever it holds, and whatever a click opens (the menu, the steps, a dialog) opens over the
 // page. It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import { ArrowLeft, ChevronDown, CloudOff, ListChecks, MoreHorizontal, Reply } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { move, navKey } from '../../design/listNav.ts'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
+import { isTyping } from '../../lib.ts'
 import { anchorTo, hide, placeNow } from '../../design/pop.ts'
 import { StateBadge, type StatusTone } from '../../design/StateBadge.tsx'
 import { Tip } from '../../design/Tip.tsx'
@@ -55,6 +56,45 @@ export function answerBox(frame: RefObject<HTMLElement | null>) {
   box?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   field?.focus({ preventScroll: true })
   pulse(box)
+}
+
+/** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 to 6 open the tabs, c
+ *  writes in the box, . opens the "more" menu, Enter presses the one button of the header (only where nothing has the focus:
+ *  a focused control keeps its own Enter). Not while typing, with a modifier, with something open over the page, or right
+ *  after "g" (the chord's second key, "g c", is the codebase's). */
+function usePageKeys(frame: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    let g = 0
+    const on = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'g') g = Date.now()
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || isTyping(e) || document.querySelector('dialog[open], :popover-open')) return
+      const root = frame.current
+      if (!root || !root.isConnected || !root.checkVisibility()) return
+      const tab = /^[1-6]$/.test(e.key) ? root.querySelectorAll<HTMLElement>('[role=tab]')[Number(e.key) - 1] : undefined
+      if (tab) { e.preventDefault(); tab.click(); return }
+      if (e.key === 'c' && Date.now() - g > 1000) {
+        const field = root.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
+        if (field) { e.preventDefault(); field.focus() }
+      } else if (e.key === '.') {
+        const more = root.querySelector<HTMLElement>('.work-row1 [aria-label="More actions"]')
+        if (more) { e.preventDefault(); more.click() }
+      } else if (e.key === 'Enter' && !(e.target as HTMLElement | null)?.closest?.('a, button, input, textarea, select, summary, [role=tab], [role=menuitem], [role=option]')) {
+        const go = root.querySelector<HTMLButtonElement>('.work-primary button:not(:disabled):not(.btn-danger)')
+        if (go) { e.preventDefault(); go.click() }
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [frame])
+}
+
+/** The header's one button, with its key said in its tip. Not Stop (an Enter must never end a run). */
+function withKey(n: ReactNode): ReactNode {
+  if (!isValidElement(n)) return n
+  const el = n as ReactElement<{ variant?: string; tone?: string; children?: ReactNode; keys?: string }>
+  if (el.props.variant) return el.props.tone === 'danger' ? n : cloneElement(el, { keys: '↵' })
+  if (el.type === Fragment || el.type === 'fieldset') return cloneElement(el, undefined, ...Children.toArray(el.props.children).map(withKey))
+  return n
 }
 
 export type WorkTab<Id extends string> = {
@@ -104,9 +144,9 @@ function TabBar<Id extends string>({ tabs, tab, onTab, panel, row }: { tabs: Wor
   useLayoutEffect(() => { row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [tab])
   return (
     <div ref={row} role="tablist" aria-label="What to read" className="work-tabs" onKeyDown={onKey}>
-      {tabs.map((t) => {
+      {tabs.map((t, i) => {
         return (
-          <Button key={t.id} variant="ghost" role="tab" aria-selected={tab === t.id} aria-controls={panel} tabIndex={tab === t.id ? 0 : -1} tip={t.tip} tipSide="bottom" className="work-tab" onClick={() => onTab(t.id)}>
+          <Button key={t.id} variant="ghost" role="tab" aria-selected={tab === t.id} aria-controls={panel} tabIndex={tab === t.id ? 0 : -1} tip={t.tip ?? t.label} keys={i < 6 ? String(i + 1) : undefined} tipSide="bottom" className="work-tab" onClick={() => onTab(t.id)}>
             {t.label}
             {/* every tab keeps the dot's room (a dot, or a dot and a count), so no tab moves when a mark arrives and the gaps are even */}
             <span className="work-dot" style={{ '--dot': DOT[t.dot ?? 'wait'] } as React.CSSProperties}>{(t.dot || !!t.count) && <i aria-hidden />}{!!t.count && <span aria-hidden>{t.count}</span>}{(t.dot || !!t.count) && <span className="sr-only"> {t.word ?? t.tip ?? 'open'}</span>}</span>
@@ -141,6 +181,7 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
   loading?: boolean; follow?: unknown
   onAsk?: (quote: string) => void // a passage selected in a tab, quoted into the box
 }) {
+  usePageKeys(frame)
   const tabsRow = useRef<HTMLDivElement>(null), sideRef = useRef<HTMLElement>(null)
   const panel = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const current = tabs.find((t) => t.id === tab) ?? tabs[0]
@@ -152,8 +193,8 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
           {back && <Button variant="ghost" size="sm" icon={ArrowLeft} label={back.label} tipSide="bottom" className="work-back" onClick={back.go} />}
           <Tip text={crumb.tip} side="bottom"><a href={crumb.href} target="_blank" rel="noreferrer" className="work-crumb">{crumb.text}</a></Tip>
           <Tip focusable text={name} side="bottom" align="start" className="work-name"><h1>{name}</h1></Tip>
-          <div className="work-primary">{primaryWait ? <span aria-hidden className="work-skel" /> : primary}</div>
-          <Menu variant="ghost" size="sm" icon={MoreHorizontal} label="More actions" tipSide="bottom" align="end" items={more} />
+          <div className="work-primary">{primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}</div>
+          <Menu variant="ghost" size="sm" icon={MoreHorizontal} label="More actions" keys="." tipSide="bottom" align="end" items={more} />
         </div>
         <div className="work-row2">
           <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />

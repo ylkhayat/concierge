@@ -45,7 +45,7 @@ const ticked = new Map<string, Set<string>>()
 let switchedAt = 0
 const sliding = () => Date.now() - switchedAt < 600
 
-export function Tour(props: { pr: PrView; o: Overlay; onExplain: () => void; busy: boolean; prs: PrView[]; onSelect?: (id: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void
+export function Tour(props: { quiet?: boolean; pr: PrView; o: Overlay; onExplain: () => void; busy: boolean; prs: PrView[]; onSelect?: (id: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void
   onFinish?: { label: string; go: () => void } // where "next" leads after the last step (the reader: the next PR)
 }) {
   // a stacked PR can be toured on its own, or the whole stack can (kept in the URL)
@@ -64,7 +64,7 @@ export function Tour(props: { pr: PrView; o: Overlay; onExplain: () => void; bus
   return scope === 'stack' && props.pr.stack ? <StackTourView {...props} switcher={switcher} /> : <PrTour {...props} switcher={switcher} onFinish={props.onFinish} />
 }
 
-function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o: Overlay; onExplain: () => void; busy: boolean; switcher?: ReactNode; onFinish?: { label: string; go: () => void } }) {
+function PrTour({ pr, o, onExplain, busy, switcher, onFinish, quiet }: { quiet?: boolean; pr: PrView; o: Overlay; onExplain: () => void; busy: boolean; switcher?: ReactNode; onFinish?: { label: string; go: () => void } }) {
   const t = o.tour
   const [pos, setPos] = useState(() => at.get(pr.id) ?? (() => { const i = Number(param('step')) || 0; return { i, seen: new Set([0, i]) } })())
   const [done, setDone] = useState(() => ticked.get(pr.id) ?? new Set<string>())
@@ -355,12 +355,12 @@ function PrTour({ pr, o, onExplain, busy, switcher, onFinish }: { pr: PrView; o:
           <span className="hidden flex-1 text-center text-meta text-fg-3 sm:block"><kbd className="rounded bg-fill px-1 font-mono">←</kbd> <kbd className="rounded bg-fill px-1 font-mono">→</kbd> to move</span>
           <span className="flex-1 sm:hidden" />
           {pos.i === steps.length - 1 && onFinish && (
-            <Button variant="bare" onClick={onFinish.go} className="inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-accent px-4 py-2.5 text-reading font-medium text-on-accent shadow-sm sm:py-1.5 sm:text-body">
+            <Button variant="bare" onClick={onFinish.go} className={`inline-flex min-w-0 items-center gap-1.5 rounded-ctl px-4 py-2.5 text-reading font-medium sm:py-1.5 sm:text-body ${quiet ? 'text-fg-1 ring-1 ring-line-strong' : 'bg-accent text-on-accent shadow-sm'}`}>
               <span className="truncate">{onFinish.label}</span><ArrowRight className="size-4 shrink-0" />
             </Button>
           )}
           {pos.i < steps.length - 1 && (
-            <Button variant="bare" onClick={() => go(pos.i + 1)} className="group inline-flex min-w-0 items-center gap-1.5 rounded-ctl bg-accent px-4 py-2.5 text-reading sm:py-1.5 sm:text-body font-medium text-on-accent shadow-sm transition-all">
+            <Button variant="bare" onClick={() => go(pos.i + 1)} className={`group inline-flex min-w-0 items-center gap-1.5 rounded-ctl px-4 py-2.5 text-reading sm:py-1.5 sm:text-body font-medium transition-all ${quiet ? 'text-fg-1 ring-1 ring-line-strong' : 'bg-accent text-on-accent shadow-sm'}`}>
               <span className="truncate">{pos.i === 0 ? 'Start the tour' : `Next: ${steps[pos.i + 1].title}`}</span><ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
             </Button>
           )}

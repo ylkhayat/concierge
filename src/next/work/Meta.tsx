@@ -34,7 +34,8 @@ export function Meta({ items }: { items: MetaItem[] }) {
       const kids = [...el.children] as HTMLElement[], gap = parseFloat(getComputedStyle(el).columnGap) || 0
       let used = 0
       const ends = kids.map((k, i) => (used += k.offsetWidth + (i ? gap : 0)))
-      const all = !ends.length || ends[ends.length - 1] <= room.clientWidth
+      // (in its short form the row keeps the room of "+N": what the short form drops is said there)
+      const all = !ends.length || ends[ends.length - 1] <= room.clientWidth - (level === 1 && hasShort ? MORE : 0)
       if (!all && level === 0 && hasShort) return setLevel(1)
       const n = all ? kids.length : ends.filter((e) => e <= room.clientWidth - MORE).length
       setFit((was) => (was === n ? was : n))
@@ -51,7 +52,8 @@ export function Meta({ items }: { items: MetaItem[] }) {
     return () => o.disconnect()
   }, [items.length, level, hasShort])
   useLayoutEffect(() => { if (pop.current && button.current) anchorTo(pop.current, button.current, place) })
-  const rest = items.slice(fit)
+  // what waits behind "+N": the items that did not fit, and the ones that show in their short form (it says less than they do)
+  const rest = items.filter((c, i) => i >= fit || (level === 1 && !!c.short))
   const open = () => {
     const p = pop.current
     if (!p || !button.current || p.matches(':popover-open')) return
