@@ -460,7 +460,7 @@ http.createServer(async (req, res) => {
         { key: 'pr:acme/web#6002', kind: 'pr', id: 'acme/web#6002', label: 'Desktop: invite flow', state: 'queued', since: ago(3), tasks: 0, ended: 0 },
         { key: 'exec:AI-1114', kind: 'exec', id: 'AI-1114', label: 'Paused member still gets product emails', state: 'running', since: ago(30), machine: 'studio', tasks: 0, ended: 0, watches: [{ id: 'w1', check: 'CI on #6001', then: 'revise', until: ago(-60), at: ago(5) }] },
         { key: 'pr:acme/web#5990', kind: 'pr', id: 'acme/web#5990', label: 'Flaky checkout test', state: 'done', since: ago(180), tasks: 0, ended: 1, role: 'side' }],
-      slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'pr:acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat' }), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1, { busy: true, run: 'exec:AI-1114' }), slot('studio', 'acme/api', 1)] })
+      slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'pr:acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat' }), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1, { busy: true, run: 'exec:AI-1114' }), slot('studio', 'acme/api', 1), ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 2))] })
   }
   if (p === '/method' && process.env.MOCK_SETTINGS === 'empty') return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
   if (p === '/skills/advice') return json(res, { busy: false })
