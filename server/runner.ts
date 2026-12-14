@@ -46,6 +46,7 @@ import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
 import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
+import { boardOps, dropBoardHint, type BoardOp } from '../shared/board.ts'
 import { cardsIn, DECIDE_NOTE, expandResult, fromAgent, hashOf, proseOf, type Cards, type NextSteps } from './next.ts'
 import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
@@ -94,6 +95,7 @@ export type Activity = {
   feedId?: string // on that line, in the page: which feed it is of (the page's own note, never stored)
   turn?: string // a planner's reply: the draft changes it made (plans), shown under it
   partKey?: string // in a work's feed, the page: which part this line is of ("pr:<id>", "ticket:<id>"); never stored
+  board?: BoardOp[] // what the agent drew on the Board with these words (its ```board block, cut from the text: shared/board.ts)
 }
 
 // log writes never hold the thread: queued per file (so lines keep their order) and written off it
@@ -162,7 +164,7 @@ export function parseLine(line: string): Activity[] {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     return (m.message?.content ?? []).flatMap((c: any): Activity[] => {
       // what it says keeps its lines: it is markdown, which the feed renders
-      if (c.type === 'text' && proseOf(c.text).trim()) return [{ at, kind: 'text', text: proseOf(c.text).trim().replace(/\n{3,}/g, '\n\n').slice(0, 6000) }]
+      if (c.type === 'text' && proseOf(c.text).trim()) { const board = boardOps(c.text); return [{ at, kind: 'text', text: proseOf(c.text).trim().replace(/\n{3,}/g, '\n\n').slice(0, 6000), ...(board && { board }) }] }
       if (c.type === 'tool_use') return [{ at, kind: 'tool', tool: c.name.replace(/^mcp__\w+?__/, ''), text: (c.input?.run_in_background ? 'in the background: ' : '') + toolLabel(c.name, c.input ?? {}),
         ...(c.name === 'TodoWrite' && Array.isArray(c.input?.todos) && { todos: c.input.todos.slice(0, 30).map((t: any) => ({ text: String(t.content ?? t.activeForm ?? '').slice(0, 160), state: ['in_progress', 'completed'].includes(t.status) ? t.status : 'pending' })) }) }]
       return []
@@ -187,7 +189,8 @@ export function parseLine(line: string): Activity[] {
     const text = proseOf(String(m.result ?? '')).trim()
     if (!text && !m.is_error) return [] // an empty 0-turn result (stale task notification): nothing to show
     const n = m.is_error ? undefined : fromAgent(withoutWatch(String(m.result ?? ''))).steps, moves = n && (n.directions?.length ? n.directions : fromChecklist(n.steps))
-    return [{ at, kind: m.is_error ? 'error' : 'result', text: text || m.subtype, ...(moves?.length && { moves }),
+    const board = m.is_error ? undefined : boardOps(String(m.result ?? ''))
+    return [{ at, kind: m.is_error ? 'error' : 'result', text: text || m.subtype, ...(moves?.length && { moves }), ...(board && { board }),
       ...(typeof m.total_cost_usd === 'number' && { costUsd: m.total_cost_usd }), ...(typeof m.duration_ms === 'number' && { ms: m.duration_ms }) }]
   }
   return []
@@ -294,7 +297,7 @@ const ENDS = new Set(['done', 'failed', 'cancelled', 'interrupted'])
 // (one handover line was written 5,271 times in a day, every two minutes). ponytail: in memory, so once more per restart
 const lastSaid = new Map<string, string>()
 export function note(id: string, raw: Activity, keep = true) {
-  const a = { ...raw, text: scrub(raw.text) } // no secret reaches a log or the page
+  const a = { ...raw, text: scrub(raw.kind === 'you' ? dropBoardHint(raw.text) : raw.text) } // no secret reaches a log or the page (nor the Board's note: it is for the agent)
   if (a.kind === 'event' || a.kind === 'error') { const k = `${a.kind}:${a.text}`; if (lastSaid.get(id) === k) return; lastSaid.set(id, k) }
   else if (a.kind === 'you' || a.kind === 'result') lastSaid.delete(id) // a new turn: the same line after it is news again
   if ((a.kind === 'tool' && a.tool === 'Skill' && a.text) || a.skill || a.kind === 'you') {

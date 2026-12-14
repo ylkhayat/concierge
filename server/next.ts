@@ -2,6 +2,7 @@
 // of "go to the terminal". The agent says it itself: its final message ends with a deck-next block (DECIDE_NOTE asks
 // for it), read by fromAgent(). Only when that block is missing does a tiny tool-less call read them from the prose.
 import { withoutWatch } from './watch.ts'
+import { withoutBoard } from '../shared/board.ts'
 import { createHash } from 'node:crypto'
 import { type ProviderId } from './providers.ts'
 import { watchesCi, type Step } from './reply.ts'
@@ -205,13 +206,14 @@ export function expandResult(message: string, role?: string): string {
 
 /** A final message without its deck-next block: what the feed and the summary show. */
 // and without its deck-replies block: data for Concierge (replies.ts), shown raw in the chat before
-export const proseOf = (message: string) => withoutWatch(message).replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '').replace(BLOCK, '').trimEnd()
+export const proseOf = (message: string) => withoutWatch(withoutBoard(message)).replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '').replace(BLOCK, '').trimEnd()
 
 /**
  * Split a final message into its prose and the decisions block it ends with. steps is undefined when there is no
  * block or it doesn't parse (then the prose is read the old way); `for` is left to the caller, who hashes what it keeps.
  */
 export function fromAgent(message: string): { text: string; steps?: Omit<NextSteps, 'for'> } {
+  message = withoutBoard(message) // (the Board's block is the page's, and may stand after this one)
   const m = message.match(BLOCK)
   if (!m) return { text: message }
   const text = message.slice(0, m.index).trimEnd()

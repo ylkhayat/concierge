@@ -127,6 +127,7 @@ import { discussionsRoutes } from './routes/discussions.ts'
 import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 import { bodyOf } from './routes/validate.ts'
+import { boardHint } from '../shared/board.ts'
 import { AutoStartBody, LaneBody, PinBody, StartRun, TicketAction, TicketWords, Words } from '../shared/api.ts'
 import { machinesRoutes } from './routes/machines.ts'
 import { accountsRoutes } from './routes/accounts.ts'
@@ -3442,10 +3443,11 @@ async function nextOf(c: Context, self: string | undefined, ask: string, none: (
   const d = self ? driverFor(self) : undefined
   try {
     const o = await (d ? driverOffer(d, pay) : none())
-    if (o === ASK) return c.json({ pending: true, ask })
+    // board: this server takes `board` on words and serves what the agent drew (shared/board.ts): the page sends it only then
+    if (o === ASK) return c.json({ pending: true, ask, board: 1 })
     const key = d && driverKey(d), j = d && holderOf(d)
     if (key) await settleGo(key, o.steps?.directions, j?.state === 'done' ? j.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), ...(d && { driver: driverTag(d, self) }) })
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), board: 1, ...(d && { driver: driverTag(d, self) }) })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 const prNext = (pay: boolean) => (c: Context) => {
@@ -3652,7 +3654,8 @@ app.post('/prs/:id/reply', async (c) => {
   if (!msg) return c.json({ error: 'Pick something or write your answer' }, 400)
   rememberSaid(`pr:${p.id}`, msg) // on the member you typed them on, whoever drives
   if (state.driven?.[p.id]) state.driven[p.id].runs = 0 // your words: a driven PR may go on again as far as before
-  const linked = linkMentions(`pr:${p.id}`, msg, p.repo)
+  // said on the Board: the agent may draw its answer there (shared/board.ts); the feed shows your words without the note
+  const linked = linkMentions(`pr:${p.id}`, msg, p.repo) + boardHint(b.body.board)
   // one place for words: its Work's driver (itself, mostly). Another PR's agent, or the ticket's or the stack's run
   const d = driverFor(p.id) ?? { kind: 'pr' as const, p }
   if (driverKey(d) === p.id) return c.json({ ...replyPr(p, msg, linked), driver: driverTag(d, p.id) })
@@ -4062,8 +4065,9 @@ app.post('/exec/:run/reply', async (c) => {
   // over", a 409): its words go to that agent, and an older run's to the ticket's newest
   const self = `exec:${run.id}`, d = driverFor(self) ?? { kind: 'run' as const, run }
   if (driverKey(d) !== self) sentOn(self, msg, d)
-  if (d.kind === 'pr') return c.json({ ...replyPr(d.p, msg, `\n\n(Said on ${run.ids.join(', ')}, the ticket this pull request is for: one piece of work, which you drive.)`), driver: driverTag(d, self) })
-  const r = replyRun(d.run, msg)
+  const hint = boardHint(b.body.board) // said on the Board (shared/board.ts)
+  if (d.kind === 'pr') return c.json({ ...replyPr(d.p, msg, `\n\n(Said on ${run.ids.join(', ')}, the ticket this pull request is for: one piece of work, which you drive.)${hint}`), driver: driverTag(d, self) })
+  const r = replyRun(d.run, msg + hint, msg)
   return c.json({ ...r.body, driver: driverTag(d, self) }, r.status)
 })
 /** Your words to a ticket's (or a stack's) run, as its own box sends them: told while it works, else its session goes on with them. */
@@ -4137,6 +4141,7 @@ app.post('/exec/tickets/:id/steer', async (c) => {
   if (!t) return c.json({ error: 'Unknown ticket' }, 404)
   if (!msg) return c.json({ error: 'Write your direction first' }, 400)
   if (!t.repo) return c.json({ error: `No repository mapped for ${t.team}` }, 400)
+  const asked = msg + boardHint(b.body.board) // what the agent reads: with the Board's note when said there (shared/board.ts)
   // handed over to its PR: the words go to that PR's agent, or to a new PR stacked on it (handover.ts)
   if (t.handed && !ticketBusy(t.id)) {
     const r = to === 'pr' || to === 'stack' ? { to, pr: t.handed.main, why: 'you picked it', by: 'rule' as const } : await routeFor(t, msg)
@@ -4145,8 +4150,8 @@ app.post('/exec/tickets/:id/steer', async (c) => {
   if (ticketBusy(t.id) && t.run) { // a parked ticket still lives in its run: your words go there
     const run = state.execs[t.run.id]
     // queued, not started: your direction waits with it, and it reads it the moment it starts
-    if (run?.state === 'queued') { holdWords(run, `exec:${run.id}`, msg); return c.json({ ok: true, sent: 'queued' }) }
-    const sent = run ? tell(`exec:${run.id}`, msg, continueExec(run)) : 'idle'
+    if (run?.state === 'queued') { holdWords(run, `exec:${run.id}`, asked); return c.json({ ok: true, sent: 'queued' }) }
+    const sent = run ? tell(`exec:${run.id}`, asked, continueExec(run)) : 'idle'
     if (sent !== 'idle') return c.json({ ok: true, sent })
     for (let i = 0; i < 40 && ticketBusy(t.id); i++) await new Promise((r) => setTimeout(r, 250))
     if (ticketBusy(t.id)) return c.json({ error: 'The agent is busy; try again in a moment', code: 'busy' }, 409)
@@ -4154,13 +4159,13 @@ app.post('/exec/tickets/:id/steer', async (c) => {
   // its PR's agent is at work (the same branch): it is told, and no run of the ticket is started beside it
   const live = liveFor(`ticket:${t.id}`)
   if (live) {
-    const sent = tellLive(live, `${msg}\n\n(Said on ${t.id} "${t.title}", the ticket this work is for: one piece of work, which you are at work on.)`)
+    const sent = tellLive(live, `${asked}\n\n(Said on ${t.id} "${t.title}", the ticket this work is for: one piece of work, which you are at work on.)`)
     if (sent !== 'idle') { rememberSaid(`ticket:${t.id}`, msg); if (t.run) sentOn(`exec:${t.run.id}`, msg, live); return c.json({ ok: true, sent, driver: driverTag(live) }) }
   }
   const pr = t.pr ?? t.run?.prs[0]
   // the ticket's session (sessionOf, inside enqueueExec) already knows the ticket; a fresh one is told where the work is
   const where = `${t.id} "${t.title}" (${t.url})${pr ? `; its PR is ${pr.url}${t.branch ? ` on branch ${t.branch}` : ''}` : ''}`
-  const prompt = `Direction from the ticket owner for ${where}:\n\n${msg}\n\nApply it to the existing implementation: work on the ticket's branch the way your exec command does (worktree, checks), `
+  const prompt = `Direction from the ticket owner for ${where}:\n\n${asked}\n\nApply it to the existing implementation: work on the ticket's branch the way your exec command does (worktree, checks), `
     + `then update the PR (follow the repo's rules for amending or adding commits, and never rewrite history others built on). End with what changed.`
   const run = enqueueExec([t.id], t.repo, false, { label: 'Your direction', prompt, said: msg })
   return run ? c.json({ run }) : c.json({ error: 'Could not start the run' }, 400)
