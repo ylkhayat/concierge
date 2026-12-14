@@ -125,7 +125,7 @@ export function Agents({ selected, onSelect, onOpenPr, onOpenTicket, onWork, toa
     <div ref={root} className="flex h-full min-h-0" aria-label="Agents" role="region">
       {showList && (
         <aside style={beside ? LIST_W : undefined} className={`flex min-w-0 flex-col ${beside ? 'shrink-0 border-r border-line' : 'flex-1'}`}>
-          <PageHead name="Agents" sub={d ? summaryOf(runs, slots) : ' '} more={more} moreLabel="Where jobs run"
+          <PageHead name="Agents" sub={d ? summaryOf(runs, []) : ' '} more={more} moreLabel="Where jobs run"
                     help={{ what: 'Every agent at work, where it runs, and what it left behind. Pick one to see what it is doing.', keys }} />
           {showFind && (
             <div className="shrink-0 px-5 pb-2">
@@ -157,7 +157,7 @@ export function Agents({ selected, onSelect, onOpenPr, onOpenTicket, onWork, toa
                 </div>
               ) : (
                 <div className="flex h-full min-h-0 flex-col">
-                  <PageHead name="Machines" sub={machines ? `${machines.length} ${machines.length === 1 ? 'machine' : 'machines'}` : ' '} />
+                  <PageHead name="Machines" sub={machines ? `${machines.length} ${machines.length === 1 ? 'machine' : 'machines'}${slots.length ? ` · ${slots.filter((x) => x.busy).length} of ${slots.length} worktrees in use` : ''}` : ' '} />
                   <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8" style={{ scrollbarGutter: 'stable' }}><div className="max-w-3xl">{machinePane}</div></div>
                 </div>
               )}
@@ -288,7 +288,7 @@ function Steps({ run }: { run: Run }) {
           <li key={`${a.at}:${i}`} className="flex h-7 items-center gap-2 text-small">
             <span className="w-12 shrink-0 font-mono text-micro tabular-nums text-fg-4">{clock(a.at)}</span>
             <span className={`w-14 shrink-0 truncate text-meta ${a.kind === 'error' ? 'text-fail-text' : a.kind === 'denied' ? 'text-wait-text' : 'text-fg-3'}`}>{a.kind === 'tool' ? a.tool ?? 'Tool' : a.kind === 'text' ? 'Said' : a.kind === 'error' ? 'Failed' : a.kind === 'denied' ? 'Refused' : a.kind === 'you' ? 'You' : 'Event'}</span>
-            <span className="min-w-0 flex-1 truncate text-fg-2">{a.text.replace(/\s+/g, ' ')}</span>
+            <span className="min-w-0 flex-1 truncate text-fg-2">{a.text.replace(/[*_`]{1,3}/g, '').replace(/\s+/g, ' ')}</span>
           </li>
         ))}
         {!last.length && [66, 48, 58].map((w, i) => <li key={i} className="flex h-7 items-center"><span className="block h-2.5 rounded-chip bg-fill" style={{ width: `${w}%` }} /></li>)}
