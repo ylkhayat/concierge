@@ -118,7 +118,7 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
         <nav ref={body} key={`${kind}|${tab}`} aria-label={kind === 'pr' ? 'Pull requests' : 'Tickets'} className={`list-body h-full overflow-y-auto ${selecting ? 'pb-20' : 'pb-4'}`} style={{ scrollbarGutter: 'stable' }}>
           {!live ? <Reading label="Reading the list" />
             : !held.rows.length ? <div className="flex h-full items-center justify-center px-4">{empty}</div>
-            : shown.map((s, i) => <Section key={s.title} first={i === 0} heading={s.title} count={s.rows.filter((r) => !r.gone).length} rows={s.rows as (Line & { gone?: boolean })[]} selected={selected} hrefOf={hrefOf} now={now} onOpen={(r) => { if (selecting) toggle(r.id); else { clicked.current = r.id; onSelect(r.id) } }} pickOf={pickOf} />)}
+            : shown.map((s, i) => <Section key={s.title} first={i === 0} heading={s.title} count={s.rows.filter((r) => !r.gone).length} rows={s.rows as (Line & { gone?: boolean })[]} selected={selected} hrefOf={hrefOf} now={now} onOpen={(r) => { if (selecting) toggle(r.id); else { clicked.current = r.id; onSelect(r.id) } }} pickOf={pickOf} left={kind === 'pr' ? 'Merged or closed: leaving the list' : 'Done or handed over: leaving the list'} />)}
         </nav>
         {selecting && (
           <div role="toolbar" aria-label="Run the selected together" className="absolute inset-x-0 bottom-0 z-10 flex h-14 items-center gap-2 border-t border-line bg-surface-1 px-4">
