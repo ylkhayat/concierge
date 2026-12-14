@@ -17,7 +17,7 @@ import { request } from 'node:http'
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { alert, seeAlerts } from './alerts.ts'
+import { alert, alertAs, seeAlerts } from './alerts.ts'
 import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { STATE_DIR } from './paths.ts'
@@ -72,8 +72,8 @@ function save() {
 const valid = (j: any): j is Join => !!j && typeof j.id === 'string' && NAME.test(j.name ?? '') && typeof j.ip === 'string' && typeof j.code === 'string' && typeof j.at === 'number' && ['waiting', 'approved', 'denied'].includes(j.state)
 /** Tell you again of the asks still waiting, once this machine knows it is the one that runs Concierge. */
 function reraise() {
-  for (const j of joins.values()) if (j.state === 'waiting' && Date.now() - j.at < LIVE_MS) alert({ kind: 'system', id: `join-${j.id}`, label: j.rekey ? 'A machine asks for the key' : 'A machine asks to join', title: `${j.name} ${j.rekey ? 'asks for the machine key' : 'asks to join'}` },
-    `${j.name} (${j.login ?? `from ${j.ip}`}) asks ${j.rekey ? 'for the machine key' : 'to join'}. Approve it in Settings → Machines if its screen shows ${j.code}.`, 'warn', true)
+  for (const j of joins.values()) if (j.state === 'waiting' && Date.now() - j.at < LIVE_MS) alertAs({ kind: 'system', id: `join-${j.id}`, label: j.rekey ? 'A machine asks for the key' : 'A machine asks to join', title: `${j.name} ${j.rekey ? 'asks for the machine key' : 'asks to join'}` },
+    { action: 'machine-asks', tone: 'warn', needs: true, pin: true, source: { kind: 'machine', name: j.name }, detail: j.rekey ? 'asks for the key' : 'asks to join', text: `${j.name} (${j.login ?? `from ${j.ip}`}) asks ${j.rekey ? 'for the machine key' : 'to join'}. Approve it in Settings → Machines if its screen shows ${j.code}.` })
 }
 /** Take back the asks a restart interrupted (a file that is missing, damaged or old gives none). */
 export function restoreJoins(alertAfterMs = 20_000) {
@@ -130,8 +130,8 @@ export async function ask(body: { name?: string; rekey?: boolean }, ip: string) 
   else if (owner) console.log(`join: ${name} joins: a Concierge link on ${owner}'s tailnet, which nobody else is on`)
   else {
     console.log(`join: ${name} (${who.login ?? ip}) asks to join; waiting for approval`)
-    alert({ kind: 'system', id: `join-${j.id}`, label: 'A machine asks to join', title: `${name} asks to join` },
-      `${name} (${who.login ?? `from ${ip}`}) asks to join. Approve it in Settings → Machines if its screen shows ${j.code}.`, 'warn', true)
+    alertAs({ kind: 'system', id: `join-${j.id}`, label: 'A machine asks to join', title: `${name} asks to join` },
+      { action: 'machine-asks', tone: 'warn', needs: true, pin: true, source: { kind: 'machine', name }, detail: 'asks to join', text: `${name} (${who.login ?? `from ${ip}`}) asks to join. Approve it in Settings → Machines if its screen shows ${j.code}.` })
   }
   return { id: j.id, code: j.code, state: j.state, ...(j.state === 'approved' && { setup: await setup(j) }) }
 }
@@ -149,8 +149,8 @@ async function rekey(name: string, taken: Record<string, string>, ip: string) {
   const j: Join = { id: randomUUID(), name, ip, login: who.login, code: String(randomInt(1000, 10000)), at: Date.now(), state: who.mine || itself ? 'approved' : 'waiting', rekey: true }
   joins.set(j.id, j); save()
   if (j.state === 'approved') console.log(`join: ${name} gets the current machine key (${who.mine ? 'your login' : `its link, ${who.node}`})`)
-  else alert({ kind: 'system', id: `join-${j.id}`, label: 'A machine asks for the key', title: `${name} asks for the machine key` },
-    `${name} (${who.login ?? who.node ?? `from ${ip}`}) lost the machine key and asks for it. Approve it in Settings → Machines if its log shows ${j.code}.`, 'warn', true)
+  else alertAs({ kind: 'system', id: `join-${j.id}`, label: 'A machine asks for the key', title: `${name} asks for the machine key` },
+    { action: 'machine-asks', tone: 'warn', needs: true, pin: true, source: { kind: 'machine', name }, detail: 'asks for the key', text: `${name} (${who.login ?? who.node ?? `from ${ip}`}) lost the machine key and asks for it. Approve it in Settings → Machines if its log shows ${j.code}.` })
   return { id: j.id, code: j.code, state: j.state, ...(j.state === 'approved' && { setup: { name, key: token(), main: fleet.machine } }) }
 }
 
