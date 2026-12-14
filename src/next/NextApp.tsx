@@ -56,6 +56,7 @@ import './shell/shell.css'
 
 // each view's code comes when the view is first opened (as in the old shell)
 const Agents = lazy(() => import('./agents/Agents.tsx').then((m) => ({ default: m.Agents })))
+const Standup = lazy(() => import('./standup/Standup.tsx').then((m) => ({ default: m.Standup })))
 const SkillsWorkspace = lazy(() => import('../components/SkillsWorkspace.tsx').then((m) => ({ default: m.SkillsWorkspace })))
 const PlansWorkspace = lazy(() => import('../components/PlansWorkspace.tsx').then((m) => ({ default: m.PlansWorkspace })))
 const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
@@ -406,7 +407,7 @@ export function NextApp() {
                   </div>
                 )
                 : dest === 'agents' ? <Agents selected={selected} onSelect={select} onOpenPr={goPr} onOpenTicket={goTicket} onWork={() => go('work')} toast={toast} />
-                : dest === 'standup' ? <Settled fill><StandupLive onOpenTicket={goTicket} toast={toast} selected={selected} /></Settled>
+                : dest === 'standup' ? <Standup onOpenTicket={goTicket} toast={toast} />
                 : dest === 'skills' ? <SkillsWorkspace toast={toast} />
                 : dest === 'plans' ? <PlansWorkspace toast={toast} />
                 : dest === 'design' ? <DesignLive view={designView} selected={selected} onSelect={select} focus={focus} toast={toast} />

@@ -15,7 +15,7 @@ type Box = { lane: Lane; stage: Stage; hue?: number; onOpen: (id: string) => voi
 // what you chose to talk about: picked tickets stand out, the rest dims (kept per standup day, in this browser)
 type Focus = { on: Set<string>; toggle: (id: string) => void; hover: (id?: string) => void } // hover: the ticket under the pointer, for Space
 const FocusCtx = createContext<Focus>({ on: new Set(), toggle: () => {}, hover: () => {} })
-function useFocus(key?: string): Omit<Focus, 'hover'> & { clear: () => void } {
+export function useFocus(key?: string): Omit<Focus, 'hover'> & { clear: () => void } {
   const store = key && `standup-focus:${key}`
   const read = () => { try { return new Set<string>(store ? JSON.parse(localStorage.getItem(store) ?? '[]') : []) } catch { return new Set<string>() } }
   const [on, setOn] = useState(read)

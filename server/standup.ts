@@ -61,9 +61,10 @@ const NEXT_ORDER: NextKind[] = ['answer', 'threads', 'tend', 'continue', 'pickup
 // (Todo tickets stay out: the plan is what is already moving; a stalled one is a question of whether it still matters)
 const BUCKET_NEXT: Partial<Record<Bucket, NextKind>> = { 'needs-you': 'answer', tend: 'tend', 'in-progress': 'continue', stalled: 'pickup' }
 
-export function standup(o: { since: Date; runs: RunEvent[]; prs: Record<string, Pr>; tickets: TicketLike[]; execs: Record<string, ExecRun> }): Standup {
-  const since = o.since.toISOString()
-  const ended = o.runs.filter((r) => r.at >= since && r.to === 'done').sort((a, b) => a.at.localeCompare(b.at))
+export function standup(o: { since: Date; until?: Date; runs: RunEvent[]; prs: Record<string, Pr>; tickets: TicketLike[]; execs: Record<string, ExecRun> }): Standup {
+  const since = o.since.toISOString(), until = o.until?.toISOString() // until: a past day's standup counts what happened before the day ended
+  const before = (at: string) => !until || at < until
+  const ended = o.runs.filter((r) => r.at >= since && before(r.at) && r.to === 'done').sort((a, b) => a.at.localeCompare(b.at))
   const all = Object.values(o.prs)
   const ticket = (id: string) => o.tickets.find((t) => t.id === id)
   // a ticket that left my open list (done, someone else's) is named by the first PR that carries its id
@@ -87,11 +88,11 @@ export function standup(o: { since: Date; runs: RunEvent[]; prs: Record<string, 
   for (const p of all) {
     const id = ticketOf(p)
     if (!id || !p.mine) continue
-    if (p.createdAt >= since) tally(id).opened.add(p.id)
+    if (p.createdAt >= since && before(p.createdAt)) tally(id).opened.add(p.id)
     // merged when its ticket says so, or when it closed approved (a ticket that left my list can't say)
     const merged = p.reviewDecision === 'APPROVED' || o.tickets.some((t) => t.prs.some((x) => x.repo === p.repo && x.number === p.number && x.merged))
-    if (p.closed && p.updatedAt >= since) tally(id)[merged ? 'merged' : 'closed'].add(p.id)
-    if (p.reviewDecision === 'APPROVED' && p.updatedAt >= since) tally(id).approved.add(p.id)
+    if (p.closed && p.updatedAt >= since && before(p.updatedAt)) tally(id)[merged ? 'merged' : 'closed'].add(p.id)
+    if (p.reviewDecision === 'APPROVED' && p.updatedAt >= since && before(p.updatedAt)) tally(id).approved.add(p.id)
   }
   for (const r of ended.filter((r) => r.entity === 'job')) {
     const p = o.prs[r.id], id = p && ticketOf(p)

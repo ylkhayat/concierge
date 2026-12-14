@@ -16,7 +16,7 @@ import { PageHead, PAGE, useBoxWidth } from '../next/kit/PageHead.tsx'
 
 // days as YYYY-MM-DD in your own time zone: "did" counts from the start of one of them
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const dayOf = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d) }
+export const dayOf = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d) }
 const today = () => key(new Date())
 // the standup to prepare (today, or Monday's on a weekend) and where it counts from (the working day before)
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -28,18 +28,19 @@ const dayName = (k: string) => dayOf(k).toLocaleDateString('en-GB', { weekday: '
  * The standup's facts and what you do with them (read every minute, your notes, the written summary, copy): the
  * desktop page and the phone's tab both draw from this.
  */
-export function useStandup(from: string, picked: string[], toast: (m: string, tone?: 'ok' | 'error') => void, tickets: TicketView[] = []) {
-  const day = nextStandup()
+export function useStandup(from: string, picked: string[], toast: (m: string, tone?: 'ok' | 'error') => void, tickets: TicketView[] = [], shown?: { day: string; until?: string }) {
+  // the new design steps through days: `shown` is the day to read (and where it ends, for a past one); the default is the next standup
+  const day = shown?.day ?? nextStandup(), until = shown?.until
   const [s, setS] = useState<StandupT & { notes?: Notes; written?: Written & { stale: boolean } }>()
   const [copied, setCopied] = useState(false)
   const [writing, setWriting] = useState(false)
   const [failed, setFailed] = useState<string>()
-  const read = () => api(`/standup?since=${encodeURIComponent(dayOf(from).toISOString())}&day=${day}&teams=${picked.join(',')}`).then((x: StandupT) => { setFailed(undefined); setS({ ...x, blockers: x.blockers ?? [] }) }, (e: Error) => setFailed(e.message)) // an older server has no blockers yet
+  const read = () => api(`/standup?since=${encodeURIComponent(dayOf(from).toISOString())}&day=${day}&teams=${picked.join(',')}${until ? `&until=${encodeURIComponent(until)}` : ''}`).then((x: StandupT) => { setFailed(undefined); setS({ ...x, blockers: x.blockers ?? [] }) }, (e: Error) => setFailed(e.message)) // an older server has no blockers yet
   useEffect(() => {
     read()
     const t = setInterval(read, 60_000)
     return () => clearInterval(t)
-  }, [from, picked.join(), day]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [from, picked.join(), day, until]) // eslint-disable-line react-hooks/exhaustive-deps
   // the server writes the morning's standup at 07:00 in your time zone: it learns which one from here
   useEffect(() => { api('/settings', { timezone: tz }).catch(() => {}) }, [])
   const write = () => {
