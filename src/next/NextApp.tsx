@@ -47,6 +47,7 @@ import { OWN_BACK } from './pages.ts'
 import { Open, type Opened } from './shell/Open.tsx'
 import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
+import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
 import { StatusButton, StatusPopover, toggleStatus } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
@@ -207,7 +208,7 @@ export function NextApp() {
 
   // ── keys: the old shell's, with the new places (g i, g w) and a list that is walked before it is opened ─────────
   const workList = useRef<WorkList>({ query: '', tab: 'review' })
-  const statusPop = useRef<HTMLDivElement>(null), bar = useRef<HTMLElement>(null)
+  const statusPop = useRef<HTMLDivElement>(null), alertsPop = useRef<HTMLDivElement>(null), bar = useRef<HTMLElement>(null)
   const chord = useRef(0)
   const onKey = useStable((e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -343,6 +344,7 @@ export function NextApp() {
     <div ref={setRoot} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
       {arr !== 'one' && (
         <Rail places={[...main, ...own]} more={plain(moreItems)} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} labelled={labelled} foot={<>
+          <AlertsButton pop={alertsPop} labelled={labelled} />
           <StatusButton pop={statusPop} labelled={labelled} />
           <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={plain(youItems)} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
             {me ? <Avatar src={me.avatar} className="size-6" /> : <span aria-hidden className="size-6 rounded-full bg-fill" />}
@@ -409,12 +411,12 @@ export function NextApp() {
       {arr === 'one' && (
         <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined} more={plain([
           ...own.map((p) => ({ id: p.key, label: p.label, icon: p.icon, keys: p.keys, onSelect: p.go })), ...moreItems,
-          { separator: true }, { id: 'status', label: 'Status', icon: Pulse, hint: 'The sync, alerts, spend and load', onSelect: () => toggleStatus(statusPop.current, bar.current, { side: 'top', align: 'end' }) },
+          { separator: true }, { id: 'status', label: 'Status', icon: Pulse, hint: 'The sync, this machine, spend and load', onSelect: () => toggleStatus(statusPop.current, bar.current, { side: 'top', align: 'end' }) },
           ...youItems.slice(1),
         ])} />
       )}
-      <StatusPopover pop={statusPop} me={me} refresh={refresh} toast={toast} onAlert={openAlert} onSettings={setSettingsOpen}
-                     onOpen={(t) => (t.kind === 'pr' ? goPr(t.id) : t.kind === 'ticket' ? goTicket(t.id) : goCodebase(t.id))} />
+      <StatusPopover pop={statusPop} me={me} refresh={refresh} onSettings={setSettingsOpen} onAgents={() => go('agents')} />
+      <AlertsPopover pop={alertsPop} onOpen={openAlert} />
 
       <PaletteLive selected={selected} onPr={goPr} onTicket={goTicket} keys={keys} commands={[
         ...paletteViews.map((p) => ({ id: p.key, label: `Go to ${p.label}`, run: p.go })),

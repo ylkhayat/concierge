@@ -22,7 +22,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 const read = () => api('/load').then((l: LoadT) => { last = l; subs.forEach((f) => f(l)) }, () => {})
 let soon: ReturnType<typeof setTimeout> | undefined
 const onStale = (e: Event) => { if ((e as CustomEvent<string[]>).detail.includes('/load')) soon ??= setTimeout(() => { soon = undefined; void read() }, 150) }
-function useLoad() {
+export function useLoad() {
   const [load, setLoad] = useState(last)
   useEffect(() => {
     subs.add(setLoad)
