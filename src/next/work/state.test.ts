@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Now } from '../../../server/contract.ts'
-import { chipOf, ledgerLabel, plainAsk, reasonOf, sayOf, sayText } from './state.ts'
+import { chipOf, ledgerLabel, askOf, plainAsk, reasonOf, sayOf, sayText } from './state.ts'
 
 const now = (n: Partial<Now>): Now => ({ who: 'nobody', state: 'waiting', line: '', tone: 'idle', ...n })
 
@@ -40,4 +40,10 @@ test('a failed run says its reason once: the chip already says failed', () => {
   assert.equal(reasonOf("The agent's run failed"), 'It did not say why')
   assert.equal(reasonOf("The agent's run was interrupted: machine slept"), 'Interrupted: machine slept')
   assert.equal(reasonOf('Smart rebase failed: conflict in billing.ts'), 'Smart rebase: conflict in billing.ts')
+})
+
+test('when it asks you the sentence is the question; without one, the Now line', () => {
+  const fallback = { lead: 'The agent asks you', rest: '', time: '2m' }
+  assert.deepEqual(askOf(['**Should** a paused seat keep its add-ons?'], fallback), { lead: 'Should a paused seat keep its add-ons?', rest: '', time: '' })
+  assert.deepEqual(askOf([], fallback), fallback)
 })

@@ -22,14 +22,15 @@ export function chipOf(n: Now): { tone: ChipTone; label: string } {
 
 /** The sentence beside the chip. While an agent works it is the phase and how long it has been going; otherwise who
  *  has the move and why. `driver`: another page's agent drives this one, and is named. */
-export function sayOf(n: Now, at: number, driver?: string): { lead: string; rest: string } {
+export function sayOf(n: Now, at: number, driver?: string): { lead: string; rest: string; time: string } {
   const working = (n.who === 'agent' || n.who === 'concierge') && (n.state === 'working' || n.state === 'running')
   const time = n.since ? elapsed(n.since, at) : ''
   const from = driver ? `driven from ${driver}` : ''
   // the chip says "Failed": the sentence is the reason alone
-  if (n.state === 'failed') return { lead: reasonOf(n.line), rest: [n.detail, time, from].filter(Boolean).join(' · ') }
-  if (working) return { lead: n.detail || n.line, rest: [time, from].filter(Boolean).join(' · ') }
-  return { lead: n.line, rest: [n.detail, time, from].filter(Boolean).join(' · ') }
+  // (the time is apart: the list beside the page has an age of its own, and two ages for one thing read as a mistake)
+  if (n.state === 'failed') return { lead: reasonOf(n.line), rest: [n.detail, from].filter(Boolean).join(' · '), time }
+  if (working) return { lead: n.detail || n.line, rest: from, time }
+  return { lead: n.line, rest: [n.detail, from].filter(Boolean).join(' · '), time }
 }
 /** A failed Now line without the word the chip already says: "The agent's run failed: pnpm test failed" is "pnpm test failed". */
 export function reasonOf(line: string): string {
@@ -41,7 +42,13 @@ export function reasonOf(line: string): string {
   if (op) return op[2] ? `${op[1]}: ${op[2]}` : op[1]
   return line
 }
-export const sayText = (s: { lead: string; rest: string }) => [s.lead, s.rest].filter(Boolean).join(' · ')
+export const sayText = (s: { lead: string; rest: string; time?: string }) => [s.lead, s.rest, s.time].filter(Boolean).join(' · ')
+
+/** When it asks you, the sentence is the question itself (the chip says that it asks): one line, no markdown. */
+export function askOf(questions: string[], fallback: { lead: string; rest: string; time: string }): { lead: string; rest: string; time: string } {
+  const q = questions.map(plainAsk).find(Boolean)
+  return q ? { lead: q, rest: '', time: '' } : fallback
+}
 
 /** The button that opens the run's ledger: how far its plan is where it has one ("3 of 7 steps"), else the phase's
  *  place among the run's phases, else just what it opens. */

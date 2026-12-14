@@ -2,8 +2,8 @@
 //   row 1  back · id · the name on one line · the one action (a slot of one width) · "more"
 //   row 2  one status chip · one sentence (who has the move and why) · the run's steps while an agent works · quiet details
 //   tabs   Activity first; the others are what to read before trusting the work
-//   body   ONE region that scrolls (from 960px the overview is a pane of its own at the right)
-//   floor  what the agent asked, when it asked, then the box
+//   body   ONE region that scrolls (from 1500px the overview is a pane of its own at the right; its tab stays)
+//   floor  the box (when the agent asked, it is the answer box: the question is the header's sentence)
 // Every row has its height whatever it holds, and whatever a click opens (the menu, the steps, a dialog) opens over the
 // page. It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import { ArrowLeft, ChevronDown, CloudOff, ListChecks, MoreHorizontal } from 'lucide-react'
@@ -18,7 +18,7 @@ import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import './work.css'
 
 export type Size = 'narrow' | 'mid' | 'wide'
-const NARROW = 700, WIDE = 960
+const NARROW = 700, WIDE = 1500
 const sizeOf = (w: number): Size => (w < NARROW ? 'narrow' : w >= WIDE ? 'wide' : 'mid')
 
 /** The page's own width as one of its three arrangements, known before the first paint (so nothing is drawn in one and
@@ -39,6 +39,24 @@ export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
   return [ref, size]
 }
 
+/** A look at something the user was sent to once: its border pulses (box-shadow and opacity only; the stylesheet stills it
+ *  for those who asked for less motion), then goes back to rest. */
+export function pulse(el: HTMLElement | null | undefined) {
+  if (!el) return
+  el.removeAttribute('data-pulse')
+  void el.offsetWidth // (so a second press starts the pulse again)
+  el.setAttribute('data-pulse', '')
+  el.addEventListener('animationend', () => el.removeAttribute('data-pulse'), { once: true })
+}
+
+/** "Answer": brings the answer box into view, puts the cursor in it (with its ring) and pulses its border once. */
+export function answerBox(frame: RefObject<HTMLElement | null>) {
+  const box = frame.current?.querySelector<HTMLElement>('.work-box'), field = frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
+  box?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  field?.focus({ preventScroll: true })
+  pulse(box)
+}
+
 export type WorkTab<Id extends string> = {
   id: Id; label: string
   dot?: StatusTone; count?: number // it holds something open: a dot in its tone, and how many
@@ -49,12 +67,12 @@ export type WorkTab<Id extends string> = {
 const DOT: Record<StatusTone, string> = { idle: 'var(--fg-4)', run: 'var(--st-run)', wait: 'var(--st-wait)', ok: 'var(--st-ok)', fail: 'var(--st-fail)' }
 
 /** What floats beside a button of the header (the run's steps): the kit's popover, opened by a kit button. */
-export function Pop({ label, icon, tip, below, children }: { label: string; icon?: typeof ListChecks; tip?: string; below?: RefObject<HTMLElement | null>; children: ReactNode }) {
+export function Pop({ label, icon, tip, children }: { label: string; icon?: typeof ListChecks; tip?: string; children: ReactNode }) {
   const id = 'wp' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const button = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
   const place = { side: 'bottom', align: 'start' } as const
-  // it hangs from the row of tabs when it is given, so it opens under them and covers none
-  const anchor = () => below?.current ?? button.current
+  // it hangs from its button, below the row of tabs (the stylesheet's margin): it covers the page, never the tabs
+  const anchor = () => button.current
   useLayoutEffect(() => { const a = anchor(); if (pop.current && a) anchorTo(pop.current, a, place) })
   const toggle = () => {
     const p = pop.current, a = anchor()
@@ -66,7 +84,7 @@ export function Pop({ label, icon, tip, below, children }: { label: string; icon
   return (
     <>
       <Button ref={button} variant="outline" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}<ChevronDown aria-hidden className="size-3 shrink-0 text-fg-4" /></Button>
-      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop">{children}</div>
+      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop work-under">{children}</div>
     </>
   )
 }
@@ -98,7 +116,7 @@ function TabBar<Id extends string>({ tabs, tab, onTab, panel, row }: { tabs: Wor
   )
 }
 
-export function WorkLayout<Id extends string>({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, meta, tabs, tab, onTab, children, pane, side, asked, box, held, loading, follow, onAsk }: {
+export function WorkLayout<Id extends string>({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, meta, tabs, tab, onTab, children, pane, side, asking, box, held, loading, follow, onAsk }: {
   frame: RefObject<HTMLDivElement | null>
   subject: string // the PR or ticket shown: another one simply appears
   back?: { label: string; go: () => void } // to the list, where the list is not beside the page
@@ -108,7 +126,7 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
   more: MenuItem[]
   chip: { tone: StatusTone; label: string; hint?: string }
-  say: ReactNode; sayTip: string // the sentence, and the same in full for the pointer and the keyboard
+  say: { lead: string; rest: string; time: string }; sayTip: string // the sentence, and the same in full for the pointer and the keyboard
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
   canStop?: boolean // the header already has Stop: the ledger doesn't offer a second
   meta?: ReactNode // quiet details, on one line
@@ -116,13 +134,13 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
   children: ReactNode // the activity: the timeline
   pane?: ReactNode // the open tab's content, when it isn't the activity
   side?: ReactNode // wide: the overview, a pane of its own
-  asked?: ReactNode // what the agent asked: pinned over the box
+  asking?: string // what the agent asked: the box is its answer box, and the question is its name
   box: ReactNode // the composer
   held?: string // why no machine can work on its application now: the box says so instead
   loading?: boolean; follow?: unknown
   onAsk?: (quote: string) => void // a passage selected in a tab, quoted into the box
 }) {
-  const tabsRow = useRef<HTMLDivElement>(null)
+  const tabsRow = useRef<HTMLDivElement>(null), sideRef = useRef<HTMLElement>(null)
   const panel = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const current = tabs.find((t) => t.id === tab) ?? tabs[0]
   const activity = current.id === 'activity'
@@ -138,12 +156,12 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
         </div>
         <div className="work-row2">
           <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
-          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status">{say}</p></Tip>
-          {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} below={tabsRow} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
+          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status"><b>{say.lead}</b>{say.rest && ` · ${say.rest}`}{say.time && <span className="work-time"> · {say.time}</span>}</p></Tip>
+          {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
           <div className="work-meta">{meta}</div>
         </div>
       </header>
-      <TabBar tabs={tabs} tab={current.id} onTab={onTab} panel={panel} row={tabsRow} />
+      <TabBar tabs={tabs} tab={current.id} onTab={(t) => { if (side && t === 'overview') { sideRef.current?.focus(); pulse(sideRef.current) } else onTab(t) }} panel={panel} row={tabsRow} />
       <div className="work-body">
         <div className="work-main">
           {/* the activity stays drawn while another tab is read, so it is where you left it when you come back */}
@@ -157,14 +175,13 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
           )}
           <footer className="work-foot">
             <div className="work-foot-in">
-              {asked}
               {held
                 ? <p className="work-held"><CloudOff aria-hidden className="mt-0.5 size-3.5 shrink-0 text-wait-text" /><span>Actions are off here: no machine can work on this application now ({held}). Everything stays to read; they come back when a machine it is allowed on is online.</span></p>
-                : <div className="work-box">{box}</div>}
+                : <div className="work-box" data-asking={asking ? '' : undefined} role={asking ? 'group' : undefined} aria-label={asking ? `Your answer to: ${asking}` : undefined}>{box}</div>}
             </div>
           </footer>
         </div>
-        {side && <aside aria-label="Overview" className="work-side">{side}</aside>}
+        {side && <aside ref={sideRef} tabIndex={-1} aria-label="Overview" className="work-side">{side}</aside>}
       </div>
     </div>
   )

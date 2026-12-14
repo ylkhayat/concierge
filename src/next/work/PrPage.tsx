@@ -1,7 +1,7 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
-import { ArrowUpRight, Bookmark, Check, CheckCheck, ChevronLeft, ChevronRight, EyeOff, FileText, GitPullRequest, History, Layers, MessagesSquare, Play, Reply, RotateCcw, Rows3, Send, Split, SquareKanban, SquareTerminal, Upload, Wand, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Bookmark, Check, CheckCheck, ChevronLeft, ChevronRight, EyeOff, FileText, FileDiff, GitPullRequest, History, Layers, MessagesSquare, Play, Reply, RotateCcw, Rows3, Send, Split, SquareKanban, SquareTerminal, Upload, Wand, type LucideIcon } from 'lucide-react'
 import { Children, cloneElement, isValidElement, lazy, Suspense, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { Now, OfferedStep } from '../../../server/contract.ts'
 import type { FlowAction } from '../../../server/flow.ts'
@@ -20,6 +20,7 @@ import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
+import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { api, enc, param, setParam, useFeedLoading, useNow, useWholeTicket } from '../../lib.ts'
@@ -37,11 +38,11 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
-import { Asked, CardTab, cardMark, Details, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
+import { CardTab, cardMark, Details, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
-import { chipOf, ledgerLabel, sayOf, sayText } from './state.ts'
-import { useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
+import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
+import { answerBox, useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
 
 const Explain = lazy(() => import('../../components/Explain.tsx'))
 
@@ -162,8 +163,8 @@ export function NextPrThread(given: PrThreadProps) {
   const at = useNow(now.since ? (now.tone === 'run' ? 1000 : 15_000) : 3_600_000)
   const sentence = sayOf(now, at, driver && ![pr.id, `pr:${pr.id}`].includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
-  // while its question is pinned over the box the question is said there: the header only says that it was asked
-  const header = asked ? { lead: 'Asked you a question', rest: '' } : sentence
+  // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
+  const header = asked ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence) : sentence
 
   // --- the one action, by the flow's next step ----------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'details' | 'publish'>()
@@ -176,7 +177,7 @@ export function NextPrThread(given: PrThreadProps) {
   const waiting = pr.awaiting ?? pr.unresolved ?? 0
   const stacked = (pr.stack?.length ?? 0) > 1, pubLabel = stacked ? 'Smart publish' : 'Push & reply'
   const found = pr.crit?.aiComments ?? 0, blocking = pr.crit?.blocking ?? 0
-  const focusBox = () => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus()
+  const focusBox = () => answerBox(frame)
   const reading = useVia(markRead), putAway = useVia(() => act('op/dismiss', 'Put away'))
   // the flow's own button for a step (usePrThread's, with its write, its confirm and what it lacks), at the slot's size
   // and with the slot's words; armed for its second click it says its own
@@ -207,7 +208,7 @@ export function NextPrThread(given: PrThreadProps) {
     : asked || next === 'answer' ? { ...link('Answer', Reply, focusBox, directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session') }
     : ways && now.who === 'you' ? { ...link('Choose next', Split, () => setDlg('ways'), 'What the agent offers as next moves') }
     : { node: undefined }
-  const primary = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger' }) : chosen.node
+  const primary = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger', variant: 'outline' }) : chosen.node
 
   // --- everything else that is a button today, one click further ----------------------------------------------------
   const pin = usePin(`pr:${pr.id}`, pr.pinned, toast)
@@ -248,8 +249,8 @@ export function NextPrThread(given: PrThreadProps) {
       { id: 'turns', label: 'How it changed direction', icon: History, onSelect: () => setOpen('turns') },
     ]],
     ['Stack', stack ? [
-      ...(down ? [{ id: 'down', label: `Down the stack: ${down.ref}`, icon: ChevronLeft, hint: down.title, keys: '[', onSelect: () => openItem(down) }] : []),
-      ...(up ? [{ id: 'up', label: `Up the stack: ${up.ref}`, icon: ChevronRight, hint: up.title, keys: ']', onSelect: () => openItem(up) }] : []),
+      ...(down ? [{ id: 'down', label: `Down the stack: ${down.ref}`, icon: ChevronLeft, hint: down.title, onSelect: () => openItem(down) }] : []),
+      ...(up ? [{ id: 'up', label: `Up the stack: ${up.ref}`, icon: ChevronRight, hint: up.title, onSelect: () => openItem(up) }] : []),
       { id: 'stack', label: `The whole stack (${items.length} PRs)`, icon: Layers, onSelect: () => setOpen('stack') },
     ] : []],
     ['Open elsewhere', [
@@ -271,11 +272,12 @@ export function NextPrThread(given: PrThreadProps) {
     ]],
   )
 
-  // the header's quiet details, on one line: the ticket it ships, its run (time and cost), crit, its size, who it waits on.
+  // the header's quiet details, on one line, the most useful first (what doesn't fit waits behind "+N", and a short form
+  // comes before that): the ticket it ships, who reviews, its size, crit, its run, then the rest.
   // (the hook's own row of chips, without its rebase button: that is a move, and moves are in the menu)
   const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null).filter((c) => !(isValidElement(c) && c.type === Btn))
-  // crit is its own tone here: it waits on you while findings are open, and fails when any of them blocks; its count
-  // is the Overview's, not repeated (only what blocks is said)
+  // crit is its own tone here: it waits on you while findings are open, and fails when any of them blocks. Its count
+  // is the Overview's: said in the header only where the overview is not beside the page
   const chipItems: MetaItem[] = chipList.map((c, i) => {
     const label = isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : ''
     const name = nameOfChip(label)
@@ -283,15 +285,22 @@ export function NextPrThread(given: PrThreadProps) {
       const open = pr.crit?.unresolved ?? 0
       const tone = blocking ? 'rose' : open || found ? 'amber' : (c.props as { tone?: string }).tone
       const word = !/stopped|not started/.test(label) ? 'crit' : label
-      return { name, node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: blocking ? `${word} · ${blocking} blocking` : word }) }
+      const said = blocking ? `${word} · ${blocking} blocking` : word
+      return { name, text: said, node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: said }) }
     }
-    return { name, node: c }
+    if (name === 'Size') {
+      return { name, text: label, node: c, short: <Tip key="size" text={label}><span className="work-meta-item"><FileDiff aria-hidden className="size-3.5 shrink-0" /><span className="text-ok-text">+{pr.additions}</span><span className="text-fail-text">−{pr.deletions}</span></span></Tip> }
+    }
+    return { name, text: label, node: c }
   })
+  const pick = (n: string) => chipItems.filter((m) => m.name === n)
   const metaItems: MetaItem[] = [
     ...(pr.draft ? [{ name: 'Draft', node: <Badge key="draft" tone="idle">Draft</Badge> }] : []),
     ...(pr.linked?.length ? [{ name: 'Linked work', node: <span key="linked" className="inline-flex items-center gap-1.5"><LinkedPills linked={pr.linked} onOpen={props.onOpenLinked} /></span> }] : []),
-    ...chipItems,
     { name: 'Who reviews', node: <People key="people" pr={pr} /> },
+    ...pick('Size'),
+    ...(wide ? [] : pick('Crit')),
+    ...chipItems.filter((m) => m.name !== 'Size' && m.name !== 'Crit'),
     ...(work && work.members.length > 1 ? [{ name: 'The work', node: <WorkStrip key="work" work={work} here={`pr:${pr.id}`} toast={toast} onOpen={(k) => (k.startsWith('pr:') ? props.onSelect(k.slice(3)) : x.onOpenLinked({ kind: 'ticket', id: k.slice(7), label: k.slice(7), title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' }))} /> }] : []),
   ]
 
@@ -303,7 +312,7 @@ export function NextPrThread(given: PrThreadProps) {
   const scope = stack ? { size: stack.length, stack: whole, set: (v: boolean) => { lastWhole = v; setWhole(v) } } : undefined
   const tabs: WorkTab<Tab>[] = [
     { id: 'activity', label: 'Activity' },
-    ...(wide ? [] : [{ id: 'overview' as const, label: 'Overview' }]),
+    { id: 'overview', label: 'Overview', tip: wide ? 'Beside the page: this takes you to it' : undefined },
     { id: 'intent', label: 'Intent', slot: true, ...cardMark(talks.d?.intent) },
     { id: 'understanding', label: 'Understanding', slot: true, ...cardMark(talks.d?.understanding) },
     ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
@@ -336,13 +345,13 @@ export function NextPrThread(given: PrThreadProps) {
         name={pr.title}
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{chosen.act?.error ?? reading.error ?? putAway.error}</Why></>}
         more={more}
-        chip={{ ...chip, hint: why ?? sayText(sentence) }}
-        say={<><b>{header.lead}</b>{header.rest && ` · ${header.rest}`}</>} sayTip={sayText(sentence)}
+        chip={{ ...chip, hint: asked ? undefined : why ?? sayText(sentence) }}
+        say={header} sayTip={sayText(header)}
         ledger={busy ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
-        asked={asked ? <Asked questions={questions.length ? questions : flow.why ? [flow.why] : []} /> : undefined}
+        asking={asked ? plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question' : undefined}
         box={box}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
       >
