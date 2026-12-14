@@ -159,3 +159,14 @@ test('a thread that went back and forth is still one card, its rounds inside it'
   assert.equal(ns.length, 1)
   assert.deepEqual(ns[0].log?.map((u) => u.kind), ['asked', 'marked', 'reviewer', 'replied'])
 })
+
+test('the ways forward hang under the Outcome, the stack as a chain under the root', () => {
+  const m = mapOf({ lens: 'technical', title: 'fix: x', intent: intent as never, understanding: understanding as never,
+    forward: [{ title: 'Keep the flag', recommended: true, steps: ['Decide on the flag', 'Update the tests'] }, { title: 'Ship without the flag', steps: ['Remove the flag'] }],
+    stack: [{ number: 1, title: 'feat: base', here: false }, { number: 2, title: 'fix: this', here: true }] })
+  assert.deepEqual(m.parts.map((p) => p.key), ['problem', 'solution', 'outcome', 'stack'])
+  const next = m.parts[2].parts.find((p) => p.key === 'outcome/next')!
+  assert.deepEqual(next.parts.map((p) => [p.term, p.change, p.parts.length]), [['Keep the flag', 'new', 2], ['Ship without the flag', undefined, 1]])
+  assert.deepEqual(m.parts[3].parts.map((p) => [p.key, p.change]), [['stack/1', undefined], ['stack/2', 'changed']])
+  assert.equal(mapOf({ lens: 'technical', title: 'x', stack: [{ number: 1, title: 'a', here: true }] }).parts.length, 3) // alone: no stack
+})

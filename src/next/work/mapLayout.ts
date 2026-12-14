@@ -203,14 +203,14 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
       const hs = new Map(ps.map((p) => [p, lay(p, 0, 0, w, cfg.d, cfg, false)])), cfgs = new Map(ps.map((p) => [p, cfg]))
       if (cfg.d < 2) {
         // too little room for all three open: the Problem and the Outcome closed, the Solution (or what you opened) open
-        const main = opened ?? ps[Math.floor(ps.length / 2)], rest = room - ps.filter((p) => p !== main).reduce((sum, p) => sum + hs.get(p)!, 0)
+        const main = opened ?? (ps.includes('solution') ? 'solution' : ps[Math.floor(ps.length / 2)]), rest = room - ps.filter((p) => p !== main).reduce((sum, p) => sum + hs.get(p)!, 0)
         const c2 = fit(main, w, rest, 2)
         cfgs.set(main, c2); hs.set(main, lay(main, 0, 0, w, c2.d, c2, false))
       }
       let cy = yR
       ps.forEach((c, i) => {
         const y = cy
-        if (i > 0) arrow(`seq:${ps[i - 1]}`, `M ${x + 40} ${cy - AG + 3} L ${x + 40} ${y - 3}`)
+        if (i > 0 && c !== 'stack') arrow(`seq:${ps[i - 1]}`, `M ${x + 40} ${cy - AG + 3} L ${x + 40} ${y - 3}`)
         lay(c, x, y, w, cfgs.get(c)!.d, cfgs.get(c)!, true)
         wires.push({ id: `fan:${c}`, d: `M ${PAD + 6} ${y + 13} L ${x - 2} ${y + 13}` })
         cy = y + hs.get(c)! + AG
