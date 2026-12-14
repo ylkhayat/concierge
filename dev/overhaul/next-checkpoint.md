@@ -8,7 +8,7 @@ Where the redesign behind the toggle stands, and how to pick it up.
 - Shape: rail (Inbox, Work, Agents, role view, More, Status, You); Inbox = Needs you / To review / Up next; Work = PRs and tickets; work page = one status line, one primary, "more" menu, tabs; one violet accent; views share `kit/PageHead`.
 
 ## State on main
-- Last commit checked by the lead: `31eda51` (Status popover rebuilt). Full suite 874 pass, 0 fail.
+- Last commit checked by the lead: `5621d11` (round 4 in, alerts bell + flat Status). Full suite 879 pass, 0 fail. Round 4 is DONE and merged; next step is its independent score.
 - Three rounds of fixes are in, each scored by independent reviewers (Nielsen, /40, target 36+):
 
 | Area | Round 1 | Round 2 | Round 3 |
