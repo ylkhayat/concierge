@@ -56,9 +56,6 @@ import './shell/shell.css'
 const Running = lazy(() => import('../components/Running.tsx').then((m) => ({ default: m.Running })))
 const SkillsWorkspace = lazy(() => import('../components/SkillsWorkspace.tsx').then((m) => ({ default: m.SkillsWorkspace })))
 const PlansWorkspace = lazy(() => import('../components/PlansWorkspace.tsx').then((m) => ({ default: m.PlansWorkspace })))
-/** The rail's word is the page's word: today's Running view heads itself "Running", so here its heading says "Agents".
- *  (Until that view takes a `title`; then this goes.) */
-const AgentsName = () => <style>{'main h1 { font-size: 0 } main h1::after { content: "Agents"; font-size: var(--text-title) }'}</style>
 const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
 
 const NAMES: Record<Dest, string> = { inbox: 'Inbox', work: 'Work', agents: 'Agents', standup: 'Standup', skills: 'Skills', plans: 'Plans', design: 'Design', codebase: 'Codebase' }
@@ -383,7 +380,7 @@ export function NextApp() {
                     </main>
                   </div>
                 )
-                : dest === 'agents' ? <Settled fill><AgentsName /><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled>
+                : dest === 'agents' ? <Settled fill><Running onOpenPr={goPr} onOpenTicket={goTicket} toast={toast} /></Settled>
                 : dest === 'standup' ? <Settled fill><StandupLive onOpenTicket={goTicket} toast={toast} selected={selected} /></Settled>
                 : dest === 'skills' ? <SkillsWorkspace toast={toast} />
                 : dest === 'plans' ? <PlansWorkspace toast={toast} />
