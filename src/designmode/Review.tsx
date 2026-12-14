@@ -46,7 +46,7 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       {nx && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageHead name={<h1 className="truncate text-title font-semibold text-fg-1">{p.title}</h1>}
+        <PageHead wrap={narrow} name={<h1 className={`text-title font-semibold text-fg-1 ${narrow ? 'line-clamp-2 leading-tight' : 'truncate'}`}>{p.title}</h1>}
                   sub={<><span>{p.repo.split('/')[1]}#{p.number} · </span><span className={TONE[s.tone]}>{s.text}</span></>}
                   primary={<>
                     {narrow && <TalkButton narrow open={sheet} onClick={() => setSheet(true)} />}
