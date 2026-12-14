@@ -462,36 +462,76 @@ http.createServer(async (req, res) => {
   if (p === '/plan-rules') return json(res, { status: 'auto', priorities: [2, 3, 4], titleMax: 70, estimates: true })
   if (p === '/roles') return json(res, { joined: ['developer', 'product', 'design'], setups: {}, base: { review: '/concierge-review {number}', revise: '', exec: '', plan: 'concierge-plan' }, owners: {} })
   if (p === '/skills') return json(res, [{ name: 'concierge-plan', invoke: '/concierge-plan', source: 'yours', command: '/concierge-plan' }])
-  // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_SKILLS=fail: the read fails)
+  // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_RUNNING=many, or a page opened with ?mock=many: ~25 runs on
+  // ~20 worktrees, for the Agents graph's density; MOCK_SKILLS=fail: the read fails)
+  if (req.method === 'POST' && /^\/(prs|exec)\/.+\/(background\/stop|cancel|dismiss|resume-terminal)$/.test(p)) {
+    const what = p.split('/').pop()
+    return json(res, what === 'stop' ? { stopped: 1 } : what === 'resume-terminal' ? { ok: true, opened: true, command: 'claude --resume mock-session-1' } : { ok: true })
+  }
   if (p === '/running') {
     const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(), none = process.env.MOCK_RUNNING === 'none'
+    const many = process.env.MOCK_RUNNING === 'many' || /[?&]mock=many\b/.test(req.headers.referer ?? '')
     const LONG = 'studio-with-a-very-long-machine-name-that-keeps-going.tailnet-example.ts.net'
     const slot = (machine, repo, n, o = {}) => ({ machine, repo, slot: n, path: `/wt/${machine}/${repo.split('/').pop()}/pool-${n}`, busy: false, since: ago(40 * n), ...o })
     // every state of the Agents view: the keys are the server's (a PR run is its id; a ticket run is exec:<run id>). The run that asked a
     // question (a PR of the list: its flow says "asks") and the failed ticket (AC-207) are the Inbox's own items; `parent` is a side quest
     const asks = listPrs[2]?.id ?? 'acme/app#102'
     const run = (key, kind, id, label, state, since, o = {}) => ({ key, kind, id, label, state, since: ago(since), tasks: 0, ended: 0, ...o })
-    return json(res, none ? { runs: [], slots: [] } : { jobs: { on: 'macbookpro', hosts: [{ name: 'macbookpro', up: true, here: true }, { name: 'studio', up: true, here: false }, { name: LONG, up: false, here: false }] },
+    // what a run started: helpers (agents) with a task id, and what a helper ran itself (parent: that task id)
+    const kid = (id, kind, cmd, at, o = {}) => ({ id, kind, cmd, at: ago(at), ...o })
+    const jobs = { on: 'macbookpro', hosts: [{ name: 'macbookpro', up: true, here: true }, { name: 'studio', up: true, here: false }, { name: LONG, up: false, here: false }] }
+    if (none) return json(res, { runs: [], slots: [slot('macbookpro', 'acme/web', 1), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1)], jobs })
+    if (many) {
+      const titles = ['Pause a seat', 'Invite flow', 'Seat export', 'Proration column', 'Billing eval', 'Flaky checkout', 'Email digest', 'Audit log', 'Policy sync', 'Usage meter', 'Refund path', 'Team roles']
+      const states = ['running', 'running', 'running', 'done', 'queued', 'running', 'done', 'running', 'done', 'done']
+      const machinesM = ['macbookpro', 'studio', LONG]
+      const runs = [], slots = []
+      for (let i = 0; i < 26; i++) {
+        const n = 7000 + i, key = `acme/web#${n}`, st = states[i % states.length], m = machinesM[i % 3]
+        const o = { machine: m, doing: st === 'running' ? ['Reviewing', 'Implementing', 'Revising'][i % 3] : undefined, costUsd: st === 'running' ? 0.2 + i / 10 : undefined }
+        if (st === 'running' && i % 4 === 0) o.kids = [kid(`h${i}a`, 'agent', 'Check the proration edge cases', 20, { task: `t${i}a` }), kid(`c${i}a`, 'shell', 'pnpm vitest run billing', 12), kid(`c${i}b`, 'shell', 'pnpm typecheck', 5, { parent: `t${i}a` })]
+        if (st === 'done' && i % 3 === 0) o.watches = [{ id: `w${i}`, check: `CI on #${n}`, then: 'revise', until: ago(-40), at: ago(5) }]
+        runs.push(run(key, 'pr', key, `#${n} ${titles[i % titles.length]}`, st, 5 + i * 7, o))
+        if (st === 'running') slots.push(slot(m, 'acme/web', slots.filter((x) => x.machine === m).length + 1, { busy: true, run: key, pr: key, ref: `origin/b-${n}`, since: ago(5 + i * 7) }))
+      }
+      for (const m of machinesM) for (let k = 0; k < 3; k++) slots.push(slot(m, 'acme/api', k + 1))
+      return json(res, { jobs, runs, slots })
+    }
+    return json(res, { jobs,
       runs: [
-        run('acme/web#6001', 'pr', 'acme/web#6001', '#6001 Pause a seat without losing the proration history across a very long title that keeps going', 'running', 74, { machine: 'macbookpro', tasks: 2, ended: 1, helpers: 1, doing: 'Reviewing', costUsd: 1.24 }),
+        run('acme/web#6001', 'pr', 'acme/web#6001', '#6001 Pause a seat without losing the proration history across a very long title that keeps going', 'running', 74, { machine: 'macbookpro', tasks: 4, ended: 1, helpers: 3, doing: 'Reviewing', costUsd: 1.24, session: 'mock-session-1',
+          kids: [kid('b1', 'detached', 'nohup pnpm vitest run --project billing --reporter verbose > /tmp/billing.log 2>&1 &', 38),
+            kid('h1', 'agent', 'Read the billing logs for the last 30 days', 37, { task: 'task-h1' }),
+            kid('h2', 'agent', 'Check the proration edge cases', 30, { task: 'task-h2' }),
+            kid('h2c1', 'shell', 'pnpm vitest run server/billing/prorate.test.ts', 22, { parent: 'task-h2' }),
+            kid('h2c2', 'shell', 'pnpm typecheck', 21, { parent: 'task-h2' }),
+            kid('h3', 'agent', 'Draft the reply to the reviewer', 12, { task: 'task-h3' }),
+            kid('b3', 'shell', 'pnpm typecheck', 90, { endedAt: new Date(Date.now() - 30e3).toISOString() })] }),
         run('acme/web#6002', 'pr', 'acme/web#6002', '#6002 Desktop: invite flow', 'queued', 3),
-        run('exec:run-AI-1114', 'exec', 'AI-1114', 'AI-1114: Paused member still gets product emails', 'running', 30, { machine: 'studio', doing: 'Implementing', costUsd: 0.62 }),
-        run('exec:run-side-1', 'exec', 'run-side-1', 'Stack pass: Check the flaky checkout test', 'running', 9, { machine: LONG, role: 'side', parent: 'acme/web#6001', doing: 'Looking into a flaky test' }),
-        run(asks, 'pr', asks, `#${asks.split('#')[1]} Pause a seat: the agent asked about the flag`, 'done', 55, { tasks: 1, machine: 'studio' }),
+        run('exec:run-AI-1114', 'exec', 'AI-1114', 'AI-1114: Paused member still gets product emails', 'running', 30, { machine: 'studio', doing: 'Implementing', costUsd: 0.62, session: 'mock-session-2', tasks: 1, kids: [kid('d1', 'detached', 'nohup pnpm dev --port 4400 > /tmp/dev.log &', 25)] }),
+        run('exec:run-side-1', 'exec', 'run-side-1', 'Stack pass: Check the flaky checkout test', 'running', 9, { machine: LONG, role: 'side', parent: 'acme/web#6001', doing: 'Looking into a flaky test', tasks: 1, kids: [kid('s1', 'shell', 'pnpm playwright test checkout --repeat-each 20', 6)] }),
+        run(asks, 'pr', asks, `#${asks.split('#')[1]} Pause a seat: the agent asked about the flag`, 'done', 55, { tasks: 1, machine: 'studio', kids: [kid('a1', 'shell', 'pnpm storybook --ci', 50)] }),
         run('exec:run-AC-207', 'exec', 'AC-207', 'AC-207: Export the invoices as CSV', 'done', 200, { ended: 1 }),
         run('acme/web#5980', 'pr', 'acme/web#5980', '#5980 Billing eval suite', 'done', 45, { machine: 'macbookpro', watches: [{ id: 'w2', check: 'the eval on #5980', then: 'revise', until: ago(-30), at: ago(40), run: 'pnpm eval --suite billing', log: '/tmp/eval-billing.log', on: 'studio', error: 'studio refused it: no space left on the disk' }] }),
         run('acme/web#5970', 'pr', 'acme/web#5970', '#5970 Seat export, end to end', 'done', 25, { machine: 'macbookpro', watches: [{ id: 'w3', check: 'the e2e run', then: 'revise', until: ago(-90), at: ago(8), run: 'pnpm test:e2e --project seats', log: '/tmp/e2e-seats.log', on: 'macbookpro' }] }),
         run('acme/web#5960', 'pr', 'acme/web#5960', '#5960 Rename the proration column', 'done', 15, { watches: [{ id: 'w1', check: 'CI on #5960', then: 'revise', until: ago(-60), at: ago(5) }] }),
         run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 180, { ended: 1 })],
       slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat', ref: 'origin/pause-seat' }), slot('macbookpro', 'acme/web', 2, { busy: true, run: 'acme/web#5970', pr: 'acme/web#5970', ref: 'origin/seat-export' }), slot('macbookpro', 'acme/web', 3),
+        slot('macbookpro', 'acme/web', 0, { adhoc: true, path: '/wt/macbookpro/review-pr-5960', since: ago(300) }),
         slot('studio', 'acme/web', 1, { busy: true, run: 'exec:run-AI-1114', ref: 'origin/AI-1114-emails' }), slot('studio', 'acme/api', 1), slot('studio', 'acme/web', 2, { busy: true, run: 'acme/web#5980', pr: 'acme/web#5980' }),
-        slot(LONG, 'acme/web', 1, { busy: true, run: 'exec:run-side-1', since: ago(9) }), ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 3))] })
+        slot(LONG, 'acme/web', 1, { busy: true, run: 'exec:run-side-1', since: ago(9) }), slot(LONG, 'acme/web', 2, { since: ago(600) }), ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 3))] })
   }
   // what a run left running (its background commands), and a job's output, for the Agents view's terminals
   if (/^\/(prs|exec)\/.+\/background$/.test(p)) return json(res, { procs: [], tasks: [
     { id: 'b1', kind: 'detached', alive: true, outlived: false, pids: [101], cpu: 14, mb: 230, at: new Date(now - 38 * 60e3).toISOString(), cmd: 'nohup pnpm vitest run --project billing --reporter verbose > /tmp/billing.log 2>&1 &', output: '/tmp/billing.log',
       tail: Array.from({ length: 14 }, (_, i) => `  ✓ billing/proration step ${i + 1} of 40 (${(i * 0.7).toFixed(1)}s)`).join('\n') },
-    { id: 'b2', kind: 'agent', alive: true, outlived: false, pids: [], cpu: 0, mb: 0, at: new Date(now - 37 * 60e3).toISOString(), cmd: 'Read the billing logs for the last 30 days' },
+    { id: 'h1', kind: 'agent', alive: true, outlived: false, pids: [], cpu: 0, mb: 0, at: new Date(now - 37 * 60e3).toISOString(), cmd: 'Read the billing logs for the last 30 days', task: 'task-h1' },
+    { id: 'h2', kind: 'agent', alive: true, outlived: false, pids: [], cpu: 0, mb: 0, at: new Date(now - 30 * 60e3).toISOString(), cmd: 'Check the proration edge cases', task: 'task-h2' },
+    { id: 'h2c1', kind: 'shell', alive: true, outlived: false, pids: [202], cpu: 63, mb: 410, parent: 'task-h2', at: new Date(now - 22 * 60e3).toISOString(), cmd: 'pnpm vitest run server/billing/prorate.test.ts', tail: Array.from({ length: 9 }, (_, i) => ` ✓ prorate › case ${i + 1}`).join('\n') },
+    { id: 'h2c2', kind: 'shell', alive: true, outlived: false, pids: [203], cpu: 88, mb: 620, parent: 'task-h2', at: new Date(now - 21 * 60e3).toISOString(), cmd: 'pnpm typecheck', tail: 'tsc --noEmit -p .' },
+    { id: 'd1', kind: 'detached', alive: true, outlived: false, pids: [301], cpu: 3, mb: 180, at: new Date(now - 25 * 60e3).toISOString(), cmd: 'nohup pnpm dev --port 4400 > /tmp/dev.log &', tail: 'VITE ready in 812 ms\n  ➜  Local: http://localhost:4400/' },
+    { id: 's1', kind: 'shell', alive: true, outlived: false, pids: [401], cpu: 41, mb: 520, at: new Date(now - 6 * 60e3).toISOString(), cmd: 'pnpm playwright test checkout --repeat-each 20', tail: Array.from({ length: 8 }, (_, i) => `  ✓ checkout.spec.ts:12 › pays (run ${i + 1})`).join('\n') },
+    { id: 'a1', kind: 'shell', alive: true, outlived: false, pids: [501], cpu: 2, mb: 140, at: new Date(now - 50 * 60e3).toISOString(), cmd: 'pnpm storybook --ci', tail: 'Storybook 8 started on :6006' },
     { id: 'b3', kind: 'shell', alive: false, outlived: false, pids: [], cpu: 0, mb: 0, at: new Date(now - 90 * 60e3).toISOString(), endedAt: new Date(now - 60 * 60e3).toISOString(), cmd: 'pnpm typecheck', tail: 'tsc --noEmit\nFound 0 errors.' }] })
   if (p === '/jobs/tail') return json(res, { tail: Array.from({ length: 12 }, (_, i) => `running case ${i + 1} of 60 … ok`).join('\n') })
   if (/^\/exec\/run-[^/]+\/activity$/.test(p)) return feedJson(res, p)

@@ -2222,21 +2222,24 @@ app.get('/pool', async (c) => c.json(await poolAll()))
 const JOB_DOING: Record<string, string> = { review: 'Reviewing', revise: 'Revising', post: 'Posting the review', approve: 'Approving', publish: 'Publishing', reply: 'Replying' }
 app.get('/running', async (c) => {
   // ponytail: a day is the horizon: a task nobody looked at since (its machine never asked again) counts as gone
-  const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt))
+  const recent = (t: BgTask) => !t.stoppedAt && Date.now() - Date.parse(t.endedAt ?? t.at) < 86400_000 && (!t.endedAt || !t.checkedAt)
+  const live = (k: string) => (state.background?.[k] ?? []).filter((t) => !t.parent && recent(t))
+  // kids: the same list with what helpers started themselves (parent: the helper's `task`), so the Agents graph can nest them
+  const kidsOf = (k: string) => (state.background?.[k] ?? []).filter(recent).slice(-40).map((t) => ({ id: t.id, kind: t.kind, cmd: t.cmd.slice(0, 300), at: t.at, ...(t.endedAt && { endedAt: t.endedAt }), ...(t.parent && { parent: t.parent }), ...(t.task && { task: t.task }) }))
   const watchesOf = (k: string) => Object.entries(state.watches ?? {}).filter(([, w]) => w.key === k).map(([id, w]) => ({ id, check: w.check, then: w.then, until: w.until, at: w.at, ...(w.job && { run: w.job.cmd, ...(w.job.log && { log: w.job.log }), ...(w.on && { on: w.on }), ...(w.job.error && { error: w.job.error }) }) }))
-  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf>; parent?: string; role?: string; helpers?: number; doing?: string; costUsd?: number }[] = []
+  const runs: { key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string; tasks: number; ended: number; watches: ReturnType<typeof watchesOf>; parent?: string; role?: string; helpers?: number; doing?: string; costUsd?: number; kids: ReturnType<typeof kidsOf>; session?: string }[] = []
   // parent: whom a side quest works for (it is drawn under it); helpers: the agents it fanned out, still at work
-  const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string, parent?: string, role?: string, doing?: string, costUsd?: number) => {
+  const add = (key: string, kind: 'pr' | 'exec', id: string, label: string, st: string, since?: string, machine?: string, parent?: string, role?: string, doing?: string, costUsd?: number, session?: string) => {
     const l = live(key), helpers = l.filter((t) => t.kind === 'agent' && !t.endedAt).length
-    runs.push({ key, kind, id, label, state: st, since, machine, ...(parent && { parent }), ...(role && { role }), ...(helpers && { helpers }), ...(doing && { doing }), ...(costUsd && { costUsd: Math.round(costUsd * 100) / 100 }), tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key) })
+    runs.push({ key, kind, id, label, state: st, since, machine, ...(parent && { parent }), ...(role && { role }), ...(helpers && { helpers }), ...(doing && { doing }), ...(costUsd && { costUsd: Math.round(costUsd * 100) / 100 }), tasks: l.filter((t) => !t.endedAt && !t.stoppedAt).length, ended: l.filter((t) => t.endedAt).length, watches: watchesOf(key), kids: kidsOf(key), ...(session && { session }) })
   }
   for (const p of Object.values(state.prs)) {
     const j = p.job, on = j && (j.state === 'running' || j.state === 'queued')
-    if (on || live(p.id).length || watchesOf(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine, undefined, undefined, on ? JOB_DOING[j!.kind] : undefined, j?.sessionCostUsd)
+    if (on || live(p.id).length || watchesOf(p.id).length) add(p.id, 'pr', p.id, `#${p.number} ${p.title}`, on ? j!.state : 'done', on ? j!.startedAt ?? j!.queuedAt : j?.endedAt, j?.machine, undefined, undefined, on ? JOB_DOING[j!.kind] : undefined, j?.sessionCostUsd, j?.sessionId)
   }
   for (const r of Object.values(state.execs)) {
     const on = r.state === 'running' || r.state === 'queued', k = `exec:${r.id}`
-    if (on || live(k).length || watchesOf(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine, r.parent, r.role, on && r.state === 'running' && r.phase ? phaseDoing(r.phase) : undefined, r.costUsd)
+    if (on || live(k).length || watchesOf(k).length) add(k, 'exec', r.ids[0] ?? r.id, `${r.role === 'stack' ? 'Stack pass' : r.ids.join(', ')}${r.said ? `: ${r.said}` : ''}`, on ? r.state : 'done', r.startedAt, r.machine, r.parent, r.role, on && r.state === 'running' && r.phase ? phaseDoing(r.phase) : undefined, r.costUsd, r.sessionId)
   }
   // each worktree with the PR it is held for (by branch), when one is known
   const open = Object.values(state.prs).filter((p) => !p.closed)

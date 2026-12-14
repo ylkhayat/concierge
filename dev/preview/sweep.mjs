@@ -25,6 +25,7 @@ const SCREENS = [
   ['work', 'pr-111', pr(111), 'developer'],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
+  ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],
   ['views', 'codebase', '/codebase', 'developer'],
