@@ -387,7 +387,7 @@ export function NextApp() {
                 : dest === 'design' ? <DesignLive view={designView} selected={selected} onSelect={select} focus={focus} toast={toast} />
                 : codebaseRepo ? (
                   <div className="flex min-h-0 flex-1">
-                    {beside && <aside className={column} style={columnStyle}><h1 className="flex h-14 shrink-0 items-center px-5 text-title font-semibold text-fg-1">Codebase</h1><div className="min-h-0 flex-1"><RepoListLive selected={codebaseRepo} onSelect={(r) => { setFocus(r); go('codebase', r) }} /></div></aside>}
+                    {beside && <aside className={column} style={columnStyle}><h1 className="flex h-14 shrink-0 items-center px-5 text-title font-semibold text-fg-1">Repositories</h1><div className="min-h-0 flex-1"><RepoListLive selected={codebaseRepo} onSelect={(r) => { setFocus(r); go('codebase', r) }} /></div></aside>}
                     <main className="min-w-0 flex-1 overflow-hidden"><CodebaseLive repo={codebaseRepo} repos={repos} onRepo={(r) => go('codebase', r)} toast={toast} /></main>
                   </div>
                 )
