@@ -11,13 +11,13 @@ Where the redesign behind the toggle stands, and how to pick it up.
 - Last commit checked by the lead: `5621d11` (round 4 in, alerts bell + flat Status). Full suite 879 pass, 0 fail. Round 4 is DONE and merged; next step is its independent score.
 - Three rounds of fixes are in, each scored by independent reviewers (Nielsen, /40, target 36+):
 
-| Area | Round 1 | Round 2 | Round 3 |
-|---|---|---|---|
-| Work pages | 27–30 | 32–35 | 33–36 (PR #107: 29) |
-| Shell and inbox | 26–35 | 29–35 | 30–38 |
-| Other views | 28–31 | 29–31 | 29–33 (Plans 29) |
+| Area | Round 1 | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|---|
+| Work pages | 27–30 | 32–35 | 33–36 (PR #107: 29) | 35–37 |
+| Shell, inbox, Work list | 26–35 | 29–35 | 30–38 | 30–40 (main screens 31) |
+| Other views | 28–31 | 29–31 | 29–33 (Plans 29) | 28–30 (flat 3s: wants undo, hints, keys) |
 
-## Round 4, in flight when this was written
+## Round 5, in flight (briefs: `next-r5-*.md`; worktrees `n5-*`). Round 4 below is merged
 Briefs: `next-r4-shell.md`, `next-r4-work.md`, `next-r4-views.md` (rules in `next-r2-common.md`). Worktrees `~/personal/concierge-wt/n4-{shell,work,views}`, branches `n4-*`; builders publish to main themselves. If a worktree holds uncommitted work and no agent is running, review it, test, and either commit or discard; remove the `node_modules` symlink before `git worktree remove --force`.
 - Shell: Work gets its own list from the Inbox's rows; even inbox row gaps; scannable summary pane; empty inbox said once; new names in Settings text.
 - Work pages: `TopicCard` prop to drop the doubled "Try again" (PR #107); composer becomes the answer box; state said once; "+N" placement; run age.
