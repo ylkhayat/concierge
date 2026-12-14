@@ -35,7 +35,7 @@ export function AlertsPopover({ pop, onOpen }: { pop: RefObject<HTMLDivElement |
   const alerts = useAlerts(), now = useNow()
   usePinNotifications(alerts, onOpen)
   return (
-    <div ref={pop} popover="auto" role="dialog" aria-label="Alerts" className="pop max-h-144 w-96 overflow-y-auto overscroll-contain rounded-card bg-surface-2 p-1.5 shadow-e2">
+    <div ref={pop} popover="auto" role="dialog" aria-label="Alerts" className="pop rail-pop max-h-144 w-96 overflow-y-auto overscroll-contain rounded-card bg-surface-2 p-1.5 shadow-e2">
       <AlertList alerts={alerts} now={now} onOpen={onOpen} onDone={() => hide(pop.current)} />
     </div>
   )
