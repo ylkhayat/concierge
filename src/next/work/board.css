@@ -72,7 +72,15 @@
 [data-drawn]:hover .xb-more, [data-drawn]:focus-within .xb-more, .xb-more[aria-expanded='true'] { opacity: 1; }
 @keyframes xb-pop { from { opacity: 0; transform: scale(0.6); } }
 /* the links the agent draws: the board's own connector line, with an arrow; for now, dashed */
-.xb-edges { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; overflow: visible; }
+.xb-edges { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; overflow: visible; transition: opacity 180ms var(--ease-out); }
+/* the board's structure: soft lines behind the boxes, from the head to each part, from a focused part's head to its boxes */
+.xb-wires { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; transition: opacity 180ms var(--ease-out); }
+.xb-wires path { fill: none; stroke: var(--line-strong, var(--line)); stroke-width: 1.25; }
+.xb-stage[data-moving] .xb-wires, .xb-stage[data-moving] .xb-edges, .xb-stage[data-moving] .xb-link-label { opacity: 0; transition: none; }
+/* few boxes: each at a comfortable size, the first lines of what it is */
+.xb-card[data-big] > .xb-hit { height: auto; min-height: 5.25rem; justify-content: flex-start; gap: 0.25rem; padding-top: 0.75rem; padding-bottom: 0.625rem; }
+.xb-card[data-big] .xb-name { font-size: var(--text-body, 0.9375rem); }
+.xb-detail { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: var(--text-small); line-height: 1.4; color: var(--fg-3); white-space: normal; }
 .xb-edges path[data-temp] { stroke-dasharray: 5 4; }
 .xb-edges path.xb-arrowhead { fill: var(--line-strong, var(--line)); stroke: none; }
 .xb-link-label { position: absolute; top: 0; left: 0; z-index: 4; padding: 0 0.375rem; border-radius: 9999px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); font-size: var(--text-micro); font-weight: 600; color: var(--fg-2); white-space: nowrap; pointer-events: none; }
@@ -87,7 +95,7 @@
 .xb-pointer { display: flex; align-items: flex-start; gap: 0.125rem; pointer-events: none; filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.3)); }
 .xb-cursor { width: 20px; height: 22px; flex: none; }
 .xb-cursor path { fill: var(--accent); stroke: var(--surface-1); stroke-width: 1.5; stroke-linejoin: round; }
-.xb-tag { display: inline-flex; margin-top: 15px; align-items: center; gap: 0.25rem; padding: 0.0625rem 0.4375rem; border-radius: 9999px;
+.xb-tag { position: absolute; top: 0; left: 0; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.0625rem 0.4375rem; border-radius: 9999px;
   background: var(--accent); color: var(--on-accent); font-size: var(--text-micro); font-weight: 600; white-space: nowrap; }
 .xb-bubble { position: absolute; top: 2.25rem; left: 1rem; width: max-content; max-width: 15rem; padding: 0.375rem 0.625rem; border-radius: 0.25rem var(--radius-ctl) var(--radius-ctl) var(--radius-ctl);
   background: var(--surface-2); box-shadow: var(--e2); font-size: var(--text-small); color: var(--fg-1); animation: xb-in 200ms var(--ease-out); }
@@ -129,3 +137,5 @@
   .xb-pointer:not([data-mode='idle']) .xb-ring { animation: none; opacity: 1; transform: none; }
 }
 .xb-lead { margin-top: 0; font-weight: 500; color: var(--fg-1); }
+.xb-region[data-zoom] > .xb-side { right: 6.75rem; } /* its pins stand clear of the way back out */
+.xb-card[data-big][data-rows] .xb-detail { -webkit-line-clamp: 1; } /* with its boxes under it: one line of what it is */

@@ -21,7 +21,7 @@ import { calm, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import { exchangesOf, firstQuestion, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
-import { autoOps, BEAT_MS, drawingMs, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, route, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
+import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, route, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import './board.css'
 
 const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 700, FLIP_MS = 260
@@ -88,21 +88,24 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   // turn, and says "Drawing" until the last one has appeared
   const lastTalk = talks.at(-1)
   const sig = lastTalk ? `${subject}|${lastTalk.key}|${lastTalk.reply ? 1 : 0}|${lastTalk.ops?.length ?? 0}` : subject
-  const [frozen, setFrozen] = useState<BoardEvent[]>()
+  // held in the render itself (no frame of the new layout before the beat): the board as it was until the beat ends
+  const [shownSig, setShownSig] = useState(sig)
+  const arriving = sig !== shownSig && !!lastTalk?.reply && shownSig.startsWith(`${subject}|`)
+  const held = useRef(events)
+  if (!arriving) held.current = events
+  const used = arriving ? held.current : events
   const [drawing, setDrawing] = useState(false)
-  const seenSig = useRef(sig), seenEvents = useRef(events)
+  const drawEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(drawEnd.current), [])
   useLayoutEffect(() => {
-    const was = seenSig.current, before = seenEvents.current
-    seenSig.current = sig
-    if (was === sig) { if (!frozen) seenEvents.current = events; return }
-    if (!lastTalk?.reply || !was.startsWith(`${subject}|`)) { seenEvents.current = events; return }
-    const n = events.at(-1)?.ops.length ?? 0
-    setFrozen(before); setDrawing(true)
-    const t1 = setTimeout(() => { setFrozen(undefined); seenEvents.current = events }, BEAT_MS)
-    const t2 = setTimeout(() => setDrawing(false), drawingMs(n))
-    return () => { clearTimeout(t1); clearTimeout(t2); setFrozen(undefined); setDrawing(false) }
+    if (!arriving) { setShownSig(sig); return }
+    setDrawing(true)
+    clearTimeout(drawEnd.current)
+    drawEnd.current = setTimeout(() => setDrawing(false), drawingMs(events.at(-1)?.ops.length ?? 0))
+    const t = setTimeout(() => setShownSig(sig), BEAT_MS)
+    return () => clearTimeout(t)
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
-  const folded = useMemo(() => foldBoard(base, frozen ?? events, local), [base, frozen, events, local])
+  const folded = useMemo(() => foldBoard(base, used, local), [base, used, local])
   const tree = useMemo(() => treeOf([...nodes, ...folded.drawn]), [nodes, folded.drawn])
   useEffect(() => { drawnKeys.set(subject, [...tree.nodes.keys()]) }, [subject, tree])
 
@@ -123,7 +126,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
   const since = working ? runSince ?? feed.findLast((a) => a.kind === 'section')?.at : undefined
-  const ptr = pointerOf({ working, last: lastItem }, { thinking, drawing })
+  const ptr = pointerOf({ working, last: lastItem }, { thinking: thinking && !arriving, drawing: drawing || arriving })
 
   const view: View = useMemo(() => {
     const auto = step?.focus && tree.nodes.has(step.focus) ? rootOf(tree, step.focus) : undefined
@@ -165,10 +168,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const n = tree.nodes.get(k)
     setCur(k)
     if (n) setPick({ at: 'node', key: k, q: (n.kind === 'folder' || n.kind === 'file') && known ? firstQuestion({ name: n.title, paths: n.paths ?? [] }, known) : 'what' })
-    if (!tree.kids.get(k)?.length || laid.zoom === k) return
+    // the part in focus stays in focus (a click opens a box, it does not take the board back to the overview)
+    const keepZoom = (h: Hand) => (h.focus === undefined && laid.zoom ? { ...h, focus: laid.zoom } : h)
+    if (!tree.kids.get(k)?.length || laid.zoom === k) { setHand(keepZoom); return }
     const open = laid.items.find((i) => i.node === k)?.open
-    setHand((h) => {
-      const o = new Set(h.open), c = new Set(h.closed)
+    setHand((h0) => {
+      const h = keepZoom(h0), o = new Set(h.open), c = new Set(h.closed)
       if (open) { o.delete(k); c.add(k) } else { c.delete(k); o.add(k) }
       return { ...h, open: o, closed: c }
     })
@@ -202,6 +207,13 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) { e.preventDefault(); openTalk(cur) }
   }
 
+  const detailOf = (n: WNode): string | undefined => {
+    const lines = (t?: string) => t && plain(t.replace(/```[\s\S]*?```/g, ' ')).slice(0, 220)
+    if (n.kind === 'drawn') return undefined // its text is its sub line already
+    if ((n.kind === 'file' || n.kind === 'folder') && known && !n.key.startsWith('review:')) { const t = lines(nodeAnswer(n, 'what', known).body); return t && !/no summary/i.test(t) ? t : undefined }
+    if (n.kind === 'file' || n.kind === 'folder') return undefined
+    return lines(n.body ?? (n.points?.join(' · '))) || undefined
+  }
   // --- what the box says ------------------------------------------------------------------------------------------------
   const head = (kicker: ReactNode, title: ReactNode) => <header className="xb-head"><p className="xb-kicker">{kicker}</p><h3 className="xb-title">{title}</h3></header>
   const answerOf = (a: Answer) => <>{a.body && <Md text={a.body} className="xb-md" />}{a.points && <ul className="xb-points">{a.points.map((p, i) => <li key={i}><Md text={p} className="xb-md" /></li>)}</ul>}</>
@@ -257,8 +269,25 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
-  const tip = r ? { x: Math.min(r.x + r.w - Math.min(28, r.w / 4), fieldW - 86), y: r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
-  const tagRoom = 86 // the idle tag's width; a busier tag (a word or two and its clock) takes more, the pointer stays clear of the answer
+  const tip0 = r ? { x: r.x + r.w - Math.min(28, r.w / 4), y: r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
+  const tip = { x: Math.max(4, Math.min(fieldW - 24, tip0.x)), y: Math.max(4, Math.min(boardH - 30, tip0.y)) }
+  // its tag: on the side with room, over no text (tagPlace), inside the board and short of the answer's lane
+  const tagRef = useRef<HTMLSpanElement>(null), [tagSize, setTagSize] = useState({ w: 56, h: 18 })
+  useLayoutEffect(() => {
+    const el = tagRef.current
+    if (!el) return
+    const read = () => setTagSize((z) => (z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight }))
+    read()
+    const o = new ResizeObserver(read); o.observe(el)
+    return () => o.disconnect()
+  }, [area.w > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  const zr0 = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
+  const texts = useMemo(() => [
+    ...laid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
+    ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
+  ], [laid, zr0])
+  const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
+  const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: 2, y: 2, w: fieldW - 4, h: boardH - 4 })
   const [glide, setGlide] = useState(false)
   const was = useRef(on)
   useLayoutEffect(() => {
@@ -274,17 +303,21 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const prev = useRef(new Map<string, Placed>())
   const first = useRef(true)
   const [ghosts, setGhosts] = useState<Placed[]>([])
+  const movingT = useRef<ReturnType<typeof setTimeout>>(undefined)
   useLayoutEffect(() => {
     const stage = root.current
     if (!stage || !area.w) return
     const now = new Map(laid.items.map((i) => [i.id, i]))
     if (!first.current && !calm()) {
-      let k = 0
+      let k = 0, moved = false
       for (const el of stage.querySelectorAll<HTMLElement>('[data-id]')) {
         const id = el.dataset.id!, to = now.get(id), from = prev.current.get(id)
         if (!to) continue
         if (from && (from.x !== to.x || from.y !== to.y || from.w !== to.w || from.h !== to.h)) {
-          el.animate([{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: `translate(${to.x}px, ${to.y}px)` }], { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+          // one motion: it slides from where it was (no scale: text never stretches); a new size cross-fades in
+          const resized = from.w !== to.w || from.h !== to.h
+          el.animate([{ transform: `translate(${from.x}px, ${from.y}px)`, ...(resized && { opacity: 0.55 }) }, { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) }], { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+          moved = true
         } else if (!from) {
           const drawn = el.dataset.drawn != null
           el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: drawn ? 320 : 200, delay: drawn ? 140 * k++ : 0, fill: 'backwards', easing: 'ease-out' })
@@ -292,6 +325,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       }
       const gone = [...prev.current.values()].filter((p) => !now.has(p.id) && (p.type === 'note' || !tree.nodes.has(p.node ?? '')))
       if (gone.length) { setGhosts(gone); setTimeout(() => setGhosts([]), FLIP_MS) }
+      // the lines are drawn for where the boxes end: hidden while they travel, back once they are there
+      if (moved) { stage.dataset.moving = ''; clearTimeout(movingT.current); movingT.current = setTimeout(() => { delete stage.dataset.moving }, FLIP_MS) }
     }
     first.current = false
     prev.current = now
@@ -325,8 +360,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const n = tree.nodes.get(p.node!)!
     const I = iconOf(n, !!p.open), kids = p.count ?? 0
     const lit = view.at === n.key
+    const detail = p.big ? detailOf(n) : undefined
     return (
-      <div key={p.id} data-id={p.id} data-node={n.key} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
+      <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
            data-hot={hotNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} style={at(p)}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
              aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
@@ -339,20 +375,24 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && <span className="xb-count">{kids}</span>}
             {n.tone && n.kind !== 'component' && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
           </span>
-          {p.type === 'card' && (n.text ?? n.sub) && <span className="xb-sub">{n.text ?? n.sub}</span>}
+          {p.type === 'card' && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
+          {detail && <span className="xb-detail">{detail}</span>}
           {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
         </Btn>
         <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}</span>
       </div>
     )
   }
+  const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined, zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
     <div className="xb xb-talk" data-docked={docked ? '' : undefined}>
       <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} data-board-keys onKeyDown={onKey}>
         {area.w > 0 && (
           <>
+            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => !cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} />)}</svg>
             {laid.items.filter((p) => p.type === 'region' || p.type === 'line').map(item)}
+            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} />)}</svg>
             {laid.items.filter((p) => p.type === 'card').map(item)}
             {laid.items.filter((p) => p.type === 'row' || p.type === 'note' || p.type === 'more').map(item)}
             {ghosts.map((g) => <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />)}
@@ -378,10 +418,10 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {!docked && (
               <section ref={boxRef} className="xb-box" aria-label="The agent" aria-live="polite" style={{ width: bw, maxHeight: Math.min(BOX_MAX, boardH - 24), transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)` }}>{box}</section>
             )}
-            <div className="xb-pointer" data-mode={ptr.mode} data-thinking={thinking ? '' : undefined} data-near={tip.x > fieldW - 280 ? '' : undefined} style={{ transform: `translate(${Math.max(4, Math.min(tip.x, fieldW - (ptr.mode === 'idle' ? tagRoom : 170)))}px, ${Math.max(4, Math.min(boardH - 30, tip.y))}px)` }} aria-hidden>
+            <div className="xb-pointer" data-mode={ptr.mode} data-thinking={thinking ? '' : undefined} data-near={tip.x > fieldW - 280 ? '' : undefined} style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden>
               <svg viewBox="0 0 20 22" className="xb-cursor"><path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" /></svg>
               <i className="xb-ring" aria-hidden />
-              <span className="xb-tag">{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>
+              <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>
               {thinking && talk && <span className="xb-bubble">{plain(talk.ask).slice(0, 90)}</span>}
             </div>
           </>

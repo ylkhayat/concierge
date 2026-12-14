@@ -113,6 +113,10 @@ const listPrs = Array.from({ length: LIST }, (_, i) => {
 })
 if (listPrs[2]) listPrs[2].flow = { state: 'asks', step: 2, why: 'Its review stopped on a decision only you can make.', next: 'answer', also: ['run'] }
 // your three PRs #103, #107 and #111 stand on each other as one stack (bottom to top)
+// the threads that wait on you, with their place (path, line: newer servers; MOCK_FLAT=1: an older server's, without)
+{ const places = [['server/billing/invoice.ts', 42], ['server/billing/invoice.ts', 88], ['server/seats.ts', 17], ['web/members/MemberRow.tsx', 9], [undefined, undefined]]
+  for (const p of listPrs) if (p.mine) { const n = 2 + (p.number % 4); p.unresolved = Math.max(p.unresolved ?? 0, n); p.awaiting = n
+    p.waitingRefs = places.slice(0, n).map(([path, line], i) => ({ id: `c${p.number}-${i}`, db: 9000 + p.number * 10 + i, ...(path && { thread: 8000 + p.number * 10 + i }), ...(path && !process.env.MOCK_FLAT && { path, line }), ...(!process.env.MOCK_FLAT && { said: ['Why not reuse the proration helper here instead of a new rule?', 'This rounds twice for a paused seat.', 'Should the guard also cover meeting_done?', 'The label reads oddly when the seat is paused.', 'Can you add a test for the pause date?'][i] }) })) } }
 { const st = listPrs.filter((p) => p.mine).slice(0, 3); const refs = st.map((p, i) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, head: p.head, base: i ? st[i - 1].head : 'main', author: 'me', draft: false })); st.forEach((p, i) => { p.stack = refs; p.base = refs[i].base }) }
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),

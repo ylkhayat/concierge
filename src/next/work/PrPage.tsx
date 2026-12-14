@@ -43,7 +43,7 @@ import { cardMark, Details, ExplainSkeleton, named, questionNodes, StackList, Su
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
 import { Board, boardKeys } from './Board.tsx'
 import type { Known } from './board.ts'
-import { changeNodes, type WNode } from './whiteboard.ts'
+import { changeNodes, threadNodes, type WNode } from './whiteboard.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
@@ -368,7 +368,7 @@ export function NextPrThread(given: PrThreadProps) {
     ...(ci.tone === 'fail' ? (pr.ci?.failing ?? []).map((f): WNode => ({ key: f, parent: 'checks', kind: 'check', title: f, sub: 'fails on the head commit', tone: 'fail', body: `\`${f}\` fails on the head commit.` })) : []),
     { key: 'review', kind: 'component', title: 'Review', sub: pr.unresolved ? `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} on you` : ''}` : 'No open threads', tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok',
       body: pr.awaiting ? `${pr.awaiting} of them wait on your answer.` : pr.unresolved ? 'None waits on you.' : undefined },
-    ...(pr.waitingRefs ?? []).slice(0, 40).map((r): WNode => ({ key: `thread:${r.thread ?? r.db ?? r.id}`, parent: 'review', kind: 'thread', title: r.thread || r.db ? `Thread ${r.thread ?? r.db}` : 'On the PR', sub: 'waits on you', tone: 'wait' })),
+    ...threadNodes(pr.waitingRefs ?? []),
     ...questionNodes(talks.d),
   ], [pr.number, pr.title, biz?.headline, biz?.what, o, ci.tone, ci.text, pr.ci?.failing, pr.unresolved, pr.awaiting, pr.waitingRefs, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (

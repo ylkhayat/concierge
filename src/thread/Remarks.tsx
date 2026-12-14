@@ -129,14 +129,14 @@ export function Noted({ id, children }: { id: string; children: ReactNode }) {
   }
   const leave = () => { clearTimeout(rest.current); resting.current = false; if (isOpen && !draft.trim() && !send.pending) rest.current = setTimeout(() => c.setOpen(undefined), 350) }
   return (
-    <div ref={wrap} className="group/noted relative" onMouseEnter={enter} onMouseMove={enter} onMouseLeave={leave}>
+    <div ref={wrap} data-remark="line" className="group/noted relative" onMouseEnter={enter} onMouseMove={enter} onMouseLeave={leave}>
       <div ref={ref}>{children}</div>
-      <button onClick={() => c.setOpen(isOpen ? undefined : id)} aria-expanded={isOpen} aria-label={has ? 'Your remarks on this line' : 'Leave a remark on this line'}
+      <button data-remark="mark" onClick={() => c.setOpen(isOpen ? undefined : id)} aria-expanded={isOpen} aria-label={has ? 'Your remarks on this line' : 'Leave a remark on this line'}
               className={`btn-ghost absolute -right-8 top-0.5 grid size-6 place-items-center !p-0 transition-[opacity,background-color,color] duration-150 focus-visible:opacity-100 ${steer ? 'text-accent-text opacity-100' : has ? 'text-fg-3 opacity-100' : isOpen ? 'text-fg-2 opacity-100' : 'text-fg-4 opacity-0 hover:text-fg-2 group-hover/noted:opacity-100'}`}>
         {steer ? <Check className="size-3.5" /> : has ? <MessageSquare className="size-3.5" /> : <MessageSquarePlus className="size-3.5" />}
       </button>
       {isOpen && (
-        <div className={`absolute z-20 w-80 max-w-[80vw] overflow-hidden rounded-ctl bg-surface-2/95 shadow-e3 ring-1 ring-line backdrop-blur animate-[detail-in_200ms_var(--ease-snappy)] ${beside ? 'left-full top-0 ml-10' : '-right-8 top-8'}`}>
+        <div data-remark="box" className={`absolute z-20 w-80 max-w-[80vw] overflow-hidden rounded-ctl bg-surface-2/95 shadow-e3 ring-1 ring-line backdrop-blur animate-[detail-in_200ms_var(--ease-snappy)] ${beside ? 'left-full top-0 ml-10' : '-right-8 top-8'}`}>
           {has && (
             <div className="max-h-56 space-y-1.5 overflow-y-auto px-2.5 pt-2.5">
               {said.map((t, i) => (
