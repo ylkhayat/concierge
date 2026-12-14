@@ -72,6 +72,16 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
   const [sheet, setSheet] = useState(false)
   const [ptab, setPtab] = useState<'chat' | 'asks' | 'brief'>() // the panel's open tab, kept here: the sheet's title says it
   const narrow = nx && (!!onBack || !!asSheet)
+  // the sheet is open: Esc closes it first (before the list's Esc takes the plan itself back to the list); a dialog or a menu on top keeps its own Esc
+  useEffect(() => {
+    if (!narrow || !sheet) return
+    const f = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], :popover-open')) return
+      e.preventDefault(); e.stopPropagation(); setSheet(false)
+    }
+    addEventListener('keydown', f, true)
+    return () => removeEventListener('keydown', f, true)
+  }, [narrow, sheet])
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
   // it creates its tickets), and this read is made again then (query.ts staleNow)
@@ -280,7 +290,7 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
           </section>
           {narrow && sheet && <div role="presentation" onClick={() => setSheet(false)} className="absolute inset-0 z-20 bg-surface-2/70" />}
           {/* beside the chart, one panel (chat, questions or brief); in a narrow window the same panel is a sheet over its right edge, kept mounted so what you typed stays */}
-          <section aria-label="Chat" style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }} onKeyDown={(e) => { if (narrow && e.key === 'Escape') setSheet(false) }}
+          <section aria-label="Chat" style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }} 
                    className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}>
             {narrow && <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2"><span className="text-small font-semibold text-fg-1">{(ptab ?? (nAsks ? 'asks' : 'chat')) === 'asks' ? `Questions${nAsks ? ` ${nAsks}` : ''}` : (ptab ?? 'chat') === 'brief' ? 'Brief' : 'Chat'}</span><Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} /></div>}
             {!narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}

@@ -34,7 +34,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
     <div ref={root} className="flat flex h-full min-h-0">
       <nav aria-label="Plans" style={beside ? LIST_W : undefined} className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}>
         <PageHead name="Plans" sub={list.data ? `${plans.length} plan${plans.length === 1 ? '' : 's'}` : undefined}
-                  help={{ what: 'Your plans: a brief broken down with an agent into streams and tickets, sent to Linear when you say so.', keys: [['j / k', 'walk the plans'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
+                  help={beside ? undefined : { what: 'Your plans: a brief broken down with an agent into streams and tickets, sent to Linear when you say so.', keys: [['j / k', 'walk the plans'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {plans.map((x) => (
             <Button variant="ghost" key={x.id} data-nav onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>

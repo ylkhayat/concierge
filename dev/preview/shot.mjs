@@ -1,4 +1,4 @@
-// A screenshot of the preview in headless Chrome: node dev/preview/shot.mjs <url> <out.png> [wait ms] [role] [width] [height] [hover x,y]; SHOT_CLICK=x,y clicks there and prints the API calls it caused
+// A screenshot of the preview in headless Chrome: node dev/preview/shot.mjs <url> <out.png> [wait ms] [role] [width] [height] [hover x,y]; SHOT_CLICK=x,y clicks there and prints the API calls it caused; SHOT_KEYS="Escape;…" sends real key events and SHOT_KEYS_EVAL prints a state after each
 // CDP_PORT: the port Chrome is driven through (default 9333), so two can run at once
 // Sets the role first (SHOT_LS / SHOT_SS: more localStorage / sessionStorage, as JSON); prints the page's errors. CHROME: the
 // browser (default: Chrome on a Mac).
@@ -51,6 +51,12 @@ if (process.env.SHOT_EVAL) { const r = await send('Runtime.evaluate', { expressi
 if (process.env.SHOT_PRESS) for (const label of process.env.SHOT_PRESS.split(';')) {
   const r = await send('Runtime.evaluate', { expression: `(() => { const b = [...document.querySelectorAll('button, label')].filter((x) => x.textContent.trim().startsWith(${JSON.stringify(label)}) && !x.disabled).at(-1); if (!b) return 'no button: ' + ${JSON.stringify(label)}; b.scrollIntoView({ block: 'center' }); b.click(); return 'pressed ' + ${JSON.stringify(label)} })()`, returnByValue: true })
   console.log(r.result.value); await sleep(2500)
+}
+// SHOT_KEYS="Escape[;Escape…]": real key events (after the presses), one after another; SHOT_KEYS_EVAL="expr" is evaluated and printed after each
+if (process.env.SHOT_KEYS) for (const key of process.env.SHOT_KEYS.split(';')) {
+  const code = key.length === 1 ? { code: 'Key' + key.toUpperCase() } : { code: key }
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, ...code, windowsVirtualKeyCode: key === 'Escape' ? 27 : key.toUpperCase().charCodeAt(0) }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, ...code }); await sleep(700)
+  if (process.env.SHOT_KEYS_EVAL) { const r = await send('Runtime.evaluate', { expression: process.env.SHOT_KEYS_EVAL, returnByValue: true }); console.log(`after ${key}:`, JSON.stringify(r.result?.value)) }
 }
 const shot = await send('Page.captureScreenshot', { format: 'png' })
 writeFileSync(out, Buffer.from(shot.data, 'base64'))

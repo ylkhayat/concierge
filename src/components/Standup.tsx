@@ -99,7 +99,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
   const [sheet, setSheet] = useState(false)
   const [adding, setAdding] = useState<Stage>()
   const [line, setLine] = useState('')
-  const inline = typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches
+  const inline = boxW >= 560 // room for a field at each column's foot (stacked or side by side); narrower, the head's menu adds the lines
   const addLine = () => { const v = line.trim(); if (v && adding) { setNotes(adding === 'did' ? 'did' : adding === 'blockers' ? 'blockers' : 'next', [...(notes[adding] ?? []), v]); setLine(''); setAdding(undefined) } }
   const subtitle = since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : failed ? '\u00a0' : 'Gathering what you did…'
   if (nx) {
@@ -114,11 +114,13 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
         <PageHead name="Standup" sub={subtitle} moreLabel="Add a line, the summary"
                   help={{ what: 'What you did, what blocks you and what is next, since the last working day: say it, or copy it as a message.', keys: [['Space', 'over a ticket picks what to talk about'], ['Esc', 'lets every pick go'], ['↵', 'adds your own line']] }}
                   more={s && !aside && !failed ? [
-                    { heading: 'Add a line of your own' },
-                    { id: 'did', label: 'What you did', icon: Plus, onSelect: () => setAdding('did') },
-                    { id: 'blockers', label: 'A blocker', icon: Plus, onSelect: () => setAdding('blockers') },
-                    { id: 'next', label: 'What is next', icon: Plus, onSelect: () => setAdding('next') },
-                    { separator: true },
+                    ...(inline ? [] : [
+                      { heading: 'Add a line of your own' },
+                      { id: 'did', label: 'What you did', icon: Plus, onSelect: () => setAdding('did') },
+                      { id: 'blockers', label: 'A blocker', icon: Plus, onSelect: () => setAdding('blockers') },
+                      { id: 'next', label: 'What is next', icon: Plus, onSelect: () => setAdding('next') },
+                      { separator: true as const },
+                    ]),
                     { id: 'summary', label: 'The written summary', icon: NotebookText, onSelect: () => setSheet(true) },
                   ] : undefined}
                   primary={!failed && (
@@ -139,7 +141,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
               <div className="mt-3 grid flex-1 content-start gap-x-8" style={{ gridTemplateColumns: aside ? 'minmax(0, 1fr) 20rem' : 'minmax(0, 1fr)' }}>
                 <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket}
                              notes={notes} onNotes={(st, l) => { const before = notes[st] ?? []; setNotes(st, l); if (l.length < before.length) toast('Removed your line', 'ok', { undo: () => setNotes(st, before) }) }} inline={inline} />
-                {aside && <aside className="min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
+                {aside && <aside className="mt-9 min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
               </div>
             )}
             {s && <p className="pt-6 text-meta text-fg-4">That is all since {since ?? 'the last working day'}</p>}
