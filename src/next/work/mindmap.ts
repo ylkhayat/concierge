@@ -206,7 +206,7 @@ export function mapNodes(root: Term, concerns: Concern[], lens: Lens): { nodes: 
   const done = concerns.filter((c) => settled(c.state))
   if (done.length) {
     nodes.push({ key: 'settled', parent: root.key, kind: 'item', title: `${done.length} settled`, sub: 'Answered, resolved or outdated', tone: 'ok' })
-    for (const c of done) nodes.push({ key: c.key, parent: 'settled', kind: 'thread', title: c.words, sub: [c.path?.split('/').pop(), c.line && `L${c.line}`].filter(Boolean).join(' · '),
+    for (const c of done) nodes.push({ key: c.key, parent: 'settled', kind: 'thread', title: gistOf(c.said) || c.words, sev: severityOf(c.said).sev, rounds: roundsOf(c.updates), sub: [c.path?.split('/').pop(), c.line && `L${c.line}`].filter(Boolean).join(' · '),
       state: c.state, tone: 'ok', said: c.said, hunk: c.hunk, url: c.url, thread: c.thread, draft: c.draft, log: c.updates, ...(c.by && { who: { login: c.by, avatar: c.avatar } }), endorse: c.endorse, ...(c.path && { paths: [c.path] }) })
   }
   return { nodes, red }

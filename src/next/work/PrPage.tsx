@@ -393,6 +393,7 @@ export function NextPrThread(given: PrThreadProps) {
   const picture = (
     <div className="work-boardcols">
       <Board nodes={nodes} map={{ lens, setLens }} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout}
+             onCompose={(t) => { appendDraft(`pr:${pr.id}`, t); requestAnimationFrame(() => { const f = [...document.querySelectorAll<HTMLTextAreaElement>('textarea[data-composer]')].find((el) => el.offsetParent); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length) }) }}
              onAddress={(n) => steerMain(`Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`).then(() => toast('Sent to the agent'), (e: Error) => toast(e.message, 'error'))} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} />
       <Vitals key={whole ? 'stack' : 'own'} d={talks.d} card={card} scope={scopeSwitch} />
     </div>

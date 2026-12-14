@@ -34,8 +34,12 @@ export function gistOf(said: string, most = 8): string {
 }
 
 /** What is wrong: the reviewer's point in its first one or two sentences, whole. */
-export function wrongOf(said: string): string {
-  const ss = sentences(prose(severityOf(said).rest))
+export function wrongOf(said: string, o: { gist?: string; need?: string } = {}): string {
+  // what the title and "What it needs" already say is not said again: a label before a colon, the sentence that asks
+  const g = o.gist?.replace(/…$/, '').toLowerCase()
+  let ss = sentences(prose(severityOf(said).rest)).filter((x) => x !== o.need)
+  if (g && ss[0]?.toLowerCase().startsWith(g) && /^[^:]{1,60}:\s+\S/.test(ss[0].slice(g.length - 1))) { const r = ss[0].slice(ss[0].indexOf(':') + 1).trim(); ss = [r.charAt(0).toUpperCase() + r.slice(1), ...ss.slice(1)] }
+  if (!ss.length) return ''
   const two = ss.slice(0, 2).join(' ')
   return two.length > 260 ? ss[0] : two
 }

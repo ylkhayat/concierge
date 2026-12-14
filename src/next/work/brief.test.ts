@@ -29,6 +29,7 @@ test('gist: the first clause, whole, cut at a word (never one word alone), no co
 
 test("what's wrong: one or two whole sentences, no severity, no code", () => {
   assert.equal(wrongOf(bot), 'Separate from the missing-history bug: asked = left0 once at the top of the loop, so a pause that ends mid-cycle is counted twice. The proration should read the pause window instead.')
+  assert.equal(wrongOf(bot, { gist: gistOf(bot), need: needsOf(bot)?.text }), 'Asked = left0 once at the top of the loop, so a pause that ends mid-cycle is counted twice.')
   assert.equal(wrongOf(suggestion), 'Round after summing, not per line.')
   assert.equal(wrongOf(nit), 'typo in the comment, prorration.')
 })
