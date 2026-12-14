@@ -120,7 +120,7 @@ export function Agents({ selected, onSelect, onOpenPr, onOpenTicket, onWork, toa
   const more: MenuItem[] = d?.jobs && d.jobs.hosts.length > 1
     ? [{ heading: `Jobs run on: ${d.jobs.on}` }, ...d.jobs.hosts.map((h): MenuItem => ({ id: `jobs:${h.name}`, label: h.name, icon: d.jobs!.on === h.name ? Check : undefined, disabled: !h.up && d.jobs!.on !== h.name, hint: h.up ? undefined : 'Does not answer', onSelect: () => { if (d.jobs!.on !== h.name) void jobsOn.run(h) } }))]
     : d?.jobs ? [{ id: 'jobs', label: `Jobs run on: ${d.jobs.on}`, disabled: true, hint: 'The only machine', onSelect: () => {} }] : []
-  const keys: [string, string][] = [['← → ↑ ↓ or h l k j', 'move along the graph'], ['↵', 'select'], ['o', 'open its pull request or ticket'], ['x', 'stop the selection (press twice)'], ['/', 'filter'], ['Esc', 'clear the selection']]
+  const keys: [string, string][] = [['← / → / ↑ / ↓', 'move along the graph'], ['Enter', 'select'], ['o', 'open its pull request or ticket'], ['x', 'stop the selection (press twice)'], ['/', 'filter'], ['Esc', 'clear the selection']]
 
   const ctx: Ctx | undefined = g && rows ? { g, rows, slots, hosts, jobsOn: d?.jobs?.on, now, toast, onPick: (id) => { choose(id); if (id) setCursor(id) }, onOpen: open, onLight: (ids, pin) => setLight(ids ? { ids, pin } : undefined), onJobsOn: (h) => void jobsOn.run(h) } : undefined
   const empty = !!rows && !rows.length

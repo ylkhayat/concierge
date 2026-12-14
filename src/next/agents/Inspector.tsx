@@ -1,6 +1,7 @@
 // The inspector beside the graph: with nothing picked, the overview (how many in each state, each machine's worktrees);
 // with a node picked, what it is and every control it has, as real buttons. What stops work asks twice (the arm).
 // It never scrolls as a whole: only the terminals at its foot scroll, inside themselves.
+import { KEYS } from '../../shortcuts.ts'
 import { ArrowUpRight, Bot, Briefcase, Check, Copy, Ellipsis, Eye, Play, Square, SquareTerminal, TerminalSquare, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Activity } from '../../lib.ts'
@@ -32,7 +33,7 @@ const canOpen = (r: AgentRow) => r.run.kind === 'pr' || (r.ref !== 'stack' && r.
 export function Inspector({ sel, ctx, onClose }: { sel?: string; ctx: Ctx; onClose?: () => void }) {
   // a run folded into "+N finished" has no node of its own: its pane all the same
   const n = sel ? ctx.g.byId.get(sel) ?? (sel.startsWith('a:') ? folded(ctx, sel.slice(2)) : undefined) : undefined
-  const close = onClose && <Button variant="ghost" size="sm" icon={X} label="Close" keys="Esc" onClick={onClose} />
+  const close = onClose && <Button variant="ghost" size="sm" icon={X} label="Close" keys={KEYS.close} onClick={onClose} />
   const body = !n ? <Overview ctx={ctx} />
     : n.kind === 'agent' || n.kind === 'side' ? <AgentPane key={n.id} row={n.row!} ctx={ctx} close={close} />
     : n.kind === 'kid' ? <KidPane key={n.id} n={n} ctx={ctx} close={close} />
@@ -151,8 +152,8 @@ function AgentPane({ row, ctx, close }: { row: AgentRow; ctx: Ctx; close?: React
       <Head kind={<><Ring row={row} /><span className="font-mono">{row.ref}</span><Badge tone={TONE_OF[row.vanishedAt ? 'finished' : row.mark]} size="micro">{stateWord(row)}</Badge></>}
             side={<span className="tabular-nums">{elapsed(run.since, now)}{run.costUsd != null ? ` · $${run.costUsd.toFixed(2)}` : ''}</span>} head={row.title} close={close} />
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 pt-3">
-        {canOpen(row) && <Button variant="primary" size="sm" icon={ArrowUpRight} keys="o" onClick={() => ctx.onOpen(row)}>{run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}</Button>}
-        {working && <span data-stop className="contents"><Button variant="quiet" size="sm" tone="danger" icon={Square} keys="x" act={stop} armed={armed === 'run'} onClick={() => arm('run', () => void stop.run())}>{armed === 'run' ? 'Confirm' : 'Stop'}</Button></span>}
+        {canOpen(row) && <Button variant="primary" size="sm" icon={ArrowUpRight} keys={KEYS.crit} onClick={() => ctx.onOpen(row)}>{run.kind === 'pr' ? 'Open the pull request' : 'Open the ticket'}</Button>}
+        {working && <span data-stop className="contents"><Button variant="quiet" size="sm" tone="danger" icon={Square} keys={KEYS.stop} act={stop} armed={armed === 'run'} onClick={() => arm('run', () => void stop.run())}>{armed === 'run' ? 'Confirm' : 'Stop'}</Button></span>}
         {(run.session || working || run.state === 'done') && <Button variant="ghost" size="sm" icon={SquareTerminal} label="Resume in Terminal" tip="Opens its session in Terminal" act={resume} />}
         <Menu variant="ghost" size="sm" icon={Ellipsis} label="More about this agent" items={more} side="bottom" align="end" />
       </div>

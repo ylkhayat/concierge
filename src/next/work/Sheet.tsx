@@ -4,6 +4,7 @@
 // that opened it. It closes on Esc, on its own key again (`e`, `s`), on a click anywhere outside it and on its close
 // button. Not the browser's modal <dialog>: the tour inside it keeps its own keys (Tour.tsx leaves every key to an open
 // <dialog>), and the sheet covers the page, not the whole window.
+import { KEYS } from '../../shortcuts.ts'
 import { X, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '../../design/Button.tsx'
@@ -100,7 +101,7 @@ export function HangSheet({ frame, open, title, icon: Icon, keys, onOpen, onClos
         <div className="work-sheet-head">
           {K && <K aria-hidden className="size-4 shrink-0 text-fg-3" />}
           <h2>{kept.title}</h2>
-          <Button variant="ghost" size="sm" icon={X} label="Close" keys="Esc" tipSide="bottom" className="ml-auto" onClick={onClose} />
+          <Button variant="ghost" size="sm" icon={X} label="Close" keys={KEYS.close} tipSide="bottom" className="ml-auto" onClick={onClose} />
         </div>
         <div className="work-sheet-body">{kept.body}</div>
       </section>

@@ -22,3 +22,12 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
     ...(nextDesign() ? [['j / k, ↵', 'Walk the rows of Agents, Skills, Plans, Design and Codebase, and open one'] as [string, string], ['Space', 'In Standup: pick the ticket under the pointer; Esc lets go'] as [string, string]] : []),
   ]
 }
+
+/** The keys controls say about themselves (Tip `keys`, Menu `keys`, the badges while ⌘ / Ctrl is held), as strings Kbd reads
+ *  ("g 1" one after the other, "mod+k" together, "a / b" alternatives). One place, so a tooltip never names a key that moved. */
+export const KEYS = {
+  go: (chord: string) => `g ${chord}`,
+  palette: 'mod+k', help: '?', filter: '/', close: 'Esc', open: 'Enter',
+  activity: '1', picture: '2', explain: 'e', stack: 's', crit: 'o', resume: 'r', github: 'g h', compose: 'c', menu: '.',
+  prev: '[', next: ']', today: 't', copy: 'c', summary: 's', stop: 'x',
+} as const
