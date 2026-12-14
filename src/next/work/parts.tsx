@@ -33,6 +33,14 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   return { tip: tile.text }
 }
 
+/** The open questions of Intent and Understanding as blocks of the Board (none when nothing is open). */
+export function questionBlocks(d?: { intent?: CardView; understanding?: CardView }): import('./board.ts').BoardBlock[] {
+  return (['intent', 'understanding'] as const).flatMap((t) => {
+    const v = d?.[t]?.brief?.view, open = v && 'open' in v ? (v.open as string[] | undefined) ?? [] : []
+    return open.length ? [{ id: `q:${t}`, kind: 'question' as const, title: NAME[t], sub: `${open.length} open question${open.length === 1 ? '' : 's'}`, tone: 'wait' as const, paths: [], points: open }] : []
+  })
+}
+
 const SUB: Record<Topic, string> = { intent: 'What this change is meant to do, as the agent understood it', understanding: 'What you should know before you approve' }
 const NAME: Record<Topic, string> = { intent: 'Intent', understanding: 'Understanding' }
 type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill'>
