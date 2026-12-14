@@ -21,7 +21,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
-import { api, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
+import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
 import { useRole } from '../../role.ts'
@@ -38,7 +38,11 @@ import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { cardMark, Details, named, questionNodes, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
 import { Board, boardKeys } from './Board.tsx'
-import type { WNode } from './whiteboard.ts'
+import { changeNodes, type WNode } from './whiteboard.ts'
+import { gist } from './board.ts'
+import type { Overlay } from '../../../server/explain.ts'
+import { useApi } from '../../query.ts'
+import { ago } from '../../time.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
@@ -238,15 +242,22 @@ export function NextTicketThread(given: TicketThreadProps) {
   // --- the Board: the ticket at the centre, its pull requests above, where it stands and what is open below --------------
   const since = feed.findLastIndex((a) => a.kind === 'section')
   const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
+  // its PR's change, as the PR's own board reads it (the areas it touches), when the PR is explained
+  const prEx = useApi<{ overlay?: Overlay }>(t.pr ? `/prs/${enc(`${t.pr.repo}#${t.pr.number}`)}/explain` : undefined)
+  const prChanges = prEx.data?.overlay?.facts.changes
+  // what the agent did last, in words, and when
+  const lastDone = feed.findLast((a) => a.kind === 'result' && !a.lane && a.text?.trim())
   const nodes = useMemo((): WNode[] => [
-    { key: 'ticket', kind: 'component', title: `${t.id} ${t.title}`, sub: minute.text ?? facts[0]?.text, body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
+    { key: 'ticket', kind: 'component', title: `${t.id} ${t.title}`, sub: [t.state, minute.text ?? facts[0]?.text].filter(Boolean).join(' · '), body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
     ...t.prs.map((p): WNode => ({ key: `pr:${p.number}`, parent: 'ticket', kind: 'item', title: `#${p.number}${p.title ? ` ${p.title}` : ''}`,
-      sub: p.ci === 'failure' ? 'CI red' : p.openThreads ? `${p.openThreads} open thread${p.openThreads === 1 ? '' : 's'}` : p.ci === 'success' ? 'CI green' : (p.state ?? 'Open'),
-      tone: p.ci === 'failure' ? 'fail' : p.openThreads ? 'wait' : p.ci === 'success' ? 'ok' : 'idle' })),
-    { key: 'agent', kind: 'component', title: 'The agent', sub: facts[0]?.text, tone: facts[0]?.tone, body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
+      sub: [p.merged ? 'Merged' : p.state === 'CLOSED' ? 'Closed' : 'Open', p.ci === 'failure' ? 'CI red' : p.ci === 'success' ? 'CI green' : p.ci ? 'CI running' : '', p.openThreads ? `${p.openThreads} open thread${p.openThreads === 1 ? '' : 's'}` : 'no open threads'].filter(Boolean).join(' · '),
+      tone: p.ci === 'failure' ? 'fail' : p.openThreads ? 'wait' : p.ci === 'success' ? 'ok' : 'idle',
+      open: { label: `Open #${p.number}`, go: () => openPr(p) } })),
+    ...(prChanges?.length && t.pr ? changeNodes(prChanges, `pr:${t.pr.number}`).filter((n) => n.parent === `pr:${t.pr!.number}` || n.kind === 'folder') : []),
+    { key: 'agent', kind: 'component', title: 'The agent', sub: lastDone ? `${gist(lastDone.text, 4, [t.id])} · ${ago(lastDone.at)}` : facts[0]?.text, tone: facts[0]?.tone, body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
     ...(todos ?? []).slice(0, 12).map((x, i): WNode => ({ key: `step:${i}`, parent: 'agent', kind: 'item', title: x.text, tone: x.state === 'completed' ? 'ok' : x.state === 'in_progress' ? 'run' : 'idle', sub: x.state === 'completed' ? 'done' : x.state === 'in_progress' ? 'now' : undefined })),
     ...questionNodes(talks.d),
-  ], [t.id, t.title, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d, todos]) // eslint-disable-line react-hooks/exhaustive-deps
+  ], [t.id, t.title, t.state, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d, todos, prChanges, lastDone?.at]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheets: SheetDef[] = [
     { id: 'ticket', label: 'Ticket', title: `${t.id} · ${t.title}`, icon: SquareKanban, button: true, tip: 'The whole ticket and its last comment', body: <div className="work-pane work-pane-pad">{ticketBody}</div> },
     ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),

@@ -189,6 +189,22 @@ const longFeed = () => {
   return out
 }
 const LONG_ON = !!process.env.MOCK_LONG
+// MOCK_LONG: ticket AC-201 talks as a real one does: "Go ahead with:" lists, ids in the words, its PR (#301) named
+const LONG_TICKET = 'AC-201'
+const ticketLongFeed = () => {
+  const out = [], start = now - day
+  let m = 0
+  const at = () => new Date(start + (m += 41) * 60e3).toISOString()
+  const talk = (you, reply, cost) => { out.push({ at: at(), kind: 'section', text: 'Your reply' }); out.push({ at: at(), kind: 'you', text: you }); out.push({ at: at(), kind: 'tool', tool: 'Bash', text: 'gh pr view 301' }); out.push({ at: at(), kind: 'result', text: reply, costUsd: cost }) }
+  talk('Go ahead with:\n- Post the rewritten ship reply in Martin\'s SEC-415 thread\n- Mark 301 ready for review so CI runs\n- Leave AC-201 in progress', 'Posted the reply in Martin\'s SEC-415 thread and marked #301 ready for review.', 0.31)
+  talk('Is AC-201 still in progress?', 'AC-201 stays In Progress until #301 merges.', 0.08)
+  talk('You chose: keep the endpoint change in this PR', 'Kept: #301 holds only the endpoint changes for server/api/meetings.ts.', 0.12)
+  talk('Go ahead with: - Rebase #301 on main - Rerun the lint job', 'Rebased #301 on main and the lint job is green again.', 0.22)
+  talk('Why didn\'t you move it to Done?', 'I didn\'t move AC-201: it waits for review on #301, and DA-869 owns the release note.', 0.05)
+  talk('Go ahead with:\n- Post the rewritten ship reply in Martin\'s SEC-415 thread\n- Mark 301 ready for review so CI runs',
+    'Did two of three:\n\n- Posted the rewritten ship reply in Martin\'s SEC-415 thread, linking the new endpoint and the migration note\n- Marked #301 ready for review; CI started on the head commit (nx run lint, nx run test)\n- Left AC-201 In Progress: it moves when #301 merges\n\nWaiting for nx run test to finish before I answer the two open threads on `server/api/meetings.ts`. The second thread asks whether the old endpoint stays for one release; I would keep it and say so in the reply, then remove it with DA-869.\n\nNothing else is waiting on you.', 0.10)
+  return out
+}
 let drew = 0
 const boardReply = (keys) => {
   const has = (k) => keys.includes(k)
@@ -204,7 +220,7 @@ const boardReply = (keys) => {
 const saidTo = new Map()
 const feedKeyOf = (path) => { const d = decodeURIComponent(path); const t = /^\/exec\/tickets\/([^/]+)\//.exec(d); return t ? `ticket:${t[1]}` : /^\/prs\/(.+)\/[a-z]+$/.exec(d)?.[1] ?? d }
 const sayTo_ = (key, a) => { saidTo.set(key, [...(saidTo.get(key) ?? []), a]); for (const r of pages) r.write(`event: activity\ndata: ${JSON.stringify({ id: key, a })}\n\n`) }
-const feedJson = (res, seed) => setTimeout(() => json(res, [...(LONG_ON && decodeURIComponent(seed).includes(LONG_PR) ? longFeed() : feedOf(seed)), ...(saidTo.get(feedKeyOf(seed)) ?? []), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
+const feedJson = (res, seed) => setTimeout(() => json(res, [...(LONG_ON && decodeURIComponent(seed).includes(LONG_PR) ? longFeed() : LONG_ON && decodeURIComponent(seed).includes(`/${LONG_TICKET}/`) ? ticketLongFeed() : feedOf(seed)), ...(saidTo.get(feedKeyOf(seed)) ?? []), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const explained = new Set()
 const ago = (m) => new Date(now - m * 60e3).toISOString()
 // --- the Intent and Understanding cards, in every state a tile has (by the PR's number, so each can be opened and

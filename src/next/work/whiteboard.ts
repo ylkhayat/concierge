@@ -11,7 +11,9 @@ export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
 export type Kind = 'component' | 'folder' | 'file' | 'check' | 'thread' | 'question' | 'item' | 'drawn'
 /** A box of the board. `parent`: the component or box it is inside (none: a component). `paths`: what it stands for in
  *  the code; `body`, `points`: what it says when clicked. */
-export type WNode = { key: string; parent?: string; kind: Kind; title: string; sub?: string; tone?: Tone; body?: string; points?: string[]; paths?: string[]; keep?: boolean; text?: string }
+export type WNode = { key: string; parent?: string; kind: Kind; title: string; sub?: string; tone?: Tone; body?: string; points?: string[]; paths?: string[]; keep?: boolean; text?: string
+  open?: { label: string; go: () => void } // where it leads (a ticket's PR: its page)
+}
 
 // --- the components' boxes -------------------------------------------------------------------------------------------
 
@@ -218,7 +220,8 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
   const notesOf = new Map<string, Note[]>()
   for (const n of notes) notesOf.set(n.at, [...(notesOf.get(n.at) ?? []), n])
   const path = new Set(view.at ? pathTo(t, view.at) : [])
-  const isOpen = (k: string) => !view.closed.has(k) && (view.open.has(k) || path.has(k) || (!t.nodes.get(k)?.parent))
+  const opened = new Set<string>() // (at rest: what is inside the centre's boxes is open too, to use the board)
+  const isOpen = (k: string) => !view.closed.has(k) && (view.open.has(k) || opened.has(k) || path.has(k) || (!t.nodes.get(k)?.parent))
   const kidsOf = (k: string) => t.kids.get(k) ?? []
   const count = (k: string): number => kidsOf(k).length
 
@@ -260,7 +263,12 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
 
   // a box with nothing inside is never focused (an empty bar in the middle of a void): the whole board instead
   const focus = view.focus && t.nodes.has(view.focus) && kidsOf(view.focus).length ? view.focus : undefined
-  if (!focus) {
+  // at rest with little to show (a ticket: itself, its PR, the agent, the questions): not a thin band in a void, but the
+  // first component as the centre of the board, its boxes as cards, the others under it, open, sized to the board
+  const rest = !focus && t.roots.length >= 2 && t.roots.length <= 5 && kidsOf(t.roots[0]).length <= 6
+    && HEAD * t.roots.length + t.roots.reduce((n, k) => n + (isOpen(k) ? heightOf(outline(k, 0, Infinity)) : 0), 0) + GAP * t.roots.length < H * 0.6
+  if (rest) { const walk = (k: string, d: number) => { for (const c of kidsOf(k)) if (kidsOf(c).length && d < 3) { opened.add(c); walk(c, d + 1) } }; for (const c of kidsOf(t.roots[0])) walk(c, 0) }
+  if (!focus && !rest) {
     // the components in columns, as many as fit (each at least 240 wide), every one at its full height if it can be,
     // else fewer rows each until all fit
     const roots = t.roots
@@ -286,11 +294,15 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       placeRows(p.rows, x + IN, y + HEAD, cw - 2 * IN)
     }
   } else {
-    const z = focus, root = rootOf(t, z)
+    const z = focus ?? t.roots[0], root = rootOf(t, z)
     // the others along the top, each its one line (and the component it is in, when it is a box inside one: the way back)
     const others = t.roots.filter((k) => k !== root || z !== root)
     let y = PAD
-    if (others.length) {
+    // (at rest: under it instead, each open with its first rows, in columns)
+    const bcols = rest ? Math.max(1, Math.min(others.length, Math.floor((W + GAP) / (200 + GAP)))) : 1, bw = (W - (bcols - 1) * GAP) / bcols
+    const below = rest ? others.map((k) => { const rows = isOpen(k) ? outline(k, 0, 4) : []; return { key: k, rows, h: rows.length ? HEAD + heightOf(rows) + IN : count(k) ? HEAD : BIG } }) : []
+    const belowH = rest ? (() => { const ys = Array<number>(bcols).fill(0); for (const b of below) ys[ys.indexOf(Math.min(...ys))] += b.h + GAP; return Math.max(...ys) })() : 0
+    if (others.length && !rest) {
       const per = Math.max(1, Math.min(others.length, Math.floor((W + GAP) / (120 + GAP))))
       const lw = (W - (per - 1) * GAP) / per
       others.forEach((k, i) => {
@@ -300,7 +312,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       y += Math.ceil(others.length / per) * (LINE + GAP)
     }
     // the focused box: its head (the way down to it), its notes, then its boxes as cards; only as tall as they need
-    const avail = PAD + H - y
+    const avail = PAD + H - y - belowH
     const zNotes = (notesOf.get(z) ?? []).map((n) => ({ key: n.id, type: 'note' as const, depth: 0, h: NOTE, text: n.text, node: z })).slice(0, 3)
     const notesH = heightOf(zNotes) + (zNotes.length ? 4 : 0)
     const cards = kidsOf(z)
@@ -332,8 +344,10 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     while (shown.length > 1 && fit(shown) > cardsH && dropOne()) hidden = cards.length - shown.length
     if (hidden && shown.length % ccols === 0 && fit(shown) + GAP + MORE > cardsH && shown.length > 1 && dropOne()) hidden = cards.length - shown.length
     const usedCards = shown.length ? fit(shown) + (hidden && shown.length % ccols === 0 ? GAP + MORE : 0) : 0
-    const mainH = Math.min(avail, HEAD + notesH + usedCards + IN + (cards.length ? GAP : 8))
-    items.push({ id: z, node: z, type: 'region', x: PAD, y, w: W, h: mainH, depth: 0, open: true, count: count(z) })
+    const mainH = rest && !cards.length ? BIG + 30 : Math.min(avail, HEAD + notesH + usedCards + IN + (cards.length ? GAP : 8))
+    // (at rest with nothing inside it: a card that says what it is, its first lines)
+    if (rest && !cards.length) items.push({ id: z, node: z, type: 'card', x: PAD, y, w: W, h: mainH, depth: 0, open: false, count: 0, big: true })
+    else items.push({ id: z, node: z, type: 'region', x: PAD, y, w: W, h: mainH, depth: 0, open: true, count: count(z) })
     let cy = placeRows(zNotes, PAD + IN + WG, y + HEAD, W - 2 * IN - WG) + (zNotes.length ? 4 : 0) + (cards.length ? GAP : 0)
     const ccw = Math.min((innerW - (ccols - 1) * GAP) / ccols, big ? BIG_W : Infinity)
     const x0 = PAD + IN + WG + Math.max(0, (innerW - (ccols * ccw + (ccols - 1) * GAP)) / 2) // few and narrow: in the middle
@@ -348,6 +362,15 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       cy += rh + GAP
     }
     if (hidden) { const i = shown.length, x = x0 + (i % ccols) * (ccw + GAP); items.push({ id: `more:${z}`, type: 'more', x, y: cy - (i % ccols ? Math.max(...shown.slice(-(i % ccols)).map((c) => c.h)) + GAP : 0), w: ccw, h: MORE, depth: 1, text: `+${hidden} more` }) }
+    if (rest) {
+      const ys = Array<number>(bcols).fill(y + mainH + GAP)
+      for (const b of below) {
+        const col = ys.indexOf(Math.min(...ys)), x = PAD + col * (bw + GAP), by0 = ys[col]
+        items.push({ id: b.key, node: b.key, type: b.rows.length ? 'region' : count(b.key) ? 'line' : 'card', x, y: by0, w: bw, h: b.h, depth: 0, open: b.rows.length > 0, count: count(b.key), ...(!b.rows.length && !count(b.key) && { big: true }) })
+        placeRows(b.rows, x + IN, by0 + HEAD, bw - 2 * IN)
+        ys[col] += b.h + GAP
+      }
+    }
     // the whole of it in the middle of the board, top to bottom
     const bottom = Math.max(...items.map((i) => i.y + i.h)), off = Math.max(0, (PAD + H - bottom) / 2)
     if (off > 0.5) for (const i of items) i.y += off
@@ -362,7 +385,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
   const tops = t.roots.map((k) => by.get(k)).filter((r): r is Placed => !!r)
   const others = tops.filter((r) => r !== head)
   const title = (r: Rect) => r.y + Math.min(r.h / 2, 17)
-  if (head && !focus) {
+  if (head && !focus && !rest) {
     const railY = Math.min(...tops.map((r) => r.y)) - 7, hx = head.x + Math.min(head.w / 2, 60)
     for (const r of others) {
       const firstInCol = !tops.some((o) => o !== r && Math.abs(o.x - r.x) < 1 && o.y < r.y)
@@ -372,8 +395,8 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       else if (railY >= 3) { const gx = r.x - GAP / 2; wires.push({ id: `wire:${r.node}`, d: orth([[hx, head.y], [hx, railY], [gx, railY], [gx, title(r)], [r.x, title(r)]]) }) }
     }
   }
-  if (head && focus) {
-    const z = by.get(focus)!
+  if (head && (focus || rest)) {
+    const z = by.get(focus ?? t.roots[0])!
     // the parts along the top and the focused one under them: a rail in the gap between, short stubs into each
     const lines = tops.filter((r) => r.type === 'line' && r !== z), last = lines.length ? Math.max(...lines.map((r) => r.y)) : 0
     const row = lines.filter((r) => r.y === last), railY = z.y - GAP / 2
@@ -385,8 +408,11 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
         wires.push({ id: `wire:${r.node}`, d: orth([[from.x, from.y], [from.x, railY], [cx, railY], [cx, r === z ? z.y : r.y + r.h]]) })
       }
     }
+    // at rest, the others under it: a short line down through the gap into each one's top
+    const firstRow = Math.min(...tops.filter((o) => o !== z && o.y > z.y + z.h).map((o) => o.y))
+    if (rest) for (const r of tops.filter((o) => o !== z && Math.abs(o.y - firstRow) < 1)) { /* (the row right under it: a line further down would cross a box) */ const cx = r.x + Math.min(r.w / 2, 60); wires.push({ id: `wire:${r.node}`, d: orth([[cx, z.y + z.h], [cx, r.y]]) }) }
     // inside it: a trunk down the left gutter, a rail in the gap above each row of boxes, a short branch into each top
-    const cards = items.filter((i) => i.type === 'card')
+    const cards = items.filter((i) => i.type === 'card' && i.y > z.y && i.y + i.h <= z.y + z.h + 1) // (its own: not the ones under it at rest)
     if (cards.length) {
       const tx = PAD + IN + WG / 2, y0 = z.y + HEAD - 4
       for (const c of cards) { const ry = c.y - GAP / 2, cx = c.x + c.w / 2; wires.push({ id: `wire:${c.node}`, d: orth([[tx, y0], [tx, ry], [cx, ry], [cx, c.y]]) }) }

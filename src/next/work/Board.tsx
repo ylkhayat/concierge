@@ -9,7 +9,7 @@
 // the arrows move between boxes and Enter opens the exchange on the one you are on.
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
-  Bot, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
+  ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
   MessagesSquare, MoreHorizontal, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -20,12 +20,20 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { calm, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
-import { exchangesOf, firstQuestion, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
+import { exchangesOf, firstQuestion, gist, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
 import { Tip } from '../../design/Tip.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import './board.css'
 
-const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 700, FLIP_MS = 260
+const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
+/** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
+const wireRects = (d: string) => {
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number), pts: [number, number][] = []
+  for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]])
+  return pts.slice(1).map(([x, y], i) => { const [px, py] = pts[i]; return { x: Math.min(x, px) - 3, y: Math.min(y, py) - 3, w: Math.abs(x - px) + 6, h: Math.abs(y - py) + 6 } })
+}
+/** A list said in one line ("Go ahead with: - a - b") as the list it is. */
+const listed = (t: string) => (/\n\s*[-*]\s/.test(t) ? t : t.replace(/:\s+-\s+(?=\S)/, ':\n\n- ').replace(/\s+-\s+(?=[A-Z])/g, '\n- '))
 const QUESTIONS: [Question, string][] = [['what', 'What is this?'], ['changed', 'What changed here?'], ['why', 'Why?']]
 
 // --- the strip beside the board talks to it: a row hovered lights its pin, a row clicked opens its exchange here --------
@@ -250,14 +258,15 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   // --- what the box says ------------------------------------------------------------------------------------------------
   const head = (kicker: ReactNode, title: ReactNode) => <header className="xb-head"><p className="xb-kicker">{kicker}</p><h3 className="xb-title">{title}</h3></header>
   const answerOf = (a: Answer) => <>{a.body && <Md text={a.body} className="xb-md" />}{a.points && <ul className="xb-points">{a.points.map((p, i) => <li key={i}><Md text={p} className="xb-md" /></li>)}</ul>}</>
-  const long = !!talk?.reply && talk.reply.length > LONG
-  const shortOf = (t: string) => { const cut = t.slice(0, LONG), p = cut.lastIndexOf('\n\n'); return (p > LONG / 3 ? cut.slice(0, p) : cut.replace(/\s+\S*$/, '')) + ' …' }
+  // a long reply: its first lines, fading out, the rest in the Activity
+  const long = !!talk?.reply && (talk.reply.length > LONG || talk.reply.split('\n').filter((l) => l.trim()).length > 6)
+  const own = useMemo(() => { const n = /#(\d+)$/.exec(subject ?? '')?.[1]; return subject ? (n ? [subject, `#${n}`] : [subject]) : [] }, [subject])
   const picked = pick?.at === 'node' ? tree.nodes.get(pick.key) : undefined
   const asked = pick?.at === 'node' ? pick.q : 'what'
   const body: ReactNode = talk ? (
     <>
-      {head(<><MessageCircleQuestion aria-hidden className="size-3.5" />{talk.kind === 'you' ? `You asked · ${talk.n}` : `Run · ${talk.n}`}<span className="xb-time">{clock(talk.at)}</span></>, <span className="xb-ask-text">{plain(talk.ask)}</span>)}
-      {talk.reply ? <Md text={long ? shortOf(talk.reply) : talk.reply} className="xb-md" />
+      {head(<><MessageCircleQuestion aria-hidden className="size-3.5" />{talk.kind === 'you' ? `You asked · ${talk.n}` : `Run · ${talk.n}`}<span className="xb-time">{clock(talk.at)}</span></>, talk.kind === 'you' ? <Tip text={plain(talk.ask)} side="top" align="start"><span className="xb-ask-text">{gist(talk.ask, 5, own)}</span></Tip> : <span className="xb-ask-text">{plain(talk.ask)}</span>)}
+      {talk.reply ? <div className="xb-reply" data-long={long ? '' : undefined}><Md text={listed(talk.reply)} className="xb-md" /></div>
         : thinking ? <p className="xb-p xb-wait"><Spinner size="sm" />The agent is on it…</p>
         : <p className="xb-p text-fg-3">{talk.failed ? 'It stopped before it answered.' : 'No reply yet.'}</p>}
     </>
@@ -318,6 +327,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const texts = useMemo(() => [
     ...laid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
     ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
+    ...laid.wires.flatMap((w) => wireRects(w.d)), // the structure lines: the tag never sits on one
     ...routed.flatMap(({ l, r }) => r.label && l.label ? [{ x: r.label.x - (l.label.length * 6.5 + 16) / 2, y: r.label.y - 9, w: l.label.length * 6.5 + 16, h: 18 }] : []), // the links' words
   ], [laid, zr0, routed])
   const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
@@ -413,7 +423,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           {detail && <span className="xb-detail">{detail}</span>}
           {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
         </Btn>
-        <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}</span>
+        <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
       </div>
     )
   }
