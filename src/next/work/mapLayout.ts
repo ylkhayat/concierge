@@ -195,6 +195,12 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
       const room = HR - (ps.length - 1) * AG
       const cfg = CFGS.find((c) => ps.reduce((s, p) => s + lay(p, 0, 0, w, c.d, c, false), 0) <= room) ?? CFGS.at(-1)!
       const hs = new Map(ps.map((p) => [p, lay(p, 0, 0, w, cfg.d, cfg, false)])), cfgs = new Map(ps.map((p) => [p, cfg]))
+      if (cfg.d === 0) {
+        // too little room for all three open: the Problem and the Outcome closed, the Solution (or what you opened) open
+        const main = opened ?? ps[Math.floor(ps.length / 2)], rest = room - ps.filter((p) => p !== main).reduce((sum, p) => sum + hs.get(p)!, 0)
+        const c2 = fit(main, w, rest, 2)
+        cfgs.set(main, c2); hs.set(main, lay(main, 0, 0, w, c2.d, c2, false))
+      }
       let cy = yR
       ps.forEach((c, i) => {
         const y = cy
