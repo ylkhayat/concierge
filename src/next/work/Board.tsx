@@ -10,7 +10,7 @@
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
   ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
-  MessagesSquare, MoreHorizontal, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
+  MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Md } from '../../components/Md.tsx'
@@ -22,7 +22,7 @@ import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import { exchangesOf, firstQuestion, gist, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
 import { Tip } from '../../design/Tip.tsx'
-import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
+import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import './board.css'
 
 const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
@@ -331,7 +331,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     ...routed.flatMap(({ l, r }) => r.label && l.label ? [{ x: r.label.x - (l.label.length * 6.5 + 16) / 2, y: r.label.y - 9, w: l.label.length * 6.5 + 16, h: 18 }] : []), // the links' words
   ], [laid, zr0, routed])
   const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
-  const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: 2, y: 2, w: fieldW - 4, h: boardH - 4 })
+  const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD }) // (inside the board's padding, never on its frame)
   const [glide, setGlide] = useState(false)
   const was = useRef(on)
   useLayoutEffect(() => {
@@ -407,7 +407,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const detail = p.big ? detailOf(n) : undefined
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} style={at(p)}>
+           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} style={at(p)}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
              aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
              onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
@@ -423,7 +423,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           {detail && <span className="xb-detail">{detail}</span>}
           {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
         </Btn>
-        <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
+        <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={n.open.icon === 'run' ? Play : ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
       </div>
     )
   }

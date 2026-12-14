@@ -113,11 +113,11 @@ test('a line says what it is about in a few words', () => {
     ['You chose: Fix the test, publish, then refresh the PR body', 'You chose: fix test'],
     ['The meeting_done guard you chose is built, tested and committed.', 'meeting_done guard built'],
     ['Smart publish: pushed 5 fixes and posted 5 replies', 'Pushed 5 fixes'],
-    ['## Done\n\n- I drafted the eval for the checkout flow, 12 cases.', 'Drafted eval for checkout'],
+    ['## Done\n\n- I drafted the eval for the checkout flow, 12 cases.', 'Drafted eval for checkout flow'],
     ['CI is not green yet: lint fails.', 'CI not green'],
   ]
   for (const [text, want] of g) assert.equal(gist(text), want, text)
-  for (const [text] of g) assert.ok(gist(text).split(' ').length <= 4 && gist(text).length <= 32, `short: ${gist(text)}`)
+  for (const [text] of g) assert.ok(gist(text).split(' ').length <= 5 && gist(text).length <= 32, `short: ${gist(text)}`)
   assert.equal(firstSentence('## Done\n\nPushed it. Then more.'), 'Pushed it.')
 })
 
@@ -189,7 +189,7 @@ test('real lines: a lead-in goes, ids stay whole, the page’s own id goes, and 
   assert.equal(gist("I didn't move WA-1524: it waits for review.", 4, ['WA-1524']), "Didn't move")
   assert.equal(gist('Did two of three: posted the reply and marked #4980 ready.'), 'Posted reply')
   assert.equal(gist('Belongs to DA-869, not this ticket.'), 'Belongs to DA-869')
-  assert.equal(gist('Mark 4980 ready for review'), 'Mark 4980 ready')
+  assert.equal(gist('Mark 4980 ready for review'), 'Mark 4980 ready for review')
   for (const t of [go, 'WA-1524 stays In Progress', 'Belongs to DA-869']) assert.ok(!/\b[A-Z]+-(?!\d)/.test(gist(t)), `no id cut at its hyphen: ${gist(t)}`)
   const c = checkpointsOf([
     { at: at(0), kind: 'section', text: 'Your reply' }, { at: at(1), kind: 'you', text: go },
@@ -197,5 +197,15 @@ test('real lines: a lead-in goes, ids stay whole, the page’s own id goes, and 
     { at: at(3), kind: 'section', text: 'Your reply' }, { at: at(4), kind: 'you', text: 'Is WA-1524 still in progress?' },
     { at: at(5), kind: 'result', text: 'WA-1524 stays In Progress until #4980 merges.' },
   ], undefined, ['WA-1524'])
-  assert.deepEqual(c.map((x) => [x.label, !!x.byYou]), [["Posted reply in Martin's", true], ['Stays In Progress', true]])
+  assert.deepEqual(c.map((x) => [x.label, !!x.byYou]), [['Posted reply to Martin', true], ['Stays In Progress', true]])
+})
+
+test('a gist ends on a whole phrase: never a possessive, a little word or an adjective waiting for its noun', () => {
+  assert.equal(gist("Posted the reply in Martin's SEC-415 thread and marked #4980 ready."), 'Posted reply to Martin')
+  assert.equal(gist("Did two of three:\n\n- Posted the rewritten ship reply in Martin's SEC-415 thread, linking the new endpoint", 3), 'Posted ship reply')
+  assert.equal(gist('Whose seat counts toward the plan minimum?', 2), 'Whose seat')
+  assert.equal(gist('Kept: #301 holds only the endpoint changes for server/api/meetings.ts.'), '#301 holds endpoint changes')
+  const ends = /\b(in|on|of|for|to|the|a|an|and|or|toward)$|['’]s$/i
+  for (const t of ["Posted the reply in Martin's SEC-415 thread", 'Holds only the endpoint changes for the meetings API', 'Waiting for nx run lint on the CI.', 'Whose seat counts toward the plan minimum?'])
+    for (const n of [2, 3, 4]) assert.ok(!ends.test(gist(t, n)), `${n}: ${gist(t, n)}`)
 })

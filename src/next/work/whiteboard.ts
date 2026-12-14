@@ -12,7 +12,8 @@ export type Kind = 'component' | 'folder' | 'file' | 'check' | 'thread' | 'quest
 /** A box of the board. `parent`: the component or box it is inside (none: a component). `paths`: what it stands for in
  *  the code; `body`, `points`: what it says when clicked. */
 export type WNode = { key: string; parent?: string; kind: Kind; title: string; sub?: string; tone?: Tone; body?: string; points?: string[]; paths?: string[]; keep?: boolean; text?: string
-  open?: { label: string; go: () => void } // where it leads (a ticket's PR: its page)
+  open?: { label: string; go: () => void; icon?: 'open' | 'run' } // where it leads (a ticket's PR: its page; none yet: the run that opens one)
+  quiet?: boolean // a place for what is not there yet (dashed, faint)
 }
 
 // --- the components' boxes -------------------------------------------------------------------------------------------
@@ -208,7 +209,8 @@ export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth
 export type Wire = { id: string; d: string }
 export type Laid = { items: Placed[]; rectOf: (key: string) => Rect | undefined; zoom?: string; wires: Wire[] }
 
-const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 60, DGAP = 8, NOTE = 24, WG = 14, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
+export const PAD = 14
+const GAP = 12, HEAD = 34, ROW = 28, DROW = 60, DGAP = 8, NOTE = 24, WG = 14, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
 
 /** Every visible box of the board at its place, in `area`: with nothing focused, every component as a region (open:
  *  its boxes as rows, nested; closed: its one line); with a box focused, that box takes the board (its boxes as cards,
@@ -329,7 +331,9 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
           const n = t.nodes.get(k)!
           const holds = drawnIn.has(k) // what the agent drew is in it: it stays open, whatever else folds
           const rows = (most > 0 || holds) && (isOpen(k) || n.kind === 'drawn' || path.has(k) || count(k) <= 3 || holds) ? outline(k, 0, Math.max(most, 1)) : []
-          const head = b ? BIG : most < 0 && !holds ? CARDC : n.kind === 'drawn' && n.text ? CARD + 16 : CARD
+          // (a big card's room for its first lines only when it has lines to say: one under its rows, none without)
+          const says = !!(n.body || n.points?.length || (n.kind === 'file' || n.kind === 'folder'))
+          const head = n.quiet ? CARD + 14 : b ? (rows.length ? (says ? CARD + 18 : CARD + 4) : BIG) : most < 0 && !holds ? CARDC : n.kind === 'drawn' && n.text ? CARD + 16 : CARD
           return { key: k, rows, head, h: head + (rows.length ? heightOf(rows) + IN : 0) }
         })
         big = b
@@ -415,7 +419,9 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     const cards = items.filter((i) => i.type === 'card' && i.y > z.y && i.y + i.h <= z.y + z.h + 1) // (its own: not the ones under it at rest)
     if (cards.length) {
       const tx = PAD + IN + WG / 2, y0 = z.y + HEAD - 4
-      for (const c of cards) { const ry = c.y - GAP / 2, cx = c.x + c.w / 2; wires.push({ id: `wire:${c.node}`, d: orth([[tx, y0], [tx, ry], [cx, ry], [cx, c.y]]) }) }
+      // (a few right under its title, at rest: a short line straight down into each; a trunk that short reads as a box)
+      if (rest && cards.every((c) => c.y - y0 < 3 * GAP)) { for (const c of cards) if (c.y - y0 >= 8) { const cx = c.x + c.w / 2; wires.push({ id: `wire:${c.node}`, d: orth([[cx, y0], [cx, c.y]]) }) } }
+      else for (const c of cards) { const ry = c.y - GAP / 2, cx = c.x + c.w / 2; wires.push({ id: `wire:${c.node}`, d: orth([[tx, y0], [tx, ry], [cx, ry], [cx, c.y]]) }) }
     }
   }
   return { items, rectOf, zoom: focus, wires }
@@ -473,7 +479,9 @@ export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: num
     const s = (out ? 1e9 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 4 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
     if (s < score) { score = s; best = o }
   }
-  return best
+  // never past the board's edge: kept inside it whatever else it covers
+  const x = Math.min(Math.max(tip.x + best.x, board.x), board.x + board.w - w), y = Math.min(Math.max(tip.y + best.y, board.y), board.y + board.h - h)
+  return { x: x - tip.x, y: y - tip.y }
 }
 
 /** The box the arrow keys go to from `from`, in direction `d`: the nearest whose centre lies that way. */

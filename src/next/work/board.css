@@ -151,3 +151,6 @@
 .xb-reply .xb-md :is(p, ul, ol, li) { margin-top: 0 !important; margin-bottom: 0 !important; }
 .xb-reply .xb-md > * + * { margin-top: 0.375rem !important; }
 .xb-reply .xb-md { white-space: normal; }
+/* a place for what is not there yet (a ticket's pull request): dashed and faint, no fill */
+.xb-card[data-quiet] { background: transparent; box-shadow: none; outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+.xb-card[data-quiet] .xb-name { color: var(--fg-3); font-weight: 500; }

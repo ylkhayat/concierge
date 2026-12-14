@@ -166,7 +166,7 @@ const plain = (s: string) => s.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`>#|]
 export const chapterKey = (a: Item) => `${a.at}|${a.text}`
 
 // (an identifier's underscores stay: meeting_done)
-const soft = (s: string) => s.replace(/[*`>#|]+/g, '').replace(/(^|\s)_+|_+(?=\s|$|[.,;:!?])/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
+const soft = (s: string) => s.replace(/[*`>|]+|#+(?=\s|$)/g, '').replace(/(^|\s)_+|_+(?=\s|$|[.,;:!?])/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
 /** The first sentence a text says: its first line that is more than a heading's "Done", without markdown. */
 export function firstSentence(text: string): string {
   const lines = text.replace(/```[\s\S]*?```/g, '\n').split('\n')
@@ -182,15 +182,19 @@ const FILLERS = /^(the|a|an|this|that|my|your)\s+/i
 const QUESTION = /^(should|shall|do|does|did|can|could|would|will|is|are|was|were|how many|how much|how|what|which|why|where|when|who|i|we|you)\s+/i
 const cap = (s: string) => (/^[a-z][a-z'’]*(\s|$|,)/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
 const low = (s: string) => s.replace(/^([A-Z])([a-z]+)\b/, (_, a: string, b: string) => a.toLowerCase() + b) // after a "You: "
-const tooLong = (w: string[], most: number) => w.length > most || w.join(' ').length > 30
+let CHARS = 30 // (the room a gist has, in characters: gist's `chars`, for the call it is in)
+const tooLong = (w: string[], most: number) => w.length > most || w.join(' ').length > CHARS
+const PREP = /^(in|on|at|for|to|of|with|by|from|into|onto|about|across|under|over|via|per|than|until)$/i
+/** A word a phrase never ends on: a little word, a possessive, a conjunction, an article. */
+const ENDS = /^(on|in|at|for|to|of|with|and|or|but|by|from|into|until|toward|towards|about|after|before|over|under|across|per|via|than|the|a|an|is|are|was|were|its|their|his|her|my|your|our|[\w-]+(?:'s|’s))$/i
 
 /** What a line of the conversation is about, in two to four words that carry its content: "Rebased, pushed", "CI red",
  *  "Nothing changed", "You chose: fix test", "Meeting_done guard built". Made from its first sentence: an action's name
  *  before a colon goes, the first clause is kept, "X is Y" says "X Y", "did A and did B" says "A, B", fillers go. */
-export function gist(text: string, most = 4, own: string[] = []): string {
-  const g = gist0(dropOwn(leadIn(text), own), most)
+export function gist(text: string, most = 4, own: string[] = [], chars = 30): string {
   const more = itemsAfterLeadIn(text) - 1
-  return more > 0 ? `${g} +${more}` : g
+  const was = CHARS; CHARS = Math.max(10, chars - (more > 0 ? 3 : 0))
+  try { const g = gist0(dropOwn(leadIn(text), own), most); return more > 0 ? `${g} +${more}` : g } finally { CHARS = was }
 }
 // "Go ahead with: - post the reply - mark 4980 ready": a lead-in ending in a colon says nothing; its first item does
 const LEAD = /^\s*([^\n:]{0,40}):\s*(?:\n\s*)?(?:[-*•+]|\d+[.)])\s+/
@@ -215,9 +219,9 @@ function gist0(text: string, most: number): string {
     s = s.split(/\s(?:should|would|could|can|will|do|does|did|is|are|was|were|has|have)\s/i)[0] // what it asks about, not how
   }
   if (s.split(/\s+/).length <= 3 && s.length <= 30) return cap(s) // short already: as it was said
-  return core(s, most)
+  return core(s, most, ask)
 }
-function core(s: string, most: number): string {
+function core(s: string, most: number, ask = false): string {
   let c = s.split(/[,;:—–()]|\s-\s|\s(?:then|but|so|because|which|while|since|until|after|before|though|as)\s/i)[0].trim()
   c = c.replace(/(^|\s)(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?=$|[\s.,;:])|(^|\s)\d{6,}(?=$|[\s.,;:])|\s\d{4,5}$/g, ' ').replace(/\s+/g, ' ').trim() // shas and long numbers say nothing here (ids like WA-1524, #4980 stay whole)
   // "X is Y", "X has changed": X and Y
@@ -225,7 +229,8 @@ function core(s: string, most: number): string {
   const subject = m && m[1].trim().replace(/\s+(?:that|which|who)\b.*$/i, '').replace(/\s+(?:you|i|we|they|he|she)\s+\w+$/i, '')
     .split(/\s+/).filter((w) => w && !FILLER.has(w.toLowerCase()))
   if (m && subject?.length && !/^(there|it|this|that|what|which)$/i.test(subject[0])) {
-    const w = [...subject.slice(-2), ...(m[2] ? ['not'] : []), m[3]]
+    let w = [...subject.slice(-2), ...(m[2] ? ['not'] : []), m[3]]
+    while (w.length > 2 && tooLong(w, most)) w = w.slice(1)
     return cap(w.join(' '))
   }
   // "did A and did B": "A, B" when each is a word, else the first
@@ -233,9 +238,26 @@ function core(s: string, most: number): string {
   if (parts.length > 1) c = parts.every((p) => p.trim().split(/\s+/).length === 1) ? parts.map((p) => p.trim()).join(', ') : parts[0]
   c = c.replace(PRONOUN, '').replace(PRONOUN, '')
   const w = c.split(/\s+/).filter((x) => x && !FILLER.has(x.toLowerCase()))
-  while (w.length > 1 && tooLong(w, most)) w.pop()
-  while (w.length > 2 && /^(on|in|at|for|to|of|with|and|or|by|from|into|until|the|a|an|is|are|was|were)$/i.test(w.at(-1)!)) w.pop() // never ends on a little word
-  return cap(w.join(' ').replace(/,$/, ''))
+  if (ask) { // a question: what it is about, its first words
+    while (w.length > 1 && tooLong(w, most)) w.pop()
+    while (w.length > 1 && ENDS.test(w.at(-1)!)) w.pop()
+    return cap(w.join(' ').replace(/,$/, ''))
+  }
+  // the head (what was done to what) before its first preposition; the rest only when the whole still fits
+  const pi = w.findIndex((x, i) => i > 0 && PREP.test(x))
+  let head = pi > 0 ? w.slice(0, pi) : w
+  const tail = pi > 0 ? w.slice(pi) : []
+  if (tail.length && !tooLong(w, most + 1) && !ENDS.test(w.at(-1)!)) return cap(w.join(' ').replace(/,$/, ''))
+  // too long: the words between the verb and its noun go first (modifiers), never the noun
+  const soft = (x: string, i: number, all: string[]) => i > 0 && i < all.length - 1 && (/ly$|^(only|new|old|whole|other|same|current|both)$/i.test(x) || /(?:ed|en)$/i.test(x))
+  for (let i = head.findIndex(soft); head.length > 2 && tooLong(head, most) && i > 0; i = head.findIndex(soft)) head = head.filter((_, j) => j !== i)
+  while (head.length > 2 && tooLong(head, most)) head = [head[0], ...head.slice(2)]
+  while (head.length > 1 && tooLong(head, most)) head = head.slice(0, -1)
+  while (head.length > 1 && ENDS.test(head.at(-1)!)) head = head.slice(0, -1) // never ends waiting for its noun
+  // someone the words are for ("in Martin's thread"): "to Martin"
+  const who = /^([A-Z][a-z]+)(?:'s|’s)$/.exec(tail.find((x) => /^[A-Z][a-z]+(?:'s|’s)$/.test(x)) ?? '')?.[1]
+  if (who && !tooLong([...head, 'to', who], most)) head = [...head, 'to', who]
+  return cap(head.join(' ').replace(/,$/, ''))
 }
 const nothing = (t: string) => /^(nothing (?:has )?changed|no changes?\b|nothing new|nothing to (?:do|change))/i.test(t)
 
@@ -269,7 +291,7 @@ export function exchangesOf(feed: Item[]): Exchange[] {
 }
 
 /** A line of the strip beside the board: one thing that happened, in a few words that say what. */
-export type CheckIcon = 'done' | 'failed' | 'you' | 'asked' | 'replied' | 'push' | 'rebase' | 'publish' | 'ci-red' | 'ci-green' | 'comments' | 'approved' | 'merged' | 'working' | 'nothing'
+export type CheckIcon = 'done' | 'failed' | 'you' | 'asked' | 'replied' | 'push' | 'rebase' | 'publish' | 'ci-red' | 'ci-green' | 'comments' | 'approved' | 'merged' | 'working' | 'nothing' | 'intent' | 'understanding'
 export type Checkpoint = {
   key: string; icon: CheckIcon; label: string; at: string; index: number
   full: string // its first sentence, whole (the row's tip)
@@ -284,8 +306,9 @@ const runIcon = (label: string, text: string): CheckIcon => (/rebase/i.test(labe
 /** The conversation's history as the strip says it, oldest first: a run as one line (its outcome; a spinner while it
  *  works), your words, what the agent answered or asked, and what happened outside (a push, the checks, comments).
  *  The same line again just after is counted ("×3"), not repeated. */
-export function checkpointsOf(feed: Item[], working?: { since?: string }, own: string[] = []): Checkpoint[] {
-  const G = (t: string, most?: number) => gist(t, most, own)
+export function checkpointsOf(feed: Item[], working?: { since?: string }, own: string[] = [], chars = 30): Checkpoint[] {
+  // (`chars`: the room a line has; what goes before a gist ("You: ") takes from it)
+  const G = (t: string, most?: number, pre = 0) => gist(t, most, own, chars - pre)
   const out: Checkpoint[] = []
   const xs = new Map(exchangesOf(feed).map((x) => [x.index, x]))
   let chapter: string | undefined, run: { a: Item; i: number; x?: Exchange } | undefined, you: Exchange | undefined
@@ -301,7 +324,8 @@ export function checkpointsOf(feed: Item[], working?: { since?: string }, own: s
   const said = (a: Item, i: number, x: Exchange | undefined) => {
     const full = firstSentence(a.text)
     const asked = /\?\s*$/.test(plain(a.text)) && !a.lane
-    const g = asked ? G(plain(a.text).split(/(?<=[.!])\s+/).findLast((s) => s.endsWith('?')) ?? a.text, 2) : G(a.text)
+    const g = asked ? G(plain(a.text).split(/(?<=[.!])\s+/).findLast((s) => s.endsWith('?')) ?? a.text, 2, 11) : G(a.text)
+    // (a lane's note: its icon says which, the words keep the room; the tip says it whole)
     const lane = a.lane === 'intent' ? 'Intent: ' : a.lane === 'understanding' ? 'Understanding: ' : ''
     // you asked for some work and it was done: one line, what came of it (your words stay their own line when they were a
     // choice: an answer to its question, "You chose …")
@@ -310,7 +334,7 @@ export function checkpointsOf(feed: Item[], working?: { since?: string }, own: s
       Object.assign(prev, { icon: 'done' as const, label: g, full: `${prev.full} → ${full}`, at: a.at, index: i, byYou: true }); return
     }
     add(nothing(g) ? { icon: 'nothing', label: 'Nothing changed', full, at: a.at, index: i, chapter, exchange: x?.key }
-      : { icon: asked ? 'asked' : 'replied', label: asked ? `Asked you: ${low(g)}` : lane ? `${lane}${low(g)}` : g, full, at: a.at, index: i, chapter, exchange: x?.key })
+      : { icon: asked ? 'asked' : a.lane === 'intent' || a.lane === 'understanding' ? a.lane : 'replied', label: asked ? `Asked you: ${low(g)}` : g, full: lane ? `${lane}${full}` : full, at: a.at, index: i, chapter, exchange: x?.key })
   }
   const flush = () => { if (reply && you) said(reply.a, reply.i, you); reply = undefined }
   feed.forEach((a, i) => {
@@ -321,14 +345,14 @@ export function checkpointsOf(feed: Item[], working?: { since?: string }, own: s
       flush()
       if (mid && /\?\s*$/.test(plain(mid.a.text))) said(mid.a, mid.i, [...xs.values()].find((e) => e.index === run?.i)) // it asked you mid-run
       run = undefined; mid = undefined; you = xs.get(i)
-      const q = /\?\s*$/.test(t), g = G(a.text, 3)
+      const q = /\?\s*$/.test(t), g = G(a.text, 3, 6)
       add({ icon: 'you', label: /^you chose/i.test(g) ? g : `You: ${low(g)}${q ? '?' : ''}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you?.key })
       return
     }
     if (a.kind === 'text' && you) { if (t) reply = { a, i }; return }
     if (a.kind === 'text' && run) { if (t) mid = { a, i }; return }
     if ((a.kind === 'result' || a.kind === 'error') && you) {
-      if (a.kind === 'error') { flush(); add({ icon: 'failed', label: `Failed: ${G(a.text, 3)}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you.key }) }
+      if (a.kind === 'error') { flush(); add({ icon: 'failed', label: `Failed: ${G(a.text, 3, 8)}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you.key }) }
       else { if (firstSentence(a.text)) reply = { a, i }; flush() }
       you = undefined; return
     }

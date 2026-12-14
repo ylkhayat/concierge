@@ -248,16 +248,20 @@ export function NextTicketThread(given: TicketThreadProps) {
   // what the agent did last, in words, and when
   const lastDone = feed.findLast((a) => a.kind === 'result' && !a.lane && a.text?.trim())
   const nodes = useMemo((): WNode[] => [
-    { key: 'ticket', kind: 'component', title: `${t.id} ${t.title}`, sub: [t.state, minute.text ?? facts[0]?.text].filter(Boolean).join(' · '), body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
+    { key: 'ticket', kind: 'component', title: `${t.id} ${t.title}`, sub: [t.state, ...(t.labels ?? []).slice(0, 2), minute.text ?? facts[0]?.text].filter(Boolean).join(' · '), body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
     ...t.prs.map((p): WNode => ({ key: `pr:${p.number}`, parent: 'ticket', kind: 'item', title: `#${p.number}${p.title ? ` ${p.title}` : ''}`,
       sub: [p.merged ? 'Merged' : p.state === 'CLOSED' ? 'Closed' : 'Open', p.ci === 'failure' ? 'CI red' : p.ci === 'success' ? 'CI green' : p.ci ? 'CI running' : '', p.openThreads ? `${p.openThreads} open thread${p.openThreads === 1 ? '' : 's'}` : 'no open threads'].filter(Boolean).join(' · '),
       tone: p.ci === 'failure' ? 'fail' : p.openThreads ? 'wait' : p.ci === 'success' ? 'ok' : 'idle',
       open: { label: `Open #${p.number}`, go: () => openPr(p) } })),
+    // no pull request yet: a quiet place for it, with the run that opens one
+    ...(t.prs.length ? [] : [{ key: 'pr:none', parent: 'ticket', kind: 'item' as const, title: 'No pull request yet', quiet: true,
+      sub: t.busy ? 'The agent is working on it' : canRun ? 'A run opens one' : t.repo ? 'Set up first: see the ticket' : 'No repository mapped for this team',
+      ...(canRun && !t.busy && { open: { label: run ? 'Run again' : 'Run', go: () => void runIt(), icon: 'run' as const } }) }]),
     ...(prChanges?.length && t.pr ? changeNodes(prChanges, `pr:${t.pr.number}`).filter((n) => n.parent === `pr:${t.pr!.number}` || n.kind === 'folder') : []),
-    { key: 'agent', kind: 'component', title: 'The agent', sub: lastDone ? `${gist(lastDone.text, 4, [t.id])} · ${ago(lastDone.at)}` : facts[0]?.text, tone: facts[0]?.tone, body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
+    { key: 'agent', kind: 'component', title: 'The agent', sub: lastDone ? `${gist(lastDone.text, 3, [t.id], 22)} · ${ago(lastDone.at)}` : facts[0]?.text, tone: facts[0]?.tone, body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
     ...(todos ?? []).slice(0, 12).map((x, i): WNode => ({ key: `step:${i}`, parent: 'agent', kind: 'item', title: x.text, tone: x.state === 'completed' ? 'ok' : x.state === 'in_progress' ? 'run' : 'idle', sub: x.state === 'completed' ? 'done' : x.state === 'in_progress' ? 'now' : undefined })),
     ...questionNodes(talks.d),
-  ], [t.id, t.title, t.state, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d, todos, prChanges, lastDone?.at]) // eslint-disable-line react-hooks/exhaustive-deps
+  ], [t.id, t.title, t.state, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d, todos, prChanges, lastDone?.at, canRun, t.busy, t.labels]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheets: SheetDef[] = [
     { id: 'ticket', label: 'Ticket', title: `${t.id} · ${t.title}`, icon: SquareKanban, button: true, tip: 'The whole ticket and its last comment', body: <div className="work-pane work-pane-pad">{ticketBody}</div> },
     ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),
