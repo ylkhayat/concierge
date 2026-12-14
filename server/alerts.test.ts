@@ -39,7 +39,7 @@ test('what each event says: the action to sentence map, the sync words, jobs and
   assert.equal(sentence('run-failed', { kind: 'agent', name: 'Revise' }, 'tool refused'), 'Revise failed: tool refused')
   assert.equal(sentence('machine-online', { kind: 'machine', name: 'mini' }), 'mini is online again and takes runs')
   assert.equal(sentence('ci-red'), 'CI turned red')
-  for (const a of Object.keys(ACTIONS)) assert.ok(sentence(a as never, { kind: 'person', name: 'x' }, 'y').length > 3, a)
+  for (const a of Object.keys(ACTIONS)) assert.ok(sentence(a as never, { kind: 'person', name: 'x' }, 'yy').length > 3, a)
   assert.ok(isAction('job-failed') && !isAction('nope'))
   assert.equal(ACTIONS['run-started'].notifies, false) // starting is not an end
   assert.deepEqual(outsideAction('approved', 'lee'), { action: 'review-posted', detail: 'approved' })
