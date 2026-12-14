@@ -42,3 +42,13 @@ Briefs: `next-r4-shell.md`, `next-r4-work.md`, `next-r4-views.md` (rules in `nex
 - Codebase flag-off was never confirmed by a reviewer.
 - Kit `Tabs` animates `left` (tiny measured shift on switches); animate `transform` instead.
 - Preview: `MOCK_PORT=4841 MOCK_LIST=16 MOCK_MS=250 MOCK_PLANS=1 MOCK_STANDUP=1 MOCK_SKILLS=1 MOCK_RUNNING=1 MOCK_CODEBASE=1 node dev/preview/mock.mjs`, then vite on 5241; `SHOT_LS='{"design":"next"}'` for captures; `MOCK_MACHINE=<name>` for the Status popover's machine block.
+
+## 14 Dec, later: what changed after round 5
+
+- **Fast rounds:** small builders in worktrees, `dev/preview/sweep.mjs` for captures, one full suite run by the lead (918 pass at fa62c47).
+- **Agents** (e2b8c56): one connected graph (machines → worktrees → agents → what they started) with an inspector; never scrolls. Brief: `next-r9-agents-graph.md`. No route exists to cancel a watch or stop a job.
+- **Standup** (c713d2f): three-panel board, one-line rows, no scroll. Brief: `next-r8-standup.md`.
+- **Work pages** (fa62c47): slides and hanging sheets. Then the owner redirected: three tabs "Activity · Board · Explain"; the Board slide is checkpoints (left), an agent-controlled discussion board (middle, it is the chat), vitals (right). Briefs: `next-r10-work-carousel.md`, `next-r11-explain-board.md` plus the redirect (in progress).
+- **Tips and keys** (in progress): one `Kbd` chip, themed Tip, key hints while ⌘/Ctrl is held. Brief: `next-r12-tips-keys.md`.
+- **Also landed:** repository switch at the top of the rail (`g 0`–`g 9`); the PR header flicker fix (`src/next/work/Meta.tsx`).
+- **Open with the owner:** what Explain becomes; a paid route for free questions on the board is not approved.
