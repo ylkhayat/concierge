@@ -33,12 +33,22 @@ export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: n
   return { tip: tile.text }
 }
 
-/** The open questions of Intent and Understanding as blocks of the Board (none when nothing is open). */
-export function questionBlocks(d?: { intent?: CardView; understanding?: CardView }): import('./board.ts').BoardBlock[] {
-  return (['intent', 'understanding'] as const).flatMap((t) => {
+/** The Board's Questions component: what Intent and Understanding still ask, each card a box and each question a box
+ *  in it (none open: none). */
+export function questionNodes(d?: { intent?: CardView; understanding?: CardView }): import('./whiteboard.ts').WNode[] {
+  const per = (['intent', 'understanding'] as const).map((t) => {
     const v = d?.[t]?.brief?.view, open = v && 'open' in v ? (v.open as string[] | undefined) ?? [] : []
-    return open.length ? [{ id: `q:${t}`, kind: 'question' as const, title: NAME[t], sub: `${open.length} open question${open.length === 1 ? '' : 's'}`, tone: 'wait' as const, paths: [], points: open }] : []
-  })
+    return { t, open }
+  }).filter((x) => x.open.length)
+  const all = per.reduce((n, x) => n + x.open.length, 0)
+  if (!all) return [{ key: 'questions', kind: 'component', title: 'Questions', sub: 'None open', tone: 'ok' }]
+  return [
+    { key: 'questions', kind: 'component', title: 'Questions', sub: `${all} open`, tone: 'wait' },
+    ...per.flatMap(({ t, open }) => [
+      { key: `q:${t}`, parent: 'questions', kind: 'question' as const, title: NAME[t], sub: `${open.length} open`, tone: 'wait' as const, points: open },
+      ...open.map((q, i) => ({ key: `q:${t}:${i}`, parent: `q:${t}`, kind: 'question' as const, title: q.replace(/[*_`]+/g, ''), body: q })),
+    ]),
+  ]
 }
 
 const SUB: Record<Topic, string> = { intent: 'What this change is meant to do, as the agent understood it', understanding: 'What you should know before you approve' }

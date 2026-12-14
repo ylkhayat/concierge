@@ -9,8 +9,8 @@
 // Every row has its height whatever it holds; going from one slide to the other moves the track and nothing else, and a
 // sheet hangs over the page (Sheet.tsx). It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import {
-  Activity as ActivityIcon, ArrowLeft, BadgeCheck, ChevronDown, CircleCheck, CircleX, CloudOff, GitCommitVertical, GitMerge, LayoutDashboard, ListChecks, MessageCircleQuestion,
-  MessagesSquare, MessageSquareText, MoreHorizontal, Play, Reply, UserRound, type LucideIcon,
+  Activity as ActivityIcon, ArrowLeft, ArrowUpRight, BadgeCheck, ChevronDown, CircleCheck, CircleX, CloudOff, Equal, GitBranch, GitCommitVertical, GitMerge, LayoutDashboard, ListChecks, MessageCircleQuestion,
+  MessagesSquare, MessageSquareText, MoreHorizontal, Reply, Upload, UserRound, type LucideIcon,
 } from 'lucide-react'
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Btn, Button } from '../../design/Button.tsx'
@@ -21,7 +21,11 @@ import { Tip } from '../../design/Tip.tsx'
 import { isTyping, useNow, type Activity } from '../../lib.ts'
 import { Quotable, StopAbove, Transcript } from '../../ui/Thread.tsx'
 import { HangSheet } from './Sheet.tsx'
-import { checkpointsOf, type Checkpoint, type CheckIcon } from './board.ts'
+import { checkpointsOf, totalsOf, type Checkpoint, type CheckIcon } from './board.ts'
+import { boardHover, boardOpen } from './Board.tsx'
+import { Spinner } from '../../design/Spinner.tsx'
+import { openRepoSettings } from '../../away.ts'
+import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, type Slide } from './slides.ts'
 import './work.css'
 
@@ -84,7 +88,7 @@ function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide
       const target = e.target as HTMLElement | null
       const to = SLIDE_KEYS[e.key]
       // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list)
-      if (to && !(e.key.startsWith('Arrow') && target?.closest?.('[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider]'))) {
+      if (to && !(e.key.startsWith('Arrow') && target?.closest?.('[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider], [data-board-keys]'))) {
         e.preventDefault(); e.stopImmediatePropagation(); latest.current.onSlide(to); return
       }
       const sheet = latest.current.sheets.find((s) => s.key === e.key)
@@ -169,55 +173,79 @@ function Clock({ since }: { since: string }) {
 }
 
 const CHECK: Record<CheckIcon, LucideIcon> = {
-  start: Play, done: CircleCheck, failed: CircleX, you: UserRound, asked: MessageCircleQuestion, replied: MessageSquareText, push: GitCommitVertical,
-  'ci-red': CircleX, 'ci-green': CircleCheck, comments: MessagesSquare, approved: BadgeCheck, merged: GitMerge, working: ActivityIcon,
+  done: CircleCheck, failed: CircleX, you: UserRound, asked: MessageCircleQuestion, replied: MessageSquareText, push: GitCommitVertical, rebase: GitBranch, publish: Upload,
+  'ci-red': CircleX, 'ci-green': CircleCheck, comments: MessagesSquare, approved: BadgeCheck, merged: GitMerge, working: ActivityIcon, nothing: Equal,
+}
+const dayOf = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` }
+const dayLabel = (iso: string) => {
+  const today = new Date().toISOString(), y = new Date(Date.now() - 864e5).toISOString()
+  return dayOf(iso) === dayOf(today) ? 'Today' : dayOf(iso) === dayOf(y) ? 'Yesterday' : new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+const ageOf = (iso?: string) => {
+  const ms = iso ? Date.now() - Date.parse(iso) : NaN
+  if (!(ms > 0)) return ''
+  const h = ms / 36e5, d = Math.round(h / 24)
+  return h < 1 ? `${Math.max(1, Math.round(ms / 6e4))} min` : h < 24 ? `${Math.round(h)} h` : `${d} day${d === 1 ? '' : 's'}`
 }
 
-/** The activity beside the Board: its checkpoints (a run started or ended, you said, it asked, a push, the checks), an
- *  icon and two or three words each, the newest at the foot as in the conversation, the list filling from the bottom.
- *  The one at work ticks. A new one enters at the foot; a click goes to it in the Activity. */
-function Checkpoints({ live, fresh, onGo }: { live: Live; fresh: number; onGo: (c: Checkpoint) => void }) {
+/** The history beside the Board: one line per thing that happened (a run as its outcome, with a spinner while it works;
+ *  your words; what the agent answered or asked; a push, the checks), a few words each, by day, the newest at the foot.
+ *  Longer than the column: it scrolls inside it, from the foot; shorter: one calm line of totals stands at the top.
+ *  A line opens its exchange on the board (its box lights while you are over it); its arrow goes to the Activity. */
+function Checkpoints({ live, fresh, onBoard, onGo }: { live: Live; fresh: number; onBoard: (exchange: string) => void; onGo: (c: Checkpoint) => void }) {
   const all = useMemo(() => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined), [live.feed, live.working, live.since])
-  const shown = all.slice(-16)
+  const totals = useMemo(() => totalsOf(live.feed), [live.feed])
   const seen = useRef<Set<string> | undefined>(undefined)
   const prev = seen.current
-  useEffect(() => { seen.current = new Set(shown.map((c) => c.key)) })
+  useEffect(() => { seen.current = new Set(all.map((c) => c.key)) })
+  // it opens at its foot, and stays there as lines arrive (unless you scrolled up to read)
+  const box = useRef<HTMLDivElement>(null), atFoot = useRef(true)
+  useLayoutEffect(() => { const b = box.current; if (b && atFoot.current) b.scrollTop = b.scrollHeight }, [all.length])
+  const said = [ageOf(totals.since), totals.exchanges ? `${totals.exchanges} exchange${totals.exchanges === 1 ? '' : 's'}` : '', totals.cost ? `$${totals.cost.toFixed(2)}` : ''].filter(Boolean).join(' · ')
   return (
     <div className="work-peek-in work-checks-in">
       <div className="work-peek-head"><span>Activity</span>{fresh > 0 && <span className="work-new">{fresh} new</span>}</div>
-      <ol className="work-checks">
-        {shown.map((c) => {
-          const I = CHECK[c.icon]
-          return (
-            <li key={c.key} data-new={prev && !prev.has(c.key) ? '' : undefined} data-icon={c.icon}>
-              <Btn variant="ghost" size="sm" className="work-check" onClick={() => onGo(c)}>
-                <I aria-hidden className="size-3.5 shrink-0" /><span>{c.label}</span>{c.live && live.since && <Clock since={live.since} />}
-              </Btn>
-            </li>
-          )
-        })}
-        {!shown.length && <li className="work-check-none">Nothing yet</li>}
-      </ol>
+      <div ref={box} className="work-checks-scroll" onScroll={(e) => { const b = e.currentTarget; atFoot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24 }}>
+        {said && <p className="work-checks-total">{said}</p>}
+        <ol className="work-checks">
+          {all.map((c, i) => {
+            const I = CHECK[c.icon], day = dayOf(c.at), newDay = i === 0 || dayOf(all[i - 1].at) !== day
+            return (
+              <li key={c.key} data-new={prev && !prev.has(c.key) ? '' : undefined} data-icon={c.icon}>
+                {newDay && day && <span className="work-check-day">{dayLabel(c.at)}</span>}
+                <span className="work-check-row" onMouseEnter={() => boardHover(c.exchange)} onMouseLeave={() => boardHover()}>
+                  <Tip text={c.full} side="right" align="start" className="work-check-tip">
+                    <Btn variant="ghost" size="sm" className="work-check" onClick={() => (c.exchange ? onBoard(c.exchange) : onGo(c))}>
+                      {c.live ? <Spinner size="sm" /> : <I aria-hidden className="size-3.5 shrink-0" />}
+                      <span>{c.label}</span>
+                      {(c.times ?? 1) > 1 && <b className="work-check-times">×{c.times}</b>}
+                      {c.live && live.since ? <Clock since={live.since} /> : <time className="work-check-at">{c.at ? hhmm(c.at) : ''}</time>}
+                    </Btn>
+                  </Tip>
+                  {c.exchange && <Button variant="ghost" size="sm" icon={ArrowUpRight} label="Read it in the Activity" tipSide="right" className="work-check-go" onClick={() => onGo(c)} />}
+                </span>
+              </li>
+            )
+          })}
+          {!all.length && <li className="work-check-none">Nothing yet</li>}
+        </ol>
+      </div>
     </div>
   )
 }
 
-/** A checkpoint in the Activity: the slide moves there, and the line it stands for comes into view (its first words
- *  are looked for in the transcript; the n-th line with those words, as in the feed). */
-function goToLine(frame: RefObject<HTMLDivElement | null>, feed: Activity[], c: Checkpoint) {
-  const words = (t?: string) => (t ?? '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`>#|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 32)
-  const a = feed[c.index], want = words(a?.text)
-  const nth = feed.slice(0, c.index).filter((x) => words(x.text) === want).length
+/** The Activity at one chapter: the slide moves there, the chapter opens and comes into view (ActivityFeed listens). */
+export function goToChapter(frame: RefObject<HTMLDivElement | null>, chapter?: string) {
   setTimeout(() => {
     const box = frame.current?.querySelector<HTMLElement>('.work-slide-act .work-full')
     if (!box) return
-    if (c.live || !want) { box.querySelector<HTMLElement>('[data-follow], .overflow-y-auto')?.scrollTo({ top: 1e9 }); return }
-    const hits: HTMLElement[] = []
-    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.textContent?.replace(/\s+/g, ' ').includes(want.slice(0, 24)) && n.parentElement) hits.push(n.parentElement)
-    const el = hits[Math.min(nth, hits.length - 1)]
-    el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    if (el) pulse(el.closest<HTMLElement>('li, article, section, div') ?? el)
+    if (!chapter) { box.querySelector<HTMLElement>('[data-follow], .overflow-y-auto')?.scrollTo({ top: 1e9 }); return }
+    window.dispatchEvent(new CustomEvent('feed-go', { detail: { chapter } }))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = [...box.querySelectorAll<HTMLElement>('[data-chapter]')].find((x) => x.dataset.chapter === chapter)
+      el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      if (el) pulse(el)
+    }))
   }, 300)
 }
 
@@ -322,7 +350,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
           <section id={`${ids}-a`} role="tabpanel" aria-labelledby={`${ids}-ta`} className="work-slide work-slide-act" data-on={!onPicture ? '' : undefined}>
             <div className="work-full" inert={onPicture}><Transcript follow={follow} subject={subject} loading={loading}>{children}</Transcript></div>
             <div className="work-peek work-peek-act" inert={!onPicture}>
-              <Checkpoints live={live} fresh={fresh} onGo={(c) => { onSlide('activity'); goToLine(frame, live.feed, c) }} />
+              <Checkpoints live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
               <span className="work-rail" aria-hidden><ActivityIcon className="size-4" /><Dot m={activityMark} live={live.working && !fresh} /></span>
               <Button variant="ghost" tip={fresh ? `Back to the activity: ${fresh} new` : 'Back to the activity'} keys="1" tipSide="right" className="work-peek-hit" onClick={() => onSlide('activity')}><span className="sr-only">Activity</span></Button>
             </div>
@@ -341,7 +369,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
       <footer className="work-foot">
         <div className="work-foot-in">
           {held
-            ? <p className="work-held"><CloudOff aria-hidden className="mt-0.5 size-3.5 shrink-0 text-wait-text" /><span>Actions are off here: no machine can work on this application now ({held}). Everything stays to read; they come back when a machine it is allowed on is online.</span></p>
+            ? <p className="work-held"><CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" /><span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span><Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>Where it’s allowed</Button></p>
             : (
               <div className="work-box" data-asking={ask?.on ? '' : undefined} role={ask?.on ? 'group' : undefined} aria-label={ask?.on ? `Your answer to: ${ask.q}` : undefined}>
                 {ask && (

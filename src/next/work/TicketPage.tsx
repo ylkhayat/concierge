@@ -2,7 +2,7 @@
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
 import { ArrowUpRight, Bookmark, FileText, FolderGit2, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Shapes, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
-import { Children, isValidElement, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { Now } from '../../../server/contract.ts'
 import { useAct } from '../../act.ts'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
@@ -35,14 +35,14 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
-import { cardMark, Details, named, questionBlocks, usePin, useSend, useVia } from './parts.tsx'
+import { cardMark, Details, named, questionNodes, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
-import { Board } from './Board.tsx'
-import type { BoardBlock } from './board.ts'
+import { Board, boardKeys } from './Board.tsx'
+import type { WNode } from './whiteboard.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
-import { answerBox, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
+import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
 
 // the sheets that hang over the page: the whole ticket, and the domain (not a developer's)
 type Sheet = 'ticket' | 'domain'
@@ -113,10 +113,11 @@ export function NextTicketThread(given: TicketThreadProps) {
   useEffect(() => { if (!asked) setTell(false) }, [asked])
   const answering = !!asked && !tell
 
-  const [about, setAbout] = useState<string>() // the Board's block you are on: the box asks about it
+  const [about, setAbout] = useState<string>() // the Board's box you are on: the box asks about it
+  const slideRef = useRef(slide); slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
   const box = (
-    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(asking_[0] ?? '') || 'the agent’s question') : undefined} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(t.id) } } : undefined)} thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(asking_[0] ?? '') || 'the agent’s question') : undefined} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
                placeholder={handed ? handedPlaceholder(handed) : answering ? 'Your answer…' : onLinear ? 'Or tell the agent what to do instead…' : about && slide === 'board' ? `Ask about ${about}…` : 'Tell the agent…'} />
   )
@@ -235,21 +236,22 @@ export function NextTicketThread(given: TicketThreadProps) {
     : marks.some((m) => m.dot) ? { dot: marks.find((m) => m.dot)!.dot, word: marks.find((m) => m.dot)!.word, tip: marks.find((m) => m.dot)!.tip } : undefined
   const working = (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
   // --- the Board: the ticket at the centre, its pull requests above, where it stands and what is open below --------------
-  const blocks = useMemo((): BoardBlock[] => [
-    { id: 'subject', kind: 'subject', title: `${t.id} ${t.title}`, sub: minute.text ?? facts[0]?.text, paths: [], body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
-    ...t.prs.map((p) => ({ id: `pr:${p.number}`, kind: 'pr' as const, title: `#${p.number}${p.title ? ` ${p.title}` : ''}`, paths: [],
+  const since = feed.findLastIndex((a) => a.kind === 'section')
+  const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
+  const nodes = useMemo((): WNode[] => [
+    { key: 'ticket', kind: 'component', title: `${t.id} ${t.title}`, sub: minute.text ?? facts[0]?.text, body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
+    ...t.prs.map((p): WNode => ({ key: `pr:${p.number}`, parent: 'ticket', kind: 'item', title: `#${p.number}${p.title ? ` ${p.title}` : ''}`,
       sub: p.ci === 'failure' ? 'CI red' : p.openThreads ? `${p.openThreads} open thread${p.openThreads === 1 ? '' : 's'}` : p.ci === 'success' ? 'CI green' : (p.state ?? 'Open'),
-      tone: p.ci === 'failure' ? 'fail' as const : p.openThreads ? 'wait' as const : p.ci === 'success' ? 'ok' as const : 'idle' as const })),
-    { id: 'agent', kind: 'checks', title: 'The agent', sub: facts[0]?.text, tone: facts[0]?.tone, paths: [], body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
-    ...questionBlocks(talks.d),
-  ], [t.id, t.title, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
+      tone: p.ci === 'failure' ? 'fail' : p.openThreads ? 'wait' : p.ci === 'success' ? 'ok' : 'idle' })),
+    { key: 'agent', kind: 'component', title: 'The agent', sub: facts[0]?.text, tone: facts[0]?.tone, body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
+    ...(todos ?? []).slice(0, 12).map((x, i): WNode => ({ key: `step:${i}`, parent: 'agent', kind: 'item', title: x.text, tone: x.state === 'completed' ? 'ok' : x.state === 'in_progress' ? 'run' : 'idle', sub: x.state === 'completed' ? 'done' : x.state === 'in_progress' ? 'now' : undefined })),
+    ...questionNodes(talks.d),
+  ], [t.id, t.title, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d, todos]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheets: SheetDef[] = [
     { id: 'ticket', label: 'Ticket', title: `${t.id} · ${t.title}`, icon: SquareKanban, button: true, tip: 'The whole ticket and its last comment', body: <div className="work-pane work-pane-pad">{ticketBody}</div> },
     ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),
   ]
   const body = <SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>
-  const since = feed.findLastIndex((a) => a.kind === 'section')
-  const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
 
   return (
     <>
@@ -264,7 +266,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         say={header} sayTip={sayText(header)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
-        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={<div className="work-boardcols"><Board blocks={blocks} feed={all} working={working} onAbout={setAbout} /><Vitals d={talks.d} card={card} /></div>} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
+        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={<div className="work-boardcols"><Board nodes={nodes} feed={all} working={working} since={now.since ?? run?.startedAt} subject={t.id} onAbout={setAbout} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} /><Vitals d={talks.d} card={card} /></div>} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
         live={{ feed: all, working, since: now.since ?? run?.startedAt, tone: chip.tone, label: chip.label }}
         sheets={sheets} sheet={sheet} onSheet={(id) => setSheet(id as Sheet | undefined)}
         ask={asked ? { q: plainAsk(asking_[0] ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}

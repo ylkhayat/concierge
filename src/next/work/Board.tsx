@@ -1,41 +1,66 @@
-// The Board slide's middle: the chat with the agent, drawn as a board instead of a transcript. The work sits at the
-// centre, what it is about around it (the areas of the change, the checks, the threads, the open questions). The agent
-// has a pointer on it, and one box beside the block it is on holds what it says. You talk through the page's box at the
-// foot: your words show at once at the pointer, the pointer thinks, and the reply (the same run's words the Activity
-// shows) lands in the box at the block it names, where the pointer glides. Earlier exchanges stay as numbered pins on
-// their blocks; a pin opens its exchange again. A click on a block answers at once from what is loaded.
-// The arithmetic is board.ts's (layout, placement, which block a reply is about, the answers), tested there.
+// The Board slide's middle: the chat with the agent, drawn on the work. The board always holds the same few components
+// (the change and its folders and files, its checks, its review, the open questions; a ticket and its agent), each a
+// region of nested boxes. Each exchange goes where it is about: the board focuses that component, opens the way down to
+// the box, and the agent's pointer glides there; its words land in the box at the right. What the agent draws to explain
+// (boxes inside a component or a box, notes on a box, links between boxes; temporary ones dashed, gone once the talk
+// moved on) comes from its own ```board block when you ask from here (shared/board.ts), and always from what its words
+// name (whiteboard.ts autoOps). Every exchange is a pin on its box; many on one box are one pill with a count.
+// Keys on the board: a click opens or closes a box, a double click or f focuses it, Esc steps back out, 0 fits all,
+// the arrows move between boxes and Enter opens the exchange on the one you are on.
+// The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
-  CircleCheck, CircleX, Compass, FileCode, Folder, GitPullRequest, MessageCircleQuestion, MessagesSquare, SquareKanban, Target, type LucideIcon,
+  Bot, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
+  MessagesSquare, MoreHorizontal, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Md } from '../../components/Md.tsx'
 import { Btn, Button } from '../../design/Button.tsx'
+import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
-import { calm, type Activity } from '../../lib.ts'
-import {
-  blockAnswer, blockOfExchange, exchangesOf, firstQuestion, layoutBoard, pointerAt,
-  type Answer, type BoardBlock, type Exchange, type Known, type Question,
-} from './board.ts'
+import { calm, useNow, type Activity } from '../../lib.ts'
+import { clock as ticking } from './slides.ts'
+import { clock } from '../../time.ts'
+import { exchangesOf, firstQuestion, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
+import { autoOps, BEAT_MS, drawingMs, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, route, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import './board.css'
 
-const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000
+const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 700, FLIP_MS = 260
 const QUESTIONS: [Question, string][] = [['what', 'What is this?'], ['changed', 'What changed here?'], ['why', 'Why?']]
-const ICON: Record<BoardBlock['kind'], LucideIcon> = { subject: GitPullRequest, area: Folder, checks: CircleCheck, threads: MessagesSquare, question: Target, pr: GitPullRequest }
-const KIND: Record<BoardBlock['kind'], string> = { subject: 'This work', area: 'Area of the change', checks: 'Where it stands', threads: 'Review', question: 'Open questions', pr: 'Pull request' }
-const iconOf = (b: BoardBlock): LucideIcon => b.kind === 'subject' && b.title.startsWith('AC') ? SquareKanban
-  : b.kind === 'area' && /\.\w{1,5}$/.test(b.paths[0] ?? '') ? FileCode
-  : b.kind === 'checks' && b.tone === 'fail' ? CircleX
-  : b.kind === 'question' && b.id.endsWith('understanding') ? Compass : ICON[b.kind]
 
-type Focus = { at: 'block'; id: string; q: Question } | { at: 'talk'; key: string }
+// --- the strip beside the board talks to it: a row hovered lights its pin, a row clicked opens its exchange here --------
+const bus = new EventTarget()
+export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEvent('hover', { detail: exchange }))
+export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
+// what is drawn now, per item: the keys the agent may name when you ask from the board (the page sends them)
+const drawnKeys = new Map<string, string[]>()
+export const boardKeys = (subject: string) => drawnKeys.get(subject) ?? []
 
-export function Board({ blocks, known, feed, working, onAbout }: {
-  blocks: BoardBlock[]
-  known?: Known // the explanation's facts, when there is one: an area answers from them
+function iconOf(n: WNode, open: boolean): LucideIcon {
+  if (n.kind === 'component') return n.key === 'change' ? GitPullRequest : n.key === 'ticket' ? SquareKanban : n.key === 'checks' ? (n.tone === 'fail' ? CircleX : CircleCheck)
+    : n.key === 'review' ? MessagesSquare : n.key === 'agent' ? Bot : Target
+  if (n.kind === 'folder') return open ? FolderOpen : Folder
+  if (n.kind === 'file') return FileCode
+  if (n.kind === 'check') return n.tone === 'fail' ? CircleX : CircleCheck
+  if (n.kind === 'thread') return MessageSquare
+  if (n.kind === 'question') return n.key.includes('understanding') ? Compass : MessageCircleQuestion
+  if (n.kind === 'drawn') return n.keep ? Square : SquareDashed
+  return n.parent === 'ticket' ? GitPullRequest : Square
+}
+
+const readLocal = (s: string): Local => { try { const v = JSON.parse(localStorage.getItem(`board:${s}`) ?? ''); return { kept: v.kept ?? [], removed: v.removed ?? [] } } catch { return { kept: [], removed: [] } } }
+
+type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
+type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
+
+export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo }: {
+  nodes: WNode[] // the components and their boxes (the page's facts)
+  known?: Known // the explanation's facts, when there is one: a folder or file answers from them
   feed: Activity[] // the conversation (your words included the moment you send them)
   working: boolean // the agent is at work now: a question without a reply yet is being thought about
-  onAbout?: (name?: string) => void // the block you are on, for the box's "Ask about …"
+  since?: string // when the run at work started (the pointer's clock, the same as the header's)
+  subject: string // the item: what you keep and take off is remembered per item
+  onAbout?: (name?: string) => void // the box you are on, for the box's "Ask about …"
+  onGo?: (chapter?: string) => void // to the Activity, at that chapter
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ w: 0, h: 0 })
@@ -48,66 +73,179 @@ export function Board({ blocks, known, feed, working, onAbout }: {
     o.observe(el)
     return () => o.disconnect()
   }, [])
-  // the box has a lane of its own at the board's right (the blocks are laid out in what is left), so it never covers
-  // one; on a narrow board it docks to the column's foot instead
   const docked = area.w > 0 && area.w < DOCK
   const lane = docked ? 0 : area.w >= 980 ? 360 : 300
   const boardH = area.h, fieldW = area.w - lane
-  const rects = useMemo(() => layoutBoard(blocks, { w: fieldW, h: boardH }), [blocks, fieldW, boardH])
 
-  // the chat, as exchanges; each remembers the block you were on when you asked (a reply that names none lands there)
+  // --- the board after every exchange: its own facts, then what each exchange drew, then yours ----------------------------
+  const base = useMemo(() => treeOf(nodes), [nodes])
   const talks = useMemo(() => exchangesOf(feed), [feed])
-  const asked = useRef(new Map<string, string>())
-  const [focus, setFocus] = useState<Focus | undefined>(() => (talks.length ? { at: 'talk', key: talks.at(-1)!.key } : undefined))
-  const focusRef = useRef(focus); focusRef.current = focus
-  const last = talks.at(-1)
-  useEffect(() => {
-    if (!last) return
-    if (!asked.current.has(last.key)) { const f = focusRef.current; asked.current.set(last.key, f?.at === 'block' ? f.id : f?.at === 'talk' ? asked.current.get(f.key) ?? 'subject' : 'subject') }
-    setFocus({ at: 'talk', key: last.key }) // a new question, or its reply: the agent turns to it
-  }, [last?.key, !!last?.reply]) // eslint-disable-line react-hooks/exhaustive-deps
-  const placeOf = (x: Exchange) => blockOfExchange(x, blocks, asked.current.get(x.key))
-  const talk = focus?.at === 'talk' ? talks.find((x) => x.key === focus.key) : undefined
-  const thinking = !!talk && !talk.reply && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
+  const [local, setLocal] = useState(() => readLocal(subject))
+  useEffect(() => setLocal(readLocal(subject)), [subject])
+  const saveLocal = (l: Local) => { setLocal(l); try { localStorage.setItem(`board:${subject}`, JSON.stringify(l)) } catch { /* full: kept for this visit */ } }
+  const events = useMemo<BoardEvent[]>(() => talks.map((x) => ({ key: x.key, ops: [...(x.ops ?? []), ...autoOps(x, base)] })), [talks, base])
+  // a reply arrives: the pointer says so first (a beat, the board as it was), then it moves and draws, each drawn thing in
+  // turn, and says "Drawing" until the last one has appeared
+  const lastTalk = talks.at(-1)
+  const sig = lastTalk ? `${subject}|${lastTalk.key}|${lastTalk.reply ? 1 : 0}|${lastTalk.ops?.length ?? 0}` : subject
+  const [frozen, setFrozen] = useState<BoardEvent[]>()
+  const [drawing, setDrawing] = useState(false)
+  const seenSig = useRef(sig), seenEvents = useRef(events)
+  useLayoutEffect(() => {
+    const was = seenSig.current, before = seenEvents.current
+    seenSig.current = sig
+    if (was === sig) { if (!frozen) seenEvents.current = events; return }
+    if (!lastTalk?.reply || !was.startsWith(`${subject}|`)) { seenEvents.current = events; return }
+    const n = events.at(-1)?.ops.length ?? 0
+    setFrozen(before); setDrawing(true)
+    const t1 = setTimeout(() => { setFrozen(undefined); seenEvents.current = events }, BEAT_MS)
+    const t2 = setTimeout(() => setDrawing(false), drawingMs(n))
+    return () => { clearTimeout(t1); clearTimeout(t2); setFrozen(undefined); setDrawing(false) }
+  }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const folded = useMemo(() => foldBoard(base, frozen ?? events, local), [base, frozen, events, local])
+  const tree = useMemo(() => treeOf([...nodes, ...folded.drawn]), [nodes, folded.drawn])
+  useEffect(() => { drawnKeys.set(subject, [...tree.nodes.keys()]) }, [subject, tree])
 
-  const target = focus?.at === 'block' ? focus.id : talk ? (talk.reply ? placeOf(talk) : asked.current.get(talk.key) ?? 'subject') : 'subject'
-  const on = blocks.find((b) => b.id === target) ?? blocks.find((b) => b.kind === 'subject')
-  useEffect(() => { onAbout?.(focus?.at === 'block' && on && on.kind !== 'subject' ? on.title : undefined) }, [focus?.at, on?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // --- where you are: the exchange shown (the newest, until you pick another), or a box you clicked; your own opening
+  const last = talks.at(-1)
+  const [pick, setPick] = useState<Pick | undefined>(() => (last ? { at: 'talk', key: last.key } : undefined))
+  const [hand, setHand] = useState<Hand>({ open: new Set(), closed: new Set() })
+  const [cur, setCur] = useState<string>()
+  const was0 = useRef(subject)
+  useEffect(() => {
+    if (was0.current !== subject) { was0.current = subject; setHand({ open: new Set(), closed: new Set() }); setCur(undefined) }
+    if (!last) { setPick(undefined); return }
+    setPick({ at: 'talk', key: last.key }) // a new question, or its reply: the agent turns to it, and your zoom gives way
+    setHand((h) => ({ ...h, focus: undefined }))
+  }, [subject, last?.key, !!last?.reply, last?.ops?.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const talk = pick?.at === 'talk' ? talks.find((x) => x.key === pick.key) : undefined
+  const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
+  const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
+  const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
+  const since = working ? runSince ?? feed.findLast((a) => a.kind === 'section')?.at : undefined
+  const ptr = pointerOf({ working, last: lastItem }, { thinking, drawing })
+
+  const view: View = useMemo(() => {
+    const auto = step?.focus && tree.nodes.has(step.focus) ? rootOf(tree, step.focus) : undefined
+    const focus = hand.focus === null ? undefined : hand.focus ?? auto
+    const at = pick?.at === 'node' ? pick.key : step?.at
+    return {
+      focus, at: at && tree.nodes.has(at) ? at : undefined,
+      open: new Set([...(step?.open ?? []), ...hand.open].filter((k) => !hand.closed.has(k))),
+      closed: new Set([...(step?.closed ?? []).filter((k) => !hand.open.has(k)), ...hand.closed]),
+    }
+  }, [step, hand, pick, tree])
+  const laid = useMemo(() => layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }), [tree, folded.notes, view, fieldW, boardH])
+
+  // the pins: each exchange on the box it was about, gathered on the drawn box that stands for it
   const pins = useMemo(() => {
     const m = new Map<string, Exchange[]>()
-    for (const x of talks) if (x.reply) { const id = placeOf(x); m.set(id, [...(m.get(id) ?? []), x]) }
+    for (const [k, keys] of folded.pins) {
+      const p = laid.rectOf(k) as Placed | undefined
+      if (!p?.node) continue
+      m.set(p.node, [...(m.get(p.node) ?? []), ...keys.map((x) => talks.find((t) => t.key === x)).filter((x): x is Exchange => !!x)])
+    }
     return m
-  }, [talks, blocks]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [folded.pins, laid, talks])
+  const [hot, setHot] = useState<string>()
+  useEffect(() => {
+    const over = (e: Event) => setHot((e as CustomEvent<string | undefined>).detail)
+    const open = (e: Event) => { setPick({ at: 'talk', key: (e as CustomEvent<string>).detail }); setHand((h) => ({ ...h, focus: undefined })) }
+    bus.addEventListener('hover', over); bus.addEventListener('open', open)
+    return () => { bus.removeEventListener('hover', over); bus.removeEventListener('open', open) }
+  }, [])
+  const hotNode = hot ? [...pins].find(([, xs]) => xs.some((x) => x.key === hot))?.[0] : undefined
 
-  const choose = (b: BoardBlock) => setFocus({ at: 'block', id: b.id, q: b.kind === 'area' && known ? firstQuestion({ name: b.title, paths: b.paths }, known) : 'what' })
+  const on = view.at ?? view.focus ?? tree.roots[0]
+  const onNode = on ? tree.nodes.get(on) : undefined
+  useEffect(() => { onAbout?.(pick?.at === 'node' && onNode && onNode.kind !== 'component' ? onNode.title : undefined) }, [pick?.at, onNode?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // --- what the box says -----------------------------------------------------------------------------------------------
+  // --- your hand: open and close, focus, step back out, fit all ---------------------------------------------------------
+  const toggle = (k: string) => {
+    const n = tree.nodes.get(k)
+    setCur(k)
+    if (n) setPick({ at: 'node', key: k, q: (n.kind === 'folder' || n.kind === 'file') && known ? firstQuestion({ name: n.title, paths: n.paths ?? [] }, known) : 'what' })
+    if (!tree.kids.get(k)?.length || laid.zoom === k) return
+    const open = laid.items.find((i) => i.node === k)?.open
+    setHand((h) => {
+      const o = new Set(h.open), c = new Set(h.closed)
+      if (open) { o.delete(k); c.add(k) } else { c.delete(k); o.add(k) }
+      return { ...h, open: o, closed: c }
+    })
+  }
+  // a box that changes its shape is drawn anew: the keys stay with it (or with the board)
+  const refocus = (k?: string) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const st = root.current
+    if (st && (!document.activeElement || document.activeElement === document.body || st.contains(document.activeElement)))
+      (st.querySelector<HTMLElement>(`[data-node="${CSS.escape(k ?? '')}"] > .xb-hit`) ?? st).focus({ preventScroll: true })
+  }))
+  const focusOn = (k: string) => { setCur(k); setHand((h) => ({ ...h, focus: k })); refocus(k) }
+  const back = () => {
+    const z = laid.zoom
+    if (!z) return
+    setHand((h) => ({ ...h, focus: tree.nodes.get(z)?.parent ?? null })); setCur(z); refocus(z)
+  }
+  const fitAll = () => { setHand({ focus: null, open: new Set(), closed: new Set() }); refocus(cur ?? on) }
+  const openTalk = (k: string) => { const xs = pins.get(k); if (xs?.length) setPick({ at: 'talk', key: xs.at(-1)!.key }) }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('[role=menu], .xb-box, .xb-dock')) return
+    const placed = laid.items.filter((i) => i.node && i.type !== 'note')
+    const from = placed.find((i) => i.node === cur) ?? placed.find((i) => i.node === on)
+    const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, 'up' | 'down' | 'left' | 'right'>)[e.key]
+    if (dir) {
+      e.preventDefault(); e.stopPropagation()
+      const to = from ? nearest(from, placed, dir) : placed[0]?.node
+      if (to) { setCur(to); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(to)}"] > .xb-hit`)?.focus()) }
+    } else if (e.key === 'f' && (cur ?? on)) { e.preventDefault(); focusOn(cur ?? on!) }
+    else if (e.key === 'Escape' && laid.zoom) { e.preventDefault(); e.stopPropagation(); back() }
+    else if (e.key === '0') { e.preventDefault(); fitAll() }
+    else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) { e.preventDefault(); openTalk(cur) }
+  }
+
+  // --- what the box says ------------------------------------------------------------------------------------------------
   const head = (kicker: ReactNode, title: ReactNode) => <header className="xb-head"><p className="xb-kicker">{kicker}</p><h3 className="xb-title">{title}</h3></header>
   const answerOf = (a: Answer) => <>{a.body && <Md text={a.body} className="xb-md" />}{a.points && <ul className="xb-points">{a.points.map((p, i) => <li key={i}><Md text={p} className="xb-md" /></li>)}</ul>}</>
+  const long = !!talk?.reply && talk.reply.length > LONG
+  const shortOf = (t: string) => { const cut = t.slice(0, LONG), p = cut.lastIndexOf('\n\n'); return (p > LONG / 3 ? cut.slice(0, p) : cut.replace(/\s+\S*$/, '')) + ' …' }
+  const picked = pick?.at === 'node' ? tree.nodes.get(pick.key) : undefined
+  const asked = pick?.at === 'node' ? pick.q : 'what'
   const body: ReactNode = talk ? (
     <>
-      {head(<><MessageCircleQuestion aria-hidden className="size-3.5" />You asked · {talk.n}</>, <span className="xb-ask-text">{plain(talk.ask)}</span>)}
-      {talk.reply ? <Md text={talk.reply} className="xb-md" /> : thinking ? <p className="xb-p xb-wait"><Spinner size="sm" />The agent is on it…</p> : <p className="xb-p text-fg-3">No reply yet.</p>}
+      {head(<><MessageCircleQuestion aria-hidden className="size-3.5" />{talk.kind === 'you' ? `You asked · ${talk.n}` : `Run · ${talk.n}`}<span className="xb-time">{clock(talk.at)}</span></>, <span className="xb-ask-text">{plain(talk.ask)}</span>)}
+      {talk.reply ? <Md text={long ? shortOf(talk.reply) : talk.reply} className="xb-md" />
+        : thinking ? <p className="xb-p xb-wait"><Spinner size="sm" />The agent is on it…</p>
+        : <p className="xb-p text-fg-3">{talk.failed ? 'It stopped before it answered.' : 'No reply yet.'}</p>}
     </>
-  ) : on ? (
+  ) : picked ? (
     <>
-      {head(KIND[on.kind], focus?.at === 'block' ? blockAnswer(on, focus.q, known).title : on.title)}
-      {focus ? answerOf({ ...blockAnswer(on, focus.at === 'block' ? focus.q : 'what', known), title: '' }) : <>{on.sub && <p className="xb-p xb-lead">{on.sub}</p>}{on.body && <Md text={on.body} className="xb-md" />}</>}
-      {!focus && <p className="xb-p text-fg-3">Click a block to ask about it, or write below: the answer lands here, on the part it is about.</p>}
+      {head(picked.kind === 'drawn' ? (picked.keep ? 'Drawn by the agent' : 'Drawn for now') : pathTo(tree, picked.key).slice(0, -1).map((k) => tree.nodes.get(k)!.title).join(' › ') || 'This work',
+        nodeAnswer(picked, asked, known).title)}
+      {picked.kind === 'drawn' ? (picked.text && <p className="xb-p">{picked.text}</p>) : answerOf({ ...nodeAnswer(picked, asked, known), title: '' })}
+      {folded.notes.filter((n) => n.at === picked.key).map((n) => <p key={n.id} className="xb-p xb-note-line">{n.text}</p>)}
+    </>
+  ) : onNode ? (
+    <>
+      {head('This work', onNode.title)}
+      <p className="xb-p text-fg-3">Click a box to open it, or write below: the answer lands here, on the part it is about.</p>
     </>
   ) : null
-  const chips = focus?.at === 'block' && on?.kind === 'area' && known && QUESTIONS.map(([k, label]) => (
-    <Button key={k} variant="outline" size="sm" aria-pressed={focus.q === k} className="xb-chip" onClick={() => setFocus({ ...focus, q: k })}>{label}</Button>
+  const chips = picked && (picked.kind === 'folder' || picked.kind === 'file') && known && pick?.at === 'node' && QUESTIONS.map(([k, label]) => (
+    <Button key={k} variant="outline" size="sm" aria-pressed={pick.q === k} className="xb-chip" onClick={() => setPick({ ...pick, q: k })}>{label}</Button>
   ))
   const box = (
     <div className="xb-box-in">
-      <div className="xb-scroll" key={focus ? (focus.at === 'talk' ? `${focus.key}:${!!talk?.reply}` : `${focus.id}:${focus.q}`) : 'start'}>{body}</div>
-      {chips && <div className="xb-chips">{chips}</div>}
+      <div className="xb-scroll" key={pick ? (pick.at === 'talk' ? `${pick.key}:${!!talk?.reply}` : `${pick.key}:${pick.q}`) : 'start'}>{body}</div>
+      {(chips || long) && (
+        <div className="xb-chips">
+          {chips}
+          {long && <Button variant="ghost" size="sm" className="xb-chip" onClick={() => onGo?.(talk?.chapter)}>Read in Activity</Button>}
+        </div>
+      )}
     </div>
   )
 
   // --- where the pointer and the box go ---------------------------------------------------------------------------------
-  const r = on && rects.get(on.id)
+  const r = on ? laid.rectOf(on) : undefined
   const bw = lane - 16, [boxH, setBoxH] = useState(200)
   const boxRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -116,62 +254,134 @@ export function Board({ blocks, known, feed, working, onAbout }: {
     const o = new ResizeObserver(() => setBoxH(el.offsetHeight)); o.observe(el); setBoxH(el.offsetHeight)
     return () => o.disconnect()
   }, [docked])
-  const h = Math.min(boxH, BOX_MAX, boardH - 24) // (its top by the block's: a longer answer grows down, nothing moves)
+  const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
-  const tip = r ? pointerAt(r, 'right') : { x: fieldW / 2, y: boardH / 2 }
-
-  // it glides when it goes somewhere else (not when the board is laid out anew for a new size)
+  // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
+  const tip = r ? { x: Math.min(r.x + r.w - Math.min(28, r.w / 4), fieldW - 86), y: r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
+  const tagRoom = 86 // the idle tag's width; a busier tag (a word or two and its clock) takes more, the pointer stays clear of the answer
   const [glide, setGlide] = useState(false)
-  const was = useRef(target)
+  const was = useRef(on)
   useLayoutEffect(() => {
-    if (was.current === target) return
-    was.current = target
+    if (was.current === on) return
+    was.current = on
     if (calm()) return
     setGlide(true)
-    const t = setTimeout(() => setGlide(false), 400)
+    const t = setTimeout(() => setGlide(false), 420)
     return () => clearTimeout(t)
-  }, [target])
+  }, [on])
 
-  const lit = (id: string) => id === on?.id
-  const centre = blocks.find((b) => b.kind === 'subject'), c = centre && rects.get(centre.id)
+  // --- every box moves to its new place (transform only); what is new fades in, what the agent drew in the order drawn ---
+  const prev = useRef(new Map<string, Placed>())
+  const first = useRef(true)
+  const [ghosts, setGhosts] = useState<Placed[]>([])
+  useLayoutEffect(() => {
+    const stage = root.current
+    if (!stage || !area.w) return
+    const now = new Map(laid.items.map((i) => [i.id, i]))
+    if (!first.current && !calm()) {
+      let k = 0
+      for (const el of stage.querySelectorAll<HTMLElement>('[data-id]')) {
+        const id = el.dataset.id!, to = now.get(id), from = prev.current.get(id)
+        if (!to) continue
+        if (from && (from.x !== to.x || from.y !== to.y || from.w !== to.w || from.h !== to.h)) {
+          el.animate([{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: `translate(${to.x}px, ${to.y}px)` }], { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+        } else if (!from) {
+          const drawn = el.dataset.drawn != null
+          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: drawn ? 320 : 200, delay: drawn ? 140 * k++ : 0, fill: 'backwards', easing: 'ease-out' })
+        }
+      }
+      const gone = [...prev.current.values()].filter((p) => !now.has(p.id) && (p.type === 'note' || !tree.nodes.has(p.node ?? '')))
+      if (gone.length) { setGhosts(gone); setTimeout(() => setGhosts([]), FLIP_MS) }
+    }
+    first.current = false
+    prev.current = now
+  }, [laid]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const at = (p: Placed) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h })
+  const keepMenu = (n: WNode) => (
+    <Menu variant="ghost" size="sm" icon={MoreHorizontal} label={`${n.title}: keep or take off`} className="xb-more" align="end" items={[
+      ...(n.keep ? [] : [{ id: 'keep', label: 'Keep it', hint: 'It stays when the talk moves on', onSelect: () => saveLocal({ ...local, kept: [...new Set([...local.kept, n.key])] }) }]),
+      ...(local.kept.includes(n.key) ? [{ id: 'unkeep', label: 'Let it go', hint: 'It goes with the talk again', onSelect: () => saveLocal({ ...local, kept: local.kept.filter((k) => k !== n.key) }) }] : []),
+      { id: 'remove', label: 'Take it off the board', danger: true, onSelect: () => saveLocal({ ...local, removed: [...new Set([...local.removed, n.key])] }) },
+    ]} />
+  )
+  const pinPill = (k: string) => {
+    const xs = pins.get(k)
+    if (!xs?.length) return null
+    const current = !!talk && xs.some((x) => x.key === talk.key)
+    if (xs.length === 1) return <Btn variant="ghost" size="sm" className="xb-pill" aria-current={current} aria-label={`Exchange ${xs[0].n}: ${plain(xs[0].ask)}`} onClick={() => setPick({ at: 'talk', key: xs[0].key })}>{xs[0].n}</Btn>
+    return (
+      <Menu variant="ghost" size="sm" className="xb-pill" aria-current={current} label={`${xs.length} exchanges about this`} align="end"
+            items={[...xs].reverse().slice(0, 14).map((x) => ({ id: x.key, label: plain(x.ask).slice(0, 60) || 'A run', hint: `${x.kind === 'you' ? 'You asked' : 'Run'} · ${clock(x.at)}`, onSelect: () => setPick({ at: 'talk', key: x.key }) }))}>{xs.length}</Menu>
+    )
+  }
+  const pathOn = useMemo(() => new Set(view.at ? pathTo(tree, view.at) : []), [view.at, tree])
+  const item = (p: Placed) => {
+    if (p.type === 'note') {
+      const n = folded.notes.find((x) => x.id === p.id)
+      return <div key={p.id} data-id={p.id} data-drawn className="xb-note" data-temp={n && !n.keep ? '' : undefined} style={at(p)}><span>{p.text}</span></div>
+    }
+    if (p.type === 'more') return <div key={p.id} data-id={p.id} className="xb-moreline" style={at(p)}>{p.text}</div>
+    const n = tree.nodes.get(p.node!)!
+    const I = iconOf(n, !!p.open), kids = p.count ?? 0
+    const lit = view.at === n.key
+    return (
+      <div key={p.id} data-id={p.id} data-node={n.key} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
+           data-hot={hotNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} style={at(p)}>
+        <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
+             aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
+             onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
+          <span className="xb-top">
+            {p.type === 'row' && (kids > 0 ? <ChevronRight aria-hidden className="xb-chev size-3 shrink-0" data-open={p.open ? '' : undefined} /> : <i className="xb-chev-gap" aria-hidden />)}
+            <I aria-hidden className="size-3.5 shrink-0" />
+            <span className="xb-name">{n.title}</span>
+            {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && <span className="xb-sub-inline">{n.sub}</span>}
+            {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && <span className="xb-count">{kids}</span>}
+            {n.tone && n.kind !== 'component' && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
+          </span>
+          {p.type === 'card' && (n.text ?? n.sub) && <span className="xb-sub">{n.text ?? n.sub}</span>}
+          {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
+        </Btn>
+        <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}</span>
+      </div>
+    )
+  }
+  const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined, zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
     <div className="xb xb-talk" data-docked={docked ? '' : undefined}>
-      <div ref={root} className="xb-stage" data-glide={glide ? '' : undefined}>
+      <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} data-board-keys onKeyDown={onKey}>
         {area.w > 0 && (
           <>
-            <svg className="xb-edges" width={area.w} height={boardH} aria-hidden>
-              {c && blocks.filter((b) => b !== centre).map((b) => {
-                const q = rects.get(b.id)
-                if (!q) return null
-                const above = q.y + q.h <= c.y, x1 = c.x + c.w / 2, y1 = above ? c.y : c.y + c.h, x2 = q.x + q.w / 2, y2 = above ? q.y + q.h : q.y, my = (y1 + y2) / 2
-                return <path key={b.id} d={`M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`} data-on={lit(b.id) ? '' : undefined} />
+            {laid.items.filter((p) => p.type === 'region' || p.type === 'line').map(item)}
+            {laid.items.filter((p) => p.type === 'card').map(item)}
+            {laid.items.filter((p) => p.type === 'row' || p.type === 'note' || p.type === 'more').map(item)}
+            {ghosts.map((g) => <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />)}
+            <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+              <defs><marker id="xb-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" /></marker></defs>
+              {folded.links.map((l) => {
+                const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
+                if (!a || !b || a === b) return null
+                return <path key={l.id} d={route(a, b).d} data-temp={l.keep ? undefined : ''} data-on={view.at === l.from || view.at === l.to ? '' : undefined} markerEnd="url(#xb-arrow)" />
               })}
             </svg>
-            {blocks.map((b) => {
-              const q = rects.get(b.id)
-              if (!q) return null
-              const I = iconOf(b), here = pins.get(b.id) ?? []
-              return (
-                <div key={b.id} className="xb-block" data-kind={b.kind} data-tone={b.tone} data-lit={lit(b.id) ? '' : undefined} data-dim={on && !lit(b.id) ? '' : undefined}
-                     style={{ transform: `translate(${q.x}px, ${q.y}px)`, width: q.w, height: q.h }}>
-                  <Btn variant="bare" className="xb-block-hit" aria-label={`${b.title}${b.sub ? `: ${b.sub}` : ''}`} onClick={() => choose(b)}>
-                    <span className="xb-block-top"><I aria-hidden className="size-3.5 shrink-0" /><span className="xb-block-name">{b.title}</span>{b.tone && b.kind !== 'subject' && <i className="xb-tone" aria-hidden />}</span>
-                    {b.sub && <span className="xb-block-sub">{b.sub}</span>}
-                  </Btn>
-                  {here.length > 0 && (
-                    <span className="xb-pins">
-                      {here.slice(-4).map((x) => <Btn key={x.key} variant="ghost" size="sm" className="xb-pin" aria-current={talk?.key === x.key} aria-label={`Exchange ${x.n}: ${plain(x.ask)}`} onClick={() => setFocus({ at: 'talk', key: x.key })}>{x.n}</Btn>)}
-                    </span>
-                  )}
-                </div>
-              )
+            {folded.links.map((l) => {
+              const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
+              if (!l.label || !a || !b || a === b) return null
+              const { mid } = route(a, b)
+              return <span key={`label:${l.id}`} className="xb-link-label" data-temp={l.keep ? undefined : ''} style={{ transform: `translate(${mid.x}px, ${mid.y}px) translate(-50%, -50%)` }}>{l.label}</span>
             })}
+            {zoomed && zr && (
+              <Button variant="ghost" size="sm" keys="Esc" tip="Back out: the whole board" className="xb-back" style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }} onClick={back}>
+                {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
+              </Button>
+            )}
             {!docked && (
               <section ref={boxRef} className="xb-box" aria-label="The agent" aria-live="polite" style={{ width: bw, maxHeight: Math.min(BOX_MAX, boardH - 24), transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)` }}>{box}</section>
             )}
-            <div className="xb-pointer" data-thinking={thinking ? '' : undefined} style={{ transform: `translate(${Math.max(4, Math.min(area.w - 80, tip.x))}px, ${Math.max(4, Math.min(boardH - 30, tip.y))}px)` }} aria-hidden>
+            <div className="xb-pointer" data-mode={ptr.mode} data-thinking={thinking ? '' : undefined} data-near={tip.x > fieldW - 280 ? '' : undefined} style={{ transform: `translate(${Math.max(4, Math.min(tip.x, fieldW - (ptr.mode === 'idle' ? tagRoom : 170)))}px, ${Math.max(4, Math.min(boardH - 30, tip.y))}px)` }} aria-hidden>
               <svg viewBox="0 0 20 22" className="xb-cursor"><path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" /></svg>
-              <span className="xb-tag">{thinking ? <><Spinner size="sm" />Thinking</> : 'Agent'}</span>
+              <i className="xb-ring" aria-hidden />
+              <span className="xb-tag">{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>
               {thinking && talk && <span className="xb-bubble">{plain(talk.ask).slice(0, 90)}</span>}
             </div>
           </>
@@ -183,3 +393,7 @@ export function Board({ blocks, known, feed, working, onAbout }: {
 }
 
 const plain = (s: string) => s.replace(/[*_`>#]+/g, '').replace(/\s+/g, ' ').trim()
+function Ticking({ since }: { since: string }) {
+  const now = useNow(1000)
+  return <span className="xb-tick">{ticking(now - Date.parse(since))}</span>
+}

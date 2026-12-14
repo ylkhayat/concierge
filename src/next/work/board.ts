@@ -2,6 +2,7 @@
 // a block, what a block answers from what is already loaded, which paths an answer names, and the tour's stops. Pure:
 // no React, no DOM, so each is tested on its own (board.test.ts).
 
+import type { BoardOp } from '../../../shared/board.ts'
 export type Block = { id: string; paths: string[] } // a block on the board and the paths it stands for
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Side = 'right' | 'left' | 'below' | 'above' | 'centre'
@@ -156,137 +157,204 @@ export function stopsOf(t: TourIn | undefined): Stop[] {
   ]
 }
 
-// --- the Board slide: the discussion board's blocks, their places, the exchanges on it, the activity's checkpoints ------
 
-type Item = { at: string; kind: string; text: string; lane?: string; who?: string }
+// --- the Board slide's history: the exchanges drawn on the board, the checkpoints of the strip beside it ----------------
+
+type Item = { at: string; kind: string; text: string; lane?: string; who?: string; costUsd?: number; board?: BoardOp[] }
 const plain = (s: string) => s.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`>#|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
+/** The chapter a feed line opens (the Activity's own key for it: src/chapters.ts chaptersOf), so a checkpoint goes to it. */
+export const chapterKey = (a: Item) => `${a.at}|${a.text}`
 
-/** A turn of the conversation where something happened, in two or three words: what the strip beside the board lists. */
-export type CheckIcon = 'start' | 'done' | 'failed' | 'you' | 'asked' | 'replied' | 'push' | 'ci-red' | 'ci-green' | 'comments' | 'approved' | 'merged' | 'working'
-export type Checkpoint = { key: string; icon: CheckIcon; label: string; at: string; index: number; live?: boolean }
-
-/** The conversation's checkpoints, oldest first: a run starting and ending (or failing), your words, the agent asking
- *  you or answering you, and what happened outside (a push, the checks, comments, an approval). Not its every tool call
- *  or line. The same checkpoint twice in a row is one. `working`: the run is at work now, said last (with its clock). */
-export function checkpointsOf(feed: Item[], working?: { since?: string }): Checkpoint[] {
-  const out: Checkpoint[] = []
-  let run = '', lastYou = -1, replied = true
-  const add = (icon: CheckIcon, label: string, a: Item, index: number) => {
-    const prev = out.at(-1)
-    if (prev && prev.label === label) { prev.at = a.at; prev.index = index; return }
-    out.push({ key: `${a.at}|${index}`, icon, label, at: a.at, index })
-  }
-  feed.forEach((a, i) => {
-    const t = plain(a.text ?? '')
-    if (a.kind === 'section') { run = t.split(' ')[0] || 'Run'; replied = true; add('start', `${run} started`, a, i) }
-    else if (a.kind === 'you') { if (!t) return; add('you', out.at(-1)?.icon === 'asked' ? 'You answered' : a.lane ? 'You asked' : 'You said', a, i); lastYou = i; replied = false }
-    else if (a.kind === 'text') {
-      if (/\?\s*$/.test(t) && !a.lane) add('asked', 'Asked you', a, i)
-      else if (!replied && lastYou >= 0) { add('replied', a.lane ? `${a.lane === 'intent' ? 'Intent' : 'Understanding'} answered` : 'Agent replied', a, i); replied = true }
-    }
-    else if (a.kind === 'result') add('done', /review posted|posted the review/i.test(t) ? 'Review posted' : `${run || 'Run'} done`, a, i)
-    else if (a.kind === 'error') add('failed', `${run || 'Run'} failed`, a, i)
-    else if (a.kind === 'event') {
-      const n = /(\d+)\s+commits?/i.exec(t)?.[1]
-      if (/\bpush(ed)?\b/i.test(t)) add('push', n ? `Pushed ${n} commit${n === '1' ? '' : 's'}` : 'Pushed', a, i)
-      else if (/\b(ci|checks?)\b/i.test(t) && /fail|red|broke/i.test(t)) add('ci-red', 'CI red', a, i)
-      else if (/\b(ci|checks?)\b/i.test(t) && /pass|green/i.test(t)) add('ci-green', 'CI green', a, i)
-      else if (/\bmerged\b/i.test(t)) add('merged', 'Merged', a, i)
-      else if (/\bapproved\b/i.test(t)) add('approved', 'Approved', a, i)
-      else if (/\bcomments?\b|\breview(ed)?\b/i.test(t)) add('comments', /\breview/i.test(t) && !/comment/i.test(t) ? 'Reviewed' : 'New comments', a, i)
-    }
-  })
-  if (working) out.push({ key: 'live', icon: 'working', label: 'Working', at: working.since ?? '', index: feed.length - 1, live: true })
-  return out
+// (an identifier's underscores stay: meeting_done)
+const soft = (s: string) => s.replace(/[*`>#|]+/g, '').replace(/(^|\s)_+|_+(?=\s|$|[.,;:!?])/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
+/** The first sentence a text says: its first line that is more than a heading's "Done", without markdown. */
+export function firstSentence(text: string): string {
+  const lines = text.replace(/```[\s\S]*?```/g, '\n').split('\n')
+    .map((l) => soft(l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, '').replace(/^#+\s*/, '')))
+    .filter((l) => l && !/^(done|summary|result|update|status|ok|okay|sure|alright|great|here it is)[.!:]?$/i.test(l))
+  const l = lines[0] ?? ''
+  return (l.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? l).trim()
 }
 
-/** One exchange of the chat: your words, and the agent's latest words after them (none yet: it is thinking). */
-export type Exchange = { key: string; n: number; ask: string; at: string; reply?: string; index: number }
+const FILLER = new Set(['the', 'a', 'an', 'my', 'your', 'our', 'its', 'this', 'these', 'those', 'now', 'still', 'just', 'already', 'all', 'also', 'really', 'current', 'currently', 'again', 'here'])
+const PRONOUN = /^(i|we|i've|i'm|i'll|we've|we're|i have|i also|it)\s+/i
+const FILLERS = /^(the|a|an|this|that|my|your)\s+/i
+const QUESTION = /^(should|shall|do|does|did|can|could|would|will|is|are|was|were|how many|how much|how|what|which|why|where|when|who|i|we|you)\s+/i
+const cap = (s: string) => (/^[a-z]+(\s|$|,)/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
+const low = (s: string) => s.replace(/^([A-Z])([a-z]+)\b/, (_, a: string, b: string) => a.toLowerCase() + b) // after a "You: "
+const tooLong = (w: string[], most: number) => w.length > most || w.join(' ').length > 30
+
+/** What a line of the conversation is about, in two to four words that carry its content: "Rebased, pushed", "CI red",
+ *  "Nothing changed", "You chose: fix test", "Meeting_done guard built". Made from its first sentence: an action's name
+ *  before a colon goes, the first clause is kept, "X is Y" says "X Y", "did A and did B" says "A, B", fillers go. */
+export function gist(text: string, most = 4): string {
+  let s = firstSentence(text).replace(/[.!]+$/, '')
+  const ask = s.endsWith('?')
+  s = s.replace(/\?+$/, '')
+  const pre = /^(you (?:chose|picked)|smart [a-z]+|[a-z][\w-]*(?: [\w-]+){0,2}):\s*(.+)$/i.exec(s)
+  if (pre && /^you /i.test(pre[1])) return `You chose: ${core(pre[2], Math.max(1, most - 2)).toLowerCase()}`
+  if (pre) s = pre[2]
+  if (ask) {
+    s = s.replace(QUESTION, '').replace(QUESTION, '').replace(FILLERS, '')
+    s = s.split(/\s(?:should|would|could|can|will|do|does|did|is|are|was|were|has|have)\s/i)[0] // what it asks about, not how
+  }
+  if (s.split(/\s+/).length <= 3 && s.length <= 30) return cap(s) // short already: as it was said
+  return core(s, most)
+}
+function core(s: string, most: number): string {
+  let c = s.split(/[,;:—–()]|\s-\s|\s(?:then|but|so|because|which|while|since|until|after|before|though|as)\s/i)[0].trim()
+  c = c.replace(/\b[0-9a-f]{7,40}\b|\b\d{4,}\b/g, '').replace(/\s+/g, ' ').trim() // shas and long numbers say nothing here
+  // "X is Y", "X has changed": X and Y
+  const m = /^(.*?)\b(?:is|are|was|were|has been|have been|had been|has|have|got)\s+((?:not\s+)?)(?:(?:still|now|already|all|just|been|fully)\s+)*([a-z][\w-]*)\b/i.exec(c)
+  const subject = m && m[1].trim().replace(/\s+(?:that|which|who)\b.*$/i, '').replace(/\s+(?:you|i|we|they|he|she)\s+\w+$/i, '')
+    .split(/\s+/).filter((w) => w && !FILLER.has(w.toLowerCase()))
+  if (m && subject?.length && !/^(there|it|this|that|what|which)$/i.test(subject[0])) {
+    const w = [...subject.slice(-2), ...(m[2] ? ['not'] : []), m[3]]
+    return cap(w.join(' '))
+  }
+  // "did A and did B": "A, B" when each is a word, else the first
+  const parts = c.split(/\s+and\s+/i)
+  if (parts.length > 1) c = parts.every((p) => p.trim().split(/\s+/).length === 1) ? parts.map((p) => p.trim()).join(', ') : parts[0]
+  c = c.replace(PRONOUN, '').replace(PRONOUN, '')
+  const w = c.split(/\s+/).filter((x) => x && !FILLER.has(x.toLowerCase()))
+  while (w.length > 1 && tooLong(w, most)) w.pop()
+  while (w.length > 2 && /^(on|in|at|for|to|of|with|and|or|by|from|into|until|the|a|an|is|are|was|were)$/i.test(w.at(-1)!)) w.pop() // never ends on a little word
+  return cap(w.join(' ').replace(/,$/, ''))
+}
+const nothing = (t: string) => /^(nothing (?:has )?changed|no changes?\b|nothing new|nothing to (?:do|change))/i.test(t)
+
+/** One exchange of the conversation as the board shows it: your words and the agent's latest words after them, or a run
+ *  nobody asked for in words (a Smart rebase, a review) and what it ended with. `ops`: what the agent drew with it. */
+export type Exchange = {
+  key: string; n: number; kind: 'you' | 'run'; ask: string; at: string; reply?: string; index: number
+  chapter?: string // the Activity's chapter it is in
+  failed?: boolean; ops?: BoardOp[]
+}
 export function exchangesOf(feed: Item[]): Exchange[] {
   const out: Exchange[] = []
+  let chapter: string | undefined, run: { a: Item; i: number } | undefined, cur: Exchange | undefined
   feed.forEach((a, i) => {
-    if (a.kind === 'you' && plain(a.text ?? '')) out.push({ key: `${a.at}|${i}`, n: out.length + 1, ask: a.text, at: a.at, index: i })
-    else if (out.length && (a.kind === 'text' || (a.kind === 'result' && !out.at(-1)!.reply)) && plain(a.text ?? '')) out.at(-1)!.reply = a.text
+    if (a.kind === 'section') { chapter = chapterKey(a); run = { a, i }; cur = undefined; return }
+    if (a.kind === 'you') {
+      if (!plain(a.text ?? '')) return
+      run = undefined
+      out.push(cur = { key: `${a.at}|${i}`, n: out.length + 1, kind: 'you', ask: a.text, at: a.at, index: i, chapter })
+      return
+    }
+    const says = (a.kind === 'text' || a.kind === 'result' || a.kind === 'error') && plain(a.text ?? '')
+    if (!says) return
+    if (run) { out.push(cur = { key: `${run.a.at}|${run.i}`, n: out.length + 1, kind: 'run', ask: run.a.text, at: run.a.at, index: run.i, chapter }); run = undefined }
+    if (!cur) return
+    if (a.kind === 'error') cur.failed = true
+    else if (a.kind === 'text' || !cur.reply) cur.reply = a.text
+    if (a.board?.length) cur.ops = a.board // (the result repeats the last message's block: the last one stands)
   })
   return out
 }
 
-export type Tone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
-/** A block of the board: the work itself at the centre, then what it is about around it. `paths`: what it stands for in
- *  the code (an area of the change); `body` and `points`: what it says when you click it (an area answers its three
- *  questions from the explanation instead). */
-export type BoardBlock = { id: string; kind: 'subject' | 'area' | 'checks' | 'threads' | 'question' | 'pr'; title: string; sub?: string; tone?: Tone; paths: string[]; body?: string; points?: string[] }
+/** A line of the strip beside the board: one thing that happened, in a few words that say what. */
+export type CheckIcon = 'done' | 'failed' | 'you' | 'asked' | 'replied' | 'push' | 'rebase' | 'publish' | 'ci-red' | 'ci-green' | 'comments' | 'approved' | 'merged' | 'working' | 'nothing'
+export type Checkpoint = {
+  key: string; icon: CheckIcon; label: string; at: string; index: number
+  full: string // its first sentence, whole (the row's tip)
+  chapter?: string // the Activity's chapter it goes to
+  exchange?: string // the exchange it is part of (its pin on the board)
+  times?: number // the same thing, so many times in a row
+  live?: boolean // the run at work now (a spinner)
+}
+const runIcon = (label: string, text: string): CheckIcon => (/rebase/i.test(label + ' ' + text.slice(0, 80)) ? 'rebase' : /publish|push/i.test(label) ? 'publish' : 'done')
 
-/** The areas of a change: its files grouped by folder, as deep as keeps them to `most` groups (and splits them, when it
- *  can), busiest first. A file at the root is an area of its own. */
-export function areasOf(changes: { path: string; status: string }[], most = 6): BoardBlock[] {
-  if (!changes.length) return []
-  const group = (depth: number) => {
-    const g = new Map<string, { path: string; status: string }[]>()
-    for (const c of changes) { const parts = c.path.split('/'); const dir = parts.length > 1 ? parts.slice(0, Math.min(depth, parts.length - 1)).join('/') : c.path; g.set(dir, [...(g.get(dir) ?? []), c]) }
-    return g
+/** The conversation's history as the strip says it, oldest first: a run as one line (its outcome; a spinner while it
+ *  works), your words, what the agent answered or asked, and what happened outside (a push, the checks, comments).
+ *  The same line again just after is counted ("×3"), not repeated. */
+export function checkpointsOf(feed: Item[], working?: { since?: string }): Checkpoint[] {
+  const out: Checkpoint[] = []
+  const xs = new Map(exchangesOf(feed).map((x) => [x.index, x]))
+  let chapter: string | undefined, run: { a: Item; i: number; x?: Exchange } | undefined, you: Exchange | undefined
+  let reply: { a: Item; i: number } | undefined, mid: { a: Item; i: number } | undefined // (mid: what a run said last before your words)
+  const add = (c: Omit<Checkpoint, 'key'>) => {
+    const prev = out.at(-1)
+    if (prev && prev.label === c.label && prev.icon === c.icon) { prev.times = (prev.times ?? 1) + 1; prev.at = c.at; prev.index = c.index; return }
+    // "Anything new?" "Nothing changed", again and again: the asking folds into the count too
+    const before = out.at(-2)
+    if (c.icon === 'nothing' && prev?.icon === 'you' && before?.icon === 'nothing') { out.pop(); before.times = (before.times ?? 1) + 1; before.at = c.at; before.index = c.index; before.exchange = c.exchange; return }
+    out.push({ key: `${c.at}|${c.index}`, ...c })
   }
-  let best = group(1)
-  for (let d = 2; d <= 4; d++) { const g = group(d); if (g.size > most) break; if (g.size > best.size) best = g }
-  return [...best].sort((a, b) => b[1].length - a[1].length).slice(0, most).map(([dir, cs]) => ({
-    id: `area:${dir}`, kind: 'area' as const, title: dir.split('/').pop() || dir, sub: `${cs.length} file${cs.length === 1 ? '' : 's'} · ${dir}`,
-    tone: cs.every((c) => c.status === 'added') ? 'ok' as const : 'run' as const, paths: [dir],
-  }))
-}
-
-/** What a block says when you click it: an area answers from the explanation; the others say what they hold. */
-export function blockAnswer(b: BoardBlock, q: Question, k?: Known): Answer {
-  if (b.kind === 'area' && k) return answerFor(q, { name: b.title, paths: b.paths }, k)
-  return { title: b.sub ? `${b.title}: ${b.sub}` : b.title, ...(b.body ? { body: b.body } : {}), ...(b.points?.length ? { points: b.points } : {}) }
-}
-
-/** The block an exchange is about: the one whose paths its answer names, else the one you were on when you asked, else
- *  the work itself. */
-export function blockOfExchange(x: Exchange, blocks: BoardBlock[], asked?: string): string {
-  const withPaths = blocks.filter((b) => b.paths.length).map((b) => ({ id: b.id, paths: b.paths }))
-  const named = x.reply ? blocksFor(pathsIn(x.reply, withPaths.flatMap((b) => b.paths).concat(knownFiles(x.reply))), withPaths) : []
-  return named[0] ?? (asked && blocks.some((b) => b.id === asked) ? asked : 'subject')
-}
-// (a file named in full is a path even when no block is that file: it lands on the area that holds it)
-const knownFiles = (text: string) => [...text.matchAll(/[\w@.-]+(?:\/[\w@.-]+)+\.\w{1,5}/g)].map((m) => m[0])
-
-/** Where each block sits in a board of `area`: the work at the centre, the areas of the change in rows above it, the
- *  rest (checks, threads, open questions) in rows below; each band centred, the free height shared evenly, and every
- *  block smaller together when it would not fit. Never over another, never off the board. */
-export function layoutBoard(blocks: BoardBlock[], area: { w: number; h: number }, pad = 16): Map<string, Rect> {
-  const out = new Map<string, Rect>()
-  const centre = blocks.find((b) => b.kind === 'subject')
-  const top = blocks.filter((b) => b.kind === 'area' || b.kind === 'pr'), bottom = blocks.filter((b) => b.kind !== 'subject' && b.kind !== 'area' && b.kind !== 'pr')
-  const W = Math.max(0, area.w - 2 * pad), H = Math.max(0, area.h - 2 * pad)
-  let bw = 184, bh = 68, cw = 260, ch = 92, gap = 16
-  const rowsOf = (n: number, w: number) => { const cols = Math.max(1, Math.floor((W + gap) / (w + gap))); return { cols, rows: Math.ceil(n / cols) } }
-  // smaller together until it fits (never under half)
-  for (let s = 1; s >= 0.5; s -= 0.05) {
-    const w = Math.min(184 * s, W), h = 68 * s, g = 16 * s
-    const need = (rowsOf(top.length, w).rows + rowsOf(bottom.length, w).rows) * (h + g) + Math.min(92 * s, H) + 2 * g * 2
-    bw = w; bh = h; cw = Math.min(260 * s, W); ch = 92 * s; gap = g
-    if (need <= H) break
+  const said = (a: Item, i: number, x: Exchange | undefined) => {
+    const full = firstSentence(a.text)
+    const asked = /\?\s*$/.test(plain(a.text)) && !a.lane
+    const g = asked ? gist(plain(a.text).split(/(?<=[.!])\s+/).findLast((s) => s.endsWith('?')) ?? a.text, 2) : gist(a.text)
+    const lane = a.lane === 'intent' ? 'Intent: ' : a.lane === 'understanding' ? 'Understanding: ' : ''
+    add(nothing(g) ? { icon: 'nothing', label: 'Nothing changed', full, at: a.at, index: i, chapter, exchange: x?.key }
+      : { icon: asked ? 'asked' : 'replied', label: asked ? `Asked you: ${low(g)}` : lane ? `${lane}${low(g)}` : g, full, at: a.at, index: i, chapter, exchange: x?.key })
   }
-  const tr = rowsOf(top.length, bw), br = rowsOf(bottom.length, bw)
-  const bandH = (r: number) => (r ? r * bh + (r - 1) * gap : 0)
-  const used = bandH(tr.rows) + bandH(br.rows) + ch
-  const parts = (tr.rows ? 1 : 0) + (br.rows ? 1 : 0)
-  const space = Math.max(gap, (H - used) / (parts + 2)) // even: above, between each, below
-  let y = pad + space
-  const band = (list: BoardBlock[], cols: number) => {
-    for (let r = 0; r * cols < list.length; r++) {
-      const row = list.slice(r * cols, r * cols + cols)
-      const rowW = row.length * bw + (row.length - 1) * gap
-      row.forEach((b, i) => out.set(b.id, { x: pad + (W - rowW) / 2 + i * (bw + gap), y, w: bw, h: bh }))
-      y += bh + gap
+  const flush = () => { if (reply && you) said(reply.a, reply.i, you); reply = undefined }
+  feed.forEach((a, i) => {
+    const t = plain(a.text ?? '')
+    if (a.kind === 'section') { flush(); chapter = chapterKey(a); you = undefined; mid = undefined; run = { a, i }; return }
+    if (a.kind === 'you') {
+      if (!t) return
+      flush()
+      if (mid && /\?\s*$/.test(plain(mid.a.text))) said(mid.a, mid.i, [...xs.values()].find((e) => e.index === run?.i)) // it asked you mid-run
+      run = undefined; mid = undefined; you = xs.get(i)
+      const q = /\?\s*$/.test(t), g = gist(a.text, 3)
+      add({ icon: 'you', label: /^you chose/i.test(g) ? g : `You: ${low(g)}${q ? '?' : ''}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you?.key })
+      return
     }
-    y += space - gap
-  }
-  if (top.length) band(top, tr.cols)
-  if (centre) { out.set(centre.id, { x: pad + (W - cw) / 2, y, w: cw, h: ch }); y += ch + space }
-  if (bottom.length) band(bottom, br.cols)
-  // (what still did not fit is lifted in: the whole is centred in the height that is there)
-  const last = Math.max(...[...out.values()].map((r) => r.y + r.h), 0)
-  if (last > area.h - pad) { const k = (area.h - 2 * pad) / (last - pad); for (const [id, r] of out) out.set(id, { x: r.x, y: pad + (r.y - pad) * k, w: r.w, h: r.h * k }) }
+    if (a.kind === 'text' && you) { if (t) reply = { a, i }; return }
+    if (a.kind === 'text' && run) { if (t) mid = { a, i }; return }
+    if ((a.kind === 'result' || a.kind === 'error') && you) {
+      if (a.kind === 'error') { flush(); add({ icon: 'failed', label: `Failed: ${gist(a.text, 3)}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you.key }) }
+      else { if (firstSentence(a.text)) reply = { a, i }; flush() }
+      you = undefined; return
+    }
+    if ((a.kind === 'result' || a.kind === 'error') && run) {
+      const x = [...xs.values()].find((e) => e.index === run!.i), label = run.a.text
+      const g = gist(a.text) || `${label} done`
+      add(a.kind === 'error' ? { icon: 'failed', label: `${gist(label, 2)} failed`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key }
+        : nothing(g) ? { icon: 'nothing', label: 'Nothing changed', full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key }
+        : { icon: runIcon(label, a.text), label: g, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key })
+      run = undefined; return
+    }
+    if (a.kind === 'event') {
+      const n = (re: RegExp) => re.exec(t)?.[1]
+      const ev = (icon: CheckIcon, label: string) => add({ icon, label, full: firstSentence(a.text), at: a.at, index: i, chapter })
+      const c = n(/(\d+)\s+commits?/i), f = n(/(\d+)\s+(?:tests?|checks?|jobs?)\b/i), k = n(/(\d+)\s+(?:new\s+)?(?:comments?|threads?)/i)
+      if (/\bpush(ed)?\b/i.test(t)) ev('push', c ? `Pushed ${c} commit${c === '1' ? '' : 's'}` : 'Pushed')
+      else if (/\b(ci|checks?|tests?)\b/i.test(t) && /fail|red|broke/i.test(t)) ev('ci-red', f ? `CI red: ${f} ${/check/i.test(t) ? 'check' : 'test'}${f === '1' ? '' : 's'}` : 'CI red')
+      else if (/\b(ci|checks?)\b/i.test(t) && /pass|green/i.test(t)) ev('ci-green', 'CI green')
+      else if (/\bmerged\b/i.test(t)) ev('merged', 'Merged')
+      else if (/\bapproved\b/i.test(t)) ev('approved', 'Approved')
+      else if (/\bcomments?\b|\breview(ed)?\b|\bthreads?\b/i.test(t)) ev('comments', k ? `Review: ${k} ${/thread/i.test(t) ? 'threads' : 'comments'}` : /\breview/i.test(t) && !/comment/i.test(t) ? 'Reviewed' : 'New comments')
+    }
+  })
+  // what is still open: your words being answered, or a run at work
+  if (working) {
+    if (reply && you) said(reply.a, reply.i, you)
+    const x = run && [...xs.values()].find((e) => e.index === run!.i)
+    out.push({ key: 'live', icon: 'working', label: run ? `${gist(run.a.text, 3)}…` : 'Working…', full: run ? run.a.text : 'The agent is at work', at: working.since ?? run?.a.at ?? '', index: feed.length - 1, chapter, live: true, exchange: x?.key ?? you?.key })
+  } else flush()
   return out
+}
+
+/** The history's totals, for the calm line over a short strip: since when, how many exchanges, what it cost (each
+ *  run's result says the session's total so far: a run costs its total minus the one before). */
+export function totalsOf(feed: Item[]): { since?: string; exchanges: number; cost: number } {
+  // each chapter's last total, in order; a total lower than the one before started a new session
+  const totals: number[] = []
+  let open = false
+  for (const a of feed) {
+    if (a.kind === 'section') { open = false; continue }
+    if (a.costUsd == null) continue
+    if (open) totals[totals.length - 1] = a.costUsd; else { totals.push(a.costUsd); open = true }
+  }
+  const cost = totals.reduce((sum, t, i) => sum + (i && t >= totals[i - 1] ? t - totals[i - 1] : t), 0)
+  return { since: feed.find((a) => a.at)?.at, exchanges: exchangesOf(feed).filter((x) => x.kind === 'you').length, cost: Math.round(cost * 100) / 100 }
+}
+
+/** What a box of the board says when you click it: an area of the change answers from the explanation; the others say
+ *  what they hold. */
+export function nodeAnswer(n: { title: string; sub?: string; body?: string; points?: string[]; paths?: string[]; kind: string }, q: Question, k?: Known): Answer {
+  if ((n.kind === 'folder' || n.kind === 'file') && n.paths?.length && k) return answerFor(q, { name: n.title, paths: n.paths }, k)
+  return { title: n.sub ? `${n.title}: ${n.sub}` : n.title, ...(n.body ? { body: n.body } : {}), ...(n.points?.length ? { points: n.points } : {}) }
 }

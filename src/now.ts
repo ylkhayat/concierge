@@ -14,6 +14,7 @@ export type NextView = {
   gone?: Gone[]; now?: Now; replan?: Replan; go?: Go
   driver?: { kind: 'pr' | 'run'; key: string; label: string }
   handed?: { to: number[]; at: string }
+  board?: 1 // this server takes words said on the Board (shared/board.ts): the page may send `board` with them
 }
 
 const RUNS = new Set(['started', 'running', 'held'])
