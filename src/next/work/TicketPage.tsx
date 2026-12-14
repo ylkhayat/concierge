@@ -18,6 +18,7 @@ import { Btn, Button, Why } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
+import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
 import { api, param, setParam, useFeedLoading, useNow, useWholeTicket } from '../../lib.ts'
@@ -34,10 +35,10 @@ import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
-import { Asked, CardTab, cardMark, Details, named, SubView, usePin, useSend, useVia } from './parts.tsx'
-import { chipOf, ledgerLabel, sayOf, sayText } from './state.ts'
+import { CardTab, cardMark, Details, named, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
-import { useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
+import { answerBox, useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
 
 type Tab = 'activity' | 'overview' | 'intent' | 'understanding' | 'domain'
 type Open = Tab | 'ticket' // 'ticket': the whole ticket, opened from the overview
@@ -121,8 +122,8 @@ export function NextTicketThread(given: TicketThreadProps) {
   const at = useNow(now.since ? (live ? 1000 : 15_000) : 3_600_000)
   const sentence = sayOf(now, at, driver && !here.includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
-  // while its question is pinned over the box the question is said there: the header only says that it was asked
-  const header = asked ? { lead: `Asked you a question${onLinear ? ' on Linear' : ''}`, rest: '' } : sentence
+  // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
+  const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
 
   // --- the one action, by where the ticket stands -------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'step' | 'details'>()
@@ -131,11 +132,17 @@ export function NextTicketThread(given: TicketThreadProps) {
   const canStop = t.busy && !!now.stop && now.who !== 'concierge'
   const stopping = useVia(() => act('cancel', 'Run stopped'))
   const tending = t.bucket === 'tend' ? t.prs.find((p) => p.ci === 'failure') ?? t.prs.find((p) => p.openThreads) : undefined
+  // the PR it waits on says why in the sentence (what the button names is not repeated, nor the chip's "your move")
+  const tendWhy = tending && (tending.ci === 'failure' ? `#${tending.number}: CI is failing` : `#${tending.number}: ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`)
+  const header = asked ? askOf(asking_, onLinear ? { ...sentence, lead: `${sentence.lead} on Linear` } : sentence)
+    : next === 'tend' && tendWhy && now.who === 'you' ? { ...sentence, lead: tendWhy } : sentence
   const handedPr = handed && [...t.prs, ...t.closedPrs].find((p) => p.number === handed.main)
   const local = localOnly(t)
-  const focusBox = () => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus()
+  const focusBox = () => answerBox(frame)
+  // the PR the primary button opens, when it opens one
+  const opens = handed ? handedPr && `${handedPr.repo}#${handedPr.number}` : next === 'tend' && tending ? `${tending.repo}#${tending.number}` : next === 'pr' && t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined
   const ways = !!nextUrl && !!run && (directions.length > 0 || !!nextQ.data?.go || !!nextQ.data?.gone?.length || !!nextQ.data?.pending || !!nextQ.data?.replan)
-  const primary: ReactNode = canStop ? <Btn variant="quiet" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" act={stopping} why="none" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>
+  const primary: ReactNode = canStop ? <Btn variant="outline" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" act={stopping} why="none" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>
     : t.busy ? undefined
     : handed ? handedPr && <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Its agent has the next steps: ${handedPr.title ?? ''}`} onClick={() => openPr(handedPr)}>Open #{handed.main}</Button>
     : next === 'dock' && (onLinear || runAsks) ? <Button variant="primary" size="sm" icon={Reply} tip={onLinear ? 'Write your answer in the box: the agent reads it instead of waiting on Linear' : directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session'} onClick={focusBox}>Answer</Button>
@@ -155,13 +162,15 @@ export function NextTicketThread(given: TicketThreadProps) {
   const more: MenuItem[] = groups(
     ['This ticket', [
       ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
-      ...(!t.busy ? [{ id: 'step', label: 'The next step and the plan', icon: ListChecks, hint: 'Why this step, what else it could do, the run’s plan', onSelect: () => setDlg('step') }] : []),
-      ...(!t.busy && next !== 'run' && canRun ? [{ id: 'run', label: run ? 'Run again' : 'Run', icon: run ? RotateCcw : Play, hint: `Starts the exec command on ${t.id}`, onSelect: () => void runIt(), ...off }] : []),
+      ...(!t.busy ? [{ id: 'step', label: 'Plan and steps', icon: ListChecks, hint: 'Why this step, what else it could do, the run’s plan', onSelect: () => setDlg('step') }] : []),
+      // (a run is offered where the state makes it right: not beside an answer it waits for, a hand-over, or a PR to tend)
+      ...(!t.busy && next !== 'run' && next !== 'pr' && next !== 'tend' && !asked && !handed && canRun ? [{ id: 'run', label: run ? 'Run again' : 'Run', icon: run ? RotateCcw : Play, hint: `Starts the exec command on ${t.id}`, onSelect: () => void runIt(), ...off }] : []),
       { id: 'read', label: `Read ${t.id}`, icon: FileText, hint: 'The whole ticket and its last comment', onSelect: () => setOpen('ticket') },
     ]],
     ['Pull requests', [
       ...prItems.flatMap((p) => [
-        { id: `pr:${p.id}`, label: `Open ${p.ref} here`, icon: GitPullRequest, hint: [p.title, p.state].filter(Boolean).join(' · '), onSelect: () => openItem(p) },
+        // (the one the primary button opens is not offered twice)
+        ...(opens === p.id ? [] : [{ id: `pr:${p.id}`, label: `Open ${p.ref} here`, icon: GitPullRequest, hint: [p.title, p.state].filter(Boolean).join(' · '), onSelect: () => openItem(p) }]),
         ...(p.url ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }] : []),
       ]),
       ...(t.prs.length ? [{ id: 'stack', label: t.prs.length > 1 ? 'Open its PRs as a stack' : 'Open its PR as a stack', icon: Layers, onSelect: () => props.onSelect(`stack:ticket:${t.id}`) }] : []),
@@ -181,14 +190,22 @@ export function NextTicketThread(given: TicketThreadProps) {
     ]],
   )
 
-  // the header's quiet details, on one line: where it lives, its run (time and cost), Linear, its PRs, the work's parts
+  // the header's quiet details, on one line, the most useful first (what doesn't fit waits behind "+N", and a short form
+  // comes before that): its state on Linear, where it lives, its run (time and cost), then the rest. Plain words with an
+  // icon, never a button's look; what the primary button names (the PR it opens) is not said again here.
   const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null)
+  const labelOf = (c: ReactNode) => (isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : '')
+  const linearText = labelOf(chipList.find((c) => nameOfChip(labelOf(c)) === 'Linear state')).replace(/^Linear · /, '').replace(next === 'tend' && now.who === 'you' ? / · (CI red|\d+ open threads?)/g : /$^/, '')
+  const linear: MetaItem[] = linearText ? [{ name: 'Linear', text: linearText, node: <Tip key="linear" text={`On Linear: ${t.state}${t.branch ? ` · branch ${t.branch}` : ''}`}><span className="work-meta-item"><SquareKanban aria-hidden className="size-3.5 shrink-0" />{linearText}</span></Tip> }] : []
+  const repo = t.repo ?? 'No repository mapped'
+  const names = !!primary && (handed || next === 'pr' || next === 'tend') // the primary button opens a PR
   const metaItems: MetaItem[] = [
-    { name: 'Repository', node: <span key="repo" className="work-meta-item"><FolderGit2 aria-hidden className="size-3.5 shrink-0" />{t.repo ?? 'No repository mapped'}</span> },
-    ...chipList.map((c) => ({ name: nameOfChip(isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : ''), node: c })),
-    ...(stackNav ? [{ name: 'Same run', node: <span key="nav" className="contents">{stackNav}</span> }] : []),
-    ...(siblings && prItems.length > 0 ? [{ name: 'Pull requests', node: <StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} /> }] : []),
-    ...(work && work.members.length > 1 ? [{ name: 'The work', node: <WorkStrip key="work" work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work.members.find((m) => m.key === k)?.label ?? k, title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /> }] : []),
+    ...linear,
+    { name: 'Repository', text: repo, node: <span key="repo" className="work-meta-item"><FolderGit2 aria-hidden className="size-3.5 shrink-0" />{repo}</span>, short: <Tip key="repo" text={repo}><span className="work-meta-item"><FolderGit2 aria-hidden className="size-3.5 shrink-0" />{repo.split('/').at(-1)}</span></Tip> },
+    ...chipList.filter((c) => nameOfChip(labelOf(c)) !== 'Linear state').map((c) => ({ name: nameOfChip(labelOf(c)), text: labelOf(c), node: c })),
+    ...(stackNav && (siblings || !names) ? [{ name: siblings ? 'Same run' : 'Pull requests', node: <span key="nav" className="contents">{stackNav}</span> }] : []),
+    ...(siblings && prItems.length > 0 && !names ? [{ name: 'Pull requests', node: <StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} /> }] : []),
+    ...(work && work.members.length > 1 && !names ? [{ name: 'The work', node: <WorkStrip key="work" work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work.members.find((m) => m.key === k)?.label ?? k, title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /> }] : []),
   ]
 
   // --- the tabs ---------------------------------------------------------------------------------------------------
@@ -197,7 +214,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const card = { target, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: questions }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined, write, pair }
   const tabs: WorkTab<Tab>[] = [
     { id: 'activity', label: 'Activity' },
-    ...(wide ? [] : [{ id: 'overview' as const, label: 'Overview' }]),
+    { id: 'overview' as const, label: 'Overview', tip: wide ? 'Beside the page: this takes you to it' : undefined },
     { id: 'intent', label: 'Intent', slot: true, ...cardMark(talks.d?.intent) },
     { id: 'understanding', label: 'Understanding', slot: true, ...cardMark(talks.d?.understanding) },
     ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
@@ -221,13 +238,13 @@ export function NextTicketThread(given: TicketThreadProps) {
         name={t.title}
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{running.error ?? stopping.error}</Why></>}
         more={more}
-        chip={{ ...chip, hint: `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
-        say={<><b>{header.lead}</b>{header.rest && ` · ${header.rest}`}</>} sayTip={sayText(sentence)}
+        chip={{ ...chip, hint: asked ? undefined : `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
+        say={header} sayTip={sayText(header)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
         tabs={tabs} tab={tab} onTab={setOpen}
         pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
-        asked={asked ? <Asked where={onLinear ? 'on Linear' : undefined} questions={onLinear ? (t.lastComment ? [t.lastComment.body] : []) : questions} /> : undefined}
+        asking={asked ? plainAsk(asking_[0] ?? '') || 'the agent’s question' : undefined}
         box={box}
         onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       >

@@ -1,12 +1,15 @@
 /* The work page of the next design (src/next/work): a PR or a ticket. Its measures are its own and said once, here:
    two header rows and a tab row of fixed heights, one region that scrolls, the box on the floor. Colours, sizes of
    type and corners are the tokens' (src/design/tokens.css). Arrangements follow the page's own width (its container),
-   never the window's: under 700px, 700 to 959, 960 and up (the overview's pane). */
-.work { container: work / inline-size; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; }
+   never the window's: under 700px, 700 to 1499, 1500 and up (the overview's pane). */
+.work { container: work / inline-size; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; --side: 0rem; --col: 47.5rem; }
+@container work (min-width: 1500px) { .work-head, .work-tabs { --side: 22.5rem; } }
 @container work (max-width: 699.98px) { .work-head, .work-tabs, .work-foot { --work-pad: 0.75rem; } }
 
 /* --- the header: two rows that never wrap and never change height ------------------------------------------------ */
-.work-head { flex: none; padding: 0.25rem var(--work-pad) 0; }
+/* the header is as wide as the column it heads (the reading column, centred in what the overview leaves), so the one action sits at the column's end, not at the far edge of a wide pane */
+.work-head, .work-tabs { --gap: max(var(--work-pad), calc((100cqw - var(--side) - var(--col)) / 2)); }
+.work-head { flex: none; padding: 0.25rem calc(var(--gap) + var(--side)) 0 var(--gap); }
 .work-row1 { display: flex; height: 2.75rem; align-items: center; gap: 0.5rem; min-width: 0; }
 .work-row2 { display: flex; height: 2rem; align-items: center; gap: 0.625rem; min-width: 0; }
 .work-back { flex: none; margin-left: -0.375rem; }
@@ -27,6 +30,8 @@
 .work-primary button > :not(svg):not([aria-hidden]) { overflow: hidden; text-overflow: ellipsis; }
 .work-primary fieldset { height: 100%; }
 .work-why { position: absolute; right: 0; top: calc(100% + 0.125rem); z-index: 5; max-width: 22rem; border-radius: var(--radius-chip); background: var(--surface-2); padding: 0.125rem 0.375rem; box-shadow: var(--e2); }
+/* Stop: an outline in the fail tone at full contrast (the kit's own is a wash of it) */
+.work-primary .btn-danger.btn-outline { color: var(--st-fail-text); box-shadow: inset 0 0 0 1px var(--st-fail-text); }
 .work-skel { display: block; height: 100%; width: 100%; border-radius: var(--radius-ctl); background: var(--fill); }
 @container work (max-width: 699.98px) {
   .work-primary { width: 7.5rem; }
@@ -38,17 +43,21 @@
 .work-chip > span:not([popover]) { height: 1.375rem; padding: 0 0.5rem; font-size: var(--text-meta); }
 .work-say { display: block; min-width: 0; flex: 0 1 auto; max-width: 64%; }
 .work-say > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); color: var(--fg-2); }
+.work-time { white-space: nowrap; }
+/* from 1100px the list is beside the page, and it has its own age for the item: one age is enough */
+@media (min-width: 1100px) { .work-time { display: none; } }
 .work-say > p > b { font-weight: 600; color: var(--fg-1); }
 .work-meta { display: flex; min-width: 0; flex: 1 1 0; align-items: center; }
 .work-meta:not(:empty) { height: 1.5rem; padding-left: 0.625rem; border-left: 1px solid var(--line); }
 .work-meta-in { display: flex; min-width: 0; flex: 1 1 0; align-items: center; gap: 0.25rem; }
 .work-meta-row { position: relative; display: flex; min-width: 0; flex: 1 1 0; align-items: center; gap: 0.75rem; overflow: hidden; white-space: nowrap; }
 .work-meta-cell { display: flex; flex: none; align-items: center; }
+.work-under { margin-top: 2.75rem; }
 .work-meta-pop { width: max-content; max-width: min(26rem, 92vw); border-radius: var(--radius-card); background: var(--surface-2); padding: 0.625rem 0.75rem; box-shadow: var(--e2); }
 .work-meta-pop dl { display: flex; flex-direction: column; gap: 0.5rem; }
 .work-meta-pop dl > div { display: flex; align-items: center; gap: 0.75rem; }
 .work-meta-pop dt { width: 4.5rem; flex: none; font-size: var(--text-meta); color: var(--fg-4); }
-.work-meta-pop dd { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.work-meta-pop dd { font-size: var(--text-small); color: var(--fg-2); display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
 .work-meta-item { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; font-size: var(--text-meta); color: var(--fg-3); }
 /* a page under 800px wide: the sentence may take two lines (a reason is long), so the row is as tall for every page of that width */
 @container work (max-width: 799.98px) and (min-width: 700px) {
@@ -60,15 +69,18 @@
 @container work (max-width: 699.98px) { .work-meta { display: none; } .work-say { max-width: none; flex: 1 1 0; } }
 
 /* --- the tabs: one row; narrow, it scrolls sideways under a fade at each edge ------------------------------------ */
-.work-tabs { flex: none; display: flex; height: 2.5rem; align-items: stretch; gap: 0.25rem; padding: 0 calc(var(--work-pad) - 0.625rem); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.work-tabs { flex: none; display: flex; height: 2.5rem; align-items: stretch; gap: 0.25rem; padding: 0 calc(var(--gap) + var(--side)) 0 calc(var(--gap) - 0.5rem); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .work-tabs::-webkit-scrollbar { display: none; }
-@container work (max-width: 699.98px) {
-  .work-tabs { -webkit-mask-image: linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent); }
-}
-.work-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.25rem; height: 100%; padding: 0 0.625rem; font-size: var(--text-small); font-weight: 500; color: var(--fg-3); white-space: nowrap; outline: none; transition: color 150ms; }
+/* where the row is longer than the page it scrolls sideways, and a soft edge on that side says so (nothing at all when it fits) */
+.work-tabs { background:
+  linear-gradient(to right, var(--bg-app) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+  linear-gradient(to left, var(--bg-app) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+  linear-gradient(to right, color-mix(in oklch, var(--fg-1) 12%, transparent), transparent) 0 0 / 0.75rem 100% no-repeat scroll,
+  linear-gradient(to left, color-mix(in oklch, var(--fg-1) 12%, transparent), transparent) 100% 0 / 0.75rem 100% no-repeat scroll, var(--bg-app); }
+.work-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.25rem; height: 100%; padding: 0 0.5rem; font-size: var(--text-small); font-weight: 500; color: var(--fg-3); white-space: nowrap; outline: none; transition: color 150ms; }
 .work-tab:hover { color: var(--fg-1); }
 .work-tab[aria-selected='true'] { color: var(--fg-1); }
-.work-tab[aria-selected='true']::after { content: ''; position: absolute; left: 0.625rem; right: 0.625rem; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.work-tab[aria-selected='true']::after { content: ''; position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
 .work-tab:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); border-radius: var(--radius-chip); }
 .work-dot { display: inline-flex; align-items: center; gap: 0.25rem; font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg-3); }
 .work-dot-slot { width: 1.375rem; flex: none; }
@@ -82,11 +94,13 @@
 .work-view[hidden] { display: none; }
 .work-view > div { scrollbar-gutter: stable; }
 .work-side { display: none; min-height: 0; min-width: 0; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; border-left: 1px solid var(--line); background: color-mix(in oklch, var(--surface-2) 40%, transparent); }
-@container work (min-width: 960px) {
-  .work-body { grid-template-columns: minmax(0, 1fr) 20rem; }
+@container work (min-width: 1500px) {
+  .work-body { grid-template-columns: minmax(0, 1fr) 22.5rem; }
   .work-side { display: flex; }
 }
-@container work (min-width: 1280px) { .work-body { grid-template-columns: minmax(0, 1fr) 22.5rem; } }
+.work-side { outline: none; }
+.work-side:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-side[data-pulse] { animation: work-pulse 900ms ease-out 1; }
 .work-pane { margin: 0 auto; width: 100%; max-width: 47.5rem; }
 .work-over { height: 100%; }
 .work-side .work-over { max-width: none; }
@@ -97,11 +111,12 @@
 .work-foot { flex: none; border-top: 1px solid var(--line); padding: 0.5rem var(--work-pad) 0.875rem; background: var(--bg-app); }
 .work-foot-in { margin: 0 auto; display: flex; width: 100%; max-width: 47.5rem; flex-direction: column; gap: 0.5rem; }
 .work-box { max-height: min(40vh, 22rem); overflow-y: auto; border-radius: var(--radius-card); background: var(--surface-1); padding: 0.75rem; box-shadow: var(--e1); }
-.work-asked { display: flex; height: 3.5rem; align-items: center; gap: 0.625rem; border-radius: var(--radius-ctl); padding: 0 0.75rem; background: color-mix(in oklch, var(--st-wait) 9%, transparent); box-shadow: inset 2px 0 0 var(--st-wait); outline: none; cursor: default; width: 100%; }
-.work-foot-in:focus-within .work-asked { background: color-mix(in oklch, var(--st-wait) 16%, transparent); }
-.work-asked:focus-visible { box-shadow: inset 2px 0 0 var(--st-wait), 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
-.work-asked-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; flex: 1 1 0; font-size: var(--text-small); line-height: 1.4; color: var(--fg-1); }
-.work-asked-q > b { margin-right: 0.375rem; font-weight: 600; color: var(--st-wait-text); }
+/* the box the agent waits on: a bar in the waiting tone at its edge; the ring where the cursor is */
+.work-box[data-asking] { box-shadow: var(--e1), inset 2px 0 0 var(--st-wait); }
+.work-box:focus-within { box-shadow: var(--e1), 0 0 0 1px color-mix(in oklch, var(--accent) 60%, transparent); }
+.work-box[data-asking]:focus-within { box-shadow: var(--e1), inset 2px 0 0 var(--st-wait), 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-box[data-pulse] { animation: work-pulse 900ms ease-out 1; }
+@keyframes work-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 10px color-mix(in oklch, var(--accent) 0%, transparent); } }
 .work-held { display: flex; align-items: flex-start; gap: 0.5rem; border-radius: var(--radius-ctl); background: var(--fill); padding: 0.625rem 0.75rem; font-size: var(--text-small); color: var(--fg-3); }
 
 /* --- what opens over the page ------------------------------------------------------------------------------------ */
@@ -122,7 +137,7 @@
   .work-row1 .btn-icon { width: 2.75rem; height: 2.75rem; }
   .work-tabs { height: 2.75rem; }
 }
-@media (prefers-reduced-motion: reduce) { .work-tab { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .work-tab { transition: none; } .work-box[data-pulse], .work-side[data-pulse] { animation: none; box-shadow: var(--e1), 0 0 0 2px var(--accent); } }
 
 /* the cards fail together: their one reason and one retry are said above them, so the card's own copy stays hidden */
 .work-failed { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-radius: var(--radius-ctl); background: color-mix(in oklch, var(--st-wait) 10%, transparent); padding: 0.5rem 0.75rem; box-shadow: inset 2px 0 0 var(--st-wait); }
@@ -138,8 +153,8 @@
 /* where there is more above, the top edge fades (opacity only: the scroll position drives it, nothing listens, nothing moves) */
 .work-view { timeline-scope: --work-scroll; }
 .work-view > div { scroll-timeline: --work-scroll block; }
-.work-view::before { content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 1.75rem; pointer-events: none; opacity: 0;
-  background: linear-gradient(to bottom, var(--bg-app), transparent); animation: work-fade-in linear both; animation-timeline: --work-scroll; animation-range: 0 2.5rem; }
+.work-view::before { content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 0.75rem; pointer-events: none; opacity: 0;
+  background: linear-gradient(to bottom, var(--bg-app), transparent); animation: work-fade-in linear both; animation-timeline: --work-scroll; animation-range: 0 1.5rem; }
 @keyframes work-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* "Start over" of a card pair is the page's own Confirm, under the card; the card's own copy stays, unseen, for its room */

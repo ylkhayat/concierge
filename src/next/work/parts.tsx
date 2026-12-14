@@ -1,6 +1,6 @@
 // The parts both work pages share: what the agent asked (pinned over the box), the Intent and Understanding tabs, the
 // stack as a list, a view opened from the overview with its way back, and the small writes of the "more" menu.
-import { ArrowLeft, ArrowUpRight, MessageCircleQuestion, RotateCcw } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
@@ -9,33 +9,17 @@ import { Confirm } from '../../design/Confirm.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Skeleton } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
-import { HoverCard } from '../../design/Tip.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
 import { api, isTyping } from '../../lib.ts'
 import { COST, pairAction, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
 import { TopicCard } from '../../thread/Vitals.tsx'
-import { plainAsk } from './state.ts'
 
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 
 /** A kit Dialog's name, given as a spread: `{...named('Ways forward')}`. */
 export const named = (title: ReactNode, description?: ReactNode) => ({ title, description })
-
-/** What the agent asked, pinned as the last thing over the box: one block of one height, the question on two lines
- *  at most and whole under the pointer or the keyboard's focus. */
-export function Asked({ where, questions }: { where?: string; questions: string[] }) {
-  const all = questions.map(plainAsk).filter(Boolean)
-  const first = all[0] ?? 'Its last message says what it needs from you.'
-  return (
-    <HoverCard focusable side="top" align="start" className="work-asked"
-               card={all.length ? <span className="block space-y-2 px-3 py-2.5">{all.map((q, i) => <span key={i} className="work-full block text-small leading-snug text-fg-1">{q}</span>)}</span> : undefined}>
-      <MessageCircleQuestion aria-hidden className="size-4 shrink-0 text-wait-text" />
-      <span className="work-asked-q"><b>The agent asks{where ? ` ${where}` : ''}</b>{first}{all.length > 1 ? ` (and ${all.length - 1} more)` : ''}</span>
-    </HoverCard>
-  )
-}
 
 /** What a card's tab shows beside its name: a dot while it is written, failed, or holds a question still open (and how many). */
 export function cardMark(d: CardView | undefined): { dot?: StatusTone; count?: number; tip?: string } {
