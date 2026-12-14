@@ -160,7 +160,7 @@
 
 /* the "more" menu: as tall as the window allows; where more is below, a fade and a small chevron at its foot say so, and go at the end */
 .work-row1 .menu-pop { max-height: calc(100dvh - 4.5rem); }
-.work-row1 .menu-pop::after { content: ''; position: sticky; bottom: 0; display: block; height: 2.5rem; margin-top: -2.5rem; pointer-events: none; opacity: 0;
+.work-row1 .menu-pop::after, .tour-more::after { content: ''; position: sticky; bottom: 0; display: block; height: 2.5rem; margin-top: -2.5rem; pointer-events: none; opacity: 0;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center bottom 0.25rem / 1rem 1rem no-repeat, linear-gradient(to bottom, transparent, var(--surface-2) 70%);
   animation: work-fade linear both; animation-timeline: scroll(nearest block); animation-range: calc(100% - 3rem) 100%; }
 @keyframes work-fade { from { opacity: 1; } to { opacity: 0; } }

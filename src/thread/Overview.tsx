@@ -37,9 +37,10 @@ const Fact = ({ k, tone, children }: { k: string; tone: 'ok' | 'wait' | 'fail' |
 )
 const more = 'inline-flex items-center gap-1 text-meta font-medium text-accent-text hover:underline'
 
-export function Overview({ pr, prs, onSelect, onOpen, toast, ci }: {
+export function Overview({ pr, prs, onSelect, onOpen, toast, ci, steady }: {
   pr: PrView; prs: PrView[]; onSelect: (id: string) => void
   ci?: { tone: 'ok' | 'wait' | 'fail' | 'idle'; text: string } // (the next design) a row for what its checks say
+  steady?: boolean // (the next design) the summary's place keeps one height while it loads and after, so the cards below stay put
   onOpen: (tab: 'explain' | 'description' | 'stack') => void // the depth behind a card
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
@@ -77,7 +78,8 @@ export function Overview({ pr, prs, onSelect, onOpen, toast, ci }: {
 
       {/* Design's screens of it, after its change (nothing when none were captured) */}
       <VisualsPanel id={pr.id} />
-      <Panel title="In one minute" aside={b && <span className={`rounded-full px-1.5 text-micro font-semibold ${b.risk === 'high' ? 'bg-fail/12 text-fail-text' : b.risk === 'medium' ? 'bg-wait/14 text-wait-text' : 'bg-ok/12 text-ok-text'}`}>{b.risk} risk</span>}>
+      <Panel title="In one minute" aside={b ? <span className={`rounded-full px-1.5 text-micro font-semibold ${b.risk === 'high' ? 'bg-fail/12 text-fail-text' : b.risk === 'medium' ? 'bg-wait/14 text-wait-text' : 'bg-ok/12 text-ok-text'}`}>{b.risk} risk</span> : steady ? <span aria-hidden className="invisible text-micro font-semibold">risk</span> : undefined}>
+        <div className={steady ? 'flow-root min-h-28' : undefined}>
         {b ? <>
           <p className="text-body font-semibold leading-snug tracking-tight text-fg-1">{b.headline}</p>
           <div className="mt-1.5 space-y-1.5 text-small leading-relaxed text-fg-2"><Md text={b.what} /><Md text={b.why} /></div>
@@ -86,13 +88,14 @@ export function Overview({ pr, prs, onSelect, onOpen, toast, ci }: {
             <button onClick={() => onOpen('explain')} className={more}>Take the tour<ArrowRight className="size-3.5" /></button>
             {q.data?.stale && <span className="text-meta text-fg-4">written for an older push</span>}
           </div>
-        </> : reading ? <Skeleton lines={4} /> : (
+        </> : reading ? <Skeleton lines={steady ? 5 : 4} /> : (
           <div className="flex items-center gap-3">
-            <p className="min-w-0 flex-1 text-small text-fg-3">{writing ? 'Being explained now…' : 'Not explained yet: what it means, and a tour of the change.'}</p>
+            <p className="min-w-0 flex-1 text-small text-fg-3">{writing ? 'Being explained now…' : steady ? 'Not written yet' : 'Not explained yet: what it means, and a tour of the change.'}</p>
             {!writing && <Btn variant="quiet" size="sm" className="shrink-0" icon={Sparkles} act={explain}>Explain</Btn>}
           </div>
         )}
-        <button onClick={() => onOpen('description')} className={`${more} mt-2 ${b ? '' : 'block'}`}>The author’s description<ArrowRight className="size-3.5" /></button>
+        </div>
+        <button onClick={() => onOpen('description')} className={`${more} mt-2 ${b && !steady ? '' : 'block'}`}>The author’s description<ArrowRight className="size-3.5" /></button>
       </Panel>
 
       {!pr.mine && pr.job?.critKey?.startsWith('cc-') && <Findings pr={pr} toast={toast} />}
