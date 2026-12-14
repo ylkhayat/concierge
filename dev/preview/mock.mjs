@@ -310,7 +310,8 @@ http.createServer(async (req, res) => {
   // a start of Explain (the button on a PR with none): from then on its answer is the written one, so the Tour can be started
   if (LIST && req.method === 'POST' && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) { explained.add(decodeURIComponent(p)); return json(res, { ok: true }) }
   if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: overlayMock, nodes: {}, stale: false })
-  if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '' })
+  // MOCK_MACHINE=<name>: the page is served by a named machine, read from another device (the Status popover's machine block)
+  if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '', ...(process.env.MOCK_MACHINE ? { machine: process.env.MOCK_MACHINE, viewer: { here: false, device: 'youssefs-macbook-pro-16-inch-2026-work', os: 'macOS', ip: '100.101.102.103' }, serving: { role: 'primary', version: 'aaaaaaa', control: true } } : {}) })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)
   if (LIST && process.env.MOCK_WORKS && p === '/works') {
     const m = new URL(req.url, 'http://x').searchParams.get('member') ?? '', n = Number(/(\d+)$/.exec(m)?.[1] ?? 0)
