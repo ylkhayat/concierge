@@ -8,7 +8,7 @@
 // only) from the top. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
 // choice, or what this list holds), and the Select button.
 import { ListChecks, RotateCw, Search, SearchX, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useView } from '../../App.tsx'
 import { useAct } from '../../act.ts'
 import { groupedTickets } from '../../components/ExecList.tsx'
@@ -19,6 +19,7 @@ import { useHeld } from '../../held.ts'
 import { api, useNow } from '../../lib.ts'
 import { reviewPlan } from '../../plan.ts'
 import { toast } from '../../toast.ts'
+import { useBoxWidth } from '../kit/PageHead.tsx'
 import { Calm } from '../inbox/Inbox.tsx'
 import { usePublishHeld } from '../inbox/heldStore.ts'
 import { Reading, Section, type Line, type Pick } from '../inbox/Rows.tsx'
@@ -56,6 +57,19 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
   usePublishHeld(`work:${kind}`, live ? held.rows : undefined)
   const shown = useMemo(() => sectionsOf(held.rows), [held.rows])
 
+  // the open row is in view: on first render and when the selection comes from outside the list (an address, a key), but
+  // never moved when the row was clicked in the list (it is under the pointer already)
+  const body = useRef<HTMLElement>(null), clicked = useRef<string>(undefined)
+  const here = !!live && held.rows.length > 0
+  useEffect(() => {
+    if (!selected || !here) return
+    if (clicked.current === selected) { clicked.current = undefined; return }
+    body.current?.querySelector(`[data-inbox-row="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [selected, here, kind, tab])
+
+  // the list column's own width (not the window's): wide enough, the Select button says its word
+  const box = useRef<HTMLDivElement>(null), wide = useBoxWidth(box) >= 560
+
   // select mode: rows become boxes, and one bar at the foot runs the ticked ones together
   const [selecting, setSelecting] = useState(false), [picked, setPicked] = useState<string[]>([])
   const leave = () => { setSelecting(false); setPicked([]) }
@@ -82,7 +96,7 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
   const total = sections && rowCount(sections) // the one number: the rows under the headings
 
   return (
-    <div className="flex h-full min-h-0 flex-col" {...bind}>
+    <div ref={box} className="flex h-full min-h-0 flex-col" {...bind}>
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
         <Filter value={query} onChange={onQuery} label={`Filter ${what}`} />
         {/* one width for both lists: the choice for pull requests (the headings carry the counts), what the list holds for tickets */}
@@ -91,7 +105,9 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
             options={[{ id: 'review' as const, label: 'To review' }, { id: 'mine' as const, label: 'Mine' }]} />
             : <p className="w-full truncate pr-1 text-right text-small tabular-nums text-fg-3">{total === undefined ? '' : plural(total, 'ticket')}</p>}
         </div>
-        <Button variant={selecting ? 'quiet' : 'ghost'} size="sm" icon={ListChecks} label={selecting ? 'Stop selecting' : 'Select several to run together'} aria-pressed={selecting} onClick={() => (selecting ? leave() : setSelecting(true))} />
+        {/* narrow: the icon, with its words in a Tip (hover and keyboard focus); with room (the list is the whole width) the word beside it */}
+        {wide ? <Button variant={selecting ? 'quiet' : 'ghost'} size="sm" icon={ListChecks} tip={selecting ? 'Stop selecting' : 'Select several to run together'} aria-pressed={selecting} onClick={() => (selecting ? leave() : setSelecting(true))}>Select</Button>
+          : <Button variant={selecting ? 'quiet' : 'ghost'} size="sm" icon={ListChecks} label={selecting ? 'Stop selecting' : 'Select several to run together'} aria-pressed={selecting} onClick={() => (selecting ? leave() : setSelecting(true))} />}
       </div>
       <div className="relative min-h-0 flex-1">
         {/* what waits out: over the list, out of its flow, so pressing it is the only thing that moves a row */}
@@ -99,10 +115,10 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
           <Button variant="quiet" size="sm" icon={RotateCw} onClick={letIn} tabIndex={pill ? 0 : -1} className={`rounded-full bg-surface-1 shadow-sm transition-opacity duration-150 motion-reduce:transition-none ${pill ? 'pointer-events-auto opacity-100' : 'opacity-0'}`} tip="Show the list as it is now" tipSide="bottom">{pill || 'Up to date'}</Button>
         </div>
         {/* another list is another body: replaced, fading in from its top, never moved */}
-        <nav key={`${kind}|${tab}`} aria-label={kind === 'pr' ? 'Pull requests' : 'Tickets'} className={`list-body h-full overflow-y-auto ${selecting ? 'pb-20' : 'pb-4'}`} style={{ scrollbarGutter: 'stable' }}>
+        <nav ref={body} key={`${kind}|${tab}`} aria-label={kind === 'pr' ? 'Pull requests' : 'Tickets'} className={`list-body h-full overflow-y-auto ${selecting ? 'pb-20' : 'pb-4'}`} style={{ scrollbarGutter: 'stable' }}>
           {!live ? <Reading label="Reading the list" />
             : !held.rows.length ? <div className="flex h-full items-center justify-center px-4">{empty}</div>
-            : shown.map((s, i) => <Section key={s.title} first={i === 0} heading={s.title} count={s.rows.filter((r) => !r.gone).length} rows={s.rows as (Line & { gone?: boolean })[]} selected={selected} hrefOf={hrefOf} now={now} onOpen={(r) => (selecting ? toggle(r.id) : onSelect(r.id))} pickOf={pickOf} />)}
+            : shown.map((s, i) => <Section key={s.title} first={i === 0} heading={s.title} count={s.rows.filter((r) => !r.gone).length} rows={s.rows as (Line & { gone?: boolean })[]} selected={selected} hrefOf={hrefOf} now={now} onOpen={(r) => { if (selecting) toggle(r.id); else { clicked.current = r.id; onSelect(r.id) } }} pickOf={pickOf} />)}
         </nav>
         {selecting && (
           <div role="toolbar" aria-label="Run the selected together" className="absolute inset-x-0 bottom-0 z-10 flex h-14 items-center gap-2 border-t border-line bg-surface-1 px-4">

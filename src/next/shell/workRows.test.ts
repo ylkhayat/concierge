@@ -51,9 +51,26 @@ test('a row says the reason it is in its section first; its other reasons come a
   assert.equal(why(1), 'CI is red · 2 review threads to answer')
   assert.equal(why(2), 'Needs a rebase')
   assert.equal(why(3), 'In this stack · All clear') // it rides along: it does not claim the heading's reason
-  // a question the agent asks stays in the line, after the heading's reason
-  const asked = pr(4, { mine: true, status: 'ci-failed', flow: { state: 'asks', step: 3, why: '', also: [] } as PrView['flow'] })
-  assert.equal(prRows([{ group: { title: 'CI failing' }, units: [[asked]] }], rules)[0].rows[0].why, 'CI is red · Asked you a question')
+})
+
+test('a row the inbox files under "Needs you" is under that heading here too, first', () => {
+  const asks = { state: 'asks', step: 3, why: '', also: [] } as PrView['flow']
+  const q = pr(102, { status: 'new', flow: asks }), idle = pr(103, { status: 'new' }), listed = pr(104, { status: 'ready' })
+  // no such section yet: made, first
+  let rows = prRows([{ group: { title: 'Not started' }, units: [[q], [idle]] }], rules)
+  assert.deepEqual(rows.map((s) => [s.title, s.rows.map((r) => r.id)]), [['Needs you', ['acme/app#102']], ['Not started', ['acme/app#103']]])
+  assert.equal(rows[0].rows[0].section, 'Needs you')
+  // one already: the row joins it, and leaves where it sat
+  rows = prRows([{ group: { title: 'Needs you' }, units: [[listed]] }, { group: { title: 'Not started' }, units: [[q]] }], rules)
+  assert.deepEqual(rows.map((s) => [s.title, s.rows.length]), [['Needs you', 2]])
+  // a failed run too, and the question stays in the line, after a heading's own reason on Mine
+  const failed = pr(105, { status: 'failed' })
+  assert.equal(prRows([{ group: { title: 'Feedback waiting' }, units: [[failed]] }], rules)[0].title, 'Needs you')
+  const mineAsk = pr(4, { mine: true, status: 'ci-failed', flow: asks })
+  assert.equal(prRows([{ group: { title: 'CI failing' }, units: [[mineAsk]] }], rules)[0].rows[0].why, 'Asked you a question')
+  // tickets: the same, under their own heading
+  const t = ticketRows([{ tier: { title: 'Bookmarked' }, units: [[ticket('AC-1', 'needs-you')]] }, { tier: { title: 'Ready' }, units: [[ticket('AC-2', 'todo', { prs: [{}] as TicketView['prs'] })]] }], { ...rules, ticketGroup: (x) => (x.id === 'AC-1' ? 'needs-you' : 'todo') })
+  assert.deepEqual(t.map((s) => [s.title, s.rows.map((r) => r.id)]), [['Waiting on you', ['AC-1']], ['Ready', ['AC-2']]])
 })
 
 test('every count equals the rows under it: a heading, and the list as a whole', () => {
