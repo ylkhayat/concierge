@@ -159,3 +159,6 @@
 
 /* "Start over" of a card pair is the page's own Confirm, under the card; the card's own copy stays, unseen, for its room */
 [data-over] .card button[title^='Both are up to date'] { visibility: hidden; }
+
+/* "Start over": the kit lays both its words (the plain one and the armed one) in one cell as wide as the longer; the plain one is set to the icon's side, so the two read as one */
+.work-startover .grid > span { text-align: left; }

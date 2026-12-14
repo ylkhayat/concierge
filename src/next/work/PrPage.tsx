@@ -164,7 +164,6 @@ export function NextPrThread(given: PrThreadProps) {
   const sentence = sayOf(now, at, driver && ![pr.id, `pr:${pr.id}`].includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
-  const header = asked ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence) : sentence
 
   // --- the one action, by the flow's next step ----------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'details' | 'publish'>()
@@ -194,6 +193,11 @@ export function NextPrThread(given: PrThreadProps) {
     rerequest: 'Ask to re-review', 'restart-crit': 'Restart crit', 'retry-op': 'Run it again', publish: pubLabel,
   }
   const ownStep = !busy && !!next && next !== 'answer' && next !== 'cancel' && next !== 'publish' && !covered
+  // what the primary button names is not said again: where it asks for the verdict the sentence is what the review found,
+  // where the feedback waits it is how many threads (crit's header chip then keeps its word and its tone, without the count)
+  const foundWhy = !asked && now.who === 'you' && !busy && next === 'post' && found ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
+    : !asked && now.who === 'you' && pr.mine && next === 'run' && waiting ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer` : undefined
+  const header = asked ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence) : foundWhy ? { ...sentence, lead: foundWhy } : sentence
   const link = (label: string, icon: LucideIcon, go: () => void, tip?: string) => ({ node: <Button variant="primary" size="sm" icon={icon} tip={tip} onClick={go}>{label}</Button> as ReactNode, act: undefined as Act | undefined })
   const chosen: { node: ReactNode; act?: Act; id?: string } = canStop ? { ...fit(BIG.cancel, undefined, 'Ends the agent’s run. What it did so far stays'), id: 'cancel' }
     : busy ? { node: undefined }
@@ -285,7 +289,7 @@ export function NextPrThread(given: PrThreadProps) {
       const open = pr.crit?.unresolved ?? 0
       const tone = blocking ? 'rose' : open || found ? 'amber' : (c.props as { tone?: string }).tone
       const word = !/stopped|not started/.test(label) ? 'crit' : label
-      const said = blocking ? `${word} · ${blocking} blocking` : word
+      const said = blocking && !foundWhy ? `${word} · ${blocking} blocking` : word
       return { name, text: said, node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: said }) }
     }
     if (name === 'Size') {
