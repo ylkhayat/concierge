@@ -49,8 +49,8 @@ export function Work({ kind, kinds, onKind, focus, selected, hrefOf, onSelect, e
  *  screen (the held one), so it says what the first heading over the rows says. */
 export function WorkHome({ kind }: { kind: Kind; focus?: string }) {
   const rows = useHeldRows<Line & { gone?: boolean }>(`work:${kind}`)
-  // the list beside an empty one holds the message and the way on: the pane does not say it a second time
-  if (rows && !rows.length) return <p className="flex h-full items-start justify-center px-8 pt-24 text-small text-fg-3">{`No ${kind === 'pr' ? 'pull request' : 'ticket'} to open`}</p>
+  // an empty list: the pane says what was done about it, in the same card and the same place as "Pick one to open"
+  if (rows && !rows.length) return <div className="flex h-full items-start justify-center px-8 pt-24"><Calm icon={kind === 'pr' ? GitPullRequest : CircleDot} tone="quiet" heading="Nothing to open" line="The list beside this is empty" /></div>
   const first = rows?.[0]?.section, n = rows?.filter((r) => r.section === first && !r.gone).length
   return (
     <div className="flex h-full items-start justify-center px-8 pt-24">

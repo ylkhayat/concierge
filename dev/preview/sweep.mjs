@@ -1,0 +1,79 @@
+// Every screen of the new design at every width, in one run and one Chrome:
+//   node dev/preview/sweep.mjs <out dir> [group or screen names, comma separated; default all]
+// Needs the preview running (PREVIEW_PORT, default 5199). CDP_PORT as in shot.mjs.
+// SWEEP_WIDTHS=1920,1440,1100,820   SWEEP_THEMES=dark,light   SWEEP_DESIGN=next|old   SWEEP_WAIT=3500 (ms per capture)
+// Writes <name>-<width>-<theme>.png per capture and, with ImageMagick, one sheet per screen and theme:
+// sheet-<name>-<theme>.png, the widths side by side. Prints the page errors per capture. Look at the sheets.
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const pr = (n) => `/review#acme/app%23${n}`
+const SCREENS = [
+  // group, name, path, role
+  ['shell', 'inbox', '/', 'developer'],
+  ['shell', 'inbox-item', '/#AC-200', 'developer'],
+  ['shell', 'work', '/work', 'developer'],
+  ['shell', 'settings', '/settings', 'developer'],
+  ['work', 'ticket-200', '/ship#AC-200', 'developer'],
+  ['work', 'ticket-202', '/ship#AC-202', 'developer'],
+  ['work', 'ticket-207', '/ship#AC-207', 'developer'],
+  ['work', 'pr-100', pr(100), 'developer'],
+  ['work', 'pr-102', pr(102), 'developer'],
+  ['work', 'pr-107', pr(107), 'developer'],
+  ['work', 'pr-110', pr(110), 'developer'],
+  ['work', 'pr-111', pr(111), 'developer'],
+  ['views', 'agents', '/running', 'developer'],
+  ['views', 'standup', '/standup', 'developer'],
+  ['views', 'skills', '/skills', 'developer'],
+  ['views', 'codebase', '/codebase', 'developer'],
+  ['views', 'plans', '/plans', 'product'],
+  ['views', 'design', '/design', 'design'],
+]
+
+const [out, pick] = process.argv.slice(2)
+if (!out) { console.error('usage: node dev/preview/sweep.mjs <out dir> [groups or names]'); process.exit(1) }
+mkdirSync(out, { recursive: true })
+const want = pick ? pick.split(',') : undefined
+const screens = SCREENS.filter(([g, n]) => !want || want.includes(g) || want.includes(n))
+const widths = (process.env.SWEEP_WIDTHS ?? '1920,1440,1100,820').split(',').map(Number)
+const themes = (process.env.SWEEP_THEMES ?? 'dark').split(',')
+const design = process.env.SWEEP_DESIGN ?? 'next'
+const wait = Number(process.env.SWEEP_WAIT) || 3500
+const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5199}`
+const cdp = process.env.CDP_PORT ?? 9333
+const H = 1000
+
+if (!(await fetch(base).then((r) => r.ok).catch(() => false))) { console.error(`no preview at ${base}: start the mock and vite first`); process.exit(1) }
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--window-size=1920,${H}`, `--remote-debugging-port=${cdp}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'rd-sweep-'))}`, 'about:blank'], { stdio: 'ignore' })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let tabs; for (let i = 0; i < 40 && !tabs; i++) { await sleep(250); tabs = await fetch(`http://127.0.0.1:${cdp}/json`).then((r) => r.json()).catch(() => undefined) }
+const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl)
+await new Promise((r) => ws.addEventListener('open', r))
+let id = 0, logs = []; const wait4 = new Map()
+ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && wait4.has(m.id)) { wait4.get(m.id)(m.result); wait4.delete(m.id) } else if (m.method === 'Runtime.exceptionThrown') logs.push('EXC ' + m.params.exceptionDetails.exception?.description?.slice(0, 200)); else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') logs.push('ERR ' + m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 200)) })
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait4.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
+await send('Runtime.enable'); await send('Page.enable')
+
+let bad = 0
+for (const theme of themes) for (const [, name, path, role] of screens) {
+  const files = []
+  for (const w of widths) {
+    logs = []
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: H, deviceScaleFactor: 1, mobile: false })
+    await send('Page.navigate', { url: 'about:blank' }); await sleep(100)
+    const s = await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); localStorage.setItem('design', ${JSON.stringify(design)}); localStorage.setItem('theme', ${JSON.stringify(theme)}) } catch {}` })
+    await send('Page.navigate', { url: base + path }); await sleep(wait)
+    const shot = await send('Page.captureScreenshot', { format: 'png' })
+    const f = join(out, `${name}-${w}-${theme}.png`); writeFileSync(f, Buffer.from(shot.data, 'base64')); files.push(f)
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier })
+    if (logs.length) { bad++; console.log(`${name} ${w} ${theme}: ${[...new Set(logs)].slice(0, 3).join(' | ')}`) }
+  }
+  // the widths side by side at one height, a gap between them
+  const sheet = join(out, `sheet-${name}-${theme}.png`)
+  const r = spawnSync('magick', [...files.flatMap((f) => ['(', f, '-resize', 'x640', '-bordercolor', '#444', '-border', '4', ')']), '+append', sheet])
+  console.log(r.status === 0 ? `sheet ${sheet}` : `captured ${name} ${theme} (no sheet: ImageMagick missing)`)
+}
+console.log(bad ? `${bad} captures had page errors` : 'no page errors')
+chrome.kill(); process.exit(0)
