@@ -14,6 +14,9 @@ import { NewPlan } from '../plans/list.tsx'
 import type { Summary, Toast } from '../plans/shared.tsx'
 import { PlanView } from '../plans/view.tsx'
 
+/** Under this width of the view the plan's panel (chat, questions, brief) is a sheet: the chart never gets less than 560px. */
+const SHEET = 1280
+
 export function PlansWorkspace({ toast }: { toast: Toast }) {
   const list = useApi<{ plans: Summary[] }>('/plans') // a saved plan refreshes it at once (live.ts)
   const [open, setOpen] = useState<string | 'new' | undefined>(() => new URLSearchParams(location.search).get('plan') ?? undefined)
@@ -29,7 +32,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   if (nx) return (
     <div ref={root} className="flat flex h-full min-h-0">
       <nav aria-label="Plans" style={beside ? LIST_W : undefined} className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}>
-        <PageHead name="Plans" primary={<Button variant="ghost" size="sm" icon={Plus} onClick={() => choose('new')}>New plan</Button>} />
+        <PageHead name="Plans" primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {plans.map((x) => (
             <Button variant="ghost" key={x.id} onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
@@ -45,7 +48,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
         {current === 'new' ? <>
           {!beside && <div className="shrink-0 px-3 pt-2"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All plans</Button></div>}
           <NewPlan onMade={choose} toast={toast} />
-        </> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} onBack={beside ? undefined : () => setPane('list')} /></Settled> : null}
+        </> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} asSheet={width < SHEET} onBack={beside ? undefined : () => setPane('list')} /></Settled> : null}
       </div>
     </div>
   )

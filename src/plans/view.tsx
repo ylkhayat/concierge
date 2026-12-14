@@ -23,7 +23,7 @@ import { explore } from '../planLook.tsx'
 import { planStream } from '../planStream.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
-import { PlanBar, StageBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
+import { PlanBar, StageBar, StageChip, stagesOf, verdictOf, type Stage } from './bar.tsx'
 import { Chat } from './chat.tsx'
 import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
@@ -64,12 +64,12 @@ function PlanSkeleton() {
   )
 }
 
-export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void }) {
+export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: Toast; /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void; /** the new design, when the view is too narrow for the panel beside the chart (under 1280px): the panel is a sheet */ asSheet?: boolean }) {
   const nx = designNow() === 'next'
   const [createOpen, setCreateOpen] = useState(false)
   // the new design, the panel as a sheet (the list is a pane of its own too): open or not
   const [sheet, setSheet] = useState(false)
-  const narrow = nx && !!onBack
+  const narrow = nx && (!!onBack || !!asSheet)
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
   // it creates its tickets), and this read is made again then (query.ts staleNow)
@@ -193,7 +193,7 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
   // the new design, narrow: the one way to the panel (chat, questions, brief)
   const chatButton = narrow ? <Button variant={nAsks ? 'outline' : 'ghost'} size="sm" icon={MessageSquare} onClick={() => setSheet(true)} aria-haspopup="dialog">{nAsks ? `Chat ${nAsks}` : 'Chat'}</Button> : undefined
   const planBar = (
-    <PlanBar after={chatButton} lead={<StageBar stages={stages} onStep={step} />} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
+    <PlanBar after={chatButton} lead={<StageChip stages={stages} onStep={step} />} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
                                      tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={addTried} onAsk={(t) => void sayTo(t)} colorBy={colorBy} onColorBy={setColorBy} />} />
@@ -243,8 +243,6 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
                   sub={whatIf.nodes.length ? <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>{v.verdict}</span> : undefined}
                   primary={p.creating ? create : tried.length ? <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} /> : create}
                   more={moreItems} moreLabel="More about this plan" />
-        {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5"><StageBar stages={stages} onStep={step} /><span className="flex-1" />{chatButton}</div>}
-        {narrow && tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
         <Dialog open={createOpen && !!tried.length && !doneAll} onClose={() => setCreateOpen(false)} title={`Create ${gh ? 'on' : 'in'} ${where}`} description="The draft is not applied yet: only what is in the plan is created." size="sm">{create}</Dialog>
       </>}
       {!nx && <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
@@ -257,6 +255,8 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
       {nx && (
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
+            {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5"><span className="flex-1" /><StageChip stages={stages} onStep={step} />{chatButton}</div>}
+            {tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
             <div className="relative min-h-56 flex-1">
               {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
@@ -274,7 +274,6 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
                    className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}>
             {narrow && <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2"><span className="text-small font-semibold text-fg-1">The agent</span><Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} /></div>}
             {!narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
-            {!narrow && tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
             {p.vision && <VisionCard p={p} set={set} toast={toast} />}
             <Chat narrow={narrow} calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
           </section>

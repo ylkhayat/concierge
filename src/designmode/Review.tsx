@@ -1,5 +1,5 @@
 // One PR's visuals: its screens before and after, through the lenses (changed, affected, all).
-import { Check, ChevronRight, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, Square, Camera, Wand } from 'lucide-react'
+import { Check, ChevronRight, Crosshair, ExternalLink, Eye, EyeOff, Images, LayoutGrid, LayoutTemplate, MessageSquare, Square, Camera, Wand } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '../../server/runner.ts'
 import type { Kind, Mark, Shot, VisualSet } from '../../server/visuals.ts'
@@ -34,11 +34,18 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
     told((r) => { const v = (r as Full & { asked?: string }).asked; return v === 'repo' ? `Follows ${r.repo}: ${modeWord[r.mode]}` : v === 'on' ? 'Captured for every commit' : 'Not captured' }))
   const say = useAct((text: string) => api(path, { say: text }), told())
   const nx = designNow() === 'next'
+  // the new design, where the conversation is a sheet: its way in is in the header's menu, with a dot while the agent has said something you have not opened it for
+  const talked = `design:talked:${id}`
+  const said = feed.filter((a) => a.kind === 'text').length
+  const [seen, setSeen] = useState(() => { try { return Number(localStorage.getItem(talked) ?? 0) } catch { return 0 } })
+  const openTalk = () => { setSheet(true); setSeen(said); try { localStorage.setItem(talked, String(said)) } catch { /* private window */ } }
+  const unread = nx && narrow && said > seen
   if (!p) return <PageLoading />
   const s = standing(p, set?.sha)
   // the new design: one heading with the one primary; the switch, the way to GitHub and the rest are in its menu
   const more: MenuItem[] = [
-    { heading: 'Visuals for this PR' },
+    ...(narrow ? [{ id: 'talk', label: 'Conversation', icon: MessageSquare, hint: unread ? 'New remarks' : undefined, onSelect: openTalk } as MenuItem, { separator: true } as MenuItem] : []),
+    { heading: `Captures for this PR: ${p.override === 'on' ? 'on, every commit' : p.override === 'off' ? 'off' : `like ${p.repo.split('/')[1]} (${p.mode})`}` },
     ...([['repo', `Like its repository (${p.mode})`], ['on', 'On: every commit'], ['off', 'Off']] as const).map(([v, label]): MenuItem => ({ id: `set:${v}`, label, icon: (p.override ?? 'repo') === v ? Check : undefined, onSelect: () => void setting.run(v) })),
     { separator: true },
     { id: 'github', label: 'Open the PR on GitHub', icon: ExternalLink, onSelect: () => { window.open(p.url, '_blank', 'noopener') } },
@@ -46,12 +53,11 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       {nx && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageHead wrap={narrow} name={<h1 className={`text-title font-semibold text-fg-1 ${narrow ? 'line-clamp-2 leading-tight' : 'truncate'}`}>{p.title}</h1>}
+        <PageHead stack name={<Tip text={p.title} side="bottom" align="start"><h1 className="truncate text-title font-semibold leading-snug text-fg-1">{p.title}</h1></Tip>}
                   sub={<><span>{p.repo.split('/')[1]}#{p.number} · </span><span className={TONE[s.tone]}>{s.text}</span></>}
                   primary={<>
-                    {narrow && <TalkButton narrow open={sheet} onClick={() => setSheet(true)} />}
                     {busy(p.task) ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn> : <Btn variant="primary" size="sm" icon={Camera} act={capture}>Capture now</Btn>}
-                  </>} more={more} moreLabel="More about this PR" />
+                  </>} more={more} moreDot={unread} moreLabel={unread ? 'More about this PR (new remarks in the conversation)' : 'More about this PR'} />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="max-w-5xl space-y-3 px-5 pb-6">
             {setting.error && <Why>{setting.error}</Why>}

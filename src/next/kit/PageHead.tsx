@@ -6,10 +6,14 @@ import './kit.css'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 
-/** The widest measure of a view's content with no list column (Agents, Standup); the heading and the content inside it both start 20px in. */
-export const PAGE = 'w-full max-w-7xl'
+/** The widest measure of a view's content with no list column (Agents, Standup): 1200px, centred; the heading and the content inside it both start 20px in. */
+export const PAGE = 'mx-auto w-full max-w-300'
 
-export function PageHead({ name, sub, primary, more, moreLabel = 'More', lead, wrap, className = '' }: {
+export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, className = '' }: {
+  /** the name and the one line under it are two lines of one block (a long title that gets the room, its status in full under it) */
+  stack?: boolean
+  /** a dot on the "more" menu: something in it waits for you (the label says what) */
+  moreDot?: boolean
   /** the name may take two lines and more of the row (a long title in a narrow window) */
   wrap?: boolean
   /** the view's name; a node (the open plan's editable name) when the view's own name is the list column's heading */
@@ -28,11 +32,16 @@ export function PageHead({ name, sub, primary, more, moreLabel = 'More', lead, w
   return (
     <header className={`flex h-14 min-w-0 shrink-0 items-center gap-3 px-5 ${className}`}>
       {lead}
+      {stack ? <div className="flex min-w-0 flex-1 flex-col justify-center">{name}{sub !== undefined && <div className="min-w-0 truncate text-small leading-snug text-fg-3">{sub}</div>}</div> : <>
       {typeof name === 'string' ? <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1> : <div className={`min-w-0 flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}>{name}</div>}
       {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
       {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
+      </>}
       {primary}
-      {more && more.length > 0 && <Menu variant="ghost" icon={Ellipsis} label={moreLabel} items={more} side="bottom" align="end" />}
+      {more && more.length > 0 && <span className="relative flex shrink-0">
+        <Menu variant="ghost" icon={Ellipsis} label={moreLabel} items={more} side="bottom" align="end" />
+        {moreDot && <span aria-hidden className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-accent" />}
+      </span>}
     </header>
   )
 }

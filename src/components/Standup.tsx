@@ -113,7 +113,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
         <div className={`${PAGE} flex min-h-full flex-col`}>
           <PageHead name="Standup" sub={subtitle} primary={!failed && (
             <>
-              {s && !inline && <Menu variant="ghost" size="sm" icon={Plus} items={[
+              {s && !aside && <Menu variant="ghost" size="sm" icon={Plus} items={[
                 { id: 'did', label: 'What you did', onSelect: () => setAdding('did') },
                 { id: 'blockers', label: 'A blocker', onSelect: () => setAdding('blockers') },
                 { id: 'next', label: 'What is next', onSelect: () => setAdding('next') },
@@ -139,6 +139,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
                 {aside && <aside className="min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
               </div>
             )}
+            {s && <p className="pt-6 text-meta text-fg-4">That is all since {since ?? 'the last working day'}</p>}
           </div>
         </div>
         <Sheet edge="right" open={sheet && !aside} onClose={() => setSheet(false)} title="Summary" description="Written in the model's words, and the days it counts from">{aboutIt}</Sheet>
