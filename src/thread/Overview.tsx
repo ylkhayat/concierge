@@ -37,8 +37,9 @@ const Fact = ({ k, tone, children }: { k: string; tone: 'ok' | 'wait' | 'fail' |
 )
 const more = 'inline-flex items-center gap-1 text-meta font-medium text-accent-text hover:underline'
 
-export function Overview({ pr, prs, onSelect, onOpen, toast }: {
+export function Overview({ pr, prs, onSelect, onOpen, toast, ci }: {
   pr: PrView; prs: PrView[]; onSelect: (id: string) => void
+  ci?: { tone: 'ok' | 'wait' | 'fail' | 'idle'; text: string } // (the next design) a row for what its checks say
   onOpen: (tab: 'explain' | 'description' | 'stack') => void // the depth behind a card
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
@@ -68,6 +69,7 @@ export function Overview({ pr, prs, onSelect, onOpen, toast }: {
           <Fact k="Review" tone={changes.length ? 'fail' : asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle'}>{changes.length ? `${changes.join(', ')} asked for changes` : asked ? `${approved} of ${asked} approved` : 'No reviewer yet'}</Fact>
           <Fact k="Threads" tone={pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok'}>{pr.unresolved ? `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} waiting on you` : ', none waiting on you'}` : 'None open'}</Fact>
         </> : <Fact k="Findings" tone={blocking ? 'fail' : findings ? 'wait' : 'idle'}>{findings ? `${findings} from the review${blocking ? `, ${blocking} blocking` : ', none blocking'}` : pr.job ? 'Nothing flagged' : 'Not reviewed yet'}</Fact>}
+        {ci && <Fact k="CI" tone={ci.tone}>{ci.text}</Fact>}
         {pr.behindBase && <Fact k="Base" tone="wait">Behind the PR below it: needs a rebase</Fact>}
         {/* (the size of the change is the header's, said once) */}
         <Fact k="Into" tone="idle"><span className="block truncate font-mono text-meta" title={pr.base}>{pr.base}</span></Fact>

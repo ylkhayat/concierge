@@ -107,8 +107,9 @@ export function NextTicketThread(given: TicketThreadProps) {
   useEffect(() => { if (!asked) setTell(false) }, [asked])
   const answering = !!asked && !tell
 
+  const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
   const box = (
-    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(asking_[0] ?? '') || 'the agent’s question') : undefined} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
                placeholder={handed ? handedPlaceholder(handed) : answering ? 'Your answer…' : onLinear ? 'Or tell the agent what to do instead…' : 'Tell the agent…'} />
   )
@@ -125,7 +126,6 @@ export function NextTicketThread(given: TicketThreadProps) {
   const sentence = sayOf(now, driver && !here.includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
-  const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
 
   // --- the one action, by where the ticket stands -------------------------------------------------------------------
   const [dlg, setDlg] = useState<'ways' | 'step' | 'details'>()

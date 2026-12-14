@@ -183,7 +183,7 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
                     {ask && (
                       <div className="work-ask">
                         <Reply aria-hidden className="size-3.5 shrink-0" />
-                        <Tip focusable text={ask.q} side="top" align="start" className="work-ask-q"><span>{ask.on ? ask.q : 'The agent is waiting on an answer'}</span></Tip>
+                        <span className="work-ask-q">{ask.on ? 'Your answer to the agent’s question' : 'The agent is waiting on an answer'}</span>
                         <Button variant="ghost" size="sm" className="work-ask-switch" onClick={() => { ask.set(!ask.on); requestAnimationFrame(() => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus({ preventScroll: true })) }}>{ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'}</Button>
                       </div>
                     )}

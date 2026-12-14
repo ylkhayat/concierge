@@ -41,7 +41,7 @@ import { groups } from './menu.ts'
 import { CardTab, cardMark, Details, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
-import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
+import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
 
 const Explain = lazy(() => import('../../components/Explain.tsx'))
@@ -154,7 +154,7 @@ export function NextPrThread(given: PrThreadProps) {
   useEffect(() => { if (!asked) setTell(false) }, [asked])
   const answering = !!asked && !tell
   const box = (
-    <NextSteps thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question') : undefined} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                placeholder={answering ? 'Your answer…' : pr.closed ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR` : 'Tell the agent…'} />
   )
   // the page's own reading of now, for the moment before /next has said its own (and when it can't be read)
@@ -165,7 +165,9 @@ export function NextPrThread(given: PrThreadProps) {
     : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
   const now = nowOf(nextQ, fallback), driver = nextQ.data?.driver
   const sentence = sayOf(now, driver && ![pr.id, `pr:${pr.id}`].includes(driver.key) ? driver.label : undefined)
-  const chip = chipOf(now)
+  // red checks on a PR nobody is working on or asking about: the chip says so, and the sentence names what fails
+  const red = !busy && !asked && !pr.closed && !pr.merged && ciRed(pr.ci, pr.status)
+  const chip = red ? { tone: 'fail' as const, label: 'CI red' } : chipOf(now)
   // when it asks, the chip says so and the sentence is the question itself (the box below is its answer box)
 
   // --- the one action, by the flow's next step ----------------------------------------------------------------------
@@ -202,7 +204,8 @@ export function NextPrThread(given: PrThreadProps) {
   const overviewShown = wide || tab === 'overview'
   const foundWhy = !asked && now.who === 'you' && !busy && next === 'post' && found && !overviewShown ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
     : !asked && now.who === 'you' && pr.mine && next === 'run' && waiting ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer` : undefined
-  const header = asked ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence) : foundWhy ? { ...sentence, lead: foundWhy } : sentence
+  const said_ = asked ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence) : foundWhy ? { ...sentence, lead: foundWhy } : sentence
+  const header = red ? ciSay(said_, pr.ci) : said_
   const link = (label: string, icon: LucideIcon, go: () => void, tip?: string) => ({ node: <Button variant="primary" size="sm" icon={icon} tip={tip} onClick={go}>{label}</Button> as ReactNode, act: undefined as Act | undefined })
   const chosen: { node: ReactNode; act?: Act; id?: string } = canStop ? { ...fit(BIG.cancel, undefined, 'Ends the agent’s run. What it did so far stays'), id: 'cancel' }
     : busy ? { node: undefined }
@@ -331,7 +334,7 @@ export function NextPrThread(given: PrThreadProps) {
   const toOverview = () => setOpen(wide ? 'activity' : 'overview')
   const overview = open === 'description' ? <SubView back="Overview" onBack={toOverview}><Description pr={pr} /></SubView>
     : open === 'ticket' && props.ticket ? <SubView back="Overview" onBack={toOverview}><div className="space-y-3 px-5 pb-5"><p className="text-body font-semibold text-fg-1">{props.ticket.title}</p>{props.ticket.description.trim() ? <Md text={props.ticket.description} /> : <p className="text-small text-fg-3">No description.</p>}</div></SubView>
-    : <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setOpen(t)} />
+    : <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setOpen(t)} ci={ciText(pr.ci, pr.status)} />
   const pane = tab === 'overview' ? <div className="work-pane work-over">{overview}</div>
     : tab === 'intent' || tab === 'understanding' ? <CardTab key={whole ? 'stack' : 'own'} topic={tab} d={talks.d} scope={scope} {...card} />
     : tab === 'domain' ? <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
