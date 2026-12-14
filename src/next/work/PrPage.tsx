@@ -217,7 +217,9 @@ export function NextPrThread(given: PrThreadProps) {
     : ownStep && next && SHORT[next] ? { ...fit(BIG[next], SHORT[next]!, (next === 'run' || next === 'finalize') && lacks ? lacks : why), id: next }
     : next === 'publish' && !covered && !busy ? { ...fit(BIG.publish, pubLabel, why), id: 'publish' }
     : (next === 'publish' || next === 'fix-ci') && covered ? { ...link(next === 'publish' ? 'Publish…' : 'Fix CI…', next === 'publish' ? Upload : Wand, () => setDlg('ways'), 'Concierge offers it with its steps: pick what goes along, then Go'), id: next }
-    : asked || next === 'answer' ? { ...link('Answer', Reply, focusBox, directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session') }
+    // the agent asked: the box at the foot shows the question and holds the one Answer button, so the header adds none
+    : asked ? { node: undefined }
+    : next === 'answer' ? { ...link('Answer', Reply, focusBox, directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session') }
     : ways && now.who === 'you' ? { ...link('Choose next', Split, () => setDlg('ways'), 'What the agent offers as next moves') }
     : { node: undefined }
   const primary = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger', variant: 'outline' }) : chosen.node

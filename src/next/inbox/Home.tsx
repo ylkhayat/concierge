@@ -35,8 +35,11 @@ export function Home({ focus, onOpen }: { focus?: string; onOpen: (item: Item) =
             </div>
           </section>
         ) : (
-          // nothing waits: the list beside it holds the message and the way on; here only what was done
-          <p className="h-5 text-center text-small tabular-nums text-fg-3">{shipped}</p>
+          // nothing waits: the same card at the same height, saying what was done
+          <section aria-label="Nothing waits" className="card flex h-72 flex-col items-center justify-center p-6 text-center">
+            <p className="text-title font-semibold text-fg-1">You are caught up</p>
+            <p className="mt-1 h-5 text-small tabular-nums text-fg-3">{shipped}</p>
+          </section>
         )}
       </div>
     </div>
