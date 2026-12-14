@@ -217,8 +217,8 @@ export type Pr = {
   waitingRefs?: { id: string; db?: number; thread?: number; path?: string; line?: number; said?: string }[] // the waiting comments by GitHub's numbers: db its own, thread its thread's first (none: on the PR); path, line: the thread's place, said: its first words (older servers: none)
   // every review thread, resolved ones too (github.ts threadsOf; older servers: none): the board's feedback, one box each.
   // thread: its first comment's number (what a drafted reply names), start–line: the lines it is about, hunk: their last
-  // lines, talk: who spoke when (the last 8), said: its first words
-  threads?: { thread?: number; url?: string; path?: string; line?: number; start?: number; resolved: boolean; outdated?: boolean; by?: string; at?: string; said?: string; hunk?: string; talk: { by: string; at: string; mine?: true }[] }[]
+  // lines, talk: who spoke when (the last 8), said: its first words, plus: who agreed with a 👍 (or ♥) on it
+  threads?: { thread?: number; url?: string; path?: string; line?: number; start?: number; resolved: boolean; outdated?: boolean; by?: string; at?: string; said?: string; hunk?: string; plus?: string[]; talk: { by: string; at: string; mine?: true }[] }[]
   avatars?: Record<string, string> // the reviewers' pictures, by login
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
   reviewers?: string[] // who opened the open threads (or asked for changes): who to ask for a re-review
