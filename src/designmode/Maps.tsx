@@ -59,7 +59,7 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       <div className={nx ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-h-0 min-w-0 flex-1 overflow-y-auto'}>
-        {nx && <PageHead title={<h1 className="truncate text-title font-semibold text-fg-1">{mapped ? `The map of ${repo.split('/')[1]}` : `${repo.split('/')[1]}: no map yet`}</h1>}
+        {nx && <PageHead name={<h1 className="truncate text-title font-semibold text-fg-1">{mapped ? `The map of ${repo.split('/')[1]}` : `${repo.split('/')[1]}: no map yet`}</h1>}
                          sub={statusLine && <span className={t?.state === 'failed' ? 'text-wait-text' : busy(t) ? 'text-run-text' : ''}>{statusLine}</span>}
                          primary={<>
                            <TalkButton narrow={narrow} open={talkOpen} onClick={() => (narrow ? setSheet(true) : setTalk(true))} tip="Talk to the agent that set it up" />

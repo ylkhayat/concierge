@@ -3,11 +3,12 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  ArrowUpRight, Boxes, Briefcase, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, Search, UserRound, X, ZoomIn,
+  ArrowUpRight, Boxes, Briefcase, Check, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, Search, UserRound, X, ZoomIn,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
-import { api, flowControls, useIsDark, type Health, calm } from '../lib.ts'
+import { api, designNow, flowControls, useIsDark, type Health, calm } from '../lib.ts'
+import { PageHead } from '../next/kit/PageHead.tsx'
 import { edgeTypes, layoutTree, nodeTypes, SYSTEM_ICON, viewportFor, type Card, type Link, type TNode } from './Explain.tsx'
 import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
@@ -199,10 +200,14 @@ function Map_({ repo, repos, onRepo, health, toast }: {
   const sha = d?.meta.sha
   const banner = !!d && (mapping || failed || !!(plan && (plan.toMap > 0 || plan.systems))) // the one line of state under the toolbar
 
+  const nx = designNow() === 'next'
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8">
+    <div className={nx ? 'flex h-full min-h-0 flex-col' : 'flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8'}>
+      {nx && <PageHead name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{repo}</h1>}
+                       sub={d ? <>{d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</> : undefined} 
+                       more={repos.length > 1 ? [{ heading: 'Codebase of' }, ...repos.map((r) => ({ id: `repo:${r}`, label: r, icon: r === repo ? Check : undefined, onSelect: () => onRepo(r) }))] : undefined} moreLabel="Other repositories" />}
       {/* heading, like a PR's: what you are looking at, and at which commit */}
-      <header className="shrink-0 space-y-2">
+      {!nx && <header className="shrink-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-body text-fg-3">
           <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-inset ring-accent/20"><MapIcon className="size-3" />Codebase map</span>
           {d && <span className="font-mono text-small">{d.meta.branch} @ {d.meta.sha.slice(0, 7)}</span>}
@@ -211,10 +216,10 @@ function Map_({ repo, repos, onRepo, health, toast }: {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-mono text-title font-semibold tracking-tight text-fg-1 2xl:text-display ">{repo}</h1>
         </div>
-      </header>
+      </header>}
 
       {/* the map lives in a card, like a PR's tabs */}
-      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-surface-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-line ">
+      <section className={nx ? 'flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line' : 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-surface-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-line '}>
         <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-line px-3 py-2 ">
         {d && (
           <div className="relative grid grid-cols-2 rounded-ctl bg-fill p-1">

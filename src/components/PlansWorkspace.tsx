@@ -29,7 +29,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   if (nx) return (
     <div ref={root} className="flat flex h-full min-h-0">
       <nav aria-label="Plans" style={beside ? LIST_W : undefined} className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}>
-        <PageHead title="Plans" primary={<Button variant="ghost" size="sm" icon={Plus} onClick={() => choose('new')}>New plan</Button>} />
+        <PageHead name="Plans" primary={<Button variant="ghost" size="sm" icon={Plus} onClick={() => choose('new')}>New plan</Button>} />
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {plans.map((x) => (
             <Button variant="ghost" key={x.id} onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>

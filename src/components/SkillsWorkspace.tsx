@@ -274,7 +274,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   return (
     <div ref={root} className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       <aside style={nx && beside ? LIST_W : undefined} className={nx ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}` : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'}>
-        {nx && <PageHead title="Skills" primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
+        {nx && <PageHead name="Skills" primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
         <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
           {!nx && <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
             <span className="ml-auto"><Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} /></span>
