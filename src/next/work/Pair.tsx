@@ -44,7 +44,8 @@ export function PairCards({ d, onChange, onSteer }: Props) {
         <Target aria-hidden className="work-pair-i size-3.5" /><span>Intent</span>
         <ArrowDownRight aria-hidden className="size-3 text-fg-4" />
         <Compass aria-hidden className="work-pair-u size-3.5" /><span>Understanding</span>
-        <span className="work-pair-meta">{stale.join(' ')}{cost > 0 && <b>${cost.toFixed(2)}</b>}</span>
+        {cost > 0 && <span className="work-pair-meta">${cost.toFixed(2)}</span>}
+        {stale.length > 0 && <span className="work-pair-stale">{stale.join(' ')}</span>}
       </div>
       <section className="work-pair-card" data-topic="intent" aria-label="Intent: talking points">
         <p className="work-pair-sub">What it is meant to do</p>
@@ -53,7 +54,7 @@ export function PairCards({ d, onChange, onSteer }: Props) {
             {points.map((p) => {
               const goes = to.get(p.id) ?? []
               return (
-                <li key={p.id} data-hot={hot === p.id ? '' : undefined} onMouseEnter={() => show(p.id)} onMouseLeave={() => setHot(undefined)} onFocus={() => show(p.id)}>
+                <li key={p.id} data-hot={hot === p.id ? '' : undefined} onMouseEnter={() => setHot(p.id)} onMouseLeave={() => setHot(undefined)} onFocus={(e) => { if (!(e.target as HTMLElement).classList.contains('work-tp')) return; if (e.target.matches(':focus-visible')) show(p.id); else setHot(p.id) }}>
                   <Noted id={p.id}>
                     <Btn variant="ghost" size="sm" className="work-tp" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? undefined : p.id)}>
                       <b className="work-tp-n">{p.n}</b><span className="work-tp-head">{p.head}</span><span className="work-tp-line">{p.line}</span>
@@ -61,8 +62,8 @@ export function PairCards({ d, onChange, onSteer }: Props) {
                   </Noted>
                   {open === p.id && <p className="work-tp-full">{p.full}</p>}
                   {goes.length > 0 && (
-                    <Btn variant="ghost" size="sm" className="work-tp-to" aria-label={`Explained in Understanding: ${goes.map((g) => sections.find((s) => s.id === g)?.head).join(', ')}`} onClick={() => show(p.id, true)}>
-                      <ArrowDownRight aria-hidden className="size-3" />{goes.map((g) => sections.find((s) => s.id === g)?.head).join(' · ')}
+                    <Btn variant="ghost" size="sm" className="work-tp-to" aria-label={`Explained in Understanding: ${goes.map((g) => sections.find((s) => s.id === g)?.subject).join(', ')}`} onClick={() => show(p.id, true)}>
+                      <ArrowDownRight aria-hidden className="size-3" />{goes.map((g) => sections.find((s) => s.id === g)?.subject).join(' · ')}
                     </Btn>
                   )}
                 </li>
@@ -79,8 +80,8 @@ export function PairCards({ d, onChange, onSteer }: Props) {
               <li key={s.id} data-section={s.id} tabIndex={-1} data-lit={lit.has(s.id) ? '' : undefined}>
                 <p className="work-sec-head">
                   {(from.get(s.id) ?? []).map((n) => <b key={n} className="work-tp-n" aria-label={`answers point ${n}`}>{n}</b>)}
-                  <span>{s.head}</span>
-                  {s.file && <span className="work-sec-file">{s.file.split('/').pop()}{s.lines ? ` ${s.lines}` : ''}</span>}
+                  <span><i className="work-sec-kind">{s.kind}</i>{s.subject}</span>
+                  {s.file && (!s.subject.includes(s.file.split('/').pop()!) || s.lines) && <span className="work-sec-file">{s.subject.includes(s.file.split('/').pop()!) ? s.lines : `${s.file.split('/').pop()}${s.lines ? ` ${s.lines}` : ''}`}</span>}
                 </p>
                 <Noted id={s.id}><Md text={s.text} className="work-sec-text" /></Noted>
               </li>

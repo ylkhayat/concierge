@@ -89,7 +89,7 @@ export function answerFor(q: Question, b: Asked, k: Known): Answer {
     const body = info?.summary ?? b.summary
     return {
       title: `What ${b.name} is`,
-      body: body ? `${body}${(info?.businessRole ?? b.role) && (info?.businessRole ?? b.role) !== body ? `\n\n${info?.businessRole ?? b.role}` : ''}` : 'The codebase map has no summary for it yet.',
+      body: body ? `${body}${(info?.businessRole ?? b.role) && (info?.businessRole ?? b.role) !== body ? `\n\n${info?.businessRole ?? b.role}` : ''}` : undefined, // no summary: nothing (no sentence saying so)
       ...(info?.responsibilities.length ? { points: info.responsibilities.slice(0, 5) } : {}),
     }
   }

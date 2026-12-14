@@ -4,7 +4,7 @@
 import type { Intent, Understanding } from '../../../server/card.ts'
 
 export type TalkingPoint = { id: string; n: number; head: string; line: string; full: string }
-export type Section = { id: string; head: string; text: string; file?: string; lines?: string; example?: string }
+export type Section = { id: string; head: string; kind: string; subject: string; text: string; file?: string; lines?: string; example?: string }
 
 /** A sentence's first clause, at most ~90 characters, cut at a word. */
 export function clauseOf(s: string, most = 90): string {
@@ -26,14 +26,41 @@ export function talkingPoints(c: Intent): TalkingPoint[] {
   return out.map((p, i) => ({ ...p, n: i + 1 }))
 }
 
-/** Understanding's sections: what changes for people, each step of how, what to check, what is not covered. */
+const VERB = /^(is|are|was|were|be|been|has|have|had|does|do|did|can|could|will|would|should|must|may|now|still|no|not|gets?|reads?|skips?|keeps?|stops?|checks?|calls?|runs?|uses?|adds?|sets?|returns?|shows?|sends?|saves?|takes?|makes?|moves?|goes|writes?|counts?|pauses?|refuses?|bills?|marks?|lets?|stays?|holds?|loads?|answers?|tells?|asks?|says?|only|clicks?|opens?|closes?|pays?|joins?|leaves|signs?|logs?|sees|finds?|turns?|changes|starts?|ends?|waits?|fails?|passes|links?|picks?|removes?|deletes?|creates?|updates?|renders?|fetches|handles?|applies|emails?|notifies|becomes?|needs?|wants?)$/i
+/** What a section is about, in two to four words: its step's own name, else the file or identifier it names first, else its
+ *  first noun phrase (the words before its verb). Never the kind ("How"), which says nothing. */
+export function subjectOf(text: string, file?: string, label?: string): string {
+  if (label && !/^(how|for people|before|check|not covered)$/i.test(label.trim())) {
+    if (label.trim().split(/\s+/).length <= 4) return label.trim()
+    return subjectOf(label, undefined) // a step named in a sentence ("Admin clicks Pause on a member"): its subject
+  }
+  const named = text.match(/`([^`]+)`/)?.[1] ?? text.match(/\b[\w-]+\.(?:py|ts|tsx|js|jsx|rb|go|rs|java|json|sql|css|md)\b/)?.[0]
+  if (named) return named.split('/').pop()!.replace(/\(\)$/, '')
+  if (file) return file.split('/').pop()!
+  const words = clauseOf(text.replace(/[`*_]/g, ''), 200).replace(/^(the|a|an|this|that|it|its|now|when|if)\s+/i, '').split(/\s+/)
+  const cut = words.findIndex((w, i) => i > 0 && VERB.test(w.replace(/[^\w]/g, '')))
+  let n = cut > 0 ? cut : words.length
+  if (n > 4) { const pre = words.findIndex((w, i) => i > 0 && /^(on|of|in|for|to|with|at|from|by|when|if)$/i.test(w)); n = pre > 0 && pre <= 4 ? pre : 4 } // too long: up to its first preposition
+  const out = words.slice(0, n).join(' ').replace(/[,.;:]+$/, '')
+  return out ? out[0].toUpperCase() + out.slice(1) : ''
+}
+
+/** Understanding's sections: what changes for people, each step of how, what to check, what is not covered. Each says its
+ *  kind and its subject; no two subjects read the same (the file is added, then the place in the list). */
 export function sectionsOf(c: Understanding): Section[] {
-  const out: Section[] = []
-  c.points.forEach((p, i) => { if (p.text?.trim()) out.push({ id: `point:${i}`, head: p.label || (i === 0 ? 'For people' : 'How'), text: p.text.trim(), ...(p.file && { file: p.file }), ...(p.lines && { lines: p.lines }), ...(p.example && { example: p.example }) }) })
-  if (c.before?.trim()) out.push({ id: 'before', head: 'Before', text: c.before.trim() })
-  if (c.check?.trim()) out.push({ id: 'check', head: 'Check', text: c.check.trim() })
-  c.edges.forEach((x, i) => { if (x.trim()) out.push({ id: `edge:${i}`, head: 'Not covered', text: x.trim() }) })
-  return out
+  const out: Omit<Section, 'head' | 'subject'>[] = [], subs: string[] = []
+  const add = (x: Omit<Section, 'head' | 'subject'>, label?: string) => { out.push(x); subs.push(subjectOf(x.text, x.file, label)) }
+  c.points.forEach((p, i) => { if (p.text?.trim()) add({ id: `point:${i}`, kind: i === 0 && !p.label ? 'For people' : 'How', text: p.text.trim(), ...(p.file && { file: p.file }), ...(p.lines && { lines: p.lines }), ...(p.example && { example: p.example }) }, p.label) })
+  if (c.before?.trim()) add({ id: 'before', kind: 'Before', text: c.before.trim() })
+  if (c.check?.trim()) add({ id: 'check', kind: 'Check', text: c.check.trim() })
+  c.edges.forEach((x, i) => { if (x.trim()) add({ id: `edge:${i}`, kind: 'Not covered', text: x.trim() }) })
+  const same = (i: number) => subs.filter((s) => s.toLowerCase() === subs[i].toLowerCase()).length > 1
+  const withFile = subs.map((s, i) => (same(i) && out[i].file && !s.includes(out[i].file!.split('/').pop()!) ? `${s} · ${out[i].file!.split('/').pop()}` : s))
+  return out.map((x, i) => {
+    let subject = withFile[i] || x.kind
+    if (withFile.filter((s) => s.toLowerCase() === subject.toLowerCase()).length > 1) subject = `${subject} ${withFile.slice(0, i + 1).filter((s) => s.toLowerCase() === subject.toLowerCase()).length}`
+    return { ...x, subject, head: subject }
+  })
 }
 
 const STOP = new Set('about above after again against their there these those which while would could should still being other every where when what with without from into only than that this they them then have has had were was will your yours also just more most some such very each over under between because before'.split(' '))
@@ -52,7 +79,7 @@ export function termsOf(s: string): Map<string, number> {
 /** Which sections explain each point: those sharing enough with it (2 or more, and near the best), at most two. Also the
  *  other way: which points each section answers. */
 export function pairUp(points: TalkingPoint[], sections: Section[]): { to: Map<string, string[]>; from: Map<string, number[]> } {
-  const st = sections.map((s) => ({ s, t: termsOf(`${s.head} ${s.text} ${s.file ?? ''} ${s.example ?? ''}`) }))
+  const st = sections.map((s) => ({ s, t: termsOf(`${s.subject} ${s.text} ${s.file ?? ''} ${s.example ?? ''}`) }))
   const to = new Map<string, string[]>(), from = new Map<string, number[]>()
   for (const p of points) {
     const pt = termsOf(p.full)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Intent, Understanding } from '../../../server/card.ts'
-import { clauseOf, pairUp, sectionsOf, talkingPoints } from './pair.ts'
+import { clauseOf, pairUp, sectionsOf, subjectOf, talkingPoints } from './pair.ts'
 
 const intent: Intent = {
   status: 'x', problem: 'Teams removed members to save money and lost their data and history.',
@@ -36,4 +36,14 @@ test('each point points to the sections that explain it; one with no clear match
   assert.ok(to.get('open:0')?.includes('edge:0')) // add-ons on a paused seat
   assert.equal(to.get('aside:0'), undefined) // "Deleting the member: loses their history": nothing explains it
   assert.ok(from.get('point:0')?.includes(2))
+})
+
+test('a section says its subject (its step, file or first noun phrase), never just "How"; no two read the same', () => {
+  const s = sectionsOf(und)
+  assert.deepEqual(s.map((x) => [x.kind, x.subject]), [['For people', 'Admin'], ['How', 'Billing'], ['How', 'Sign-in'], ['Not covered', 'Add-ons']])
+  const how = sectionsOf({ status: 'y', edges: [], points: [{ text: 'Intro.' },
+    { text: 'The saved history is kept for each meeting.' }, { text: '`meeting_progress.py` counts the steps.', file: 'svc/meeting_progress.py' },
+    { text: 'It writes the row.', file: 'a/x.py' }, { text: 'It writes the row.', file: 'b/y.py' }] })
+  assert.deepEqual(how.slice(1).map((x) => x.subject), ['Saved history', 'meeting_progress.py', 'x.py', 'y.py'])
+  assert.equal(subjectOf('Paused seats are not billed.'), 'Paused seats')
 })

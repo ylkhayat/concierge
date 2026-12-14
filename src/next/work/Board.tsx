@@ -21,7 +21,8 @@ import { calm, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import { exchangesOf, firstQuestion, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
-import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, route, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
+import { Tip } from '../../design/Tip.tsx'
+import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import './board.css'
 
 const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 700, FLIP_MS = 260
@@ -139,6 +140,16 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     }
   }, [step, hand, pick, tree])
   const laid = useMemo(() => layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }), [tree, folded.notes, view, fieldW, boardH])
+  const routed = useMemo(() => {
+    const boxes = laid.items.filter((p) => p.type !== 'region').map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }))
+    for (const p of laid.items) if (p.type === 'region') boxes.push({ x: p.x, y: p.y, w: p.w, h: 34 })
+    return folded.links.flatMap((l) => {
+      const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
+      if (!a || !b || a === b) return []
+      const own = (r: { x: number; y: number; w: number; h: number }) => (r.x === a.x && r.y === a.y) || (r.x === b.x && r.y === b.y)
+      return [{ l, r: routeLink(a, b, l.label, boxes.filter((r) => !own(r)), { x: 0, y: 0, w: fieldW, h: boardH }) }]
+    })
+  }, [laid, folded.links, fieldW, boardH])
 
   // the pins: each exchange on the box it was about, gathered on the drawn box that stands for it
   const pins = useMemo(() => {
@@ -285,7 +296,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const texts = useMemo(() => [
     ...laid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
     ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
-  ], [laid, zr0])
+    ...routed.flatMap(({ l, r }) => r.label && l.label ? [{ x: r.label.x - (l.label.length * 6.5 + 16) / 2, y: r.label.y - 9, w: l.label.length * 6.5 + 16, h: 18 }] : []), // the links' words
+  ], [laid, zr0, routed])
   const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
   const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: 2, y: 2, w: fieldW - 4, h: boardH - 4 })
   const [glide, setGlide] = useState(false)
@@ -398,18 +410,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {ghosts.map((g) => <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />)}
             <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
               <defs><marker id="xb-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" /></marker></defs>
-              {folded.links.map((l) => {
-                const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
-                if (!a || !b || a === b) return null
-                return <path key={l.id} d={route(a, b).d} data-temp={l.keep ? undefined : ''} data-on={view.at === l.from || view.at === l.to ? '' : undefined} markerEnd="url(#xb-arrow)" />
-              })}
+              {routed.map(({ l, r }) => <path key={l.id} d={r.d} data-temp={l.keep ? undefined : ''} data-on={view.at === l.from || view.at === l.to ? '' : undefined} markerEnd="url(#xb-arrow)" />)}
             </svg>
-            {folded.links.map((l) => {
-              const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
-              if (!l.label || !a || !b || a === b) return null
-              const { mid } = route(a, b)
-              return <span key={`label:${l.id}`} className="xb-link-label" data-temp={l.keep ? undefined : ''} style={{ transform: `translate(${mid.x}px, ${mid.y}px) translate(-50%, -50%)` }}>{l.label}</span>
-            })}
+            {routed.map(({ l, r }) => !l.label ? null : r.label
+              ? <span key={`label:${l.id}`} className="xb-link-label" data-temp={l.keep ? undefined : ''} style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}>{l.label}</span>
+              : <Tip key={`label:${l.id}`} text={l.label}><span className="xb-link-hit" style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }} /></Tip>)}
             {zoomed && zr && (
               <Button variant="ghost" size="sm" keys="Esc" tip="Back out: the whole board" className="xb-back" style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }} onClick={back}>
                 {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}

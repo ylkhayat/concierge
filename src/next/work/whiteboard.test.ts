@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { BoardOp } from '../../../shared/board.ts'
-import { autoOps, outcomeOf, threadNodes, changeNodes, drawingMs, foldBoard, layoutBoard, nearest, pointerOf, tagPlace, treeOf, type Placed, type WNode } from './whiteboard.ts'
+import { autoOps, outcomeOf, threadNodes, changeNodes, drawingMs, foldBoard, layoutBoard, nearest, pointerOf, tagPlace, treeOf, type Placed, type WNode, orth, routeLink } from './whiteboard.ts'
 
 const changes = [
   { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' },
@@ -195,4 +195,32 @@ test('threads: by file when the server says where, by their first words, never a
   assert.ok(g.every((n) => !/\d{5,}/.test(n.title)))
   const flat = threadNodes([{ id: 'a', thread: 4914805501 }, { id: 'b', db: 9 }])
   assert.deepEqual(flat.map((n) => [n.parent, n.title]), [['review', 'A review thread'], ['review', 'A comment on the PR']])
+})
+
+test('tidy lines: right angles with rounded corners; a link goes round boxes, its words on free ground or (none) on hover', () => {
+  assert.equal(orth([[0, 0], [0, 20], [30, 20]]), 'M 0 0 L 0 15 Q 0 20 5 20 L 30 20')
+  const a = { x: 0, y: 0, w: 100, h: 40 }, b = { x: 0, y: 120, w: 100, h: 40 }, mid = { x: 0, y: 60, w: 100, h: 40 }
+  const r = routeLink(a, b, 'tested by', [mid], { x: 0, y: 0, w: 400, h: 300 })
+  assert.ok(r.label && r.label.x > 100, 'the words beside the boxes, not over the one between')
+  const none = routeLink(a, b, 'tested by', [mid, { x: 100, y: 0, w: 300, h: 300 }], { x: 0, y: 0, w: 400, h: 300 })
+  assert.equal(none.label, undefined) // nowhere free: the line alone, its words in the hover tip
+})
+
+test('a focused box with nothing inside is not focused: the whole board shows', () => {
+  const ns: WNode[] = [{ key: 'change', kind: 'component', title: 'C' }, { key: 'checks', kind: 'component', title: 'Checks' }, { key: 'lint', parent: 'checks', kind: 'check', title: 'lint' }]
+  const l = layoutBoard(treeOf(ns), [], { focus: 'change', open: new Set(), closed: new Set() }, { w: 1200, h: 700 })
+  assert.equal(l.zoom, undefined)
+  assert.ok(l.items.some((i) => i.id === 'lint'))
+})
+
+test('what the agent draws inside a box has room: a title and two lines, 8px from its neighbours; a note is a full line under it', () => {
+  const ns: WNode[] = [{ key: 'change', kind: 'component', title: 'C' }, { key: 'a', parent: 'change', kind: 'file', title: 'a.ts' },
+    { key: 'd', parent: 'change', kind: 'drawn', title: 'Rule', text: 'Reads the pause date before it charges' }, { key: 'b', parent: 'change', kind: 'file', title: 'b.ts' }]
+  const l = layoutBoard(treeOf(ns), [{ id: 'n1', at: 'd', text: 'why', keep: true, touched: 0 }], { open: new Set(), closed: new Set() }, { w: 1200, h: 700 })
+  const at = (k: string) => l.items.find((i) => i.id === k)!
+  assert.ok(at('d').h >= 60)
+  assert.ok(at('d').y - (at('a').y + at('a').h) >= 8)
+  const note = at('n1')
+  assert.ok(note.y >= at('d').y + at('d').h && note.x === at('d').x && note.w === at('d').w)
+  assert.ok(at('b').y - (note.y + note.h) >= 8)
 })

@@ -206,7 +206,7 @@ export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth
 export type Wire = { id: string; d: string }
 export type Laid = { items: Placed[]; rectOf: (key: string) => Rect | undefined; zoom?: string; wires: Wire[] }
 
-const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 44, NOTE = 24, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
+const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 64, DGAP = 8, NOTE = 24, WG = 14, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
 
 /** Every visible box of the board at its place, in `area`: with nothing focused, every component as a region (open:
  *  its boxes as rows, nested; closed: its one line); with a box focused, that box takes the board (its boxes as cards,
@@ -223,15 +223,17 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
   const count = (k: string): number => kidsOf(k).length
 
   // a box's outline: its notes, then each child as a row, its own notes and (open) children under it, indented
-  type R = { key: string; type: 'row' | 'note' | 'more'; depth: number; h: number; text?: string; node?: string; count?: number }
+  type R = { key: string; type: 'row' | 'note' | 'more'; depth: number; h: number; text?: string; node?: string; count?: number; top?: number }
   const outline = (k: string, depth: number, most: number): R[] => {
     const all: R[] = []
     for (const n of notesOf.get(k) ?? []) all.push({ key: n.id, type: 'note', depth, h: NOTE, text: n.text, node: n.at })
+    let after = false // the row after a drawn box keeps a gap from it
     const walk = (p: string, d: number) => {
       for (const c of kidsOf(p)) {
-        const n = t.nodes.get(c)!
-        all.push({ key: c, type: 'row', depth: d, h: n.kind === 'drawn' && n.text ? DROW : ROW, node: c, count: count(c) })
-        for (const x of notesOf.get(c) ?? []) all.push({ key: x.id, type: 'note', depth: d + 1, h: NOTE, text: x.text, node: c })
+        const n = t.nodes.get(c)!, drawn = n.kind === 'drawn'
+        all.push({ key: c, type: 'row', depth: d, h: drawn ? (n.text ? DROW : ROW + 6) : ROW, node: c, count: count(c), top: drawn || after ? DGAP : 0 })
+        after = drawn
+        for (const x of notesOf.get(c) ?? []) { all.push({ key: x.id, type: 'note', depth: d, h: NOTE, text: x.text, node: c, top: 4 }); after = true }
         if (isOpen(c) && d < 4) walk(c, d + 1)
       }
     }
@@ -246,13 +248,14 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     out.push({ key: `more:${k}`, type: 'more', depth, h: MORE, text: `+${all.length - out.length} more` })
     return out
   }
-  const heightOf = (rows: R[]) => rows.reduce((s, r) => s + r.h, 0)
+  const heightOf = (rows: R[]) => rows.reduce((s, r) => s + r.h + (r.top ?? 0), 0)
   const placeRows = (rows: R[], x: number, y: number, w: number) => {
-    for (const r of rows) { const dx = Math.min(r.depth * 14, w / 3); items.push({ id: r.key, node: r.node, type: r.type, x: x + dx, y, w: w - dx, h: r.h - 2, depth: r.depth, count: r.count, text: r.text, open: r.node ? isOpen(r.node) : undefined }); y += r.h }
+    for (const r of rows) { y += r.top ?? 0; const dx = Math.min(r.depth * 14, w / 3); items.push({ id: r.key, node: r.node, type: r.type, x: x + dx, y, w: w - dx, h: r.h - 2, depth: r.depth, count: r.count, text: r.text, open: r.node ? isOpen(r.node) : undefined }); y += r.h }
     return y
   }
 
-  const focus = view.focus && t.nodes.has(view.focus) ? view.focus : undefined
+  // a box with nothing inside is never focused (an empty bar in the middle of a void): the whole board instead
+  const focus = view.focus && t.nodes.has(view.focus) && kidsOf(view.focus).length ? view.focus : undefined
   if (!focus) {
     // the components in columns, as many as fit (each at least 240 wide), every one at its full height if it can be,
     // else fewer rows each until all fit
@@ -297,7 +300,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     const zNotes = (notesOf.get(z) ?? []).map((n) => ({ key: n.id, type: 'note' as const, depth: 0, h: NOTE, text: n.text, node: z })).slice(0, 3)
     const notesH = heightOf(zNotes) + (zNotes.length ? 4 : 0)
     const cards = kidsOf(z)
-    const innerW = W - 2 * IN, cardsH = avail - HEAD - notesH - IN
+    const innerW = W - 2 * IN - WG, cardsH = avail - HEAD - notesH - IN - GAP
     const ccols = Math.max(1, Math.min(4, cards.length || 1, Math.floor((innerW + GAP) / (190 + GAP))))
     type C = { key: string; rows: R[]; h: number; head: number }
     let shown: C[] = [], hidden = 0, big = false
@@ -320,11 +323,11 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     while (shown.length > 1 && fit(shown) > cardsH) { shown = shown.slice(0, Math.max(1, shown.length - ccols)); hidden = cards.length - shown.length }
     if (hidden) { shown = shown.slice(0, -1); hidden++ }
     const usedCards = shown.length ? fit(shown) + (hidden && shown.length % ccols === 0 ? GAP + MORE : 0) : 0
-    const mainH = Math.min(avail, HEAD + notesH + usedCards + IN + (cards.length ? 0 : 8))
+    const mainH = Math.min(avail, HEAD + notesH + usedCards + IN + (cards.length ? GAP : 8))
     items.push({ id: z, node: z, type: 'region', x: PAD, y, w: W, h: mainH, depth: 0, open: true, count: count(z) })
-    let cy = placeRows(zNotes, PAD + IN, y + HEAD, W - 2 * IN) + (zNotes.length ? 4 : 0)
+    let cy = placeRows(zNotes, PAD + IN + WG, y + HEAD, W - 2 * IN - WG) + (zNotes.length ? 4 : 0) + (cards.length ? GAP : 0)
     const ccw = Math.min((innerW - (ccols - 1) * GAP) / ccols, big ? BIG_W : Infinity)
-    const x0 = PAD + IN + Math.max(0, (innerW - (ccols * ccw + (ccols - 1) * GAP)) / 2) // few and narrow: in the middle
+    const x0 = PAD + IN + WG + Math.max(0, (innerW - (ccols * ccw + (ccols - 1) * GAP)) / 2) // few and narrow: in the middle
     for (let i = 0; i < shown.length; i += ccols) {
       const row = shown.slice(i, i + ccols), rh = Math.max(...row.map((c) => c.h))
       const rx = x0 + (big ? (ccols - row.length) * (ccw + GAP) / 2 : 0)
@@ -343,17 +346,80 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
   // where a key is drawn: its own place, else its nearest ancestor that is drawn
   const by = new Map(items.filter((i) => i.node && i.type !== 'note').map((i) => [i.node!, i]))
   const rectOf = (key: string) => { for (const k of pathTo(t, key).reverse()) { const r = by.get(k); if (r) return r } return undefined }
-  // the structural lines: from the item's head (its first component) to every other component; inside a focused box,
-  // from its head to each of its boxes
+  // the structural lines, tidy or none: right angles with rounded corners, only through free ground (the margin above the
+  // parts, the gaps between columns, the gutter left of a focused part's boxes), into a part's top or left edge
   const wires: Wire[] = []
   const head = t.roots[0] ? by.get(t.roots[0]) : undefined
-  if (head) for (const k of t.roots.slice(1)) { const r = by.get(k); if (r && r !== head) wires.push({ id: `wire:${k}`, d: route(head.type === 'region' && focus === t.roots[0] ? { ...head, h: HEAD } : head, r).d }) }
-  if (focus) {
-    const z = by.get(focus)
-    if (z && focus !== t.roots[0] && head && !wires.some((w) => w.id === `wire:${focus}`)) wires.push({ id: `wire:${focus}`, d: route(head, z).d })
-    if (z) for (const c of items) if (c.type === 'card' && c.node) wires.push({ id: `wire:${c.node}`, d: route({ ...z, h: HEAD }, c).d })
+  const tops = t.roots.map((k) => by.get(k)).filter((r): r is Placed => !!r)
+  const others = tops.filter((r) => r !== head)
+  const title = (r: Rect) => r.y + Math.min(r.h / 2, 17)
+  if (head && !focus) {
+    const railY = Math.min(...tops.map((r) => r.y)) - 7, hx = head.x + Math.min(head.w / 2, 60)
+    for (const r of others) {
+      const firstInCol = !tops.some((o) => o !== r && Math.abs(o.x - r.x) < 1 && o.y < r.y)
+      const sameCol = Math.abs(r.x - head.x) < 1
+      if (sameCol) wires.push({ id: `wire:${r.node}`, d: orth([[head.x, title(head)], [head.x - 7, title(head)], [r.x - 7, title(r)], [r.x, title(r)]]) })
+      else if (railY >= 3 && firstInCol) { const cx = r.x + Math.min(r.w / 2, 60); wires.push({ id: `wire:${r.node}`, d: orth([[hx, head.y], [hx, railY], [cx, railY], [cx, r.y]]) }) }
+      else if (railY >= 3) { const gx = r.x - GAP / 2; wires.push({ id: `wire:${r.node}`, d: orth([[hx, head.y], [hx, railY], [gx, railY], [gx, title(r)], [r.x, title(r)]]) }) }
+    }
+  }
+  if (head && focus) {
+    const z = by.get(focus)!
+    // the parts along the top and the focused one under them: a rail in the gap between, short stubs into each
+    const lines = tops.filter((r) => r.type === 'line' && r !== z), last = lines.length ? Math.max(...lines.map((r) => r.y)) : 0
+    const row = lines.filter((r) => r.y === last), railY = z.y - GAP / 2
+    const from = head === z ? { x: z.x + z.w / 2, y: z.y } : head.y === last ? { x: head.x + head.w / 2, y: head.y + head.h } : undefined
+    if (from && z.y - (last + LINE) >= 10) {
+      for (const r of [...row, ...(head !== z ? [z] : [])]) {
+        if (r === head) continue
+        const cx = r === z ? Math.min(z.x + z.w / 2, from.x + 160) : r.x + r.w / 2
+        wires.push({ id: `wire:${r.node}`, d: orth([[from.x, from.y], [from.x, railY], [cx, railY], [cx, r === z ? z.y : r.y + r.h]]) })
+      }
+    }
+    // inside it: a trunk down the left gutter, a rail in the gap above each row of boxes, a short branch into each top
+    const cards = items.filter((i) => i.type === 'card')
+    if (cards.length) {
+      const tx = PAD + IN + WG / 2, y0 = z.y + HEAD - 4
+      for (const c of cards) { const ry = c.y - GAP / 2, cx = c.x + c.w / 2; wires.push({ id: `wire:${c.node}`, d: orth([[tx, y0], [tx, ry], [cx, ry], [cx, c.y]]) }) }
+    }
   }
   return { items, rectOf, zoom: focus, wires }
+}
+
+/** A path through the given corners, at right angles, each corner rounded. */
+export function orth(pts: [number, number][], r = 5): string {
+  const p = pts.filter((q, i) => i === 0 || q[0] !== pts[i - 1][0] || q[1] !== pts[i - 1][1])
+  let d = `M ${p[0][0]} ${p[0][1]}`
+  for (let i = 1; i < p.length; i++) {
+    const [x, y] = p[i]
+    if (i === p.length - 1) { d += ` L ${x} ${y}`; break }
+    const [px, py] = p[i - 1], [nx, ny] = p[i + 1]
+    const a = Math.min(r, Math.hypot(x - px, y - py) / 2, Math.hypot(nx - x, ny - y) / 2)
+    const ux = Math.sign(x - px), uy = Math.sign(y - py), vx = Math.sign(nx - x), vy = Math.sign(ny - y)
+    d += ` L ${x - ux * a} ${y - uy * a} Q ${x} ${y} ${x + vx * a} ${y + vy * a}`
+  }
+  return d
+}
+
+/** An agent's link between two boxes, through free ground: straight between them when nothing is in the way, else bowed
+ *  out beside them; its label where the line runs over free ground, or (no room) none (it goes to the line's hover tip). */
+export function routeLink(a: Rect, b: Rect, label: string | undefined, boxes: Rect[], board: Rect): { d: string; label?: { x: number; y: number }; hover: { x: number; y: number } } {
+  const lw = label ? label.length * 6.5 + 16 : 0, lh = 18
+  const over = (r: Rect, o: Rect) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h
+  const inside = (r: Rect) => r.x >= board.x && r.y >= board.y && r.x + r.w <= board.x + board.w && r.y + r.h <= board.y + board.h
+  const free = (r: Rect) => inside(r) && ![...boxes, a, b].some((o) => over(r, o))
+  const tries: { d: string; at?: Rect }[] = []
+  const direct = route(a, b)
+  tries.push({ d: direct.d, at: label ? { x: direct.mid.x - lw / 2, y: direct.mid.y - lh / 2, w: lw, h: lh } : undefined })
+  for (const side of [1, -1]) {
+    const edge = side > 0 ? Math.max(a.x + a.w, b.x + b.w) : Math.min(a.x, b.x), bx = edge + side * 14
+    const ay = a.y + Math.min(a.h / 2, 16), by = b.y + Math.min(b.h / 2, 16), ax = side > 0 ? a.x + a.w : a.x, bxx = side > 0 ? b.x + b.w : b.x
+    tries.push({ d: `M ${ax} ${ay} C ${bx} ${ay}, ${bx} ${by}, ${bxx} ${by}`, at: label ? { x: side > 0 ? bx - 2 : bx - lw + 2, y: (ay + by) / 2 - lh / 2, w: lw, h: lh } : undefined })
+  }
+  const bow = (side: number) => ({ x: side > 0 ? Math.max(a.x + a.w, b.x + b.w) + 11 : Math.min(a.x, b.x) - 11, y: (a.y + Math.min(a.h / 2, 16) + b.y + Math.min(b.h / 2, 16)) / 2 })
+  for (const [i, t] of tries.entries()) if (!t.at || free(t.at)) return { d: t.d, hover: i === 0 ? direct.mid : bow(i === 1 ? 1 : -1), ...(t.at && { label: { x: t.at.x + lw / 2, y: t.at.y + lh / 2 } }) }
+  const side = bow(1).x < board.x + board.w - 20 ? 1 : -1
+  return { d: tries[side > 0 ? 1 : 2].d, hover: bow(side) } // no free place for the words: the line alone, its words on hover
 }
 
 /** Where the pointer's tag goes: the place next to the tip that covers the least text (the boxes' heads and rows), best

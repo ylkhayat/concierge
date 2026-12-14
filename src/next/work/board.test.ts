@@ -80,7 +80,7 @@ test('a block answers what it is, what changed and why from what is loaded', () 
   assert.equal(answerFor('why', file, known).body, 'Paused seats are not billed.')
   // not mapped and not changed: says so, never blank
   const auth = { name: 'auth', paths: ['server/auth'] }
-  assert.match(answerFor('what', auth, known).body!, /no summary/)
+  assert.equal(answerFor('what', auth, known).body, undefined) // no summary: nothing said in its place
   assert.deepEqual(answerFor('changed', auth, known).points, ['`session.ts` Refuses a paused seat at sign-in.'])
   assert.equal(answerFor('why', { name: 'web', paths: ['web'] }, known).title, 'web did not change')
   // the board's own line stands in for a missing summary
