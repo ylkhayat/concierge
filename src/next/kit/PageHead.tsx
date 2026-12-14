@@ -47,12 +47,14 @@ export function useRowKeys(box: { current: HTMLElement | null }, back?: () => vo
 /** The way back to a list that is a pane of its own: a view that has one provides it, and every heading under it starts with it. */
 export const BackLead = createContext<ReactNode>(undefined)
 
-export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, help, className = '' }: {
+export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, fit, help, className = '' }: {
   /** what the view is for and its real keys, behind a quiet "?" */
   help?: Help
 
   /** the name and the one line under it are two lines of one block (a long title that gets the room, its status in full under it) */
   stack?: boolean
+  /** a node name takes only the room it needs, so the one line after it follows it on the title's row (default: it holds a fixed share) */
+  fit?: boolean
   /** a dot on the "more" menu: something in it waits for you (the label says what) */
   moreDot?: boolean
   /** the name may take two lines and more of the row (a long title in a narrow window) */
@@ -76,7 +78,7 @@ export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot
     <header className={`flex h-14 min-w-0 shrink-0 items-center gap-3 px-5 ${className}`}>
       {lead}
       {stack ? <div className="flex min-w-0 flex-1 flex-col justify-center">{name}{sub !== undefined && <div className="min-w-0 truncate text-small leading-snug text-fg-3">{sub}</div>}</div> : <>
-      {typeof name === 'string' ? <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1> : <div className={`min-w-0 flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}>{name}</div>}
+      {typeof name === 'string' ? <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1> : <div className={`min-w-0 ${fit ? 'shrink max-w-sm' : `flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}`}>{name}</div>}
       {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
       {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
       </>}
