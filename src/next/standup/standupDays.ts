@@ -30,19 +30,38 @@ const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 export const weekdayOf = (day: string) => WEEKDAY[at(day).getUTCDay()]
 /** "Monday 14 Dec" */
 export const dayWords = (day: string) => `${weekdayOf(day)} ${at(day).getUTCDate()} ${MONTH[at(day).getUTCMonth()]}`
+/** "Mon 14 Dec": the short form, for the day control. */
+export const dayShort = (day: string) => `${weekdayOf(day).slice(0, 3)} ${at(day).getUTCDate()} ${MONTH[at(day).getUTCMonth()]}`
 /** "since Friday": the working day its facts count from. */
 export const sinceWords = (day: string) => `since ${weekdayOf(sinceDay(day))}`
 
-/** What a part of the page is called, and what it says when it holds nothing. */
+/** The first column's title: the span it counts: "Yesterday" for one working day back (and one calendar day), else "Since Friday". */
+export const spanTitle = (day: string) => (sinceDay(day) === addDays(day, -1) ? 'Yesterday' : sinceWords(day).replace(/^s/, 'S'))
+/** The last column's title: "Today", or the weekday of a day that has passed. */
+export const planTitle = (day: string, today: string) => (day === today ? 'Today' : weekdayOf(day))
+
+/** The three columns of the board: what they are called, what an empty one says, and the placeholder of its add field. */
 export type Part = 'did' | 'blockers' | 'next'
-export const PARTS: { id: Part; name: string; none: string; add: string }[] = [
-  { id: 'did', name: 'Done', none: 'Nothing done yet', add: 'Add something you did…' },
-  { id: 'blockers', name: 'Blocked', none: 'Nothing blocks you', add: 'Add a blocker…' },
-  { id: 'next', name: 'Next', none: 'Nothing is waiting on you', add: 'Add a plan for today…' },
+export const PARTS: { id: Part; none: string; add: string }[] = [
+  { id: 'did', none: 'Nothing', add: 'Something you did…' },
+  { id: 'blockers', none: 'Nothing blocks you', add: 'A blocker…' },
+  { id: 'next', none: 'Nothing planned', add: 'A plan for today…' },
 ]
+export const titleOf = (p: Part, day: string, today: string) => (p === 'did' ? spanTitle(day) : p === 'blockers' ? 'Blocked' : planTitle(day, today))
+
+/** The small state icon of a line, by what happened (did), why it is blocked, or what comes next. */
+export type Mark = 'merged' | 'opened' | 'reviewed' | 'approved' | 'closed' | 'feedback' | 'shipped' | 'asked' | 'wall' | 'progress' | 'done'
+  | 'question' | 'answer' | 'ci' | 'waiting' | 'threads' | 'tend' | 'continue' | 'pickup' | 'start' | 'review'
+export const markOfDid = (lead: string): Mark => {
+  const l = lead.toLowerCase()
+  return l.startsWith('merged') ? 'merged' : l.startsWith('opened') ? 'opened' : l.startsWith('got approval') || l.startsWith('approved') ? 'approved' : l.startsWith('reviewed') ? 'reviewed'
+    : l.startsWith('closed') ? 'closed' : l.startsWith('worked in') ? 'feedback' : l.startsWith('shipped') ? 'shipped' : l.startsWith('asked') ? 'asked' : l.startsWith('hit a wall') ? 'wall' : l.startsWith('progress') ? 'progress' : 'done'
+}
+export const markOfBlocker = (kind: Blocker['kind']): Mark => (kind === 'answer' ? 'question' : kind === 'ci' ? 'ci' : 'waiting')
+export const markOfNext = (kind: Next['kind']): Mark => kind
 
 /** One line of a part: a ticket, what happened to it (or what comes next), the project it belongs to. */
-export type Line = { id: string; title: string; what: string; project?: string; url?: string }
+export type Line = { id: string; title: string; what: string; mark: Mark; project?: string; url?: string }
 export type Group = { name?: string; lines: Line[] }
 /** Lines under their project: the project with the most to say first, side quests (no project) last; the order inside is kept. */
 export function groupLines(lines: Line[]): Group[] {

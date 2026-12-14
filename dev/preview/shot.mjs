@@ -46,17 +46,12 @@ if (process.env.SHOT_KEYS) for (const k of process.env.SHOT_KEYS.split(';')) {
   await send('Input.dispatchKeyEvent', { type: k.length === 1 ? 'keyDown' : 'rawKeyDown', key: k, code: k.length === 1 ? (/[a-z]/i.test(k) ? 'Key' + k.toUpperCase() : 'Slash') : k, windowsVirtualKeyCode: k === 'Escape' ? 27 : k.toUpperCase().charCodeAt(0), ...code })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, windowsVirtualKeyCode: k === 'Escape' ? 27 : k.toUpperCase().charCodeAt(0) }); await sleep(500)
   const r = await send('Runtime.evaluate', { expression: `(() => { const a = document.activeElement; return JSON.stringify({ focus: (a?.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 50), tag: a?.tagName, popovers: document.querySelectorAll(':popover-open').length }) })()`, returnByValue: true }); console.log('key', k, r.result.value)
+  if (process.env.SHOT_KEYS_EVAL) { const e = await send('Runtime.evaluate', { expression: process.env.SHOT_KEYS_EVAL, returnByValue: true }); console.log(`after ${k}:`, JSON.stringify(e.result?.value)) }
 }
 if (process.env.SHOT_EVAL) { const r = await send('Runtime.evaluate', { expression: process.env.SHOT_EVAL, returnByValue: true, awaitPromise: true }); console.log('eval:', JSON.stringify(r.result?.value ?? r.result?.description ?? r)) }
 if (process.env.SHOT_PRESS) for (const label of process.env.SHOT_PRESS.split(';')) {
   const r = await send('Runtime.evaluate', { expression: `(() => { const b = [...document.querySelectorAll('button, label')].filter((x) => x.textContent.trim().startsWith(${JSON.stringify(label)}) && !x.disabled).at(-1); if (!b) return 'no button: ' + ${JSON.stringify(label)}; b.scrollIntoView({ block: 'center' }); b.click(); return 'pressed ' + ${JSON.stringify(label)} })()`, returnByValue: true })
   console.log(r.result.value); await sleep(2500)
-}
-// SHOT_KEYS="Escape[;Escape…]": real key events (after the presses), one after another; SHOT_KEYS_EVAL="expr" is evaluated and printed after each
-if (process.env.SHOT_KEYS) for (const key of process.env.SHOT_KEYS.split(';')) {
-  const code = key.length === 1 ? { code: 'Key' + key.toUpperCase() } : { code: key }
-  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, ...code, windowsVirtualKeyCode: key === 'Escape' ? 27 : key.toUpperCase().charCodeAt(0) }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, ...code }); await sleep(700)
-  if (process.env.SHOT_KEYS_EVAL) { const r = await send('Runtime.evaluate', { expression: process.env.SHOT_KEYS_EVAL, returnByValue: true }); console.log(`after ${key}:`, JSON.stringify(r.result?.value)) }
 }
 const shot = await send('Page.captureScreenshot', { format: 'png' })
 writeFileSync(out, Buffer.from(shot.data, 'base64'))

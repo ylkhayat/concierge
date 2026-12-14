@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Blocker, Did, Next } from '../../../server/standup.ts'
-import { copyAll, copyPicked, dayWords, groupLines, inOrder, pickedWords, sinceWords, snapDay, stepDay, workdayAfter, type Line } from './standupDays.ts'
+import { dayShort, markOfBlocker, markOfDid, markOfNext, planTitle, spanTitle, copyAll, copyPicked, dayWords, groupLines, inOrder, pickedWords, sinceWords, snapDay, stepDay, workdayAfter, type Line } from './standupDays.ts'
 
 test('a day is said in words, with the day it counts from', () => {
   assert.equal(dayWords('2026-12-14'), 'Monday 14 Dec')
   assert.equal(sinceWords('2026-12-14'), 'since Friday')
   assert.equal(sinceWords('2026-12-15'), 'since Monday')
   assert.equal(dayWords('2026-12-01'), 'Tuesday 1 Dec')
+  assert.equal(dayShort('2026-12-14'), 'Mon 14 Dec')
 })
 
 test('stepping skips the weekend and stops at today', () => {
@@ -25,7 +26,7 @@ test('a day picked in the calendar becomes the standup that covers it', () => {
   assert.equal(snapDay('2026-12-10', '2026-12-14'), '2026-12-10')
 })
 
-const line = (id: string, project?: string): Line => ({ id, title: id, what: '', project })
+const line = (id: string, project?: string): Line => ({ id, title: id, what: '', mark: 'done', project })
 test('lines group by project, the busiest first, side quests last, order kept inside', () => {
   const g = groupLines([line('A-1', 'Small'), line('S-1'), line('B-1', 'Big'), line('B-2', 'Big'), line('A-2', 'Small'), line('B-3', 'Big')])
   assert.deepEqual(g.map((x) => x.name), ['Big', 'Small', undefined])
@@ -50,4 +51,23 @@ test('a copy of the picked says only those tickets; a copy of all says everythin
   assert.match(all, /\[AC-1\]\(u1\)/)
   assert.match(all, /- A call/)
   assert.match(all, /CI is red on #3/)
+})
+
+test('the first column is named by its span, the last by its day', () => {
+  assert.equal(spanTitle('2026-12-14'), 'Since Friday')
+  assert.equal(spanTitle('2026-12-15'), 'Yesterday')
+  assert.equal(spanTitle('2026-12-11'), 'Yesterday')
+  assert.equal(planTitle('2026-12-14', '2026-12-14'), 'Today')
+  assert.equal(planTitle('2026-12-11', '2026-12-14'), 'Friday')
+})
+
+test('what happened, why it is blocked and what is next each get an icon', () => {
+  assert.equal(markOfDid('Merged'), 'merged')
+  assert.equal(markOfDid('Opened a pull request'), 'opened')
+  assert.equal(markOfDid('Got approval'), 'approved')
+  assert.equal(markOfDid('Worked in the review feedback'), 'feedback')
+  assert.equal(markOfDid('Fixed'), 'done')
+  assert.equal(markOfBlocker('answer'), 'question')
+  assert.equal(markOfBlocker('ci'), 'ci')
+  assert.equal(markOfNext('pickup'), 'pickup')
 })
