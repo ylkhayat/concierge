@@ -2,7 +2,7 @@
 // with a node picked, what it is and every control it has, as real buttons. What stops work asks twice (the arm).
 // It never scrolls as a whole: only the terminals at its foot scroll, inside themselves.
 import { KEYS } from '../../shortcuts.ts'
-import { ArrowUpRight, Bot, Briefcase, Check, Copy, Ellipsis, Eye, Play, Square, SquareTerminal, TerminalSquare, X } from 'lucide-react'
+import { ArrowUpRight, Bot, Briefcase, Check, CircleDot, Copy, CornerDownRight, Ellipsis, Eye, FolderGit2, GitPullRequest, Layers, Monitor, Play, Square, SquareTerminal, TerminalSquare, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Activity } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
@@ -121,6 +121,11 @@ function Overview({ ctx }: { ctx: Ctx }) {
           ))}
         </ul>
         <p className="mt-2 px-2 text-meta text-fg-4">Worktrees in use, of all. <Briefcase aria-hidden className="inline size-3" /> marks where jobs run.</p>
+        <ul aria-label="What the icons mean" className="mt-4 grid grid-cols-2 gap-x-3 gap-y-1.5 px-2 text-meta text-fg-3">
+          {([[Monitor, 'Machine'], [FolderGit2, 'Worktree'], [GitPullRequest, 'Pull request'], [CircleDot, 'Ticket'], [Layers, 'Stack'], [CornerDownRight, 'Side quest'], [Play, 'Run'], [TerminalSquare, 'Command'], [Bot, 'Helper'], [Eye, 'Watch']] as const).map(([Icon, word]) => (
+            <li key={word} className="flex items-center gap-1.5"><Icon aria-hidden className="size-3 shrink-0" />{word}</li>
+          ))}
+        </ul>
       </Block>
     </>
   )
