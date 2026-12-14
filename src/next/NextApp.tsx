@@ -14,7 +14,7 @@ import { useAct } from '../act.ts'
 import { setAway, useAway } from '../away.ts'
 import { knowApps } from '../appColor.ts'
 import { ticketWaits } from '../components/ExecList.tsx'
-import { AwayRepo, HeldBanner } from '../components/NotHere.tsx'
+import { AwayRepo } from '../components/NotHere.tsx'
 import { Avatar, tabOf } from '../components/PrList.tsx'
 import type { SettingsTab } from '../components/Settings.tsx'
 import { SAY } from '../copy.ts'
@@ -340,12 +340,6 @@ export function NextApp() {
   }
 
   const labelled = true // a name under every icon, at every rail width (a tip is not there on touch)
-  // what HeldBanner says: the open item's repository, else the focused one, else every one held (as the old shell)
-  const heldInView = (): [string, string][] => {
-    if (!listed) return []
-    const r = shell.selRepo ?? focus
-    return (r ? (held[r] ? [r] : []) : Object.keys(held)).filter((x) => !away.has(x) && (!focusRepos.length || focusRepos.includes(x))).map((x) => [x, held[x]])
-  }
   const beside = arr === 'three' // the list and the open item side by side
   const listShown = beside || !selected, itemShown = beside || !!selected
   const backLabel = dest === 'inbox' ? 'Inbox' : 'Work' // where the way back goes: the list's own name
@@ -382,7 +376,6 @@ export function NextApp() {
             <Button variant="quiet" size="sm" onClick={() => location.reload()}>Reload</Button>
           </div>
         )}
-        <HeldBanner held={heldInView()} />
         <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
         {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
         {settingsOpen && <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={{ '--settings-nav': beside ? 'clamp(320px, 28%, 400px)' : '15rem' } as React.CSSProperties}>
