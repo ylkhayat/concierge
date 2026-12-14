@@ -53,6 +53,8 @@ import { StatusButton, StatusPopover, toggleStatus } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
+import { KEYS } from '../shortcuts.ts'
+import { KeyHints } from '../design/KeyHints.tsx'
 
 // each view's code comes when the view is first opened (as in the old shell)
 const Agents = lazy(() => import('./agents/Agents.tsx').then((m) => ({ default: m.Agents })))
@@ -253,22 +255,22 @@ export function NextApp() {
   // ── the places: the rail, "More", the palette and the g keys all read these ─────────────────────────────────────
   const place = (d: Dest, icon: LucideIcon, keys?: string, more: Partial<Place> = {}): Place => ({ key: d, label: NAMES[d], icon, href: pathOf(d), on: dest === d && !settingsOpen, go: () => go(d), keys, ...more })
   const main: Place[] = [
-    place('inbox', InboxIcon, 'g i', { badge: shell.needs }),
-    place('work', Layers, 'g w'),
-    place('agents', Pulse, 'g u'),
+    place('inbox', InboxIcon, KEYS.go('i'), { badge: shell.needs }),
+    place('work', Layers, KEYS.go('w')),
+    place('agents', Pulse, KEYS.go('u')),
   ]
-  const own: Place[] = role === 'product' ? [place('plans', Network, 'g p')] : role === 'design' ? [place('design', MapIcon, 'g m', { go: () => go('design', dest === 'design' ? selected : undefined, 'map') })] : []
+  const own: Place[] = role === 'product' ? [place('plans', Network, KEYS.go('p'))] : role === 'design' ? [place('design', MapIcon, KEYS.go('m'), { go: () => go('design', dest === 'design' ? selected : undefined, 'map') })] : []
   const designItems: MenuItem[] = role !== 'design' ? [] : [
     { heading: 'Design' },
     { id: 'design:components', label: 'Components', icon: Component, onSelect: () => go('design', dest === 'design' ? selected : undefined, 'components') },
-    { id: 'design:tokens', label: 'Tokens', icon: SwatchBook, keys: 'g t', onSelect: () => go('design', dest === 'design' ? selected : undefined, 'tokens') },
+    { id: 'design:tokens', label: 'Tokens', icon: SwatchBook, keys: KEYS.go('t'), onSelect: () => go('design', dest === 'design' ? selected : undefined, 'tokens') },
     { separator: true },
   ]
   const moreItems: MenuItem[] = [
     ...designItems,
-    { id: 'standup', label: 'Standup', icon: ClipboardList, keys: `g ${chordOf('standup')}`, onSelect: () => go('standup') },
-    { id: 'skills', label: 'Skills', icon: Library, keys: `g ${chordOf('skills')}`, onSelect: () => go('skills') },
-    ...(repos.length ? [{ id: 'codebase', label: 'Codebase', icon: MapIcon, keys: 'g c', onSelect: () => goCodebase() }] : []),
+    { id: 'standup', label: 'Standup', icon: ClipboardList, keys: KEYS.go(chordOf('standup') ?? ''), onSelect: () => go('standup') },
+    { id: 'skills', label: 'Skills', icon: Library, keys: KEYS.go(chordOf('skills') ?? ''), onSelect: () => go('skills') },
+    ...(repos.length ? [{ id: 'codebase', label: 'Codebase', icon: MapIcon, keys: KEYS.go('c'), onSelect: () => goCodebase() }] : []),
   ]
   const moreOn = !settingsOpen && (dest === 'standup' || dest === 'skills' || dest === 'codebase')
   const chords: Record<string, () => void> = {
@@ -438,6 +440,7 @@ export function NextApp() {
       <StatusPopover pop={statusPop} me={me} refresh={refresh} onSettings={setSettingsOpen} onAgents={() => go('agents')} />
       <AlertsPopover pop={alertsPop} onOpen={openAlert} />
 
+      <KeyHints />
       <PaletteLive selected={selected} onPr={goPr} onTicket={goTicket} keys={keys} commands={[
         ...paletteViews.map((p) => ({ id: p.key, label: `Go to ${p.label}`, run: p.go })),
         ...moreItems.filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i).map((i) => ({ id: i.id, label: `Go to ${i.label}`, run: i.onSelect })),

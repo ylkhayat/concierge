@@ -6,6 +6,7 @@ import './kit.css'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
+import { Kbd } from '../../design/Kbd.tsx'
 
 /** The widest measure of a view's BODY with no list column (Agents, Standup): 1200px, from the heading's own left inset (never centred). The heading itself is not inside it: it spans the content area, at the inbox's x. */
 export const PAGE = 'w-full max-w-300'
@@ -14,8 +15,8 @@ export const PAGE = 'w-full max-w-300'
 export type Help = { what: ReactNode; keys?: [string, string][] }
 const HelpTip = ({ help }: { help: Help }) => (
   <Button variant="ghost" size="sm" icon={CircleHelp} label="About this view" tipSide="bottom"
-          tip={<span className="flex max-w-72 flex-col gap-1 whitespace-normal text-left"><span>{help.what}</span>
-            {help.keys && help.keys.length > 0 && <span className="flex flex-col gap-0.5 opacity-80">{help.keys.map(([k, d]) => <span key={k}><kbd className="font-sans font-semibold">{k}</kbd> {d}</span>)}</span>}</span>} />
+          tip={<span className="flex w-72 max-w-full flex-col gap-2 whitespace-normal text-left"><span>{help.what}</span>
+            {help.keys && help.keys.length > 0 && <span className="flex flex-col gap-1 border-t border-line pt-2">{help.keys.map(([k, d]) => <span key={k} className="flex items-center justify-between gap-3 text-fg-3"><span className="min-w-0">{d}</span><Kbd keys={k} /></span>)}</span>}</span>} />
 )
 
 /** Keys for a view's rows: j / k walk the elements that say `data-nav` inside the box, Esc (when `back` is given) goes back to the list. Never while typing, under a dialog or a popover. */

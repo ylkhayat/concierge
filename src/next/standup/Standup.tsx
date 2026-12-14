@@ -1,6 +1,7 @@
 // Standup, in the new design: a board of three columns that fills the pane and never scrolls the page: what you did
 // since the last standup, what blocks you, what is today. The facts and what you do with them (read, your own lines,
 // the written summary, copy) are the old view's own (src/components/Standup.tsx useStandup); this is how they are laid out and walked.
+import { KEYS } from '../../shortcuts.ts'
 import { Check, ChevronLeft, ChevronRight, Copy, FileText, FileType, PinOff, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useView } from '../../App.tsx'
@@ -107,20 +108,20 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
     <main className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <PageHead name="Standup" moreLabel="More" more={more}
         sub={<span className="flex items-center gap-1 px-0.5">
-          <Button variant="ghost" size="sm" icon={ChevronLeft} label="Previous working day" keys="[" onClick={() => setDay(stepDay(day, -1, today))} />
+          <Button variant="ghost" size="sm" icon={ChevronLeft} label="Previous working day" keys={KEYS.prev} onClick={() => setDay(stepDay(day, -1, today))} />
           <Pop label={<span className="inline-block w-24 text-center">{dayShort(day)}</span>} name="Pick a day" place={{ side: 'bottom', align: 'start' }}>
             <DayPicker day={day} today={today} busy={busy} onPick={setDay} />
           </Pop>
-          <Button variant="ghost" size="sm" icon={ChevronRight} label="Next working day" keys="]" disabled={!past} onClick={() => setDay(stepDay(day, 1, today))} />
-          {past && <Button variant="ghost" size="sm" keys="t" onClick={() => setDay(today)}>Today</Button>}
+          <Button variant="ghost" size="sm" icon={ChevronRight} label="Next working day" keys={KEYS.next} disabled={!past} onClick={() => setDay(stepDay(day, 1, today))} />
+          {past && <Button variant="ghost" size="sm" keys={KEYS.today} onClick={() => setDay(today)}>Today</Button>}
         </span>}
         help={{
           what: 'Pin what you will talk about.',
-          keys: [['j / k', 'walk the rows'], ['h / l, 1 2 3', 'move between columns'], ['Space', 'pin a row'], ['↵', 'open its ticket'], ['[ / ]', 'step a day'], ['t', 'today'], ['c', 'copy'], ['s', 'summary']],
+          keys: [['j / k', 'walk the rows'], ['h / l / 1 / 2 / 3', 'move between columns'], ['Space', 'pin a row'], ['Enter', 'open its ticket'], ['[ / ]', 'step a day'], ['t', 'today'], ['c', 'copy'], ['s', 'summary']],
         }}
         primary={<>
-          <Button variant="quiet" className="relative" keys="s" onClick={() => setSummary(true)}>Summary{written && <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}</Button>
-          <Button variant="primary" icon={copied ? Check : Copy} onClick={copy} disabled={!here || total === 0} keys="c">Copy</Button>
+          <Button variant="quiet" className="relative" keys={KEYS.summary} onClick={() => setSummary(true)}>Summary{written && <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}</Button>
+          <Button variant="primary" icon={copied ? Check : Copy} onClick={copy} disabled={!here || total === 0} keys={KEYS.copy}>Copy</Button>
         </>} />
       <div className="shrink-0 px-5 pb-3 @4xl:hidden">
         <Tabs as="tab" full label="Column" value={IDS[col]} onChange={(v) => setCol(IDS.indexOf(v))}

@@ -135,6 +135,42 @@
   font-size: var(--text-meta); font-weight: 500; line-height: 1.35; text-align: left; white-space: normal;
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+/* the key chip (Kbd.tsx): a small cap with a hair of depth under it. Chords sit close, the steps of a sequence a little apart */
+.kbd-group { display: inline-flex; align-items: center; gap: 0.375rem; flex: none; white-space: nowrap; }
+.kbd-seq { display: inline-flex; align-items: center; gap: 0.25rem; }
+.kbd-chord { display: inline-flex; align-items: center; gap: 0.125rem; }
+.kbd-or { color: var(--fg-4); font-size: var(--text-micro); }
+.kbd {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 1.25rem; min-width: 1.25rem; padding: 0 0.3125rem;
+  border-radius: var(--radius-chip); border: 1px solid var(--line-strong); border-bottom-width: 2px; background: var(--fill); color: var(--fg-2);
+  font-family: var(--font-mono); font-size: var(--text-micro); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+/* the new design's tooltip: a raised surface of the theme (reads in dark and in light), not the page's ink. The label at
+   the left, its keys at the right; it enters from its side (--tip-from) and, passing from one tip to the next, at once */
+html[data-design='next'] .pop.tip {
+  --tip-from: 0 3px; max-width: min(300px, 90vw); padding: 0.375rem 0.5rem 0.375rem 0.625rem; border-radius: var(--radius-ctl);
+  background: var(--surface-2); color: var(--fg-1); box-shadow: var(--e2); font-size: var(--text-small); font-weight: 450; line-height: 1.4;
+  scale: none; translate: 0 0; opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete;
+}
+html[data-design='next'] .pop.tip[data-side='bottom'] { --tip-from: 0 -3px; }
+html[data-design='next'] .pop.tip[data-side='right'] { --tip-from: -3px 0; }
+html[data-design='next'] .pop.tip[data-side='left'] { --tip-from: 3px 0; }
+html[data-design='next'] .pop.tip:not(:popover-open) { opacity: 0; scale: none; translate: var(--tip-from); transition-timing-function: var(--ease-in); }
+@starting-style { html[data-design='next'] .pop.tip:popover-open { opacity: 0; scale: none; translate: var(--tip-from); } }
+html[data-design='next'] .pop.tip[data-instant] { transition: none; }
+@media (prefers-reduced-motion: reduce) { html[data-design='next'] .pop.tip { transition: none; translate: none; } }
+.tip-row { display: flex; align-items: center; gap: 0.75rem; }
+.tip-text { min-width: 0; flex: 1 1 auto; text-wrap: balance; }
+.tip-row .kbd-group { margin-left: auto; }
+/* the keys shown while ⌘ / Ctrl is held (KeyHints.tsx): one overlay in the top layer, its badges placed by hand */
+.key-hints { position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.key-hints > .kbd-group { position: absolute; pointer-events: none; box-shadow: var(--e2); border-radius: var(--radius-chip); background: var(--surface-2); }
+html[data-design='next'] .key-hints { transition: opacity var(--dur-fast) var(--ease-out), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete; scale: none; opacity: 1; }
+html[data-design='next'] .key-hints:not(:popover-open) { opacity: 0; scale: none; }
+@starting-style { html[data-design='next'] .key-hints:popover-open { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { html[data-design='next'] .key-hints { transition: none; } }
+
 /* a hover card and a menu: a raised panel */
 @utility hover-card {
   width: 20rem; max-width: 90vw; overflow: hidden; border-radius: var(--radius-ctl); background: var(--surface-2); box-shadow: var(--e3);

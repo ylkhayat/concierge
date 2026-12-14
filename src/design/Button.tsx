@@ -12,6 +12,7 @@ import { Check, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
 import { useAct, type Act } from '../act.ts'
 import { Spinner } from './Spinner.tsx'
+import { nextOn } from './Kbd.tsx'
 import { Tip } from './Tip.tsx'
 import type { Side } from './pop.ts'
 
@@ -77,7 +78,7 @@ function Any({ act, busy, done, error, variant, size = 'md', tone, icon: Icon, i
   return (
     <>
       {why === 'above' && <Why>{err}</Why>}
-      {said || keys ? <Tip text={said ?? label} keys={keys} labels={!tip} side={tipSide}>{button}</Tip> : button}
+      {said || keys ? <Tip text={said ?? label ?? (keys && nextOn() && typeof children === 'string' ? children : undefined)} keys={keys} labels={!tip} side={tipSide}>{button}</Tip> : button}
       {why === 'beside' && <Why>{err}</Why>}
     </>
   )

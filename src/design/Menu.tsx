@@ -11,6 +11,7 @@
 import { Check, ChevronsUpDown, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Button, type ButtonProps } from './Button.tsx'
+import { Kbd, nextOn } from './Kbd.tsx'
 import { move, navKey, typeTo } from './listNav.ts'
 import { anchorTo, hide, placeNow, type Place } from './pop.ts'
 
@@ -85,7 +86,7 @@ export function Menu({ items, side = 'bottom', align = 'start', ...button }: But
     node: <>
       {i.icon && <i.icon aria-hidden className="size-3.5 shrink-0 opacity-80" />}
       <span className="min-w-0 flex-1"><span className="block truncate">{i.label}</span>{i.hint && <span className="block text-meta font-normal text-fg-3">{i.hint}</span>}</span>
-      {i.keys && <kbd className="shrink-0 font-sans text-meta text-fg-4">{i.keys}</kbd>}
+      {i.keys && (nextOn() ? <Kbd keys={i.keys} /> : <kbd className="shrink-0 font-sans text-meta text-fg-4">{i.keys}</kbd>)}
     </>,
   }))
   const l = useList({ rows, place: { side, align } })

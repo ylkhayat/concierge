@@ -18,6 +18,7 @@ import { Skeleton, SkeletonBox } from '../design/Skeleton.tsx'
 import { Spinner, Waiting } from '../design/Spinner.tsx'
 import { StateBadge } from '../design/StateBadge.tsx'
 import { HoverCard, Tip } from '../design/Tip.tsx'
+import { Kbd } from '../design/Kbd.tsx'
 import { TONE, TONES } from '../design/tone.ts'
 import { Pick, PickPill } from '../ui/Pick.tsx'
 
@@ -100,6 +101,9 @@ function Tips() {
       <Row label="Tip">
         <Tip text="Copies the branch name"><Button variant="quiet" icon={Copy}>On a button</Button></Tip>
         <Button variant="ghost" icon={Search} label="Search" keys="⌘K" />
+        <Tip text="Jumps anywhere" keys="mod+k"><Button variant="quiet" icon={Copy}>With its key</Button></Tip>
+        <Tip text="Goes to the inbox" keys="g i" side="bottom"><Button variant="outline">A sequence</Button></Tip>
+        <span className="flex items-center gap-2 text-small text-fg-3">Kbd: <Kbd keys="mod+k" /><Kbd keys="g 1" /><Kbd keys="shift+?" /><Kbd keys="Enter" /><Kbd keys="[" /><Kbd keys="j / k" /></span>
         <Tip text="Opens under it" side="bottom"><Button variant="outline">bottom</Button></Tip>
         <Tip text="Opens beside it" side="right"><Button variant="outline">right</Button></Tip>
         <Tip text="A word, an icon or a badge that isn't a control takes the focus itself" focusable><span className="text-small text-fg-2 underline decoration-fg-4 decoration-dotted underline-offset-4">a word that explains itself</span></Tip>
