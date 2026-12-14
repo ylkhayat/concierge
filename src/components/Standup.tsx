@@ -11,6 +11,7 @@ import { Button } from '../design/Button.tsx'
 import { Dialog, Sheet } from '../design/Dialog.tsx'
 import { Menu } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
+import type { Say } from '../toast.ts'
 import { PageHead, PAGE, useBoxWidth } from '../next/kit/PageHead.tsx'
 
 // days as YYYY-MM-DD in your own time zone: "did" counts from the start of one of them
@@ -79,7 +80,7 @@ export function useStandup(from: string, picked: string[], toast: (m: string, to
  * tickets since the last working day) as sentences you can read out, plus your own lines (what only you know). Copy
  * gives the same three parts as a message; the written version beside it says them in the model's words.
  */
-export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (id: string) => void; toast: (m: string, tone?: 'ok' | 'error') => void; tickets?: TicketView[] }) {
+export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (id: string) => void; toast: Say; tickets?: TicketView[] }) {
   // the day "did" counts from: the last working day unless you pick another (in the URL)
   const [from, setFromState] = useState(() => /^\d{4}-\d\d-\d\d$/.test(param('since') ?? '') ? param('since')! : lastWorkday())
   const setFrom = (k: string) => { setFromState(k); setParam('since', k === lastWorkday() ? null : k) }
@@ -109,22 +110,24 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
       </div>
     )
     return (
-      <main ref={root} className="flat min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className={`${PAGE} flex min-h-full flex-col`}>
-          <PageHead name="Standup" sub={subtitle} primary={!failed && (
-            <>
-              {s && !aside && <Menu variant="ghost" size="sm" icon={Plus} items={[
-                { id: 'did', label: 'What you did', onSelect: () => setAdding('did') },
-                { id: 'blockers', label: 'A blocker', onSelect: () => setAdding('blockers') },
-                { id: 'next', label: 'What is next', onSelect: () => setAdding('next') },
-              ]}>Add…</Menu>}
-              {s && !aside && <Button variant="ghost" size="sm" icon={NotebookText} onClick={() => setSheet(true)} aria-haspopup="dialog">Summary</Button>}
+      <main ref={root} className="flat flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
+        <PageHead name="Standup" sub={subtitle} moreLabel="Add a line, the summary"
+                  help={{ what: 'What you did, what blocks you and what is next, since the last working day: say it, or copy it as a message.', keys: [['Space', 'over a ticket picks what to talk about'], ['Esc', 'lets every pick go'], ['↵', 'adds your own line']] }}
+                  more={s && !aside && !failed ? [
+                    { heading: 'Add a line of your own' },
+                    { id: 'did', label: 'What you did', icon: Plus, onSelect: () => setAdding('did') },
+                    { id: 'blockers', label: 'A blocker', icon: Plus, onSelect: () => setAdding('blockers') },
+                    { id: 'next', label: 'What is next', icon: Plus, onSelect: () => setAdding('next') },
+                    { separator: true },
+                    { id: 'summary', label: 'The written summary', icon: NotebookText, onSelect: () => setSheet(true) },
+                  ] : undefined}
+                  primary={!failed && (
               <Button variant="primary" icon={copied ? Check : Copy} onClick={copy} disabled={!s || empty}
                       tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blockers, next) as a message'}>
                 Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
               </Button>
-            </>
           )} />
+        <div className={`${PAGE} flex flex-1 flex-col`}>
           <div className="flex flex-1 flex-col px-5 pb-4">
             {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
             {!s && !failed ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : !s ? (
@@ -135,7 +138,7 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
             ) : (
               <div className="mt-3 grid flex-1 content-start gap-x-8" style={{ gridTemplateColumns: aside ? 'minmax(0, 1fr) 20rem' : 'minmax(0, 1fr)' }}>
                 <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket}
-                             notes={notes} onNotes={(st, l) => setNotes(st, l)} inline={inline} />
+                             notes={notes} onNotes={(st, l) => { const before = notes[st] ?? []; setNotes(st, l); if (l.length < before.length) toast('Removed your line', 'ok', { undo: () => setNotes(st, before) }) }} inline={inline} />
                 {aside && <aside className="min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
               </div>
             )}

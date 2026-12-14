@@ -5,7 +5,8 @@ import { ArrowDownRight, ArrowLeft, ArrowUpRight, Copy, Minus, Sparkles, Trash2,
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source, Verdict } from '../../server/skills.ts'
 import { api, designNow } from '../lib.ts'
-import { BESIDE, LIST_W, PageHead, useBoxWidth } from '../next/kit/PageHead.tsx'
+import type { Say } from '../toast.ts'
+import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Tabs } from './Tabs.tsx'
@@ -22,7 +23,7 @@ type Suggest = { suggestions: (Advice & { change: string })[]; costUsd: number; 
 /** A proposal as the server keeps it: the last one written, whether one is being written now, and why the last try failed. */
 type Kept<T> = { result?: T; busy: boolean; error?: string }
 const ago = (at: string) => { const m = Math.round((Date.now() - Date.parse(at)) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }
-type Toast = (m: string, tone?: 'ok' | 'error') => void
+type Toast = Say
 type Scope = 'all' | 'mine' | 'company' | 'others'
 type Sort = 'used' | 'trending' | 'work' | 'tokens'
 
@@ -260,6 +261,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const compact = nx && width < 1280
   const cols = compact ? { gridTemplateColumns: 'minmax(0,1fr) 2.5rem 2.25rem' } : undefined
   const [pane, setPane] = useState<'list' | 'detail'>('list')
+  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
   const back = nx && !beside ? <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All skills</Button> : undefined
   const setSel = (n?: string) => { setSelState(n); setPane('detail') }
   const load = () => refresh('/skills/view')
@@ -274,11 +276,13 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     return scoped.sort((a, b) => key[sort](b) - key[sort](a) || a.name.localeCompare(b.name))
   }, [v, scope, sort, days, role, roles.data])
   const cur = rows.find((r) => r.name === sel)
+  const watch = rows.filter((r) => r.runs >= 3 && r.verdict !== 'good').length
 
   return (
     <div ref={root} className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       <aside style={nx && beside ? LIST_W : undefined} className={nx ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}` : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'}>
-        {nx && <PageHead name="Skills" primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
+        {nx && <PageHead name="Skills" sub={v ? `${rows.length} skill${rows.length === 1 ? '' : 's'}${watch ? ` · ${watch} want${watch === 1 ? 's' : ''} a look` : ''}` : undefined}
+                         help={{ what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.', keys: [['j / k', 'walk the skills'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
         <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
           {!nx && <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
             <span className="ml-auto"><Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} /></span>
@@ -290,12 +294,25 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
             <Tabs size="sm" label="Sort" value={sort} onChange={setSort} options={([['used', 'Runs'], ['trending', 'Trend'], ['work', 'Needs work'], ['tokens', 'Tokens']] as const).map(([k, l]) => ({ id: k, label: l }))} />
           </div>
         </div>
-        <div style={cols} className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 ${nx ? 'px-5' : 'px-4'}`}><span>Skill</span>{!compact && <span>{days}d</span>}<span className="text-right">Runs</span><span className="text-right">Score</span></div>
-        <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {!nx && <div style={cols} className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 px-4`}><span>Skill</span>{!compact && <span>{days}d</span>}<span className="text-right">Runs</span><span className="text-right">Score</span></div>}
+        <div className={`min-h-0 flex-1 overflow-y-auto pb-3 ${nx ? 'border-t border-line' : ''}`}>
           {nx && <Button variant="ghost" onClick={() => setSel(undefined)} aria-current={!sel} className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'bg-accent-soft/50' : ''}`}><span className="text-small font-medium text-fg-1">Overview</span><span className="text-meta text-fg-3">totals and what to do</span></Button>}
           {!v ? q.isError
             ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs.<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
-            : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => (
+            : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => nx ? (
+            <Button variant="bare" key={r.name} data-row onClick={() => setSel(r.name)} aria-current={sel === r.name && beside ? 'true' : undefined}
+                    title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
+                    className={`flex h-14 w-full items-center gap-3 border-b border-line px-5 text-left transition-colors ${sel === r.name && beside ? 'bg-accent-soft/50' : 'hover:bg-hover/60'}`}>
+              <span className={`size-2 shrink-0 rounded-full ${r.runs >= 3 ? VERDICT[r.verdict].dot : 'bg-fill-strong'}`} aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5"><span className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
+                  {feature.has(r.name) && <Workflow className="size-3 shrink-0 text-fg-4" aria-label={`Concierge runs it: ${feature.get(r.name)}`} />}
+                  {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}</span>
+                <span className="block truncate text-meta text-fg-3">{r.runs ? `${r.runs} run${r.runs === 1 ? '' : 's'} in ${days} days` : 'No runs in this period'}{r.runs >= 3 ? ` · ${VERDICT[r.verdict].label}, score ${r.score}` : r.runs ? ' · too few runs to judge' : ''}</span>
+              </span>
+              {!compact && <Spark perDay={r.perDay} days={days} />}
+            </Button>
+          ) : (
             <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} style={cols} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 ${nx ? '!px-5' : 'px-4'} py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
               <span className="flex min-w-0 items-center gap-1.5">
@@ -410,7 +427,7 @@ function Overview({ lead, v, rows, feature, onPick, toast }: { lead?: ReactNode;
 function Detail({ lead, r, days, toast, onRemoved, owner, role, feature }: { r: Row; days: number; toast: Toast; onRemoved: () => void; owner: Owner; role: Role; feature?: string; lead?: ReactNode }) {
   // another role's skill: used as it is, changed only from that role
   const mine = owner === 'shared' || owner === role
-  const own = (o: Owner) => api('/roles/skill', { name: r.name, owner: o }).then(() => { refresh('/roles'); toast(o === 'shared' ? 'Shared with every role' : `Now only ${ROLES[o].label}'s`) }, (e: Error) => toast(e.message, 'error'))
+  const own = (o: Owner, undo = true): Promise<void> => api('/roles/skill', { name: r.name, owner: o }).then(() => { refresh('/roles'); toast(o === 'shared' ? 'Shared with every role' : `Now only ${ROLES[o].label}'s`, 'ok', designNow() === 'next' && undo ? { undo: () => void own(owner, false) } : undefined) }, (e: Error) => toast(e.message, 'error'))
   // kept on the server: written in the background (a minute or two), there when you come back
   const kept = useApi<Kept<Improve>>(`/skills/advice?name=${encodeURIComponent(r.name)}`, { refetchInterval: (q) => (q.state.data?.busy ? 3000 : false) })
   const imp = kept.data?.result, asking = !!kept.data?.busy
