@@ -32,7 +32,8 @@ export function useHeldList<T extends Keyed & { section?: string }>(live: T[] | 
   return {
     held, pill: pillOf(held), letIn,
     bind: {
-      onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false), onFocus: () => setWithin(true),
+      onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false), // (the keyboard only: a click leaves its focus on the row, and that must not hold the list for good)
+      onFocus: (e: React.FocusEvent<HTMLElement>) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) setWithin(true) },
       onBlur: (e: React.FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setWithin(false) },
     },
   }

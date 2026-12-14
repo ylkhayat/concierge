@@ -96,7 +96,7 @@ function TunePanel({ children }: { children: ReactNode }) {
       <Button ref={btn} variant="outline" size="sm" popoverTarget={id} aria-expanded={open} aria-controls={id} aria-haspopup="dialog"
               onClick={(e) => { e.preventDefault(); if (pop.current?.matches(':popover-open')) hide(pop.current); else if (pop.current && btn.current) showAt(pop.current, btn.current, { side: 'bottom', align: 'end' }) }}
               className={open ? 'bg-fill-strong' : ''}>Tune</Button>
-      <div ref={pop} id={id} popover="auto" role="dialog" aria-label="Tune the forecast" className="pop flex w-max max-w-[92vw] flex-col items-start gap-3 overflow-visible rounded-ctl bg-surface-2 p-3 text-small shadow-e2">{children}</div>
+      <div ref={pop} id={id} popover="auto" role="dialog" aria-label="Tune the forecast" className="pop hidden w-max max-w-[92vw] flex-col items-start open:flex gap-3 overflow-visible rounded-ctl bg-surface-2 p-3 text-small shadow-e2">{children}</div>
     </>
   )
 }

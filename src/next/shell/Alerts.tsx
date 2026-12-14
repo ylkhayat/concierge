@@ -175,7 +175,7 @@ export function AlertsPopover({ pop, onOpen, onSettings, isOpen }: { pop: RefObj
   )
   return (
     <div ref={pop} popover="auto" role="dialog" aria-label="Alerts" onKeyDown={onKey}
-         className="pop rail-pop flex h-144 max-h-full w-128 max-w-full flex-col overflow-hidden rounded-card bg-surface-2 shadow-e2">
+         className="pop rail-pop hidden h-144 max-h-full w-128 max-w-full flex-col overflow-hidden rounded-card bg-surface-2 shadow-e2 open:flex">
       <header className="flex h-11 shrink-0 items-center gap-1 px-3">
         <h2 className="text-small font-semibold text-fg-1">Alerts</h2>
         <span className="flex-1" />
