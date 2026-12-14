@@ -1,7 +1,7 @@
 // The graph itself: one SVG of wires under absolutely placed nodes, every box from graph.ts. Nothing here decides where a
 // thing goes; it draws what the layout says, lights a lineage, dims what the filter leaves out, and says what a node is
 // when the pointer rests on it (a tag inside the canvas, never a popover: the keys keep working).
-import { Bot, Briefcase, Check, Clock, Eye, Inbox, Play, TerminalSquare } from 'lucide-react'
+import { Bot, Briefcase, Check, CircleDot, Clock, CornerDownRight, Eye, FolderGit2, GitPullRequest, Inbox, Layers, Monitor, Play, TerminalSquare, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ago } from '../../time.ts'
 import { elapsed, lineOf, stateWord, type AgentRow } from './agentRows.ts'
@@ -102,6 +102,18 @@ export function Ring({ row, size = 'size-2.5' }: { row: AgentRow; size?: string 
 }
 const askWord = (r: AgentRow) => (r.vanishedAt ? undefined : r.mark === 'asks' ? 'asks you' : r.mark === 'failed' ? 'failed' : undefined)
 
+/** What a run works on, as the lists show it: a pull request, a ticket, a stack, a side quest, or a run of its own. */
+export const workKind = (row: Pick<AgentRow, 'ref' | 'depth'> & { run: { kind: string } }): { Icon: LucideIcon; word: string } =>
+  row.depth === 1 ? { Icon: CornerDownRight, word: 'Side quest' }
+  : row.run.kind === 'pr' ? { Icon: GitPullRequest, word: 'Pull request' }
+  : row.ref === 'stack' ? { Icon: Layers, word: 'Stack' }
+  : /^[A-Z][A-Z0-9]*-\d+/.test(row.ref) ? { Icon: CircleDot, word: 'Ticket' }
+  : { Icon: Play, word: 'Run' }
+function KindIcon({ row }: { row: AgentRow }) {
+  const { Icon, word } = workKind(row)
+  return <Icon aria-label={word} className="size-3 shrink-0 text-fg-3" />
+}
+
 function AgentCard({ row, side, D, now, w }: { row: AgentRow; side: boolean; D: Graph['density']; now: number; w: number }) {
   const ask = askWord(row), clock = row.vanishedAt ? 'ended' : elapsed(row.run.since, now)
   const askEl = ask && <span className={`shrink-0 rounded-chip px-1 text-micro font-medium ${row.mark === 'failed' ? 'bg-fail/15 text-fail-text' : 'bg-wait/15 text-wait-text'}`}>{ask}</span>
@@ -112,6 +124,7 @@ function AgentCard({ row, side, D, now, w }: { row: AgentRow; side: boolean; D: 
   if (D === 'compact') return (
     <span className="flex h-full items-center gap-2 px-2">
       <Ring row={row} size="size-2" />
+      <KindIcon row={row} />
       <span className="max-w-24 shrink-0 truncate font-mono text-micro text-fg-3">{row.ref}</span>
       {w - (ask ? 70 : 0) >= 200 ? <span className={`min-w-0 flex-1 truncate ${side ? 'text-meta' : 'text-small'} text-fg-1`}>{row.title}</span> : <span className="flex-1" />}
       {askEl}
@@ -122,6 +135,7 @@ function AgentCard({ row, side, D, now, w }: { row: AgentRow; side: boolean; D: 
     <span className="flex h-full flex-col justify-center gap-0.5 px-2.5">
       <span className="flex h-4 items-center gap-2">
         <Ring row={row} />
+        <KindIcon row={row} />
         <span className="max-w-32 shrink-0 truncate font-mono text-micro leading-4 text-fg-3">{row.ref}</span>
         {askEl}
         <span className="flex-1" />
@@ -151,7 +165,7 @@ function KidChip({ k, D, w }: { k: KidNode; D: Graph['density']; w: number }) {
 // ---- machines and worktrees -------------------------------------------------------------------------------------------
 function MachineHead({ n, D }: { n: GNode; D: Graph['density'] }) {
   const m = n.machine!
-  const dot = <span aria-hidden className={`size-2 shrink-0 rounded-full ${m.up ? 'bg-ok' : 'bg-fail'}`} />
+  const dot = <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : 'text-fail'}`} />
   const use = <span className="shrink-0 text-micro tabular-nums text-fg-3">{m.inUse} / {m.total}</span>
   const jobs = m.jobs && <Briefcase aria-hidden className="size-3 shrink-0 text-fg-3" />
   if (D === 'dots') return (
@@ -179,7 +193,7 @@ function StripHead({ n }: { n: GNode }) {
   const m = n.machine!
   return (
     <span className="flex h-full items-center gap-2 px-2">
-      <span aria-hidden className={`size-2 shrink-0 rounded-full ${m.up ? 'bg-ok' : 'bg-fail'}`} />
+      <Monitor aria-hidden className={`size-3.5 shrink-0 ${m.up ? 'text-ok' : 'text-fail'}`} />
       <span className="min-w-0 max-w-1/2 truncate text-meta font-semibold text-fg-1">{m.name}</span>
       <span className="shrink-0 text-micro tabular-nums text-fg-3">{m.inUse} / {m.total}</span>
       {m.jobs && <Briefcase aria-hidden className="size-3 shrink-0 text-fg-3" />}
@@ -188,11 +202,10 @@ function StripHead({ n }: { n: GNode }) {
 }
 function SlotChip({ n, D }: { n: GNode; D: Graph['density'] }) {
   const x = n.slot!, held = x.busy
-  const square = held ? 'bg-run' : x.adhoc ? 'border border-dashed border-fg-3' : 'border border-fg-3'
   const name = x.adhoc ? (x.path.split('/').pop() ?? x.path) : D === 'dots' ? `${x.slot}` : `pool ${x.slot}`
   return (
     <span className="flex h-full items-center gap-2 px-1.5">
-      <span aria-hidden style={{ opacity: n.heat }} className={`size-2.5 shrink-0 rounded-chip ${square}`} />
+      <FolderGit2 aria-hidden style={{ opacity: n.heat }} className={`size-3 shrink-0 ${held ? 'text-run' : 'text-fg-4'}`} />
       <span className={`min-w-0 flex-1 truncate font-mono text-micro ${held ? 'text-fg-2' : 'text-fg-4'}`}>{name}<span className="text-fg-4"> · {x.repo.split('/').pop()}</span></span>
       {x.adhoc && D === 'comfortable' && <span className="shrink-0 text-micro text-fg-4">own</span>}
     </span>
