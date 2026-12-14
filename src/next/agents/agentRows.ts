@@ -10,6 +10,8 @@ export type Run = {
   key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string
   tasks: number; ended: number; watches?: Watch[]; parent?: string; role?: string; helpers?: number
   doing?: string; costUsd?: number
+  kids?: import('./graph.ts').Kid[] // what it started, a helper's own under it (newer servers)
+  session?: string // its Claude session, for the resume command (newer servers)
 }
 export type Held = Slot & { pr?: string; label?: string; run?: string }
 export type Host = { name: string; up: boolean; here: boolean }
@@ -31,6 +33,7 @@ export type AgentRow = {
   ask?: Asked // the Inbox's word on it: it asked you something, or its run failed
   run: Run
   vanishedAt?: number // it left the data: kept, dimmed, for a minute
+  slotPath?: string // the worktree it held when last seen: a run that left stays drawn there
 }
 
 const MIN = 60_000
