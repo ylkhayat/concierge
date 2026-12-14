@@ -14,7 +14,7 @@ export function addHint(el: HTMLElement, keys: string) {
 export const registered = () => [...entries]
 
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
-export type Spot = { left: number; top: number; keys: string }
+export type Spot = { left: number; top: number; keys: string; centred?: boolean }
 
 /** How wide the badge is, about: a cap is 20px, the gaps between them 2–6. Enough to keep it on screen. */
 export const badgeWidth = (keys: string) => parseAlternatives(keys).reduce((w, a) => w + parseKeys(a, true).reduce((n, c) => n + c.reduce((m, k) => m + Math.max(20, 8 * k.label.length + 8) + 2, 0) + 4, 0) + 8, 0)
@@ -28,7 +28,7 @@ export function badgeSpot(r: Rect, win: { width: number; height: number }, keys:
   const bw = badgeWidth(keys)
   // a tall, narrow control (a rail item: icon over its word): the badge takes the word's place, centred, so it covers
   // neither the icon nor the item under it
-  if (r.height >= 44 && r.width <= 96) return { keys, left: Math.round(Math.max(bw + 2, Math.min(r.left + r.width / 2 + bw / 2, win.width - 2))), top: Math.round(Math.min(r.bottom - 13, win.height - 12)) }
+  if (r.height >= 44 && r.width <= 96) return { keys, centred: true, left: Math.round(r.left + r.width / 2), top: Math.round(Math.min(r.bottom - 13, win.height - 12)) }
   // the badge's right edge sits a little past the control's, its middle on the control's bottom edge
   return { keys, left: Math.round(Math.max(bw + 2, Math.min(r.right + 2, win.width - 2))), top: Math.round(Math.max(12, Math.min(r.bottom - 2, win.height - 12))) }
 }
