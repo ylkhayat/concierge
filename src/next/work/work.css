@@ -139,11 +139,10 @@
 }
 @media (prefers-reduced-motion: reduce) { .work-tab { transition: none; } .work-box[data-pulse], .work-side[data-pulse] { animation: none; box-shadow: var(--e1), 0 0 0 2px var(--accent); } }
 
-/* the cards fail together: their one reason and one retry are said above them, so the card's own copy stays hidden */
+/* the cards fail together: their one reason and one retry are said above them (the cards are told to be quiet: TopicCard's quiet) */
 .work-failed { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-radius: var(--radius-ctl); background: color-mix(in oklch, var(--st-wait) 10%, transparent); padding: 0.5rem 0.75rem; box-shadow: inset 2px 0 0 var(--st-wait); }
 .work-failed > p { min-width: 0; font-size: var(--text-small); color: var(--fg-1); }
 .work-failed > :not(p) { flex: none; }
-[data-failed] .card [role='alert'] { display: none; }
 
 /* the "more" menu: its height is capped by the kit; a fade at its foot says there is more below, and goes at the end */
 .work-row1 .menu-pop::after { content: ''; position: sticky; bottom: 0; display: block; height: 1.75rem; margin-top: -1.75rem; pointer-events: none; opacity: 0;
@@ -156,9 +155,6 @@
 .work-view::before { content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 0.75rem; pointer-events: none; opacity: 0;
   background: linear-gradient(to bottom, var(--bg-app), transparent); animation: work-fade-in linear both; animation-timeline: --work-scroll; animation-range: 0 1.5rem; }
 @keyframes work-fade-in { from { opacity: 0; } to { opacity: 1; } }
-
-/* "Start over" of a card pair is the page's own Confirm, under the card; the card's own copy stays, unseen, for its room */
-[data-over] .card button[title^='Both are up to date'] { visibility: hidden; }
 
 /* "Start over": the kit lays both its words (the plain one and the armed one) in one cell as wide as the longer; the plain one is set to the icon's side, so the two read as one */
 .work-startover .grid > span { text-align: left; }
