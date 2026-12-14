@@ -39,7 +39,14 @@ if (process.env.SHOT_CLICK) for (const one of process.env.SHOT_CLICK.split(';'))
 // SHOT_PRESS="Label[;Label…]": press the button with that text (the last one on the page that has it), one after another
 // SHOT_THEN_HOVER="x,y": rest the pointer there after the clicks
 if (process.env.SHOT_THEN_HOVER) { const [x, y] = process.env.SHOT_THEN_HOVER.split(',').map(Number); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await sleep(Number(process.env.SHOT_HOVER_MS) || 900) }
+// SHOT_KEYS="j;j;k;Escape;/": real key events (keyDown/keyUp), one after another; after each prints the focused element's text and the open popovers
 // SHOT_EVAL="expr": evaluate it in the page (after the hover) and print what it returns
+if (process.env.SHOT_KEYS) for (const k of process.env.SHOT_KEYS.split(';')) {
+  const code = k.length === 1 ? { text: k, unmodifiedText: k } : {}
+  await send('Input.dispatchKeyEvent', { type: k.length === 1 ? 'keyDown' : 'rawKeyDown', key: k, code: k.length === 1 ? (/[a-z]/i.test(k) ? 'Key' + k.toUpperCase() : 'Slash') : k, windowsVirtualKeyCode: k === 'Escape' ? 27 : k.toUpperCase().charCodeAt(0), ...code })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, windowsVirtualKeyCode: k === 'Escape' ? 27 : k.toUpperCase().charCodeAt(0) }); await sleep(500)
+  const r = await send('Runtime.evaluate', { expression: `(() => { const a = document.activeElement; return JSON.stringify({ focus: (a?.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 50), tag: a?.tagName, popovers: document.querySelectorAll(':popover-open').length }) })()`, returnByValue: true }); console.log('key', k, r.result.value)
+}
 if (process.env.SHOT_EVAL) { const r = await send('Runtime.evaluate', { expression: process.env.SHOT_EVAL, returnByValue: true, awaitPromise: true }); console.log('eval:', JSON.stringify(r.result?.value ?? r.result?.description ?? r)) }
 if (process.env.SHOT_PRESS) for (const label of process.env.SHOT_PRESS.split(';')) {
   const r = await send('Runtime.evaluate', { expression: `(() => { const b = [...document.querySelectorAll('button, label')].filter((x) => x.textContent.trim().startsWith(${JSON.stringify(label)}) && !x.disabled).at(-1); if (!b) return 'no button: ' + ${JSON.stringify(label)}; b.scrollIntoView({ block: 'center' }); b.click(); return 'pressed ' + ${JSON.stringify(label)} })()`, returnByValue: true })

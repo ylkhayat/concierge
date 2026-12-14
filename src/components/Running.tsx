@@ -88,7 +88,7 @@ function Terminal({ r, only, children }: { r: Run; only?: Watch; children: React
   const hide = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => { try { pop.current?.hidePopover() } catch { /* gone */ } setOpen(false) }, 180) }
   const list = (tasks ?? []).filter((t) => !t.parent).sort((a, b) => Number(b.alive) - Number(a.alive) || b.at.localeCompare(a.at)).slice(0, 3)
   return (
-    <span onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ anchorName: `--${id}` } as CSSProperties} className="flex min-w-0 flex-1">
+    <span onMouseEnter={show} onMouseLeave={hide} onFocus={designNow() === 'next' ? undefined : show} onBlur={hide} style={{ anchorName: `--${id}` } as CSSProperties} className="flex min-w-0 flex-1">
       {children}
       <div ref={pop} popover="manual" onMouseEnter={show} onMouseLeave={hide}
            style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-block, flip-inline', inset: 'auto' } as CSSProperties}
@@ -269,7 +269,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const facts = !d ? '\u00a0' : [`${working} at work`, bg ? `${bg} in the background` : '', slots.length ? `${inUse} of ${slots.length} worktrees in use` : ''].filter(Boolean).join(' · ')
   return (
     <main ref={box} className={nx ? `flex min-h-0 min-w-0 flex-1 flex-col ${wide ? '' : 'overflow-y-auto'}` : `flex min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 pb-4 pt-6 md:px-8 ${wide ? '' : 'overflow-y-auto'}`}>
-      {nx && <PageHead name="Agents" sub={facts} more={more} moreLabel="Where jobs run" help={{ what: <>Who is working now, and where: each run with the worktree it holds. A worktree's shade is how recently it was used<span className="mt-1 flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-fg-4" /><span className="size-2.5 rounded-xs bg-fg-3" /><span className="size-2.5 rounded-xs bg-fg-2" /><span className="size-2.5 rounded-xs bg-fg-1" />in use</span></>, keys: [['j / k', 'walk the runs'], ['↵', 'open the PR or ticket'], ['/', 'filter'], ['point', 'at a run for its terminal']] }} />}
+      {nx && <div className={PAGE}><PageHead name="Agents" sub={facts} more={more} moreLabel="Where jobs run" help={{ what: <>Who is working now, and where: each run with the worktree it holds. A worktree's shade is how recently it was used<span className="mt-1 flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-fg-4" /><span className="size-2.5 rounded-xs bg-fg-3" /><span className="size-2.5 rounded-xs bg-fg-2" /><span className="size-2.5 rounded-xs bg-fg-1" />in use</span></>, keys: [['j / k', 'walk the runs'], ['↵', 'open the PR or ticket'], ['/', 'filter'], ['point', 'at a run for its terminal']] }} /></div>}
       <div className={nx ? `${PAGE} flex min-h-0 flex-1 flex-col gap-3 px-5 pb-4` : 'contents'}>
       {!nx && <header className="shrink-0 space-y-3">
         <h1 className="text-title font-semibold text-fg-1">Running</h1>

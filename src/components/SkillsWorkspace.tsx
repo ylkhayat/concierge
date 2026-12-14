@@ -261,8 +261,8 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const compact = nx && width < 1280
   const cols = compact ? { gridTemplateColumns: 'minmax(0,1fr) 2.5rem 2.25rem' } : undefined
   const [pane, setPane] = useState<'list' | 'detail'>('list')
-  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
-  const back = nx && !beside ? <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All skills</Button> : undefined
+  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : beside && sel ? () => setSelState(undefined) : undefined, nx)
+  const back = nx && !beside ? <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} /> : undefined
   const setSel = (n?: string) => { setSelState(n); setPane('detail') }
   const load = () => refresh('/skills/view')
   useEffect(() => { if (q.error && v) toast((q.error as Error).message, 'error') }, [q.error]) // with nothing read yet the list says so itself
@@ -282,7 +282,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
     <div ref={root} className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       <aside style={nx && beside ? LIST_W : undefined} className={nx ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}` : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'}>
         {nx && <PageHead name="Skills" sub={v ? `${rows.length} skill${rows.length === 1 ? '' : 's'}${watch ? ` · ${watch} want${watch === 1 ? 's' : ''} a look` : ''}` : undefined}
-                         help={{ what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.', keys: [['j / k', 'walk the skills'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
+                         help={{ what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.', keys: [['j / k', 'walk the skills'], ['↵', 'open one'], ['Esc', 'back to the overview']] }} primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
         <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
           {!nx && <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
             <span className="ml-auto"><Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} /></span>
@@ -441,7 +441,7 @@ function Detail({ lead, r, days, toast, onRemoved, owner, role, feature }: { r: 
   const [early, late] = halves(r.perDay, days)
   const judged = r.runs >= 3
   const removeBtn = canRemove ? <button onClick={() => arm('remove', remove)} className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"><Trash2 className="size-3.5" />{armed === 'remove' ? <><ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel><ArmBar on="plain" /></> : r.source === 'company' ? 'Turn off here' : 'Remove'}</button> : undefined
-  return <Page head={<PageHead lead={lead} name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>} sub={<>{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</>} primary={removeBtn} />}>
+  return <Page head={<PageHead fit lead={lead} name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>} sub={<>{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</>} primary={removeBtn} />}>
     {designNow() !== 'next' && <div className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 flex-1">
         <h2 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h2>
