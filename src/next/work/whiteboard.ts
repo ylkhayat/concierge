@@ -209,9 +209,9 @@ export function foldBoard(base: Tree, events: Event[], local: Local = { kept: []
 /** What is open: a step's (and its focus's path), and yours on top. */
 export type View = { focus?: string; at?: string; open: Set<string>; closed: Set<string> }
 export type PlacedType = 'region' | 'line' | 'card' | 'row' | 'note' | 'more' | 'text'
-export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth: number; open?: boolean; count?: number; text?: string; big?: boolean }
+export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth: number; open?: boolean; count?: number; text?: string; big?: boolean; dim?: boolean }
 /** A structural line: the item's head to each component, a focused box's head to each of its boxes (rows inside a box have none). */
-export type Wire = { id: string; d: string }
+export type Wire = { id: string; d: string; kind?: 'arrow' | 'red'; dim?: boolean }
 export type Laid = { items: Placed[]; rectOf: (key: string) => Rect | undefined; zoom?: string; wires: Wire[] }
 
 export const PAD = 14

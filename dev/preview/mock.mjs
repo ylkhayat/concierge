@@ -150,7 +150,7 @@ const mockDomain = { headSha: 'sha7', at: new Date(now - 3600e3).toISOString(), 
     ]
     const many = Array.from({ length: 24 }, (_, i) => ({ ...all[i % 12], thread: 8800 + i, url: `https://github.com/acme/app/pull/107#discussion_r${8800 + i}`, line: (all[i % 12].line ?? 1) + Math.floor(i / 12) * 3 }))
     p.threads = process.env.MOCK_FEW ? all.slice(0, 1) : process.env.MOCK_MANY ? many : all
-    p.avatars = {}
+    p.avatars = Object.fromEntries(['dev1', 'dev2', 'dev3', 'dev4', 'dev5'].map((d) => [d, `https://github.com/identicons/${d}.png`]))
     p.verdicts = [{ who: 'dev2', state: 'CHANGES_REQUESTED' }, { who: 'dev1', state: 'COMMENTED' }]
     p.replied = { 8700: { state: 'draft', at: ago(30), body: 'Kept the skip in `seats.ts` only; `invoice.ts` now asks it.' }, 8703: { state: 'draft', at: ago(28), body: 'Paused seats now count toward the minimum, with a test.' }, 8710: { state: 'posted', at: ago(20), body: 'Logged, with the date it ended.' } }
     p.fixWaiting = true

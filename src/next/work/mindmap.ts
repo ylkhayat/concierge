@@ -24,6 +24,7 @@ export type Term = {
   proof?: { file: string; lines?: string; excerpt?: string }[] // where the recursion ends
   tone?: Tone
   act?: { label: string; go: () => void } // a missing part's way to make it (the same action its own sheet has)
+  flow?: 'row' | 'chain' // its parts in sequence: side by side with arrows (row), or one under the other with arrows (chain); else a list
 }
 
 const T = (key: string, term: string, kind: TermKind, o: Partial<Term> = {}): Term => ({ key, term, kind, parts: [], links: [], ...o })
@@ -63,7 +64,7 @@ export function mapOf(x: MapInput): Term {
   })
   // --- Solution: the root's Does, opened; its parts by lens
   const sol = x.lens === 'technical' ? technical(u, x) : business(d, x)
-  const solution = T('solution', termOf(i?.chosen?.label) || termOf(x.title) || 'The change', 'pr', { given: line(i?.problem), does: line(i?.chosen?.label), gives: line(i?.chosen?.why), parts: sol })
+  const solution = T('solution', 'Solution', 'pr', { given: line(i?.problem), does: line(i?.chosen?.label), gives: line(i?.chosen?.why), parts: sol, ...(x.lens === 'technical' && sol.length > 1 && { flow: 'row' as const }) })
   // --- Outcome: the root's Gives, opened
   const better = line(d?.outcome) ?? line(u?.changed)
   const outcome = T('outcome', 'Outcome', 'outcome', {
@@ -73,7 +74,9 @@ export function mapOf(x: MapInput): Term {
       ...(u?.check ? [T('outcome/notice', termOf(u.check) || 'How you notice', 'check', { does: line(u.check), tone: x.ci })] : []),
     ],
   })
-  return T('work', termOf(x.title.replace(/^\w+(\([^)]*\))?!?:\s*/, '')) || 'This work', 'work', { given: problem.does, does: solution.does, gives: outcome.does, parts: [problem, solution, outcome], links: [{ to: 'solution' }, { to: 'outcome' }] })
+  // the root: the approach as its Intent names it, else the title without its prefix; whole, never cut mid-phrase
+  const name = line(i?.chosen?.label) ?? (line(x.title.replace(/^\w+(\([^)]*\))?!?:\s*/, '')) || 'This work')
+  return T('work', name.replace(/^./, (c) => c.toUpperCase()), 'work', { given: problem.does, does: solution.does, gives: outcome.does, parts: [problem, solution, outcome], flow: 'row', links: [{ to: 'solution' }, { to: 'outcome' }] })
 }
 
 /** Technical: what comes in → the steps (each proved in its file and lines) → what is true after, and its checks. */
@@ -86,13 +89,15 @@ function technical(u: Understanding | undefined, x: MapInput): Term[] {
   ]
   const steps = u.points.slice(0, 12).map((p, k) => T(`solution/process/${k}`, termOf(p.label ?? p.text) || `Step ${k + 1}`, 'step', {
     does: line(p.text), gives: line(p.example), ...(p.file && { proof: [{ file: p.file, ...(p.lines && { lines: p.lines }) }] }),
+    // where the recursion ends: the file it is proved in, a part of its own (a concern on that file pins to it)
+    parts: p.file ? [T(`solution/process/${k}/f0`, p.file.split('/').pop()!, 'file', { does: p.lines ? `lines ${p.lines}` : undefined, proof: [{ file: p.file, ...(p.lines && { lines: p.lines }) }] })] : [],
   }))
   // the steps' own connections ("2 → 4": "the price feeds the invoice"), else in order
   const links = (u.edges ?? []).flatMap((e) => { const m = /(\d+)\s*(?:→|->)\s*(\d+)(?::\s*(.+))?/.exec(e); return m ? [{ from: +m[1] - 1, to: +m[2] - 1, label: line(m[3]) }] : [] })
   for (const l of links) steps[l.from]?.links.push({ to: `solution/process/${l.to}`, ...(l.label && { label: termOf(l.label, 3) }) })
   return [
     T('solution/given', 'Input', 'actor', { does: line(u.before) ?? 'What comes in', parts: u.before ? [T('solution/given/before', termOf(u.before) || 'Before', 'actor', { does: line(u.before) })] : [] }),
-    T('solution/process', 'Process', 'step', { does: `${steps.length} step${steps.length === 1 ? '' : 's'}`, parts: steps }),
+    T('solution/process', 'Process', 'step', { does: `${steps.length} step${steps.length === 1 ? '' : 's'}`, parts: steps, flow: 'chain' }),
     T('solution/gives', 'Output', 'outcome', { does: line(u.changed), parts: [...(u.changed ? [T('solution/gives/after', termOf(u.changed) || 'After', 'outcome', { does: line(u.changed) })] : []), check] }),
   ]
 }
@@ -115,7 +120,7 @@ function business(d: Domain | undefined, x: MapInput): Term[] {
   return [
     ...ctxs,
     ...(rest.length ? [T('solution/rules', 'Rules', 'rule', { parts: rest.slice(0, 8).map(({ r, k }) => T(`solution/rules/${k}`, termOf(r.rule) || 'A rule', 'rule', { change: CHANGE[r.change], does: line(r.rule) })) })] : []),
-    ...(journey.length ? [T('solution/journey', 'Journey', 'actor', { given: line(d.journey[0]?.actor), parts: journey })] : []),
+    ...(journey.length ? [T('solution/journey', 'Journey', 'actor', { given: line(d.journey[0]?.actor), parts: journey, flow: 'chain' })] : []),
     ...(d.events.length ? [T('solution/events', 'Events', 'event', { parts: d.events.slice(0, 6).map((e, k) => T(`solution/events/${k}`, termOf(e.name, 3), 'event', { does: line(e.when) })) })] : []),
   ]
 }
@@ -133,9 +138,10 @@ export function attach(c: Pick<Concern, 'path' | 'line' | 'said'>, root: Term, l
   if (!c.path) return /\b(the (problem|ticket|requirement|issue)|scope|out of scope|acceptance criteria)\b/i.test(c.said) && has('problem') ? 'problem' : 'solution'
   if (lens === 'technical') {
     const steps = terms.filter((t) => t.kind === 'step' && t.proof?.length)
+    const own = (t: Term) => t.parts.find((p) => p.kind === 'file')?.key ?? t.key // the step's file, when it is drawn as its part
     const inFile = steps.filter((t) => t.proof!.some((p) => p.file === c.path || c.path!.endsWith(`/${p.file}`) || p.file.endsWith(`/${c.path}`)))
     const atLine = c.line ? inFile.find((t) => t.proof!.some((p) => { const [a, b = a] = numsOf(p.lines); return a !== undefined && c.line! >= a && c.line! <= b })) : undefined
-    if (atLine ?? inFile[0]) return (atLine ?? inFile[0]).key
+    if (atLine ?? inFile[0]) return own((atLine ?? inFile[0])!)
     const dir = (p: string) => p.split('/').slice(0, -1)
     const near = steps.map((t) => ({ t, n: Math.max(...t.proof!.map((p) => { const a = dir(p.file), b = dir(c.path!); let n = 0; while (n < a.length && a[n] === b[n]) n++; return n })) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]
     if (near) return near.t.key
@@ -171,19 +177,26 @@ export function mapNodes(root: Term, concerns: Concern[], lens: Lens): { nodes: 
   const at = new Map<string, Concern[]>()
   for (const c of concerns) { const k = attach(c, root, lens); at.set(k, [...(at.get(k) ?? []), c]) }
   const red = rollUp(root, at)
-  const byKey = new Map(all(root).map((t) => [t.key, t]))
   const nodes: WNode[] = []
   const walk = (t: Term, parent?: string) => {
     nodes.push({ key: t.key, ...(parent && { parent }), kind: parent ? 'item' : 'component', title: t.term, term: t, tone: t.tone, red: red.get(t.key), sub: t.does, body: [t.given && `**Given** ${t.given}`, t.does && `**Does** ${t.does}`, t.gives && `**Gives** ${t.gives}`, ...(t.proof ?? []).map((p) => `**In** \`${p.file}\`${p.lines ? ` lines ${p.lines}` : ''}`)].filter(Boolean).join('\n\n') || undefined,
       ...(t.proof?.[0] && { paths: [t.proof[0].file] }), quiet: t.kind === 'missing' })
     for (const p of t.parts) walk(p, t.key)
-    for (const c of at.get(t.key) ?? []) {
-      const trail = t.key.split('/').slice(1).map((_, i, a) => byKey.get(t.key.split('/').slice(0, i + 2).join('/'))?.term).filter(Boolean).join(' › ')
-      nodes.push({ key: c.key, parent: t.key, kind: 'thread', title: c.words, sub: [trail, c.path?.split('/').pop(), c.line && `L${c.start ? `${c.start}–` : ''}${c.line}`].filter(Boolean).join(' · '),
+    for (const c of (at.get(t.key) ?? []).filter((c) => !settled(c.state))) {
+      // only what is not on screen already: the file (unless it is the box it hangs on) and the line
+      const file = c.path?.split('/').pop()
+      nodes.push({ key: c.key, parent: t.key, kind: 'thread', title: c.words, sub: [file !== t.term && file, c.line && `L${c.start ? `${c.start}–` : ''}${c.line}`].filter(Boolean).join(' · '),
         state: c.state, tone: settled(c.state) ? 'ok' : c.state === 'reopened' ? 'fail' : 'wait', said: c.said, hunk: c.hunk, url: c.url, thread: c.thread, draft: c.draft, log: c.updates,
         ...(c.by && { who: { login: c.by, avatar: c.avatar } }), endorse: c.endorse, ...(c.path && { paths: [c.path] }) })
     }
   }
   walk(root)
+  // the settled threads: one box (opens in place), each neutral inside it
+  const done = concerns.filter((c) => settled(c.state))
+  if (done.length) {
+    nodes.push({ key: 'settled', parent: root.key, kind: 'item', title: `${done.length} settled`, sub: 'Answered, resolved or outdated', tone: 'ok' })
+    for (const c of done) nodes.push({ key: c.key, parent: 'settled', kind: 'thread', title: c.words, sub: [c.path?.split('/').pop(), c.line && `L${c.line}`].filter(Boolean).join(' · '),
+      state: c.state, tone: 'ok', said: c.said, hunk: c.hunk, url: c.url, thread: c.thread, draft: c.draft, log: c.updates, ...(c.by && { who: { login: c.by, avatar: c.avatar } }), endorse: c.endorse, ...(c.path && { paths: [c.path] }) })
+  }
   return { nodes, red }
 }
