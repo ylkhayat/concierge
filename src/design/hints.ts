@@ -26,6 +26,9 @@ export function badgeSpot(r: Rect, win: { width: number; height: number }, keys:
   const w = Math.max(0, Math.min(r.right, win.width) - Math.max(r.left, 0)), h = Math.max(0, Math.min(r.bottom, win.height) - Math.max(r.top, 0))
   if (w * h < (r.width * r.height) / 2) return null
   const bw = badgeWidth(keys)
+  // a tall, narrow control (a rail item: icon over its word): the badge takes the word's place, centred, so it covers
+  // neither the icon nor the item under it
+  if (r.height >= 44 && r.width <= 96) return { keys, left: Math.round(Math.max(bw + 2, Math.min(r.left + r.width / 2 + bw / 2, win.width - 2))), top: Math.round(Math.min(r.bottom - 13, win.height - 12)) }
   // the badge's right edge sits a little past the control's, its middle on the control's bottom edge
   return { keys, left: Math.round(Math.max(bw + 2, Math.min(r.right + 2, win.width - 2))), top: Math.round(Math.max(12, Math.min(r.bottom - 2, win.height - 12))) }
 }
