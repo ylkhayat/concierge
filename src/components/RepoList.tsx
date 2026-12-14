@@ -16,7 +16,7 @@ export function RepoList({ selected, onSelect, now, version }: { selected: strin
         const on = b.repo === selected
         const mapping = b.task?.state === 'running' || b.task?.state === 'queued'
         return (
-          <button key={b.repo} data-row onClick={() => onSelect(b.repo)} aria-current={on}
+          <button key={b.repo} data-nav onClick={() => onSelect(b.repo)} aria-current={on}
                   className={`group relative flex w-full items-start gap-3 overflow-hidden text-left transition-colors ${nx ? `px-5 py-2.5 ${on ? 'bg-accent-soft/50' : 'hov'}` : `rounded-chip px-3 py-2.5 ${on ? 'sel-row' : 'hov'}`}`}>
             <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-ctl ${on ? 'bg-accent/10 text-accent-text' : 'bg-fill text-fg-3'}`}>
               {mapping ? <Spinner size="md" /> : <MapIcon className="size-4" />}

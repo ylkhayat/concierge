@@ -63,7 +63,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
           {!list.data && <NavLoading rows={2} tall={false} />}
           {list.data && !repos.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}.</p>}
           {repos.map((r) => (
-            <Button variant="bare" key={r.repo} data-row onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
+            <Button variant="bare" key={r.repo} data-nav onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {view === 'tokens' ? <SwatchBook className="size-4 text-fg-3" /> : <Component className="size-4 text-fg-3" />}
               </span>
@@ -80,7 +80,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         {prs.map((p) => {
           const s = standing(p, p.latest?.sha)
           return (
-            <Button variant="bare" key={p.id} data-row onClick={() => pickItem(p.id)} className={rowCls(current === p.id, 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
+            <Button variant="bare" key={p.id} data-nav onClick={() => pickItem(p.id)} className={rowCls(current === p.id, 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {p.latest?.thumb ? <img src={shotUrl(p.id, p.latest.sha, p.latest.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Images className="size-4 text-fg-4" />}
               </span>
@@ -94,7 +94,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         })}
         {repos.length > 0 && <p className={lbl('pb-1 pt-3')}>Maps</p>}
         {repos.map((r) => (
-          <Button variant="bare" key={r.repo} data-row onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
+          <Button variant="bare" key={r.repo} data-nav onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
             <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
               {r.baseline?.thumb ? <img src={shotUrl(baselineKey(r.repo), r.baseline.sha, r.baseline.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <LayoutTemplate className="size-4 text-fg-4" />}
             </span>
@@ -106,7 +106,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         ))}
         {tickets.length > 0 && <p className={lbl('pb-1 pt-3')}>Tickets</p>}
         {tickets.map((t) => (
-          <Button variant="bare" key={t.id} data-row onClick={() => pickItem(`ticket:${t.id}`)} className={rowCls(current === `ticket:${t.id}`, 'rounded-ctl px-2.5 py-1.5 text-left', true)}>
+          <Button variant="bare" key={t.id} data-nav onClick={() => pickItem(`ticket:${t.id}`)} className={rowCls(current === `ticket:${t.id}`, 'rounded-ctl px-2.5 py-1.5 text-left', true)}>
             <span className="block truncate text-small text-fg-1">{t.title}</span>
             <span className="block truncate text-micro text-fg-3">{t.id}{t.prs.length ? ` · ${t.prs.length} PR${t.prs.length === 1 ? '' : 's'}` : ' · no PR yet'}</span>
           </Button>

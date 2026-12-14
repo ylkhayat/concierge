@@ -300,7 +300,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
           {!v ? q.isError
             ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs.<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
             : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => nx ? (
-            <Button variant="ghost" key={r.name} data-row onClick={() => setSel(r.name)} aria-current={sel === r.name && beside ? 'true' : undefined}
+            <Button variant="ghost" key={r.name} data-nav onClick={() => setSel(r.name)} aria-current={sel === r.name && beside ? 'true' : undefined}
                     title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
                     className={`flex w-full !h-14 !justify-start gap-3 rounded-none border-b border-line !px-5 text-left ${sel === r.name && beside ? 'bg-accent-soft/50' : ''}`}>
               <span className={`size-2 shrink-0 rounded-full ${r.runs >= 3 ? VERDICT[r.verdict].dot : 'bg-fill-strong'}`} aria-hidden />

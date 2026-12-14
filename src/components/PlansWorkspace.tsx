@@ -37,7 +37,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                   help={{ what: 'Your plans: a brief broken down with an agent into streams and tickets, sent to Linear when you say so.', keys: [['j / k', 'walk the plans'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
         <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {plans.map((x) => (
-            <Button variant="ghost" key={x.id} data-row onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
+            <Button variant="ghost" key={x.id} data-nav onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
               <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
               <span className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}>
                 {(x.busy || x.creating) && current !== x.id ? (x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…') : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''} · ${x.method}`}

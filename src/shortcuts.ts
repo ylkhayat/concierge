@@ -19,5 +19,6 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
     ['Alt ↑ / ↓', 'Move an account in the fallback order (Settings)'],
     // the work page's own keys (src/next/work/WorkLayout.tsx), only where they work
     ...(nextDesign() ? [['1 – 6', 'Open a tab of a PR or ticket'], ['c', 'Write in the box of a PR or ticket'], ['.', 'Open the “…” menu of a PR or ticket'], ['Enter', 'With nothing focused: press the main button of a PR or ticket']] as [string, string][] : []),
+    ...(nextDesign() ? [['j / k, ↵', 'Walk the rows of Agents, Skills, Plans, Design and Codebase, and open one'] as [string, string], ['Space', 'In Standup: pick the ticket under the pointer; Esc lets go'] as [string, string]] : []),
   ]
 }
