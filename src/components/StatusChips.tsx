@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { label, sha, VERSION } from '../version.ts'
 import { useEffect, useState } from 'react'
-import { api, type Theme } from '../lib.ts'
+import { api, designNow, type Theme } from '../lib.ts'
 import { inSettings } from '../copy.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
@@ -64,10 +64,12 @@ export function UpdateChip({ onOpen }: { onOpen?: () => void }) {
     const step = gone ? 'Restarting' : asking ? 'Asking' : (UPDATE_STEPS.find(([k]) => k === u?.status?.phase)?.[1] ?? 'Updating')
     const waits = !gone && !asking && !forced && ['queued', 'building', 'draining'].includes(u?.status?.phase ?? '')
     const where = `${inSettings('machines')} shows each step`
+    // the new design: while it builds there is nothing to press, so the one word says so (no "Building… Update now")
+    const building = !!designNow() && waits && u?.status?.phase === 'building'
     return (
-      <button onClick={waits ? force : onOpen} className={`${chip} text-run-text hover:bg-hover`}
+      <button disabled={building} onClick={waits ? force : onOpen} className={`${chip} text-run-text ${building ? '' : 'hover:bg-hover'}`}
               title={waits ? `${u?.status?.text ?? step}. Click to update now: it restarts as soon as it is built, without waiting for agents (they continue after; what ran in their background is lost). ${where}` : `${u?.status?.text ?? 'Asking this machine to update'} · ${where}`}>
-        <Spinner size="sm" />{waits ? <span>{u?.status?.phase === 'draining' ? 'Waiting' : step}… <span className="font-semibold text-fg-1 underline decoration-fg-4 underline-offset-2">Update now</span></span> : <>{forced && !gone ? 'Updating now' : step}…</>}
+        <Spinner size="sm" />{building ? 'Building…' : waits ? <span>{u?.status?.phase === 'draining' ? 'Waiting' : step}… <span className="font-semibold text-fg-1 underline decoration-fg-4 underline-offset-2">Update now</span></span> : <>{forced && !gone ? 'Updating now' : step}…</>}
       </button>
     )
   }

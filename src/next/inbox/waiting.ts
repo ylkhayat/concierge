@@ -23,11 +23,14 @@ export type Item = {
  *  a PR waits for your review; then, not counted, a review you are partway through and a ticket yours to start. */
 export const RANKS = ['asks', 'failed', 'yours', 'review', 'partway', 'start'] as const
 export type Rank = (typeof RANKS)[number]
-/** "Needs you" is what is owed now: it is the one number (badge, tab title, heading). "Up next" is what you could take
- *  when you like: shown under it, quieter, and never counted. */
+/** Three sections. "Needs you" is what is owed now (the agent asks, a run failed, your PR has feedback or red CI, approved
+ *  and yours to merge): it is the one number (badge, tab title). "To review" is what others asked of you: its own count,
+ *  beside its heading. "Up next" is what you could take when you like: quieter, and never counted. */
 export const UP_NEXT: readonly Rank[] = ['partway', 'start']
 export const isNext = (i: { rank: Rank }) => UP_NEXT.includes(i.rank)
-export const needsYou = <T extends { rank: Rank }>(items: T[]) => items.filter((i) => !isNext(i))
+export const isReview = (i: { rank: Rank }) => i.rank === 'review'
+export const needsYou = <T extends { rank: Rank }>(items: T[]) => items.filter((i) => !isNext(i) && !isReview(i))
+export const toReview = <T extends { rank: Rank }>(items: T[]) => items.filter(isReview)
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
@@ -74,4 +77,24 @@ export function inboxOf(prs: PrView[], tickets: TicketView[], rules: Rules): Ite
 export function shippedToday(prs: PrView[], tickets: TicketView[], now: number) {
   const day = new Date(now).toDateString(), today = (iso?: string) => !!iso && new Date(iso).toDateString() === day
   return prs.filter((p) => p.mine && p.merged && today(p.closedAt)).length + tickets.filter((t) => t.closed && t.stateType !== 'canceled' && today(t.doneAt)).length
+}
+
+/** What kinds of thing wait, for the home pane: one line per kind that has any, each opening the first of its kind. */
+export type Kinds = { id: 'question' | 'failed' | 'feedback' | 'merge' | 'review' | 'start'; label: string; first: Item; n: number }
+export function kindsOf(items: Item[]): Kinds[] {
+  const of = (i: Item): Kinds['id'] => i.rank === 'asks' ? 'question' : i.rank === 'failed' ? 'failed' : i.rank === 'yours' ? (i.why.startsWith('Approved') ? 'merge' : 'feedback') : i.rank === 'review' ? 'review' : 'start'
+  const text: Record<Kinds['id'], (k: number) => string> = {
+    question: (k) => `${k} ${k === 1 ? 'question' : 'questions'} from ${k === 1 ? 'an agent' : 'agents'}`,
+    failed: (k) => `${k} failed ${k === 1 ? 'run' : 'runs'}`,
+    feedback: (k) => `${k} ${k === 1 ? 'PR' : 'PRs'} with feedback`,
+    merge: (k) => `${k} ready to merge`,
+    review: (k) => `${k} ${k === 1 ? 'PR' : 'PRs'} to review`,
+    start: (k) => `${k} to start`,
+  }
+  const out = new Map<Kinds['id'], Kinds>()
+  for (const i of items) { const id = of(i), k = out.get(id); if (k) k.n++; else out.set(id, { id, label: '', first: i, n: 1 }) }
+  const order = Object.keys(text)
+  const all = [...out.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((k) => ({ ...k, label: text[k.id](k.n) }))
+  const lead = all.filter((k) => k.id !== 'start')
+  return lead.length ? lead : all // what could be started is a line only when nothing else is
 }

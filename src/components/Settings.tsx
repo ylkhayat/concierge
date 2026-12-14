@@ -65,7 +65,8 @@ const PAGES = NAV.flatMap((g) => g.pages)
  * Settings, as a page of its own: grouped navigation, a search over every setting, and "How it works" first, so what
  * runs when (and with which skill and account) is the first thing you read. Esc or Back returns to where you were.
  */
-export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast: shout, onSetup, embedded }: {
+export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast: shout, onSetup, embedded, single }: {
+  single?: boolean // embedded in one pane (a narrow window): the sections are a list of their own, a page has its way back to it
   embedded?: boolean // inside the new shell's content area (its rail stays): no layer, no top bar; the sections are the list column
   open: boolean; tab?: SettingsTab; onTab?: (t: SettingsTab) => void; onClose: () => void; health?: Health; theme: Theme; onTheme: (t: Theme) => void; toast: Toast; onSetup: () => void
 }) {
@@ -88,7 +89,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
   useEffect(() => { if (open) { setTabState(ALIAS[initial] ?? initial); loadSetup() } }, [open, initial]) // eslint-disable-line react-hooks/exhaustive-deps
   // a phone: the sections are a list of their own (opened from the tab bar), a page is a screen with its way back to
   // them; not a strip of tabs to scroll sideways over a page. A page asked for by name (Adjust, Open Ship settings) opens
-  const phone = usePhone()
+  const phone = usePhone() || !!single
   const [sections, setSections] = useState(false)
   useEffect(() => { if (open) setSections(initial === 'general' || initial === 'overview') }, [open, initial])
   const list = phone && sections
@@ -150,8 +151,8 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
       </header>
       )}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Settings sections" className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3 ${embedded ? 'md:pb-5 md:pt-0' : 'md:py-5'}`} style={embedded ? { width: 'var(--settings-nav, 15rem)' } : undefined}>
-          {embedded && <div className="hidden shrink-0 space-y-2 pb-2 md:block"><h1 className="flex h-14 items-center px-2 text-title font-semibold">Settings</h1>{search}</div>}
+        <nav aria-label="Settings sections" className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} ${single ? '' : 'md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3'} ${embedded ? 'md:pb-5 md:pt-0' : 'md:py-5'}`} style={embedded && !single ? { width: 'var(--settings-nav, 15rem)' } : undefined}>
+          {embedded && <div className={`${single ? 'block' : 'hidden md:block'} shrink-0 space-y-2 pb-2`}><h1 className="flex h-14 items-center px-2 text-title font-semibold">Settings</h1>{search}</div>}
           {NAV.map((g) => (
             <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
               <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>{g.group}</p>
@@ -168,7 +169,7 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
           <RowFail.Provider value={fail ?? {}}><LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
           <Caught key={tab} what={`Settings: ${current.label}`}>
           <div className="mx-auto max-w-[880px] animate-[rise-in_220ms_var(--ease-snappy)] space-y-6 px-4 pb-16 pt-6 md:px-8">
-            {phone && <button onClick={() => setSections(true)} className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />All settings</button>}
+            {phone && <button onClick={() => setSections(true)} className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />{single ? 'Settings' : 'All settings'}</button>}
             <header>
               <h2 className="text-display font-semibold">{current.label}</h2>
               <p className="mt-1 text-body text-fg-3">{current.hint}</p>

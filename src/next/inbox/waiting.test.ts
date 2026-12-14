@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
-import { inboxOf, needsYou, shippedToday, type Rules } from './waiting.ts'
+import { inboxOf, needsYou, kindsOf, shippedToday, toReview, type Rules } from './waiting.ts'
 
 // the lists' own rules, as they stand in PrList.tsx (waiting) and ExecList.tsx (groupOf)
 const rules: Rules = {
@@ -82,6 +82,13 @@ test('what shipped today is counted from the lists', () => {
 
 test('what is owed now is counted; what is up next is not', () => {
   const items = inboxOf([pr(1, { status: 'ready' }), pr(2, { status: 'in-review' }), pr(3, { mine: true, status: 'approved' })], [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you')], rules)
-  assert.deepEqual(needsYou(items).map((i) => i.key), ['ticket:AC-2', 'pr:acme/app#3', 'pr:acme/app#1'])
+  assert.deepEqual(needsYou(items).map((i) => i.key), ['ticket:AC-2', 'pr:acme/app#3'])
+  assert.deepEqual(toReview(items).map((i) => i.key), ['pr:acme/app#1'], 'a review asked of you is its own section, counted apart')
   assert.deepEqual(items.slice(3).map((i) => i.key), ['pr:acme/app#2', 'ticket:AC-1'], 'up next comes under, in rank order')
+})
+
+test('the home pane gets one line per kind, each pointing at the first of its kind', () => {
+  const items = inboxOf([pr(1, { status: 'ready' }), pr(3, { mine: true, status: 'approved' }), pr(4, { mine: true, status: 'new', awaiting: 2 })], [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you'), ticket('AC-3', 'needs-you')], rules)
+  assert.deepEqual(kindsOf(items).map((k) => [k.label, k.first.id]), [['2 questions from agents', 'AC-2'], ['1 PR with feedback', 'acme/app#4'], ['1 ready to merge', 'acme/app#3'], ['1 PR to review', 'acme/app#1']])
+  assert.deepEqual(kindsOf(inboxOf([], [ticket('AC-1', 'todo')], rules)).map((k) => k.label), ['1 to start'], 'to start is a line only when nothing else waits')
 })
