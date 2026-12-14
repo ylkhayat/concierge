@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Intent, Understanding } from '../../../server/card.ts'
-import { diagramOf, gist, layoutOf, stepAt, stepIn, type Diagram } from './pair.ts'
+import { diagramOf, gist, layoutOf, stepsAt, stepIn, type Diagram } from './pair.ts'
 
 const intent: Intent = {
   status: 'x', problem: 'Admins removed members on leave to stop paying for them, and the drafts went with the seat (AC-198).',
@@ -114,9 +114,21 @@ test('the keys walk the picture in reading order: the decision, then the path, t
   assert.equal(stepIn(l.order, undefined, -1), 'watch:0')
 })
 
-test('a file on the Board finds its step, and a folder the step under it', () => {
-  const d = diagramOf(intent, und)
-  assert.equal(stepAt(d, 'server/seats.ts'), 'point:1')
-  assert.equal(stepAt(d, 'server/billing'), 'point:2')
-  assert.equal(stepAt(d, 'web/x.ts'), undefined)
+test('a file on the Board finds every step at it, and a folder the steps under it', () => {
+  const d = diagramOf(intent, { ...und, points: [...und.points, { label: 'Resume', text: 'Resuming clears pausedAt.', file: 'server/seats.ts' }] })
+  assert.deepEqual(stepsAt(d, 'server/seats.ts'), ['point:1', 'point:3'])
+  assert.deepEqual(stepsAt(d, 'server/billing'), ['point:2'])
+  assert.deepEqual(stepsAt(d, 'server'), ['point:1', 'point:2', 'point:3'])
+  assert.deepEqual(stepsAt(d, 'web/x.ts'), [])
+})
+
+test('dots only when a line per step cannot fit; then on balanced rows, evenly spaced', () => {
+  assert.equal(layoutOf(rich, { w: 328, h: 540 }).mode, 'compact') // the board beside a list at 1920: still a line per step
+  const l = layoutOf(rich, { w: 232, h: 420 })
+  assert.equal(l.mode, 'dense')
+  const dots = l.boxes.filter((b) => b.kind === 'step'), rows = [...new Set(dots.map((b) => b.y))]
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows.map((y) => dots.filter((b) => b.y === y).length), [6, 6])
+  const xs = dots.filter((b) => b.y === rows[0]).map((b) => b.x), gaps = xs.slice(1).map((x, i) => x - xs[i])
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, 'evenly spaced')
 })

@@ -77,7 +77,10 @@
 .pp-node:focus-visible .pp-box { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
 .pp-node[data-kind='step']:is(:hover, [data-hot], [data-pinned], [data-lit]) .pp-badge { background: color-mix(in oklch, var(--vital-understanding) 34%, var(--surface-2)); }
 /* dense: a step is its numbered dot; the line under the dots names the one you are on */
-.pp-node[data-kind='step'][data-mode='dense'] .pp-badge { width: 22px; height: 22px; }
+.pp-node[data-kind='step'][data-mode='dense'] .pp-badge { width: 22px; height: 22px; background: color-mix(in oklch, var(--vital-understanding) 30%, var(--surface-2)); box-shadow: 0 0 0 1px color-mix(in oklch, var(--vital-understanding) 45%, var(--line)); }
+.pp-node[data-kind='step'][data-mode='dense'] .pp-badge > b { color: var(--fg-1); }
+.pp-node[data-kind='step'][data-mode='dense']:is(:hover, [data-hot], [data-pinned], [data-lit]) .pp-badge { background: var(--vital-understanding); }
+.pp-node[data-kind='step'][data-mode='dense']:is(:hover, [data-hot], [data-pinned], [data-lit]) .pp-badge > b { color: var(--surface-1); }
 .pp-node[data-kind='step'][data-mode='dense']:focus-visible .pp-badge { box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
 .pp-dotsline { position: absolute; top: 0; left: 0; display: flex; min-width: 0; align-items: center; gap: 0.375rem; overflow: hidden; white-space: nowrap; font-size: var(--text-meta); color: var(--fg-2); }
 .pp-dotsline > b { width: 1.125rem; flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--fg-1); }
@@ -120,7 +123,9 @@
 .pp-card-why { font-size: var(--text-meta); line-height: 1.45; color: var(--fg-2); }
 .pp-card-why > b { font-weight: 600; color: var(--fg-3); }
 .pp-card-src, .pp-card-hint { font-size: var(--text-micro); color: var(--fg-4); }
-.pp-pin { width: 19rem; overflow: visible; }
+.pp-pin { width: max(15rem, var(--pp-col, 19rem)); overflow: visible; }
+/* a node's card is the column's width, over the picture rather than over the board beside it */
+.pop.hover-card:has(> .pp-card), .pp-pin { width: max(15rem, var(--pp-col, 20rem)); translate: var(--pp-dx, 0) 0; }
 .pp-pin-acts { display: flex; align-items: center; gap: 0.25rem; padding: 0 0.5rem 0.5rem; }
 .pp-pin-link { display: inline-flex; min-width: 0; align-items: center; gap: 0.25rem; padding: 0 0.375rem; font-family: var(--font-mono); font-size: var(--text-micro); color: var(--fg-3); }
 .pp-pin-link:hover { color: var(--accent-text); }
@@ -130,3 +135,5 @@
 .pp-pin [data-remark='box'] { position: relative; inset: auto; width: auto; max-width: none; margin: 0.5rem -1.75rem 0.125rem 0; background: color-mix(in oklch, var(--fg-1) 4%, transparent); box-shadow: none; backdrop-filter: none; } /* one surface: a fill, not a card in the card */
 
 @media (prefers-reduced-motion: reduce) { .pp-dot { animation: none; } .pp-box, .pp-badge { transition: none; } }
+/* the pinned card holds one node's lines: the remarks on the card's other lines are not "gone" (Remarks.tsx lists those) */
+.pp-pin section[aria-label^='Remarks on lines'] { display: none; }
