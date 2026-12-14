@@ -179,3 +179,23 @@ test('the chat as exchanges: your words and the agent’s latest words, a run no
 test('the totals: since when, how many exchanges, what it cost', () => {
   assert.deepEqual(totalsOf(feed), { since: at(0), exchanges: 3, cost: 1 })
 })
+
+test('real lines: a lead-in goes, ids stay whole, the page’s own id goes, and work you asked for is one line with its outcome', () => {
+  const go = "Go ahead with:\n- Post the rewritten ship reply in Martin's SEC-415 thread\n- Mark 4980 ready for review so CI runs\n- Leave WA-1524 in progress"
+  assert.equal(gist(go), 'Post rewritten ship reply +2')
+  assert.equal(gist("Go ahead with: - Post the rewritten ship reply in Martin's SEC-415 thread - Mark 4980 ready for review"), 'Post rewritten ship reply +1')
+  assert.equal(gist('WA-1524 stays In Progress until the PR merges.', 4, ['WA-1524']), 'Stays In Progress')
+  assert.equal(gist('WA-1524 stays In Progress until the PR merges.'), 'WA-1524 stays In Progress')
+  assert.equal(gist("I didn't move WA-1524: it waits for review.", 4, ['WA-1524']), "Didn't move")
+  assert.equal(gist('Did two of three: posted the reply and marked #4980 ready.'), 'Posted reply')
+  assert.equal(gist('Belongs to DA-869, not this ticket.'), 'Belongs to DA-869')
+  assert.equal(gist('Mark 4980 ready for review'), 'Mark 4980 ready')
+  for (const t of [go, 'WA-1524 stays In Progress', 'Belongs to DA-869']) assert.ok(!/\b[A-Z]+-(?!\d)/.test(gist(t)), `no id cut at its hyphen: ${gist(t)}`)
+  const c = checkpointsOf([
+    { at: at(0), kind: 'section', text: 'Your reply' }, { at: at(1), kind: 'you', text: go },
+    { at: at(2), kind: 'result', text: "Posted the reply in Martin's SEC-415 thread and marked #4980 ready." },
+    { at: at(3), kind: 'section', text: 'Your reply' }, { at: at(4), kind: 'you', text: 'Is WA-1524 still in progress?' },
+    { at: at(5), kind: 'result', text: 'WA-1524 stays In Progress until #4980 merges.' },
+  ], undefined, ['WA-1524'])
+  assert.deepEqual(c.map((x) => [x.label, !!x.byYou]), [["Posted reply in Martin's", true], ['Stays In Progress', true]])
+})

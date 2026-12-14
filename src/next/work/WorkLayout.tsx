@@ -192,8 +192,10 @@ const ageOf = (iso?: string) => {
  *  your words; what the agent answered or asked; a push, the checks), a few words each, by day, the newest at the foot.
  *  Longer than the column: it scrolls inside it, from the foot; shorter: one calm line of totals stands at the top.
  *  A line opens its exchange on the board (its box lights while you are over it); its arrow goes to the Activity. */
-function Checkpoints({ live, fresh, onBoard, onGo }: { live: Live; fresh: number; onBoard: (exchange: string) => void; onGo: (c: Checkpoint) => void }) {
-  const all = useMemo(() => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined), [live.feed, live.working, live.since])
+function Checkpoints({ live, fresh, onBoard, onGo, subject }: { live: Live; fresh: number; onBoard: (exchange: string) => void; onGo: (c: Checkpoint) => void; subject: string }) {
+  // the page's own ticket or PR, said in its own lines, says nothing there
+  const own = useMemo(() => { const n = /#(\d+)$/.exec(subject)?.[1]; return n ? [subject, `PR #${n}`, `#${n}`] : [subject] }, [subject])
+  const all = useMemo(() => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own), [live.feed, live.working, live.since, own])
   const totals = useMemo(() => totalsOf(live.feed), [live.feed])
   const seen = useRef<Set<string> | undefined>(undefined)
   const prev = seen.current
@@ -218,6 +220,7 @@ function Checkpoints({ live, fresh, onBoard, onGo }: { live: Live; fresh: number
                     <Btn variant="ghost" size="sm" className="work-check" onClick={() => (c.exchange ? onBoard(c.exchange) : onGo(c))}>
                       {c.live ? <Spinner size="sm" /> : <I aria-hidden className="size-3.5 shrink-0" />}
                       <span>{c.label}</span>
+                      {c.byYou && <UserRound aria-label="you asked for it" className="work-check-by size-3 shrink-0" />}
                       {(c.times ?? 1) > 1 && <b className="work-check-times">×{c.times}</b>}
                       {c.live && live.since ? <Clock since={live.since} /> : <time className="work-check-at">{c.at ? hhmm(c.at) : ''}</time>}
                     </Btn>
@@ -350,7 +353,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
           <section id={`${ids}-a`} role="tabpanel" aria-labelledby={`${ids}-ta`} className="work-slide work-slide-act" data-on={!onPicture ? '' : undefined}>
             <div className="work-full" inert={onPicture}><Transcript follow={follow} subject={subject} loading={loading}>{children}</Transcript></div>
             <div className="work-peek work-peek-act" inert={!onPicture}>
-              <Checkpoints live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
+              <Checkpoints subject={subject} live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
               <span className="work-rail" aria-hidden><ActivityIcon className="size-4" /><Dot m={activityMark} live={live.working && !fresh} /></span>
               <Button variant="ghost" tip={fresh ? `Back to the activity: ${fresh} new` : 'Back to the activity'} keys="1" tipSide="right" className="work-peek-hit" onClick={() => onSlide('activity')}><span className="sr-only">Activity</span></Button>
             </div>
