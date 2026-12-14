@@ -61,7 +61,7 @@ export function KeyHints() {
     }
   }, [])
   return (
-    <div ref={box} popover="manual" aria-hidden className="key-hints">
+    <div ref={box} popover="manual" aria-hidden data-noshift className="key-hints">
       {spots.map((s, i) => <Kbd key={i} keys={s.keys} style={{ left: s.left, top: s.top, translate: '-100% -50%' }} />)}
     </div>
   )

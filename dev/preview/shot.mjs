@@ -16,6 +16,7 @@ let id = 0; const wait4 = new Map(), logs = []
 ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && wait4.has(m.id)) { wait4.get(m.id)(m.result); wait4.delete(m.id) } else if (process.env.SHOT_CONSOLE && m.method === 'Runtime.consoleAPICalled') logs.push(m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)); else if (m.method === 'Runtime.exceptionThrown') logs.push('EXC ' + m.params.exceptionDetails.exception?.description?.slice(0, 300)) })
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait4.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
 await send('Runtime.enable'); await send('Page.enable')
+if (process.env.SHOT_FOCUS) await send('Emulation.setFocusEmulationEnabled', { enabled: true }) // a headless page isn't focused: document.hasFocus() is false without it
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); for (const [k, v] of Object.entries(${process.env.SHOT_LS ?? '{}'})) localStorage.setItem(k, v); for (const [k, v] of Object.entries(${process.env.SHOT_SS ?? '{}'})) sessionStorage.setItem(k, v) } catch {}` })
 await send('Page.navigate', { url })
 await sleep(Number(wait))

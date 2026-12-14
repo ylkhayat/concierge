@@ -20,14 +20,14 @@ export type Spot = { left: number; top: number; keys: string }
 export const badgeWidth = (keys: string) => parseAlternatives(keys).reduce((w, a) => w + parseKeys(a, true).reduce((n, c) => n + c.reduce((m, k) => m + Math.max(20, 8 * k.label.length + 8) + 2, 0) + 4, 0) + 8, 0)
 
 /** Where a control's badge goes, or null when it should have none: nothing to see (no size, or less than half of it
- *  inside the window). The badge straddles the control's top-right corner, kept inside the window. Pure. */
+ *  inside the window). The badge straddles the control's bottom-right corner (the top-left is where counts and dots sit), kept inside the window. Pure. */
 export function badgeSpot(r: Rect, win: { width: number; height: number }, keys: string): Spot | null {
   if (r.width < 1 || r.height < 1) return null
   const w = Math.max(0, Math.min(r.right, win.width) - Math.max(r.left, 0)), h = Math.max(0, Math.min(r.bottom, win.height) - Math.max(r.top, 0))
   if (w * h < (r.width * r.height) / 2) return null
   const bw = badgeWidth(keys)
-  // the badge's right edge sits a little past the control's, its middle on the control's top edge
-  return { keys, left: Math.round(Math.max(bw + 2, Math.min(r.right + 4, win.width - 2))), top: Math.round(Math.max(12, Math.min(r.top, win.height - 12))) }
+  // the badge's right edge sits a little past the control's, its middle on the control's bottom edge
+  return { keys, left: Math.round(Math.max(bw + 2, Math.min(r.right + 2, win.width - 2))), top: Math.round(Math.max(12, Math.min(r.bottom - 2, win.height - 12))) }
 }
 
 /** Is this key event the modifier of the platform pressed alone? (⌘ on a Mac, Ctrl elsewhere.) */

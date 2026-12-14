@@ -77,7 +77,7 @@ function Hover({ children, content, look, role = 'tooltip', side = 'top', align 
           onBlur={() => close()}
           onKeyDown={(e) => { if (e.key === 'Escape' && pop.current?.matches(':popover-open')) { e.stopPropagation(); close() } }}>
       {children}
-      {!none && <span ref={pop} id={id} popover="manual" role={role} data-side={side} className={`pop ${look} ${into ? '' : 'pointer-events-none'}`}>{content}</span>}
+      {!none && <span ref={pop} id={id} popover="manual" role={role} data-side={side} data-noshift className={`pop ${look} ${into ? '' : 'pointer-events-none'}`}>{content}</span>}
     </span>
   )
 }
