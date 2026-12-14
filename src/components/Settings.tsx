@@ -172,10 +172,14 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
           <RowFail.Provider value={fail ?? {}}><LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
           <Caught key={tab} what={`Settings: ${current.label}`}>
           <div className="mx-auto max-w-[880px] animate-[rise-in_220ms_var(--ease-snappy)] space-y-6 px-4 pb-16 pt-6 md:px-8">
-            {phone && <button onClick={() => setSections(true)} className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />{single ? 'Settings' : 'All settings'}</button>}
-            <header>
-              <h2 className="text-display font-semibold">{current.label}</h2>
-              <p className="mt-1 text-body text-fg-3">{current.hint}</p>
+            {phone && !embedded && <button onClick={() => setSections(true)} className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />{single ? 'Settings' : 'All settings'}</button>}
+            {/* embedded in one pane: the way back to the sections is in the heading, as the other views have it */}
+            <header className={phone && embedded ? 'flex items-start gap-2' : undefined}>
+              {phone && embedded && <Button variant="ghost" size="sm" icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} className="mt-1 shrink-0" />}
+              <div className="min-w-0">
+                <h2 className="text-display font-semibold">{current.label}</h2>
+                <p className="mt-1 text-body text-fg-3">{current.hint}</p>
+              </div>
             </header>
             {/* the page's parts read their own data: shown together once they are in, not one after another */}
             <Settled className="space-y-6">

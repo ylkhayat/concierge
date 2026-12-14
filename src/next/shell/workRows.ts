@@ -67,20 +67,38 @@ export function ticketWhy(t: TicketView, rules: Rules, doing: (phase?: string) =
   return { why: t.state || 'In progress', tone: 'idle' }
 }
 
+/** What the Inbox files under "Needs you" (the agent asks, a run failed) is under that heading here too, wherever the old
+ *  list sat it (Not started, Mine's sections, Bookmarked): moved into the first such section, made first if there is none. */
+function pulled(sections: Rows, owed: Set<string>, title: string): Rows {
+  const moved = sections.flatMap((s) => s.title === title ? [] : s.rows.filter((r) => owed.has(r.key)))
+  if (!moved.length) return sections
+  const rows = moved
+  const first = sections.findIndex((s) => s.title === title)
+  const out = sections.map((s) => s.title === title ? s : { ...s, rows: s.rows.filter((r) => !owed.has(r.key)) })
+  if (first < 0) out.unshift({ title, rows })
+  else out[first] = { ...out[first], rows: [...out[first].rows, ...rows] }
+  return out.filter((s) => s.rows.length)
+}
+const asked = (r?: { rank: string }) => r?.rank === 'asks' || r?.rank === 'failed'
+
 /** The sections of one tab's pull requests, in the list's order, with no empty section. */
 export function prRows(sections: { group: { title: string }; units: PrView[][] }[], rules: Rules): Rows {
-  return sections.map((s) => ({
+  const owed = new Set(sections.flatMap((s) => s.units.flat()).filter((p) => asked(prRow(p, rules))).map((p) => `pr:${p.id}`))
+  const at = (key: string, title: string) => (owed.has(key) ? 'Needs you' : title) // the heading a row will be under
+  return pulled(sections.map((s) => ({
     title: s.group.title,
-    rows: s.units.flat().map((p): Line => ({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: s.group.title, ...prWhyIn(p, rules, s.group.title) })),
-  })).filter((s) => s.rows.length)
+    rows: s.units.flat().map((p): Line => ({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: at(`pr:${p.id}`, s.group.title), ...prWhyIn(p, rules, at(`pr:${p.id}`, s.group.title)) })),
+  })).filter((s) => s.rows.length), owed, 'Needs you')
 }
 
-/** The same for tickets. */
+/** The same for tickets (under their heading for it, "Waiting on you"). */
 export function ticketRows(sections: { tier: { title: string }; units: TicketView[][] }[], rules: Rules): Rows {
-  return sections.map((s) => ({
+  const owed = new Set(sections.flatMap((s) => s.units.flat()).filter((t) => asked(ticketRow(t, rules))).map((t) => `ticket:${t.id}`))
+  const at = (key: string, title: string) => (owed.has(key) ? 'Waiting on you' : title)
+  return pulled(sections.map((s) => ({
     title: s.tier.title,
-    rows: s.units.flat().map((t): Line => ({ key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.updatedAt, ref: t.id, section: s.tier.title, ...ticketWhy(t, rules) })),
-  })).filter((s) => s.rows.length)
+    rows: s.units.flat().map((t): Line => ({ key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.updatedAt, ref: t.id, section: at(`ticket:${t.id}`, s.tier.title), ...ticketWhy(t, rules) })),
+  })).filter((s) => s.rows.length), owed, 'Waiting on you')
 }
 
 /** Rows in sections, from a flat list that carries its section (what the held list gives back): consecutive rows of one
