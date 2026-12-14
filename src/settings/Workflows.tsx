@@ -1,7 +1,7 @@
 import { Check, ChevronRight, Search, Workflow, GitPullRequestArrow, Layers, Minus, Plus, Rocket, Wand, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, type Health } from '../lib.ts'
+import { api, designNow, type Health } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
@@ -17,15 +17,15 @@ export function Workflows({ part, health, setup, save, saveConfig }: { part: 'vi
   return (
     <>
       {part === 'views' && setup && (
-        <Group title="Views" hint="Which halves of Concierge you use. Each has its own place in the rail and its own setup.">
+        <Group title="Views" hint={designNow() === 'next' ? 'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on.' : 'Which halves of Concierge you use. Each has its own place in the rail and its own setup.'}>
           {(['review', 'exec'] as const).map((w) => {
             const on = setup.config.workspaces.includes(w)
             return (
-              <Row key={w} icon={w === 'review' ? GitPullRequestArrow : Rocket} title={w === 'review' ? 'Review' : 'Ship'}
+              <Row key={w} icon={w === 'review' ? GitPullRequestArrow : Rocket} title={designNow() === 'next' ? (w === 'review' ? 'Pull requests' : 'Tickets') : w === 'review' ? 'Review' : 'Ship'}
                    hint={w === 'review' ? 'Review PRs you are asked to, and revise your own from their threads.' : 'Ship your Linear tickets: an agent works each one and opens its PR.'}>
                 <Toggle label={w} on={on} onChange={(v) => {
                   const next = v ? [...setup.config.workspaces, w] : setup.config.workspaces.filter((x) => x !== w)
-                  if (next.length) return saveConfig({ workspaces: next }, `${w === 'review' ? 'Review' : 'Ship'} ${v ? 'on' : 'off'}`)
+                  if (next.length) return saveConfig({ workspaces: next }, `${designNow() === 'next' ? (w === 'review' ? 'Pull requests' : 'Tickets') : w === 'review' ? 'Review' : 'Ship'} ${v ? 'on' : 'off'}`)
                 }} />
               </Row>
             )
@@ -62,7 +62,7 @@ export function WorkflowCards({ setup, health, save, saveConfig, go }: { setup?:
   const cards: { work: string; title: string; icon: LucideIcon; value: string; trigger: ReactNode; account?: string; onSave: (v: string) => void; optional?: boolean }[] = [
     ...(uses('review') ? [
       { work: 'review', title: 'Review someone’s PR', icon: GitPullRequestArrow, value: setup.config.review, account: who('review'),
-        trigger: <span className="inline-flex items-center gap-2">{health?.autoStart ? 'As soon as your review is requested' : 'When you press Run review'}
+        trigger: <span className="inline-flex items-center gap-2">{health?.autoStart ? 'As soon as your review is requested' : designNow() === 'next' ? 'When you start it on the pull request' : 'When you press Run review'}
           <Toggle label="Auto-review" on={!!health?.autoStart} onChange={(on) => save('/auto-start', { on }, on ? 'Auto-review on' : 'Auto-review off').catch(() => {})} /><span className="text-fg-4">auto</span></span>,
         onSave: (v: string) => saveConfig({ review: v }, 'Review command saved') },
       { work: 'revise', title: 'Revise your PR', icon: Wand, value: setup.config.revise, account: who('revise'), trigger: 'When you press Revise on your PR, after new feedback',
@@ -207,7 +207,7 @@ export function RolesSettings() {
         {(Object.keys(ROLES) as Role[]).map((r) => {
           const x = ROLES[r], on = v.joined.includes(r)
           return (
-            <Row key={r} icon={x.icon} title={x.label} hint={x.pending ? `${x.hint}. Not available yet.` : `${x.hint}. Views: ${x.rail.join(', ')}`}>
+            <Row key={r} icon={x.icon} title={x.label} hint={x.pending ? `${x.hint}. Not available yet.` : `${x.hint}. Views: ${(designNow() === 'next' ? [...new Set(x.rail.map((k) => ({ review: 'inbox', exec: 'work', running: 'agents' } as Record<string, string>)[k] ?? k)), ...(x.rail.includes('review') ? ['codebase'] : [])] : x.rail).join(', ')}`}>
               {x.pending ? <span className="rounded-full bg-fill px-2 py-0.5 text-meta font-medium text-fg-3">Coming soon</span>
               : on ? <span className="flex items-center gap-1.5">
                       {me === r && <span className="text-meta text-fg-3">you work as this</span>}

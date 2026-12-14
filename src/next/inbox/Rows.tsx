@@ -1,0 +1,77 @@
+// The list's one row, its heading and its skeleton: the Inbox and Work both draw their lists from these, so the two
+// places look like one product. A row is a link: a type icon, the title (one line or two, as it is), then its why in
+// words, its id and its age. It is as tall as what it says (the padding is fixed), and its dot is its one colour.
+import { Check, CircleDot, GitPullRequest } from 'lucide-react'
+import type { MouseEvent } from 'react'
+import { short } from '../../time.ts'
+import type { Tone } from './waiting.ts'
+
+/** What a row says: the inbox's items are this, and so are Work's lines. */
+export type Line = {
+  key: string; kind: 'pr' | 'ticket'; id: string; title: string
+  why: string; tone: Tone; at: string; ref: string
+  quiet?: boolean // "Up next", or finished: the same row, quieter
+  section?: string // Work: the heading it sits under (held with the row)
+}
+export type Shown = Line & { gone?: boolean }
+
+const DOT: Record<Tone, string> = { wait: 'bg-wait', fail: 'bg-fail', run: 'bg-run', idle: 'bg-fg-4', ok: 'bg-ok' }
+export const REAL = 'h-16' // a skeleton row's height: between a one-line title's row (60px) and a two-line one's (80px)
+
+/** A plain left click goes through `go`; a modified one (new tab, new window) is the browser's. */
+export const plainClick = (go: () => void) => (e: MouseEvent) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go() }
+
+export function Row({ item, on, href, now, onOpen }: { item: Shown; on: boolean; href: string; now: number; onOpen: () => void }) {
+  const Kind = item.kind === 'pr' ? GitPullRequest : CircleDot
+  return (
+    <li>
+      <a href={href} data-inbox-row={item.id} aria-current={on ? 'true' : undefined} onClick={plainClick(onOpen)}
+         className={`flex items-start gap-3 rounded-ctl px-3 py-2.5 outline-offset-0 ${on ? 'sel-row' : 'hov'} ${item.gone ? 'opacity-50' : ''}`}>
+        <span className="flex w-4 shrink-0 flex-col items-center gap-2.5 pt-0.5">
+          <Kind aria-hidden className="size-3.5 text-fg-3" />
+          {/* one box for the dot and for the check that replaces it: the swap moves nothing */}
+          <span aria-hidden className="grid size-3 place-items-center">{item.gone ? <Check className="size-3 text-ok-text" /> : <span className={`size-2 rounded-full ${DOT[item.tone]}`} />}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`line-clamp-2 text-body leading-5 ${item.quiet ? 'text-fg-2' : 'font-medium text-fg-1'}`}>{item.title}</span>
+          <span className="flex items-baseline gap-1.5 text-small leading-5 text-fg-3">
+            {/* its place first, then its words: when the words change the place stays where it is. A row that stopped waiting keeps its words (dimmed, with a check) */}
+            <span className="shrink-0 font-mono text-meta text-fg-4">{item.ref}</span>
+            <span className="truncate">{item.why}{item.gone && <span className="sr-only"> (no longer waits on you)</span>}</span>
+            <span className="ml-auto shrink-0 pl-2 text-meta tabular-nums text-fg-4">{short(item.at, now)}</span>
+          </span>
+        </span>
+      </a>
+    </li>
+  )
+}
+
+/** One section of a list: its heading (with its count) and its rows. */
+export function Section({ heading, count, rows, first, selected, hrefOf, now, onOpen }: {
+  heading: string; count?: number; rows: Shown[]; first?: boolean; selected?: string
+  hrefOf: (id: string) => string; now: number; onOpen: (item: Shown) => void
+}) {
+  return (
+    <>
+      <h2 className={`label flex h-8 items-center gap-2 px-5 text-fg-4 ${first ? '' : 'mt-2'}`}>{heading}{count !== undefined && <span className="tabular-nums text-fg-3">{count}</span>}</h2>
+      <ul className="space-y-px px-2">
+        {rows.map((i) => <Row key={i.key} item={i} on={i.id === selected} href={hrefOf(i.id)} now={now} onOpen={() => onOpen(i)} />)}
+      </ul>
+    </>
+  )
+}
+
+/** The list being read: rows where the rows will be (under the heading's place), and still: no shimmer. */
+export const Reading = ({ label = 'Reading the list' }: { label?: string }) => (
+  <ul aria-busy="true" aria-label={label} className="px-2 pt-8">
+    {[72, 58, 80, 64, 50, 68].map((w, i) => (
+      <li key={i} className={`flex ${REAL} items-center gap-3 px-3`}>
+        <span className="size-4 shrink-0 rounded-chip bg-fill" />
+        <span className="min-w-0 flex-1 space-y-2">
+          <span className="block h-3 rounded-chip bg-fill" style={{ width: `${w}%` }} />
+          <span className="block h-2.5 rounded-chip bg-fill" style={{ width: `${w - 28}%` }} />
+        </span>
+      </li>
+    ))}
+  </ul>
+)

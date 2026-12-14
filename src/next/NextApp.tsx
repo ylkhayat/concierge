@@ -49,7 +49,7 @@ import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { StatusButton, StatusPopover, toggleStatus } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
-import { Work, type WorkList } from './shell/Work.tsx'
+import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
 
 // each view's code comes when the view is first opened (as in the old shell)
@@ -220,10 +220,10 @@ export function NextApp() {
     // g then a place's key comes first: g k is Skills, not "up" (k)
     if (chord.current && Date.now() - chord.current < 900 && e.key in chords) { chord.current = 0; chords[e.key]() }
     else if (listed && (down || up) && !document.querySelector(':popover-open')) {
-      if (dest === 'inbox') {
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')]
+      if (dest === 'inbox' || rows.length) {
         // the inbox is walked with the focus (Enter opens the row it is on); with an item open beside or over the
         // list, walking shows the next one
-        const rows = [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')]
         if (!rows.length) return
         const at = Math.max(rows.indexOf(document.activeElement as HTMLElement), rows.findIndex((r) => r.dataset.inboxRow === selected))
         const to = rows[Math.min(Math.max(at + (down ? 1 : -1), 0), rows.length - 1)]
@@ -307,6 +307,9 @@ export function NextApp() {
   useWebMcp({ get prs() { const all = livePrs(); return all && herePrs(all, away, selected) }, get tickets() { return hereTickets(liveExec()?.tickets ?? NONE, away, selected) }, openPr: goPr, openTicket: goTicket })
   const openAlert = useStable((a: Alert) => (a.kind === 'pr' ? goPr(a.target) : a.kind === 'ticket' ? goTicket(a.target) : undefined))
   const wideWindow = useMedia('(min-width: 1024px)')
+  // a finger has no keyboard: the menus drop their shortcut hints there (their rows are taller in shell.css)
+  const coarse = useMedia('(pointer: coarse)')
+  const plain = (items: MenuItem[]): MenuItem[] => (coarse ? items.map((i) => ('keys' in i && i.keys ? { ...i, keys: undefined } : i)) : items)
 
   // after every hook: an early return above one changes their count between renders
   if (configured === undefined) return <Boot />
@@ -330,6 +333,7 @@ export function NextApp() {
   const listShown = beside || !selected, itemShown = beside || !!selected
   const backLabel = dest === 'inbox' ? 'Inbox' : 'Work' // where the way back goes: the list's own name
   const hrefOf = (id: string) => pathOf('inbox', id)
+  const workHref = (id: string) => pathOf('work', id)
   const openItem = (i: Item) => select(i.id)
   const codebaseRepo = dest === 'codebase' ? selected ?? (focus && repos.includes(focus) ? focus : repos[0]) : undefined
   const column = `min-w-0 flex-col border-line ${beside ? 'flex shrink-0 border-r' : listShown ? 'flex flex-1' : 'hidden'}`
@@ -338,9 +342,9 @@ export function NextApp() {
   return (
     <div ref={setRoot} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
       {arr !== 'one' && (
-        <Rail places={[...main, ...own]} more={moreItems} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} labelled={labelled} foot={<>
+        <Rail places={[...main, ...own]} more={plain(moreItems)} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} labelled={labelled} foot={<>
           <StatusButton pop={statusPop} labelled={labelled} />
-          <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={youItems} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
+          <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={plain(youItems)} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
             {me ? <Avatar src={me.avatar} className="size-6" /> : <span aria-hidden className="size-6 rounded-full bg-fill" />}
             {labelled && <span className="text-micro font-medium">You</span>}
           </Menu>
@@ -369,12 +373,12 @@ export function NextApp() {
                     <aside className={column} style={columnStyle}>
                       {/* the inbox stays mounted behind an open item: back on it, its rows are where they were */}
                       {dest === 'inbox' ? <Inbox focus={focus} selected={selected} beside={beside} hrefOf={hrefOf} onOpen={openItem} onWork={() => go('work')} onAgents={() => go('agents')} onAllRepos={() => setFocus(undefined)} />
-                        : <Work kind={kind} kinds={kinds} onKind={setWorkKind} focus={focus} selected={selected} onSelect={select} exec={shell.exec} waiting={shell.execWaiting} openTab={shell.pr?.tab ?? shell.stack?.tab}
-                                onAllRepos={() => setFocus(undefined)} onExecSettings={() => setSettingsOpen('exec')} toast={toast} onList={(l) => { workList.current = l }} />}
+                        : <Work kind={kind} kinds={kinds} onKind={setWorkKind} focus={focus} selected={selected} hrefOf={workHref} onSelect={select} exec={shell.exec} openTab={shell.pr?.tab ?? shell.stack?.tab}
+                                onExecSettings={() => setSettingsOpen('exec')} onList={(l) => { workList.current = l }} />}
                     </aside>
                     <main data-detail data-work-back={beside ? 'hide' : 'show'} style={{ '--back-label': `"${dest === 'inbox' ? 'Inbox' : 'Work'}"` } as React.CSSProperties} className={`min-w-0 flex-1 overflow-hidden ${itemShown ? 'block' : 'hidden'}`}>
                       <Open selected={selected} open={open} toast={toast} refreshing={refresh.pending} onSync={sync}
-                            home={beside ? dest === 'inbox' ? <Home focus={focus} onOpen={openItem} onWork={() => go('work')} /> : <p className="flex h-full items-center justify-center px-8 text-body text-fg-3">Pick a pull request or a ticket</p> : null}
+                            home={beside ? dest === 'inbox' ? <Home focus={focus} onOpen={openItem} onWork={() => go('work')} /> : <WorkHome kind={kind} focus={focus} /> : null}
                             back={!beside && (!!open.stack || (OWN_BACK === 'lg' && wideWindow))} backLabel={backLabel} onBack={() => select(undefined)}
                             onPr={goPr} onTicket={goTicket} />
                     </main>
@@ -403,11 +407,11 @@ export function NextApp() {
         </div>
       </div>
       {arr === 'one' && (
-        <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined} more={[
+        <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined} more={plain([
           ...own.map((p) => ({ id: p.key, label: p.label, icon: p.icon, keys: p.keys, onSelect: p.go })), ...moreItems,
           { separator: true }, { id: 'status', label: 'Status', icon: Pulse, hint: 'The sync, alerts, spend and load', onSelect: () => toggleStatus(statusPop.current, bar.current, { side: 'top', align: 'end' }) },
           ...youItems.slice(1),
-        ]} />
+        ])} />
       )}
       <StatusPopover pop={statusPop} me={me} refresh={refresh} toast={toast} onAlert={openAlert} onSettings={setSettingsOpen}
                      onOpen={(t) => (t.kind === 'pr' ? goPr(t.id) : t.kind === 'ticket' ? goTicket(t.id) : goCodebase(t.id))} />

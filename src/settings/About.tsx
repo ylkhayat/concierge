@@ -1,7 +1,7 @@
 import { ArrowRight, Palette, Workflow, GitPullRequestArrow, Layers, RotateCcw, ShieldCheck, Rocket, Settings2, Sparkles, Wand, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, type Health } from '../lib.ts'
+import { api, designNow, type Health } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
 import { Skeleton } from '../components/Connections.tsx'
@@ -13,8 +13,22 @@ import { Button } from '../design/Button.tsx'
 import { type SettingsTab, home } from './shared.ts'
 import { type ProvidersView } from './Accounts.tsx'
 
+/** The places a role sees, by name: the new design's (Inbox, Work, Agents, ...) or the old one's views. */
+const NEXT_PLACE: Record<string, string> = { review: 'Inbox', exec: 'Work', running: 'Agents', plans: 'Plans', design: 'Design', standup: 'Standup', skills: 'Skills' }
+function placesOf(rail: string[]): string[] {
+  const cap = (k: string) => `${k.charAt(0).toUpperCase()}${k.slice(1)}`
+  if (designNow() !== 'next') return rail.map((k) => VIEWS.find((x) => x.key === k)?.label ?? cap(k))
+  const names = rail.map((k) => NEXT_PLACE[k] ?? cap(k))
+  return [...new Set([...names, ...(rail.includes('review') || rail.includes('exec') ? ['Codebase'] : [])])]
+}
+
 export function About({ setup, onSetup }: { setup?: SetupView; onSetup: () => void }) {
-  const keys = shortcuts(viewsFor(useRole(), ['review', 'exec']), true).filter(([k]) => k !== '?' && k !== '⌘K')
+  const role = useRole()
+  const next = designNow() === 'next'
+  // the new design's places have their own chords (g i, g w, g u); the rest is the same sheet
+  const keys = (next
+    ? shortcuts(viewsFor(role, ['review', 'exec']).filter((v) => !['review', 'exec', 'running'].includes(v.key)), true).flatMap(([k, d]) => (k === 'g h' ? [['g i', 'Inbox'], ['g w', 'Work'], ['g u', 'Agents'], [k, d]] : [[k, d]])).map(([k, d]) => [k, d.replace('(Review, Ship)', '(Inbox, Work)')])
+    : shortcuts(viewsFor(role, ['review', 'exec']), true)).filter(([k]) => k !== '?' && k !== '⌘K')
   return (
     <>
       <Group title="Setup">
@@ -58,7 +72,7 @@ export function HowItWorks({ setup, health, go }: { setup?: SetupView; health?: 
   type Step = { k: string; v: string; at: SettingsTab; mono?: boolean; tip: string }
   const flows: { name: string; icon: LucideIcon; on: boolean; steps: Step[] }[] = [
     { name: 'Review someone’s PR', icon: GitPullRequestArrow, on: setup.config.workspaces.includes('review'), steps: [
-      { k: 'When', v: health?.autoStart ? 'your review is requested' : 'you press Run review', at: 'workflows', tip: 'Auto-review starts it as soon as your review is requested; off, it waits for you.' },
+      { k: 'When', v: health?.autoStart ? 'your review is requested' : designNow() === 'next' ? 'you start it on the pull request' : 'you press Run review', at: 'workflows', tip: 'Auto-review starts it as soon as your review is requested; off, it waits for you.' },
       { k: 'Runs', v: slot('review', setup.config.review) || 'no command', at: role === 'developer' ? 'workflows' : 'roles', mono: true, tip: 'The slash command the agent runs. {number} becomes the PR number.' },
       { k: 'On', v: who('review'), at: 'accounts', tip: 'The account that takes reviews; when it is limited the next in the fallback order does.' },
       { k: 'Then', v: 'findings in crit; you post them, or approve, as the skill proposes', at: 'workflows', tip: 'Nothing reaches GitHub until you pick in the Next panel.' },
@@ -108,7 +122,7 @@ export function HowItWorks({ setup, health, go }: { setup?: SetupView; health?: 
         </div>
       )}
       <p className="text-small text-fg-2">
-        As <b className="font-semibold text-fg-1">{ROLES[role].label}</b> you see {ROLES[role].rail.map((k) => VIEWS.find((x) => x.key === k)?.label ?? `${k.charAt(0).toUpperCase()}${k.slice(1)}`).join(', ')}.{mine + shared > 0 && ` ${mine} skill${mine === 1 ? '' : 's'} of its own, ${shared} shared.`}
+        As <b className="font-semibold text-fg-1">{ROLES[role].label}</b> you see {placesOf(ROLES[role].rail).join(', ')}.{mine + shared > 0 && ` ${mine} skill${mine === 1 ? '' : 's'} of its own, ${shared} shared.`}
         {role !== 'developer' && !Object.keys(own).length && <> It runs the developer’s commands until you give it its own <Button variant="bare" onClick={() => go('roles')} className="text-accent-text hover:underline">under Roles</Button>.</>}
       </p>
       {flows.filter((f) => f.on && SHOWN[role](f.name, own)).map((f) => (

@@ -15,7 +15,7 @@ const Name = ({ children }: { children: string }) => <span className="max-w-full
 
 function Badge({ n }: { n?: number }) {
   // the place is kept by position, not by flow: a count arriving moves nothing
-  return n ? <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">{n > 99 ? '99+' : n}</span> : null
+  return n ? <span className="absolute left-3.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">{n > 99 ? '99+' : n}</span> : null
 }
 
 function PlaceLink({ p, labelled, side = 'right' }: { p: Place; labelled: boolean; side?: 'right' | 'top' }) {

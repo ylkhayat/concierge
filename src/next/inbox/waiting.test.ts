@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
-import { inboxOf, needsYou, kindsOf, shippedToday, toReview, type Rules } from './waiting.ts'
+import { inboxOf, needsYou, summaryOf, shippedToday, toReview, type Rules } from './waiting.ts'
 
 // the lists' own rules, as they stand in PrList.tsx (waiting) and ExecList.tsx (groupOf)
 const rules: Rules = {
@@ -87,8 +87,11 @@ test('what is owed now is counted; what is up next is not', () => {
   assert.deepEqual(items.slice(3).map((i) => i.key), ['pr:acme/app#2', 'ticket:AC-1'], 'up next comes under, in rank order')
 })
 
-test('the home pane gets one line per kind, each pointing at the first of its kind', () => {
-  const items = inboxOf([pr(1, { status: 'ready' }), pr(3, { mine: true, status: 'approved' }), pr(4, { mine: true, status: 'new', awaiting: 2 })], [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you'), ticket('AC-3', 'needs-you')], rules)
-  assert.deepEqual(kindsOf(items).map((k) => [k.label, k.first.id]), [['2 questions from agents', 'AC-2'], ['1 PR with feedback', 'acme/app#4'], ['1 ready to merge', 'acme/app#3'], ['1 PR to review', 'acme/app#1']])
-  assert.deepEqual(kindsOf(inboxOf([], [ticket('AC-1', 'todo')], rules)).map((k) => k.label), ['1 to start'], 'to start is a line only when nothing else waits')
+test('the home pane gets one line per kind under each counted section, and its sums are the list\'s own counts', () => {
+  const items = inboxOf([pr(1, { status: 'ready' }), pr(3, { mine: true, status: 'approved' }), pr(4, { mine: true, status: 'new', awaiting: 2 }), pr(5, { mine: true, status: 'new', awaiting: 1 })], [ticket('AC-1', 'todo'), ticket('AC-2', 'needs-you'), ticket('AC-3', 'needs-you')], rules)
+  const s = summaryOf(items)
+  assert.deepEqual(s.map((g) => [g.title, g.n]), [['Needs you', needsYou(items).length], ['To review', 1]])
+  assert.deepEqual(s[0].kinds.map((k) => [k.label, k.n, k.first.id]), [['Asked you a question', 2, 'AC-2'], ['Approved: yours to merge', 1, 'acme/app#3'], ['Review threads to answer', 2, 'acme/app#4']])
+  assert.equal(s[0].kinds.reduce((n, k) => n + k.n, 0), s[0].n)
+  assert.deepEqual(summaryOf(inboxOf([], [ticket('AC-1', 'todo')], rules)), [], 'what could be started is not something that waits')
 })

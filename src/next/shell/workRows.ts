@@ -1,0 +1,74 @@
+// What Work lists, as rows of the Inbox's own shape: the sections and the order are the old lists' (grouped() in
+// PrList.tsx, groupedTickets() in ExecList.tsx, imported, not copied); this file says each row in words and gives its
+// dot a colour. Pure and given its rules (as waiting.ts is), so it is tested on its own (workRows.test.ts).
+import type { PrView, TicketView } from '../../../server/index.ts'
+import { phaseDoing } from '../../phases.ts'
+import type { Line } from '../inbox/Rows.tsx'
+import { prRow, ticketRow, type Rules, type Tone } from '../inbox/waiting.ts'
+
+export type Rows = { title: string; rows: Line[] }[]
+
+const short = (repo: string) => repo.split('/')[1] ?? repo
+const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
+
+/** Where a pull request stands, in words, with the colour of its dot. What waits on you says what the Inbox says. */
+export function prWhy(p: PrView, rules: Rules): { why: string; tone: Tone; quiet?: boolean } {
+  const r = prRow(p, rules)
+  // red CI or a conflict is the section it sits in (Mine): said first, unless the agent asks or a run failed
+  const red = !!p.mine && !p.closed && (p.status === 'ci-failed' || p.status === 'conflict')
+  if (r && !(red && r.rank !== 'asks' && r.rank !== 'failed')) return r
+  if (p.closed) return { why: p.merged ? 'Merged' : 'Closed', tone: 'idle', quiet: true }
+  if (busy(p)) return { why: p.status === 'posting' ? 'An agent is posting its review' : p.status === 'queued' ? 'Queued for an agent' : 'An agent is reading it', tone: 'run' }
+  switch (p.status) {
+    case 'conflict': return { why: 'Needs a rebase', tone: 'wait' }
+    case 'ci-failed': { const k = p.awaiting || p.unresolved || 0; return { why: `CI is red${k ? `, ${k} review ${k === 1 ? 'thread' : 'threads'} to answer` : ''}`, tone: 'fail' } }
+    case 'approved': return { why: 'Approved: yours to merge', tone: 'ok' }
+    case 'answered': return { why: 'Waits on its reviewers', tone: 'idle' }
+    case 'clear': return { why: 'All clear', tone: 'ok', quiet: true }
+    case 'reviewed': return { why: 'You reviewed it', tone: 'idle', quiet: true }
+    case 'no-checkout': return { why: 'Not on this machine yet', tone: 'idle' }
+    case 'ready': case 'in-review': return { why: p.status === 'ready' ? 'Ready for you' : 'Partway through', tone: 'wait' }
+    default: return { why: p.mine ? 'New feedback to read' : 'Not started', tone: 'idle' }
+  }
+}
+
+/** Where a ticket stands, in words, with the colour of its dot. */
+export function ticketWhy(t: TicketView, rules: Rules, doing: (phase?: string) => string = phaseDoing): { why: string; tone: Tone; quiet?: boolean } {
+  const r = ticketRow(t, rules)
+  if (r) return r
+  const phase = t.busy ? (t.run?.phases?.[t.id] ?? t.run?.phase) : undefined
+  if (t.busy) return { why: phase ? doing(phase) : 'An agent is on it', tone: 'run' }
+  if (t.queued) return { why: `Queued: ${t.queued.why}`, tone: 'run' }
+  if (t.bucket === 'closed') return { why: t.state || 'Done', tone: 'idle', quiet: true }
+  const g = rules.ticketGroup(t)
+  if (g === 'stalled') return { why: 'Gone quiet', tone: 'wait' }
+  if (g === 'shipped') return { why: t.pr?.ci === 'failure' ? 'CI is red on its PR' : 'Its PR is open and green', tone: 'ok', quiet: true }
+  if (g === 'handed') return { why: 'Handed over', tone: 'idle', quiet: true }
+  if (g === 'todo') return { why: 'Ready to start', tone: 'idle' }
+  if (g === 'triage' || g === 'backlog') return { why: 'Not planned yet', tone: 'idle', quiet: true }
+  return { why: t.state || 'In progress', tone: 'idle' }
+}
+
+/** The sections of one tab's pull requests, in the list's order, with no empty section. */
+export function prRows(sections: { group: { title: string }; units: PrView[][] }[], rules: Rules): Rows {
+  return sections.map((s) => ({
+    title: s.group.title,
+    rows: s.units.flat().map((p): Line => ({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: s.group.title, ...prWhy(p, rules) })),
+  })).filter((s) => s.rows.length)
+}
+
+/** The same for tickets. */
+export function ticketRows(sections: { tier: { title: string }; units: TicketView[][] }[], rules: Rules): Rows {
+  return sections.map((s) => ({
+    title: s.tier.title,
+    rows: s.units.flat().map((t): Line => ({ key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.updatedAt, ref: t.id, section: s.tier.title, ...ticketWhy(t, rules) })),
+  })).filter((s) => s.rows.length)
+}
+
+/** Rows in sections, from a flat list that carries its section (what the held list gives back): consecutive rows of one
+ *  section under one heading, in the order shown. */
+export function sectionsOf<T extends { section?: string }>(rows: T[]): { title: string; rows: T[] }[] {
+  const out: { title: string; rows: T[] }[] = []
+  for (const r of rows) { const last = out[out.length - 1]; if (last && last.title === (r.section ?? '')) last.rows.push(r); else out.push({ title: r.section ?? '', rows: [r] }) }
+  return out
+}

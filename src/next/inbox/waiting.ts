@@ -7,7 +7,7 @@ import { phaseDoing } from '../../phases.ts'
 
 export type Rules = { waiting: (p: PrView) => boolean; ticketGroup: (t: TicketView) => string }
 /** The colour of a row's one dot: you are asked (wait), something broke (fail), yours to read (run), yours to start (idle). */
-export type Tone = 'wait' | 'fail' | 'run' | 'idle'
+export type Tone = 'wait' | 'fail' | 'run' | 'idle' | 'ok'
 export type Item = {
   key: string // pr:<id> or ticket:<id>: a PR and a ticket can never share one
   kind: 'pr' | 'ticket'
@@ -37,7 +37,7 @@ const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' ||
 const short = (repo: string) => repo.split('/')[1] ?? repo
 
 /** Where a PR stands in the inbox, if it is in it: the first rule that fits, so one PR is one row. */
-function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
+export function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
   if (p.closed || p.aside || busy(p)) return undefined // done, put aside, or an agent has it: nothing for you yet
   if (p.flow.state === 'asks') return { rank: 'asks', why: 'Asked you a question', tone: 'wait' }
   if (p.flow.state === 'failed' || p.status === 'failed' || p.status === 'interrupted') return { rank: 'failed', why: p.status === 'interrupted' ? 'Its run was interrupted' : 'Its run failed', tone: 'fail' }
@@ -51,7 +51,7 @@ function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone: Tone }
   return undefined
 }
 
-function ticketRow(t: TicketView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
+export function ticketRow(t: TicketView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
   if (t.dimmed || t.aside || t.busy) return undefined
   const g = rules.ticketGroup(t)
   if (g === 'needs-you') return { rank: 'asks', why: 'Asked you a question', tone: 'wait' }
@@ -79,22 +79,22 @@ export function shippedToday(prs: PrView[], tickets: TicketView[], now: number) 
   return prs.filter((p) => p.mine && p.merged && today(p.closedAt)).length + tickets.filter((t) => t.closed && t.stateType !== 'canceled' && today(t.doneAt)).length
 }
 
-/** What kinds of thing wait, for the home pane: one line per kind that has any, each opening the first of its kind. */
-export type Kinds = { id: 'question' | 'failed' | 'feedback' | 'merge' | 'review' | 'start'; label: string; first: Item; n: number }
-export function kindsOf(items: Item[]): Kinds[] {
-  const of = (i: Item): Kinds['id'] => i.rank === 'asks' ? 'question' : i.rank === 'failed' ? 'failed' : i.rank === 'yours' ? (i.why.startsWith('Approved') ? 'merge' : 'feedback') : i.rank === 'review' ? 'review' : 'start'
-  const text: Record<Kinds['id'], (k: number) => string> = {
-    question: (k) => `${k} ${k === 1 ? 'question' : 'questions'} from ${k === 1 ? 'an agent' : 'agents'}`,
-    failed: (k) => `${k} failed ${k === 1 ? 'run' : 'runs'}`,
-    feedback: (k) => `${k} ${k === 1 ? 'PR' : 'PRs'} with feedback`,
-    merge: (k) => `${k} ready to merge`,
-    review: (k) => `${k} ${k === 1 ? 'PR' : 'PRs'} to review`,
-    start: (k) => `${k} to start`,
+/** What kind a row is, in the words the rows use (without the numbers, the phase and the ticket's PR): "2 review threads
+ *  to answer" and "CI is red on its PR, 1 thread to answer" are two kinds, "Review threads to answer" and "CI is red". */
+export function kindWords(why: string): string {
+  if (/review threads? to answer/.test(why)) return 'Review threads to answer'
+  return why.replace(/ while .*$/, '').replace(/ on its PR.*$/, '')
+}
+
+/** What waits, for the home pane: under each of the list's counted sections ("Needs you", "To review") one line per kind
+ *  that is in it, with how many and the first of its kind. The sums are the list's own counts. */
+export type Kind = { label: string; tone: Tone; n: number; first: Item }
+export type Summary = { title: string; n: number; kinds: Kind[] }
+export function summaryOf(items: Item[]): Summary[] {
+  const group = (title: string, of: Item[]): Summary => {
+    const by = new Map<string, Kind>()
+    for (const i of of) { const label = kindWords(i.why), k = by.get(label); if (k) k.n++; else by.set(label, { label, tone: i.tone, n: 1, first: i }) }
+    return { title, n: of.length, kinds: [...by.values()] }
   }
-  const out = new Map<Kinds['id'], Kinds>()
-  for (const i of items) { const id = of(i), k = out.get(id); if (k) k.n++; else out.set(id, { id, label: '', first: i, n: 1 }) }
-  const order = Object.keys(text)
-  const all = [...out.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((k) => ({ ...k, label: text[k.id](k.n) }))
-  const lead = all.filter((k) => k.id !== 'start')
-  return lead.length ? lead : all // what could be started is a line only when nothing else is
+  return [group('Needs you', needsYou(items)), group('To review', toReview(items))].filter((g) => g.n)
 }

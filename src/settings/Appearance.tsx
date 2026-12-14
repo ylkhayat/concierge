@@ -69,7 +69,7 @@ export function Appearance({ setup, theme, onTheme, saveConfig }: { setup?: Setu
         <Row icon={Sun} title="Theme">
           <Segmented value={theme} options={THEMES} onChange={onTheme} />
         </Row>
-        <Row icon={Palette} title="Palette" hint="The tint and depth of every surface, in light and in dark. Each view keeps its accent." />
+        <Row icon={Palette} title="Palette" hint={designNow() === 'next' ? 'The tint and depth of every surface, in light and in dark.' : 'The tint and depth of every surface, in light and in dark. Each view keeps its accent.'} />
         <Palettes dark={theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'))} />
         <Row icon={Sparkles} title="Texture" hint="A faint grain over everything, fine or coarser. With any palette." />
         <Textures />
