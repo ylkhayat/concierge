@@ -202,7 +202,6 @@
 .xb-line[data-map] > .xb-hit .xb-name { font-weight: 500; color: var(--fg-1); }
 .xb-line[data-map] > .xb-hit .xb-top { color: var(--fg-3); }
 .xb-edge { position: absolute; top: 0; left: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-micro); line-height: 1.125rem; color: var(--fg-4); }
-.xb-edge[data-id$=':gives'] { text-align: right; }
 .xb-change { flex: none; border-radius: var(--radius-chip); padding: 0 0.3125rem; font-size: var(--text-micro); line-height: 1rem; color: var(--fg-3); background: var(--fill); }
 .xb-change[data-c='new'] { color: var(--st-ok-text); background: color-mix(in oklch, var(--st-ok) 14%, transparent); }
 .xb-change[data-c='removed'] { color: var(--fg-4); text-decoration: line-through; }
@@ -222,3 +221,26 @@
 .xb-crumb:last-child { flex: none; }
 .xb-crumb > button { min-width: 0; }
 .xb-crumb > button { justify-content: flex-start; }
+/* --- the map, round 2: a connected map; red threads in the ground beside it, each pointing at what it criticises --- */
+.xb-wires path[data-k='arrow'] { stroke: var(--fg-4); stroke-width: 1.5; }
+.xb-wires path[data-k='red'] { stroke: color-mix(in oklch, var(--st-fail) 70%, transparent); stroke-width: 1.25; }
+.xb-wires path[data-k='red'][data-dim] { opacity: 0.35; }
+.xb-wires .xb-arrowhead { fill: var(--fg-4); stroke: none; }
+.xb-wires .xb-arrowhead-red, .xb-edges .xb-arrowhead-red { fill: var(--st-fail); stroke: none; }
+.xb-edge b { font-weight: 600; color: var(--fg-3); }
+.xb-edge { font-size: var(--text-meta); color: var(--fg-2); }
+.xb-file { font-family: var(--font-mono); font-size: var(--text-micro); color: var(--fg-3); background: var(--fill); border-radius: var(--radius-chip); padding: 0 0.25rem; }
+.xb-line[data-map] > .xb-hit { flex-direction: column; align-items: stretch; justify-content: center; gap: 0.125rem; }
+.xb-line[data-map] > .xb-hit .xb-sub { display: flex; padding-left: 1.25rem; }
+.xb-card[data-dim] { opacity: 0.45; }
+.xb-iters { display: flex; min-width: 0; align-items: center; gap: 0.25rem; overflow: hidden; white-space: nowrap; font-size: var(--text-micro); color: var(--fg-3); }
+.xb-iter { display: inline-flex; flex: none; align-items: center; gap: 0.1875rem; }
+.xb-iter[data-kind='reviewer'], .xb-iter[data-kind='asked'] { color: var(--st-fail-text, var(--fg-2)); }
+.xb-dock[data-line] { height: 2.25rem; justify-content: center; padding: 0 0.5rem; }
+.xb-dockline { justify-content: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); }
+.xb-dock { position: relative; }
+.xb-dockfold { position: absolute; bottom: 0.25rem; right: 0.375rem; z-index: 1; }
+.xb-line[data-node='settled'][data-map] { background: transparent; box-shadow: none; }
+.xb-crumb { min-width: 4.25rem; }
+.xb-crumb:first-child { flex-shrink: 6; }
+.xb-crumb:last-child { min-width: 0; }

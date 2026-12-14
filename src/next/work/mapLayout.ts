@@ -1,96 +1,231 @@
-// The map's layout (mindmap.ts → Board.tsx): one rule at every depth. The Term in view (`focus`, else the whole work)
-// is a labelled group on the dotted ground: its Given at its left, its Gives at its right, its parts between them in
-// order, joined left to right. At rest the whole work's three parts (Problem, Solution, Outcome) are open, each with its
-// own parts as closed boxes: two open levels. Opening a part gives it the room: its siblings stay closed boxes in a
-// narrow column on their side (in order), then icon chips. Never more than two open levels; what does not fit is "+N".
-// Pure and tested (mindmap.test.ts).
+// The map's layout (mindmap.ts → Board.tsx): one rule at every depth, drawn as a connected map. At rest the whole work
+// is one box (its approach) at the top, with connectors fanning to Problem → Solution → Outcome (arrows between them: the
+// root's Given → Does → Gives); each of those is open, and so are their parts where the board has room (two open levels):
+// Input → Process → Output side by side with arrows, Process's steps as a chain, a list's items on a trunk. A part in
+// sequence keeps its arrows at every depth. Opening a part gives it the room and its Given / Does / Gives as three
+// labelled lines; its siblings stay labelled boxes in order. Review concerns are red cards under the group they are in,
+// each with a red pointer to the box it criticises; settled ones fold into one "N settled" line. Every region is fitted
+// to its own share of the board on its own (so the lens, which only changes the Solution, moves nothing else): the most
+// depth that fits, then shorter boxes, then fewer cards, then "+N" for the rest. Pure and tested (mindmap.test.ts).
+import type { Rect } from './board.ts'
 import { PAD, type Laid, type Placed, type Tree, type View, type Wire } from './whiteboard.ts'
 
-export const MAP_HEAD = 36 // the board's head: the way back (root › Solution) and the lens
-const GAP = 12, HEAD = 26, EDGE = 18, BOX = 34, CARD = 46, MIN_W = 150, CHIP = 40, RAIL = 168
+export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
+const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 26, MINC = 110, MING = 124, MORE = 24, GAP = 12
+
+type Cfg = { d: number; tall: boolean; cap: number; cards: number }
+const ALL = 99, CARD_FULL = 66, CARD_LINE = 30, CARD_CHIP = 28, SIDE_MIN = 720
+export const SETTLED = 'settled' // the one box the settled threads fold into
+/** From the most to the least shown: depth first, then box height, then cards, then how many of a list. */
+const CFGS: Cfg[] = [
+  { d: 2, tall: true, cap: ALL, cards: 0 }, { d: 2, tall: false, cap: ALL, cards: 0 }, { d: 2, tall: false, cap: 5, cards: 0 }, { d: 2, tall: false, cap: 4, cards: 0 },
+  { d: 1, tall: true, cap: ALL, cards: 0 }, { d: 1, tall: false, cap: ALL, cards: 0 },
+  ...[6, 5, 4, 3, 2, 1].map((cap) => ({ d: 1, tall: false, cap, cards: 0 })), { d: 0, tall: false, cap: 1, cards: 0 },
+]
 
 export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): Laid {
   const items: Placed[] = [], wires: Wire[] = []
-  const W = Math.max(0, area.w - 2 * PAD), H = Math.max(0, area.h - 2 * PAD - MAP_HEAD)
-  const kids = (k: string) => t.kids.get(k) ?? []
+  const W0 = Math.max(0, area.w - 2 * PAD), H0 = Math.max(0, area.h - 2 * PAD - MAP_HEAD)
   const root = t.roots[0]
   if (!root) return { items, wires, rectOf: () => undefined }
-  const parts = (k: string) => kids(k).filter((c) => t.nodes.get(c)!.kind !== 'thread')
-  const reds = (k: string) => kids(k).filter((c) => t.nodes.get(c)!.kind === 'thread')
-  const F = view.focus && t.nodes.has(view.focus) && parts(view.focus).length ? view.focus : root
-  const opened = parts(F).find((c) => view.open.has(c) && parts(c).length + reds(c).length > 0)
-
-  /** A closed box (or a chip when `w` is narrow). */
-  const box = (k: string, x: number, y: number, w: number, depth: number) => items.push({ id: k, node: k, type: 'line', x, y, w, h: BOX, depth, count: parts(k).length, open: false })
-  const colsFor = (k: string, w: number) => Math.max(1, Math.min(parts(k).length || 1, Math.floor((w - 12 + GAP) / (MIN_W + GAP))))
-  const edges = (k: string, w: number, h: number) => { const term = t.nodes.get(k)?.term; return { given: !!term?.given && h > 200 && w > 260, gives: !!term?.gives && h > 240 && w > 260 } }
-  /** What a group needs to show all of itself at `w`. */
-  const need = (k: string, w: number) => { const c = colsFor(k, w), e = edges(k, w, 999); return HEAD + (e.given ? EDGE + 4 : 0) + (e.gives ? EDGE + 6 : 0) + Math.ceil(parts(k).length / c) * (BOX + GAP) + reds(k).length * (CARD + 6) + 6 }
-  /** A term open as a group: heading, Given and Gives, its parts in a grid in order (joined in reading order), then the
-   *  red cards pinned to it in the room left ("+N concerns" for the rest). */
-  const group = (k: string, x: number, y: number, w: number, h: number, depth: number) => {
-    const n = t.nodes.get(k)!, term = n.term, e = edges(k, w, h)
-    items.push({ id: k, node: k, type: 'region', x, y, w, h, depth, open: true, count: parts(k).length })
-    let top = y + HEAD
-    if (e.given) { items.push({ id: `${k}:given`, type: 'text', x: x + 6, y: top, w: w - 12, h: EDGE, depth, text: `Given ${term!.given}` }); top += EDGE + 4 }
-    const bottom = y + h - (e.gives ? EDGE + 6 : 0)
-    if (e.gives) items.push({ id: `${k}:gives`, type: 'text', x: x + 6, y: bottom, w: w - 12, h: EDGE, depth, text: `Gives ${term!.gives}` })
-    const ps = parts(k), rs = reds(k), cols = colsFor(k, w)
-    const cw = (w - 12 - (cols - 1) * GAP) / cols
-    const rowsFit = Math.max(0, Math.floor((bottom - top + GAP) / (BOX + GAP)))
-    const fits = rowsFit * cols
-    const shown = ps.length <= fits ? ps : ps.slice(0, Math.max(0, fits - 1))
-    shown.forEach((c, i) => {
-      const r = Math.floor(i / cols), col = i % cols, bx = x + 6 + col * (cw + GAP), by = top + r * (BOX + GAP)
-      box(c, bx, by, cw, depth + 1)
-      if (col < cols - 1 && i + 1 < shown.length) wires.push({ id: `seq:${c}`, d: `M ${bx + cw} ${by + BOX / 2} L ${bx + cw + GAP} ${by + BOX / 2}` })
-    })
-    const more = shown.length < ps.length
-    if (more && fits > 0) { const i = shown.length; items.push({ id: `more:${k}`, type: 'more', x: x + 6 + (i % cols) * (cw + GAP), y: top + Math.floor(i / cols) * (BOX + GAP), w: cw, h: BOX, depth: depth + 1, text: `+${ps.length - shown.length} more` }) }
-    let ry = top + Math.ceil((shown.length + (more && fits > 0 ? 1 : 0)) / cols) * (BOX + GAP)
-    const rw = Math.min(w - 12, 380)
-    let k2 = Math.max(0, Math.floor((bottom - ry + 6) / (CARD + 6)))
-    if (k2 < rs.length) k2 = Math.max(0, Math.floor((bottom - ry - (BOX - 6)) / (CARD + 6)))
-    for (const c of rs.slice(0, k2)) { items.push({ id: c, node: c, type: 'card', x: x + 6, y: ry, w: rw, h: CARD, depth: depth + 1 }); ry += CARD + 6 }
-    if (rs.length > k2 && bottom - ry >= BOX - 6) items.push({ id: `more:${k}:red`, type: 'more', x: x + 6, y: ry, w: rw, h: BOX - 6, depth: depth + 1, text: `+${rs.length - k2} concern${rs.length - k2 === 1 ? '' : 's'}` })
+  // --- the review threads: every unsettled one its own card, always on the board, in the ground beside the map (a column
+  // on the right, else a band at the bottom), in the map's own order; where a card is depends only on the threads
+  const order: string[] = []
+  const walk = (k: string) => { order.push(k); for (const c of t.kids.get(k) ?? []) walk(c) }
+  walk(root)
+  const threads = order.filter((k) => t.nodes.get(k)!.kind === 'thread' && t.nodes.get(k)!.parent !== SETTLED)
+  const settledN = (t.kids.get(SETTLED) ?? []).length, showSettled = settledN > 0 && view.open.has(SETTLED)
+  const cardKeys = [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
+  const side = W0 >= SIDE_MIN && cardKeys.length > 0
+  const cw = side ? Math.max(240, Math.min(340, W0 * 0.3)) : 0
+  const W = side ? W0 - cw - 28 : W0
+  const regionOf = (k: string) => k.split('/')[0]
+  const cards: Placed[] = []
+  let H = H0
+  if (side) {
+    const gaps = new Set(threads.map((k) => regionOf(t.nodes.get(k)!.parent!))).size * 10
+    const full = cardKeys.length * (CARD_FULL + 6) + gaps <= H0, ch = full ? CARD_FULL : CARD_LINE
+    const fits = Math.max(1, Math.floor((H0 - gaps + 6) / (ch + 6)))
+    let cy = PAD + MAP_HEAD, last = ''
+    for (const k of cardKeys.slice(0, fits)) {
+      const r = k === SETTLED || t.nodes.get(k)!.parent === SETTLED ? SETTLED : regionOf(t.nodes.get(k)!.parent!)
+      if (last && r !== last) cy += 10
+      last = r
+      cards.push({ id: k, node: k, type: k === SETTLED ? 'line' : 'card', x: PAD + W0 - cw, y: cy, w: cw, h: k === SETTLED ? CARD_LINE : ch, depth: 9 })
+      cy += (k === SETTLED ? CARD_LINE : ch) + 6
+    }
+    if (cardKeys.length > fits) cards.at(-1)!.text = `+${cardKeys.length - fits + 1}`
+  } else if (cardKeys.length) {
+    const cols = Math.max(1, Math.floor((W0 + 8) / (150 + 8))), rows = Math.max(1, Math.min(4, Math.ceil(cardKeys.length / cols), Math.floor((H0 - 256) / (CARD_CHIP + 6)))), bw = (W0 - (cols - 1) * 8) / cols
+    const band = rows * (CARD_CHIP + 6)
+    H = H0 - band - 10
+    cardKeys.slice(0, rows * cols).forEach((k, i) => cards.push({ id: k, node: k, type: k === SETTLED ? 'line' : 'card', x: PAD + (i % cols) * (bw + 8), y: PAD + MAP_HEAD + H + 10 + Math.floor(i / cols) * (CARD_CHIP + 6), w: bw, h: CARD_CHIP, depth: 9 }))
   }
+  const kids = (k: string) => t.kids.get(k) ?? []
+  const parts = (k: string) => kids(k).filter((c) => t.nodes.get(c)!.kind !== 'thread' && c !== SETTLED)
+  const term = (k: string) => t.nodes.get(k)?.term
+  const depthOf = (k: string) => k.split('/').length
+  const F = view.focus && t.nodes.has(view.focus) && parts(view.focus).length ? view.focus : root
+  const opened = parts(F).find((c) => view.open.has(c))
+  // what is forced: the opened part is open (with its three lines), its siblings closed
+  const force = new Map<string, number>(opened ? parts(F).filter((c) => c !== opened).map((c) => [c, 0]) : [])
+  const edgesFor = opened ?? (F === root ? undefined : F)
+
+  const boxH = (k: string, cfg: Cfg) => (cfg.tall && term(k)?.proof?.length ? TALL : BOX)
+  const eff = (k: string, d: number) => (k === opened || k === edgesFor ? Math.max(1, force.get(k) ?? d) : force.get(k) ?? d) // (what you opened is open, whatever the room)
+  const isOpen = (k: string, d: number) => eff(k, d) > 0 && (parts(k).length > 0 || k === edgesFor)
+  const capped = (ks: string[], cap: number) => (ks.length <= cap ? { show: ks, rest: 0 } : { show: ks.slice(0, Math.max(1, cap - 1)), rest: ks.length - Math.max(1, cap - 1) })
+  const modeOf = (k: string, w: number, kd: number): 'row' | 'chain' | 'list' => {
+    const flow = term(k)?.flow, ps = parts(k)
+    const rowMin = ps.reduce((s, c) => s + (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : MINC), 0) + (ps.length - 1) * AG
+    // (an opened part in a row too tight to give it the room: one under the other instead)
+    const tight = !!opened && ps.includes(opened) && w - (ps.length - 1) * (MINC + AG) < 320
+    if (flow === 'row' || (flow !== 'chain' && ps.some((c) => isOpen(c, kd)) && ps.length <= 4)) return w >= rowMin && !tight ? 'row' : flow === 'row' ? 'chain' : 'list'
+    return flow === 'chain' ? 'chain' : 'list'
+  }
+  const widths = (ps: string[], w: number, kd: number) => {
+    const min = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : MINC)), wt = ps.map((c) => (c === opened ? 8 : !isOpen(c, kd) ? 1 : term(c)?.flow === 'row' ? parts(c).length : term(c)?.flow === 'chain' && parts(c).length >= 3 ? 3 : parts(c).length >= 3 ? 2 : 1))
+    const extra = Math.max(0, w - min.reduce((a, b) => a + b, 0) - (ps.length - 1) * AG), sum = wt.reduce((a, b) => a + b, 0)
+    return min.map((m, i) => m + (extra * wt[i]) / sum)
+  }
+  const arrow = (id: string, d: string) => wires.push({ id, d, kind: 'arrow' })
+
+  /** One term at (x, y) in width w, `d` open levels left: a box, or an open group of its parts. Returns its height;
+   *  draws only when `draw`. */
+  const lay = (k: string, x: number, y: number, w: number, d: number, cfg: Cfg, draw: boolean): number => {
+    const dd = eff(k, d)
+    if (!isOpen(k, d)) {
+      const h = boxH(k, cfg)
+      if (draw) items.push({ id: k, node: k, type: 'line', x, y, w, h, depth: depthOf(k), count: parts(k).length, open: false })
+      return h
+    }
+    // (a group goes under its parts: drawn first, measured first)
+    if (draw) items.push({ id: k, node: k, type: 'region', x, y, w, h: lay(k, x, y, w, d, cfg, false), depth: depthOf(k), open: true, count: parts(k).length })
+    const ps = parts(k), kd = dd - 1, closed: string[] = []
+    let top = y + HEAD
+    if (k === edgesFor && cfg.d > 0) { // (its three lines, unless the board has no room even for them)
+      const tm = term(k)
+      for (const [label, s] of [['Given', tm?.given], ['Does', tm?.does], ['Gives', tm?.gives]] as const) {
+        if (!s) continue
+        if (draw) items.push({ id: `${k}:${label.toLowerCase()}`, type: 'text', x: x + 4, y: top, w: w - 8, h: EDGE, depth: depthOf(k), text: `${label} ${s}` })
+        top += EDGE
+      }
+      top += 6
+    }
+    let bottom = top
+    const mode = modeOf(k, w, kd)
+    if (!ps.length) bottom = top - VG
+    else if (mode === 'row') {
+      const ws = widths(ps, w, kd)
+      let cx = x, hmax = 0
+      ps.forEach((c, i) => {
+        hmax = Math.max(hmax, lay(c, cx, top, ws[i], kd, cfg, draw))
+        if (!isOpen(c, kd)) closed.push(c)
+        if (draw && i < ps.length - 1) arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${top + 13} L ${cx + ws[i] + AG - 3} ${top + 13}`)
+        cx += ws[i] + AG
+      })
+      bottom = top + hmax
+    } else if (mode === 'chain') {
+      const { show, rest } = capped(ps, cfg.cap)
+      let cy = top
+      show.forEach((c, i) => {
+        const h = lay(c, x + IND, cy, w - IND, kd, cfg, draw)
+        if (!isOpen(c, kd)) closed.push(c)
+        if (draw && (i < show.length - 1 || rest)) arrow(`seq:${c}`, `M ${x + IND + 18} ${cy + h + 2} L ${x + IND + 18} ${cy + h + AGV - 2}`)
+        cy += h + AGV
+      })
+      if (rest) { if (draw) items.push({ id: `more:${k}`, type: 'more', x: x + IND, y: cy, w: w - IND, h: MORE, depth: depthOf(k) + 1, text: `+${rest} more` }); cy += MORE + AGV }
+      bottom = cy - AGV
+    } else {
+      // a list on a trunk: one or two columns, an elbow from the trunk to each
+      const { show, rest } = capped(ps, cfg.cap)
+      const cols = w - IND >= 2 * MINC + GAP + IND && show.length > 3 && show.every((c) => !isOpen(c, kd)) ? 2 : 1
+      const per = Math.ceil((show.length + (rest ? 1 : 0)) / cols), cw = (w - (cols - 1) * GAP) / cols
+      let hmax = 0
+      for (let ci = 0; ci < cols; ci++) {
+        const cx = x + ci * (cw + GAP)
+        let cy = top, last = top
+        for (const c of show.slice(ci * per, ci * per + per)) {
+          const h = lay(c, cx + IND, cy, cw - IND, kd, cfg, draw)
+          if (!isOpen(c, kd)) closed.push(c)
+          const mid = cy + Math.min(h / 2, 17)
+          if (draw) wires.push({ id: `tree:${c}`, d: `M ${cx + 6} ${mid} L ${cx + IND - 2} ${mid}` })
+          last = mid
+          cy += h + VG
+        }
+        if (rest && ci === cols - 1) { if (draw) items.push({ id: `more:${k}`, type: 'more', x: cx + IND, y: cy, w: cw - IND, h: MORE, depth: depthOf(k) + 1, text: `+${rest} more` }); cy += MORE + VG }
+        if (draw && last > top) wires.push({ id: `trunk:${k}:${ci}`, d: `M ${cx + 6} ${top - 4} L ${cx + 6} ${last}` })
+        hmax = Math.max(hmax, cy - VG - top)
+      }
+      bottom = top + hmax
+    }
+    const h = bottom - y + 4
+    return h
+  }
+  /** The most of `k` that fits in `hmax`. */
+  const fit = (k: string, w: number, hmax: number, d: number) => CFGS.find((c) => lay(k, 0, 0, w, Math.min(d, c.d + (d > 2 ? 1 : 0)), c, false) <= hmax) ?? CFGS.at(-1)!
 
   const y0 = PAD + MAP_HEAD
-  const ps = parts(F)
-  if (!opened && F !== root) group(F, PAD, y0, W, H, 0) // a term in view with nothing opened in it: its parts, closed
-  else if (!opened) {
-    // every part open side by side, as many columns as are readable (the three regions at rest), else in rows
-    const cols = Math.max(1, Math.min(ps.length, Math.floor((W + GAP) / (220 + GAP))))
-    const rowsN = Math.ceil(ps.length / cols), cw = (W - (cols - 1) * GAP) / cols
-    // each row as tall as its fullest group needs, all of them shrunk alike when that is more than the board
-    const want = Array.from({ length: rowsN }, (_, r) => Math.max(BOX, ...ps.slice(r * cols, r * cols + cols).map((c) => (parts(c).length || reds(c).length ? need(c, cw) : BOX))))
-    const sum = want.reduce((a, b) => a + b, 0) + (rowsN - 1) * GAP, k = sum > H ? (H - (rowsN - 1) * GAP) / (sum - (rowsN - 1) * GAP) : 1
-    const rh = want.map((h) => Math.floor(h * k)), ys = rh.map((_, r) => y0 + rh.slice(0, r).reduce((a, b) => a + b + GAP, 0))
-    ps.forEach((c, i) => {
-      const col = i % cols, r = Math.floor(i / cols), x = PAD + col * (cw + GAP), y = ys[r]
-      if (parts(c).length || reds(c).length) group(c, x, y, cw, rh[r], 1); else box(c, x, y, cw, 1)
-      if (col < cols - 1 && i + 1 < ps.length) wires.push({ id: `seq:${c}`, d: `M ${x + cw} ${y + 16} L ${x + cw + GAP} ${y + 16}` })
-    })
-    // the term's own red cards (the whole work's: the review on the PR as a whole) under it all
+  if (F !== root) {
+    // a part in view: it is the board (its ancestors are the breadcrumb)
+    const cfg = fit(F, W, H, 2)
+    lay(F, PAD, y0, W, cfg.d, cfg, true)
   } else {
-    // the opened part takes the room; its siblings in order on either side, closed, then as chips
-    const before = ps.slice(0, ps.indexOf(opened)), after = ps.slice(ps.indexOf(opened) + 1)
-    const side = (n: number) => (n ? (W - RAIL * (before.length && after.length ? 2 : 1) >= 360 ? RAIL : CHIP) : 0)
-    const lw = side(before.length), rw = side(after.length)
-    const gx = PAD + (lw ? lw + GAP : 0), gw = W - (lw ? lw + GAP : 0) - (rw ? rw + GAP : 0)
-    const col = (ks: string[], x: number, w: number) => {
-      const per = Math.max(1, Math.floor((H + GAP) / (BOX + GAP)))
-      ks.slice(0, per).forEach((c, i) => box(c, x, y0 + i * (BOX + GAP), w, 1))
-      if (ks.length > per) items.at(-1)!.text = `+${ks.length - per + 1}`
+    const ps = parts(root)
+    const rw = Math.min(W, 440), rx = PAD + (W - rw) / 2
+    items.push({ id: root, node: root, type: 'line', x: rx, y: y0, w: rw, h: BOX, depth: 0, count: ps.length, open: true })
+    const yR = y0 + BOX + FAN, HR = H - BOX - FAN
+    const side = Math.max(MING, Math.min(240, W * 0.2))
+    const mid = W - 2 * side - 2 * AG
+    if (ps.length === 3 && mid >= 3 * MINC + 2 * AG) {
+      // side by side: Problem → Solution → Outcome, the root fanning to each
+      const ws = opened ? ps.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20)) : [side, mid, side]
+      let cx = PAD
+      ps.forEach((c, i) => {
+        const cfg = fit(c, ws[i], HR, 2)
+        lay(c, cx, yR, ws[i], cfg.d, cfg, true)
+        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} C ${rx + rw / 2} ${y0 + BOX + FAN / 2}, ${cx + 20} ${yR - FAN / 2}, ${cx + 20} ${yR}` })
+        if (i < ps.length - 1) arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
+        cx += ws[i] + AG
+      })
+    } else {
+      // one under the other on the root's trunk: Problem at the top, Outcome at the bottom, the Solution the room between
+      const x = PAD + IND, w = W - IND
+      // all of them alike: the most that fits for the three together
+      const room = HR - (ps.length - 1) * AG
+      const cfg = CFGS.find((c) => ps.reduce((s, p) => s + lay(p, 0, 0, w, c.d, c, false), 0) <= room) ?? CFGS.at(-1)!
+      const hs = new Map(ps.map((p) => [p, lay(p, 0, 0, w, cfg.d, cfg, false)])), cfgs = new Map(ps.map((p) => [p, cfg]))
+      let cy = yR
+      ps.forEach((c, i) => {
+        const y = cy
+        if (i > 0) arrow(`seq:${ps[i - 1]}`, `M ${x + 40} ${cy - AG + 3} L ${x + 40} ${y - 3}`)
+        lay(c, x, y, w, cfgs.get(c)!.d, cfgs.get(c)!, true)
+        wires.push({ id: `fan:${c}`, d: `M ${PAD + 6} ${y + 13} L ${x - 2} ${y + 13}` })
+        cy = y + hs.get(c)! + AG
+      })
+      const lastY = items.find((i) => i.node === ps.at(-1))?.y ?? yR
+      wires.push({ id: `trunk:${root}`, d: `M ${rx + 16} ${y0 + BOX} L ${rx + 16} ${y0 + BOX + 10} L ${PAD + 6} ${y0 + BOX + 10} L ${PAD + 6} ${lastY + 13}` })
     }
-    col(before, PAD, lw)
-    col(after, gx + gw + GAP, rw)
-    group(opened, gx, y0, gw, H, 1)
-    if (lw) wires.push({ id: `seq:${before.at(-1)}`, d: `M ${PAD + lw} ${y0 + BOX / 2} L ${gx} ${y0 + BOX / 2}` })
-    if (rw) wires.push({ id: `seq:${opened}`, d: `M ${gx + gw} ${y0 + BOX / 2} L ${gx + gw + GAP} ${y0 + BOX / 2}` })
   }
   const at = new Map(items.filter((i) => i.node).map((i) => [i.node!, i]))
+  const branch = opened ?? (F === root ? undefined : F)
+  for (const c of cards) {
+    items.push(c)
+    const n = t.nodes.get(c.node!)!
+    if (n.kind !== 'thread' || n.parent === SETTLED) continue
+    const owner = n.parent!
+    if (branch && owner !== branch && !owner.startsWith(`${branch}/`)) c.dim = true
+    let r: Placed | undefined
+    for (let p: string | undefined = owner; p && !r; p = t.nodes.get(p)?.parent) r = at.get(p)
+    // onto the top of the box it criticises (from the side column), or its bottom (from the band under the map)
+    if (!r) { if (side) wires.push({ id: `wire:${c.node}`, d: `M ${c.x - 2} ${c.y + 14} C ${c.x - 16} ${c.y + 14}, ${c.x - 16} ${PAD + MAP_HEAD}, ${c.x - 16} ${PAD + MAP_HEAD - 4}`, kind: 'red', dim: true }); continue } // (up to the way back, which holds it)
+    const tx = r ? (side ? r.x + r.w + 2 : r.x + Math.max(16, Math.min(r.w - 20, r.w * 0.75))) : PAD + 24, ty = r ? (side ? r.y + Math.min(r.h / 2, 13) : r.y + (r.type === 'region' ? 26 : r.h) + 1) : PAD + MAP_HEAD / 2
+    const sx = side ? c.x - 2 : c.x + Math.min(40, c.w / 2), sy = side ? c.y + Math.min(c.h / 2, 16) : c.y - 2
+    const d = side ? `M ${sx} ${sy} C ${sx - 50} ${sy}, ${tx + 50} ${ty}, ${tx} ${ty}` : `M ${sx} ${sy} C ${sx} ${sy - 30}, ${tx} ${ty + 30}, ${tx} ${ty}`
+    wires.push({ id: `wire:${c.node}`, d, kind: 'red', ...(c.dim && { dim: true }) })
+  }
   // a key not drawn: the nearest drawn box above it (a concern deep in a closed box points at that box)
-  const rectOf = (k: string) => { for (let p: string | undefined = k; p; p = t.nodes.get(p)?.parent) { const r = at.get(p); if (r) return r } return undefined }
+  for (const c of cards) at.set(c.node!, c)
+  const rectOf = (k: string): Rect | undefined => { for (let p: string | undefined = k; p; p = t.nodes.get(p)?.parent) { const r = at.get(p); if (r) return r } return undefined }
   return { items, wires, rectOf, zoom: F === root ? undefined : F }
 }

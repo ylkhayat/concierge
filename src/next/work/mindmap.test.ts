@@ -19,10 +19,10 @@ const biz = mapOf({ lens: 'business', title: 'feat(billing): pause a seat', inte
 
 test('the work as one Term: Problem, Solution, Outcome are its parts, the lens cuts the Solution', () => {
   assert.deepEqual(tech.parts.map((p) => p.key), ['problem', 'solution', 'outcome'])
-  assert.equal(tech.term, 'pause a seat')
-  assert.equal(tech.parts[1].term, 'A paused state')
+  assert.equal(tech.term, 'A paused state on the seat') // the approach, whole
+  assert.equal(tech.parts[1].term, 'Solution')
   assert.deepEqual(tech.parts[1].parts.map((p) => p.key), ['solution/given', 'solution/process', 'solution/gives'])
-  assert.deepEqual(keys(tech).filter((k) => k.startsWith('solution/process/')), ['solution/process/0', 'solution/process/1', 'solution/process/2'])
+  assert.deepEqual(keys(tech).filter((k) => /^solution\/process\/\d+$/.test(k)), ['solution/process/0', 'solution/process/1', 'solution/process/2'])
   assert.equal(tech.parts[1].parts[1].parts[0].term, 'Pause on the row')
   assert.deepEqual(tech.parts[1].parts[1].parts[0].links, [{ to: 'solution/process/2', label: 'the pause feeds' }])
   assert.ok(keys(tech).includes('solution/gives/check/lint'))
@@ -44,8 +44,8 @@ test('anything missing: fewer parts, one quiet "not written yet" with its action
 
 test('a concern goes to the most specific term that owns it, and up when unsure', () => {
   const c = (path?: string, line?: number, said = 'Why?') => ({ path, line, said })
-  assert.equal(attach(c('server/seats.ts', 50), tech, 'technical'), 'solution/process/1') // its file, at its line
-  assert.equal(attach(c('server/seats.ts', 999), tech, 'technical'), 'solution/process/1') // its file
+  assert.equal(attach(c('server/seats.ts', 50), tech, 'technical'), 'solution/process/1/f0') // its file (the step's part), at its line
+  assert.equal(attach(c('server/seats.ts', 999), tech, 'technical'), 'solution/process/1/f0') // its file
   assert.equal(attach(c('server/billing/prorate.ts', 3), tech, 'technical'), 'solution/process/2') // its folder's step
   assert.equal(attach(c('docs/readme.md', 3), tech, 'technical'), 'solution/process') // nothing near: Process
   assert.equal(attach(c(undefined), tech, 'technical'), 'solution') // on the PR as a whole
@@ -86,16 +86,47 @@ test('the layout: nothing over anything, nothing off the board, at every room, o
     const solid = laid.items.filter((i) => i.type !== 'region' && i.type !== 'text')
     for (const b of laid.items) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5, `${JSON.stringify(view)} @${area.w}: ${b.id} off the board`)
     for (const a of solid) for (const b of solid) if (a !== b) assert.ok(a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5, `${JSON.stringify(view)} @${area.w}: ${a.id} over ${b.id}`)
-    for (const b of solid) assert.ok(b.h >= 28, `${b.id} too small to read`)
+    for (const b of solid) assert.ok(b.h >= (b.type === 'more' ? 24 : 28), `${b.id} too small to read`)
   }
 })
 
 test('the lens re-lays the Solution only; opening a part keeps its siblings in order', () => {
-  const area = { w: 860, h: 560 }
+  const area = { w: 1400, h: 700 }
   const a = laidOf(tech, {}, area), b = laidOf(biz, {}, area)
   for (const k of ['problem', 'outcome']) assert.deepEqual(a.rectOf(k), b.rectOf(k), k)
   const o = laidOf(tech, { open: ['solution'] }, area), xs = ['problem', 'solution', 'outcome'].map((k) => o.rectOf(k)!.x)
   assert.ok(xs[0] < xs[1] && xs[1] < xs[2], 'Problem, Solution, Outcome left to right')
   const p = laidOf(tech, { focus: 'solution', open: ['solution/process'] }, area), ys = ['solution/given', 'solution/gives'].map((k) => p.rectOf(k)!)
   assert.ok(ys[0].x < p.rectOf('solution/process')!.x && ys[1].x > p.rectOf('solution/process')!.x, 'Input left of the open Process, Output right of it')
+})
+
+test('every unsettled thread is one card, always on the board, where it is not changing as parts open and close', () => {
+  const area = { w: 1400, h: 760 }
+  const views = [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }, { focus: 'solution/process', open: ['solution/process/1'] }]
+  const places = views.map((v) => laidOf(tech, v, area))
+  const live = (concerns as { key: string; state: string }[]).filter((c) => c.state !== 'resolved').map((c) => c.key)
+  for (const l of places) {
+    const cards = l.items.filter((i) => i.type === 'card').map((i) => i.node)
+    assert.equal(new Set(cards).size, cards.length, 'one card per thread')
+    assert.deepEqual([...cards].sort(), [...live].sort().slice(0, cards.length))
+    assert.ok(cards.length >= Math.min(live.length, 10))
+    assert.ok(l.items.some((i) => i.node === 'settled'), 'the settled ones: one box')
+  }
+  for (const k of live) { const r = places.map((l) => l.items.find((i) => i.node === k)).filter(Boolean).map((i) => `${i!.x},${i!.y}`); assert.equal(new Set(r).size, 1, `${k} moved`) }
+})
+
+test("a card's pointer goes to the longest visible prefix of what owns it", () => {
+  const area = { w: 1400, h: 760 }
+  const at = (v: { focus?: string; open?: string[] }, thread: string) => {
+    const l = laidOf(tech, v, area), w = l.wires.find((x) => x.id === `wire:${thread}`)!
+    const end = w.d.trim().split(/[ ,]+/).slice(-2).map(Number)
+    const hit = l.items.filter((i) => i.node && i.type !== 'card' && end[0] >= i.x - 3 && end[0] <= i.x + i.w + 3 && end[1] >= i.y - 3 && end[1] <= i.y + i.h + 3)
+    return hit.map((i) => i.node!).sort((a, b) => b.length - a.length)[0]
+  }
+  // thread:3 is on server/seats.ts: step 2's file
+  assert.equal(at({}, 'thread:3'), 'solution/process/1') // at rest: the step box (its file is inside, closed)
+  assert.equal(at({ focus: 'solution/process', open: ['solution/process/1'] }, 'thread:3'), 'solution/process/1/f0') // its step opened: the file
+  assert.equal(at({ focus: 'solution/process', open: ['solution/process/0'] }, 'thread:3'), 'solution/process/1') // a sibling opened: the step, dimmed
+  // thread:2 is on the PR as a whole: the Solution, at every depth it is drawn
+  assert.equal(at({}, 'thread:2'), 'solution')
 })
