@@ -140,7 +140,12 @@ const LIVE = process.env.MOCK_LIVE
   if (b && !LIVE) b.job = { kind: 'review', state: 'running', headSha: b.headSha, sessionId: 'mock-session-1', startedAt: new Date(now - 240e3).toISOString() }
   if (l) l.title = 'feat(billing): make the proration path read the paused seat date before it changes the invoice and the reminder emails sent to every member of every team on a leave' }
 if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind: 'review', state: 'running', headSha: p.headSha, sessionId: 'mock-session-1', startedAt: new Date(LIVE === 'starting' ? Date.now() : now - 600e3).toISOString() }
-const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
+// your words to an agent, and its canned answer a moment later (naming two paths, so the Board puts it on their area):
+// kept per feed, added to what the feed reads, and said to every open page as the server does (an 'activity' line)
+const saidTo = new Map()
+const feedKeyOf = (path) => { const d = decodeURIComponent(path); const t = /^\/exec\/tickets\/([^/]+)\//.exec(d); return t ? `ticket:${t[1]}` : /^\/prs\/(.+)\/[a-z]+$/.exec(d)?.[1] ?? d }
+const sayTo_ = (key, a) => { saidTo.set(key, [...(saidTo.get(key) ?? []), a]); for (const r of pages) r.write(`event: activity\ndata: ${JSON.stringify({ id: key, a })}\n\n`) }
+const feedJson = (res, seed) => setTimeout(() => json(res, [...feedOf(seed), ...(saidTo.get(feedKeyOf(seed)) ?? []), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const explained = new Set()
 const ago = (m) => new Date(now - m * 60e3).toISOString()
 // --- the Intent and Understanding cards, in every state a tile has (by the PR's number, so each can be opened and
@@ -219,10 +224,24 @@ const findingsMock = [
   { id: 'f1', path: 'server/billing/prorate.ts', line: 21, end: 24, body: 'The days left are counted from **today**, not from the time of the resume: a resume at 23:50 UTC charges one day less in Sydney than in Lisbon.' },
   { id: 'f2', path: 'server/seats.ts', line: 52, body: 'Sessions are ended after `pausedAt` is written. If ending them throws, the seat is paused and the member is still signed in.' },
 ]
-const overlayMock = { headSha: 'abc1234', iteration: 1, baseSha: 'base123', createdAt: new Date(now - 600e3).toISOString(), costUsd: 0.18, reused: 0, asked: 3, nodesAsked: 0, touched: [], impact: [], flows: [], tour: { story: { push: 'Admins could only remove a member to stop paying for them, and lost their work.', dimension: 'business', solution: 'A paused seat keeps its data and is skipped by billing from the next cycle.', before: { shapes: [{ label: 'Remove', tone: 'bad' }], caption: 'Remove, data gone' }, after: { shapes: [{ label: 'Pause', tone: 'ok' }, { label: 'Resume', tone: 'ok' }], caption: 'Pause and Resume' }, questions: [{ q: 'Does a paused member still get emails?', a: 'Only billing emails.' }] },
+const overlayMock = { headSha: 'abc1234', iteration: 1, baseSha: 'base123', createdAt: new Date(now - 600e3).toISOString(), costUsd: 0.18, reused: 0, asked: 3, nodesAsked: 0, flows: [],
+  touched: [
+    { path: 'server/seats.ts', change: 'modified', before: 'A seat was active or removed.', after: 'A seat can be paused: pausedAt is written and the member is signed out everywhere.', why: 'Everything else reads pausedAt to know a seat is paused.' },
+    { path: 'server/billing/invoice.ts', change: 'modified', before: 'The invoice counted every seat.', after: 'The invoice counts seats whose pausedAt is empty or after the cycle began.', why: 'Not billing a paused seat is the point for the customer.' },
+    { path: 'server/billing/invoice.test.ts', change: 'added', after: 'Tests a pause, a resume mid-cycle and a paused owner.', why: 'Billing changes need their cases pinned.' },
+    { path: 'web/members/MemberRow.tsx', change: 'modified', before: 'Only Remove.', after: 'A Pause action beside Remove, and Resume on a paused member.', why: 'Admins pause from the members table.' }],
+  impact: [{ path: 'server/auth', reason: 'Refuses a paused seat at sign-in.' }, { path: 'server/billing/prorate.ts', reason: 'Prorates the days left when a seat resumes.' }], tour: { story: { push: 'Admins could only remove a member to stop paying for them, and lost their work.', dimension: 'business', solution: 'A paused seat keeps its data and is skipped by billing from the next cycle.', before: { shapes: [{ label: 'Remove', tone: 'bad' }], caption: 'Remove, data gone' }, after: { shapes: [{ label: 'Pause', tone: 'ok' }, { label: 'Resume', tone: 'ok' }], caption: 'Pause and Resume' }, questions: [{ q: 'Does a paused member still get emails?', a: 'Only billing emails.' }] },
     overview: { what: 'Pausing a seat', why: 'Leave should not cost data', who: 'Team admins' }, focus: 'The proration on resume.',
     steps: [{ title: 'The seat remembers when it paused', kind: 'core', what: 'pausedAt on the seat.', why: 'Everything else reads it.', check: ['Empty means active'], paths: ['server/seats.ts'] }, { title: 'Billing skips paused seats', kind: 'core', what: 'The invoice filters on pausedAt.', why: 'The point for the customer.', check: ['A resume mid-cycle is prorated'], paths: ['server/billing/invoice.ts'] }, { title: 'Tests', kind: 'tests', what: 'Cover pause, resume, owner.', paths: ['server/billing/invoice.test.ts'] }], outOfScope: [{ path: 'package.json', reason: 'A lockfile bump' }] },
-  facts: { changes: [{ path: 'server/seats.ts', status: 'modified' }, { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' }], roots: ['server'], views: { server: { more: 0, children: [{ path: 'server/billing', name: 'billing', type: 'dir', touched: 'modified' }, { path: 'server/seats.ts', name: 'seats.ts', type: 'file', touched: 'modified' }] } }, edges: {}, systemEdges: [], dependents: [] }, business: { risk: 'medium', riskWhy: 'Touches invoices.', why: '', what: '', who: '' }, levels: { v: 3, links: [], glossary: [{ term: 'seat', means: 'One paid place for a member on a team\'s plan.' }, { term: 'proration', means: 'Charging only for the part of the cycle a seat was active.' }],
+  facts: { changes: [{ path: 'server/seats.ts', status: 'modified' }, { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' }, { path: 'web/members/MemberRow.tsx', status: 'modified' }, { path: 'package.json', status: 'modified' }], roots: ['server', 'web'],
+    views: {
+      server: { more: 4, children: [{ path: 'server/billing', name: 'billing', type: 'dir', touched: 'contains' }, { path: 'server/seats.ts', name: 'seats.ts', type: 'file', touched: 'modified' }, { path: 'server/auth', name: 'auth', type: 'dir', impacted: true }, { path: 'server/notify.ts', name: 'notify.ts', type: 'file' }] },
+      'server/billing': { more: 2, children: [{ path: 'server/billing/invoice.ts', name: 'invoice.ts', type: 'file', touched: 'modified' }, { path: 'server/billing/invoice.test.ts', name: 'invoice.test.ts', type: 'file', touched: 'added' }, { path: 'server/billing/prorate.ts', name: 'prorate.ts', type: 'file', impacted: true }] },
+      web: { more: 6, children: [{ path: 'web/members', name: 'members', type: 'dir', touched: 'contains' }] },
+    },
+    edges: { server: [{ from: 'server/billing', to: 'server/seats.ts', count: 3 }, { from: 'server/auth', to: 'server/seats.ts', count: 2 }, { from: 'server/notify.ts', to: 'server/seats.ts', count: 1 }], 'server/billing': [{ from: 'server/billing/invoice.ts', to: 'server/billing/prorate.ts', count: 2 }, { from: 'server/billing/invoice.test.ts', to: 'server/billing/invoice.ts', count: 1 }] },
+    systemEdges: [{ from: 'web/members/MemberRow.tsx', to: 'server/seats.ts', count: 2 }], dependents: [{ path: 'server/auth/session.ts', imports: 'server/seats.ts' }] },
+  business: { headline: 'Admins can pause a seat instead of removing the member', risk: 'medium', riskWhy: 'Touches invoices.', what: 'A paused seat keeps the member’s data and is not billed from the next cycle.', why: 'Leave should not cost a team its data.', who: 'Team admins, and billing' }, levels: { v: 3, links: [], glossary: [{ term: 'seat', means: 'One paid place for a member on a team\'s plan.' }, { term: 'proration', means: 'Charging only for the part of the cycle a seat was active.' }],
   nodes: [
     { id: 'c1', level: 1, dim: 'behaviour', title: 'Teams pay per seat', after: 'A team\'s plan is billed for each member\'s seat, every cycle.', story: 'Acme has 12 seats: the invoice counts 12 each month.' },
     { id: 'p1', level: 2, dim: 'behaviour', title: 'Saving money meant losing data', before: 'To stop paying for someone on leave, an admin removed them, and their work went with them.', after: 'Their seat pauses instead, and comes back as it was.', why: 'Three customers asked for it this quarter.', story: 'Mira goes on parental leave; her admin removes her and her drafts are gone.' },
@@ -240,6 +259,19 @@ const overlayMock = { headSha: 'abc1234', iteration: 1, baseSha: 'base123', crea
       { id: 'a3', text: 'An owner cannot pause themselves', look: 'The guard before pausing', path: 'server/seats.ts', lines: '17-21' },
     ],
     risks: [{ text: 'Proration rounding could differ by a cent from the old invoices.', level: 'medium' }, { text: 'Emails to paused members are skipped by the same check as sign-in.', level: 'low' }] } } }
+// the codebase map behind an explanation: what each folder is, and the systems and who uses them
+const explainNodes = {
+  server: { summary: 'The API: seats, billing, sign-in and notifications.', responsibilities: ['Serves the web app', 'Owns seats and invoices'] },
+  'server/billing': { summary: 'Invoices, proration and payment retries.', responsibilities: ['Builds each cycle’s invoice', 'Prorates a seat that resumes mid-cycle'] },
+  'server/seats.ts': { summary: 'A team’s seats: add, remove, and now pause.', responsibilities: ['Writes pausedAt', 'Ends a paused member’s sessions'] },
+  'server/auth': { summary: 'Sign-in and sessions.', responsibilities: ['Checks a seat on every sign-in'] },
+  'server/notify.ts': { summary: 'Sends product and billing emails.', responsibilities: [] },
+  web: { summary: 'The web app teams use.', responsibilities: ['The members table', 'Billing settings'] },
+  'web/members': { summary: 'The members table and its actions.', responsibilities: [] },
+}
+const explainSkeleton = { signature: 'server,web', actors: [{ id: 'admin', name: 'Team admin', description: 'Manages members and billing' }],
+  systems: [{ id: 'web', name: 'Web app', kind: 'app', paths: ['web'], summary: 'The web app teams use.', businessRole: 'Where admins manage members' }, { id: 'server', name: 'API', kind: 'service', paths: ['server'], summary: 'Seats, billing and sign-in.', businessRole: 'Bills teams for their seats' }],
+  edges: [{ from: 'admin', to: 'web', kind: 'uses', label: 'manages members' }, { from: 'web', to: 'server', kind: 'calls', label: 'pause, resume' }] }
 const standupNotes = {}
 let standupWritten
 const json = (res, v, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
@@ -257,6 +289,16 @@ http.createServer(async (req, res) => {
   }
   // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
   if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
+  if (req.method === 'POST' && /^\/(prs\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/steer)$/.test(p)) {
+    const body = await bodyOf(req), key = feedKeyOf(p), text = String(body.text ?? '').trim()
+    if (text) {
+      sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })
+      setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: /\?\s*$/.test(text)
+        ? 'The pause lives in `server/seats.ts`: it marks the seat paused and keeps its data. `server/billing/invoice.ts` then skips a paused seat from the next cycle, so nobody pays for it.'
+        : 'Done as you said: `server/seats.ts` now checks the plan’s minimum first, and `server/billing/invoice.ts` reads the same rule.' }), Number(process.env.MOCK_REPLY_MS ?? 2200))
+    }
+    return json(res, { ok: true })
+  }
   if (req.method === 'POST' && p === '/exec/plan') { const b = await bodyOf(req); return json(res, { stacks: (b.ids ?? []).map((i) => [i]), why: 'Nothing builds on another' }) }
   if (req.method === 'POST' && p === '/exec') { const b = await bodyOf(req); return json(res, { stacks: b.stacks ?? (b.ids ?? []).map((i) => [i]) }) }
   // MOCK_HELD=1: no machine can work on acme/app now (the work pages are read only)
@@ -305,7 +347,7 @@ http.createServer(async (req, res) => {
     else if (p === '/discussions/remarks/take') { d.remarks ??= {}; let n = 0; for (const [on, text] of Object.entries(b.notes ?? {})) if (!Object.values(d.remarks).some((r) => r.on === on)) d.remarks[`old:${n++}`] = { text, on, at: new Date().toISOString() } }
     else if (p === '/discussions/ask' && b.text) { // answered from the card, two seconds later
       d.messages = [...d.messages, { who: 'you', text: b.text, at: new Date().toISOString() }]; Object.assign(d, { busy: true, phase: 'answering' })
-      setTimeout(() => { d.messages = [...d.messages, { who: 'agent', text: 'From the card: it is paused, not removed, so nothing of theirs is deleted.', at: new Date().toISOString() }]; Object.assign(d, { busy: false, phase: undefined }); said() }, 2000)
+      setTimeout(() => { d.messages = [...d.messages, { who: 'agent', text: 'From the card: it is paused, not removed, so nothing of theirs is deleted. `server/seats.ts` writes pausedAt, and `server/billing/invoice.ts` skips the seat from the next cycle.', at: new Date().toISOString() }]; Object.assign(d, { busy: false, phase: undefined }); said() }, 2000)
     } else if (p === '/discussions/sent') d.sentAt = new Date().toISOString()
     return json(res, cardsView(target))
   }
@@ -315,7 +357,7 @@ http.createServer(async (req, res) => {
   if (LIST && /^\/prs\/.+#104\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: Array.from({ length: 14 }, (_, i) => ({ ...findingsMock[i % 2], id: `m${i}`, line: 10 + i * 7, body: i === 3 ? findingsMock[0].body.repeat(4) : findingsMock[i % 2].body })) })
   // a start of Explain (the button on a PR with none): from then on its answer is the written one, so the Tour can be started
   if (LIST && req.method === 'POST' && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) { explained.add(decodeURIComponent(p)); return json(res, { ok: true }) }
-  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: overlayMock, nodes: {}, stale: false })
+  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: overlayMock, nodes: explainNodes, skeleton: explainSkeleton, stale: false })
   // MOCK_MACHINE=<name>: the page is served by a named machine, read from another device (the Status popover's machine block)
   if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '', ...(process.env.MOCK_MACHINE ? { machine: process.env.MOCK_MACHINE, viewer: { here: false, device: 'youssefs-macbook-pro-16-inch-2026-work', os: 'macOS', ip: '100.101.102.103' }, serving: { role: 'primary', version: 'aaaaaaa', control: true } } : {}) })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)

@@ -1,13 +1,13 @@
-// The work page's two slides and its sheets, as pure functions (slides.test.ts): which slide or sheet a URL opens, an
+// The work page's two slides (Activity, the Board) and its sheets, as pure functions (slides.test.ts): which slide or sheet a URL opens, an
 // activity line as one short line for the peek, and the peek's clock.
 import type { Activity } from '../../lib.ts'
 
-export type Slide = 'activity' | 'picture'
+export type Slide = 'activity' | 'board'
 /** What the page's `pane` (a PR) or `tpane` (a ticket) parameter, or an old `tab` link, opens: a slide, and a sheet over it. */
 export function placeOf<S extends string>(v: string | undefined, sheets: readonly S[]): { slide: Slide; sheet?: S } {
   if (v && (sheets as readonly string[]).includes(v)) return { slide: 'activity', sheet: v as S }
-  // the old tabs: Overview, Intent and Understanding are the picture now
-  if (v === 'picture' || v === 'overview' || v === 'intent' || v === 'understanding') return { slide: 'picture' }
+  // the old tabs and slide: Overview, Intent and Understanding, the picture, are the Board now (its vitals hold them)
+  if (v === 'board' || v === 'picture' || v === 'overview' || v === 'intent' || v === 'understanding') return { slide: 'board' }
   return { slide: 'activity' }
 }
 

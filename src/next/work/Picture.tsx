@@ -1,8 +1,8 @@
 // The picture: the second slide of a work page. Intent and Understanding side by side, each helping the other give the
 // whole of it, each scrolling inside its own column; above them one slim strip with where it stands (a few facts) and
 // what it is in one minute. And the same in a few words, for its peek beside the activity.
-import { ArrowRight, RotateCcw } from 'lucide-react'
-import type { ComponentProps, ReactNode } from 'react'
+import { ArrowRight, Compass, RotateCcw, Target } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Confirm } from '../../design/Confirm.tsx'
 import { Skeleton, SkeletonBox } from '../../design/Skeleton.tsx'
@@ -71,7 +71,7 @@ export function Picture({ facts, minute, scope, d, card }: { facts: Fact[]; minu
 export function PicturePeek({ facts, minute, d }: { facts: Fact[]; minute: Minute; d?: Discussions }) {
   return (
     <>
-      <div className="work-peek-head"><span>The picture</span></div>
+      <div className="work-peek-head"><span>Board</span></div>
       {(['intent', 'understanding'] as const).map((t) => {
         const m = cardMark(d?.[t]), tile = tileOf(d?.[t])
         return (
@@ -87,5 +87,51 @@ export function PicturePeek({ facts, minute, d }: { facts: Fact[]; minute: Minut
         <p className="work-peek-text">{minute.loading ? '…' : minute.text ?? minute.empty}</p>
       </div>
     </>
+  )
+}
+
+/** The Board's right column: Intent above Understanding, each half the height and scrolling inside itself, their
+ *  questions answered in place. On a page under 1100px it is a rail of two icons (each with its open questions) that
+ *  opens the two as a panel over the board's right side; Esc, a click outside or the rail again closes it. */
+export function Vitals({ d, card, scope }: { d?: Discussions; card: CardProps; scope?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const me = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: PointerEvent) => { if (!me.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false) } }
+    document.addEventListener('pointerdown', out, true); window.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true) }
+  }, [open])
+  const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
+  const why = [...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean))].join(' · ')
+  return (
+    <aside ref={me} className="work-vitals" data-open={open ? '' : undefined} aria-label="Intent and Understanding">
+      <div className="work-vitals-rail">
+        {(['intent', 'understanding'] as const).map((t) => {
+          const m = cardMark(d?.[t]), I = t === 'intent' ? Target : Compass
+          return (
+            <Btn key={t} variant="ghost" size="sm" icon={I} label={`${NAME[t]}${m.count ? `: ${m.count} open` : ''}`} tipSide="left" aria-expanded={open} className="work-vitals-pick" data-topic={t} onClick={() => setOpen(!open)}>
+              {m.count ? <span className="work-vitals-count">{m.count}</span> : undefined}
+            </Btn>
+          )
+        })}
+      </div>
+      <div className="work-vitals-in">
+        {scope && <div className="work-vitals-scope">{scope}</div>}
+        {failed.length > 0 && (
+          <div role="alert" className="work-failed">
+            <p>{failed.length > 1 ? 'Intent and Understanding couldn’t be written' : `${NAME[failed[0] === d?.intent ? 'intent' : 'understanding']} couldn’t be written`}{why && `: ${why}`}</p>
+            <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>Try again</Btn>
+          </div>
+        )}
+        {(['intent', 'understanding'] as const).map((t) => (
+          <section key={t} aria-label={NAME[t]} className="work-vitals-card">
+            {d ? <TopicCard {...card} fill quiet sub={SUB[t]} topic={t} d={d[t]} other={d[t === 'intent' ? 'understanding' : 'intent']} />
+              : <div className="card h-full p-4"><Skeleton lines={5} size="body" /></div>}
+          </section>
+        ))}
+      </div>
+    </aside>
   )
 }

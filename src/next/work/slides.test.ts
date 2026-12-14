@@ -5,10 +5,10 @@ import { clock, lastLines, lineOf, newSince, placeOf } from './slides.ts'
 
 const SHEETS = ['explain', 'stack', 'description'] as const
 
-test('a URL opens a slide, and a sheet over it; the old tabs open the picture', () => {
+test('a URL opens a slide, and a sheet over it; the old tabs and the picture open the Board', () => {
   assert.deepEqual(placeOf(undefined, SHEETS), { slide: 'activity' })
   assert.deepEqual(placeOf('activity', SHEETS), { slide: 'activity' })
-  for (const old of ['overview', 'intent', 'understanding', 'picture']) assert.deepEqual(placeOf(old, SHEETS), { slide: 'picture' })
+  for (const old of ['overview', 'intent', 'understanding', 'picture', 'board']) assert.deepEqual(placeOf(old, SHEETS), { slide: 'board' })
   assert.deepEqual(placeOf('explain', SHEETS), { slide: 'activity', sheet: 'explain' })
   assert.deepEqual(placeOf('stack', SHEETS), { slide: 'activity', sheet: 'stack' })
   // a sheet this page doesn't have, or a word it doesn't know: the activity

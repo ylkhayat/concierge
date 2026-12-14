@@ -5,7 +5,7 @@
    the page allows: 20rem and 17.5rem from 1300px, 16.25rem and 15rem from 900px, a rail of 2.75rem below, none under 560px. */
 .work { container: work / inline-size; position: relative; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; --col: 47.5rem; }
 .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 2.75rem; --pa: 2.75rem; }
-@container work (min-width: 900px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 16.25rem; --pa: 15rem; } }
+@container work (min-width: 820px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 16.25rem; --pa: 15rem; } }
 @container work (min-width: 1300px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 20rem; --pa: 17.5rem; } }
 @container work (max-width: 559.98px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 0rem; --pa: 0rem; } }
 @container work (max-width: 699.98px) { .work-head, .work-switch, .work-foot, .work-sheet { --work-pad: 0.75rem; } }
@@ -105,7 +105,7 @@
    (the track moves by translate only, once, 260ms; each slide keeps its width, so nothing in it is laid out again) */
 .work-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .work-track { position: absolute; inset: 0; transition: translate 260ms var(--ease-out); }
-.work-track[data-at='picture'] { translate: calc(var(--pp) + var(--pa) - 100cqw) 0; }
+.work-track[data-at='board'] { translate: calc(var(--pp) + var(--pa) - 100cqw) 0; }
 .work-slide { position: absolute; top: 0; bottom: 0; display: flex; min-height: 0; flex-direction: column; }
 .work-slide-act { left: 0; width: calc(100cqw - var(--pp)); }
 .work-slide-pic { left: calc(100cqw - var(--pp)); width: calc(100cqw - var(--pa)); container: pic / inline-size; }
@@ -123,7 +123,7 @@
 .work-peek .work-peek-hit:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
 .work-peek-in { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 1rem; padding: 0.875rem 1.125rem; }
 .work-rail { display: none; }
-@container work (max-width: 899.98px) {
+@container work (max-width: 819.98px) {
   .work-peek-in { display: none; }
   .work-rail { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding-top: 0.875rem; color: var(--fg-3); }
   .work-rail .work-dot { width: auto; flex-direction: column; }
@@ -279,3 +279,55 @@
 
 /* "Start over": the kit lays both its words (the plain one and the armed one) in one cell as wide as the longer; the plain one is set to the icon's side, so the two read as one */
 .work-startover .grid > span { text-align: left; }
+
+/* --- the switch: Activity · Board · Explain, one control of three places (Explain is a sheet over the page) -------- */
+.work-slides { align-self: center; height: 1.875rem; gap: 0.125rem; padding: 0.1875rem; border-radius: var(--radius-ctl); background: var(--fill); }
+.work-slides .work-tab { height: 100%; padding: 0 0.5rem; gap: 0.375rem; border-radius: calc(var(--radius-ctl) - 3px); }
+.work-slides .work-tab[aria-selected='true'] { background: var(--surface-2); box-shadow: var(--e1); }
+.work-slides .work-tab[aria-selected='true']::after { display: none; }
+.work-slides .work-tab .work-dot { width: auto; min-width: 0.375rem; }
+.work-slides .work-tab .work-dot:empty { display: none; }
+@container work (max-width: 699.98px) { .work-slides { height: 2.25rem; } }
+
+/* --- the activity beside the Board: its checkpoints, the newest at the foot, the list filling from the bottom ------- */
+.work-checks-in { gap: 0.5rem; }
+.work-checks { position: relative; z-index: 2; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; justify-content: flex-end; overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent, #000 2.5rem); }
+.work-checks > li { flex: none; }
+.work-check { display: flex; width: 100%; height: 2rem; align-items: center; justify-content: flex-start; gap: 0.5rem; padding: 0 0.5rem; border-radius: var(--radius-ctl); font-size: var(--text-small); color: var(--fg-2); white-space: nowrap; outline: none; }
+.work-check:hover { background: var(--hover, color-mix(in oklch, var(--fg-1) 5%, transparent)); color: var(--fg-1); }
+.work-check:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-check > svg { color: var(--fg-3); }
+.work-check > span:not(.work-clock) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.work-checks > li[data-icon='failed'] svg, .work-checks > li[data-icon='ci-red'] svg { color: var(--st-fail-text); }
+.work-checks > li[data-icon='done'] svg, .work-checks > li[data-icon='ci-green'] svg, .work-checks > li[data-icon='approved'] svg, .work-checks > li[data-icon='merged'] svg { color: var(--st-ok-text); }
+.work-checks > li[data-icon='asked'] svg { color: var(--st-wait-text); }
+.work-checks > li[data-icon='you'] svg, .work-checks > li[data-icon='replied'] svg { color: var(--accent-text); }
+.work-checks > li[data-icon='working'] .work-check { color: var(--fg-1); font-weight: 600; }
+.work-checks > li[data-icon='working'] svg { color: var(--st-run-text); animation: work-breathe 1.6s ease-in-out infinite; }
+.work-checks > li[data-new] { animation: work-check-in 320ms var(--ease-out) both; }
+.work-check-none { padding: 0 0.5rem; font-size: var(--text-small); color: var(--fg-4); }
+@keyframes work-check-in { from { opacity: 0; transform: translateY(0.375rem); } }
+
+/* --- the Board slide: the board in the middle, Intent above Understanding at the right --------------------------- */
+.work-stage, .work-foot { --pv: 2.75rem; }
+@container work (min-width: 1100px) { .work-stage, .work-foot { --pv: 19rem; } }
+@container work (min-width: 1300px) { .work-stage, .work-foot { --pv: 22rem; } }
+.work-boardcols { position: relative; display: grid; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr) var(--pv); }
+.work-vitals { position: relative; display: flex; min-height: 0; min-width: 0; flex-direction: column; box-shadow: inset 1px 0 0 var(--line); }
+.work-vitals-in { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 0.625rem; padding: 0.625rem 0.75rem 0.75rem; }
+.work-vitals-card { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
+.work-vitals-card > * { min-height: 0; flex: 1 1 0; }
+.work-vitals-scope { flex: none; }
+.work-vitals-rail { display: none; }
+.work-vitals-count { font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--st-wait-text); }
+@container work (max-width: 1099.98px) {
+  .work-vitals-rail { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding-top: 0.625rem; }
+  .work-vitals-pick { width: 2.25rem; height: auto; min-height: 2.25rem; flex-direction: column; gap: 0.125rem; padding: 0.375rem 0; }
+  .work-vitals-in { position: absolute; top: 0; right: 100%; bottom: 0; z-index: 8; width: min(24rem, calc(100cqw - 6rem)); background: var(--surface-1); box-shadow: var(--e3);
+    opacity: 0; translate: 1rem 0; pointer-events: none; visibility: hidden; transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out), visibility 0s 200ms; }
+  .work-vitals[data-open] .work-vitals-in { opacity: 1; translate: 0 0; pointer-events: auto; visibility: visible; transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out); }
+}
+/* the box at the foot sits under the board, between the checkpoints and the vitals */
+.work[data-slide='board'] .work-foot { padding-left: calc(var(--pa) + var(--work-pad)); padding-right: calc(var(--pv) + var(--work-pad)); }
+@media (prefers-reduced-motion: reduce) { .work-checks > li[data-new], .work-checks > li[data-icon='working'] svg { animation: none; } .work-vitals-in { transition: none !important; } }
