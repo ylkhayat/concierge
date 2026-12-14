@@ -50,6 +50,12 @@ function useBoxWide(box: { current: HTMLElement | null }, on: boolean) {
 /** A worktree's heat: in use burns (and breathes, when it's this row's), a free one cools with the time since it was
  *  last used, one never used is cold. */
 function heat(x: Held, held: boolean): string {
+  // the new design: one accent, so the pool's shades are grey (how recently it was used), not a second blue
+  if (designNow() === 'next') {
+    if (x.busy) return held ? 'bg-fg-1 animate-[heat_2.4s_var(--ease-inout)_infinite]' : 'bg-fg-1'
+    const age = x.since ? Date.now() - Date.parse(x.since) : Infinity
+    return age < 10 * MIN ? 'bg-fg-2' : age < 60 * MIN ? 'bg-fg-3' : age < 24 * 60 * MIN ? 'bg-fg-4' : 'bg-fill-strong'
+  }
   if (x.busy) return held ? 'bg-run animate-[heat_2.4s_var(--ease-inout)_infinite]' : 'bg-run/80'
   const idle = x.since ? Date.now() - Date.parse(x.since) : Infinity
   const shade = idle < 10 * MIN ? 'bg-run/65' : idle < 60 * MIN ? 'bg-run/45' : idle < 24 * 60 * MIN ? 'bg-run/30' : 'bg-fill-strong'
@@ -197,6 +203,18 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
   const wide = nx ? wideBox : wideWin
   const sur = nx ? (wide ? 'bg-bg-app' : '') : 'bg-surface-1'
   const [picked, setPicked] = useState<string>()
+  // the new design: a grid wider than its box scrolls inside it, with a fade on the edge that still has more
+  const scroller = useRef<HTMLDivElement>(null)
+  const [fadeEdge, setMore] = useState(false)
+  useEffect(() => {
+    const el = scroller.current
+    if (!nx || !el) return
+    const f = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+    f()
+    const ro = new ResizeObserver(f); ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild)
+    el.addEventListener('scroll', f, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', f) }
+  }, [nx, wide, d])
   const [find, setFind] = useState('')
   const [chosen, setShow] = useState<'active' | 'all'>()
   const [hov, setHov] = useState<{ r?: string; c?: number }>({}) // the cell under the pointer: its column lights up
@@ -287,12 +305,12 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
           <span className="flex gap-0.5">
             {(['active', 'all'] as const).map((f) => <button key={f} onClick={() => setShow(f)} aria-pressed={show === f} className={`btn-ghost btn-sm ${show === f ? 'bg-fill font-semibold text-fg-1' : 'text-fg-3'}`}>{f === 'active' ? `Active ${rows.filter(active).length}` : `All ${rows.length}`}</button>)}
           </span>
-          {nx && slots.length > 0 && <Tip side="bottom" align="end" text={<span className="flex flex-col gap-1.5"><span className="flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-run/30" /><span className="size-2.5 rounded-xs bg-run/45" /><span className="size-2.5 rounded-xs bg-run/65" /><span className="size-2.5 rounded-xs bg-run" />in use: a worktree's shade is how recently it was used</span><span>Point at a run for its terminal, click it for its background work</span></span>}>
+          {nx && slots.length > 0 && <Tip side="bottom" align="end" text={<span className="flex flex-col gap-1.5"><span className="flex items-center gap-1.5">cold<span className="size-2.5 rounded-xs bg-fill-strong" /><span className="size-2.5 rounded-xs bg-fg-4" /><span className="size-2.5 rounded-xs bg-fg-3" /><span className="size-2.5 rounded-xs bg-fg-2" /><span className="size-2.5 rounded-xs bg-fg-1" />in use: a worktree's shade is how recently it was used</span><span>Point at a run for its terminal, click it for its background work</span></span>}>
             <Button variant="ghost" size="sm" icon={CircleHelp} label="How to read this" />
           </Tip>}
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className={`grid items-center ${wide ? 'min-w-max' : ''}`} style={{ gridTemplateColumns: wide ? `minmax(22rem,30rem) repeat(${slots.length}, 7.5rem) 7rem` : 'minmax(0,1fr) 7rem' }}>
+        <div ref={scroller} style={nx && fadeEdge ? { maskImage: 'linear-gradient(to right, #000 calc(100% - 2.5rem), transparent)' } : undefined} className="min-h-0 flex-1 overflow-auto">
+          <div className={`grid items-center ${wide ? (nx ? 'w-full' : 'min-w-max') : ''}`} style={{ ...(nx && wide ? { minWidth: `calc(22rem + ${slots.length * 7.5}rem + 7rem)` } : undefined), gridTemplateColumns: wide ? (nx ? `minmax(22rem,4fr) repeat(${slots.length}, minmax(7.5rem,1fr)) 7rem` : `minmax(22rem,30rem) repeat(${slots.length}, 7.5rem) 7rem`) : 'minmax(0,1fr) 7rem' }}>
             {/* the axis: machines, then their worktrees by number, each shaded by how recently it was used */}
             {wide && <>
             <div className={`sticky left-0 top-0 z-20 row-span-2 self-stretch whitespace-nowrap ${sur} px-3 py-2 text-micro text-fg-4`}>{slots.length > 0 && <>work, and what it started<span className="block">→ the worktree each holds</span></>}</div>
@@ -312,7 +330,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                 </span>
                 <span className="w-full truncate px-1.5 text-micro text-fg-3">{x.repo.split('/').pop()}{x.adhoc ? ' · agent-made' : ''}</span>
                 <span className="w-full truncate px-1.5 font-mono text-micro text-fg-4">{x.label?.split(' ')[0] ?? x.ref?.replace(/^origin\//, '') ?? x.head?.slice(0, 8) ?? ''}</span>
-                <span className={`w-full truncate px-1.5 text-micro ${x.busy ? 'font-medium text-run-text' : 'text-fg-4'}`}>{x.busy ? 'in use' : x.since ? `idle ${ago(x.since)}` : 'never used'}</span>
+                <span className={`w-full truncate px-1.5 text-micro ${x.busy ? (nx ? 'font-medium text-fg-1' : 'font-medium text-run-text') : 'text-fg-4'}`}>{x.busy ? 'in use' : x.since ? `idle ${ago(x.since)}` : 'never used'}</span>
               </div>
             ))}
             </>}
@@ -332,7 +350,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                       {r.role === 'side' && <span className="label shrink-0 text-fg-3">side quest</span>}
                       <button onClick={() => open(r)} title={`Open ${ref}`} className="btn-ghost btn-sm shrink-0 !px-1 !py-0 font-mono text-meta font-semibold text-accent-text">{ref}</button>
                       <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} title={`${r.label}\n${st.detail}`} className="btn-ghost btn-sm min-w-0 flex-1 justify-start truncate !px-1 !py-0 text-left text-small font-normal text-fg-1">{title}</button>
-                      {!!r.helpers && <span className="shrink-0 rounded-full bg-run/15 px-1.5 text-micro text-run-text" title="Agents it fanned out, still at work">+{r.helpers} helper{r.helpers > 1 ? 's' : ''}</span>}
+                      {!!r.helpers && <span className={`shrink-0 rounded-full px-1.5 text-micro ${nx ? 'bg-fill text-fg-2' : 'bg-run/15 text-run-text'}`} title="Agents it fanned out, still at work">+{r.helpers} helper{r.helpers > 1 ? 's' : ''}</span>}
                       {r.tasks - (r.helpers ?? 0) > 0 && <span className="shrink-0 rounded-full bg-fill px-1.5 text-micro text-fg-3" title="Commands it left running in the background">{r.tasks - (r.helpers ?? 0)} bg</span>}
                       {r.machine && <span className="hidden shrink-0 text-micro text-fg-4 lg:block">{r.machine}</span>}
                     </span>
@@ -341,7 +359,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                 {wide && slots.map((x, c) => { const on = cell(l, x); return (
                   <div key={x.path} onMouseEnter={() => setHov({ c })} onMouseLeave={() => setHov({})} title={on ? `${tip(x, c)}\nheld by ${w ? 'this job' : ref}` : undefined}
                        className={`flex h-full items-center justify-center ${first(c) ? 'border-l border-line' : ''} ${hov.c === c ? 'bg-hover' : ''}`}>
-                    {on ? <span className={`mx-1.5 flex h-5 w-full items-center justify-center gap-1 rounded-chip text-micro font-medium ${x.busy || r.state === 'running' ? 'bg-run/20 text-run-text' : 'bg-fill text-fg-3'}`}>{(x.busy || r.state === 'running') && <span className="size-1.5 animate-pulse rounded-full bg-run" />}{w ? 'job runs here' : r.state === 'running' ? 'agent here' : x.busy ? 'in use' : 'holds it'}</span> : <span className="block size-0.5 rounded-full bg-fill-strong" />}
+                    {on ? <span className={`mx-1.5 flex h-5 w-full items-center justify-center gap-1 rounded-chip text-micro font-medium ${nx ? (w || r.state === 'running' ? 'bg-accent-soft text-accent-text' : x.busy ? 'bg-fill-strong text-fg-1' : 'bg-fill text-fg-3') : x.busy || r.state === 'running' ? 'bg-run/20 text-run-text' : 'bg-fill text-fg-3'}`}>{(x.busy || r.state === 'running') && <span className={`size-1.5 rounded-full ${nx ? (w || r.state === 'running' ? 'animate-pulse bg-accent' : 'bg-fg-2') : 'animate-pulse bg-run'}`} />}{w ? 'job runs here' : r.state === 'running' ? 'agent here' : x.busy ? 'in use' : 'holds it'}</span> : <span className="block size-0.5 rounded-full bg-fill-strong" />}
                   </div>
                 ) })}
                 <span className="pr-3 text-right text-micro tabular-nums text-fg-4">{w ? ago(w.at ?? w.until) : r.since ? ago(r.since) : ''}</span>
@@ -370,7 +388,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                   <span className={`block size-2.5 shrink-0 rounded-xs ${heat(x, false)}`} />
                   <span className="w-16 shrink-0 truncate font-mono font-medium text-fg-1">{x.adhoc ? colName(x) : `pool ${x.slot}`}</span>
                   <span className="min-w-0 flex-1 truncate text-fg-3">{x.repo.split('/').pop()}{x.adhoc ? ' · agent-made' : ''}{(x.label?.split(' ')[0] ?? x.ref?.replace(/^origin\//, '')) ? ` · ${x.label?.split(' ')[0] ?? x.ref?.replace(/^origin\//, '')}` : ''}</span>
-                  <span className={`shrink-0 ${x.busy ? 'font-medium text-run-text' : 'text-fg-4'}`}>{x.busy ? 'in use' : x.since ? `idle ${ago(x.since)}` : 'never used'}</span>
+                  <span className={`shrink-0 ${x.busy ? (nx ? 'font-medium text-fg-1' : 'font-medium text-run-text') : 'text-fg-4'}`}>{x.busy ? 'in use' : x.since ? `idle ${ago(x.since)}` : 'never used'}</span>
                 </li>)}
               </ul>
             </div>
