@@ -218,9 +218,37 @@ test('what the agent draws inside a box has room: a title and two lines, 8px fro
     { key: 'd', parent: 'change', kind: 'drawn', title: 'Rule', text: 'Reads the pause date before it charges' }, { key: 'b', parent: 'change', kind: 'file', title: 'b.ts' }]
   const l = layoutBoard(treeOf(ns), [{ id: 'n1', at: 'd', text: 'why', keep: true, touched: 0 }], { open: new Set(), closed: new Set() }, { w: 1200, h: 700 })
   const at = (k: string) => l.items.find((i) => i.id === k)!
-  assert.ok(at('d').h >= 60)
+  assert.ok(at('d').h >= 52)
   assert.ok(at('d').y - (at('a').y + at('a').h) >= 8)
   const note = at('n1')
   assert.ok(note.y >= at('d').y + at('d').h && note.x === at('d').x && note.w === at('d').w)
   assert.ok(at('b').y - (note.y + note.h) >= 8)
+})
+
+test('what the agent drew is never folded into "+N more": the older rows fold first', () => {
+  const ns: WNode[] = [{ key: 'change', kind: 'component', title: 'C' }]
+  for (let i = 0; i < 12; i++) ns.push({ key: `f${i}`, parent: 'change', kind: 'file', title: `f${i}.ts` })
+  ns.push({ key: 'd', parent: 'change', kind: 'drawn', title: 'Rule', text: 'Reads the pause date' })
+  const l = layoutBoard(treeOf(ns), [{ id: 'n1', at: 'd', text: 'why', keep: false, touched: 0 }], { open: new Set(), closed: new Set() }, { w: 400, h: 260 })
+  assert.ok(l.items.some((i) => i.type === 'more'), 'something is folded')
+  assert.ok(l.items.some((i) => i.id === 'd') && l.items.some((i) => i.id === 'n1'), 'not what was drawn')
+})
+
+test('focused: the box holding what the agent drew stays open with it, the other boxes give way', () => {
+  const ns: WNode[] = [{ key: 'change', kind: 'component', title: 'C' }, { key: 'checks', kind: 'component', title: 'Checks' }]
+  for (const c of ['a', 'b', 'c']) { ns.push({ key: c, parent: 'change', kind: 'folder', title: c }); for (let i = 0; i < 6; i++) ns.push({ key: `${c}${i}`, parent: c, kind: 'file', title: `${c}${i}.ts` }) }
+  ns.push({ key: 'd', parent: 'a', kind: 'drawn', title: 'Rule', text: 'Reads the pause date' }, { key: 'e', parent: 'a', kind: 'drawn', title: 'Why', text: 'Old rounding' })
+  const l = layoutBoard(treeOf(ns), [{ id: 'n1', at: 'e', text: 'fixed', keep: false, touched: 0 }], { focus: 'change', at: 'd', open: new Set(), closed: new Set() }, { w: 700, h: 420 })
+  for (const k of ['d', 'e', 'n1']) assert.ok(l.items.some((i) => i.id === k), k)
+  fits(l.items, { w: 700, h: 420 }, 'drawn')
+})
+
+test('a tall box holding a drawing is never folded into "+N more", even when the others must give way', () => {
+  const ns: WNode[] = [{ key: 'change', kind: 'component', title: 'C' }, { key: 'checks', kind: 'component', title: 'Checks' }, { key: 'lint', parent: 'checks', kind: 'check', title: 'lint' },
+    { key: 'server', parent: 'change', kind: 'folder', title: 'server' }, { key: 'billing', parent: 'server', kind: 'folder', title: 'billing' },
+    { key: 'inv', parent: 'billing', kind: 'file', title: 'invoice.ts' }, { key: 'seats', parent: 'server', kind: 'file', title: 'seats.ts' },
+    { key: 'web', parent: 'change', kind: 'folder', title: 'web' }, { key: 'm', parent: 'web', kind: 'file', title: 'M.tsx' }, { key: 'pkg', parent: 'change', kind: 'file', title: 'package.json' },
+    { key: 'rule', parent: 'billing', kind: 'drawn', title: 'Rule', text: 'x' }, { key: 'red', parent: 'billing', kind: 'drawn', title: 'Why', text: 'y' }]
+  const l = layoutBoard(treeOf(ns), [{ id: 'n', at: 'red', text: 'f', keep: false, touched: 0 }], { focus: 'change', at: 'inv', open: new Set(), closed: new Set() }, { w: 483, h: 400 })
+  for (const k of ['server', 'rule', 'red', 'n']) assert.ok(l.items.some((i) => i.id === k), k)
 })

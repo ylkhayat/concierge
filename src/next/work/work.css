@@ -385,8 +385,8 @@
 .work-vitals [data-remark='line']:hover { background: color-mix(in oklch, var(--fg-1) 4%, transparent); }
 .work-vitals [data-remark='mark'] { right: 0.125rem; }
 .work-vitals [data-remark='box'] { position: relative; inset: auto; width: auto; max-width: none; margin: 0.375rem -1.75rem 0.25rem 0; }
-/* in the pair, the remark field is anchored over what follows: resting on a line moves nothing */
-.work-vitals .work-pair [data-remark='box'] { position: absolute; top: 100%; right: 0; left: 0; margin: 0.25rem 0 0; z-index: 20; animation: work-fade-in 160ms var(--ease-out); }
+/* in the pair, the remark field opens (from its mark, on click) in the flow: what follows moves down, nothing is covered */
+.work-vitals .work-pair [data-remark='box'] { margin-right: 0; animation: work-fade-in 160ms var(--ease-out); }
 @keyframes work-fade-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .work-vitals .work-pair [data-remark='box'] { animation: none; } }
 .work-vitals .pr-8 { padding-right: 0; }

@@ -206,7 +206,7 @@ export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth
 export type Wire = { id: string; d: string }
 export type Laid = { items: Placed[]; rectOf: (key: string) => Rect | undefined; zoom?: string; wires: Wire[] }
 
-const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 64, DGAP = 8, NOTE = 24, WG = 14, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
+const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 60, DGAP = 8, NOTE = 24, WG = 14, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
 
 /** Every visible box of the board at its place, in `area`: with nothing focused, every component as a region (open:
  *  its boxes as rows, nested; closed: its one line); with a box focused, that box takes the board (its boxes as cards,
@@ -240,9 +240,13 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     walk(k, depth)
     if (all.length <= most) return all
     // too many: the first ones, and what the exchange is about wherever it is, then "+N more"
+    // what the agent drew (and the way down to it, and its notes) is never folded away: older rows fold first
+    const drawnPath = new Set(all.filter((r) => r.node && t.nodes.get(r.node)?.kind === 'drawn').flatMap((r) => pathTo(t, r.node!)))
+    const must = (r: R) => !!r.node && drawnPath.has(r.node)
     const keepIt = (r: R) => (r.node ? path.has(r.node) : false) || (r.type === 'note' && !!r.node && path.has(r.node))
-    const room = Math.max(0, most - 1)
-    const pick = new Set(all.filter(keepIt).slice(0, room))
+    const musts = all.filter(must)
+    const room = Math.max(0, most - 1, musts.length)
+    const pick = new Set([...musts, ...all.filter((r) => !must(r) && keepIt(r))].slice(0, room))
     for (const r of all) { if (pick.size >= room) break; pick.add(r) }
     const out = all.filter((r) => pick.has(r))
     out.push({ key: `more:${k}`, type: 'more', depth, h: MORE, text: `+${all.length - out.length} more` })
@@ -300,6 +304,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
     const zNotes = (notesOf.get(z) ?? []).map((n) => ({ key: n.id, type: 'note' as const, depth: 0, h: NOTE, text: n.text, node: z })).slice(0, 3)
     const notesH = heightOf(zNotes) + (zNotes.length ? 4 : 0)
     const cards = kidsOf(z)
+    const drawnIn = new Set([...t.nodes.values()].filter((n) => n.kind === 'drawn').flatMap((n) => pathTo(t, n.key).slice(0, -1)))
     const innerW = W - 2 * IN - WG, cardsH = avail - HEAD - notesH - IN - GAP
     const ccols = Math.max(1, Math.min(4, cards.length || 1, Math.floor((innerW + GAP) / (190 + GAP))))
     type C = { key: string; rows: R[]; h: number; head: number }
@@ -310,8 +315,9 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       for (const b of most === Infinity && cards.length <= 6 ? [true, false] : [false]) {
         shown = cards.map((k) => {
           const n = t.nodes.get(k)!
-          const rows = most > 0 && (isOpen(k) || n.kind === 'drawn' || path.has(k) || count(k) <= 3) ? outline(k, 0, most) : []
-          const head = b ? BIG : most < 0 ? CARDC : n.kind === 'drawn' && n.text ? CARD + 16 : CARD
+          const holds = drawnIn.has(k) // what the agent drew is in it: it stays open, whatever else folds
+          const rows = (most > 0 || holds) && (isOpen(k) || n.kind === 'drawn' || path.has(k) || count(k) <= 3 || holds) ? outline(k, 0, Math.max(most, 1)) : []
+          const head = b ? BIG : most < 0 && !holds ? CARDC : n.kind === 'drawn' && n.text ? CARD + 16 : CARD
           return { key: k, rows, head, h: head + (rows.length ? heightOf(rows) + IN : 0) }
         })
         big = b
@@ -320,8 +326,11 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       if (fit(shown) <= cardsH) break
     }
     // still too many cards: as many rows of them as fit, the last place says how many more
-    while (shown.length > 1 && fit(shown) > cardsH) { shown = shown.slice(0, Math.max(1, shown.length - ccols)); hidden = cards.length - shown.length }
-    if (hidden) { shown = shown.slice(0, -1); hidden++ }
+    // (a box holding what the agent drew is never the one that gives way; the place saying how many more is taken from the
+    // last row only when that row is full and no row is left under it)
+    const dropOne = () => { const i = shown.map((c) => drawnIn.has(c.key)).lastIndexOf(false); if (i < 0) return false; shown = shown.filter((_, j) => j !== i); return true }
+    while (shown.length > 1 && fit(shown) > cardsH && dropOne()) hidden = cards.length - shown.length
+    if (hidden && shown.length % ccols === 0 && fit(shown) + GAP + MORE > cardsH && shown.length > 1 && dropOne()) hidden = cards.length - shown.length
     const usedCards = shown.length ? fit(shown) + (hidden && shown.length % ccols === 0 ? GAP + MORE : 0) : 0
     const mainH = Math.min(avail, HEAD + notesH + usedCards + IN + (cards.length ? GAP : 8))
     items.push({ id: z, node: z, type: 'region', x: PAD, y, w: W, h: mainH, depth: 0, open: true, count: count(z) })
