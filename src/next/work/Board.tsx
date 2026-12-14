@@ -96,8 +96,10 @@ const readLocal = (s: string): Local => { try { const v = JSON.parse(localStorag
 type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
 type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
 
-export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress, onCompose, map }: {
+export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress, onCompose, rest, restKey, map }: {
   map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
+  rest?: ReactNode // the map's lane when nothing is picked: the Next panel (Next.tsx); Esc and Close come back to it
+  restKey?: string // the box that stands for it on the map (the Outcome's "N ways forward"): a click shows it
   onCompose?: (text: string) => void // words put in the composer (focused, not sent): a thread's Accept / Push back
   onAddress?: (n: WNode) => void // a review concern: have the agent address it (the page sends it through its reply route)
   nodes: WNode[] // the components and their boxes (the page's facts)
@@ -260,6 +262,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     if (map) {
       // one rule at every depth: a box with parts opens inside its parent (its siblings step aside); the open one, clicked
       // again, closes: its parent is opened inside its own parent instead
+      if (rest && k === restKey) { setPick(undefined); return }
       setPick({ at: 'node', key: k, q: 'what' })
       if (k === SETTLED) { setHand((h) => { const open = new Set(h.open); if (open.has(k)) open.delete(k); else open.add(k); return { ...h, open } }); return }
       if (!n || n.kind === 'thread' || !(tree.kids.get(k) ?? []).length) return
@@ -637,7 +640,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           </>
         )}
       </div>
-      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && <Button variant="ghost" size="sm" label="Close" keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}{box}</section>}
+      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}{map && !pick && rest ? rest : box}</section>}
     </div>
   )
 }

@@ -1,0 +1,110 @@
+// The Next panel (the board's lane at rest, and the header menu's "Ways forward" on the other tabs): what drives the PR or
+// the ticket to done. Left: the path to done, a short chain of stops (path.ts), the one you are at saying what to do.
+// Right: the ways forward the agent or Concierge offers, one card each, recommended first, each with ONE Go: the old
+// card's own write (Moves.tsx useGo), its steps' progress while it runs and their outcome when it ended.
+import { Check, CircleDashed, CircleDot, CircleX, GitMerge, GitPullRequest, Hammer, LoaderCircle, Lock, MessageCircleQuestion, MessagesSquare, Play, Rocket, ShieldCheck, Upload, Workflow, GitBranch, ListChecks, X, type LucideIcon } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import type { Offered } from '../../../server/contract.ts'
+import type { Go } from '../../../server/moves.ts'
+import { ArmLabel, useArm } from '../../arm.tsx'
+import { ACT, useGo, type Next } from '../../components/Moves.tsx'
+import { Btn, Button } from '../../design/Button.tsx'
+import { Tip } from '../../design/Tip.tsx'
+import { goLive, listed } from '../../now.ts'
+import { nowOf, type Stop, type StopKey } from './path.ts'
+
+const STOP_ICON: Record<StopKey, LucideIcon> = { asked: MessageCircleQuestion, threads: MessagesSquare, ci: Workflow, base: GitBranch, published: Upload, approved: ShieldCheck, merged: GitMerge, started: Play, plan: ListChecks, built: Hammer, pr: GitPullRequest }
+const STATE_WORD: Record<Stop['state'], string> = { done: 'done', now: 'now', blocked: 'blocked', later: 'later' }
+const MARK: Record<Stop['state'], LucideIcon> = { done: Check, now: CircleDot, blocked: X, later: CircleDashed }
+const STEP_MARK: Partial<Record<Go['steps'][number]['state'], LucideIcon>> = { done: Check, failed: CircleX, running: LoaderCircle, started: LoaderCircle, sent: LoaderCircle }
+
+/** The path to done: each stop an icon, two or three words and its state; the one you are at says the one thing to do. */
+export function Path({ stops }: { stops: Stop[] }) {
+  const here = nowOf(stops)
+  return (
+    <ol className="nx-path" aria-label="The path to done">
+      {stops.map((s) => {
+        const I = STOP_ICON[s.key], M = MARK[s.state]
+        return (
+          <li key={s.key} className="nx-stop" data-state={s.state} aria-current={s === here ? 'step' : undefined}>
+            <Tip text={`${s.label}${s.count ? ` · ${s.count}` : ''}: ${STATE_WORD[s.state]}`} focusable><I aria-label={s.label} className="size-3.5 shrink-0" /></Tip>
+            <span className="nx-stop-name">{s.label}{s.count && <span className="nx-count">{s.count}</span>}</span>
+            <M aria-hidden className="nx-mark size-3 shrink-0" />
+            {s.todo && s === here && <span className="nx-todo">{s.todo}</span>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** One way forward: its name, its steps as icons with a word each, who offered it, its Go (or, when it runs, each step's state). */
+function Way({ d, go, live, pending, armed, publishOff, onGo, onDecide }: {
+  d: Offered; go?: Go; live: boolean; pending: boolean; armed: boolean; publishOff: boolean; onGo: () => void; onDecide?: (q: string) => void
+}) {
+  const mine = go?.dir === d.title ? go : undefined
+  const publishes = d.steps.some((m) => m.act === 'publish')
+  const ask = d.steps.find((m) => m.act === 'decide' && m.blocking)
+  return (
+    <li className="nx-way" data-rec={d.recommended ? '' : undefined} data-live={mine && live ? '' : undefined}>
+      <p className="nx-way-head">
+        <span className="nx-way-name">{d.title}</span>
+        {d.recommended && <span className="nx-rec">Recommended</span>}
+        <span className="nx-by">{d.by === 'concierge' ? 'Concierge' : 'the agent'}</span>
+      </p>
+      <ol className="nx-steps">
+        {d.steps.map((m, i) => {
+          const A = ACT[m.act], st = mine?.steps.find((x) => x.i === i)?.state, S = st && STEP_MARK[st]
+          const step = <><A.icon aria-hidden className="size-3" />{A.label}{S && <S aria-hidden className={`size-3 ${st === 'running' || st === 'started' || st === 'sent' ? 'animate-spin' : ''}`} />}</>
+          return (
+            <li key={i} className="nx-step" data-state={st}>
+              {m.act === 'decide' && onDecide && !mine
+                ? <Button variant="ghost" size="sm" className="nx-decide" tip={m.text} onClick={() => onDecide(m.text)}>{step}</Button>
+                : <Tip text={m.text} focusable><span className="nx-step-in">{step}</span></Tip>}
+            </li>
+          )
+        })}
+      </ol>
+      <span className="nx-go">
+        {publishes && publishOff && !mine && <Tip text="Your Go is the approval for this: it publishes, though publishing is off" focusable><Lock aria-label="Publishes" className="size-3 text-fg-3" /></Tip>}
+        {mine && live ? <span className="nx-going">{mine.steps.filter((x) => x.state === 'done').length} of {mine.steps.length} done</span>
+          : ask && onDecide ? <Button variant="outline" size="sm" onClick={() => onDecide(ask.text)}>Decide</Button>
+          : <Btn variant={d.recommended ? 'primary' : 'outline'} size="sm" icon={publishes ? Upload : Rocket} busy={pending} disabled={live} onClick={onGo}>
+              {armed ? <ArmLabel>Confirm</ArmLabel> : mine ? 'Go again' : 'Go'}
+            </Btn>}
+      </span>
+    </li>
+  )
+}
+
+/** The panel: the path, then the ways forward; with none offered, what the page thinks is next and its one action. */
+export function NextPanel({ stops, next, replyUrl, publishOff, onDecide, idle, action }: {
+  stops: Stop[]; next: Next; replyUrl: string; publishOff?: boolean
+  onDecide?: (q: string) => void // a decision's question, put in the composer to answer
+  idle?: string // the page's own word on what is next, when nothing is offered
+  action?: ReactNode // the header's primary button, said again here when nothing is offered
+}) {
+  const v = next.data
+  const ways = useMemo(() => [...listed(v)].sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended)), [v])
+  const { going, mine, start } = useGo(next, replyUrl)
+  const { armed, arm } = useArm()
+  const cur = going.pending ? mine : v?.go, live = going.pending || goLive(v?.go)
+  return (
+    <div className="nx" data-live={live ? '' : undefined}>
+      <div className="nx-in">
+      <Path stops={stops} />
+      {ways.length ? (
+        <ul className="nx-ways" aria-label="Ways forward">
+          {ways.map((d) => (
+            <Way key={d.title} d={d} go={cur} live={live} pending={going.pending && mine?.dir === d.title} armed={armed === `go:${d.title}`} publishOff={!!publishOff} onDecide={onDecide}
+                 onGo={() => (d.steps.some((m) => m.act === 'publish') ? arm(`go:${d.title}`, () => start(d, {}, {})) : start(d, {}, {}))} />
+          ))}
+        </ul>
+      ) : (
+        <p className="nx-idle"><span>{idle ?? 'Nothing offered right now.'}</span>{action}</p>
+      )}
+      {going.error && <p className="nx-why" role="alert">{going.error}</p>}
+      </div>
+    </div>
+  )
+}

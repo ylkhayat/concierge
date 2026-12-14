@@ -10,7 +10,10 @@ import { handoverBox, localOnly, useTicketThread, type TicketThreadProps } from 
 import { PHASE_LABEL } from '../../components/ExecList.tsx'
 import { handedPlaceholder } from '../../components/Handed.tsx'
 import { missingTitle } from '../../components/Missing.tsx'
-import { MovesCard, movesUnder, useNext } from '../../components/Moves.tsx'
+import { movesUnder, useNext } from '../../components/Moves.tsx'
+import { usePublish } from '../../components/PublishSwitch.tsx'
+import { NextPanel } from './Next.tsx'
+import { pathOf } from './path.ts'
 import { SectionHeadings } from '../../components/NextPanel.tsx'
 import { NextSteps } from '../../components/NextSteps.tsx'
 import { StackNav } from '../../components/StackNav.tsx'
@@ -86,6 +89,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const all = useWorkFeed(`ticket:${t.id}`, work, withTurns(feed, talks.d)) // one conversation: the run's work and the discussions' turns
   const count = all.filter((a) => a.kind !== 'section').length
   const intent = talks.d?.intent
+  const publishOn = usePublish()
   const lastWords = () => [...feed].reverse().find((a) => (a.kind === 'result' || a.kind === 'text') && !a.lane)?.text.slice(-1500)
   const route = { send: sayTo(target, talks.set), context: lastWords,
     unsettled: intent?.messages.length && intent.stage !== 'concluded' ? `Intent still open: ${intent.status}` : undefined }
@@ -175,7 +179,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const copyResume = () => run && navigator.clipboard.writeText(`claude --resume ${run.sessionId}`).then(() => toast('Resume command copied'), () => toast('Could not copy', 'error'))
   const more: MenuItem[] = groups(
     ['This ticket', [
-      ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
+      { id: 'ways', label: directions.length ? `Next: ${directions.length} way${directions.length === 1 ? '' : 's'} forward` : 'Next: the path to done', icon: Split, onSelect: () => setDlg('ways'), ...off },
       ...(!t.busy ? [{ id: 'step', label: 'Plan and steps', icon: ListChecks, hint: 'Why this step, what else it could do, the run’s plan', onSelect: () => setDlg('step') }] : []),
       // (a run is offered where the state makes it right: not beside an answer it waits for, a hand-over, or a PR to tend)
       ...(!t.busy && next !== 'run' && next !== 'pr' && next !== 'tend' && !asked && !handed && canRun ? [{ id: 'run', label: run ? 'Run again' : 'Run', icon: run ? RotateCcw : Play, hint: `Starts the exec command on ${t.id}`, onSelect: () => void runIt(), ...off }] : []),
@@ -298,11 +302,14 @@ export function NextTicketThread(given: TicketThreadProps) {
           : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><Spinner size="md" />Loading the activity…</p>
           : <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>}
       </WorkLayout>
-      {nextUrl && run && (
-        <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
-          {dlg === 'ways' && <MovesCard next={nextQ} replyUrl={`/exec/${run.id}/reply`} busy={t.busy} headed idle={now.line} />}
-        </Dialog>
-      )}
+      <Dialog {...named('Next', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
+        {dlg === 'ways' && <div className="h-72">
+          <NextPanel next={nextQ} replyUrl={run ? `/exec/${run.id}/reply` : ''} publishOff={publishOn === false} idle={now.line}
+            onDecide={(q) => { setDlg(undefined); appendDraft(`ticket:${t.id}`, q) }}
+            stops={pathOf({ ticket: { started: !!run || t.busy || !!asked || !!intent?.messages.length, planned: intent ? intent.stage === 'concluded' : asked ? false : undefined, built: t.prs.length > 0 ? true : run ? run.state === 'done' : undefined,
+              pr: t.pr ? { ci: t.pr.ci === 'none' || !t.pr.ci ? undefined : t.pr.ci, threads: t.pr.openThreads !== undefined ? { open: t.pr.openThreads, total: t.pr.openThreads } : undefined, merged: t.pr.merged ? true : undefined } : undefined } })} />
+        </div>}
+      </Dialog>
       <Dialog {...named(onLinear ? 'Answer the agent' : 'The next step', onLinear ? `It parked ${t.id} with a question on Linear` : sayText(sentence))} open={dlg === 'step'} onClose={() => setDlg(undefined)}>
         {dlg === 'step' && body}
       </Dialog>

@@ -309,6 +309,37 @@ function GoneFold({ gone }: { gone: Gone[] }) {
   )
 }
 
+/** A direction's Go: the write to <reply>/go, your click shown at once as its steps starting, and a refused go (the offer
+ *  changed under it) answered with the offer as it is now. MovesCard's, and the new design's Next panel's (Next.tsx). */
+export function useGo(next: Next, replyUrl: string) {
+  const v = next.data, offered = v?.steps?.directions ?? []
+  const [moved, setMoved] = useState<string>() // the turn a refused go answered with: said until the card changes again
+  // your click shows at once: the pressed direction's steps as starting, for exactly as long as the write is under way
+  // (it used to end by comparing the click's time with the server's clock, and could stay for good)
+  const [mine, setMine] = useState<Go>()
+  const going = useAct((d: Offered, ticked: Record<number, boolean>, chose: Record<number, number>) =>
+    api(replyUrl.replace(/\/reply$/, '/go'), { turn: v?.turn, dir: offered.indexOf(d), direction: d, ticked, picks: chose, text: '' }) as Promise<{ go?: Go }>, {
+    apply: (r) => next.put((was) => was && { ...was, go: r.go ?? was.go }),
+    onDone: () => next.refetch(),
+    onError: (e) => {
+      // refused for a card the server has since changed: its answer is the offer as it is now, and that is the card
+      const b = (e as ApiError).body as Partial<NextView> | undefined
+      if ((e as ApiError).status !== 409 || !b || !('steps' in b)) return next.refetch()
+      next.put((was) => ({ ...was, pending: undefined, ask: undefined, steps: b.steps ?? null, turn: b.turn, gone: b.gone, now: b.now ?? was?.now }))
+      setMoved(b.turn ?? ''); going.reset()
+    },
+  })
+  const start = (x: Offered, ticked: Record<number, boolean>, chose: Record<number, number>) => {
+    // (done: the moment after the server took it, while the card is read again: a second press then would be a second go)
+    if (going.pending || going.done) return
+    const kept = (i: number) => x.steps[i].need === 'must' || (ticked[i] ?? x.steps[i].need === 'should')
+    setMoved(undefined)
+    setMine({ id: 'mine', dir: x.title, at: new Date().toISOString(), results: [], steps: x.steps.flatMap((m, i) => (m.act !== 'decide' && kept(i) ? [{ i, act: m.act, text: m.text, state: m.after ? 'held' as const : 'started' as const }] : [])) })
+    void going.run(x, ticked, chose)
+  }
+  return { going, mine, start, moved, setMoved }
+}
+
 /**
  * The Next card's content: what is offered now, in one of its states (now.ts cardMode), each with its own look.
  * Loading holds the card's height; an answer not read yet is read by a button, never by the page; while the agent works
@@ -331,23 +362,8 @@ export function MovesCard({ next, replyUrl, replanUrl, busy, headed, idle, hush 
   const [checked, setChecked] = useState<Record<number, boolean>>({})
   const [picks, setPicks] = useState<Record<number, number>>({})
   const [read, setRead] = useState(false) // the folded offer, opened to read while the agent works
-  const [moved, setMoved] = useState<string>() // the turn a refused go answered with: said until the card changes again
+  const { going, mine, start, moved, setMoved } = useGo(next, replyUrl)
   const { armed, arm } = useArm()
-  // your click shows at once: the pressed direction's steps as starting, for exactly as long as the write is under way
-  // (it used to end by comparing the click's time with the server's clock, and could stay for good)
-  const [mine, setMine] = useState<Go>()
-  const going = useAct((d: Offered, ticked: Record<number, boolean>, chose: Record<number, number>) =>
-    api(replyUrl.replace(/\/reply$/, '/go'), { turn: v?.turn, dir: offered.indexOf(d), direction: d, ticked, picks: chose, text: '' }) as Promise<{ go?: Go }>, {
-    apply: (r) => next.put((was) => was && { ...was, go: r.go ?? was.go }),
-    onDone: () => next.refetch(),
-    onError: (e) => {
-      // refused for a card the server has since changed: its answer is the offer as it is now, and that is the card
-      const b = (e as ApiError).body as Partial<NextView> | undefined
-      if ((e as ApiError).status !== 409 || !b || !('steps' in b)) return next.refetch()
-      next.put((was) => ({ ...was, pending: undefined, ask: undefined, steps: b.steps ?? null, turn: b.turn, gone: b.gone, now: b.now ?? was?.now }))
-      setMoved(b.turn ?? ''); going.reset()
-    },
-  })
   const reading = useAct(() => api(v?.ask ?? next.url!, {}) as Promise<NextView>, { apply: (r) => next.put(() => r) })
   const replanning = useAct(() => api(replanUrl!, {}), { onDone: () => next.refetch() })
   const starting = going.pending ? mine : undefined
@@ -366,14 +382,6 @@ export function MovesCard({ next, replyUrl, replanUrl, busy, headed, idle, hush 
   const decided = list.filter((x, i) => x.act === 'decide' && picks[i] !== undefined).length
   const unanswered = list.filter((x, i) => x.act === 'decide' && x.blocking && picks[i] === undefined)
   const pickOf = (i: number, j: number) => setPicks((p) => { const n = { ...p }; if (p[i] === j) delete n[i]; else n[i] = j; return n })
-  const start = (x: Offered, ticked: Record<number, boolean>, chose: Record<number, number>) => {
-    // (done: the moment after the server took it, while the card is read again: a second press then would be a second go)
-    if (going.pending || going.done) return
-    const kept = (i: number) => x.steps[i].need === 'must' || (ticked[i] ?? x.steps[i].need === 'should')
-    setMoved(undefined)
-    setMine({ id: 'mine', dir: x.title, at: new Date().toISOString(), results: [], steps: x.steps.flatMap((m, i) => (m.act !== 'decide' && kept(i) ? [{ i, act: m.act, text: m.text, state: m.after ? 'held' as const : 'started' as const }] : [])) })
-    void going.run(x, ticked, chose)
-  }
   // a step that pushes or posts asks for a second click (arm.tsx), on Concierge's own rows as on the agent's
   const press = (x: Offered) => (x.steps[0].act === 'publish' ? arm(`go:${x.title}`, () => start(x, {}, {})) : start(x, {}, {}))
   // the go's holder, from the url it is read at: /prs/<id>/next or /exec/<run>/next

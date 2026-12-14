@@ -13,7 +13,10 @@ import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
 import { LinkedPills } from '../../components/Linked.tsx'
 import { Md } from '../../components/Md.tsx'
 import { missingTitle } from '../../components/Missing.tsx'
-import { MovesCard, movesUnder, useNext } from '../../components/Moves.tsx'
+import { movesUnder, useNext } from '../../components/Moves.tsx'
+import { usePublish } from '../../components/PublishSwitch.tsx'
+import { NextPanel } from './Next.tsx'
+import { pathOf } from './path.ts'
 import { NextSteps } from '../../components/NextSteps.tsx'
 import { Description, People, stackItems, Turns, usePrThread, type PrThreadProps } from '../../components/PrDetail.tsx'
 import { Badge } from '../../design/Badge.tsx'
@@ -280,7 +283,7 @@ export function NextPrThread(given: PrThreadProps) {
   const moves = [...new Set(at2)].filter((id) => id !== chosen.id).map((id) => MOVE[id]).filter((r): r is Row => !!r).map((r) => (held ? { ...r, ...off } : r))
   const more: MenuItem[] = groups(
     ['This PR', [
-      ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
+      { id: 'ways', label: directions.length ? `Next: ${directions.length} way${directions.length === 1 ? '' : 's'} forward` : 'Next: the path to done', icon: Split, onSelect: () => setDlg('ways'), ...off },
       ...(stackNext ? [{ id: 'stack-waits', label: `The stack waits on you (${covers.length} PRs)`, icon: Layers, hint: 'Answered at once, in the Stack sheet', onSelect: () => setOpen('stack') }] : []),
       ...moves,
       ...(busy && !steps && next && MOVE[next] && !moves.some((m) => m.id === next) ? [held ? { ...MOVE[next]!, ...off } : MOVE[next]!] : []),
@@ -383,17 +386,28 @@ export function NextPrThread(given: PrThreadProps) {
   const nodes = useMemo((): WNode[] => {
     const root = mapOf({ lens, title: pr.title, intent: iView, understanding, domain: dom.data?.domain, ticket: props.ticket && { id: props.ticket.id, title: props.ticket.title },
       checks: (pr.ci?.failing ?? []).map((f) => ({ name: f, tone: 'fail' as const })), ci: ci.tone,
-      forward: (nextQ.data?.steps?.directions ?? []).map((d) => ({ title: d.title, recommended: d.recommended, steps: (d.steps ?? []).map((s) => s.text) })),
+      forwardPanel: true, forward: (nextQ.data?.steps?.directions ?? []).map((d) => ({ title: d.title, recommended: d.recommended, steps: (d.steps ?? []).map((s) => s.text) })),
       stack: stack?.map((s) => ({ number: s.number, title: s.title, here: s.number === pr.number })),
       write: { business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() }, technical: { label: 'Write it', go: () => void write.run() } } })
     const { nodes: ns } = mapNodes(root, concerns, lens)
     // who reviews, on the Solution: approved with a green mark, asked for changes with a red one; and how much is settled
     return ns.map((n) => (n.key === 'solution' ? { ...n, people: (pr.verdicts ?? []).map((v) => ({ login: v.who, avatar: pr.avatars?.[v.who], state: v.state })), ...(prog.all && { bar: prog.segs }) } : n))
   }, [lens, pr.title, iView, understanding, dom.data, props.ticket, nextQ.data, stack, pr.ci?.failing, ci.tone, concerns, prog, pr.verdicts, pr.avatars]) // eslint-disable-line react-hooks/exhaustive-deps
+  // words put in the composer, focused, not sent: a thread's Accept / Push back, a way's decision
+  const compose = (t: string) => { appendDraft(`pr:${pr.id}`, t); requestAnimationFrame(() => { const f = [...document.querySelectorAll<HTMLTextAreaElement>('textarea[data-composer]')].find((el) => el.offsetParent); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length) }) }
+  const publishOn = usePublish()
+  const stops = useMemo(() => pathOf({ pr: {
+    questions: nextQ.data ? Math.max(asksOf(nextQ.data).length, nextQ.data.now?.state === 'asks' ? 1 : 0) : undefined,
+    threads: pr.threads ? { open: concerns.filter((c) => !settled(c.state)).length, total: concerns.length } : undefined,
+    ci: pr.ci?.state, conflicts: pr.behindBase || pr.mergeable === 'CONFLICTING' ? true : pr.mergeable === 'MERGEABLE' ? false : undefined,
+    unpublished: pr.mine ? !!pr.fixWaiting || Object.values(pr.replied ?? {}).some((r) => r.state === 'draft') : undefined,
+    approved: pr.reviewDecision === 'APPROVED' ? true : pr.reviewDecision ? false : undefined, merged: pr.merged ? true : pr.closed ? undefined : false,
+  } }), [nextQ.data, pr.threads, concerns, pr.ci?.state, pr.behindBase, pr.mergeable, pr.mine, pr.fixWaiting, pr.replied, pr.reviewDecision, pr.merged, pr.closed])
+  const nextPanel = <NextPanel stops={stops} next={nextQ} replyUrl={`/prs/${enc(pr.id)}/reply`} publishOff={publishOn === false} onDecide={compose} idle={now.line} action={primary} />
   const picture = (
     <div className="work-boardcols">
       <Board nodes={nodes} map={{ lens, setLens }} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout}
-             onCompose={(t) => { appendDraft(`pr:${pr.id}`, t); requestAnimationFrame(() => { const f = [...document.querySelectorAll<HTMLTextAreaElement>('textarea[data-composer]')].find((el) => el.offsetParent); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length) }) }}
+             onCompose={compose} rest={nextPanel} restKey="outcome/next"
              onAddress={(n) => steerMain(`Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`).then(() => toast('Sent to the agent'), (e: Error) => toast(e.message, 'error'))} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} />
       <Vitals key={whole ? 'stack' : 'own'} d={talks.d} card={card} scope={scopeSwitch} />
     </div>
@@ -447,7 +461,7 @@ export function NextPrThread(given: PrThreadProps) {
           : <p className="py-6 text-center text-body text-fg-3">{pr.mine ? 'Nothing has run on this PR yet.' : 'No agent has looked at this PR yet.'}</p>}
       </WorkLayout>
       <Dialog {...named('Ways forward', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
-        {dlg === 'ways' && <MovesCard next={nextQ} replyUrl={`/prs/${enc(pr.id)}/reply`} replanUrl={pr.mine ? `/prs/${enc(pr.id)}/replan` : undefined} busy={busy} headed idle={now.line} />}
+        {dlg === 'ways' && <div className="h-72">{nextPanel}</div>}
       </Dialog>
       <Dialog {...named(pubLabel, stacked ? 'Lands the ready PRs of the stack, then posts the drafted replies on GitHub.' : 'Pushes the fixes and posts the drafted replies on GitHub.')} open={dlg === 'publish'} onClose={() => setDlg(undefined)} size="sm"
               footer={<><Button variant="quiet" onClick={() => setDlg(undefined)}>Not now</Button><Button variant="primary" icon={Upload} onClick={() => { setDlg(undefined); void act('publish', 'Publishing: Concierge pushes the fixes and posts the replies') }}>{pubLabel}</Button></>} />
