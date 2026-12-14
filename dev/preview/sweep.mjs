@@ -29,6 +29,7 @@ const SCREENS = [
   ['work-more', 'pr-102-board', '/review?pane=board#acme/app%23102', 'developer'],
   ['work-more', 'pr-102-explain', '/review?pane=explain#acme/app%23102', 'developer'],
   ['work-more', 'pr-107-board', '/review?pane=board#acme/app%23107', 'developer'],
+  ['work-more', 'pr-110-board', '/review?pane=board#acme/app%23110', 'developer'], // a run at work: the pointer's working state
   ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],
   ['work-more', 'pr-111-board', '/review?pane=board#acme/app%23111', 'developer'],
   ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],

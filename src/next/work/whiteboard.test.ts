@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { BoardOp } from '../../../shared/board.ts'
-import { autoOps, changeNodes, drawingMs, foldBoard, layoutBoard, nearest, pointerOf, treeOf, type Placed, type WNode } from './whiteboard.ts'
+import { autoOps, outcomeOf, threadNodes, changeNodes, drawingMs, foldBoard, layoutBoard, nearest, pointerOf, tagPlace, treeOf, type Placed, type WNode } from './whiteboard.ts'
 
 const changes = [
   { path: 'server/billing/invoice.ts', status: 'modified' }, { path: 'server/billing/invoice.test.ts', status: 'added' },
@@ -27,8 +27,10 @@ test('an exchange goes where its words are about: the first named box focused, t
   assert.deepEqual(autoOps({ kind: 'you', ask: 'why?', reply: 'See `server/billing/invoice.ts` and `seats.ts`; lint still fails.' }, t),
     [{ op: 'focus', at: 'server/billing/invoice.ts' }, { op: 'expand', at: 'server/seats.ts' }, { op: 'expand', at: 'lint' }])
   const rebase = autoOps({ kind: 'run', ask: 'Smart rebase', reply: 'Smart rebase: rebased and pushed 6001.' }, t)
-  assert.deepEqual(rebase, [{ op: 'note', at: 'change', text: 'Smart rebase: rebased and pushed 6001.' }, { op: 'focus', at: 'change' }])
-  assert.deepEqual(autoOps({ kind: 'run', ask: 'Check', reply: 'CI is still red on the current PR head.' }, t)[0], { op: 'note', at: 'checks', text: 'CI is still red on the current PR head.' })
+  assert.deepEqual(rebase, [{ op: 'note', at: 'change', text: 'Rebased and pushed' }, { op: 'focus', at: 'change' }])
+  assert.deepEqual(autoOps({ kind: 'run', ask: 'Check', reply: 'CI is still red on the current PR head.' }, t)[0], { op: 'note', at: 'checks', text: 'CI red' })
+  // tool output and timings are no note
+  assert.deepEqual(autoOps({ kind: 'run', ask: 'Smart publish', reply: 'Pushed 1 branch(es) in 2.1s; 3.3s in all' }, t).filter((o) => o.op === 'note'), [])
   // a file that is not a box lands on the folder box holding it
   assert.deepEqual(autoOps({ kind: 'you', ask: 'x', reply: 'It is in server/billing/proration.ts.' }, t)[0], { op: 'focus', at: 'server/billing' })
 })
@@ -112,7 +114,12 @@ test('focused: the box takes the board, its boxes are cards, the other component
   const l = layoutBoard(t, [], { focus: 'change', at: 'server/billing/invoice.ts', open: new Set(), closed: new Set() }, { w: 900, h: 600 })
   const main = l.items.find((i) => i.id === 'change')!
   assert.equal(main.type, 'region')
-  assert.ok(main.w * main.h > 0.6 * 900 * 600, 'most of the board')
+  assert.equal(main.w, 900 - 28, 'the width of the board')
+  // only as tall as its boxes need, and the whole of it in the middle, top to bottom
+  const top = Math.min(...l.items.map((i) => i.y)), bottom = Math.max(...l.items.map((i) => i.y + i.h))
+  assert.ok(Math.abs(top - (600 - bottom)) < 2, `centred: ${top} above, ${600 - bottom} below`)
+  // a line from the head to each other component, and from the focused head to each of its boxes
+  assert.deepEqual(l.wires.map((w) => w.id).sort(), ['wire:checks', 'wire:package.json', 'wire:questions', 'wire:review', 'wire:server', 'wire:web/members'])
   assert.deepEqual(l.items.filter((i) => i.type === 'line').map((i) => i.id), ['checks', 'review', 'questions'])
   assert.deepEqual(l.items.filter((i) => i.type === 'card').map((i) => i.id), ['server', 'web/members', 'package.json'])
   // what the exchange is about is drawn, down its path
@@ -142,4 +149,50 @@ test('the pointer: idle says Agent; a working run says what it does; drawing win
   assert.deepEqual(pointerOf({ working: false }, { thinking: true }), { mode: 'working', tag: 'Thinking' })
   assert.deepEqual(pointerOf({ working: true }, { drawing: true }), { mode: 'drawing', tag: 'Drawing' })
   assert.equal(drawingMs(5), 260 + 4 * 140 + 320)
+})
+
+test('few boxes in a focused part: comfortable cards in the middle, not chips at the top of an empty frame', () => {
+  const two: WNode[] = [{ key: 'change', kind: 'component', title: 'C' }, { key: 'checks', kind: 'component', title: 'Checks' },
+    { key: 'lint', parent: 'checks', kind: 'check', title: 'lint' }, { key: 'unit', parent: 'checks', kind: 'check', title: 'unit' }]
+  const l = layoutBoard(treeOf(two), [], { focus: 'checks', open: new Set(), closed: new Set() }, { w: 1200, h: 700 })
+  const cards = l.items.filter((i) => i.type === 'card')
+  assert.ok(cards.every((c) => c.big && c.h >= 90 && c.w <= 380), 'big cards')
+  const region = l.items.find((i) => i.id === 'checks')!
+  assert.ok(region.h < 300, `the frame is as tall as its content (${region.h})`)
+  assert.ok(region.y > 150, 'in the middle of the board')
+  fits(l.items, { w: 1200, h: 700 }, 'two')
+  assert.deepEqual(l.wires.map((w) => w.id).sort(), ['wire:checks', 'wire:lint', 'wire:unit'])
+})
+
+test('the tag goes where it covers no text, outside the box when it can, never off the board', () => {
+  const board = { x: 0, y: 0, w: 600, h: 400 }, box = { x: 100, y: 100, w: 300, h: 40 }
+  // right-below would cover a row under the box: it goes out past the box's right edge
+  const row = { x: 100, y: 140, w: 300, h: 28 }
+  const p = tagPlace({ x: 380, y: 120 }, { w: 90, h: 18 }, box, [box, row], board)
+  const r = { x: 380 + p.x, y: 120 + p.y, w: 90, h: 18 }
+  const hit = (a: typeof r, b: typeof r) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  assert.ok(!hit(r, box) && !hit(r, row), JSON.stringify(r))
+  // at the board's right edge: never past it
+  const q = tagPlace({ x: 590, y: 50 }, { w: 90, h: 18 }, undefined, [], board)
+  assert.ok(590 + q.x + 90 <= 600 && 590 + q.x >= 0)
+})
+
+test('outcomes in a few words: pushed, rebased, CI red on a check, replies posted; nothing else', () => {
+  assert.deepEqual(outcomeOf('Smart publish: pushed 5 fixes and posted 5 replies.'), { at: 'change', text: 'Pushed 5 fixes' })
+  assert.deepEqual(outcomeOf('Pushed 2 commits.'), { at: 'change', text: 'Pushed 2 commits' })
+  assert.deepEqual(outcomeOf('CI failed: lint is red on the head.', ['lint', 'test (unit)']), { at: 'checks', text: 'CI red on lint' })
+  assert.deepEqual(outcomeOf('Posted 3 replies.'), { at: 'review', text: 'Posted 3 replies' })
+  assert.equal(outcomeOf('Pushed 1 branch(es) in 2.1s; 3.3s in all'), undefined)
+  assert.equal(outcomeOf('Nothing has changed since my last answer.'), undefined)
+})
+
+test('threads: by file when the server says where, by their first words, never an id; flat from an older server', () => {
+  const refs = [{ id: 'a', thread: 4914805501, path: 'docs/dayprep.md', line: 3, said: 'why not reuse the helper?' }, { id: 'b', thread: 2, path: 'docs/dayprep.md', said: 'typo' }, { id: 'c', db: 7, said: 'And the PR body?' }]
+  const g = threadNodes(refs)
+  assert.deepEqual(g.map((n) => [n.key, n.parent, n.title]), [
+    ['review:docs/dayprep.md', 'review', 'dayprep.md'], ['thread:4914805501', 'review:docs/dayprep.md', 'why not reuse the helper?'], ['thread:2', 'review:docs/dayprep.md', 'typo'],
+    ['review:on-the-pr', 'review', 'On the PR'], ['thread:7', 'review:on-the-pr', 'And the PR body?']])
+  assert.ok(g.every((n) => !/\d{5,}/.test(n.title)))
+  const flat = threadNodes([{ id: 'a', thread: 4914805501 }, { id: 'b', db: 9 }])
+  assert.deepEqual(flat.map((n) => [n.parent, n.title]), [['review', 'A review thread'], ['review', 'A comment on the PR']])
 })

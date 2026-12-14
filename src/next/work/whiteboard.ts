@@ -76,18 +76,51 @@ export function autoOps(x: Talk, t: Tree): BoardOp[] {
     if (n.kind === 'thread') { const id = n.key.replace(/^thread:/, ''); if (new RegExp(`(thread|comment|#)\\s*#?${id}\\b`, 'i').test(text)) add(n.key) }
   }
   if (named.length) { out.push({ op: 'focus', at: named[0] }); for (const k of named.slice(1, 6)) out.push({ op: 'expand', at: k }) }
-  // what it did, on the component it did it to
-  const said = `${x.kind === 'run' ? x.ask : ''} ${text.slice(0, 300)}`
-  const has = (k: string) => t.nodes.has(k)
-  const did: [string, RegExp][] = [['checks', /\b(ci|checks?|tests?)\b[^.]*\b(red|green|fail\w*|pass\w*)\b|\b(red|green)\b[^.]*\b(ci|checks?)\b/i],
-    ['change', /\b(rebas\w*|push\w*|commit\w*|restack\w*)\b/i], ['review', /\b(publish\w*|posted|replies|replied|threads?)\b/i]]
-  const on = did.find(([k, re]) => has(k) && re.test(said))?.[0]
-  if (on && x.reply) {
-    const line = x.reply.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`>#|]+/g, '').replace(/\s+/g, ' ').trim()
-    out.push({ op: 'note', at: on, text: (line.match(/^.{1,110}?[.!?](\s|$)/)?.[0] ?? line.slice(0, 110)).trim() })
-    if (!named.length) out.push({ op: 'focus', at: on })
+  // a thread named: the file it is on, in the change, opened and joined to it
+  for (const k of named) {
+    const n = t.nodes.get(k), file = n?.kind === 'thread' ? n.paths?.find((p) => t.nodes.has(p)) : undefined
+    if (file) out.push({ op: 'expand', at: file }, { op: 'link', from: k, to: file, label: 'on' })
   }
-  if (!out.length && x.kind === 'you' && has('change')) out.push({ op: 'focus', at: 'change' })
+  // what it did, in a few words, on the component it did it to: only outcomes worth reading (never tool output, timings)
+  const did = x.reply ? outcomeOf(`${x.kind === 'run' ? x.ask : ''}. ${x.reply}`, [...t.nodes.values()].filter((n) => n.kind === 'check').map((n) => n.title)) : undefined
+  if (did && t.nodes.has(did.at)) {
+    out.push({ op: 'note', at: did.at, text: did.text })
+    if (!named.length) out.push({ op: 'focus', at: did.at })
+  }
+  if (!out.length && x.kind === 'you' && t.nodes.has('change')) out.push({ op: 'focus', at: 'change' })
+  return out
+}
+
+/** What a reply says was done, in a few words, and on which part: pushed N commits, rebased, CI red (on which check) or
+ *  green, N replies posted. Anything else (tool output, timings, "Pushed 1 branch(es) in 2.1s") is no note. */
+export function outcomeOf(text: string, checks: string[] = []): { at: string; text: string } | undefined {
+  const s = text.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`>#|]+/g, '').replace(/\s+/g, ' ')
+  const num = (w: string) => (/^\d+$/.test(w) ? +w : ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 } as Record<string, number>)[w.toLowerCase()])
+  const red = /\b(ci|checks?|build)\b[^.]{0,30}\b(red|fail\w*)\b|\b(red|fail\w*)\b[^.]{0,12}\b(ci|checks?)\b/i.test(s)
+  if (red) { const c = checks.find((c) => new RegExp(`(^|[^\\w])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\w]|$)`, 'i').test(s)); return { at: 'checks', text: c ? `CI red on ${c}` : 'CI red' } }
+  if (/\b(ci|checks?|build)\b[^.]{0,30}\b(green|pass\w*)\b/i.test(s)) return { at: 'checks', text: 'CI green' }
+  const rebased = /\brebased\b/i.test(s), pushed = s.match(/\bpushed (\d+|an?|one|two|three|four|five|six) (fix(?:es)?|commits?)\b/i)
+  if (rebased) return { at: 'change', text: /\bpushed\b/i.test(s) ? 'Rebased and pushed' : 'Rebased' }
+  if (pushed) { const n = num(pushed[1]); if (n) return { at: 'change', text: `Pushed ${n} ${/^fix/i.test(pushed[2]) ? (n === 1 ? 'fix' : 'fixes') : n === 1 ? 'commit' : 'commits'}` } }
+  const posted = s.match(/\bposted (\d+|an?|one|two|three|four|five|six) repl(?:y|ies)\b/i)
+  if (posted) { const n = num(posted[1]); if (n) return { at: 'review', text: `Posted ${n} repl${n === 1 ? 'y' : 'ies'}` } }
+  return undefined
+}
+
+/** The review's threads: by file when the server says where each is (file, then its threads), else one list; each by
+ *  its first words (and line), never by an id. */
+export function threadNodes(refs: { id: string; db?: number; thread?: number; path?: string; line?: number; said?: string }[], parent = 'review'): WNode[] {
+  const keyOf = (r: (typeof refs)[number]) => `thread:${r.thread ?? r.db ?? r.id}`
+  const words = (r: (typeof refs)[number]) => r.said || (r.thread ? 'A review thread' : 'A comment on the PR')
+  const xs = refs.slice(0, 40)
+  if (!xs.some((r) => r.path)) return xs.map((r) => ({ key: keyOf(r), parent, kind: 'thread', title: words(r), sub: 'waits on you', tone: 'wait', text: r.said }))
+  const out: WNode[] = [], files = new Map<string, typeof xs>()
+  for (const r of xs) { const k = r.path ?? ''; files.set(k, [...(files.get(k) ?? []), r]) }
+  for (const [path, rs] of files) {
+    const fk = path ? `${parent}:${path}` : `${parent}:on-the-pr`
+    out.push({ key: fk, parent, kind: path ? 'file' : 'item', title: path ? path.split('/').pop()! : 'On the PR', sub: `${rs.length} thread${rs.length === 1 ? '' : 's'} on you`, tone: 'wait', ...(path && { paths: [path] }) })
+    for (const r of rs) out.push({ key: keyOf(r), parent: fk, kind: 'thread', title: words(r), sub: r.line ? `line ${r.line}` : 'waits on you', tone: 'wait', text: r.said, ...(r.path && { paths: [r.path] }) })
+  }
   return out
 }
 
@@ -168,10 +201,12 @@ export function foldBoard(base: Tree, events: Event[], local: Local = { kept: []
 /** What is open: a step's (and its focus's path), and yours on top. */
 export type View = { focus?: string; at?: string; open: Set<string>; closed: Set<string> }
 export type PlacedType = 'region' | 'line' | 'card' | 'row' | 'note' | 'more'
-export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth: number; open?: boolean; count?: number; text?: string }
-export type Laid = { items: Placed[]; rectOf: (key: string) => Rect | undefined; zoom?: string }
+export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth: number; open?: boolean; count?: number; text?: string; big?: boolean }
+/** A structural line: the item's head to each component, a focused box's head to each of its boxes (rows inside a box have none). */
+export type Wire = { id: string; d: string }
+export type Laid = { items: Placed[]; rectOf: (key: string) => Rect | undefined; zoom?: string; wires: Wire[] }
 
-const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 44, NOTE = 24, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8
+const PAD = 14, GAP = 12, HEAD = 34, ROW = 28, DROW = 44, NOTE = 24, MORE = 22, LINE = 32, CARD = 46, CARDC = 32, IN = 8, BIG = 92, BIG_W = 380
 
 /** Every visible box of the board at its place, in `area`: with nothing focused, every component as a region (open:
  *  its boxes as rows, nested; closed: its one line); with a box focused, that box takes the board (its boxes as cards,
@@ -237,7 +272,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       if (Math.max(...ys) - GAP <= H) break
     }
     const usedH = Math.max(0, ...plan.map((p) => p.y + p.h))
-    const top = PAD + Math.max(0, Math.min(40, (H - usedH) / 3)) // a calm margin above when there is room
+    const top = PAD + Math.max(0, (H - usedH) / 2) // the composition in the middle of the board
     for (const p of plan) {
       const x = PAD + p.col * (cw + GAP), y = top + p.y
       items.push({ id: p.key, node: p.key, type: p.rows.length || !count(p.key) ? 'region' : 'line', x, y, w: cw, h: Math.min(p.h, area.h - PAD - y), depth: 0, open: p.rows.length > 0, count: count(p.key) })
@@ -257,45 +292,87 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
       })
       y += Math.ceil(others.length / per) * (LINE + GAP)
     }
-    // the focused box: its head (the way down to it), its notes, then its boxes as cards
-    const mainH = PAD + H - y
-    items.push({ id: z, node: z, type: 'region', x: PAD, y, w: W, h: mainH, depth: 0, open: true, count: count(z) })
-    const zNotes = (notesOf.get(z) ?? []).map((n) => ({ key: n.id, type: 'note' as const, depth: 0, h: NOTE, text: n.text, node: z }))
-    let cy = placeRows(zNotes.slice(0, 3), PAD + IN, y + HEAD, W - 2 * IN) + (zNotes.length ? 4 : 0)
+    // the focused box: its head (the way down to it), its notes, then its boxes as cards; only as tall as they need
+    const avail = PAD + H - y
+    const zNotes = (notesOf.get(z) ?? []).map((n) => ({ key: n.id, type: 'note' as const, depth: 0, h: NOTE, text: n.text, node: z })).slice(0, 3)
+    const notesH = heightOf(zNotes) + (zNotes.length ? 4 : 0)
     const cards = kidsOf(z)
-    const innerW = W - 2 * IN, cardsH = y + mainH - IN - cy
+    const innerW = W - 2 * IN, cardsH = avail - HEAD - notesH - IN
     const ccols = Math.max(1, Math.min(4, cards.length || 1, Math.floor((innerW + GAP) / (190 + GAP))))
-    const ccw = (innerW - (ccols - 1) * GAP) / ccols
-    type C = { key: string; rows: R[]; h: number }
-    let shown: C[] = [], hidden = 0
+    type C = { key: string; rows: R[]; h: number; head: number }
+    let shown: C[] = [], hidden = 0, big = false
     const fit = (cs: C[]) => { let s = 0; for (let i = 0; i < cs.length; i += ccols) s += Math.max(...cs.slice(i, i + ccols).map((c) => c.h)) + GAP; return s - GAP }
+    // few boxes: each at a comfortable size, the first lines of what it is; many: cards, then fewer rows in each, then chips
     for (const most of [Infinity, 10, 7, 5, 3, 2, 1, 0, -1]) {
-      shown = cards.map((k) => {
-        const n = t.nodes.get(k)!
-        const rows = most > 0 && (isOpen(k) || n.kind === 'drawn' || path.has(k) || count(k) <= 3) ? outline(k, 0, most) : []
-        const head = most < 0 ? CARDC : n.kind === 'drawn' && n.text ? CARD + 16 : CARD
-        return { key: k, rows, h: head + (rows.length ? heightOf(rows) + IN : 0) }
-      })
+      for (const b of most === Infinity && cards.length <= 6 ? [true, false] : [false]) {
+        shown = cards.map((k) => {
+          const n = t.nodes.get(k)!
+          const rows = most > 0 && (isOpen(k) || n.kind === 'drawn' || path.has(k) || count(k) <= 3) ? outline(k, 0, most) : []
+          const head = b ? BIG : most < 0 ? CARDC : n.kind === 'drawn' && n.text ? CARD + 16 : CARD
+          return { key: k, rows, head, h: head + (rows.length ? heightOf(rows) + IN : 0) }
+        })
+        big = b
+        if (fit(shown) <= cardsH) break
+      }
       if (fit(shown) <= cardsH) break
     }
     // still too many cards: as many rows of them as fit, the last place says how many more
     while (shown.length > 1 && fit(shown) > cardsH) { shown = shown.slice(0, Math.max(1, shown.length - ccols)); hidden = cards.length - shown.length }
     if (hidden) { shown = shown.slice(0, -1); hidden++ }
+    const usedCards = shown.length ? fit(shown) + (hidden && shown.length % ccols === 0 ? GAP + MORE : 0) : 0
+    const mainH = Math.min(avail, HEAD + notesH + usedCards + IN + (cards.length ? 0 : 8))
+    items.push({ id: z, node: z, type: 'region', x: PAD, y, w: W, h: mainH, depth: 0, open: true, count: count(z) })
+    let cy = placeRows(zNotes, PAD + IN, y + HEAD, W - 2 * IN) + (zNotes.length ? 4 : 0)
+    const ccw = Math.min((innerW - (ccols - 1) * GAP) / ccols, big ? BIG_W : Infinity)
+    const x0 = PAD + IN + Math.max(0, (innerW - (ccols * ccw + (ccols - 1) * GAP)) / 2) // few and narrow: in the middle
     for (let i = 0; i < shown.length; i += ccols) {
       const row = shown.slice(i, i + ccols), rh = Math.max(...row.map((c) => c.h))
+      const rx = x0 + (big ? (ccols - row.length) * (ccw + GAP) / 2 : 0)
       row.forEach((c, j) => {
-        const x = PAD + IN + j * (ccw + GAP)
-        items.push({ id: c.key, node: c.key, type: 'card', x, y: cy, w: ccw, h: Math.min(c.h, y + mainH - IN - cy), depth: 1, open: c.rows.length > 0, count: count(c.key) })
-        placeRows(c.rows, x + IN, cy + (t.nodes.get(c.key)!.kind === 'drawn' && t.nodes.get(c.key)!.text ? CARD + 16 : CARD) - 6, ccw - 2 * IN)
+        const x = rx + j * (ccw + GAP)
+        items.push({ id: c.key, node: c.key, type: 'card', x, y: cy, w: ccw, h: Math.min(c.h, y + mainH - IN - cy), depth: 1, open: c.rows.length > 0, count: count(c.key), ...(big && { big: true }) })
+        placeRows(c.rows, x + IN, cy + c.head - 6, ccw - 2 * IN)
       })
       cy += rh + GAP
     }
-    if (hidden) { const i = shown.length, x = PAD + IN + (i % ccols) * (ccw + GAP); items.push({ id: `more:${z}`, type: 'more', x, y: cy - (i % ccols ? Math.max(...shown.slice(-(i % ccols)).map((c) => c.h)) + GAP : 0), w: ccw, h: MORE, depth: 1, text: `+${hidden} more` }) }
+    if (hidden) { const i = shown.length, x = x0 + (i % ccols) * (ccw + GAP); items.push({ id: `more:${z}`, type: 'more', x, y: cy - (i % ccols ? Math.max(...shown.slice(-(i % ccols)).map((c) => c.h)) + GAP : 0), w: ccw, h: MORE, depth: 1, text: `+${hidden} more` }) }
+    // the whole of it in the middle of the board, top to bottom
+    const bottom = Math.max(...items.map((i) => i.y + i.h)), off = Math.max(0, (PAD + H - bottom) / 2)
+    if (off > 0.5) for (const i of items) i.y += off
   }
   // where a key is drawn: its own place, else its nearest ancestor that is drawn
   const by = new Map(items.filter((i) => i.node && i.type !== 'note').map((i) => [i.node!, i]))
   const rectOf = (key: string) => { for (const k of pathTo(t, key).reverse()) { const r = by.get(k); if (r) return r } return undefined }
-  return { items, rectOf, zoom: focus }
+  // the structural lines: from the item's head (its first component) to every other component; inside a focused box,
+  // from its head to each of its boxes
+  const wires: Wire[] = []
+  const head = t.roots[0] ? by.get(t.roots[0]) : undefined
+  if (head) for (const k of t.roots.slice(1)) { const r = by.get(k); if (r && r !== head) wires.push({ id: `wire:${k}`, d: route(head.type === 'region' && focus === t.roots[0] ? { ...head, h: HEAD } : head, r).d }) }
+  if (focus) {
+    const z = by.get(focus)
+    if (z && focus !== t.roots[0] && head && !wires.some((w) => w.id === `wire:${focus}`)) wires.push({ id: `wire:${focus}`, d: route(head, z).d })
+    if (z) for (const c of items) if (c.type === 'card' && c.node) wires.push({ id: `wire:${c.node}`, d: route({ ...z, h: HEAD }, c).d })
+  }
+  return { items, rectOf, zoom: focus, wires }
+}
+
+/** Where the pointer's tag goes: the place next to the tip that covers the least text (the boxes' heads and rows), best
+ *  over the dotted ground just outside the box the pointer is on, always inside the board. Offsets from the tip. */
+export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: number }, on: Rect | undefined, text: Rect[], board: Rect): { x: number; y: number } {
+  const { w, h } = tag
+  const c: { x: number; y: number }[] = [{ x: 22, y: 15 }, { x: -w - 6, y: 15 }, { x: 22, y: -h - 4 }, { x: -w - 6, y: -h - 4 }]
+  if (on) c.push({ x: on.x + on.w + 6 - tip.x, y: 15 }, { x: on.x - w - 6 - tip.x, y: 15 }, { x: -w / 2, y: on.y + on.h + 4 - tip.y }, { x: -w / 2, y: on.y - h - 4 - tip.y })
+  // and, when those all cover something, the free places nearby (a gap between boxes, the ground around them)
+  for (let dy = -180; dy <= 160; dy += 12) for (let dx = -w - 200; dx <= 80; dx += 16) c.push({ x: dx, y: dy })
+  const cover = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  let best = c[0], score = Infinity
+  for (const o of c) {
+    const r = { x: tip.x + o.x, y: tip.y + o.y, w, h }
+    const out = r.x < board.x || r.y < board.y || r.x + w > board.x + board.w || r.y + h > board.y + board.h
+    const s = (out ? 1e9 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 4 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
+    if (s < score) { score = s; best = o }
+  }
+  return best
 }
 
 /** The box the arrow keys go to from `from`, in direction `d`: the nearest whose centre lies that way. */

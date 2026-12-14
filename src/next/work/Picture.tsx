@@ -11,6 +11,7 @@ import { COST, pairAction, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
 import { TopicCard } from '../../thread/Vitals.tsx'
 import { cardMark } from './parts.tsx'
+import { PairCards, pairReady } from './Pair.tsx'
 
 export type FactTone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
 /** One thing about where it stands, in a few words: its tone is its dot. */
@@ -125,7 +126,8 @@ export function Vitals({ d, card, scope }: { d?: Discussions; card: CardProps; s
             <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>Try again</Btn>
           </div>
         )}
-        {(['intent', 'understanding'] as const).map((t) => (
+        {/* both written: one pair, Intent's points pointing into Understanding; else each card as it stands */}
+        {d && pairReady(d) && !failed.length ? <PairCards d={d} onChange={card.onChange} onSteer={card.onSteer} /> : (['intent', 'understanding'] as const).map((t) => (
           <section key={t} aria-label={NAME[t]} className="work-vitals-card">
             {d ? <TopicCard {...card} fill quiet sub={SUB[t]} topic={t} d={d[t]} other={d[t === 'intent' ? 'understanding' : 'intent']} />
               : <div className="card h-full p-4"><Skeleton lines={5} size="body" /></div>}
