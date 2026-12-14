@@ -460,14 +460,36 @@ http.createServer(async (req, res) => {
   // Running and Skills fixtures (MOCK_RUNNING=none: nothing running; MOCK_SKILLS=fail: the read fails)
   if (p === '/running') {
     const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(), none = process.env.MOCK_RUNNING === 'none'
+    const LONG = 'studio-with-a-very-long-machine-name-that-keeps-going.tailnet-example.ts.net'
     const slot = (machine, repo, n, o = {}) => ({ machine, repo, slot: n, path: `/wt/${machine}/${repo.split('/').pop()}/pool-${n}`, busy: false, since: ago(40 * n), ...o })
-    return json(res, none ? { runs: [], slots: [] } : { jobs: { on: 'macbookpro', hosts: [{ name: 'macbookpro', up: true, here: true }, { name: 'studio', up: true, here: false }] },
-      runs: [{ key: 'pr:acme/web#6001', kind: 'pr', id: 'acme/web#6001', label: 'Pause a seat without losing the proration history across a very long title that keeps going', state: 'running', since: ago(12), machine: 'macbookpro', tasks: 1, ended: 0, helpers: 1 },
-        { key: 'pr:acme/web#6002', kind: 'pr', id: 'acme/web#6002', label: 'Desktop: invite flow', state: 'queued', since: ago(3), tasks: 0, ended: 0 },
-        { key: 'exec:AI-1114', kind: 'exec', id: 'AI-1114', label: 'Paused member still gets product emails', state: 'running', since: ago(30), machine: 'studio', tasks: 0, ended: 0, watches: [{ id: 'w1', check: 'CI on #6001', then: 'revise', until: ago(-60), at: ago(5) }] },
-        { key: 'pr:acme/web#5990', kind: 'pr', id: 'acme/web#5990', label: 'Flaky checkout test', state: 'done', since: ago(180), tasks: 0, ended: 1, role: 'side' }],
-      slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'pr:acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat' }), slot('macbookpro', 'acme/web', 2), slot('studio', 'acme/web', 1, { busy: true, run: 'exec:AI-1114' }), slot('studio', 'acme/api', 1), ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 2))] })
+    // every state of the Agents view: the keys are the server's (a PR run is its id; a ticket run is exec:<run id>). The run that asked a
+    // question (a PR of the list: its flow says "asks") and the failed ticket (AC-207) are the Inbox's own items; `parent` is a side quest
+    const asks = listPrs[2]?.id ?? 'acme/app#102'
+    const run = (key, kind, id, label, state, since, o = {}) => ({ key, kind, id, label, state, since: ago(since), tasks: 0, ended: 0, ...o })
+    return json(res, none ? { runs: [], slots: [] } : { jobs: { on: 'macbookpro', hosts: [{ name: 'macbookpro', up: true, here: true }, { name: 'studio', up: true, here: false }, { name: LONG, up: false, here: false }] },
+      runs: [
+        run('acme/web#6001', 'pr', 'acme/web#6001', '#6001 Pause a seat without losing the proration history across a very long title that keeps going', 'running', 74, { machine: 'macbookpro', tasks: 2, ended: 1, helpers: 1, doing: 'Reviewing', costUsd: 1.24 }),
+        run('acme/web#6002', 'pr', 'acme/web#6002', '#6002 Desktop: invite flow', 'queued', 3),
+        run('exec:run-AI-1114', 'exec', 'AI-1114', 'AI-1114: Paused member still gets product emails', 'running', 30, { machine: 'studio', doing: 'Implementing', costUsd: 0.62 }),
+        run('exec:run-side-1', 'exec', 'run-side-1', 'Stack pass: Check the flaky checkout test', 'running', 9, { machine: LONG, role: 'side', parent: 'acme/web#6001', doing: 'Looking into a flaky test' }),
+        run(asks, 'pr', asks, `#${asks.split('#')[1]} Pause a seat: the agent asked about the flag`, 'done', 55, { tasks: 1, machine: 'studio' }),
+        run('exec:run-AC-207', 'exec', 'AC-207', 'AC-207: Export the invoices as CSV', 'done', 200, { ended: 1 }),
+        run('acme/web#5980', 'pr', 'acme/web#5980', '#5980 Billing eval suite', 'done', 45, { machine: 'macbookpro', watches: [{ id: 'w2', check: 'the eval on #5980', then: 'revise', until: ago(-30), at: ago(40), run: 'pnpm eval --suite billing', log: '/tmp/eval-billing.log', on: 'studio', error: 'studio refused it: no space left on the disk' }] }),
+        run('acme/web#5970', 'pr', 'acme/web#5970', '#5970 Seat export, end to end', 'done', 25, { machine: 'macbookpro', watches: [{ id: 'w3', check: 'the e2e run', then: 'revise', until: ago(-90), at: ago(8), run: 'pnpm test:e2e --project seats', log: '/tmp/e2e-seats.log', on: 'macbookpro' }] }),
+        run('acme/web#5960', 'pr', 'acme/web#5960', '#5960 Rename the proration column', 'done', 15, { watches: [{ id: 'w1', check: 'CI on #5960', then: 'revise', until: ago(-60), at: ago(5) }] }),
+        run('acme/web#5990', 'pr', 'acme/web#5990', '#5990 Flaky checkout test', 'done', 180, { ended: 1 })],
+      slots: [slot('macbookpro', 'acme/web', 1, { busy: true, run: 'acme/web#6001', pr: 'acme/web#6001', label: '#6001 Pause a seat', ref: 'origin/pause-seat' }), slot('macbookpro', 'acme/web', 2, { busy: true, run: 'acme/web#5970', pr: 'acme/web#5970', ref: 'origin/seat-export' }), slot('macbookpro', 'acme/web', 3),
+        slot('studio', 'acme/web', 1, { busy: true, run: 'exec:run-AI-1114', ref: 'origin/AI-1114-emails' }), slot('studio', 'acme/api', 1), slot('studio', 'acme/web', 2, { busy: true, run: 'acme/web#5980', pr: 'acme/web#5980' }),
+        slot(LONG, 'acme/web', 1, { busy: true, run: 'exec:run-side-1', since: ago(9) }), ...Array.from({ length: Number(process.env.MOCK_SLOTS ?? 0) }, (_, i) => slot('studio', 'acme/web', i + 3))] })
   }
+  // what a run left running (its background commands), and a job's output, for the Agents view's terminals
+  if (/^\/(prs|exec)\/.+\/background$/.test(p)) return json(res, { procs: [], tasks: [
+    { id: 'b1', kind: 'detached', alive: true, outlived: false, pids: [101], cpu: 14, mb: 230, at: new Date(now - 38 * 60e3).toISOString(), cmd: 'nohup pnpm vitest run --project billing --reporter verbose > /tmp/billing.log 2>&1 &', output: '/tmp/billing.log',
+      tail: Array.from({ length: 14 }, (_, i) => `  ✓ billing/proration step ${i + 1} of 40 (${(i * 0.7).toFixed(1)}s)`).join('\n') },
+    { id: 'b2', kind: 'agent', alive: true, outlived: false, pids: [], cpu: 0, mb: 0, at: new Date(now - 37 * 60e3).toISOString(), cmd: 'Read the billing logs for the last 30 days' },
+    { id: 'b3', kind: 'shell', alive: false, outlived: false, pids: [], cpu: 0, mb: 0, at: new Date(now - 90 * 60e3).toISOString(), endedAt: new Date(now - 60 * 60e3).toISOString(), cmd: 'pnpm typecheck', tail: 'tsc --noEmit\nFound 0 errors.' }] })
+  if (p === '/jobs/tail') return json(res, { tail: Array.from({ length: 12 }, (_, i) => `running case ${i + 1} of 60 … ok`).join('\n') })
+  if (/^\/exec\/run-[^/]+\/activity$/.test(p)) return feedJson(res, p)
   if (p === '/method' && process.env.MOCK_SETTINGS === 'empty') return json(res, { features: [{ label: 'Plans', skill: 'concierge-plan' }] })
   if (p === '/skills/advice') return json(res, { busy: false })
   if (p === '/skills/view' && process.env.MOCK_SKILLS !== 'fail') {

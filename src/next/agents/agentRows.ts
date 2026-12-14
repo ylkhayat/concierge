@@ -1,0 +1,178 @@
+// The Agents view's rows, in plain words. Pure (agentRows.test.ts): the server's /running (runs, worktrees, machines) and
+// what the Inbox says waits on you go in; the rows, their sections, the sentence under each and the machines come out.
+// Nothing here knows a screen. The words are for the owner, never jargon: "Watching CI on #6001, then revise".
+import type { Slot } from '../../../server/pool.ts'
+import { short } from '../../time.ts'
+
+export type Watch = { id?: string; check: string; then: string; until: string; at?: string; run?: string; log?: string; on?: string; error?: string }
+/** One run as /running gives it. `doing` and `costUsd` are newer than the page: a server that does not send them is fine. */
+export type Run = {
+  key: string; kind: 'pr' | 'exec'; id: string; label: string; state: string; since?: string; machine?: string
+  tasks: number; ended: number; watches?: Watch[]; parent?: string; role?: string; helpers?: number
+  doing?: string; costUsd?: number
+}
+export type Held = Slot & { pr?: string; label?: string; run?: string }
+export type Host = { name: string; up: boolean; here: boolean }
+/** What the Inbox says about a run's work: its key there (pr:<id> / ticket:<id>), how it ranks, and why in words. */
+export type Asked = { key: string; rank: string; why: string }
+
+export type Mark = 'working' | 'queued' | 'watching' | 'job' | 'finished' | 'failed' | 'asks'
+export const SECTIONS = [
+  { id: 'needs', label: 'Needs you' }, { id: 'working', label: 'Working' }, { id: 'queued', label: 'Queued' },
+  { id: 'waiting', label: 'Waiting' }, { id: 'finished', label: 'Finished' },
+] as const
+export type SectionId = (typeof SECTIONS)[number]['id']
+
+export type AgentRow = {
+  key: string; ref: string; title: string; section: SectionId; mark: Mark
+  depth: 0 | 1 // a side quest sits one step under the run it works for
+  parent?: string; parentRef?: string
+  where?: string // "macbookpro, pool 1": the machine and the worktree it holds
+  ask?: Asked // the Inbox's word on it: it asked you something, or its run failed
+  run: Run
+  vanishedAt?: number // it left the data: kept, dimmed, for a minute
+}
+
+const MIN = 60_000
+const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
+
+/** A run's reference and title: #6001 and its title; a ticket run's ids; a stack pass. */
+export function refOf(r: Pick<Run, 'kind' | 'id' | 'label'>): { ref: string; title: string } {
+  if (r.kind === 'pr') { const num = r.id.split('#')[1] ?? r.id; return { ref: `#${num}`, title: r.label.replace(new RegExp(`^#${num}\\s*`), '') || r.label } }
+  const m = /^((?:[A-Z][A-Z0-9]*-\d+)(?:,\s*[A-Z][A-Z0-9]*-\d+)*)(?::\s*|$)([\s\S]*)$/.exec(r.label)
+  if (m) return { ref: m[1].replace(/\s+/g, ' '), title: m[2].replace(/^Go ahead with:\s*-?\s*/i, '') || 'Ship run' }
+  const st = /^Stack pass:\s*(.*)$/.exec(r.label)
+  return st ? { ref: 'stack', title: st[1] } : { ref: /^[A-Z][A-Z0-9]*-\d+$/.test(r.id) ? r.id : 'run', title: r.label }
+}
+
+/** The key the Inbox gives the work of a run, for each thing it names: a PR's, or each ticket's. */
+const inboxKeys = (r: Run): string[] => (r.kind === 'pr' ? [`pr:${r.id}`] : refOf(r).ref.split(', ').filter((x) => /^[A-Z][A-Z0-9]*-\d+$/.test(x)).map((x) => `ticket:${x}`))
+
+/** The run's own words, "12m", "1h 04m", "2d 3h": time since `iso`, tabular. */
+export function elapsed(iso: string | undefined, now: number): string {
+  if (!iso) return ''
+  const m = Math.max(0, Math.floor((now - Date.parse(iso)) / MIN))
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`
+}
+const agoWords = (iso: string | undefined, now: number) => (!iso || now - Date.parse(iso) < MIN ? 'just now' : `${short(iso, now)} ago`)
+
+const poolName = (x: Held) => (x.adhoc ? x.path.split('/').pop() ?? x.path : `pool ${x.slot}`)
+const repoName = (x: Held) => x.repo.split('/').pop() ?? x.repo
+/** The worktree a run holds, if one is known: by its lease first, then by the PR it sits on. */
+export const heldBy = (run: Run, slots: Held[]): Held | undefined => slots.find((x) => x.run === run.key) ?? (run.kind === 'pr' ? slots.find((x) => x.pr === run.id && x.busy) : undefined)
+/** Every worktree that is a run's (its own, and the one a job of it has). */
+export const holdsOf = (run: Run, slots: Held[]): Held[] => slots.filter((x) => x.run === run.key || (run.kind === 'pr' && x.pr === run.id))
+export const worktreeName = (x: Held) => `${poolName(x)} · ${repoName(x)}`
+
+/** The rows of the runs, in no order yet (arrange). `asked`: the Inbox's items, to join by PR id / ticket id; none yet is none asked. */
+export function rowsOf(runs: Run[], slots: Held[], asked: Asked[] = []): AgentRow[] {
+  const by = new Map(asked.filter((a) => a.rank === 'asks' || a.rank === 'failed').map((a) => [a.key, a]))
+  const refs = new Map(runs.map((r) => [r.key, refOf(r).ref]))
+  return runs.map((run) => {
+    const { ref, title } = refOf(run)
+    const ask = inboxKeys(run).map((k) => by.get(k)).find(Boolean)
+    const jobFailed = run.watches?.find((w) => w.run && w.error)
+    const slot = heldBy(run, slots), where = [run.machine ?? slot?.machine, slot ? poolName(slot) : undefined].filter(Boolean).join(', ') || undefined
+    const section: SectionId = ask || jobFailed ? 'needs' : run.state === 'running' ? 'working' : run.state === 'queued' ? 'queued' : run.watches?.length || run.tasks > 0 ? 'waiting' : 'finished'
+    const job = run.watches?.some((w) => w.run), watch = run.watches?.length
+    const mark: Mark = jobFailed || ask?.rank === 'failed' ? 'failed' : ask ? 'asks' : section === 'working' ? 'working' : section === 'queued' ? 'queued'
+      : section === 'waiting' ? (job ? 'job' : watch ? 'watching' : 'job') : 'finished'
+    const parentRef = run.parent ? refs.get(run.parent) ?? (run.parent.includes('#') ? `#${run.parent.split('#')[1]}` : undefined) : undefined
+    return { key: run.key, ref, title, section, mark, depth: 0, parent: run.parent, parentRef, where, ask, run }
+  })
+}
+
+/** Rows in their places: the sections in their order, oldest first inside one (a new agent lands at the END, nothing
+ *  above it moves), and a side quest right under the run it works for, one step in. */
+export function arrange(rows: AgentRow[]): AgentRow[] {
+  const keys = new Set(rows.map((r) => r.key))
+  const order = (a: AgentRow, b: AgentRow) => (a.run.since ?? '9').localeCompare(b.run.since ?? '9') || a.key.localeCompare(b.key)
+  const sect = (r: AgentRow) => SECTIONS.findIndex((s) => s.id === r.section)
+  const kids = new Map<string, AgentRow[]>()
+  for (const r of rows) if (r.parent && keys.has(r.parent) && r.parent !== r.key) kids.set(r.parent, [...(kids.get(r.parent) ?? []), r])
+  const roots = rows.filter((r) => !r.parent || !keys.has(r.parent) || r.parent === r.key).sort((a, b) => sect(a) - sect(b) || order(a, b))
+  const out: AgentRow[] = [], seen = new Set<string>()
+  const put = (r: AgentRow, depth: 0 | 1, section: SectionId) => {
+    if (seen.has(r.key)) return
+    seen.add(r.key); out.push({ ...r, depth, section })
+    for (const k of (kids.get(r.key) ?? []).sort(order)) put(k, 1, section)
+  }
+  for (const r of roots) put(r, 0, r.section)
+  for (const r of rows) put(r, 0, r.section) // a loop of parents (never meant): nothing is lost
+  return out
+}
+
+/** A run that left the data stays where it was for a minute, dimmed, "Finished just now". `prev`: the rows as drawn last
+ *  time (with the ones kept). Returns `live` plus the kept ones, unarranged. */
+export const VANISH_MS = 60_000
+export function keepVanished(live: AgentRow[], prev: AgentRow[], now: number): AgentRow[] {
+  const here = new Set(live.map((r) => r.key))
+  const kept = prev.filter((r) => !here.has(r.key)).map((r) => (r.vanishedAt ? r : { ...r, vanishedAt: now, mark: 'finished' as const }))
+    .filter((r) => now - r.vanishedAt! < VANISH_MS)
+  return [...live, ...kept]
+}
+
+/** What a row says under its title: what it is doing now, then where. Plain words. */
+export function lineOf(r: AgentRow, now: number): string {
+  if (r.vanishedAt) return 'Finished just now'
+  const run = r.run, job = run.watches?.find((w) => w.run), failed = run.watches?.find((w) => w.run && w.error), watch = run.watches?.find((w) => !w.run)
+  const cmds = Math.max(0, run.tasks - (run.helpers ?? 0)), help = run.helpers ? n(run.helpers, 'helper') : ''
+  const parts: string[] = []
+  const giveUp = (w: Watch) => { const left = Date.parse(w.until) - now; return left > 0 ? `gives up in ${elapsedLeft(left)}` : '' }
+  if (r.ask) parts.push(r.ask.why)
+  else if (failed) parts.push(`Its job failed: ${failed.run}`)
+  else if (run.state === 'running') parts.push(run.doing ?? 'Working', ...(r.where ? [r.where] : []), ...(help ? [help] : []))
+  else if (run.state === 'queued') parts.push('Queued')
+  else if (job) parts.push(`Running a job: ${job.run}${job.on ? `, on ${job.on}` : ''}`, ...(giveUp(job) ? [giveUp(job)] : []))
+  else if (watch) parts.push(`Watching ${watch.check}, then ${watch.then}`, ...(giveUp(watch) ? [giveUp(watch)] : []))
+  else if (cmds) parts.push(`${n(cmds, 'command')} running in the background`, ...(help ? [help] : []))
+  else if (help) parts.push(`${n(run.helpers!, 'helper agent')} at work`)
+  else parts.push(`Finished ${agoWords(run.since, now)}`, ...(run.ended ? [`${n(run.ended, 'command')} ended`] : []))
+  if (r.parentRef) parts.push(`for ${r.parentRef}`)
+  return parts.join(' · ')
+}
+/** "60m", "1h 04m": a span left, as a clock reads it. */
+const elapsedLeft = (ms: number) => { const m = Math.max(1, Math.round(ms / MIN)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` }
+
+/** The state in one word, for the detail's chip. */
+export const stateWord = (r: AgentRow): string => (r.vanishedAt ? 'Finished' : r.mark === 'failed' ? 'Failed' : r.mark === 'asks' ? 'Asked you' : r.mark === 'working' ? 'Working' : r.mark === 'queued' ? 'Queued'
+  : r.mark === 'watching' ? 'Watching' : r.mark === 'job' ? 'Running a job' : 'Finished')
+
+/** The sentence beside the heading: "3 working · 1 queued · 2 of 4 worktrees in use". */
+export function summaryOf(runs: Run[], slots: Held[]): string {
+  const working = runs.filter((r) => r.state === 'running').length, queued = runs.filter((r) => r.state === 'queued').length
+  const inUse = slots.filter((x) => x.busy).length
+  const parts = [working ? `${working} working` : '', queued ? `${queued} queued` : '', slots.length ? `${inUse} of ${slots.length} worktrees in use` : ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : 'Nothing is working'
+}
+
+/** The sections that have rows, with their counts (a row that left is kept but not counted). */
+export function sectionsOf(rows: AgentRow[]) {
+  return SECTIONS.map((s) => ({ ...s, rows: rows.filter((r) => r.section === s.id) })).filter((s) => s.rows.length)
+    .map((s) => ({ ...s, count: s.rows.filter((r) => !r.vanishedAt).length }))
+}
+
+export type Machine = {
+  name: string; up: boolean; here: boolean; jobs: boolean; inUse: number; total: number
+  slots: { path: string; name: string; busy: boolean; holder?: { key: string; ref: string }; idle: string }[]
+}
+/** One card per machine: the ones the server lists as hosts and the ones a worktree names. */
+export function machinesOf(slots: Held[], hosts: Host[], jobsOn: string | undefined, runs: Run[], now: number): Machine[] {
+  const names = [...new Set([...hosts.map((h) => h.name), ...slots.map((x) => x.machine)])]
+  return names.map((name) => {
+    const host = hosts.find((h) => h.name === name), mine = slots.filter((x) => x.machine === name).sort((a, b) => a.repo.localeCompare(b.repo) || Number(!!a.adhoc) - Number(!!b.adhoc) || a.slot - b.slot || a.path.localeCompare(b.path))
+    return {
+      name, up: host ? host.up : true, here: !!host?.here, jobs: jobsOn === name, inUse: mine.filter((x) => x.busy).length, total: mine.length,
+      slots: mine.map((x) => {
+        const run = x.busy ? runs.find((r) => r.key === x.run) ?? (x.pr ? runs.find((r) => r.kind === 'pr' && r.id === x.pr) : undefined) : undefined
+        return { path: x.path, name: `${poolName(x)} · ${repoName(x)}`, busy: x.busy, holder: run ? { key: run.key, ref: refOf(run).ref } : undefined, idle: x.busy ? 'in use' : x.since ? `free · idle ${short(x.since, now)}` : 'free · never used' }
+      }),
+    }
+  }).sort((a, b) => Number(b.jobs) - Number(a.jobs) || a.name.localeCompare(b.name))
+}
+
+/** "All 4 worktrees are free" / "No worktree is known": the empty state's second line. */
+export const freeLine = (slots: Held[]): string => (!slots.length ? 'No worktree is known yet' : slots.every((x) => !x.busy) ? `${slots.length === 1 ? 'The worktree is' : `All ${slots.length} worktrees are`} free` : `${slots.filter((x) => x.busy).length} of ${slots.length} worktrees in use`)
+
+/** Which feed holds a run's activity (live.ts): a PR's by its id, a ticket run's by its key. */
+export const feedKeyOf = (r: Run) => (r.kind === 'pr' ? r.id : r.key)

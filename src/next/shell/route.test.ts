@@ -40,3 +40,8 @@ test('an id says whether it is a pull request or a ticket before the lists do', 
 test('three arrangements, by the width of the app itself', () => {
   assert.deepEqual([640, 699, 700, 1099, 1100, 1920].map(arrangementOf), ['one', 'one', 'two', 'two', 'three', 'three'])
 })
+
+test('an agent selected on the Agents view is kept in the address', () => {
+  assert.equal(routeOf('/running', '#pr%3Aacme%2Fweb%236001').selected, 'pr:acme/web#6001')
+  assert.equal(pathOf('agents', 'exec:run-1'), '/running#exec%3Arun-1')
+})

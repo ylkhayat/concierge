@@ -35,7 +35,7 @@ export function routeOf(pathname: string, hash: string): Route {
     case 'work': return { dest: 'work', selected: sel, design }
     case 'review': case 'read': case 'focus': case 'desk': return { dest: 'work', selected: sel, kind: 'pr', design }
     case 'ship': case 'exec': return { dest: 'work', selected: sel, kind: 'ticket', design }
-    case 'running': return { dest: 'agents', design }
+    case 'running': return { dest: 'agents', selected: sel, design }
     case 'standup': return { dest: 'standup', selected: sel, design }
     case 'skills': return { dest: 'skills', design }
     case 'plans': return { dest: 'plans', design }
