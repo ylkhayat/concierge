@@ -1,177 +1,169 @@
-// The parts of the Standup view: a section (Done, Blocked, Next) with its rows of one height, your own lines under them
-// and the field that adds one, the written summary, and the month calendar. Everything has its final size before its
-// data is in, so nothing moves when it arrives.
-import { ChevronLeft, ChevronRight, Pin, PinOff, Plus, User, X } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
-import type { Written } from '../../../server/store.ts'
+// The parts of the Standup board: a panel per column (its title and count, a "+" that opens one add field, rows of one
+// line, your own lines), the written summary's body, and the month calendar. A panel keeps its place and size whatever
+// it holds: rows scroll inside it, the page does not.
+import { Check, ChevronLeft, ChevronRight, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleX, Eye, GitMerge, GitPullRequest, GitPullRequestClosed, Hourglass, MessageSquare, Pin, PinOff, Play, Plus, RotateCcw, Rocket, ThumbsUp, TriangleAlert, User, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { appColor } from '../../appColor.ts'
+import { dayOf } from '../../components/Standup.tsx'
 import { Button } from '../../design/Button.tsx'
 import { hide } from '../../design/pop.ts'
+import { Tip } from '../../design/Tip.tsx'
 import { hrefOf, linkTo } from '../../links.ts'
 import { ago } from '../../time.ts'
-import { dayOf } from '../../components/Standup.tsx'
-import { groupLines, pickedWords, type Line, type Part } from './standupDays.ts'
+import type { Written } from '../../../server/store.ts'
+import { groupLines, inOrder, type Line, type Mark, type Part } from './standupDays.ts'
 
-/** The height of one row (two lines: the title, then the reference and what happened). */
-const ROW = 'h-14'
-const HEAD = 'label flex h-8 items-center gap-2 px-3'
+const ICON: Record<Mark, LucideIcon> = {
+  merged: GitMerge, opened: GitPullRequest, reviewed: Eye, approved: ThumbsUp, closed: GitPullRequestClosed, feedback: MessageSquare, shipped: Rocket, asked: CircleHelp,
+  wall: TriangleAlert, progress: CircleDot, done: CircleCheck, question: CircleHelp, answer: CircleHelp, ci: CircleX, waiting: Hourglass, threads: MessageSquare, tend: GitPullRequest,
+  continue: CirclePlay, pickup: RotateCcw, start: Play, review: Eye,
+}
+const TONE: Record<Part, string> = { did: 'text-ok-text', blockers: 'text-fail-text', next: 'text-accent-text' }
 
-/** One ticket: its title, under it the reference and what happened. A link to open it; Space picks it to talk about (or lets it go). */
-function Row({ line, picked, tint, onOpen, onPick }: { line: Line; picked: boolean; tint: boolean; onOpen: () => void; onPick: () => void }) {
+/** One ticket on one line (36px): its state icon, its title, its reference; the pin takes the reference's place on hover or focus. A link; Space picks it. */
+function Row({ line, part, picked, onOpen, onPick }: { line: Line; part: Part; picked: boolean; onOpen: () => void; onPick: () => void }) {
+  const Icon = ICON[line.mark]
   return (
     <li className="group/row relative">
-      {picked && <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent" />}
-      <a {...linkTo(hrefOf('ticket', line.id), onOpen)} data-nav data-line={line.id} aria-label={`${line.id} ${line.title}, ${line.what}${picked ? ', to talk about' : ''}`}
-         onKeyDown={(e) => { if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); onPick() } }}
-         className={`flex ${ROW} min-w-0 flex-col justify-center rounded-ctl pl-3 pr-12 outline-offset-0 ${picked ? 'bg-accent-soft' : tint ? 'bg-fail/10 hover:bg-fail/15' : 'hov'}`}>
-        <span className="block h-5 truncate text-body leading-5 font-medium text-fg-1">{line.title || line.id}</span>
-        <span className="flex h-5 min-w-0 items-center gap-2 text-meta leading-5 text-fg-3">
-          <span className="shrink-0 font-mono">{line.id}</span>
-          <span className={`min-w-0 truncate ${tint && !picked ? 'text-fail-text' : ''}`}>{line.what}</span>
-        </span>
-      </a>
-      <Button variant="ghost" size="sm" icon={picked ? PinOff : Pin} label={picked ? 'Not talking about it' : 'Talk about this'} aria-pressed={picked} tipSide="left"
-              onClick={onPick} className={`absolute right-2 top-1/2 -translate-y-1/2 transition-opacity focus-visible:opacity-100 pointer-coarse:opacity-100 ${picked ? 'text-accent-text' : 'opacity-0 group-hover/row:opacity-100'}`} />
+      <span aria-hidden className={`absolute inset-y-1.5 left-0 rounded-full ${picked ? 'w-1 bg-accent' : line.project ? `w-0.5 ${appColor(line.project).bar}` : 'w-0'}`} />
+      <Tip text={line.project ? `${line.what} · ${line.project}` : line.what} side="top" align="start">
+        <a {...linkTo(hrefOf('ticket', line.id), onOpen)} data-nav data-line={line.id} aria-label={`${line.id} ${line.title}, ${line.what}${picked ? ', to talk about' : ''}`}
+           onKeyDown={(e) => { if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); onPick() } }}
+           className={`flex h-9 min-w-0 items-center gap-2.5 rounded-ctl pl-3 pr-2 outline-offset-0 ${picked ? 'bg-accent-soft' : 'hov'}`}>
+          {picked ? <Pin aria-hidden className="size-3.5 shrink-0 fill-current text-accent-text" /> : <Icon aria-hidden className={`size-3.5 shrink-0 ${TONE[part]}`} />}
+          <span className="min-w-0 flex-1 truncate text-small text-fg-1">{line.title || line.id}</span>
+          <span className={`w-16 shrink-0 truncate text-right font-mono text-meta text-fg-4 group-hover/row:opacity-0 group-focus-within/row:opacity-0 ${picked ? 'opacity-0' : ''}`}>{line.id}</span>
+        </a>
+      </Tip>
+      <Button variant="ghost" size="sm" icon={picked ? PinOff : Pin} label={picked ? 'Not talking about it' : 'Talk about this'} aria-pressed={picked} tipSide="left" onClick={onPick}
+              className={`absolute right-1 top-1/2 -translate-y-1/2 transition-opacity focus-visible:opacity-100 pointer-coarse:opacity-100 ${picked ? 'text-accent-text' : 'opacity-0 group-hover/row:opacity-100'}`} />
     </li>
   )
 }
 
-/** The final shape of a row while the facts are read. */
+/** Your own line: the same one line, a person for its icon. */
+const Own = ({ text, onRemove }: { text: string; onRemove: () => void }) => (
+  <li className="group/own flex h-9 items-center gap-2.5 pl-3 pr-1">
+    <User aria-hidden className="size-3.5 shrink-0 text-fg-4" />
+    <span className="min-w-0 flex-1 truncate text-small text-fg-1">{text}</span>
+    <Button variant="ghost" size="sm" icon={X} label={`Remove: ${text}`} onClick={onRemove} className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover/own:opacity-100 pointer-coarse:opacity-100" />
+  </li>
+)
+
+/** The one field a "+" opens at the top of its panel: Enter adds (and keeps it open for the next), Esc or leaving it empty closes it. */
+function AddField({ placeholder, onAdd, onClose }: { placeholder: string; onAdd: (line: string) => void; onClose: () => void }) {
+  const [draft, setDraft] = useState('')
+  const add = () => { const v = draft.trim(); if (v) { onAdd(v); setDraft('') } }
+  return (
+    <div className="flex h-9 shrink-0 items-center px-2">
+      <input data-autofocus autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={300} placeholder={placeholder} aria-label={placeholder}
+             onKeyDown={(e) => { if (e.key === 'Enter') add(); else if (e.key === 'Escape') { e.stopPropagation(); onClose() } }} onBlur={() => { if (!draft.trim()) onClose() }}
+             className="h-7 min-w-0 flex-1 rounded-ctl bg-fill px-2 text-small text-fg-1 outline-none placeholder:text-fg-4 focus-visible:ring-2 focus-visible:ring-accent/50" />
+    </div>
+  )
+}
+
+/** Rows that scroll inside their panel: a thin scrollbar and a fade at the edge that has more. */
+function Scroller({ children, fresh }: { children: ReactNode; fresh: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [edge, setEdge] = useState({ above: false, below: false })
+  const look = () => { const e = box.current; if (e) setEdge({ above: e.scrollTop > 1, below: e.scrollTop + e.clientHeight < e.scrollHeight - 1 }) }
+  useEffect(() => {
+    const e = box.current
+    if (!e) return
+    look()
+    const ro = new ResizeObserver(look); ro.observe(e); if (e.firstElementChild) ro.observe(e.firstElementChild)
+    return () => ro.disconnect()
+  }, [fresh]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={box} onScroll={look} data-above={edge.above || undefined} data-below={edge.below || undefined} className="sd-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
+}
+
+/** The shape of rows while the facts are read. */
 const Reading = ({ rows }: { rows: number }) => (
   <ul aria-busy="true" aria-label="Reading">
     {Array.from({ length: rows }, (_, i) => (
-      <li key={i} className={`flex ${ROW} flex-col justify-center gap-2 px-3`}>
-        <span className="block h-3.5 rounded-chip bg-fill" style={{ width: `${[64, 48, 72][(i + rows) % 3]}%` }} />
-        <span className="block h-2.5 rounded-chip bg-fill" style={{ width: `${[30, 38, 26][(i + rows) % 3]}%` }} />
+      <li key={i} className="flex h-9 items-center gap-2.5 px-3">
+        <span className="size-3.5 shrink-0 rounded-chip bg-fill" />
+        <span className="h-3 rounded-chip bg-fill" style={{ width: `${[62, 48, 70][(i + rows) % 3]}%` }} />
       </li>
     ))}
   </ul>
 )
 
-/** A field that adds a line of your own: always there, one height; Enter adds it. */
-function AddLine({ placeholder, onAdd, field }: { placeholder: string; onAdd: (line: string) => void; field?: (el: HTMLInputElement | null) => void }) {
-  const [draft, setDraft] = useState('')
-  const add = () => { const v = draft.trim(); if (v) { onAdd(v); setDraft('') } }
-  return (
-    <div className="flex h-9 items-center gap-2 px-3">
-      <Plus aria-hidden className="size-3.5 shrink-0 text-fg-4" />
-      <input ref={field} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} maxLength={300} placeholder={placeholder} aria-label={placeholder}
-             className="h-7 min-w-0 flex-1 rounded-chip bg-transparent px-1 text-small text-fg-1 outline-none placeholder:text-fg-4 focus-visible:bg-surface-2 focus-visible:ring-1 focus-visible:ring-accent/50" />
-    </div>
-  )
-}
-
 /**
- * One part of the standup: its heading with the count (and how many are to talk about), its tickets under their
- * projects, a quiet line when it holds none, your own lines, and the field that adds one.
+ * One column of the board. `lines` is undefined while the facts are read. A column with a `quiet` line (a day that has
+ * passed knows no blockers and no plan) says only that. Its title row never changes size: the count is large, "+" adds a line.
  */
-export function Section({ part, name, none, add, lines, mine, reading, wait, picks, onOpen, onPick, onAdd, onRemove, field }: {
-  part: Part; name: string; none: string; add: string
-  /** undefined while the facts are read */
+export function Panel({ part, index, title, none, add, lines, mine, picks, quiet, error, active, adding, onAdding, onOpen, onPick, onAdd, onRemove }: {
+  part: Part; index: number; title: string; none: string; add: string
   lines?: Line[]
   mine: string[]
-  /** how many rows the skeleton has */
-  reading: number
-  /** what it says instead of its lines (a past day knows no blockers and no plan) */
-  wait?: string
   picks: Set<string>
+  quiet?: string
+  /** the read failed: said in the first column, with its way out */
+  error?: ReactNode
+  /** narrow: only the chosen column is shown */
+  active: boolean
+  adding: boolean
+  onAdding: (on: boolean) => void
   onOpen: (id: string) => void; onPick: (id: string) => void; onAdd: (line: string) => void; onRemove: (i: number) => void
-  field?: (el: HTMLInputElement | null) => void
 }) {
-  const groups = groupLines(lines ?? [])
-  const count = (lines?.length ?? 0) + mine.length
-  const talk = (lines ?? []).filter((l) => picks.has(l.id)).length
-  const fail = part === 'blockers' && (lines?.length ?? 0) > 0
+  const rows = inOrder(groupLines(lines ?? []))
+  const count = rows.length + mine.length
+  const talk = rows.filter((l) => picks.has(l.id)).length
+  const fail = part === 'blockers' && rows.length > 0
   return (
-    <section aria-label={name}>
-      <h2 className={`${HEAD} ${fail ? 'text-fail-text' : 'text-fg-4'}`}>
-        {name}<span className="tabular-nums font-normal">{lines ? count : ''}</span>
-        {talk > 0 && <span className="font-normal normal-case tracking-normal text-accent-text">{pickedWords(talk)}</span>}
-      </h2>
-      {!lines ? <Reading rows={reading} /> : (
-        <>
-          {groups.map((g) => (
-            <div key={g.name ?? 'side'}>
-              <p className="flex h-7 items-center px-3 text-meta font-medium text-fg-4"><span className="truncate">{g.name ?? 'Side quests'}</span></p>
-              <ul>{g.lines.map((l) => <Row key={l.id} line={l} picked={picks.has(l.id)} tint={fail} onOpen={() => onOpen(l.id)} onPick={() => onPick(l.id)} />)}</ul>
+    <section aria-label={title} data-col={index} className={`card ${active ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col @4xl:flex border ${fail ? 'border-fail/50' : 'border-transparent'}`}>
+      <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
+        <h2 className={`truncate text-body font-semibold ${fail ? 'text-fail-text' : 'text-fg-1'}`}>{title}</h2>
+        <span className={`text-title font-semibold tabular-nums ${fail ? 'text-fail-text' : 'text-fg-3'}`}>{lines ? count : ''}</span>
+        {talk > 0 && <span className="truncate text-meta text-accent-text">· {talk} picked</span>}
+        <span className="flex-1" />
+        <Button variant="ghost" size="sm" icon={Plus} label="Add a line" onClick={() => onAdding(!adding)} aria-expanded={adding} />
+      </div>
+      {adding && <AddField placeholder={add} onAdd={onAdd} onClose={() => onAdding(false)} />}
+      <Scroller fresh={`${lines ? count : 'r'}${quiet ?? ''}${adding}`}>
+        {error ? <div className="px-4 py-3 text-small text-fg-2">{error}</div>
+          : !lines ? <Reading rows={part === 'did' ? 6 : part === 'blockers' ? 2 : 4} />
+          : quiet ? <p className="px-4 py-3 text-small text-fg-4">{quiet}</p>
+          : (
+            <div className="standup-in pb-2">
+              {rows.length > 0 && <ul>{rows.map((l) => <Row key={`${l.id}:${l.mark}`} line={l} part={part} picked={picks.has(l.id)} onOpen={() => onOpen(l.id)} onPick={() => onPick(l.id)} />)}</ul>}
+              {mine.length > 0 && <ul>{mine.map((x, i) => <Own key={`${i}:${x}`} text={x} onRemove={() => onRemove(i)} />)}</ul>}
+              {!count && (part === 'blockers'
+                ? <p className="flex flex-col items-center gap-2 px-4 py-8 text-small text-fg-3"><Check aria-hidden className="size-5 text-ok-text" />{none}</p>
+                : <p className="px-4 py-3 text-small text-fg-4">{none}</p>)}
             </div>
-          ))}
-          {!groups.length && !mine.length && <p className="flex h-9 items-center px-3 text-small text-fg-4">{wait ?? none}</p>}
-          {mine.length > 0 && (
-            <ul>
-              {mine.map((x, i) => (
-                <li key={`${i}:${x}`} className="group/own flex h-9 items-center gap-2 pl-3 pr-2 text-small text-fg-1">
-                  <User aria-hidden className="size-3.5 shrink-0 text-fg-4" />
-                  <span className="min-w-0 flex-1 truncate">{x}</span>
-                  <Button variant="ghost" size="sm" icon={X} label={`Remove: ${x}`} onClick={() => onRemove(i)} className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover/own:opacity-100 pointer-coarse:opacity-100" />
-                </li>
-              ))}
-            </ul>
           )}
-        </>
-      )}
-      <AddLine placeholder={add} onAdd={onAdd} field={field} />
+      </Scroller>
     </section>
   )
 }
 
-const SHOWN = 3
 const TICKET = /(\b[A-Z]{2,5}-\d+\b)/
-/** One line of the written text: a bullet, or a short heading of its own; a ticket id opens that ticket. */
-function Said({ text, onOpen, hide }: { text: string; onOpen: (id: string) => void; hide?: boolean }) {
+/** One line of the written text: a bullet, or a short heading; a ticket id opens that ticket. */
+function Said({ text, onOpen }: { text: string; onOpen: (id: string) => void }) {
   const item = /^\s*[-•]\s+(.*)$/.exec(text)
-  const body = (item ? item[1] : text).split(TICKET).map((x, j) => (TICKET.test(x) && /^[A-Z]{2,5}-\d+$/.test(x)
+  const body = (item ? item[1] : text).split(TICKET).map((x, j) => (/^[A-Z]{2,5}-\d+$/.test(x)
     ? <Button key={j} variant="ghost" size="sm" onClick={() => onOpen(x)} className="-my-1 h-auto px-1 py-0 font-mono text-meta font-semibold text-fg-1 hover:text-accent-text">{x}</Button> : x))
-  return item ? <p className={`flex gap-2 pl-1 ${hide ? 'hidden @7xl:flex' : ''}`}><span className="text-fg-4">•</span><span className="min-w-0">{body}</span></p>
-    : <p className={`pt-1 font-semibold first:pt-0 ${hide ? 'hidden @7xl:block' : ''}`}>{body}</p>
+  return item ? <p className="flex gap-2 pl-1"><span className="text-fg-4">•</span><span className="min-w-0">{body}</span></p> : <p className="pt-1 font-semibold first:pt-0">{body}</p>
 }
 
-/**
- * The standup in the model's words. Beside the column when there is room; narrower it is the first block, three lines
- * of it with a "Show all". Its height only changes when you write it or open it out.
- */
-export function Summary({ w, reading, writing, past, empty, onWrite, onCopy, onOpen }: {
-  w?: Written & { stale: boolean }
-  reading: boolean; writing: boolean; past: boolean; empty: boolean
-  onWrite: () => void; onCopy: () => void; onOpen: (id: string) => void
-}) {
-  const [all, setAll] = useState(false)
-  const kept = useRef(6)
+/** The written summary, for its dialog: the text and when it was written, or a skeleton while it is written. */
+export function SummaryBody({ w, reading, writing, past, onOpen }: { w?: Written & { stale: boolean }; reading: boolean; writing: boolean; past: boolean; onOpen: (id: string) => void }) {
   const lines = (w?.text ?? '').split('\n').filter((x) => x.trim())
-  if (lines.length) kept.current = Math.min(lines.length, 12)
   const when = w && new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   return (
-    <section aria-label="Written summary" className="card p-4">
-      <div className="flex h-8 items-center gap-1">
-        <h2 className="min-w-0 flex-1 truncate text-small font-semibold text-fg-1">Written summary</h2>
-        {w && !writing && <Button variant="ghost" size="sm" onClick={onCopy}>Copy</Button>}
-        {w && !past && <Button variant="ghost" size="sm" busy={writing} onClick={onWrite} disabled={writing || empty} tip="Write it again from the facts as they are (a small model call)">Write again</Button>}
-      </div>
-      {/* narrow, the card is one height whatever it holds (three lines), so what is under it never moves; opened out, it is as tall as the text */}
-      <div className={all ? '' : 'h-28 overflow-hidden @7xl:h-auto @7xl:overflow-visible'}>
-      {reading ? (
-        <div aria-busy="true" className="space-y-2 pt-2">{[88, 72, 80].map((x, i) => <span key={i} className="block h-3.5 rounded-chip bg-fill" style={{ width: `${x}%` }} />)}</div>
-      ) : writing ? (
-        <div aria-busy="true" aria-label="Writing" className="space-y-2 pt-2">{Array.from({ length: kept.current }, (_, i) => <span key={i} className="block h-3.5 rounded-chip bg-fill" style={{ width: `${[92, 78, 86, 64][i % 4]}%` }} />)}</div>
+    <div className="min-h-20">
+      {reading || writing ? (
+        <div aria-busy="true" aria-label={writing ? 'Writing' : 'Reading'} className="space-y-2.5 pt-1">{[92, 78, 86, 64, 80, 70].map((x, i) => <span key={i} className="block h-3.5 rounded-chip bg-fill" style={{ width: `${x}%` }} />)}</div>
       ) : w ? (
         <>
-          <p className="h-5 truncate text-meta leading-5 text-fg-4">
-            {w.stale ? 'The facts moved on since it was written' : `Written ${when} · ${ago(w.at, Date.now())}`}{w.costUsd ? ` · $${w.costUsd.toFixed(w.costUsd < 0.01 ? 3 : 2)}` : ''}
-          </p>
-          <div className="space-y-1 pt-1 text-small leading-relaxed text-fg-1">
-            {lines.map((l, i) => <Said key={i} text={l} onOpen={onOpen} hide={!all && i >= SHOWN} />)}
-          </div>
+          <p className="h-5 truncate text-meta leading-5 text-fg-4">{w.stale ? 'Out of date' : `${when} · ${ago(w.at, Date.now())}`}{w.costUsd ? ` · $${w.costUsd.toFixed(w.costUsd < 0.01 ? 3 : 2)}` : ''}</p>
+          <div className="space-y-1 pt-2 text-small leading-relaxed text-fg-1">{lines.map((l, i) => <Said key={i} text={l} onOpen={onOpen} />)}</div>
         </>
-      ) : (
-        <div className="flex flex-col items-start gap-2 pt-1">
-          <p className="min-h-5 text-small leading-5 text-fg-3">{past ? 'Nothing was written for this day.' : 'It writes itself at 07:00 on weekdays.'}</p>
-          {!past && <Button variant="quiet" onClick={onWrite} disabled={empty} tip={empty ? 'Nothing to write about yet' : 'Word the facts as they are now: a small model call, a cent or less'}>Write it now</Button>}
-        </div>
-      )}
-      </div>
-      <div className="flex h-8 items-center @7xl:hidden">
-        {w && !writing && !reading && lines.length > SHOWN && <Button variant="ghost" size="sm" onClick={() => setAll(!all)} className="-ml-2">{all ? 'Show less' : 'Show all'}</Button>}
-      </div>
-    </section>
+      ) : <p className="text-small text-fg-3">{past ? 'Not written for this day' : 'Not written yet. It writes itself at 07:00.'}</p>}
+    </div>
   )
 }
 
@@ -206,16 +198,6 @@ export function DayPicker({ day, today, busy, onPick }: { day: string; today: st
           )
         })}
       </div>
-    </div>
-  )
-}
-
-/** A card of one centred line and its quiet action: a day with nothing, or a read that failed. */
-export function Notice({ role, children, action }: { role?: 'alert'; children: ReactNode; action: ReactNode }) {
-  return (
-    <div role={role} className="card flex min-h-40 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
-      <p className="text-body text-fg-2">{children}</p>
-      {action}
     </div>
   )
 }
