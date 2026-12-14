@@ -214,7 +214,7 @@ export type Pr = {
   ciFixedFor?: string // the red a Fix CI took (its signature, ci.ts): the same red isn't offered again; a re-run that fails again, or a new head's red, is
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' // GitHub's word at the last sync: CONFLICTING means no PR checks run (conds.ts)
   ci?: import('./ci.ts').Ci // the head commit's checks at the last full sync, read check by check (ci.ts)
-  waitingRefs?: { id: string; db?: number; thread?: number }[] // the waiting comments by GitHub's numbers: db its own, thread its thread's first (none: on the PR)
+  waitingRefs?: { id: string; db?: number; thread?: number; path?: string; line?: number; said?: string }[] // the waiting comments by GitHub's numbers: db its own, thread its thread's first (none: on the PR); path, line: the thread's place, said: its first words (older servers: none)
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
   reviewers?: string[] // who opened the open threads (or asked for changes): who to ask for a re-review
   verdicts?: { who: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'REQUESTED' }[] // yours: each reviewer's latest word, or a request still open

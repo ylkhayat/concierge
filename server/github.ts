@@ -293,7 +293,7 @@ type MineNode = {
   createdAt: string; updatedAt: string; baseRefName: string; headRefName: string; headRefOid: string; mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: { login: string; avatarUrl: string }; repository: { nameWithOwner: string }
-  reviewThreads: { nodes: { isResolved: boolean; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
+  reviewThreads: { nodes: { isResolved: boolean; path?: string | null; line?: number | null; first: { nodes: { databaseId?: number; author: { login: string } | null }[] }; comments: { nodes: { id?: string; databaseId?: number; author: { login: string } | null; body: string; createdAt?: string }[] } }[] }
   commits?: { nodes: { commit: { oid: string; statusCheckRollup: { contexts: { nodes: Check[] } } | null } }[] }
   latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
   reviews: { nodes: { databaseId: number; state: string; submittedAt?: string; body?: string; author: { __typename?: string; login: string } | null }[] }
@@ -302,6 +302,12 @@ type MineNode = {
 }
 
 /** A write to GitHub's REST API (create an issue, a milestone, a sub-issue link): its answer, or what GitHub said. */
+/** A comment's first words, for a reader who sees it in a list (no markup, no quote of the line answered). */
+export const firstWords = (body?: string | null): { said?: string } => {
+  const t = (body ?? '').replace(/```[\s\S]*?```/g, ' ').replace(/^>.*$/gm, ' ').replace(/[*_`#>\[\]]+/g, '').replace(/\s+/g, ' ').trim()
+  return t ? { said: t.length > 90 ? `${t.slice(0, 90).replace(/\s+\S*$/, '')}…` : t } : {}
+}
+
 export async function ghSend<T>(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<T> {
   const res = await fetch(`https://api.github.com${path}`, {
     method, body: JSON.stringify(body),
@@ -337,7 +343,7 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
 
 const MINE_FIELDS = `number title body bodyHTML url isDraft createdAt updatedAt baseRefName headRefName headRefOid mergeable
   additions deletions changedFiles reviewDecision author{login avatarUrl} repository{nameWithOwner}
-  reviewThreads(first:100){nodes{isResolved first: comments(first:1){nodes{databaseId author{login}}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
+  reviewThreads(first:100){nodes{isResolved path line first: comments(first:1){nodes{databaseId author{login}}} comments(last:1){nodes{id databaseId author{login} body createdAt}}}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
   reviews(last:30){nodes{databaseId state submittedAt body author{__typename login}}}
   latestOpinionatedReviews(first:20){nodes{state author{login}}}
@@ -407,7 +413,7 @@ async function pollMine(skip?: (repo: string) => boolean): Promise<string[]> {
     // have no place to answer in, count as read once a run went past them
     const waitingOn = [...open_.map((t) => t.comments.nodes[0]).filter((c) => waitsOnYou(c, n.author.login)), ...said]
     // the same, with GitHub's numbers an agent names them by (a reply goes to a thread's first comment): replies.ts covered
-    const waitingRefs = [...open_.filter((t) => waitsOnYou(t.comments.nodes[0], n.author.login)).map((t) => ({ id: t.comments.nodes[0].id!, db: t.comments.nodes[0].databaseId, thread: t.first.nodes[0]?.databaseId })), ...said.map((c) => ({ id: c.id!, db: c.databaseId }))].filter((r) => r.id)
+    const waitingRefs = [...open_.filter((t) => waitsOnYou(t.comments.nodes[0], n.author.login)).map((t) => ({ id: t.comments.nodes[0].id!, db: t.comments.nodes[0].databaseId, thread: t.first.nodes[0]?.databaseId, ...(t.path && { path: t.path }), ...(t.line && { line: t.line }), ...firstWords(t.comments.nodes[0].body) })), ...said.map((c) => ({ id: c.id!, db: c.databaseId, ...firstWords(c.body) }))].filter((r) => r.id)
     const awaiting = waitingOn.length + reviewed.filter((r) => fresh(r.submittedAt ?? undefined)).length
     const was = prev?.awaiting ?? prev?.unresolved ?? 0
     if (prev && awaiting > was) { moreFeedback.push(id); dropStaleNext(prev) } // its next moves were for before this feedback
