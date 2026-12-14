@@ -17,6 +17,7 @@ export type WNode = { key: string; parent?: string; kind: Kind; title: string; s
   // review feedback (feedback.ts): a concern's state and who asked, the file box it points at, what happened to it
   state?: import('./feedback.ts').ConcernState; who?: { login: string; avatar?: string }; pointsAt?: string; upd?: import('./feedback.ts').Update['kind']
   said?: string; hunk?: string; url?: string; thread?: number; lines?: string; draft?: string; log?: import('./feedback.ts').Update[]
+  sev?: string; rounds?: number // a review thread's severity word and how many rounds it took
   term?: import('./mindmap.ts').Term; red?: number; endorse?: { login: string; avatar?: string }[] // the map (mindmap.ts): the Term it is; who stands behind a concern
   bar?: import('./feedback.ts').ConcernState[]; people?: { login: string; avatar?: string; state: string }[] // the Review's head: one segment per concern, who reviews
 }

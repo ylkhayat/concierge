@@ -8,6 +8,7 @@
 // (mindmap.test.ts). Review concerns pin to the most specific Term that owns them (`attach`), and roll up.
 import type { Intent, Understanding } from '../../../server/card.ts'
 import type { Domain } from '../../../server/domain.ts'
+import { gistOf, roundsOf, severityOf } from './brief.ts'
 import { settled, type Concern } from './feedback.ts'
 import type { Tone, WNode } from './whiteboard.ts'
 
@@ -195,7 +196,7 @@ export function mapNodes(root: Term, concerns: Concern[], lens: Lens): { nodes: 
     for (const c of (at.get(t.key) ?? []).filter((c) => !settled(c.state))) {
       // only what is not on screen already: the file (unless it is the box it hangs on) and the line
       const file = c.path?.split('/').pop()
-      nodes.push({ key: c.key, parent: t.key, kind: 'thread', title: c.words, sub: [file !== t.term && file, c.line && `L${c.start ? `${c.start}–` : ''}${c.line}`].filter(Boolean).join(' · '),
+      nodes.push({ key: c.key, parent: t.key, kind: 'thread', title: gistOf(c.said) || c.words, sev: severityOf(c.said).sev, rounds: roundsOf(c.updates), sub: [file !== t.term && file, c.line && `L${c.start ? `${c.start}–` : ''}${c.line}`].filter(Boolean).join(' · '),
         state: c.state, tone: settled(c.state) ? 'ok' : c.state === 'reopened' ? 'fail' : 'wait', said: c.said, hunk: c.hunk, url: c.url, thread: c.thread, draft: c.draft, log: c.updates,
         ...(c.by && { who: { login: c.by, avatar: c.avatar } }), endorse: c.endorse, ...(c.path && { paths: [c.path] }) })
     }
