@@ -29,7 +29,7 @@ export function StageBar({ stages, onStep }: { stages: Stage[]; onStep: (s: Stag
   const current = stages.findIndex((s) => !s.done)
   return (
     // a phone: the steps by number, only the current one named (their names are the buttons' titles and labels)
-    <ol aria-label="Where the plan stands" className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+    <ol aria-label="Where the plan stands" className={`flex min-w-0 max-w-full items-center gap-1 ${designNow() === 'next' ? '' : 'flex-wrap'}`}>
       {stages.map((s, i) => (
         <li key={s.id} className="flex items-center gap-1">
           {i > 0 && <span aria-hidden className={`h-px ${designNow() === 'next' ? 'w-2' : 'w-4 max-sm:w-2'} ${stages[i - 1].done ? 'bg-accent/60' : 'bg-line'}`} />}
@@ -85,7 +85,7 @@ export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'non
 
 /** The plan's one bar: where it stands and the verdict, how much of it to show, and the three numbers the forecast
  *  rests on (people, pace, appetite), all in reach. */
-export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools, lead }: { lead?: ReactNode; p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
+export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, onPrd, status, tools, lead, after }: { lead?: ReactNode; /** the new design: at the end of the row */ after?: ReactNode; p: Plan; set: SetPlan; say: (t: string) => unknown; level?: Level; onLevel: (l: Level) => void; legend: boolean; onLegend: () => void; prdOn: boolean; onPrd: () => void; status?: ReactNode; tools?: ReactNode }) {
   const nx = designNow() === 'next'
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1), pace = p.pace ?? 5
@@ -139,6 +139,7 @@ export function PlanBar({ p, set, say, level, onLevel, legend, onLegend, prdOn, 
         <span className="text-fg-2"><b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} · <b className="font-semibold text-fg-1">{f.points}</b> pt left{f.guessed ? ` (${f.guessed} guessed)` : ''} · lands <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>{target ? ` · due ${fmt(target)}` : ''}</span>
         {status}{controls}{tools}
       </TunePanel>
+      {after}
     </div>
   )
   return (

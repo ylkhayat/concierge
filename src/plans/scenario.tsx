@@ -52,9 +52,9 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh, line }:
         {/* the date itself is in the bar above: said once */}
         {!first && <span className={days > 0 ? 'font-medium text-wait-text' : days < 0 ? 'font-medium text-fg-1' : 'text-fg-2'}>{when}</span>}
         {first && <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 sm:basis-auto'}>{line ? 'A first draft: Apply puts it in the plan' : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}</span>}
-        {i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
-        {i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
-        {i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}
+        {!line && i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
+        {!line && i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
+        {!line && i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}
         <Button variant="bare" onClick={() => setOpen(!open)} aria-expanded={open} className="text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline">{open ? 'Hide details' : 'Details'}</Button>
         {!line && <span className="ml-auto inline-flex items-center gap-1.5">
           <Button variant="bare" onClick={() => void onSet([])} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text">Discard</Button>
@@ -64,7 +64,7 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh, line }:
         </span>}
       </div>
       {open && (
-        <div className="absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 md:grid-cols-3">
+        <div className={`absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 ${line ? '' : 'md:grid-cols-3'}`}>
           <div><p className="label mb-1 text-fg-4">Finishing later</p>{i.later.length ? <ul className="space-y-0.5">{i.later.slice(0, 8).map((x) => <li key={x.id} className="text-fg-2"><b className="font-medium text-fg-1">{x.title}</b> +{x.days}d{x.because && <span className="text-fg-3"> · waits for {x.because}</span>}</li>)}</ul> : <p className="text-fg-3">Nothing</p>}</div>
           <div><p className="label mb-1 text-fg-4">Cut and back</p>{i.cut.length || i.back.length ? <ul className="space-y-0.5">{i.cut.map((x) => <li key={x.id} className="text-fg-2">− {x.title} <span className="text-fg-4">{x.points} pt</span></li>)}{i.back.map((x) => <li key={x.id} className="text-fg-2">+ {x.title} <span className="text-fg-4">{x.points} pt</span></li>)}</ul> : <p className="text-fg-3">Nothing</p>}</div>
           <div><p className="label mb-1 text-fg-4">In Linear, on Apply</p>{i.writes.length ? <ul className="space-y-0.5">{i.writes.map((x) => <li key={x.id} className="text-fg-2"><span className="font-mono text-fg-1">{x.identifier}</span> {x.changes.join(', ')}</li>)}</ul> : <p className="text-fg-3">Nothing: these are only in the plan</p>}</div>

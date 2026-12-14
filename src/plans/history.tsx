@@ -1,12 +1,13 @@
 // The draft's history: a reply's changes as chips under it (Replay, Discard), undo and redo, and the pace the board plays new changes at.
-import { Redo2, Undo2 } from 'lucide-react'
+import { Ellipsis, Redo2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
 import { useAct } from '../act.ts'
 import { Btn, Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
-import { api } from '../lib.ts'
+import { Menu } from '../design/Menu.tsx'
+import { api, designNow } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
 
 /**
@@ -28,7 +29,8 @@ export function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => vo
   return [ops.slice(0, n), (i) => i >= 0 && setN(i)]
 }
 
-export function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn: string; onSelect?: (id: string) => void; onReplay?: (from: number) => void }) {
+export function TurnChanges({ id, turn, onSelect, onReplay, narrow }: { id: string; turn: string; onSelect?: (id: string) => void; onReplay?: (from: number) => void; /** the new design: no hover to reveal Replay and Discard, so they are in a menu of the reply's own */ narrow?: boolean }) {
+  const nx = designNow() === 'next'
   const p = useApi<Plan>(`/plans/${id}`).data
   // Discard writes the draft without this reply's changes; the board shows it at once, and is put back when it failed
   const drop = useAct((rest: Op[]) => api(`/plans/${id}/scenario`, { ops: rest }) as Promise<Plan>, { apply: (r) => remember(`/plans/${id}`, r), onError: () => refresh(`/plans/${id}`) })
@@ -41,10 +43,10 @@ export function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn
   const discard = () => { const rest = all.filter((o) => o.turn !== turn); remember(`/plans/${id}`, { ...p, scenario: rest.length ? { ...p.scenario!, ops: rest } : undefined }); void drop.run(rest) }
   const btn = 'rounded-full px-1.5 py-0.5 text-meta text-fg-3 hover:bg-hover'
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1">
+    <div className={`group/turn mt-2 flex flex-wrap items-center gap-1 ${nx ? 'gap-x-3' : ''}`}>
       {[...ids].slice(0, 12).map(([x, o]) => (
         <Button variant="bare" key={x} onClick={() => onSelect?.(x)} tip={o.because?.map((b) => `${b.source}: ${b.text}`).join(' · ') || undefined}
-                className="inline-flex max-w-60 items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 transition-colors hover:bg-fill-strong">
+                className={`inline-flex max-w-60 items-center gap-1 text-meta text-fg-1 transition-colors ${nx ? 'rounded-chip px-1 py-0.5 hover:bg-hover' : 'rounded-full bg-fill px-2 py-0.5 hover:bg-fill-strong'}`}>
           <span className="font-mono text-fg-3">{verb(o)}</span><span className="truncate">{name(x)}</span>{o.because?.length ? <span className="size-1.5 shrink-0 rounded-full bg-fg-3" /> : null}
         </Button>
       ))}
@@ -52,19 +54,29 @@ export function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn
       {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
       {ops.filter((o): o is Extract<Op, { op: 'linear-write' }> => o.op === 'linear-write').map((o, i) => (
         <Tip key={`w${i}`} text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`} focusable
-              className="inline-flex max-w-65 items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 ring-1 ring-line">
+              className={`inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}>
           <span className="font-mono text-fg-3">Linear</span><span className="truncate">{o.why ?? o.mutation}</span>
         </Tip>
       ))}
       {ops.some((o) => o.op === 'prd') && (
-        <Tip text="The PRD's Product part, rewritten: written when you apply the draft" focusable className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-meta text-fg-1 ring-1 ring-line">
+        <Tip text="The PRD's Product part, rewritten: written when you apply the draft" focusable className={`inline-flex items-center gap-1 text-meta text-fg-1 ${nx ? 'px-1 py-0.5' : 'rounded-full bg-fill px-2 py-0.5 ring-1 ring-line'}`}>
           <span className="font-mono text-fg-3">PRD</span><span className="truncate">Product's part</span>
         </Tip>
       )}
-      {!p.busy && <>
+      {!p.busy && !nx && <>
         <Button variant="bare" onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} tip="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</Button>
         <Btn variant="bare" act={drop} onClick={discard} tip="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</Btn>
       </>}
+      {/* the new design: on hover or focus of the reply; where there is no hover (a narrow window, a touch screen) one menu of its own */}
+      {!p.busy && nx && (narrow
+        ? <Menu variant="ghost" icon={Ellipsis} label="More about this reply" side="bottom" align="end" items={[
+          { id: 'replay', label: 'Replay on the board', onSelect: () => onReplay?.(all.findIndex((o) => o.turn === turn)) },
+          { id: 'discard', label: 'Discard its changes', danger: true, onSelect: discard },
+        ]} />
+        : <span className="inline-flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/turn:opacity-100 pointer-coarse:opacity-100">
+          <Button variant="bare" onClick={() => onReplay?.(all.findIndex((o) => o.turn === turn))} tip="Watch these changes again on the board" className={`${btn} hover:text-fg-1`}>Replay</Button>
+          <Btn variant="bare" act={drop} onClick={discard} tip="Take this reply's changes out of the draft (⌘Z brings them back)" className={`${btn} hover:text-fail-text`}>Discard</Btn>
+        </span>)}
     </div>
   )
 }

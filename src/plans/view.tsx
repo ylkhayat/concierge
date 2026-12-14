@@ -1,7 +1,7 @@
 // One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
-import { ArrowLeft, Check, ExternalLink, Flag, Redo2, Sparkles, Trash2, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, Flag, MessageSquare, Redo2, RefreshCw, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -67,6 +67,9 @@ function PlanSkeleton() {
 export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void }) {
   const nx = designNow() === 'next'
   const [createOpen, setCreateOpen] = useState(false)
+  // the new design, the panel as a sheet (the list is a pane of its own too): open or not
+  const [sheet, setSheet] = useState(false)
+  const narrow = nx && !!onBack
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
   // it creates its tickets), and this read is made again then (query.ts staleNow)
@@ -88,6 +91,7 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
   const sendFields = useQueued<Parameters<SetPlan>[0]>(id, '', (v) => v, (a, b) => ({ ...a, ...b }), fail, () => { refresh('/plans'); if (orgSet.current) { orgSet.current = false; refresh(`${path}/checks`) } })
   const say = useAct((text: string) => api(`${path}/say`, { text }) as Promise<Plan>, { apply: (r) => remember(path, r) })
   const back = useAct((undo: boolean) => api(`${path}/${undo ? 'undo' : 'redo'}`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  const syncProject = useAct(() => api(`${path}/sync`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
   const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
   // how much of the plan you see: every stream as one line (overview), its tickets as pebbles (streams), or listed by
   // name (tickets); any single stream opens and closes on its own
@@ -185,8 +189,11 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
     </div>
   )
   const OWN = 'inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40'
+  const nAsks = p.busy ? 0 : p.asks?.length ?? 0
+  // the new design, narrow: the one way to the panel (chat, questions, brief)
+  const chatButton = narrow ? <Button variant={nAsks ? 'outline' : 'ghost'} size="sm" icon={MessageSquare} onClick={() => setSheet(true)} aria-haspopup="dialog">{nAsks ? `Chat ${nAsks}` : 'Chat'}</Button> : undefined
   const planBar = (
-    <PlanBar lead={<StageBar stages={stages} onStep={step} />} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
+    <PlanBar after={chatButton} lead={<StageBar stages={stages} onStep={step} />} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
                                      tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={addTried} onAsk={(t) => void sayTo(t)} colorBy={colorBy} onColorBy={setColorBy} />} />
@@ -216,6 +223,12 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
     ...(tried.length ? [{ id: 'discard', label: 'Discard the draft', icon: Trash2, danger: true, onSelect: () => setTried([]) }] : []),
     ...(tried.length && !doneAll && !p.creating ? [{ id: 'create', label: made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`, icon: Flag, disabled: !items.length || p.busy, onSelect: () => (gh || p.team ? setCreateOpen(true) : (setTeamsOn(true), setCfg('team'))) }] : []),
     ...(tried.length ? [{ separator: true as const }] : []),
+    ...(p.project ? [
+      { separator: true as const },
+      { id: 'sync', label: 'Sync with the project', icon: RefreshCw, hint: p.project.syncedAt ? `Synced ${new Date(p.project.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : p.project.name, disabled: p.busy || p.creating || syncProject.pending, onSelect: () => void syncProject.elsewhere(toast)() },
+      ...(p.project.url ? [{ id: 'project', label: `Open ${p.project.name} in Linear`, icon: ExternalLink, hint: p.project.lead ? 'You lead it' : 'Adds tickets only', onSelect: () => void window.open(p.project!.url, '_blank', 'noreferrer') }] : []),
+      { separator: true as const },
+    ] : []),
     { id: 'key', label: legend ? 'Hide the key' : 'Show the key', hint: 'What the marks on the map mean', onSelect: () => setLegend(!legend) },
     { id: 'prd', label: prdOn ? 'Back to the map' : 'The agreement (PRD)', hint: 'What product and engineering agreed', onSelect: () => setPrdOn(!prdOn) },
     { id: 'rules', label: 'How this plan is made', hint: 'Method, planning skill, where its tickets go, the rules', onSelect: () => setCfg(cfg ? undefined : 'open') },
@@ -230,7 +243,8 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
                   sub={whatIf.nodes.length ? <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>{v.verdict}</span> : undefined}
                   primary={p.creating ? create : tried.length ? <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} /> : create}
                   more={moreItems} moreLabel="More about this plan" />
-        {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center border-b border-line px-5"><StageBar stages={stages} onStep={step} /></div>}
+        {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5"><StageBar stages={stages} onStep={step} /><span className="flex-1" />{chatButton}</div>}
+        {narrow && tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
         <Dialog open={createOpen && !!tried.length && !doneAll} onClose={() => setCreateOpen(false)} title={`Create ${gh ? 'on' : 'in'} ${where}`} description="The draft is not applied yet: only what is in the plan is created." size="sm">{create}</Dialog>
       </>}
       {!nx && <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
@@ -240,6 +254,33 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
         <StageBar stages={stages} onStep={step} />
         {create}
       </header>}
+      {nx && (
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+          <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
+            <div className="relative min-h-56 flex-1">
+              {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                  <Sparkles className="size-7 text-accent-text" />
+                  <p className="text-body font-semibold text-fg-1">{p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}</p>
+                  {!(p.busy || tried.length) && <p className="max-w-sm text-small text-fg-3">Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the time it is worth marked.</p>}
+                </div>
+              ) : <PlanStream p={board} noGaps narrow={narrow} base={tried.length ? p : undefined} draft={paced} fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined} onMove={p.creating ? undefined : move} colorBy={colorBy} people={people} pace={pace} selected={selected} onSelect={setSelected} onExplore={(g) => !p.busy && void sayTo(explore(g))} compact={compact} open={compact ? new Set() : openSet} onToggle={toggle} legend={legend} />}
+              {selected && <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />}
+            </div>
+          </section>
+          {narrow && sheet && <div role="presentation" onClick={() => setSheet(false)} className="absolute inset-0 z-20 bg-surface-2/70" />}
+          {/* beside the chart, one panel (chat, questions or brief); in a narrow window the same panel is a sheet over its right edge, kept mounted so what you typed stays */}
+          <section aria-label="Chat" style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }} onKeyDown={(e) => { if (narrow && e.key === 'Escape') setSheet(false) }}
+                   className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}>
+            {narrow && <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2"><span className="text-small font-semibold text-fg-1">The agent</span><Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} /></div>}
+            {!narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
+            {!narrow && tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
+            {p.vision && <VisionCard p={p} set={set} toast={toast} />}
+            <Chat narrow={narrow} calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
+          </section>
+        </div>
+      )}
+      {!nx && <>
       {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
       <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto xl:overflow-hidden">
         <section aria-label="The plan" className="relative flex min-h-min min-w-0 flex-[1.2] flex-col bg-surface-2/40 xl:min-h-0 xl:overflow-y-auto max-lg:flex-none max-lg:border-b max-lg:border-line lg:flex-1">
@@ -267,12 +308,11 @@ export function PlanView({ id, toast, onBack }: { id: string; toast: Toast; /** 
         </Tip>
         <section aria-label="Chat" style={dock ? ({ '--dock': `${dock}px` } as React.CSSProperties) : undefined}
                  className={`flex min-h-0 shrink-0 flex-col bg-surface-1/60 max-lg:h-110 lg:flex-none ${dock ? 'lg:h-[var(--dock)]' : 'lg:h-[clamp(340px,36%,460px)] xl:h-[clamp(260px,34%,460px)]'}`}>
-          {nx && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
-          {nx && tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
           {p.vision && <VisionCard p={p} set={set} toast={toast} />}
           <Chat calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
         </section>
       </div>
+      </>}
     </div>
   )
 }

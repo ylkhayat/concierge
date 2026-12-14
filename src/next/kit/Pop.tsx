@@ -1,0 +1,28 @@
+// A button that opens a small panel over the page (the platform's popover, placed beside it by pop.ts): what was a strip
+// or a row of controls in flow is one chip, and what it holds is one click away, in place. Used under the new design only.
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button } from '../../design/Button.tsx'
+import { anchorTo, hide, showAt, type Place } from '../../design/pop.ts'
+
+export function Pop({ label, children, place = { side: 'top', align: 'start' }, disabled }: {
+  /** the chip's text; the panel's accessible name */
+  label: ReactNode
+  children: ReactNode
+  place?: Place
+  disabled?: boolean
+}) {
+  const id = 'pop' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const btn = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => { if (pop.current && btn.current) anchorTo(pop.current, btn.current, place) })
+  return (
+    <>
+      <Button ref={btn} variant="ghost" size="sm" popoverTarget={id} aria-expanded={open} aria-controls={id} aria-haspopup="dialog" disabled={disabled}
+              onClick={(e) => { e.preventDefault(); if (pop.current?.matches(':popover-open')) hide(pop.current); else if (pop.current && btn.current) showAt(pop.current, btn.current, place) }}
+              className={open ? 'bg-fill-strong' : ''}>{label}</Button>
+      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={typeof label === 'string' ? label : 'Details'}
+           onToggle={(e) => setOpen((e.nativeEvent as ToggleEvent).newState === 'open')}
+           className="pop flex max-h-80 w-80 max-w-full flex-col overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2">{children}</div>
+    </>
+  )
+}
