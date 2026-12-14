@@ -33,8 +33,21 @@ export function Baseline({ repo, feed, toast }: { repo: string; feed: Activity[]
   const makeMap = useAct(() => api(path, { board: true }), told('Making the map: its screens, the built Storybook, every component marked'))
   const setUp = useAct(() => api(path, { setup: true }), told('Setting its Storybook up, then its map'))
   const say = useAct((text: string) => api(path, { say: text }), told())
-  if (!b) return <PageLoading />
-  const set = b.sets[0]
+  if (!b) {
+    if (designNow() !== 'next') return <PageLoading />
+    // the new design: the heading is there at once; a read that fails says so (and why it is empty) instead of sitting on skeletons
+    return (
+      <div className="flat flex h-full min-h-0 flex-col">
+        <PageHead name={<h1 className="truncate text-title font-semibold text-fg-1">{repo.split('/')[1]}</h1>} sub={q.isError ? 'Its map could not be read' : 'Reading its map…'} />
+        <div className="space-y-3 px-5 pb-6">
+          {q.isError
+            ? <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-3 text-small text-fg-2"><span className="min-w-0 flex-1">Couldn’t read this map: nothing is lost. Try again in a moment.</span><Btn variant="outline" size="sm" onClick={() => void q.refetch()}>Try again</Btn></div>
+            : <PageLoading />}
+        </div>
+      </div>
+    )
+  }
+  const set = b.sets?.[0]
   // the blueprint: the map of the project, its screens by domain and step. It is the baseline; the components' own
   // shots (each one's stories) are beside it, a tab away
   const screens = set?.shots.filter((x) => x.domain && (x.after ?? x.before)) ?? []

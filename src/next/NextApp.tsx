@@ -301,7 +301,8 @@ export function NextApp() {
     ['⌘K', 'Jump anywhere, run a command'], ['?', 'These shortcuts'],
     ...paletteViews.filter((p) => p.keys).map((p) => [p.keys!, p.label] as [string, string]),
     ...moreItems.filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i && !!i.keys).map((i) => [i.keys!, i.label] as [string, string]),
-    ['j / k', 'Walk the list (the arrows too)'], ['↵', 'Open the row you are on'], ['Esc', 'Back to the list, clear the filter, close'], ['/', 'Filter the list (Work)'],
+    ['j / k', 'Walk the list (the arrows too)'], ['↵', 'Open the row you are on'], ['Esc', 'Back to the list, clear the filter, close'],
+    ...(dest === 'work' || dest === 'codebase' ? [['/', 'Filter the list']] as [string, string][] : []), // only where there is a filter to find
     // what the pages answer to, as the old shell lists it
     ...shortcuts([], false).filter(([k]) => !['⌘K', '?', 'j / k', '/', 'Esc'].includes(k)),
   ]

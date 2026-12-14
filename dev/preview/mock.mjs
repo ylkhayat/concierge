@@ -400,7 +400,8 @@ http.createServer(async (req, res) => {
     next: [{ kind: 'continue', id: 'AC-206', title: 'Owner pauses their own seat', project: 'Seat pausing' }, { kind: 'pickup', id: 'AC-311', title: 'Desktop: invite flow', project: 'Acme for Desktop' }, { kind: 'review', id: 'AC-312', title: 'Desktop: settings page', project: 'Acme for Desktop' }] })
   if (p === '/standup/days') return json(res, { at: [] })
   if (p === '/visuals') return json(res, { joined: true, repos: [{ repo: 'ylkhayat/elbuffeh', mode: 'auto', baseline: process.env.MOCK_MAP === 'none' ? undefined : { sha: baseline.sha, at: baseline.at, count: PARTS.length, thumb: 'board-s1.png', ...(process.env.MOCK_MAP ? {} : { screens: SCREENS.length, domains: 3 }) }, fromApp: false }], prs: [{ ...prView, latest: { sha: prSet.sha, at: prSet.at, summary: prSet.summary, count: prSet.shots.length, thumb: 'board-s1.png' } }], tickets: [{ id: 'ELBU-3', title: 'Learner creates a course with a language and level', labels: ['design'], url: '#', prs: [prView.id] }] })
-  // MOCK_MAP: the blueprint's page before its map: none (nothing set up), stories (its components, no screens), running (the map being made)
+  // MOCK_MAP: the blueprint's page before its map: none (nothing set up), stories (its components, no screens), running (the map being made), bare (the answer is only {sets: []})
+  if (p === '/visuals/repos/ylkhayat/elbuffeh' && process.env.MOCK_MAP === 'bare') return json(res, { sets: [] }) // an answer with nothing in it but the empty list: the page must still say what is missing
   if (p === '/visuals/repos/ylkhayat/elbuffeh') {
     const m = process.env.MOCK_MAP, stories = { ...baseline, shots: baseline.shots.filter((x) => !x.domain) }
     return json(res, { repo: 'ylkhayat/elbuffeh', mode: 'auto', sets: m === 'none' ? [] : m ? [stories] : [baseline],
