@@ -12,6 +12,7 @@ export type Concern = {
   by?: string; avatar?: string; said: string; words: string; hunk?: string; url?: string; at?: string
   state: ConcernState; updates: Update[]
   draft?: string // the reply drafted for it, not posted yet
+  endorse?: { login: string; avatar?: string }[] // who raised it and who stood behind it (spoke there, not you)
 }
 
 /** Settled: nothing more is asked of you on it (it may still be resolved by the reviewer). */
@@ -64,7 +65,8 @@ export function concernsOf(pr: Src): Concern[] {
   const out: Concern[] = pr.threads
     ? pr.threads.map((t, i) => ({ key: `thread:${t.thread ?? `t${i}`}`, thread: t.thread, path: t.path, line: t.line, start: t.start, by: t.by, avatar: t.by ? pr.avatars?.[t.by] : undefined,
         said: t.said ?? '', words: words(t.said), hunk: t.hunk, url: t.url, at: t.at, ...concernOf(t, pr),
-        ...(t.thread && pr.replied?.[String(t.thread)]?.state === 'draft' && { draft: pr.replied[String(t.thread)].body }) }))
+        ...(t.thread && pr.replied?.[String(t.thread)]?.state === 'draft' && { draft: pr.replied[String(t.thread)].body }),
+        endorse: [...new Set([t.by, ...(t.plus ?? []), ...(t.talk ?? []).filter((x) => !x.mine).map((x) => x.by)].filter((w): w is string => !!w))].map((login) => ({ login, avatar: pr.avatars?.[login] })) }))
     : []
   // comments on the PR itself (no thread) that wait on you, and with no threads sent, every waiting one
   for (const r of pr.waitingRefs ?? []) {

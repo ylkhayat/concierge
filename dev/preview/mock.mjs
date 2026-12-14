@@ -117,18 +117,28 @@ if (listPrs[2]) listPrs[2].flow = { state: 'asks', step: 2, why: 'Its review sto
 { const places = [['server/billing/invoice.ts', 42], ['server/billing/invoice.ts', 88], ['server/seats.ts', 17], ['web/members/MemberRow.tsx', 9], [undefined, undefined]]
   for (const p of listPrs) if (p.mine) { const n = 2 + (p.number % 4); p.unresolved = Math.max(p.unresolved ?? 0, n); p.awaiting = n
     p.waitingRefs = places.slice(0, n).map(([path, line], i) => ({ id: `c${p.number}-${i}`, db: 9000 + p.number * 10 + i, ...(path && { thread: 8000 + p.number * 10 + i }), ...(path && !process.env.MOCK_FLAT && { path, line }), ...(!process.env.MOCK_FLAT && { said: ['Why not reuse the proration helper here instead of a new rule?', 'This rounds twice for a paused seat.', 'Should the guard also cover meeting_done?', 'The label reads oddly when the seat is paused.', 'Can you add a test for the pause date?'][i] }) })) } }
+const mockDomain = { headSha: 'sha7', at: new Date(now - 3600e3).toISOString(), costUsd: 0.03,
+  headline: 'An admin can pause a member instead of removing them', outcome: 'Teams stop losing a member\'s history to save money; fewer support tickets about lost drafts',
+  contexts: [{ name: 'Seats', meaning: 'Who takes a seat in a team, and its state', touched: true }, { name: 'Billing', meaning: 'What a team pays each cycle', touched: true }, { name: 'Members', meaning: 'The people of a team and what they made', touched: true }, { name: 'Plans', meaning: 'What a team bought', touched: false }],
+  entities: [{ name: 'Seat', context: 'Seats', change: 'changed', meaning: 'A place in the team, now with a paused state' }, { name: 'Pause', context: 'Seats', change: 'added', meaning: 'When and by whom a seat was paused' },
+    { name: 'Invoice', context: 'Billing', change: 'changed', meaning: 'Counts active seats only' }, { name: 'Proration', context: 'Billing', change: 'changed', meaning: 'Charges the days left when a seat resumes' },
+    { name: 'Member', context: 'Members', change: 'changed', meaning: 'Signed out while paused, keeps drafts and history' }, { name: 'Session', context: 'Members', change: 'changed', meaning: 'Ended on pause' }],
+  rules: [{ rule: 'A paused seat is not billed from the next cycle', change: 'added' }, { rule: 'Proration rounds after summing, to the cent', change: 'changed' }, { rule: 'A paused owner is refused', change: 'added' }, { rule: 'A member of a paused seat cannot sign in', change: 'added' }],
+  journey: [{ actor: 'Admin', step: 'Opens the members table', change: 'same' }, { actor: 'Admin', step: 'Pauses a member', change: 'added' }, { actor: 'Member', step: 'Is signed out', change: 'added' }, { actor: 'Billing', step: 'Skips the seat next cycle', change: 'added' }],
+  events: [{ name: 'Seat paused', when: 'An admin pauses a member' }, { name: 'Seat resumed', when: 'An admin resumes them' }],
+  screens: [], glossary: [], questions: [] }
 // #107: its review asked for changes; 12 threads on 4 files in every state (MOCK_FEW=1: one; MOCK_MANY=1: 24)
 { const p = listPrs.find((x) => x.number === 107)
   if (p) {
     const ago = (m) => new Date(now - m * 60e3).toISOString(), me = p.author.login
-    const T = (i, path, line, by, said, o = {}) => ({ thread: 8700 + i, url: `https://github.com/acme/app/pull/107#discussion_r${8700 + i}`, path, line, ...(o.start && { start: o.start }), resolved: !!o.resolved, ...(o.outdated && { outdated: true }), by, at: ago(600 - i * 20), said,
+    const T = (i, path, line, by, said, o = {}) => ({ thread: 8700 + i, url: `https://github.com/acme/app/pull/107#discussion_r${8700 + i}`, path, line, ...(o.start && { start: o.start }), resolved: !!o.resolved, ...(o.outdated && { outdated: true }), ...(o.plus && { plus: o.plus }), by, at: ago(600 - i * 20), said,
       hunk: o.hunk ?? `   const seat = seats.find((s) => s.id === id)\n-  if (seat.paused) return 0\n+  if (seat.paused && !seat.billable) return 0\n+  return prorate(seat, days)`,
       talk: [{ by, at: ago(600 - i * 20) }, ...(o.talk ?? []).map(([who, m]) => ({ by: who === 'me' ? me : who, at: ago(m), ...(who === 'me' && { mine: true }) }))] })
     const all = [
-      T(0, 'server/billing/invoice.ts', 48, 'dev2', 'The proration skips paused seats twice: once here and once in seats.ts. Keep one.', { start: 42 }),
-      T(1, 'server/billing/invoice.ts', 88, 'dev2', 'Round after summing, not per line: cents drift on long invoices.', { talk: [['me', 300], ['dev2', 120]] }),
+      T(0, 'server/billing/invoice.ts', 48, 'dev2', 'The proration skips paused seats twice: once here and once in seats.ts. Keep one.', { start: 42, plus: ['dev1', 'dev3'] }),
+      T(1, 'server/billing/invoice.ts', 88, 'dev2', 'Round after summing, not per line: cents drift on long invoices.', { plus: ['dev3'], talk: [['me', 300], ['dev2', 120]] }),
       T(2, 'server/billing/invoice.ts', 120, 'dev1', 'Name this rate, a bare 0.5 says nothing.'),
-      T(3, 'server/seats.ts', 17, 'dev2', 'Paused seats should still count toward the plan minimum.', { start: 12 }),
+      T(3, 'server/seats.ts', 17, 'dev2', 'Paused seats should still count toward the plan minimum.', { start: 12, plus: ['dev1', 'dev3', 'dev4', 'dev5'] }),
       T(4, 'server/seats.ts', 33, 'dev1', 'Why not reuse the proration helper here?', { talk: [['me', 200]] }),
       T(5, 'server/seats.ts', 61, 'dev2', 'This guard is never reached after the early return.', { resolved: true, talk: [['me', 400]] }),
       T(6, 'web/members/MemberRow.tsx', 9, 'dev1', 'The paused badge needs a tooltip saying until when.'),
@@ -594,6 +604,9 @@ http.createServer(async (req, res) => {
     blockers: new URL(req.url, 'http://x').searchParams.get('until') ? [] : [{ id: 'AC-205', title: 'Paused member still gets product emails?', why: 'An answer is owed on Linear', kind: 'answer', project: 'Seat pausing' }],
     next: new URL(req.url, 'http://x').searchParams.get('until') ? [] : [{ kind: 'continue', id: 'AC-206', title: 'Owner pauses their own seat', project: 'Seat pausing' }, { kind: 'pickup', id: 'AC-311', title: 'Desktop: invite flow', project: 'Acme for Desktop' }, { kind: 'review', id: 'AC-312', title: 'Desktop: settings page', project: 'Acme for Desktop' }] })
   if (p === '/standup/days') return json(res, { at: [] })
+  // the Board's Business lens: #107 has its domain written (MOCK_NODOMAIN=1: none yet); every other PR has none
+  if (/^\/prs\/[^/]+\/domain$/.test(p) && req.method === 'GET') return json(res, { domain: decodeURIComponent(p).includes('#107/') && !process.env.MOCK_NODOMAIN ? mockDomain : null, stale: false, writing: false, explained: true })
+  if (/^\/prs\/[^/]+\/domain$/.test(p) && req.method === 'POST') return json(res, { ok: true })
   if (p === '/visuals') return json(res, { joined: true, repos: [{ repo: 'ylkhayat/elbuffeh', mode: 'auto', baseline: process.env.MOCK_MAP === 'none' ? undefined : { sha: baseline.sha, at: baseline.at, count: PARTS.length, thumb: 'board-s1.png', ...(process.env.MOCK_MAP ? {} : { screens: SCREENS.length, domains: 3 }) }, fromApp: false }], prs: [{ ...prView, latest: { sha: prSet.sha, at: prSet.at, summary: prSet.summary, count: prSet.shots.length, thumb: 'board-s1.png' } }], tickets: [{ id: 'ELBU-3', title: 'Learner creates a course with a language and level', labels: ['design'], url: '#', prs: [prView.id] }] })
   // MOCK_MAP: the blueprint's page before its map: none (nothing set up), stories (its components, no screens), running (the map being made), bare (the answer is only {sets: []})
   if (p === '/visuals/repos/ylkhayat/elbuffeh' && process.env.MOCK_MAP === 'bare') return json(res, { sets: [] }) // an answer with nothing in it but the empty list: the page must still say what is missing
