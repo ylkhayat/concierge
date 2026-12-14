@@ -82,7 +82,7 @@ export function sentence(action: Action, source?: Source, detail?: string): stri
     case 'closed': return `${who} closed it${d ? `: ${d}` : ''}`
     case 'refused': return `${who}: ${d ?? 'refused'}`
     case 'machine-online': return `${who} is online again and takes runs`
-    case 'machine-asks': return `${who} ${d ?? 'asks to join'}`
+    case 'machine-asks': return `${who} asks ${d ?? 'to join'}`
     case 'signin-broken': return `${who} sign-in stopped working${d ? `: ${d}` : ''}`
     case 'update-available': return d ?? `${who} has an update`
     case 'status-changed': return d ?? `${who} changed`

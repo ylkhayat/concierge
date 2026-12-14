@@ -431,7 +431,7 @@ export function NextApp() {
         ])} />
       )}
       <StatusPopover pop={statusPop} me={me} refresh={refresh} onSettings={setSettingsOpen} onAgents={() => go('agents')} />
-      <AlertsPopover pop={alertsPop} onOpen={openAlert} />
+      <AlertsPopover pop={alertsPop} onOpen={openAlert} onSettings={setSettingsOpen} isOpen={(a) => (a.kind === 'pr' ? shell.pr?.id === a.target : a.kind === 'ticket' ? shell.ticket === a.target : false)} />
 
       <KeyHints />
       <PaletteLive selected={selected} onPr={goPr} onTicket={goTicket} keys={keys} commands={[

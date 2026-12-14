@@ -1,23 +1,27 @@
-// The Status control: what the old shell's footer bar holds, behind one small button. The button is a dot (the sync's
-// colour) with a count when alerts are unseen; its popover holds the footer's own parts, unchanged: the machine and
-// the scope, the sync and its refresh, the alerts, the spend, the load and the update. They stay mounted while it is
-// shut, as they were in the bar (the alerts' notifications and the update's own check go on).
-import { Gauge, RefreshCw, Server } from 'lucide-react'
-import type { RefObject } from 'react'
-import { SpendMeter, SyncState } from '../../App.tsx'
+// The Status control: is everything able to work, and what is it costing. The button is a dot (the sync's colour); its
+// popover is a compact dashboard: one word with a dot, then the parts as rows (an icon, a name, a value, a tiny meter
+// where a number has a limit, and the one action a problem has). Only what the page already has: /health, /load, the
+// Claude sign-in and the Linear key. It stays mounted while shut (the update's own check goes on).
+import { Bot, Coins, Gauge, KeyRound, RefreshCw, Server, Upload, ArrowUpCircle, type LucideIcon } from 'lucide-react'
+import type { ReactNode, RefObject } from 'react'
 import type { Act } from '../../act.ts'
 import { useLoad } from '../../components/Load.tsx'
 import { ScopeSwitch } from '../../components/Machine.tsx'
 import { UpdateChip } from '../../components/StatusChips.tsx'
 import { Button } from '../../design/Button.tsx'
+import { Meter } from '../../design/Meter.tsx'
 import { hide, showAt, type Place } from '../../design/pop.ts'
+import { TONE, type Tone } from '../../design/tone.ts'
+import { Tip } from '../../design/Tip.tsx'
 import type { Me } from '../../lib.ts'
-import { useConnected, useHealth, useHealthOf } from '../../live.ts'
-import { useMachineName } from '../../machineNames.ts'
+import { short } from '../../time.ts'
+import { useConnected, useExecOf, useHealth, useHealthOf } from '../../live.ts'
+import { useApi } from '../../query.ts'
 import { useScope } from '../../scope.ts'
+import type { SettingsTab } from '../../settings/shared.ts'
+import { NEAR, WORD, overallOf, publishOf } from './statusState.ts'
 
 type Sync = { tone: 'ok' | 'wait' | 'fail' | 'idle'; says: string }
-const DOT = { ok: 'bg-ok', wait: 'bg-wait', fail: 'bg-fail', idle: 'bg-fg-4' }
 
 /** How the sync stands, in one colour and a few words (the popover's own line says the rest). */
 function useSync(): Sync {
@@ -38,99 +42,105 @@ export function toggleStatus(pop: HTMLElement | null, anchor: HTMLElement | null
 
 /** The rail's button: an icon, the sync's colour as a dot, and how many alerts are unseen. */
 export function StatusButton({ pop, labelled }: { pop: RefObject<HTMLDivElement | null>; labelled: boolean }) {
-  const sync = useSync()
+  const { sync, over, tone } = useStatus()
   return (
-    <Button variant="ghost" label="Status" tip={`Status: ${sync.says}`} tipSide="right" aria-haspopup="dialog"
+    <Button variant="ghost" label="Status" tip={`Status: ${over.state === 'good' ? sync.says : `${WORD[over.state]}, ${over.why[0].toLowerCase()}`}`} tipSide="right" aria-haspopup="dialog"
             onClick={(e) => toggleStatus(pop.current, e.currentTarget, { side: 'right', align: 'end' })}
             className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'}`}>
       <span className="relative">
         <Gauge aria-hidden className="size-5" />
-        <span aria-hidden className={`absolute -bottom-0.5 -right-1 size-2.5 rounded-full ring-2 ring-bg-app ${DOT[sync.tone]}`} />
+        <span aria-hidden className={`absolute -bottom-0.5 -right-1 size-2.5 rounded-full ring-2 ring-bg-app ${TONE[tone].dot}`} />
       </span>
       {labelled && <span className="text-micro font-medium">Status</span>}
     </Button>
   )
 }
 
-const ROLE: Record<string, string> = { primary: 'Main machine', standby: 'Standby', worker: 'Worker' }
-
-/** One fact of the popover: its name on the left, its value at the right edge (the values are the bar's own chips, each
- *  with its own padding: at the right edge they line up whatever that is). */
-const Row = ({ name, children }: { name: string; children: React.ReactNode }) => (
-  <div className="flex min-h-10 items-center gap-3 px-4 text-meta">
-    <span className="shrink-0 text-fg-3">{name}</span>
-    <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-fg-2">{children}</span>
-  </div>
-)
-
-/** The machine answering this page, in words: its name in full (two lines for a long one, never cut mid-popover), its
- *  part in the fleet and its build, and where you are reading from when that is another device. */
-function MachineBlock({ me }: { me?: Me }) {
-  const called = useMachineName()
-  const name = me?.machine, v = me?.viewer, s = me?.serving
-  const serving = !name ? 'This machine' : called(name) === name ? name[0].toUpperCase() + name.slice(1) : called(name)
-  const from = v && !v.here ? called(v.device ?? '') || v.ip || 'another device' : undefined
-  const facts = [s?.role && ROLE[s.role], s?.version && `build ${s.version}`].filter(Boolean).join(' · ')
+/** One part of the status: its icon and name, its value (the children), and the one action a problem has. */
+function Part({ icon: Icon, name, tip, action, below, children }: { icon: LucideIcon; name: string; tip: ReactNode; action?: ReactNode; /** the value on a line of its own under the name (a list that wraps) */ below?: boolean; children: ReactNode }) {
+  const value = <span className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-fg-1 ${below ? 'pb-2 pl-6' : 'flex-1 justify-end'}`}>{children}</span>
   return (
-    <div className="flex items-start gap-3 px-4 py-3">
-      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-ctl bg-fill text-fg-2"><Server aria-hidden className="size-4" /></span>
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 break-words text-small font-medium text-fg-1">{serving}</p>
-        <p className="truncate text-meta text-fg-3">{facts || (v?.here ? 'You are on it' : 'Serving this page')}</p>
-        {from && <p className="mt-0.5 line-clamp-2 break-words text-meta text-fg-3">You are on <span className="text-fg-2">{from}</span></p>}
-        {s?.control === false && <p className="mt-0.5 text-meta text-wait-text">It follows the main machine: changes wait for that one.</p>}
+    <Tip text={tip} focusable side="left" className="w-full">
+      <div className={`flex w-full px-4 text-small ${below ? 'flex-col' : ''}`}>
+        <div className="flex min-h-9 w-full items-center gap-2.5">
+          <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+          <span className="w-16 shrink-0 text-fg-2">{name}</span>
+          {below && <span className="flex-1" />}
+          {!below && value}
+          {action}
+        </div>
+        {below && value}
       </div>
-    </div>
+    </Tip>
   )
 }
+const Dot = ({ tone }: { tone: Tone }) => <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${TONE[tone].dot}`} />
+const Mark = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`inline-flex items-center gap-1.5 ${tone === 'fail' ? 'text-fail-text' : ''}`}><Dot tone={tone} />{children}</span>
+const OVERALL_TONE = { good: 'ok', degraded: 'wait', down: 'fail' } as const satisfies Record<string, Tone>
 
-/** What the agents are doing and what on this machine needs a look, in words (the bar's ribbon, without its panel). */
-function LoadWords() {
-  const load = useLoad()
-  if (!load) return <span className="text-fg-3">Reading…</span>
-  const { machine: m, total } = load, running = load.runs.length + load.strays
-  const issues = [total.cpu >= m.cores * 75 && 'machine busy', m.freeMb < 1024 && 'memory low', m.diskFreeGb != null && m.diskFreeGb < 10 && 'disk almost full'].filter(Boolean)
-  return (
-    <span className="truncate">
-      {running ? `${running} agent${running === 1 ? '' : 's'} working` : 'Agents idle'}{load.queued > 0 && `, ${load.queued} queued`}
-      {issues.length > 0 && <span className="text-wait-text"> · {issues.join(', ')}</span>}
-    </span>
-  )
+/** Everything the panel and the rail's dot read: the parts, and the one word they make. */
+function useStatus() {
+  const sync = useSync(), health = useHealth(), load = useLoad(), connected = useConnected()
+  const claude = useApi<{ loggedIn?: boolean }>('/claude-auth', { staleTime: 60_000 }).data?.loggedIn
+  const linear = useExecOf((e) => e.hasKey)
+  const cap = health?.settings?.dailyBudgetUsd ?? null, spent = health?.spentToday ?? 0, pct = cap ? (spent / cap) * 100 : undefined
+  const machines = load?.machines ?? [], down = machines.filter((m) => !m.up)
+  const over = overallOf({ connected, syncFailed: sync.tone === 'fail' && connected, syncPaused: sync.tone === 'wait', claude, machinesDown: down.length, budgetPct: pct })
+  const tone: Tone = health ? OVERALL_TONE[over.state] : 'idle'
+  return { sync, health, load, claude, linear, cap, spent, pct, machines, down, over, tone }
 }
 
-/** The popover itself: one per shell, mounted for the page's life. Everything in it is read in place: nothing here
- *  opens a second panel (the alerts have their own place on the rail; spend and load say their figure and link on). */
+/** The popover itself: one per shell, mounted for the page's life. Everything in it is read in place. */
 export function StatusPopover({ pop, me, refresh, onSettings, onAgents }: {
   pop: RefObject<HTMLDivElement | null>; me?: Me; refresh: Act<[], unknown>
-  onSettings: (tab: 'usage' | 'machines') => void; onAgents: () => void
+  onSettings: (tab: SettingsTab) => void; onAgents: () => void
 }) {
-  const sync = useSync(), health = useHealth()
-  const { several } = useScope()
-  const shut = () => hide(pop.current)
+  const { sync, health, load, claude, linear, cap, spent, pct, machines, down, over, tone } = useStatus(), { several } = useScope()
+  const go = (tab: SettingsTab) => { hide(pop.current); onSettings(tab) }
+  const maxJobs = health?.settings?.maxJobs, running = load ? load.runs.length + load.strays : 0
+  const publish = publishOf(health)
+  const bad = (t: boolean) => (t ? 'fail' : 'ok') as Tone
   return (
-    <div ref={pop} popover="auto" role="dialog" aria-label="Status" className="pop rail-pop w-88 overflow-visible rounded-card bg-surface-2 py-1 shadow-e2">
-      {/* how the sync stands, said first and largest: the one thing the dot on the rail stands for */}
+    <div ref={pop} popover="auto" role="dialog" aria-label="Status" className="pop rail-pop w-112 overflow-visible rounded-card bg-surface-2 py-1 shadow-e2">
       <div className="flex min-h-12 items-center gap-2.5 px-4">
-        <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${DOT[sync.tone]}`} />
+        <Dot tone={tone} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-small font-semibold text-fg-1">{sync.says}</h2>
-          {/* the sync's own words only when they add something: all well is said by the headline alone */}
-          {sync.tone !== 'ok' && <div className="truncate text-meta text-fg-3"><SyncState mode="review" /></div>}
+          <h2 className="truncate text-small font-semibold text-fg-1">{health ? WORD[over.state] : 'Connecting'}</h2>
+          {over.why.length > 0 && <p className="truncate text-meta text-fg-3">{over.why.join(' · ')}</p>}
         </div>
         <Button variant="ghost" size="sm" icon={RefreshCw} label="Refresh from GitHub and Linear" act={refresh} why="none" />
       </div>
-      <div className="border-t border-line">
-        <MachineBlock me={me} />
-        {several && <div className="flex items-center justify-between gap-3 px-4 pb-3 text-meta"><span className="text-fg-3">Show</span><ScopeSwitch /></div>}
-      </div>
-      {/* today's spend against the budget and the week, drawn here (the bar's chip opened a panel for it) */}
-      <div className="border-t border-line p-1.5">
-        {health ? <SpendMeter health={health} onOpen={() => { shut(); onSettings('usage') }} /> : <Row name="Spend"><span className="text-fg-3">Not read yet</span></Row>}
-      </div>
       <div className="border-t border-line py-1">
-        <Row name="Agents"><LoadWords /><Button variant="ghost" size="sm" onClick={() => { shut(); onAgents() }}>Open</Button></Row>
-        <Row name="Version"><UpdateChip onOpen={() => { shut(); onSettings('machines') }} /></Row>
+        {/* publish switch */}
+        {publish && <Part icon={Upload} name="Publishing" tip={publish === 'On' ? 'Concierge may push and post for you' : 'Read-only: Concierge pushes and posts nothing'}><Mark tone={publish === 'On' ? 'ok' : 'idle'}>{publish}</Mark></Part>}
+        <Part icon={Bot} name="Agents" tip={`${running} working${maxJobs ? `, up to ${maxJobs} at once` : ''}${load?.queued ? `, ${load.queued} waiting for a place` : ''}`}
+              action={<Button variant="ghost" size="sm" onClick={() => { hide(pop.current); onAgents() }}>Open</Button>}>
+          {load ? <>
+            {load.queued > 0 && <span className="text-wait-text">{load.queued} queued</span>}
+            <span className="tabular-nums">{running}{maxJobs ? ` of ${maxJobs}` : ' working'}</span>
+            {maxJobs ? <Meter label="Agents working" value={running} max={maxJobs} size="sm" hotAt={1} className="w-16 shrink-0" /> : null}
+          </> : <span className="text-fg-3">Reading…</span>}
+        </Part>
+        <Part icon={Server} name="Machines" below tip={machines.length ? machines.map((m) => `${m.name}: ${m.up ? `${m.running} of ${m.slots} worktrees in use` : 'down'}`).join('\n') : `${me?.machine ?? 'This machine'} serves this page`}
+              action={down.length ? <Button variant="ghost" size="sm" onClick={() => go('machines')}>Open</Button> : undefined}>
+          {machines.length ? machines.map((m) => <Mark key={m.name} tone={m.up ? 'ok' : 'fail'}>{m.name}{m.up && <span className="tabular-nums text-fg-3">{m.running}/{m.slots}</span>}</Mark>) : <Mark tone="ok">{me?.machine ?? 'This machine'}</Mark>}
+        </Part>
+        <Part icon={Coins} name="Budget" tip={cap ? `$${spent.toFixed(2)} spent today of a $${cap} daily cap` : 'No daily cap'} action={<Button variant="ghost" size="sm" onClick={() => go('usage')}>{cap ? 'Usage' : 'Set cap'}</Button>}>
+          <span className={`tabular-nums ${pct !== undefined && pct >= NEAR ? 'text-wait-text' : ''}`}>${spent.toFixed(2)}{cap ? ` of $${cap}` : ''}</span>
+          {cap ? <Meter label="Spent today" value={spent} max={cap} size="sm" tone={pct !== undefined && pct >= 100 ? 'fail' : pct !== undefined && pct >= NEAR ? 'wait' : 'accent'} className="w-16 shrink-0" /> : null}
+        </Part>
+        <Part icon={KeyRound} name="Sign-in" tip={`Claude ${claude === false ? 'signed out' : claude ? 'signed in' : 'not read'} · GitHub ${sync.tone === 'fail' ? 'failing' : 'connected'} · Linear ${linear ? 'key set' : 'no key'}`}
+              action={claude === false || sync.tone === 'fail' ? <Button variant="ghost" size="sm" onClick={() => go('connections')}>Sign in</Button> : undefined}>
+          <Mark tone={claude === undefined ? 'idle' : bad(claude === false)}>Claude</Mark>
+          <Mark tone={bad(sync.tone === 'fail')}>GitHub</Mark>
+          <Mark tone={linear ? 'ok' : 'idle'}>Linear</Mark>
+        </Part>
+        <Part icon={RefreshCw} name="Sync" tip={sync.tone === 'ok' ? 'GitHub and Linear were read' : sync.says} action={sync.tone === 'fail' || sync.tone === 'wait' ? <Button variant="ghost" size="sm" act={refresh} why="none">Retry</Button> : undefined}>
+          <Mark tone={sync.tone === 'fail' ? 'fail' : sync.tone === 'wait' ? 'wait' : sync.tone === 'idle' ? 'idle' : 'ok'}>{sync.tone === 'ok' ? (health?.lastPollAt ? `${short(health.lastPollAt)} ago` : 'Synced') : sync.says}</Mark>
+        </Part>
+        <Part icon={ArrowUpCircle} name="Version" tip="The build this machine runs"><UpdateChip onOpen={() => go('machines')} /></Part>
       </div>
+      {several && <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2 text-meta"><span className="text-fg-3">Show</span><ScopeSwitch /></div>}
     </div>
   )
 }
