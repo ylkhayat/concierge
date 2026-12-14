@@ -117,6 +117,36 @@ if (listPrs[2]) listPrs[2].flow = { state: 'asks', step: 2, why: 'Its review sto
 { const places = [['server/billing/invoice.ts', 42], ['server/billing/invoice.ts', 88], ['server/seats.ts', 17], ['web/members/MemberRow.tsx', 9], [undefined, undefined]]
   for (const p of listPrs) if (p.mine) { const n = 2 + (p.number % 4); p.unresolved = Math.max(p.unresolved ?? 0, n); p.awaiting = n
     p.waitingRefs = places.slice(0, n).map(([path, line], i) => ({ id: `c${p.number}-${i}`, db: 9000 + p.number * 10 + i, ...(path && { thread: 8000 + p.number * 10 + i }), ...(path && !process.env.MOCK_FLAT && { path, line }), ...(!process.env.MOCK_FLAT && { said: ['Why not reuse the proration helper here instead of a new rule?', 'This rounds twice for a paused seat.', 'Should the guard also cover meeting_done?', 'The label reads oddly when the seat is paused.', 'Can you add a test for the pause date?'][i] }) })) } }
+// #107: its review asked for changes; 12 threads on 4 files in every state (MOCK_FEW=1: one; MOCK_MANY=1: 24)
+{ const p = listPrs.find((x) => x.number === 107)
+  if (p) {
+    const ago = (m) => new Date(now - m * 60e3).toISOString(), me = p.author.login
+    const T = (i, path, line, by, said, o = {}) => ({ thread: 8700 + i, url: `https://github.com/acme/app/pull/107#discussion_r${8700 + i}`, path, line, ...(o.start && { start: o.start }), resolved: !!o.resolved, ...(o.outdated && { outdated: true }), by, at: ago(600 - i * 20), said,
+      hunk: o.hunk ?? `   const seat = seats.find((s) => s.id === id)\n-  if (seat.paused) return 0\n+  if (seat.paused && !seat.billable) return 0\n+  return prorate(seat, days)`,
+      talk: [{ by, at: ago(600 - i * 20) }, ...(o.talk ?? []).map(([who, m]) => ({ by: who === 'me' ? me : who, at: ago(m), ...(who === 'me' && { mine: true }) }))] })
+    const all = [
+      T(0, 'server/billing/invoice.ts', 48, 'dev2', 'The proration skips paused seats twice: once here and once in seats.ts. Keep one.', { start: 42 }),
+      T(1, 'server/billing/invoice.ts', 88, 'dev2', 'Round after summing, not per line: cents drift on long invoices.', { talk: [['me', 300], ['dev2', 120]] }),
+      T(2, 'server/billing/invoice.ts', 120, 'dev1', 'Name this rate, a bare 0.5 says nothing.'),
+      T(3, 'server/seats.ts', 17, 'dev2', 'Paused seats should still count toward the plan minimum.', { start: 12 }),
+      T(4, 'server/seats.ts', 33, 'dev1', 'Why not reuse the proration helper here?', { talk: [['me', 200]] }),
+      T(5, 'server/seats.ts', 61, 'dev2', 'This guard is never reached after the early return.', { resolved: true, talk: [['me', 400]] }),
+      T(6, 'web/members/MemberRow.tsx', 9, 'dev1', 'The paused badge needs a tooltip saying until when.'),
+      T(7, 'web/members/MemberRow.tsx', 40, 'dev2', 'Use the kit Badge, not a span with classes.', { outdated: true }),
+      T(8, 'server/billing/invoice.test.ts', 12, 'dev2', 'Add a case for a seat paused mid-cycle.'),
+      T(9, 'server/billing/invoice.test.ts', 30, 'dev1', 'This test name says nothing about the paused case.', { resolved: true }),
+      T(10, 'server/seats.ts', 75, 'dev2', 'Log when a pause ends by itself, support asks about it.'),
+      T(11, 'server/billing/invoice.ts', 140, 'dev1', 'Typo in the comment: prorration.', { talk: [['me', 500]] }),
+    ]
+    const many = Array.from({ length: 24 }, (_, i) => ({ ...all[i % 12], thread: 8800 + i, url: `https://github.com/acme/app/pull/107#discussion_r${8800 + i}`, line: (all[i % 12].line ?? 1) + Math.floor(i / 12) * 3 }))
+    p.threads = process.env.MOCK_FEW ? all.slice(0, 1) : process.env.MOCK_MANY ? many : all
+    p.avatars = {}
+    p.verdicts = [{ who: 'dev2', state: 'CHANGES_REQUESTED' }, { who: 'dev1', state: 'COMMENTED' }]
+    p.replied = { 8700: { state: 'draft', at: ago(30), body: 'Kept the skip in `seats.ts` only; `invoice.ts` now asks it.' }, 8703: { state: 'draft', at: ago(28), body: 'Paused seats now count toward the minimum, with a test.' }, 8710: { state: 'posted', at: ago(20), body: 'Logged, with the date it ended.' } }
+    p.fixWaiting = true
+    p.unresolved = p.threads.filter((t) => !t.resolved).length
+  }
+}
 { const st = listPrs.filter((p) => p.mine).slice(0, 3); const refs = st.map((p, i) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, head: p.head, base: i ? st[i - 1].head : 'main', author: 'me', draft: false })); st.forEach((p, i) => { p.stack = refs; p.base = refs[i].base }) }
 const listTickets = Array.from({ length: LIST }, (_, i) => ({ id: `AC-${200 + i}`, title: `${say(i + 3, 5 + (i % 6))}`, url: `https://linear.app/acme/issue/AC-${200 + i}`, description: say(i, 40),
   state: 'Todo', stateType: 'unstarted', priority: 1 + (i % 4), labels: [], team: 'AC', branch: `ac-${200 + i}`, updatedAt: new Date(now - i * 600e3).toISOString(), createdAt: new Date(now - i * 3600e3).toISOString(),

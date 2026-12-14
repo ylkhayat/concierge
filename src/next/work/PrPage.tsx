@@ -35,15 +35,16 @@ import { DomainView } from '../../thread/DomainView.tsx'
 import { TITLE } from '../../thread/PrThread.tsx'
 import { useStackNext } from '../../thread/StackNext.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
-import { queuedText } from '../../time.ts'
+import { clock, queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { Tabs } from '../../components/Tabs.tsx'
 import { cardMark, Details, ExplainSkeleton, named, questionNodes, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
-import { Board, boardKeys } from './Board.tsx'
+import { Board, boardFocus, boardKeys } from './Board.tsx'
 import type { Known } from './board.ts'
-import { changeNodes, threadNodes, type WNode } from './whiteboard.ts'
+import { changeNodes, type WNode } from './whiteboard.ts'
+import { concernsOf, feedbackNodes, linesOf, progressOf, settled } from './feedback.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
@@ -291,6 +292,7 @@ export function NextPrThread(given: PrThreadProps) {
         { id: `l:${l.id}`, label: `Open ${l.label} here`, icon: l.kind === 'ticket' ? SquareKanban : GitPullRequest, hint: l.title, onSelect: () => props.onOpenLinked(l) },
         ...(l.url ? [{ id: `lu:${l.id}`, label: `${l.label} ${l.kind === 'ticket' && !/github\.com/.test(l.url) ? 'in Linear' : 'on GitHub'}`, icon: ArrowUpRight, onSelect: () => out(l.url!) }] : []),
       ]),
+      ...(pr.threads?.length || pr.waitingRefs?.length ? [{ id: 'feedback', label: 'Show the feedback on the board', icon: MessagesSquare, hint: 'Each concern of the review, where it stands', onSelect: () => { setSlide('board'); requestAnimationFrame(() => boardFocus('review')) } }] : []),
       ...(resumeCmd ? [
         { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, keys: 'r', hint: 'Opens the agent’s session in Terminal', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
         { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
@@ -359,21 +361,27 @@ export function NextPrThread(given: PrThreadProps) {
   const o = ex.data?.overlay
   const known: Known | undefined = useMemo(() => o && { nodes: ex.data?.nodes ?? {}, touched: o.touched, changes: o.facts.changes, impact: o.impact, dependents: o.facts.dependents }, [o, ex.data?.nodes])
   const ci = ciText(pr.ci, pr.status)
+  // the review's feedback: each concern its own box, pointing at the file box it is about (feedback.ts)
+  const concerns = useMemo(() => concernsOf(pr), [pr.threads, pr.waitingRefs, pr.replied, pr.fixWaiting, pr.fixLandedAt, pr.avatars]) // eslint-disable-line react-hooks/exhaustive-deps
+  const prog = progressOf(concerns)
+  const linesAt = useMemo(() => { const m = new Map<string, string[]>(); for (const c of concerns) { const l = linesOf(c); if (c.path && l && !settled(c.state)) m.set(c.path, [...(m.get(c.path) ?? []), l]) } return m }, [concerns])
   const nodes = useMemo((): WNode[] => [
     { key: 'change', kind: 'component', title: `#${pr.number} ${pr.title}`, sub: biz?.headline || facts.map((f) => f.text).slice(0, 2).join(' · '),
       body: biz?.what || undefined, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
-    ...(o ? changeNodes(o.facts.changes) : []),
+    ...(o ? changeNodes(o.facts.changes).map((n) => (n.kind === 'file' && linesAt.has(n.key) ? { ...n, sub: `${n.sub} · ${linesAt.get(n.key)!.slice(0, 3).join(' ')}`, lines: linesAt.get(n.key)!.join(' ') } : n)) : []),
     { key: 'checks', kind: 'component', title: 'Checks', sub: ci.tone === 'fail' && pr.ci?.failing?.length ? `${pr.ci.failing.length} failing` : ci.text, tone: ci.tone,
       body: ci.tone === 'fail' ? undefined : `CI ${ci.text.toLowerCase()} on its head commit.` },
     ...(ci.tone === 'fail' ? (pr.ci?.failing ?? []).map((f): WNode => ({ key: f, parent: 'checks', kind: 'check', title: f, sub: 'fails on the head commit', tone: 'fail', body: `\`${f}\` fails on the head commit.` })) : []),
-    { key: 'review', kind: 'component', title: 'Review', sub: pr.unresolved ? `${pr.unresolved} open${pr.awaiting ? `, ${pr.awaiting} on you` : ''}` : 'No open threads', tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok',
-      body: pr.awaiting ? `${pr.awaiting} of them wait on your answer.` : pr.unresolved ? 'None waits on you.' : undefined },
-    ...threadNodes(pr.waitingRefs ?? []),
+    { key: 'review', kind: 'component', title: 'Review', sub: prog.all ? `${prog.done} of ${prog.all} settled` : 'No feedback yet', tone: pr.awaiting ? 'wait' : prog.all > prog.done ? 'idle' : 'ok',
+      body: pr.awaiting ? `${pr.awaiting} of them wait on your answer.` : prog.all > prog.done ? 'None waits on you.' : undefined,
+      ...(prog.all && { bar: prog.segs }), people: (pr.verdicts ?? []).map((v) => ({ login: v.who, avatar: pr.avatars?.[v.who], state: v.state })) },
+    ...feedbackNodes(concerns, o ? o.facts.changes.map((c) => c.path).concat(changeNodes(o.facts.changes).filter((n) => n.kind === 'folder').map((n) => n.key)) : [], (s) => clock(s)),
     ...questionNodes(talks.d),
-  ], [pr.number, pr.title, biz?.headline, biz?.what, o, ci.tone, ci.text, pr.ci?.failing, pr.unresolved, pr.awaiting, pr.waitingRefs, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
+  ], [pr.number, pr.title, biz?.headline, biz?.what, o, ci.tone, ci.text, pr.ci?.failing, pr.unresolved, pr.awaiting, pr.verdicts, pr.avatars, concerns, prog, linesAt, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (
     <div className="work-boardcols">
-      <Board nodes={nodes} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} />
+      <Board nodes={nodes} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout}
+             onAddress={(n) => steerMain(`Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`).then(() => toast('Sent to the agent'), (e: Error) => toast(e.message, 'error'))} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} />
       <Vitals key={whole ? 'stack' : 'own'} d={talks.d} card={card} scope={scopeSwitch} />
     </div>
   )
