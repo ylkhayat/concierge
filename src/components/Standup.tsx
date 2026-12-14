@@ -1,15 +1,17 @@
-import { Check, ChevronLeft, ChevronRight, Copy, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, NotebookText, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { asHtml, asText, forTeams, linkWritten, standupDay, workdayBefore, type Blocker, type Did, type Next, type Notes, type Standup as StandupT } from '../../server/standup.ts'
 import type { Written } from '../../server/store.ts'
 import { ago } from '../time.ts'
 import { api, designNow, param, setParam, type TicketView } from '../lib.ts'
 import { PRIORITY } from './ExecList.tsx'
-import { StandupFlow, type Lane } from './StandupFlow.tsx'
+import { ADD_HINT, StandupFlow, type Lane, type Stage } from './StandupFlow.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { Button } from '../design/Button.tsx'
+import { Dialog, Sheet } from '../design/Dialog.tsx'
+import { Menu } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
-import { PageHead, PAGE } from '../next/kit/PageHead.tsx'
+import { PageHead, PAGE, useBoxWidth } from '../next/kit/PageHead.tsx'
 
 // days as YYYY-MM-DD in your own time zone: "did" counts from the start of one of them
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -88,7 +90,66 @@ export function Standup({ onOpenTicket, toast, tickets = [] }: { onOpenTicket: (
   const { failed, read, day, s, copied, writing, write, notes, setNotes, busy, teams, did, blockers, next, byId, done, plan, titles, copy, copyWritten, since, empty } = useStandup(from, picked, toast, tickets)
 
   const nx = designNow() === 'next'
+  // the new design: the summary and the calendar are beside the columns when there is room (1280), else behind one Summary button;
+  // below the width the three columns fit in, your own lines are added from one Add menu in the head
+  const root = useRef<HTMLElement>(null)
+  const boxW = useBoxWidth(root, nx)
+  const aside = boxW >= 1280
+  const [sheet, setSheet] = useState(false)
+  const [adding, setAdding] = useState<Stage>()
+  const [line, setLine] = useState('')
+  const inline = typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches
+  const addLine = () => { const v = line.trim(); if (v && adding) { setNotes(adding === 'did' ? 'did' : adding === 'blockers' ? 'blockers' : 'next', [...(notes[adding] ?? []), v]); setLine(''); setAdding(undefined) } }
   const subtitle = since ? `${day === key(new Date()) ? 'Today' : dayName(day)} · since ${since}` : failed ? '\u00a0' : 'Gathering what you did…'
+  if (nx) {
+    const aboutIt = s && (
+      <div className="space-y-4">
+        <WrittenPanel w={s.written} day={day} writing={writing} onWrite={write} onCopy={copyWritten} onOpen={onOpenTicket} titles={titles} empty={empty} />
+        <Calendar from={from} onPick={setFrom} busy={busy} />
+      </div>
+    )
+    return (
+      <main ref={root} className="flat min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className={`${PAGE} flex min-h-full flex-col`}>
+          <PageHead name="Standup" sub={subtitle} primary={!failed && (
+            <>
+              {s && !inline && <Menu variant="ghost" size="sm" icon={Plus} items={[
+                { id: 'did', label: 'What you did', onSelect: () => setAdding('did') },
+                { id: 'blockers', label: 'A blocker', onSelect: () => setAdding('blockers') },
+                { id: 'next', label: 'What is next', onSelect: () => setAdding('next') },
+              ]}>Add…</Menu>}
+              {s && !aside && <Button variant="ghost" size="sm" icon={NotebookText} onClick={() => setSheet(true)} aria-haspopup="dialog">Summary</Button>}
+              <Button variant="primary" icon={copied ? Check : Copy} onClick={copy} disabled={!s || empty}
+                      tip={empty ? 'Nothing to copy yet: no ticket moved and you added no notes' : picked.length ? `Copy the three parts for ${picked.join(', ')} as a message` : 'Copy the three parts (did, blockers, next) as a message'}>
+                Copy the facts{picked.length > 0 && `: ${picked.join(', ')}`}
+              </Button>
+            </>
+          )} />
+          <div className="flex flex-1 flex-col px-5 pb-4">
+            {teams.length > 1 && s && <TeamPills teams={teams} picked={picked} onToggle={toggle} onClear={() => setPicked([])} count={(t) => [...s.did, ...s.blockers, ...s.next].filter((x) => x.id.startsWith(`${t}-`)).length} />}
+            {!s && !failed ? <div className="flex justify-center py-20"><Spinner size="lg" className="text-fg-3" /></div> : !s ? (
+              <div role="alert" className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-3 text-small text-fg-2">
+                <span className="min-w-0 flex-1">Couldn’t read your standup. Nothing is lost; try again in a moment.</span>
+                <Button variant="quiet" onClick={() => void read()}>Try again</Button>
+              </div>
+            ) : (
+              <div className="mt-3 grid flex-1 content-start gap-x-8" style={{ gridTemplateColumns: aside ? 'minmax(0, 1fr) 20rem' : 'minmax(0, 1fr)' }}>
+                <StandupFlow focusKey={day} lanes={lanesOf(done, blockers, plan, byId)} counts={{ did: done.length + (notes.did?.length ?? 0), blockers: blockers.length + (notes.blockers?.length ?? 0), next: plan.length + (notes.next?.length ?? 0) }} onOpen={onOpenTicket}
+                             notes={notes} onNotes={(st, l) => setNotes(st, l)} inline={inline} />
+                {aside && <aside className="min-w-0 xl:sticky xl:top-4 xl:self-start">{aboutIt}</aside>}
+              </div>
+            )}
+          </div>
+        </div>
+        <Sheet edge="right" open={sheet && !aside} onClose={() => setSheet(false)} title="Summary" description="Written in the model's words, and the days it counts from">{aboutIt}</Sheet>
+        <Dialog open={!!adding} onClose={() => { setAdding(undefined); setLine('') }} size="sm" title={adding === 'did' ? 'Add what you did' : adding === 'blockers' ? 'Add a blocker' : 'Add what is next'}
+                footer={<Button variant="primary" onClick={addLine} disabled={!line.trim()}>Add</Button>}>
+          <input data-autofocus value={line} onChange={(e) => setLine(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addLine() }} maxLength={300} placeholder={adding ? ADD_HINT[adding] : ''} aria-label={adding ? ADD_HINT[adding] : 'A line'}
+                 className="w-full rounded-ctl bg-fill px-3 py-2 text-body text-fg-1 outline-none placeholder:text-fg-4 focus-visible:ring-2 focus-visible:ring-accent/50" />
+        </Dialog>
+      </main>
+    )
+  }
   return (
     // the page scrolls as one; wide, the summary and calendar stay in view beside it
     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
@@ -240,7 +301,7 @@ function Calendar({ from, onPick, busy }: { from: string; onPick: (k: string) =>
           const k = key(d), on = k >= from && k <= now, start = k === from, end = k === now, future = k > now
           const sat = d.getDay() === 6, sun = d.getDay() === 0, n = busy[k] ?? 0
           // the range is one band: rounded at its start and end, and at the week's edges
-          const band = on ? `${start || d.getDay() === 1 ? 'rounded-l-ctl' : ''} ${end || sun ? 'rounded-r-ctl' : ''} ${sat || sun ? 'bg-wait/10' : 'bg-accent/10'}` : ''
+          const band = on ? `${start || d.getDay() === 1 ? 'rounded-l-ctl' : ''} ${end || sun ? 'rounded-r-ctl' : ''} ${sat || sun ? (designNow() === 'next' ? 'bg-fill' : 'bg-wait/10') : 'bg-accent/10'}` : ''
           return (
             <span key={k} className={`relative py-0.5 ${band}`}>
               <Button variant="bare" onClick={() => onPick(k)} disabled={future} title={`${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${n ? ` · ${n} thing${n === 1 ? '' : 's'} done` : ''}`}
@@ -275,7 +336,7 @@ export function WrittenPanel({ w, day, writing, onWrite, onCopy, onOpen, titles,
         {w && <button onClick={onCopy} title="Copy the written summary" className="btn-ghost btn-sm inline-flex items-center gap-1"><Copy className="size-3.5" />Copy the summary</button>}
         {w && <span className="text-meta text-fg-3">{new Date(w.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {ago(w.at, Date.now())} · from {w.tickets} ticket{w.tickets === 1 ? '' : 's'}</span>}
         <Button variant="bare" onClick={onWrite} disabled={writing || empty} title="Write it now from the facts as they are (a small model call)"
-                className={`${btn} ml-auto text-fg-2 ring-1 ring-line-strong hover:text-fg-1`}>
+                className={`${btn} ml-auto text-fg-2 hover:text-fg-1 ${designNow() === 'next' ? 'hover:bg-hover' : 'ring-1 ring-line-strong'}`}>
           {writing ? <Spinner size="sm" /> : w ? <RefreshCw className="size-3.5" /> : <Sparkles className="size-3.5" />}{w ? 'Rewrite' : 'Write it'}
         </Button>
       </div>
