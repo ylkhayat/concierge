@@ -368,7 +368,7 @@ export function Running({ onOpenPr, onOpenTicket, toast }: { onOpenPr: (id: stri
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <st.icon className={`size-3.5 shrink-0 ${st.tone} ${st.spin ? 'animate-spin' : ''}`} aria-label={st.label} />
                       {r.role === 'side' && <span className="label shrink-0 text-fg-3">side quest</span>}
-                      <button data-row onClick={() => open(r)} title={`Open ${ref}`} className="btn-ghost btn-sm shrink-0 !px-1 !py-0 font-mono text-meta font-semibold text-accent-text">{ref}</button>
+                      <button data-nav onClick={() => open(r)} title={`Open ${ref}`} className="btn-ghost btn-sm shrink-0 !px-1 !py-0 font-mono text-meta font-semibold text-accent-text">{ref}</button>
                       <button onClick={() => setPicked(picked === r.key ? undefined : r.key)} title={`${r.label}\n${st.detail}`} className="btn-ghost btn-sm min-w-0 flex-1 justify-start truncate !px-1 !py-0 text-left text-small font-normal text-fg-1">{title}</button>
                       {!!r.helpers && <span className={`shrink-0 rounded-full px-1.5 text-micro ${nx ? 'bg-fill text-fg-2' : 'bg-run/15 text-run-text'}`} title="Agents it fanned out, still at work">+{r.helpers} helper{r.helpers > 1 ? 's' : ''}</span>}
                       {r.tasks - (r.helpers ?? 0) > 0 && <span className="shrink-0 rounded-full bg-fill px-1.5 text-micro text-fg-3" title="Commands it left running in the background">{r.tasks - (r.helpers ?? 0)} bg</span>}

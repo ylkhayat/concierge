@@ -18,7 +18,7 @@ const HelpTip = ({ help }: { help: Help }) => (
             {help.keys && help.keys.length > 0 && <span className="flex flex-col gap-0.5 opacity-80">{help.keys.map(([k, d]) => <span key={k}><kbd className="font-sans font-semibold">{k}</kbd> {d}</span>)}</span>}</span>} />
 )
 
-/** Keys for a view's rows: j / k walk the elements that say `data-row` inside the box, Esc (when `back` is given) goes back to the list. Never while typing, under a dialog or a popover. */
+/** Keys for a view's rows: j / k walk the elements that say `data-nav` inside the box, Esc (when `back` is given) goes back to the list. Never while typing, under a dialog or a popover. */
 export function useRowKeys(box: { current: HTMLElement | null }, back?: () => void, on = true) {
   const latest = useRef(back)
   latest.current = back
@@ -32,7 +32,7 @@ export function useRowKeys(box: { current: HTMLElement | null }, back?: () => vo
       if (e.key === 'Escape' && latest.current) { latest.current(); return }
       const down = e.key === 'j', up = e.key === 'k'
       if (!down && !up) return
-      const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].filter((r) => r.offsetParent !== null)
+      const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])].filter((r) => r.offsetParent !== null)
       if (!rows.length) return
       const at = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement))
       const to = rows[Math.min(Math.max((at < 0 ? (down ? -1 : rows.length) : at) + (down ? 1 : -1), 0), rows.length - 1)]
