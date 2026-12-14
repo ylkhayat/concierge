@@ -12,6 +12,7 @@ import { laned, sayNow, settle } from '../mine.ts'
 import { useMention, useSlash, type Command } from '../ui/Slash.tsx'
 import { refresh } from '../query.ts'
 import { Menu } from '../design/Menu.tsx'
+import { Tip } from '../design/Tip.tsx'
 
 /**
  * The box: your own words to the agent, always there under the conversation. What the agent offers lives in the Next
@@ -29,10 +30,11 @@ const opened = new Set<string>()
 type Reply = { sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] } | undefined
 const HOW: Record<string, string> = { now: 'the agent reads it between steps', after: 'the agent takes it up as this turn ends', queued: 'it waits in the queue: the agent reads it the moment it starts' }
 
-export function NextSteps({ thread, replyUrl, toast, placeholder, commands, stepper, route, attach, handover, offered, nextUrl, answering }: {
+export function NextSteps({ thread, replyUrl, toast, placeholder, commands, stepper, route, attach, handover, offered, nextUrl, answering, asking }: {
   thread: string // the PR or ticket ("pr:<id>", "ticket:<id>"): whose draft the box keeps, and whose conversation shows your words at once
   replyUrl: string
   placeholder?: string
+  asking?: string // (the next design) the question the agent waits on: the box keeps a slot of one height for it, which holds the question in full while answering and the Send-to picker otherwise, so the box does not change size between the two
   answering?: boolean // the box is the answer to what the agent asked (the next design): it goes to the agent, with no choice of where, and Send reads Answer
   // the ticket handed over to its PR (handover.ts): what you send to the agent is routed first, to that PR's agent or
   // to a new PR stacked on it; the decision shows a moment before it goes, with the other way one click away
@@ -138,7 +140,9 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
   return (
     <div className="space-y-2">
       {attach?.chips}
-      {route && !route.force && !answering && <LanePicker pin={pin} onPin={setPin} />}
+      {asking !== undefined
+        ? <div className="work-slot">{answering ? <Tip focusable text={asking} side="top" align="start" className="work-q"><p>{asking}</p></Tip> : route && !route.force && <LanePicker pin={pin} onPin={setPin} />}</div>
+        : route && !route.force && !answering && <LanePicker pin={pin} onPin={setPin} />}
       <div className="relative" style={mention.open ? mention.anchor : slash.anchor}>
         {slash.menu}{mention.menu}
         <textarea ref={box} data-composer value={text} onChange={(e) => setText(e.target.value)} rows={1}
@@ -153,7 +157,7 @@ export function NextSteps({ thread, replyUrl, toast, placeholder, commands, step
       <div className="flex flex-wrap items-center gap-2">
         {/* the box's keys, under it (in the placeholder they were gone at the first letter, and a bare ↵ said nothing) */}
         <span className="min-w-0 flex-1 truncate text-micro text-fg-3 max-sm:invisible">{commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send</span>
-        <Btn variant={blocked && !send.pending ? 'quiet' : 'primary'} icon={Send} act={send} why="none" disabled={blocked && !send.pending} onClick={fire}>{extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}</Btn>
+        <Btn variant={blocked && !send.pending ? 'quiet' : 'primary'} icon={Send} className={asking !== undefined ? 'work-send' : undefined} act={send} why="none" disabled={blocked && !send.pending} onClick={fire}>{extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}</Btn>
         {placing && !routed && <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"><Split className="size-3 shrink-0 animate-pulse text-accent" /><span className="truncate">Sent · finding where “{placing.slice(0, 60)}{placing.length > 60 ? '…' : ''}” fits best…</span></span>}
         {routed && <RouteBar d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />}
         {sentTo && !send.pending && <SentTo to={sentTo} unsettled={route?.unsettled} busy={moving.pending} onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined} />}

@@ -45,6 +45,6 @@ test('a failed run says its reason once: the chip already says failed', () => {
 
 test('when it asks you the sentence is the question; without one, the Now line', () => {
   const fallback = { lead: 'The agent asks you', rest: '', time: '2m' }
-  assert.deepEqual(askOf(['**Should** a paused seat keep its add-ons?'], fallback), { lead: 'Should a paused seat keep its add-ons?', rest: '', time: '' })
+  assert.deepEqual(askOf(['**Should** a paused seat keep its add-ons?'], fallback), { lead: 'Waiting for your answer', rest: '', time: '' })
   assert.deepEqual(askOf([], fallback), fallback)
 })
