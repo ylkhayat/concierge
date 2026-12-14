@@ -18,12 +18,13 @@ import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { api, designNow } from '../lib.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
+import { LATER } from '../../server/planOps.ts'
 import type { MenuItem } from '../design/Menu.tsx'
 import { explore } from '../planLook.tsx'
 import { planStream } from '../planStream.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
-import { PlanBar, StageBar, StageChip, stagesOf, verdictOf, type Stage } from './bar.tsx'
+import { PlanBar, PlanChip, StageBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
 import { Chat } from './chat.tsx'
 import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
@@ -69,6 +70,7 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
   const [createOpen, setCreateOpen] = useState(false)
   // the new design, the panel as a sheet (the list is a pane of its own too): open or not
   const [sheet, setSheet] = useState(false)
+  const [ptab, setPtab] = useState<'chat' | 'asks' | 'brief'>() // the panel's open tab, kept here: the sheet's title says it
   const narrow = nx && (!!onBack || !!asSheet)
   const path = `/plans/${id}`
   // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
@@ -143,7 +145,14 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
     remember(path, { ...p, scenario: { ops: [...tried, ...more], at: new Date().toISOString() } })
     sendMore(more)
   }
-  const move = (m: Move) => addTried([m])
+  const move = (m: Move) => {
+    addTried([m])
+    // cutting a ticket and bringing it back are easy to do by a slip of the pointer: the toast says which and takes it back
+    if (nx && m.op === 'move' && m.cut !== undefined) {
+      const t = p.nodes.find((n) => n.id === m.id)?.title ?? 'The ticket'
+      toast(m.cut ? `Cut “${t}” from the plan` : `Brought “${t}” back`, 'ok', { undo: () => addTried([{ op: 'move', id: m.id, cut: !m.cut }]) })
+    }
+  }
   const shown = paced.length < tried.length ? applyAll(p, paced) : whatIf
   const fresh = paced.length < tried.length || paced.length === tried.length ? paced.at(-1) : undefined
   // what the board draws, with the obligations its workspace's profile adds to what isn't explored yet
@@ -193,7 +202,7 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
   // the new design, narrow: the one way to the panel (chat, questions, brief)
   const chatButton = narrow ? <Button variant={nAsks ? 'outline' : 'ghost'} size="sm" icon={MessageSquare} onClick={() => setSheet(true)} aria-haspopup="dialog">{nAsks ? `Chat ${nAsks}` : 'Chat'}</Button> : undefined
   const planBar = (
-    <PlanBar after={chatButton} lead={<StageChip stages={stages} onStep={step} />} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
+    <PlanBar after={chatButton} chip={{ stages, onStep: step, cut: whatIf.nodes.filter((n) => n.kind === 'ticket' && n.parent === LATER).map((n) => ({ id: n.id, title: `${n.created?.identifier ? `${n.created.identifier} ` : ''}${n.title}` })), onRestore: (id) => move({ op: 'move', id, cut: false }), onSelect: setSelected }} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
                                      status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
                                                 onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
                                      tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={addTried} onAsk={(t) => void sayTo(t)} colorBy={colorBy} onColorBy={setColorBy} />} />
@@ -220,7 +229,7 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
     { id: 'undo', label: 'Undo', icon: Undo2, keys: '⌘Z', disabled: !p.undo || p.busy || p.creating, onSelect: () => void back.elsewhere(toast)(true) },
     { id: 'redo', label: 'Redo', icon: Redo2, keys: '⇧⌘Z', disabled: !p.redo || p.busy || p.creating, onSelect: () => void back.elsewhere(toast)(false) },
     { separator: true },
-    ...(tried.length ? [{ id: 'discard', label: 'Discard the draft', icon: Trash2, danger: true, onSelect: () => setTried([]) }] : []),
+    ...(tried.length ? [{ id: 'discard', label: 'Discard the draft', icon: Trash2, danger: true, onSelect: () => { const kept = tried; setTried([]); toast('Draft discarded', 'ok', { undo: () => setTried(kept) }) } }] : []),
     ...(tried.length && !doneAll && !p.creating ? [{ id: 'create', label: made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`, icon: Flag, disabled: !items.length || p.busy, onSelect: () => (gh || p.team ? setCreateOpen(true) : (setTeamsOn(true), setCfg('team'))) }] : []),
     ...(tried.length ? [{ separator: true as const }] : []),
     ...(p.project ? [
@@ -242,7 +251,8 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
                                className="-mx-1.5 w-full rounded-chip bg-transparent px-1.5 text-title font-semibold text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50" />}
                   sub={whatIf.nodes.length ? <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>{v.verdict}</span> : undefined}
                   primary={p.creating ? create : tried.length ? <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} /> : create}
-                  more={moreItems} moreLabel="More about this plan" />
+                  more={moreItems} moreLabel="More about this plan"
+                  help={{ what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.', keys: [['⌘Z / ⇧⌘Z', 'undo and redo a change'], ['Esc', 'closes the chat when it is a sheet'], ['drag', 'a ticket to move it, or to the foot to cut it']] }} />
         <Dialog open={createOpen && !!tried.length && !doneAll} onClose={() => setCreateOpen(false)} title={`Create ${gh ? 'on' : 'in'} ${where}`} description="The draft is not applied yet: only what is in the plan is created." size="sm">{create}</Dialog>
       </>}
       {!nx && <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
@@ -255,7 +265,7 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
       {nx && (
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
-            {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5"><span className="flex-1" /><StageChip stages={stages} onStep={step} />{chatButton}</div>}
+            {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5"><span className="flex-1" /><PlanChip stages={stages} onStep={step} />{chatButton}</div>}
             {tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
             <div className="relative min-h-56 flex-1">
               {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
@@ -272,10 +282,10 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
           {/* beside the chart, one panel (chat, questions or brief); in a narrow window the same panel is a sheet over its right edge, kept mounted so what you typed stays */}
           <section aria-label="Chat" style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }} onKeyDown={(e) => { if (narrow && e.key === 'Escape') setSheet(false) }}
                    className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}>
-            {narrow && <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2"><span className="text-small font-semibold text-fg-1">The agent</span><Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} /></div>}
+            {narrow && <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2"><span className="text-small font-semibold text-fg-1">{(ptab ?? (nAsks ? 'asks' : 'chat')) === 'asks' ? `Questions${nAsks ? ` ${nAsks}` : ''}` : (ptab ?? 'chat') === 'brief' ? 'Brief' : 'Chat'}</span><Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} /></div>}
             {!narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
             {p.vision && <VisionCard p={p} set={set} toast={toast} />}
-            <Chat narrow={narrow} calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
+            <Chat narrow={narrow} shown={!narrow || sheet} tab={ptab} onTab={setPtab} calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
           </section>
         </div>
       )}

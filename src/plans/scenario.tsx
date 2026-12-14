@@ -48,10 +48,15 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh, line }:
   return (
     <div className={line ? 'relative z-10 shrink-0 border-b border-line px-4 py-1.5 text-small' : 'relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]'}>
       <div className={line ? 'flex items-center gap-x-3 overflow-hidden whitespace-nowrap' : 'flex flex-wrap items-center gap-x-3 gap-y-1.5'}>
+        {line ? <>
+          {/* the new design: one sentence, and one link */}
+          <Sparkles aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+          <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 truncate"><span><span className="text-fg-1">Draft of {ops.length} change{ops.length === 1 ? '' : 's'}</span><span className={first || days <= 0 ? 'text-fg-3' : 'text-wait-text'}>{first ? ': Apply puts it in the plan' : `, ${when}`}</span></span></Tip>
+        </> : <>
         <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="inline-flex items-center gap-1.5 font-semibold text-fg-1"><Sparkles className="size-3.5" />Draft: {ops.length} change{ops.length === 1 ? '' : 's'}</Tip>
         {/* the date itself is in the bar above: said once */}
-        {!first && <span className={days > 0 ? 'font-medium text-wait-text' : days < 0 ? 'font-medium text-fg-1' : 'text-fg-2'}>{when}</span>}
-        {first && <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 sm:basis-auto'}>{line ? 'A first draft: Apply puts it in the plan' : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}</span>}
+        {!first && <span className={days > 0 ? 'font-medium text-wait-text' : days < 0 ? 'font-medium text-fg-1' : 'text-fg-2'}>{when}</span>}</>}
+        {first && !line && <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 sm:basis-auto'}>{line ? 'A first draft: Apply puts it in the plan' : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}</span>}
         {!line && i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
         {!line && i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
         {!line && i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}

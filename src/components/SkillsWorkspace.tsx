@@ -329,7 +329,7 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
       </aside>
       <main className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}>
         <div className={nx ? 'h-full' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
-          {!v ? (q.isError ? <p className="px-5 pt-3 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} lead={back} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview lead={back} v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
+          {nx && !beside && pane === 'list' ? null : !v ? (q.isError ? <p className="px-5 pt-3 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} lead={back} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview lead={back} v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
         </div>
       </main>
     </div>
