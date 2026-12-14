@@ -1,8 +1,9 @@
 // The standup as a pipeline: three stages left to right (what I did → what blocks me
 // → what I'll do), one lane per project in its own colour (side quests last, grey), and in each lane a box per stage
 // with its tickets as rows. A project's boxes are wired across the stages, so its day reads as one line.
-import { Crosshair, X } from 'lucide-react'
-import { isTyping } from '../lib.ts'
+import { Crosshair, Plus, X } from 'lucide-react'
+import { Button } from '../design/Button.tsx'
+import { designNow, isTyping } from '../lib.ts'
 import { hrefOf, linkTo } from '../links.ts'
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
@@ -75,7 +76,7 @@ function RowItem({ r, onOpen }: { r: Row; onOpen: (id: string) => void }) {
     <>
       <a {...linkTo(hrefOf('ticket', r.id), () => onOpen(r.id))} onMouseEnter={() => { show(true); focus.hover(r.id) }} onMouseLeave={() => { show(false); focus.hover(undefined) }} onFocus={() => show(true)} onBlur={() => show(false)}
               style={{ anchorName: name } as CSSProperties} className={`group/row flex w-full min-w-0 items-start gap-2 overflow-hidden rounded-ctl px-2 py-1.5 text-left transition-[background-color,opacity] ${picked ? 'bg-accent-soft' : 'hover:bg-hover'} ${dim ? 'opacity-40 hover:opacity-90' : ''}`}>
-        <span style={{ backgroundColor: r.review ? REVIEW : MINE }} className="mt-1 h-3.5 w-1 shrink-0 rounded-full" aria-label={r.review ? "Review of someone else's PR" : 'My work'} />
+        <span style={designNow() === 'next' ? undefined : { backgroundColor: r.review ? REVIEW : MINE }} className={`mt-1 h-3.5 w-1 shrink-0 rounded-full ${designNow() === 'next' ? (r.review ? 'bg-fg-2' : 'bg-line-strong') : ''}`} aria-label={r.review ? "Review of someone else's PR" : 'My work'} />
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-small font-medium leading-snug text-fg-1">{r.title || r.id}</span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-meta text-fg-3"><span className="shrink-0 font-mono">{r.id}</span><span className="truncate">{r.lead}</span></span>
@@ -113,7 +114,9 @@ const Wire = ({ hue, moving, className }: { hue?: number; moving?: boolean; clas
  * it scrolls like the page, every ticket is a Tab away, and on a narrow window the columns keep a readable width and
  * scroll sideways together.
  */
-export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]; counts: Record<Stage, number>; onOpen: (id: string) => void; focusKey?: string }) {
+export function StandupFlow({ lanes, counts, onOpen, focusKey, notes, onNotes, inline }: { lanes: Lane[]; counts: Record<Stage, number>; onOpen: (id: string) => void; focusKey?: string
+  /** the new design: your own lines per stage, listed in its column; `inline`: a field to add one at the column's foot (else the page's Add menu does) */
+  notes?: Partial<Record<Stage, string[]>>; onNotes?: (stage: Stage, lines: string[]) => void; inline?: boolean }) {
   const shown = lanes.filter((l) => STAGES.some((s) => l.rows[s.id].length))
   const picks = useFocus(focusKey)
   const wide = useSideBySide()
@@ -133,6 +136,47 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
   const ids = new Set(shown.flatMap((l) => STAGES.flatMap((s) => l.rows[s.id].map((r) => r.id))))
   const picked = [...focus.on].filter((id) => ids.has(id)).length
   const laneLit = (l: Lane) => !focus.on.size || STAGES.some((s) => l.rows[s.id].some((r) => focus.on.has(r.id)))
+  // the new design: three flat columns between hairlines (stacked, one stage under the other, when narrow); a project is a quiet label, not a colour
+  if (designNow() === 'next') return (
+    <FocusCtx.Provider value={focus}>
+      <div>
+        <p className="flex h-9 shrink-0 items-center gap-2 text-meta text-fg-4">
+          <Crosshair className={`size-3.5 ${picked ? 'text-accent-text' : ''}`} />
+          {picked ? <><span className="font-medium text-fg-1">Focusing on {picked}</span><span className="text-fg-3">· the rest is dimmed</span>
+              <Button variant="ghost" size="sm" icon={X} onClick={focus.clear} tip="Esc" className="ml-auto">Clear</Button></>
+            : <span>Hover a ticket and press <kbd className="rounded-chip px-1 font-sans text-micro text-fg-3 ring-1 ring-line">Space</kbd> to pick what to talk about</span>}
+        </p>
+        <div className={wide ? 'grid grid-cols-3 border-t border-line' : 'border-t border-line'}>
+          {STAGES.map((stage, k) => {
+            const here = shown.filter((l) => l.rows[stage.id].length), mine = notes?.[stage.id] ?? []
+            return (
+              <section key={stage.id} aria-label={stage.label} className={`min-w-0 py-3 ${wide ? `px-4 ${k > 0 ? 'border-l border-line' : 'pl-0'}` : 'border-b border-line'}`}>
+                <h2 className="flex items-center gap-2 pb-1 text-small font-semibold text-fg-1">{stage.label}<span className={`text-meta font-normal tabular-nums ${stage.id === 'blockers' && counts.blockers > 0 ? 'text-fail-text' : 'text-fg-3'}`}>{counts[stage.id]}</span></h2>
+                {here.map((lane) => (
+                  <div key={lane.name ?? 'side'} className="pt-2">
+                    <p className="flex items-center gap-1.5 text-meta font-medium text-fg-3"><span className={`size-1.5 shrink-0 rounded-full ${stage.id === 'blockers' ? 'bg-fail' : 'bg-fg-4'}`} /><span className="truncate">{lane.name ?? 'Side quests'}</span></p>
+                    {lane.rows[stage.id].slice(0, Math.max(ROWS, lane.rows[stage.id].findLastIndex((r) => focus.on.has(r.id)) + 1)).map((r) => <RowItem key={r.id} r={r} onOpen={onOpen} />)}
+                    {lane.rows[stage.id].length > Math.max(ROWS, lane.rows[stage.id].findLastIndex((r) => focus.on.has(r.id)) + 1) && <p className="flex h-6 items-center px-2 text-meta text-fg-4">+{lane.rows[stage.id].length - ROWS} more</p>}
+                  </div>
+                ))}
+                {mine.length > 0 && <div className="pt-2">
+                  <p className="text-meta font-medium text-fg-3">Yours</p>
+                  {mine.map((x, i) => (
+                    <p key={i} className="group flex items-baseline gap-2 px-2 py-1 text-small text-fg-1">
+                      <span className="min-w-0 flex-1">{x}</span>
+                      <Button variant="ghost" size="sm" icon={X} label={`Remove: ${x}`} onClick={() => onNotes?.(stage.id, mine.filter((_, j) => j !== i))} className="-my-1 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100" />
+                    </p>
+                  ))}
+                </div>}
+                {!here.length && !mine.length && <p className="px-2 pt-2 text-small text-fg-4">Nothing</p>}
+                {inline && onNotes && <AddLine stage={stage.id} own={mine} onNotes={onNotes} />}
+              </section>
+            )
+          })}
+        </div>
+      </div>
+    </FocusCtx.Provider>
+  )
   return (
     <FocusCtx.Provider value={focus}>
     <div className="flex flex-col overflow-hidden rounded-card bg-[var(--bg-app)] ring-1 ring-line">
@@ -194,5 +238,19 @@ export function StandupFlow({ lanes, counts, onOpen, focusKey }: { lanes: Lane[]
       ) : <p className="px-4 py-3 text-small text-fg-3">Nothing on your tickets for this standup.</p>}
     </div>
     </FocusCtx.Provider>
+  )
+}
+
+export const ADD_HINT: Record<Stage, string> = { did: 'Something you did (a call, a spike)', blockers: 'A blocker (an answer, access)', next: 'A plan for today' }
+/** The new design: a field at a column's foot to add a line of your own. */
+function AddLine({ stage, own, onNotes }: { stage: Stage; own: string[]; onNotes: (stage: Stage, lines: string[]) => void }) {
+  const [draft, setDraft] = useState('')
+  const add = () => { const v = draft.trim(); if (v) { onNotes(stage, [...own, v]); setDraft('') } }
+  return (
+    <div className="mt-2 flex items-center gap-2 px-2">
+      <Plus className="size-3.5 shrink-0 text-fg-4" />
+      <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} maxLength={300} placeholder={ADD_HINT[stage]} aria-label={ADD_HINT[stage]}
+             className="-mx-1 min-w-0 flex-1 rounded-chip bg-transparent px-1 py-0.5 text-small text-fg-1 outline-none placeholder:text-fg-4 focus-visible:bg-surface-2 focus-visible:ring-1 focus-visible:ring-accent/50" />
+    </div>
   )
 }
