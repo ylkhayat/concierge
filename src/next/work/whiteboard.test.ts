@@ -252,3 +252,20 @@ test('a tall box holding a drawing is never folded into "+N more", even when the
   const l = layoutBoard(treeOf(ns), [{ id: 'n', at: 'red', text: 'f', keep: false, touched: 0 }], { focus: 'change', at: 'inv', open: new Set(), closed: new Set() }, { w: 483, h: 400 })
   for (const k of ['server', 'rule', 'red', 'n']) assert.ok(l.items.some((i) => i.id === k), k)
 })
+
+test('at rest, little to show (a ticket): the first part at the centre with its boxes as cards, the others under it, lines only between boxes', () => {
+  const ns: WNode[] = [{ key: 'ticket', kind: 'component', title: 'WA-1524 Ship it' }, { key: 'pr:4980', parent: 'ticket', kind: 'item', title: '#4980 Ship it', sub: 'Open · CI green' },
+    { key: 'agent', kind: 'component', title: 'The agent', sub: 'Posted reply' }, { key: 'questions', kind: 'component', title: 'Questions' }, { key: 'q1', parent: 'questions', kind: 'question', title: 'Keep the old endpoint?' }]
+  const l = layoutBoard(treeOf(ns), [], { open: new Set(), closed: new Set() }, { w: 480, h: 430 })
+  const at = (k: string) => l.items.find((i) => i.id === k)!
+  assert.equal(l.zoom, undefined)
+  assert.equal(at('pr:4980').type, 'card')
+  assert.ok(at('agent').y > at('ticket').y + at('ticket').h && at('questions').y > at('ticket').y)
+  const used = Math.max(...l.items.map((i) => i.y + i.h)) - Math.min(...l.items.map((i) => i.y))
+  assert.ok(used > 430 * 0.45, `it fills the board (${used})`)
+  fits(l.items, { w: 480, h: 430 }, 'rest')
+  // every line starts and ends on a box
+  const boxes = l.items.filter((i) => i.type !== 'note' && i.type !== 'more')
+  const on = (x: number, y: number) => boxes.some((b) => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1)
+  for (const w of l.wires) { const n = w.d.match(/-?\d+(?:\.\d+)?/g)!.map(Number); assert.ok(on(n[0], n[1]) && on(n.at(-2)!, n.at(-1)!), `no stub: ${w.id}`) }
+})

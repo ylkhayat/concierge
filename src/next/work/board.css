@@ -121,7 +121,10 @@
 .xb-head { margin-bottom: 0.375rem; }
 .xb-kicker { display: flex; align-items: center; gap: 0.375rem; font-size: var(--text-meta); font-weight: 600; color: var(--accent-text); }
 .xb-title { margin-top: 0.125rem; font-size: var(--text-body); font-weight: 600; line-height: 1.4; color: var(--fg-1); text-wrap: pretty; }
-.xb-ask-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.xb-ask-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a long reply: its first six lines, fading out; the rest is in the Activity */
+.xb-reply[data-long] { max-height: calc(var(--text-body) * 1.5 * 6); overflow: hidden; mask-image: linear-gradient(to bottom, black 60%, transparent); }
+.xb-reply .xb-md ul { margin: 0.25rem 0 0; padding-left: 1.125rem; list-style: disc; }
 .xb-md { font-size: var(--text-body) !important; line-height: 1.5; color: var(--fg-2); }
 .xb-md p { margin: 0 !important; }
 .xb-md + .xb-md { margin-top: 0.375rem; }
@@ -145,3 +148,6 @@
 /* a step of the picture beside (Pair.tsx) pointed at: its file's box warms, by its fill alone (nothing moves, no ring) */
 [data-mark]:is(.xb-region, .xb-line, .xb-card) { background: color-mix(in oklch, var(--vital-understanding) 14%, var(--surface-2)); }
 .xb-row[data-mark] { background: color-mix(in oklch, var(--vital-understanding) 16%, transparent); }
+.xb-reply .xb-md :is(p, ul, ol, li) { margin-top: 0 !important; margin-bottom: 0 !important; }
+.xb-reply .xb-md > * + * { margin-top: 0.375rem !important; }
+.xb-reply .xb-md { white-space: normal; }
