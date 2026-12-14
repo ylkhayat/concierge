@@ -40,7 +40,8 @@ import { trackTurns } from './turns.ts'
 import { decisionsOnly, haiku, hashOf, nextSteps, noPublish, stepHash, toSteps, withoutCiWatch, type NextSteps } from './next.ts'
 import { activeHandover, carryNote, carryOf, handoverDue, mainOf, ROUTE_SCHEMA, routeInstruction, routePrompt, stackedPrompt, type PrRef, type RouteTo, type Routed, type TicketHandover } from './handover.ts'
 import { pendingOf, routeSteps, stackChoices } from './reply.ts'
-import { alert, alerts, condition, seeAlerts, whenAlerts } from './alerts.ts'
+import { alert, alertAs, alerts, condition, seeAlerts, whenAlerts } from './alerts.ts'
+import { ciChange, gistOf, outsideAction, watchEndOf, type Source } from '../shared/alerts.ts'
 import { pin, pins, prText, prYours, ticketText, ticketYours, watch, type Seen } from './pins.ts'
 import { infraView } from './infra.ts'
 import { runs, totals } from './lifecycle.ts'
@@ -305,7 +306,7 @@ export async function doPoll(forced?: unknown) {
   condition('github', 'GitHub sync', health.pollError && `GitHub sync is failing: ${health.pollError.slice(0, 160)}`)
   if (state.claudeLoginLapsed && state.claudeLoginLapsed !== lapsedSeen) {
     lapsedSeen = state.claudeLoginLapsed
-    alert({ kind: 'system', id: 'claude-login', label: 'Claude sign-in', title: 'Claude sign-in' }, 'The claude.ai sign-in stopped working: agents use the token instead. Sign in again under Settings → Connections.', 'warn')
+    alertAs({ kind: 'system', id: 'claude-login', label: 'Claude sign-in', title: 'Claude sign-in' }, { action: 'signin-broken', tone: 'warn', needs: true, source: { kind: 'concierge', name: 'Claude' }, detail: 'agents use the token instead: sign in again', text: 'The claude.ai sign-in stopped working: agents use the token instead. Sign in again under Settings → Connections.' })
   }
   dropClosed()
   pump()
@@ -326,19 +327,23 @@ function afterSync(fresh: string[], openBefore: Set<string>) {
     // a PR that just merged or closed: its worktrees go (the rules still keep anything with work in it)
     const justClosed = Object.values(state.prs).filter((p) => p.closed && openBefore.has(p.id))
     if (state.autoClean && justClosed.length) void autoClean(`${justClosed.map((p) => `#${p.number}`).join(', ')} closed`, (w) => justClosed.some((p) => belongsTo(w, p)))
+    ciChanges()
     trackTurns() // a PR whose head moved: how it changed direction, in the background
     // what others did since the last sync goes into each PR's Activity, as outside events
     for (const e of outside.splice(0)) {
       note(e.id, { at: e.at ?? new Date().toISOString(), kind: 'event', who: e.who, text: e.text })
       const p = state.prs[e.id]
-      if (p) alert(prTarget(p), e.who ? `${e.who}: ${e.text}` : e.text, p.mine && !e.info ? 'you' : 'info')
+      if (p) {
+        const o = outsideAction(e.text, e.who), mine = p.mine && !e.info
+        alertAs(prTarget(p), { action: o.action, detail: o.detail, tone: mine ? 'you' : o.action === 'closed' ? 'info' : 'info', needs: mine && o.action !== 'pushed' && o.action !== 'closed', source: { kind: e.who ? 'person' : 'github', ...(e.who && { name: e.who.split(', ')[0], ...(e.who === p.author.login && { avatar: p.author.avatar }) }) }, text: e.who ? `${e.who}: ${e.text}` : e.text })
+      }
     }
     // First ever poll: show the backlog but only auto-run requests that arrive from now on.
     if (!state.seeded) { state.seeded = true; save() }
     else for (const id of fresh) {
       const pr = state.prs[id]
       if (!pr) continue
-      if (!pr.mine) alert(prTarget(pr), `Review requested by ${pr.author.login}`, 'you')
+      if (!pr.mine) alertAs(prTarget(pr), { action: 'review-requested', tone: 'you', needs: true, source: { kind: 'person', name: pr.author.login, avatar: pr.author.avatar } })
       if (state.autoStart && autoReviews(pr)) enqueue(pr)
     }
     // a PR an agent already reviewed, pushed to since and not yet decided on: the review read a head that's gone, so it
@@ -356,7 +361,7 @@ function afterSync(fresh: string[], openBefore: Set<string>) {
     // start (a deploy, a hand-over from the other machine), your checkout catches up with GitHub too
     markBehind(Object.values(state.prs)).then(() => {
       bus.emit('change'); alignStacks(Object.values(state.prs))
-      for (const p of linkStacks(Object.values(state.prs))) alert(prTarget(p), `Not in its stack on GitHub: it is built on #${p.stack![p.stack!.findIndex((s) => s.number === p.number) - 1]?.number ?? '?'}, but reviewers see it on its own. Link into stack puts it there.`, 'warn')
+      for (const p of linkStacks(Object.values(state.prs))) alertAs(prTarget(p), { action: 'stack-unlinked', tone: 'warn', source: { kind: 'github' }, detail: `built on #${p.stack![p.stack!.findIndex((s) => s.number === p.number) - 1]?.number ?? '?'}`, text: `Not in its stack on GitHub: it is built on #${p.stack![p.stack!.findIndex((s) => s.number === p.number) - 1]?.number ?? '?'}, but reviewers see it on its own. Link into stack puts it there.` })
     }, (e) => console.error('stack check:', e.message))
     if (!followed) { followed = true; followRemote(Object.values(state.prs)).catch((e) => console.error('follow remote:', e.message)) }
   }
@@ -457,6 +462,14 @@ const asked = (n?: NextSteps) => {
   if (d.length) return `asks: ${d[0].question}${d.length > 1 ? ` (+${d.length - 1} more)` : ''}`
   return n?.actions.length ? `next: ${n.actions.map((a) => a.label).join(' · ')}` : ''
 }
+// the question, or what is next, in a few words: what an alert says an agent asks
+const askDetail = (n?: NextSteps) => {
+  const d = n?.decisions ?? []
+  if (d.length) return `${gistOf(d[0].question, 80) ?? ''}${d.length > 1 ? ` (+${d.length - 1})` : ''}`
+  return n?.actions.length ? n.actions.map((a) => a.label).join(' · ') : ''
+}
+/** A run's kind (Review, Revise, Ship…) as the source of an alert. */
+const agentOf = (name?: string): Source => ({ kind: 'agent', name: name ?? 'Agent' })
 whenAlerts(() => bus.emit('alerts'))
 // gone features leave no state: Linear releases by merge (Linear's own release integration does that, from CI) with its
 // alert, auto-exec (tickets start when you run them), and a suggested verdict (the review skill proposes one)
@@ -469,8 +482,8 @@ const planAlert = () => { const s = planSpent(); condition('plan', 'Claude plan'
 bus.on('health', planAlert); every('plan alert', planAlert, 60_000)
 bus.on('held', (short: boolean) => condition('memory', 'Memory', short ? 'Runs are waiting: under 1.5 GB of memory free on this machine' : undefined))
 // a run starting answers whatever its item was waiting on: the alert stops asking for you
-bus.on('started', (id: string, job: Job) => { const p = state.prs[id]; if (p) { alert(prTarget(p), `${JOB[job.kind] ?? 'Agent'} started`); seeAlerts([`pr:${p.id}`]) } })
-bus.on('exec-started', (run: ExecRun) => { for (const id of run.ids) { alert(ticketTarget(id), `${run.label ?? 'Ship'} started`); seeAlerts([`ticket:${id}`]) } })
+bus.on('started', (id: string, job: Job) => { const p = state.prs[id]; if (p) { alertAs(prTarget(p), { action: 'run-started', tone: 'info', source: agentOf(JOB[job.kind]) }); seeAlerts([`pr:${p.id}`]) } })
+bus.on('exec-started', (run: ExecRun) => { for (const id of run.ids) { alertAs(ticketTarget(id), { action: 'run-started', tone: 'info', source: agentOf(run.label) }); seeAlerts([`ticket:${id}`]) } })
 bus.on('exec-finished', (run: ExecRun) => {
   if (run.state === 'done') void runOffer(run, false).then((x) => (x === ASK ? undefined : settleGo(`exec:${run.id}`, x.steps?.directions, run.endedAt))).catch(() => {})
   const read = stepsFor(run, `exec:${run.id}`).catch(() => null) // ready by the time you look
@@ -478,12 +491,14 @@ bus.on('exec-finished', (run: ExecRun) => {
   void read.then(() => { settleHandovers(run.ids, true); bus.emit('exec') })
   for (const id of run.ids) {
     const out = run.outcomes[id]?.outcome
-    if (run.refused?.length) alert(ticketTarget(id), `${run.label ?? 'Ship'}: ${refusedNote(run)}`, 'warn')
-    if (run.state === 'failed') alert(ticketTarget(id), `${run.label ?? 'Ship'} failed${run.error ? `: ${run.error.slice(0, 120)}` : ''}`, 'warn')
+    if (run.refused?.length) alertAs(ticketTarget(id), { action: 'refused', tone: 'warn', source: agentOf(run.label ?? 'Ship'), detail: refusedNote(run) })
+    if (run.state === 'failed') alertAs(ticketTarget(id), { action: 'run-failed', tone: 'warn', source: agentOf(run.label ?? 'Ship'), detail: gistOf(run.error, 120) })
     else if (run.state === 'done') void read.then((n) => {
       const h = state.handed?.[id]
-      if (h?.run === run.id) return alert(ticketTarget(id), `${run.label ?? 'Ship'} finished: handed over to ${refsOf(h)}, whose agent owns the next steps`, 'ok')
-      alert(ticketTarget(id), asks(n ?? undefined) || out === 'refined' ? `${run.label ?? 'Ship'} finished, ${asked(n ?? undefined) || 'it needs your decision on Linear'}` : `${run.label ?? 'Ship'} finished${out ? ` (${out})` : ''}`, asks(n ?? undefined) || out === 'refined' ? 'you' : 'ok')
+      const src = agentOf(run.label ?? 'Ship')
+      if (h?.run === run.id) return alertAs(ticketTarget(id), { action: 'handed-over', tone: 'ok', source: src, detail: `to ${refsOf(h)}`, text: `${run.label ?? 'Ship'} finished: handed over to ${refsOf(h)}, whose agent owns the next steps` })
+      if (asks(n ?? undefined) || out === 'refined') return alertAs(ticketTarget(id), { action: 'asks-you', tone: 'you', needs: true, source: src, detail: askDetail(n ?? undefined) || 'needs your decision on Linear' })
+      alertAs(ticketTarget(id), { action: 'run-finished', tone: 'ok', source: src, detail: out })
     })
   }
   // a stack's run that left PRs undone goes on (below) before anything it handed over starts
@@ -581,7 +596,7 @@ async function handOver(from: ExecRun | { src: string; key: string }, hs: Handov
     const brief = group.map((h) => ids.length > 1 ? `${h.id}:\n${h.brief}` : h.brief).join('\n\n')
     const next = enqueueExec(ids, repo, false, { label: `Handed over from ${src}`, prompt: `${cmd}\n\nHanded over from ${src}, whose run decided this:\n${brief}`.trim() })
     note(key, { at: at(), kind: 'event', text: next ? `Handed over to ${names}: ${ids.length === 1 ? 'its own run' : 'one run for them, in this order,'} started, and its progress shows on ${ids[0]}.${assigned}\n${brief}` : `Could not start ${names}'s run.${assigned}` })
-    if (next) for (const id of ids) alert(ticketTarget(id), `Handed over from ${src}: its run started`, 'info')
+    if (next) for (const id of ids) alertAs(ticketTarget(id), { action: 'handed-over', tone: 'info', source: { kind: 'agent', name: src }, detail: 'its run started', text: `Handed over from ${src}: its run started` })
   }
   void pollTickets()
 }
@@ -749,6 +764,24 @@ function deliver(w: Watch, text: string, ok: boolean, why?: string): boolean {
   }
   return true
 }
+/** The items a run key stands for: a PR, or the tickets of a ship run. */
+const targetsOfKey = (key: string) => key.startsWith('exec:') ? (state.execs[key.slice(5)]?.ids ?? []).map(ticketTarget) : state.prs[key] ? [prTarget(state.prs[key])] : []
+/** A job ended or a watch fired (or ran out): you hear of it, on each item its run is about. */
+function watchEnded(w: Watch, ok: boolean, how: string) {
+  for (const t of targetsOfKey(w.key)) alertAs(t, watchEndOf(w, ok, how))
+}
+/** CI on your PRs: said when it turns red or green on the head (the first sight of a PR only records). */
+const ciWas = new Map<string, string>()
+function ciChanges() {
+  for (const p of Object.values(state.prs)) {
+    if (!p.mine || p.closed) { ciWas.delete(p.id); continue }
+    const now = p.ci && p.ci.sha === p.headSha && (p.ci.state === 'failure' || p.ci.state === 'success') ? p.ci.state : 'other', was = ciWas.get(p.id)
+    ciWas.set(p.id, now)
+    const action = ciChange(was, now as 'failure' | 'success' | 'other')
+    if (!action) continue
+    alertAs(prTarget(p), { action, tone: now === 'failure' ? 'warn' : 'ok', needs: now === 'failure', source: { kind: 'ci' }, detail: now === 'failure' ? gistOf(Array.isArray(p.ci?.failing) ? p.ci!.failing.join(', ') : undefined, 50) : undefined })
+  }
+}
 /** A watch held (or ran out of time): its agent is woken with what it said it would do. A job: with how it ended. */
 async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Promise<boolean> {
   const at = new Date().toISOString(), where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
@@ -758,6 +791,7 @@ async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Promise<boo
     const text = m ? await call<string>(m.base, machineToken(), 'POST', '/x/job-end', { w, met }, 60_000).catch(() => undefined) : undefined
     if (!text) return false // it can't be reached now: tried again on the next pass
     note(where, { at, kind: 'event', text: `The job on ${w.on} ended: ${w.job.cmd.slice(0, 200)}` })
+    watchEnded(w, met && /exit code 0\b/.test(text), /exit code \d+/.exec(text)?.[0] ?? (met ? 'ended' : 'ran out of time'))
     return deliver(w, text, met && /exit code 0\b/.test(text))
   }
   if (w.job) {
@@ -767,14 +801,17 @@ async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Promise<boo
     if (t && !t.endedAt && !t.stoppedAt) t.endedAt = at
     note(where, { at, kind: 'event', text: `The job on the side ended: ${w.job.cmd.slice(0, 200)}` })
     const text = await jobText(w, met)
+    watchEnded(w, met && /exit code 0\b/.test(text), w.job.error ? "didn't start" : /exit code \d+/.exec(text)?.[0] ?? (met ? 'ended' : 'ran out of time'))
     return deliver(w, text, met && /exit code 0\b/.test(text))
   }
   if (blocked && w.blocked) {
     note(where, { at, kind: 'event', text: `The watch can't hold: ${w.blocked.why}` })
     const past = w.blocked.action ? ` Offer the ${w.blocked.action} action (one of Concierge's actions) as a step to get past it, then the watch again.` : ' Offer what gets past it as a step (an action, a side quest, a decide), then the watch again.'
+    watchEnded(w, false, gistOf(w.blocked.why, 60) ?? "can't hold")
     return deliver(w, `The watch you left (${w.check}) can't hold as things are: ${w.blocked.why}. You meant to: ${w.then}.${past}`, false, w.blocked.why)
   }
   if (!w.key.startsWith('exec:')) note(where, { at, kind: 'event', text: met ? `The watch held: ${w.then}` : `The watch ran out of time: ${w.check}` })
+  watchEnded(w, met, 'never held')
   return deliver(w, wakeText(w, met), met)
 }
 /** Start the jobs not started yet: a worktree each, at its ref (a PR's branch by default), shown as the run's background work. */
@@ -1081,7 +1118,7 @@ function settleHandover(t: Ticket, quiet = false) {
     run.handedSaid = [...(run.handedSaid ?? []), text].slice(-8)
     note(`exec:${run.id}`, { at: h.at, kind: 'event', text })
     // news only when it is: the first pass after an update hands over every older shipped ticket, quietly
-    if (!quiet && Date.now() - Date.parse(run.endedAt ?? run.queuedAt) < 6 * 3600_000) alert(ticketTarget(t.id), `Handed over to ${refsOf(h)}: its agent owns the next steps`, 'info')
+    if (!quiet && Date.now() - Date.parse(run.endedAt ?? run.queuedAt) < 6 * 3600_000) alertAs(ticketTarget(t.id), { action: 'handed-over', tone: 'info', source: { kind: 'agent', name: run.label ?? 'Ship' }, detail: `to ${refsOf(h)}`, text: `Handed over to ${refsOf(h)}: its agent owns the next steps` })
   }
   return true
 }
@@ -1139,9 +1176,10 @@ bus.on('finished', (id: string, job: Job) => {
   if (pr.mine && job.kind === 'publish' && job.state === 'done' && draftsFor(state.replies, pr.id).length && !posting.has(pr.id)) { posting.add(pr.id); void postHeld([pr]) }
   // an agent may have pushed from its own worktree: your checkout of that branch follows when it is only behind
   if (pr.mine) setTimeout(() => followRemote([pr]).catch((e) => console.error('follow remote:', e.message)), 3000)
-  if (job.refused?.length) alert(prTarget(pr), `${JOB[job.kind] ?? 'Agent'}: ${refusedNote(job)}`, 'warn')
-  if (job.state === 'done') stepsFor(job, id).then((n) => { bus.emit('change'); alert(prTarget(pr), asks(n ?? undefined) ? `${JOB[job.kind] ?? 'Agent'} finished, ${asked(n ?? undefined)}` : `${JOB[job.kind] ?? 'Agent'} finished`, asks(n ?? undefined) ? 'you' : 'ok') }).catch(() => {})
-  if (job.state === 'failed') alert(prTarget(pr), `${JOB[job.kind] ?? 'Agent'} failed${job.error ? `: ${job.error.slice(0, 120)}` : ''}`, 'warn')
+  const src = agentOf(JOB[job.kind])
+  if (job.refused?.length) alertAs(prTarget(pr), { action: 'refused', tone: 'warn', source: src, detail: refusedNote(job) })
+  if (job.state === 'done') stepsFor(job, id).then((n) => { bus.emit('change'); if (asks(n ?? undefined)) alertAs(prTarget(pr), { action: 'asks-you', tone: 'you', needs: true, source: src, detail: askDetail(n ?? undefined) }); else alertAs(prTarget(pr), { action: job.kind === 'publish' ? 'published' : 'run-finished', tone: 'ok', source: src }) }).catch(() => {})
+  if (job.state === 'failed') alertAs(prTarget(pr), { action: job.kind === 'publish' ? 'publish-failed' : 'run-failed', tone: 'warn', source: src, detail: gistOf(job.error, 120) })
   if (isFollowUp(job.kind)) {
     // show the new review at once; GitHub can take a few seconds to list it, so look twice more
     const sync = () => refreshOne(id).then(() => bus.emit('change')).catch((e) => console.error('refresh', id, e.message))
@@ -1490,7 +1528,7 @@ function watchPins() {
   for (const ch of watch(now)) {
     const [kind, id] = [ch.key.slice(0, ch.key.indexOf(':')), ch.key.slice(ch.key.indexOf(':') + 1)]
     const target = kind === 'pr' ? (state.prs[id] && prTarget(state.prs[id])) : ticketTarget(id)
-    if (target) alert(target, ch.text, ch.you ? 'you' : ch.gone ? 'ok' : 'info', true)
+    if (target) alertAs(target, { action: ch.gone ? (/merged/i.test(ch.text) ? 'merged' : 'closed') : 'status-changed', tone: ch.you ? 'you' : ch.gone ? 'ok' : 'info', needs: ch.you, pin: true, source: { kind: 'concierge', name: 'Bookmark' }, detail: ch.text, text: ch.text })
   }
 }
 let pinsSoon: ReturnType<typeof setTimeout> | undefined
@@ -1690,8 +1728,8 @@ async function remindUpstream() {
   const last = state.upstreamTold
   if (last && Date.now() - Date.parse(last.at) < 3 * 86400_000 && up.behind < last.behind + 10) return
   state.upstreamTold = { at: new Date().toISOString(), behind: up.behind }
-  alert({ kind: 'system', id: 'upstream', label: 'Concierge updates', title: 'Concierge updates' },
-    `The original Concierge has ${up.behind} new commit${up.behind === 1 ? '' : 's'} your fork lacks: Settings → Machines → Updates merges them`)
+  alertAs({ kind: 'system', id: 'upstream', label: 'Concierge updates', title: 'Concierge updates' }, { action: 'update-available', tone: 'info', source: { kind: 'concierge' }, detail: `${up.behind} new commit${up.behind === 1 ? '' : 's'}`,
+    text: `The original Concierge has ${up.behind} new commit${up.behind === 1 ? '' : 's'} your fork lacks: Settings → Machines → Updates merges them` })
 }
 setTimeout(() => void remindUpstream(), 60_000).unref(); every('upstream reminder', () => remindUpstream(), 3600_000)
 // "now": restart even with agents working (they continue after, losing what ran in their background)
@@ -2923,6 +2961,7 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
   const upTo = plan.land.ids.map((id) => state.prs[id]), ready = plan.land.post.map((id) => state.prs[id])
   const began = new Date().toISOString()
   void landStack(upTo).then((op) => {
+    for (const m of upTo.slice(0, 1)) alertAs(prTarget(m), { action: op.state === 'done' ? 'published' : 'publish-failed', tone: op.state === 'done' ? 'ok' : 'warn', needs: op.state !== 'done', source: { kind: 'concierge', name: 'Publish' }, detail: op.state === 'done' ? (upTo.length > 1 ? `${upTo.length} PRs` : undefined) : gistOf(op.error, 80) })
     if (op.state !== 'done') return
     // a fix that couldn't go on (the PR changed under it) was left out, so the push never waited: its PR's agent redoes
     // it on the PR as it is now, and the next Publish lands that
@@ -4385,12 +4424,12 @@ for (const p of Object.values(state.prs)) {
   if (p.explain?.state === 'interrupted' && !p.closed) enqueueExplain(p, p.explain.fresh)
   // one that just ran out of restarts asks you, once
   if (p.job?.state === 'interrupted' && !p.closed && stoppedRestarts(p.job.error) && !p.job.alerted) {
-    alert(prTarget(p), `${JOB[p.job.kind] ?? 'Agent'} stopped: ${p.job.error}`, 'you'); p.job.alerted = true
+    alertAs(prTarget(p), { action: 'run-failed', tone: 'you', needs: true, source: agentOf(JOB[p.job.kind]), detail: gistOf(p.job.error, 120), text: `${JOB[p.job.kind] ?? 'Agent'} stopped: ${p.job.error}` }); p.job.alerted = true
   }
 }
 for (const r of Object.values(state.execs)) {
   if (r.state === 'interrupted' && stoppedRestarts(r.error) && !r.alerted) {
-    for (const id of r.ids) alert(ticketTarget(id), `${r.label ?? 'Ship'} stopped: ${r.error}`, 'you')
+    for (const id of r.ids) alertAs(ticketTarget(id), { action: 'run-failed', tone: 'you', needs: true, source: agentOf(r.label ?? 'Ship'), detail: gistOf(r.error, 120), text: `${r.label ?? 'Ship'} stopped: ${r.error}` })
     r.alerted = true
   }
 }
@@ -4664,7 +4703,7 @@ onCameBack((name, atStart) => {
   pushConnectors(name)
   alignLater(name) // back online, however long it was away: brought in line, and what still differs is said
   // a machine came online: said once, as a notification (pin), unless this one only just started and is seeing it for the first time
-  if (!atStart) alert({ kind: 'system', id: `machine:${name}`, label: 'Machines', title: `${name} is online` }, `${name} is online again and takes runs`, 'info', true)
+  if (!atStart) alertAs({ kind: 'system', id: `machine:${name}`, label: 'Machines', title: `${name} is online` }, { action: 'machine-online', tone: 'info', pin: true, source: { kind: 'machine', name } })
 })
 /** An account's connectors on this machine: name → state. */
 async function connectorsHere(account = 'claude'): Promise<Record<string, string>> {
@@ -4754,8 +4793,8 @@ every('routing', () => {
 // a run that has said nothing for a while: you hear about it, once per silence
 bus.on('stalled', (key: string, label: string) => {
   const p = state.prs[key]
-  if (p) alert(prTarget(p), `${label}: no output for 15 minutes, it may be stuck`, 'warn')
-  else if (key.startsWith('exec:')) for (const id of state.execs[key.slice(5)]?.ids ?? []) alert(ticketTarget(id), `${label}: no output for 15 minutes, it may be stuck`, 'warn')
+  if (p) alertAs(prTarget(p), { action: 'run-stuck', tone: 'warn', source: agentOf(label), detail: 'no output for 15 minutes' })
+  else if (key.startsWith('exec:')) for (const id of state.execs[key.slice(5)]?.ids ?? []) alertAs(ticketTarget(id), { action: 'run-stuck', tone: 'warn', source: agentOf(label), detail: 'no output for 15 minutes' })
 })
 
 let exiting = false

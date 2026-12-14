@@ -5,7 +5,7 @@
 // its owner (and an alert says so). A link that doesn't pass who is calling can't be checked this way: it is let in only
 // when CONCIERGE_PASSWORD is set (the password is then what protects it), else refused. With a password set, it is
 // asked on top.
-import { alert } from './alerts.ts'
+import { alertAs } from './alerts.ts'
 import { config, saveConfig } from './config.ts'
 import { setting } from './paths.ts'
 
@@ -29,7 +29,7 @@ export function refuse(w: Who): string | undefined {
   const list = allowed()
   if (!list.length) {
     saveConfig({ access: { logins: [w.login] } })
-    alert({ kind: 'system', id: 'access', label: 'Access', title: 'Access' }, `Only ${w.login} can open Concierge through your tailnet now: add others in Settings → Machines.`)
+    alertAs({ kind: 'system', id: 'access', label: 'Access', title: 'Access' }, { action: 'access-changed', tone: 'info', source: { kind: 'concierge', name: 'Access' }, detail: `only ${w.login} now`, text: `Only ${w.login} can open Concierge through your tailnet now: add others in Settings → Machines.` })
     return undefined
   }
   return list.includes(w.login) ? undefined : `${w.login} may not open this Concierge: its owner adds people in Settings → Machines.`
