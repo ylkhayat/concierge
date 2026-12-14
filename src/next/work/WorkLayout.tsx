@@ -27,6 +27,8 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, type Slide } from './slides.ts'
+import { BesideSend } from '../../components/NextSteps.tsx'
+import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
 
 export type Size = 'narrow' | 'mid' | 'wide'
@@ -96,6 +98,10 @@ function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide
       if (e.key === 'c' && Date.now() - g > 1000) {
         const field = root.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
         if (field) { e.preventDefault(); field.focus() }
+      } else if (e.key === PUBLISH_KEY) {
+        // the publishing switch beside Send: off at once; on arms it, and p again turns it on (the kit's Confirm)
+        const sw = root.querySelector<HTMLButtonElement>('.work-publish:not(:disabled)')
+        if (sw) { e.preventDefault(); sw.focus(); sw.click() }
       } else if (e.key === '.') {
         const more = root.querySelector<HTMLElement>('.work-row1 [aria-label="More actions"]')
         if (more) { e.preventDefault(); more.click() }
@@ -381,6 +387,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
       </div>
 
       <footer className="work-foot">
+        <BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
         <div className="work-foot-in">
           {held
             ? <p className="work-held"><CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" /><span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span><Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>Where it’s allowed</Button></p>
@@ -397,6 +404,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
               </div>
             )}
         </div>
+        </BesideSend.Provider>
       </footer>
 
       <HangSheet frame={frame} open={open?.id} title={open?.title ?? open?.label ?? ''} icon={open?.icon} keys={sheetKeys} onOpen={(id) => onSheet(id)} onClose={() => onSheet(undefined)}>

@@ -111,7 +111,7 @@ test('a run sent to a machine that turns out full is placed again at once, here:
   const { machines } = await import('./machines.ts')
   const asked: string[] = []
   // a machine that looked empty when it was last asked, and is full when the run arrives: it says so as a code, with how it stands
-  const now = { name: 'win', slots: 1, running: 1, freeMb: 9000, takes: ['review'] }
+  const now = { name: 'win', slots: 1, running: 1, freeMb: 9000, takes: ['review', 'publish-gate'] }
   const win = createServer((req, res) => { asked.push(`${req.method} ${req.url}`); res.writeHead(req.url === '/run' ? 409 : 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(req.url === '/run' ? { error: 'win is full', code: 'busy', status: now } : now)) })
   await new Promise<void>((ok) => win.listen(0, '127.0.0.1', ok))
   machines.set('win', { name: 'win', base: `http://127.0.0.1:${(win.address() as import('node:net').AddressInfo).port}`, seen: Date.now(), status: { ...now, slots: 50, running: 0 } })

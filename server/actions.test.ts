@@ -8,6 +8,9 @@ import { alignChain, interruptedRuns, rebaseChain, reviewed, stackLink } from '.
 import { Classed } from './errors.ts'
 import { onceIn } from './effects.ts'
 import { applyFixes, harvest, record, type Fix } from './fixes.ts'
+import { state } from './store.ts'
+// these pushes are a person's Publish (to local bare repos): the switch on lets them out; off is server/publish.test.ts
+(state.settings as { publish?: boolean }).publish = true
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 const commit = (cwd: string, file: string, body: string) => { writeFileSync(join(cwd, file), body); git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', file) }

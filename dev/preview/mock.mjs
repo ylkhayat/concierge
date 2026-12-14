@@ -434,6 +434,8 @@ const alertsNow = () => (kept ??= process.env.MOCK_ALERTS ? ALERTS_() : [])
 let STATUS = process.env.MOCK_STATUS
 const healthOf = () => ({ spentToday: STATUS === 'degraded' ? 18.4 : 6.1, settings: { maxJobs: 4, dailyBudgetUsd: 20 }, lastPollAt: new Date(Date.now() - 95e3).toISOString(), polling: false, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })), ...(process.env.MOCK_PUBLISH && { publish: process.env.MOCK_PUBLISH }) })
 const pushAlerts = () => { for (const r of pages) r.write(`event: alerts\ndata: ${JSON.stringify(alertsNow())}\n\n`) }
+let publishOn = process.env.MOCK_PUBLISH === 'on'
+const PUBLISH = () => ({ publish: publishOn, publishGate: true, publishWaiting: process.env.MOCK_PUBLISH === 'on' ? [] : [{ what: 'aligning the stack', at: new Date().toISOString() }] })
 const stale = (...paths) => { for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`) }
 const bodyOf = (req) => new Promise((done) => { let b = ''; req.on('data', (c) => { b += c }); req.on('end', () => { try { done(JSON.parse(b || '{}')) } catch { done({}) } }) })
 http.createServer(async (req, res) => {
@@ -461,6 +463,8 @@ http.createServer(async (req, res) => {
     }
     return json(res, { ok: true })
   }
+  // the publishing switch (src/components/PublishSwitch.tsx): MOCK_PUBLISH=on starts it on; a click turns it either way
+  if (req.method === 'POST' && p === '/settings') { const b = await bodyOf(req); if (typeof b.publish === 'boolean') publishOn = b.publish; for (const r of pages) r.write(`event: health\ndata: ${JSON.stringify({ ...PUBLISH(), spentToday: 0.8, settings: { dailyBudgetUsd: null } })}\n\n`); return json(res, { ...PUBLISH(), spentToday: 0.8, settings: { dailyBudgetUsd: null } }) }
   if (req.method === 'POST' && p === '/exec/plan') { const b = await bodyOf(req); return json(res, { stacks: (b.ids ?? []).map((i) => [i]), why: 'Nothing builds on another' }) }
   if (req.method === 'POST' && p === '/exec') { const b = await bodyOf(req); return json(res, { stacks: b.stacks ?? (b.ids ?? []).map((i) => [i]) }) }
   // alerts the page changes or the test pushes: /alerts/seen marks them, /mock/alert?action=&tone=&who=&detail=&pr= adds an update to a PR's alert and tells every open page
@@ -486,8 +490,8 @@ http.createServer(async (req, res) => {
     if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '')) ev('health', { spentToday: 0, settings: { dailyBudgetUsd: 20 }, base: { 'acme/app': process.env.MOCK_CODEBASE === 'running' ? { state: 'running', queuedAt: new Date().toISOString(), startedAt: new Date().toISOString(), step: 'Reading apps/web', done: 41 } : { state: 'failed', queuedAt: new Date().toISOString(), endedAt: new Date().toISOString(), error: 'The checkout is missing: clone acme/app first' } } })
     // the sidebar meter's week: the same dollars the accounts' use panel counts (Claude: (n * 1.3) % 5 a day, Claude (work): 0.8)
     // MOCK_STATUS=good|degraded (/mock/status?state= changes it live): the Status panel's data (a budget near its cap, a machine down); /load below says the machines
-    if (STATUS) ev('health', healthOf())
-    else if (!/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '') && process.env.MOCK_SETTINGS !== 'empty') ev('health', { spentToday: 0.8, settings: { dailyBudgetUsd: null }, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })) })
+    if (STATUS) ev('health', { ...PUBLISH(), ...healthOf() })
+    else if (!/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? '') && process.env.MOCK_SETTINGS !== 'empty') ev('health', { ...PUBLISH(), spentToday: 0.8, settings: { dailyBudgetUsd: null }, spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA'), usd: Math.round(((n * 1.3) % 5 + 0.8) * 100) / 100 })) })
     // MOCK_PATCH_MS=n: every n ms one PR changes (the second of the list: its size grows), sent as the server sends a
     // change (prs-patch); MOCK_TALK_MS=n: every n ms the first PR's run says a line (activity). For counting what the
     // page draws again for each (dev/overhaul/client-bench.mjs)

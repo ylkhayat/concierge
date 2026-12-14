@@ -1,5 +1,5 @@
 import { ChevronDown, GitPullRequest, Layers, Send, Split } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
 import { laneOf, type Lane } from '../../server/lanes.ts'
@@ -29,6 +29,9 @@ const ROUTE_MS = 5000
 const opened = new Set<string>()
 type Reply = { sent?: string; handedOver?: number[]; askAuthor?: number[]; passedTo?: string[] } | undefined
 const HOW: Record<string, string> = { now: 'the agent reads it between steps', after: 'the agent takes it up as this turn ends', queued: 'it waits in the queue: the agent reads it the moment it starts' }
+
+/** What a page puts just left of Send (the new design's work page: the publishing switch, src/next/work/WorkLayout.tsx). */
+export const BesideSend = createContext<ReactNode>(null)
 
 export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder, commands, stepper, route, attach, handover, offered, nextUrl, answering, asking }: {
   thread: string // the PR or ticket ("pr:<id>", "ticket:<id>"): whose draft the box keeps, and whose conversation shows your words at once
@@ -128,6 +131,7 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
   // sent to the wrong place: the same words, to another lane
   const moving = useAct((l: Lane, t: string) => deliver(l, t).then(() => setSentTo({ lane: l, text: t })))
   const blocked = send.pending || !!routed || (!text.trim() && !extra)
+  const beside = useContext(BesideSend)
   // words that are exactly an action's name ("smart publish") run that action: sent as a message, the agent answered
   // that publishing is not its to do, and nothing was published
   const named = (t: string) => { const w = t.trim().replace(/^\//, '').toLowerCase(); const id = ({ publish: 'smart publish', push: 'smart publish', 'push and reply': 'smart publish', 'push and post': 'smart publish', 'smart rebase': 'rebase' } as Record<string, string>)[w] ?? w; return w && !extra ? commands?.find((c) => c.label.toLowerCase() === w || c.id.toLowerCase().replace(/-/g, ' ') === id) : undefined }
@@ -158,6 +162,7 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
       <div className="flex flex-wrap items-center gap-2">
         {/* the box's keys, under it (in the placeholder they were gone at the first letter, and a bare ↵ said nothing) */}
         <span className="min-w-0 flex-1 truncate text-micro text-fg-3 max-sm:invisible">{answering !== undefined ? 'c to write here · ' : ''}{commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send</span>
+        {beside}
         <Btn variant={blocked && !send.pending ? 'quiet' : 'primary'} icon={Send} className={asking !== undefined ? 'work-send' : undefined} act={send} why="none" disabled={blocked && !send.pending} onClick={fire}>{extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}</Btn>
         {placing && !routed && <span className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]"><Split className="size-3 shrink-0 animate-pulse text-accent" /><span className="truncate">Sent · finding where “{placing.slice(0, 60)}{placing.length > 60 ? '…' : ''}” fits best…</span></span>}
         {routed && <RouteBar d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />}
@@ -182,7 +187,7 @@ function RouteBar({ d, open, onGo, onKeep }: { d: Routed; open: boolean; onGo: (
       <span className="inline-flex items-center gap-1 rounded-chip bg-run/12 px-1.5 py-0.5 font-semibold text-run-text">
         {d.to === 'pr' ? <GitPullRequest className="size-3" /> : <Layers className="size-3" />}{d.to === 'pr' ? `Goes to #${d.pr}’s agent` : open ? `Starts a new PR stacked on #${d.pr}` : 'Starts a new PR'}
       </span>
-      <span className="min-w-0 truncate" title={d.by === 'model' ? 'Read by a small model from your words and the PR' : 'By rule'}>{d.why}{d.by === 'model' ? ' · read by a small model' : ''}</span>
+      <span className="min-w-0 truncate">{d.why}{d.by === 'model' ? ' · read by a small model' : ''}</span>
       <span className="flex-1" />
       <button type="button" onClick={() => onGo(d.to)} className={`${armedCls} rounded-chip px-1.5 py-0.5 font-medium text-fg-1 ring-1 ring-line`}>
         Send now<span className="ml-1 tabular-nums text-fg-3">{left}s</span><span aria-hidden className="pointer-events-none absolute inset-0 -z-10 origin-right animate-[arm_5s_linear_forwards] bg-current opacity-[0.12]" />

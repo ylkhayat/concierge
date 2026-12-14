@@ -20,6 +20,7 @@ import { useApi } from '../../query.ts'
 import { useScope } from '../../scope.ts'
 import type { SettingsTab } from '../../settings/shared.ts'
 import { NEAR, WORD, overallOf, publishOf } from './statusState.ts'
+import { PublishSwitch, usePublish } from '../../components/PublishSwitch.tsx'
 
 type Sync = { tone: 'ok' | 'wait' | 'fail' | 'idle'; says: string }
 
@@ -90,6 +91,13 @@ function useStatus() {
   return { sync, health, load, claude, linear, cap, spent, pct, machines, down, over, tone }
 }
 
+/** Whether the agent may publish, with what waits for it while it may not (an align, a PRD decision). */
+function PublishRow() {
+  const waiting = useHealthOf((h) => h.publishWaiting?.length ?? 0)
+  if (usePublish() === undefined) return null
+  return <Part icon={Upload} name="Publishing" tip="Whether the agent may push and post without asking">{(waiting ?? 0) > 0 && <span className="truncate text-fg-3">{waiting} waiting</span>}<PublishSwitch tipSide="left" /></Part>
+}
+
 /** The popover itself: one per shell, mounted for the page's life. Everything in it is read in place. */
 export function StatusPopover({ pop, me, refresh, onSettings, onAgents }: {
   pop: RefObject<HTMLDivElement | null>; me?: Me; refresh: Act<[], unknown>
@@ -111,8 +119,7 @@ export function StatusPopover({ pop, me, refresh, onSettings, onAgents }: {
         <Button variant="ghost" size="sm" icon={RefreshCw} label="Refresh from GitHub and Linear" act={refresh} why="none" />
       </div>
       <div className="border-t border-line py-1">
-        {/* publish switch */}
-        {publish && <Part icon={Upload} name="Publishing" tip={publish === 'On' ? 'Concierge may push and post for you' : 'Read-only: Concierge pushes and posts nothing'}><Mark tone={publish === 'On' ? 'ok' : 'idle'}>{publish}</Mark></Part>}
+        <PublishRow />
         <Part icon={Bot} name="Agents" tip={`${running} working${maxJobs ? `, up to ${maxJobs} at once` : ''}${load?.queued ? `, ${load.queued} waiting for a place` : ''}`}
               action={<Button variant="ghost" size="sm" onClick={() => { hide(pop.current); onAgents() }}>Open</Button>}>
           {load ? <>
