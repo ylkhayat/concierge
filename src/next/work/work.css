@@ -362,3 +362,4 @@
 
 /* the picture in the peek beside the Activity (Pair.tsx, drawn only): the room between its head and the facts */
 .work-peek-pair { display: flex; min-height: 0; flex: 1 1 0; }
+.work-check > svg.work-check-by { color: var(--fg-4); margin-left: -0.125rem; }

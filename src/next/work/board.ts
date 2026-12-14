@@ -180,18 +180,34 @@ const FILLER = new Set(['the', 'a', 'an', 'my', 'your', 'our', 'its', 'this', 't
 const PRONOUN = /^(i|we|i've|i'm|i'll|we've|we're|i have|i also|it)\s+/i
 const FILLERS = /^(the|a|an|this|that|my|your)\s+/i
 const QUESTION = /^(should|shall|do|does|did|can|could|would|will|is|are|was|were|how many|how much|how|what|which|why|where|when|who|i|we|you)\s+/i
-const cap = (s: string) => (/^[a-z]+(\s|$|,)/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
+const cap = (s: string) => (/^[a-z][a-z'’]*(\s|$|,)/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
 const low = (s: string) => s.replace(/^([A-Z])([a-z]+)\b/, (_, a: string, b: string) => a.toLowerCase() + b) // after a "You: "
 const tooLong = (w: string[], most: number) => w.length > most || w.join(' ').length > 30
 
 /** What a line of the conversation is about, in two to four words that carry its content: "Rebased, pushed", "CI red",
  *  "Nothing changed", "You chose: fix test", "Meeting_done guard built". Made from its first sentence: an action's name
  *  before a colon goes, the first clause is kept, "X is Y" says "X Y", "did A and did B" says "A, B", fillers go. */
-export function gist(text: string, most = 4): string {
+export function gist(text: string, most = 4, own: string[] = []): string {
+  const g = gist0(dropOwn(leadIn(text), own), most)
+  const more = itemsAfterLeadIn(text) - 1
+  return more > 0 ? `${g} +${more}` : g
+}
+// "Go ahead with: - post the reply - mark 4980 ready": a lead-in ending in a colon says nothing; its first item does
+const LEAD = /^\s*([^\n:]{0,40}):\s*(?:\n\s*)?(?:[-*•+]|\d+[.)])\s+/
+const itemsOf = (text: string) => text.replace(LEAD, '').split(/\n\s*(?:[-*•+]|\d+[.)])\s+|\s+-\s+(?=[A-Z])/).map((x) => x.trim()).filter(Boolean)
+function leadIn(text: string): string { return LEAD.test(text) ? itemsOf(text)[0] ?? text : text }
+function itemsAfterLeadIn(text: string): number { return LEAD.test(text) ? itemsOf(text).length : 1 }
+/** The page's own ticket or PR said in its own lines says nothing there: "WA-1524 stays In Progress" is "Stays in progress". */
+function dropOwn(text: string, own: string[]): string {
+  let t = text
+  for (const id of own.filter(Boolean)) t = t.replace(new RegExp(`(^|[\\s(])(?:${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[\\s.,;:!?)'’])`, 'gi'), '$1')
+  return t.replace(/[ \t]{2,}/g, ' ').trim()
+}
+function gist0(text: string, most: number): string {
   let s = firstSentence(text).replace(/[.!]+$/, '')
   const ask = s.endsWith('?')
   s = s.replace(/\?+$/, '')
-  const pre = /^(you (?:chose|picked)|smart [a-z]+|[a-z][\w-]*(?: [\w-]+){0,2}):\s*(.+)$/i.exec(s)
+  const pre = /^(you (?:chose|picked)|smart [a-z]+|[a-z][\w-]*(?: [\w-]+){0,3}):\s*(.+)$/i.exec(s)
   if (pre && /^you /i.test(pre[1])) return `You chose: ${core(pre[2], Math.max(1, most - 2)).toLowerCase()}`
   if (pre) s = pre[2]
   if (ask) {
@@ -203,7 +219,7 @@ export function gist(text: string, most = 4): string {
 }
 function core(s: string, most: number): string {
   let c = s.split(/[,;:—–()]|\s-\s|\s(?:then|but|so|because|which|while|since|until|after|before|though|as)\s/i)[0].trim()
-  c = c.replace(/\b[0-9a-f]{7,40}\b|\b\d{4,}\b/g, '').replace(/\s+/g, ' ').trim() // shas and long numbers say nothing here
+  c = c.replace(/(^|\s)(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?=$|[\s.,;:])|(^|\s)\d{6,}(?=$|[\s.,;:])|\s\d{4,5}$/g, ' ').replace(/\s+/g, ' ').trim() // shas and long numbers say nothing here (ids like WA-1524, #4980 stay whole)
   // "X is Y", "X has changed": X and Y
   const m = /^(.*?)\b(?:is|are|was|were|has been|have been|had been|has|have|got)\s+((?:not\s+)?)(?:(?:still|now|already|all|just|been|fully)\s+)*([a-z][\w-]*)\b/i.exec(c)
   const subject = m && m[1].trim().replace(/\s+(?:that|which|who)\b.*$/i, '').replace(/\s+(?:you|i|we|they|he|she)\s+\w+$/i, '')
@@ -261,13 +277,15 @@ export type Checkpoint = {
   exchange?: string // the exchange it is part of (its pin on the board)
   times?: number // the same thing, so many times in a row
   live?: boolean // the run at work now (a spinner)
+  byYou?: boolean // what you asked for and what came of it, as one line (its outcome, marked as asked by you)
 }
 const runIcon = (label: string, text: string): CheckIcon => (/rebase/i.test(label + ' ' + text.slice(0, 80)) ? 'rebase' : /publish|push/i.test(label) ? 'publish' : 'done')
 
 /** The conversation's history as the strip says it, oldest first: a run as one line (its outcome; a spinner while it
  *  works), your words, what the agent answered or asked, and what happened outside (a push, the checks, comments).
  *  The same line again just after is counted ("×3"), not repeated. */
-export function checkpointsOf(feed: Item[], working?: { since?: string }): Checkpoint[] {
+export function checkpointsOf(feed: Item[], working?: { since?: string }, own: string[] = []): Checkpoint[] {
+  const G = (t: string, most?: number) => gist(t, most, own)
   const out: Checkpoint[] = []
   const xs = new Map(exchangesOf(feed).map((x) => [x.index, x]))
   let chapter: string | undefined, run: { a: Item; i: number; x?: Exchange } | undefined, you: Exchange | undefined
@@ -283,8 +301,14 @@ export function checkpointsOf(feed: Item[], working?: { since?: string }): Check
   const said = (a: Item, i: number, x: Exchange | undefined) => {
     const full = firstSentence(a.text)
     const asked = /\?\s*$/.test(plain(a.text)) && !a.lane
-    const g = asked ? gist(plain(a.text).split(/(?<=[.!])\s+/).findLast((s) => s.endsWith('?')) ?? a.text, 2) : gist(a.text)
+    const g = asked ? G(plain(a.text).split(/(?<=[.!])\s+/).findLast((s) => s.endsWith('?')) ?? a.text, 2) : G(a.text)
     const lane = a.lane === 'intent' ? 'Intent: ' : a.lane === 'understanding' ? 'Understanding: ' : ''
+    // you asked for some work and it was done: one line, what came of it (your words stay their own line when they were a
+    // choice: an answer to its question, "You chose …")
+    const prev = out.at(-1), before = out.at(-2)
+    if (!asked && !lane && x && prev?.icon === 'you' && prev.exchange === x.key && !/^you chose/i.test(prev.label) && before?.icon !== 'asked' && g && !nothing(g)) {
+      Object.assign(prev, { icon: 'done' as const, label: g, full: `${prev.full} → ${full}`, at: a.at, index: i, byYou: true }); return
+    }
     add(nothing(g) ? { icon: 'nothing', label: 'Nothing changed', full, at: a.at, index: i, chapter, exchange: x?.key }
       : { icon: asked ? 'asked' : 'replied', label: asked ? `Asked you: ${low(g)}` : lane ? `${lane}${low(g)}` : g, full, at: a.at, index: i, chapter, exchange: x?.key })
   }
@@ -297,21 +321,21 @@ export function checkpointsOf(feed: Item[], working?: { since?: string }): Check
       flush()
       if (mid && /\?\s*$/.test(plain(mid.a.text))) said(mid.a, mid.i, [...xs.values()].find((e) => e.index === run?.i)) // it asked you mid-run
       run = undefined; mid = undefined; you = xs.get(i)
-      const q = /\?\s*$/.test(t), g = gist(a.text, 3)
+      const q = /\?\s*$/.test(t), g = G(a.text, 3)
       add({ icon: 'you', label: /^you chose/i.test(g) ? g : `You: ${low(g)}${q ? '?' : ''}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you?.key })
       return
     }
     if (a.kind === 'text' && you) { if (t) reply = { a, i }; return }
     if (a.kind === 'text' && run) { if (t) mid = { a, i }; return }
     if ((a.kind === 'result' || a.kind === 'error') && you) {
-      if (a.kind === 'error') { flush(); add({ icon: 'failed', label: `Failed: ${gist(a.text, 3)}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you.key }) }
+      if (a.kind === 'error') { flush(); add({ icon: 'failed', label: `Failed: ${G(a.text, 3)}`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: you.key }) }
       else { if (firstSentence(a.text)) reply = { a, i }; flush() }
       you = undefined; return
     }
     if ((a.kind === 'result' || a.kind === 'error') && run) {
       const x = [...xs.values()].find((e) => e.index === run!.i), label = run.a.text
-      const g = gist(a.text) || `${label} done`
-      add(a.kind === 'error' ? { icon: 'failed', label: `${gist(label, 2)} failed`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key }
+      const g = G(a.text) || `${label} done`
+      add(a.kind === 'error' ? { icon: 'failed', label: `${G(label, 2)} failed`, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key }
         : nothing(g) ? { icon: 'nothing', label: 'Nothing changed', full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key }
         : { icon: runIcon(label, a.text), label: g, full: firstSentence(a.text), at: a.at, index: i, chapter, exchange: x?.key })
       run = undefined; return
@@ -332,7 +356,7 @@ export function checkpointsOf(feed: Item[], working?: { since?: string }): Check
   if (working) {
     if (reply && you) said(reply.a, reply.i, you)
     const x = run && [...xs.values()].find((e) => e.index === run!.i)
-    out.push({ key: 'live', icon: 'working', label: run ? `${gist(run.a.text, 3)}…` : 'Working…', full: run ? run.a.text : 'The agent is at work', at: working.since ?? run?.a.at ?? '', index: feed.length - 1, chapter, live: true, exchange: x?.key ?? you?.key })
+    out.push({ key: 'live', icon: 'working', label: run ? `${G(run.a.text, 3)}…` : 'Working…', full: run ? run.a.text : 'The agent is at work', at: working.since ?? run?.a.at ?? '', index: feed.length - 1, chapter, live: true, exchange: x?.key ?? you?.key })
   } else flush()
   return out
 }
