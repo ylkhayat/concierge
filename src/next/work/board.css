@@ -191,3 +191,34 @@
 .xb-sub-state { display: flex; gap: 0.5rem; }
 .xb-sub-state > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xb-excerpt pre { max-height: 5rem; }
+
+/* --- the map (mindmap.ts, mapLayout.ts): an open term is a labelled group on the dotted ground, no box around its parts;
+   only closed terms and red cards are boxes --- */
+.xb-region[data-map], .xb-region[data-map][data-zoom] { background: transparent; box-shadow: none; }
+.xb-region[data-map] > .xb-hit { height: 1.625rem; }
+.xb-region[data-map] > .xb-hit .xb-top { font-size: var(--text-meta); }
+.xb-region[data-map] > .xb-hit .xb-name { font-weight: 600; color: var(--fg-2); text-transform: none; }
+.xb-region[data-map] > .xb-hit .xb-sub-inline { display: none; }
+.xb-line[data-map] > .xb-hit .xb-name { font-weight: 500; color: var(--fg-1); }
+.xb-line[data-map] > .xb-hit .xb-top { color: var(--fg-3); }
+.xb-edge { position: absolute; top: 0; left: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-micro); line-height: 1.125rem; color: var(--fg-4); }
+.xb-edge[data-id$=':gives'] { text-align: right; }
+.xb-change { flex: none; border-radius: var(--radius-chip); padding: 0 0.3125rem; font-size: var(--text-micro); line-height: 1rem; color: var(--fg-3); background: var(--fill); }
+.xb-change[data-c='new'] { color: var(--st-ok-text); background: color-mix(in oklch, var(--st-ok) 14%, transparent); }
+.xb-change[data-c='removed'] { color: var(--fg-4); text-decoration: line-through; }
+.xb-red { margin-left: auto; flex: none; min-width: 1rem; border-radius: 9999px; padding: 0 0.3125rem; text-align: center; font-size: var(--text-micro); font-weight: 600; line-height: 1rem; color: var(--surface-1, #fff); background: var(--st-fail); }
+.xb-red + .xb-count, .xb-red ~ .xb-count { margin-left: 0.25rem; }
+/* a concern pinned to the term it criticises: red as its fill's tint and its mark, never an outline; settled: neutral, dimmed */
+.xb-card[data-map][data-kind='thread'] { background: color-mix(in oklch, var(--st-fail) 9%, var(--surface-2)); }
+.xb-card[data-map][data-kind='thread']:is([data-state='published'], [data-state='answered'], [data-state='resolved'], [data-state='outdated']) { background: var(--surface-2); opacity: 0.7; }
+.xb-more-faces { font-size: var(--text-micro); color: var(--fg-4); align-self: center; }
+.xb-maphead { position: absolute; top: 0.625rem; left: 0.875rem; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; pointer-events: none; }
+.xb-maphead > * { pointer-events: auto; }
+.xb-crumbs { display: flex; min-width: 0; align-items: center; overflow: hidden; }
+.xb-crumb { display: inline-flex; min-width: 0; align-items: center; }
+.xb-crumb .btn-ghost[aria-current] { font-weight: 600; color: var(--fg-1); }
+.xb-crumb > button { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xb-crumb { flex: 0 1 auto; }
+.xb-crumb:last-child { flex: none; }
+.xb-crumb > button { min-width: 0; }
+.xb-crumb > button { justify-content: flex-start; }

@@ -17,6 +17,7 @@ export type WNode = { key: string; parent?: string; kind: Kind; title: string; s
   // review feedback (feedback.ts): a concern's state and who asked, the file box it points at, what happened to it
   state?: import('./feedback.ts').ConcernState; who?: { login: string; avatar?: string }; pointsAt?: string; upd?: import('./feedback.ts').Update['kind']
   said?: string; hunk?: string; url?: string; thread?: number; lines?: string; draft?: string; log?: import('./feedback.ts').Update[]
+  term?: import('./mindmap.ts').Term; red?: number; endorse?: { login: string; avatar?: string }[] // the map (mindmap.ts): the Term it is; who stands behind a concern
   bar?: import('./feedback.ts').ConcernState[]; people?: { login: string; avatar?: string; state: string }[] // the Review's head: one segment per concern, who reviews
 }
 
@@ -207,7 +208,7 @@ export function foldBoard(base: Tree, events: Event[], local: Local = { kept: []
 
 /** What is open: a step's (and its focus's path), and yours on top. */
 export type View = { focus?: string; at?: string; open: Set<string>; closed: Set<string> }
-export type PlacedType = 'region' | 'line' | 'card' | 'row' | 'note' | 'more'
+export type PlacedType = 'region' | 'line' | 'card' | 'row' | 'note' | 'more' | 'text'
 export type Placed = Rect & { id: string; node?: string; type: PlacedType; depth: number; open?: boolean; count?: number; text?: string; big?: boolean }
 /** A structural line: the item's head to each component, a focused box's head to each of its boxes (rows inside a box have none). */
 export type Wire = { id: string; d: string }

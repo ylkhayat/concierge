@@ -27,7 +27,12 @@ import { useHeld } from '../../held.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
-import { explainPath, keepSame, useApi } from '../../query.ts'
+import { explainPath, keepSame, refresh, useApi } from '../../query.ts'
+import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
+import type { CardView } from '../../../server/discussions.ts'
+import type { Domain } from '../../../server/domain.ts'
+import { COST } from '../../thread/cards.ts'
+import { mapNodes, mapOf, type Lens } from './mindmap.ts'
 import { useRole, type Role } from '../../role.ts'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type Discussions, type View } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
@@ -65,6 +70,9 @@ let lastWhole = false
 const out = (url: string) => { window.open(url, '_blank', 'noreferrer') }
 type Row = Extract<MenuItem, { id: string }>
 type AnyButton = ReactElement<{ act?: Act; armed?: boolean; children?: ReactNode }>
+
+/** A card's structured view: as its agent wrote it, else made from its fields (Pair.tsx reads them the same way). */
+const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined => (c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined)
 
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
@@ -365,22 +373,24 @@ export function NextPrThread(given: PrThreadProps) {
   const concerns = useMemo(() => concernsOf(pr), [pr.threads, pr.waitingRefs, pr.replied, pr.fixWaiting, pr.fixLandedAt, pr.avatars]) // eslint-disable-line react-hooks/exhaustive-deps
   const prog = progressOf(concerns)
   const linesAt = useMemo(() => { const m = new Map<string, string[]>(); for (const c of concerns) { const l = linesOf(c); if (c.path && l && !settled(c.state)) m.set(c.path, [...(m.get(c.path) ?? []), l]) } return m }, [concerns])
-  const nodes = useMemo((): WNode[] => [
-    { key: 'change', kind: 'component', title: `#${pr.number} ${pr.title}`, sub: biz?.headline || facts.map((f) => f.text).slice(0, 2).join(' · '),
-      body: biz?.what || undefined, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
-    ...(o ? changeNodes(o.facts.changes).map((n) => (n.kind === 'file' && linesAt.has(n.key) ? { ...n, sub: `${n.sub} · ${linesAt.get(n.key)!.slice(0, 3).join(' ')}`, lines: linesAt.get(n.key)!.join(' ') } : n)) : []),
-    { key: 'checks', kind: 'component', title: 'Checks', sub: ci.tone === 'fail' && pr.ci?.failing?.length ? `${pr.ci.failing.length} failing` : ci.text, tone: ci.tone,
-      body: ci.tone === 'fail' ? undefined : `CI ${ci.text.toLowerCase()} on its head commit.` },
-    ...(ci.tone === 'fail' ? (pr.ci?.failing ?? []).map((f): WNode => ({ key: f, parent: 'checks', kind: 'check', title: f, sub: 'fails on the head commit', tone: 'fail', body: `\`${f}\` fails on the head commit.` })) : []),
-    { key: 'review', kind: 'component', title: 'Review', sub: prog.all ? `${prog.done} of ${prog.all} settled` : 'No feedback yet', tone: pr.awaiting ? 'wait' : prog.all > prog.done ? 'idle' : 'ok',
-      body: pr.awaiting ? `${pr.awaiting} of them wait on your answer.` : prog.all > prog.done ? 'None waits on you.' : undefined,
-      ...(prog.all && { bar: prog.segs }), people: (pr.verdicts ?? []).map((v) => ({ login: v.who, avatar: pr.avatars?.[v.who], state: v.state })) },
-    ...feedbackNodes(concerns, o ? o.facts.changes.map((c) => c.path).concat(changeNodes(o.facts.changes).filter((n) => n.kind === 'folder').map((n) => n.key)) : [], (s) => clock(s)),
-    ...questionNodes(talks.d),
-  ], [pr.number, pr.title, biz?.headline, biz?.what, o, ci.tone, ci.text, pr.ci?.failing, pr.unresolved, pr.awaiting, pr.verdicts, pr.avatars, concerns, prog, linesAt, talks.d]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the Board: the work as a map of its terms (mindmap.ts), cut by the lens you chose; each concern pinned to what it criticises
+  const [lens, setLens0] = useState<Lens>(() => { try { return localStorage.getItem('board-lens') === 'business' ? 'business' : 'technical' } catch { return 'technical' } })
+  const setLens = (l: Lens) => { setLens0(l); try { localStorage.setItem('board-lens', l) } catch { /* kept for this visit */ } }
+  const domainPath = `/prs/${enc(pr.id)}/domain`
+  const dom = useApi<{ domain: Domain | null; writing?: boolean }>(lens === 'business' ? domainPath : undefined)
+  const writeDomain = useAct(() => api(domainPath, {}), { onDone: () => refresh(domainPath) })
+  const iView = viewOf<Intent>(talks.d?.intent), understanding = viewOf<Understanding>(talks.d?.understanding)
+  const nodes = useMemo((): WNode[] => {
+    const root = mapOf({ lens, title: pr.title, intent: iView, understanding, domain: dom.data?.domain, ticket: props.ticket && { id: props.ticket.id, title: props.ticket.title },
+      checks: (pr.ci?.failing ?? []).map((f) => ({ name: f, tone: 'fail' as const })), ci: ci.tone,
+      write: { business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() }, technical: { label: 'Write it', go: () => void write.run() } } })
+    const { nodes: ns } = mapNodes(root, concerns, lens)
+    // who reviews, on the Solution: approved with a green mark, asked for changes with a red one; and how much is settled
+    return ns.map((n) => (n.key === 'solution' ? { ...n, people: (pr.verdicts ?? []).map((v) => ({ login: v.who, avatar: pr.avatars?.[v.who], state: v.state })), ...(prog.all && { bar: prog.segs }) } : n))
+  }, [lens, pr.title, iView, understanding, dom.data, props.ticket, pr.ci?.failing, ci.tone, concerns, prog, pr.verdicts, pr.avatars]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (
     <div className="work-boardcols">
-      <Board nodes={nodes} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout}
+      <Board nodes={nodes} map={{ lens, setLens }} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout}
              onAddress={(n) => steerMain(`Address the review thread ${n.thread ? `${n.thread} ` : ''}${n.paths?.[0] ? `on ${n.paths[0]}${n.lines ? ` ${n.lines}` : ''} ` : 'on the PR '}("${n.said ?? n.title}"): fix it if it asks for a change and draft the reply. Push nothing.`).then(() => toast('Sent to the agent'), (e: Error) => toast(e.message, 'error'))} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} />
       <Vitals key={whole ? 'stack' : 'own'} d={talks.d} card={card} scope={scopeSwitch} />
     </div>

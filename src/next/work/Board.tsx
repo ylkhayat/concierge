@@ -10,7 +10,7 @@
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
   ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
-  CircleDot, Clock, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
+  Box, Boxes, CircleAlert, CircleDot, Clock, Flag, Footprints, Map as MapIcon, Scale, Split, UserRound, Zap, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
   MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -23,7 +23,10 @@ import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
 import { exchangesOf, firstQuestion, gist, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
 import { Tip } from '../../design/Tip.tsx'
+import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
+import { layoutMap, MAP_HEAD } from './mapLayout.ts'
+import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
 import { UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import './board.css'
 
@@ -63,7 +66,9 @@ const UPD_ICON: Record<Update['kind'], LucideIcon> = { asked: MessageSquare, rep
 const Face = ({ who, mark }: { who: { login: string; avatar?: string }; mark?: string }) => (
   <span className="xb-face" data-v={mark} aria-hidden>{who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}</span>
 )
+const TERM_ICON: Record<TermKind, LucideIcon> = { work: MapIcon, problem: CircleAlert, actor: UserRound, context: Boxes, entity: Box, rule: Scale, step: Footprints, event: Zap, check: CircleCheck, file: FileCode, outcome: Flag, way: Split, pr: GitPullRequest, missing: SquareDashed }
 function iconOf(n: WNode, open: boolean): LucideIcon {
+  if (n.term) return n.term.kind === 'check' && n.tone === 'fail' ? CircleX : TERM_ICON[n.term.kind]
   if (n.kind === 'component') return n.key === 'change' ? GitPullRequest : n.key === 'ticket' ? SquareKanban : n.key === 'checks' ? (n.tone === 'fail' ? CircleX : CircleCheck)
     : n.key === 'review' ? MessagesSquare : n.key === 'agent' ? Bot : Target
   if (n.kind === 'folder') return open ? FolderOpen : Folder
@@ -81,7 +86,8 @@ const readLocal = (s: string): Local => { try { const v = JSON.parse(localStorag
 type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
 type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
 
-export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress }: {
+export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress, map }: {
+  map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
   onAddress?: (n: WNode) => void // a review concern: have the agent address it (the page sends it through its reply route)
   nodes: WNode[] // the components and their boxes (the page's facts)
   known?: Known // the explanation's facts, when there is one: a folder or file answers from them
@@ -113,7 +119,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const [local, setLocal] = useState(() => readLocal(subject))
   useEffect(() => setLocal(readLocal(subject)), [subject])
   const saveLocal = (l: Local) => { setLocal(l); try { localStorage.setItem(`board:${subject}`, JSON.stringify(l)) } catch { /* full: kept for this visit */ } }
-  const events = useMemo<BoardEvent[]>(() => talks.map((x) => ({ key: x.key, ops: [...(x.ops ?? []), ...autoOps(x, base)] })), [talks, base])
+  // (on the map, every key an op names resolves by its longest existing prefix: old runs' ops and pins keep their place)
+  const events = useMemo<BoardEvent[]>(() => {
+    const keys = new Set(base.nodes.keys()), to = (k: string) => (map ? resolveKey(k, keys) ?? k : k)
+    return talks.map((x) => ({ key: x.key, ops: [...(x.ops ?? []), ...autoOps(x, base)].map((o) => ({ ...o, ...('at' in o && o.at && { at: to(o.at) }), ...('from' in o && o.from && { from: to(o.from) }), ...('to' in o && o.to && { to: to(o.to) }), ...('in' in o && typeof o.in === 'string' && { in: to(o.in) }) }) as typeof o) }))
+  }, [talks, base, !!map]) // eslint-disable-line react-hooks/exhaustive-deps
   // a reply arrives: the pointer says so first (a beat, the board as it was), then it moves and draws, each drawn thing in
   // turn, and says "Drawing" until the last one has appeared
   const lastTalk = talks.at(-1)
@@ -159,16 +169,18 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const ptr = pointerOf({ working, last: lastItem }, { thinking: thinking && !arriving, drawing: drawing || arriving })
 
   const view: View = useMemo(() => {
-    const auto = step?.focus && tree.nodes.has(step.focus) ? rootOf(tree, step.focus) : undefined
+    // (on the map: the term the exchange is about, opened inside its parent)
+    const mapAuto = map && step?.focus && tree.nodes.has(step.focus) && tree.nodes.get(step.focus)!.parent ? step.focus : undefined
+    const auto = map ? (mapAuto && tree.nodes.get(mapAuto)!.parent !== tree.roots[0] ? tree.nodes.get(mapAuto)!.parent : undefined) : step?.focus && tree.nodes.has(step.focus) ? rootOf(tree, step.focus) : undefined
     const focus = hand.focus === null ? undefined : hand.focus ?? auto
     const at = pick?.at === 'node' ? pick.key : step?.at
     return {
       focus, at: at && tree.nodes.has(at) ? at : undefined,
-      open: new Set([...(step?.open ?? []), ...hand.open].filter((k) => !hand.closed.has(k))),
+      open: new Set([...(step?.open ?? []), ...(map && hand.focus === undefined && mapAuto ? [mapAuto] : []), ...hand.open].filter((k) => !hand.closed.has(k))),
       closed: new Set([...(step?.closed ?? []).filter((k) => !hand.open.has(k)), ...hand.closed]),
     }
-  }, [step, hand, pick, tree])
-  const laid = useMemo(() => layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }), [tree, folded.notes, view, fieldW, boardH])
+  }, [step, hand, pick, tree, !!map]) // eslint-disable-line react-hooks/exhaustive-deps
+  const laid = useMemo(() => (map ? layoutMap(tree, view, { w: fieldW, h: boardH }) : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH })), [tree, folded.notes, view, fieldW, boardH, !!map])
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
   const concernLinks = useMemo(() => [...new Set([view.at, over])].flatMap((k) => {
@@ -232,6 +244,17 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const toggle = (k: string) => {
     const n = tree.nodes.get(k)
     setCur(k)
+    if (map) {
+      // one rule at every depth: a box with parts opens inside its parent (its siblings step aside); the open one, clicked
+      // again, closes: its parent is opened inside its own parent instead
+      setPick({ at: 'node', key: k, q: 'what' })
+      if (!n || n.kind === 'thread' || !(tree.kids.get(k) ?? []).length) return
+      const top = tree.roots[0], up = (x?: string) => (x && x !== top ? tree.nodes.get(x)?.parent : undefined)
+      const isOpen = laid.items.some((i) => i.node === k && i.type === 'region')
+      if (isOpen) { const p = n.parent; setHand({ focus: up(p) === top || !up(p) ? undefined : up(p), open: new Set(p && p !== top ? [p] : []), closed: new Set() }) }
+      else setHand({ focus: n.parent === top ? undefined : n.parent, open: new Set([k]), closed: new Set() })
+      return
+    }
     if (n) setPick({ at: 'node', key: k, q: (n.kind === 'folder' || n.kind === 'file') && known ? firstQuestion({ name: n.title, paths: n.paths ?? [] }, known) : 'what' })
     // the part in focus stays in focus (a click opens a box, it does not take the board back to the overview)
     const keepZoom = (h: Hand) => (h.focus === undefined && laid.zoom ? { ...h, focus: laid.zoom } : h)
@@ -269,6 +292,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     } else if (e.key === 'f' && (cur ?? on)) { e.preventDefault(); focusOn(cur ?? on!) }
     else if (e.key === 'Escape' && laid.zoom) { e.preventDefault(); e.stopPropagation(); back() }
     else if (e.key === '0') { e.preventDefault(); fitAll() }
+    else if (map && (e.key === 'b' || e.key === 't')) { e.preventDefault(); map.setLens(e.key === 'b' ? 'business' : 'technical') }
     else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) { e.preventDefault(); openTalk(cur) }
   }
 
@@ -441,6 +465,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       const n = folded.notes.find((x) => x.id === p.id)
       return <div key={p.id} data-id={p.id} data-drawn className="xb-note" data-temp={n && !n.keep ? '' : undefined} style={at(p)}><span>{p.text}</span></div>
     }
+    if (p.type === 'text') return <p key={p.id} data-id={p.id} className="xb-edge" style={at(p)}>{p.text}</p>
     if (p.type === 'more') return <div key={p.id} data-id={p.id} className="xb-moreline" style={at(p)}>{p.text}</div>
     const n = tree.nodes.get(p.node!)!
     const I = iconOf(n, !!p.open), kids = p.count ?? 0
@@ -448,7 +473,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const detail = p.big ? detailOf(n) : undefined
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-rel={rel(n) ? '' : undefined} style={at(p)}
+           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-map={map ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
            onPointerEnter={n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
              aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
@@ -458,9 +483,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             <I aria-hidden className="size-3.5 shrink-0" />
             {n.who && p.type !== 'row' && <Face who={n.who} />}
             <span className="xb-name">{n.title}</span>
+            {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && <span className="xb-change" data-c={n.term.change}>{n.term.change}</span>}
+            {!!n.red && p.type !== 'card' && <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>{n.red}</span>}
+            {n.endorse && p.type === 'card' && <span className="xb-faces">{n.endorse.slice(0, 3).map((w) => <Face key={w.login} who={w} />)}{n.endorse.length > 3 && <span className="xb-more-faces">+{n.endorse.length - 3}</span>}</span>}
             {n.state && p.type === 'card' && p.h < 40 && <span className="xb-state">{WORD[n.state]}</span>}
-            {n.bar && p.type !== 'line' && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
-            {n.people && p.type !== 'row' && p.type !== 'line' && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
+            {n.bar && p.type !== 'line' && p.w > 320 && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
+            {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
             {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && <span className="xb-sub-inline">{n.sub}</span>}
             {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && <span className="xb-count">{kids}</span>}
             {n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
@@ -494,7 +522,22 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {routed.map(({ l, r }) => !l.label ? null : r.label
               ? <span key={`label:${l.id}`} className="xb-link-label" data-temp={l.keep ? undefined : ''} style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}>{l.label}</span>
               : <Tip key={`label:${l.id}`} text={l.label}><span className="xb-link-hit" style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }} /></Tip>)}
-            {zoomed && zr && (
+            {map && (() => {
+              // the way back: the whole work › the term in view › the part opened in it, each a click back to it
+              const top = tree.roots[0], F = laid.zoom ?? top
+              const opened = [...view.open].find((k) => tree.nodes.get(k)?.parent === F && laid.items.some((i) => i.node === k && i.type === 'region'))
+              const crumbs = [...pathTo(tree, F), ...(opened ? [opened] : [])]
+              const show = (c: string) => { const p = tree.nodes.get(c)?.parent; setHand(c === top ? { open: new Set(), closed: new Set() } : { focus: p === top ? undefined : p, open: new Set([c]), closed: new Set() }); setCur(c) }
+              return (
+                <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
+                  <nav className="xb-crumbs" aria-label="Where you are on the map">
+                    {(crumbs.length > 3 ? [crumbs[0], ...crumbs.slice(-2)] : crumbs).map((c, i, cs) => <span key={c} className="xb-crumb">{i > 0 && (i === 1 && cs.length < crumbs.length ? <span className="px-1 text-fg-4">…</span> : null)}{i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}<Button variant="ghost" size="sm" aria-current={i === cs.length - 1 ? 'location' : undefined} aria-label={i === 0 ? tree.nodes.get(c)?.title : undefined} onClick={() => show(c)}>{i === 0 && cs.length > 1 ? <MapIcon aria-hidden className="size-3.5" /> : <span className="truncate">{tree.nodes.get(c)?.title}</span>}</Button></span>)}
+                  </nav>
+                  <Tabs size="sm" label="Lens" value={map.lens} onChange={(v) => map.setLens(v as Lens)} options={[{ id: 'business', label: 'Business' }, { id: 'technical', label: 'Technical' }]} />
+                </div>
+              )
+            })()}
+            {zoomed && zr && !map && (
               <Button variant="ghost" size="sm" keys="Esc" tip="Back out: the whole board" className="xb-back" style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }} onClick={back}>
                 {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
               </Button>
