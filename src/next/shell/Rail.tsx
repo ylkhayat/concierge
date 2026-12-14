@@ -30,13 +30,13 @@ function PlaceLink({ p, labelled, side = 'right' }: { p: Place; labelled: boolea
 }
 
 /** The rail, from 700 up. `foot`: the Status control and you. */
-export function Rail({ places, more, moreOn, moreName, labelled, foot }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; labelled: boolean; foot: ReactNode }) {
+export function Rail({ places, more, moreOn, moreName, moreIcon: MoreIcon = Ellipsis, labelled, foot }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; moreIcon?: LucideIcon; labelled: boolean; foot: ReactNode }) {
   return (
-    <nav aria-label="Places" className={`flex shrink-0 flex-col gap-1 border-r border-line bg-bg-rail px-2 py-3 ${labelled ? 'w-20' : 'w-16'}`}>
+    <nav aria-label="Places" className={`rail flex shrink-0 flex-col gap-1 border-r border-line bg-bg-rail px-2 py-3 ${labelled ? 'w-20' : 'w-16'}`}>
       {places.map((p) => <PlaceLink key={p.key} p={p} labelled={labelled} />)}
       {/* while one of its views is open, it names it (same icon, same width): the rail says where you are */}
       <Menu variant="ghost" label={moreName ? `${moreName}, in More` : 'More'} tip={labelled ? undefined : moreName ?? 'More'} tipSide="right" side="right" align="start" items={more} className={item(labelled, moreOn)}>
-        <Ellipsis aria-hidden className="size-5" />
+        <MoreIcon aria-hidden className="size-5" />
         {labelled && <Name>{moreName ?? 'More'}</Name>}
       </Menu>
       <span className="flex-1" />
@@ -46,13 +46,13 @@ export function Rail({ places, more, moreOn, moreName, labelled, foot }: { place
 }
 
 /** Under 700: four along the bottom, each a full 56px target. */
-export function BottomBar({ places, more, moreOn, moreName, anchor }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; anchor: Ref<HTMLElement> }) {
+export function BottomBar({ places, more, moreOn, moreName, moreIcon: MoreIcon = Ellipsis, anchor }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; moreIcon?: LucideIcon; anchor: Ref<HTMLElement> }) {
   return (
     <nav ref={anchor} aria-label="Places" className="flex shrink-0 gap-1 border-t border-line bg-bg-rail px-2 py-1" style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}>
       {places.map((p) => <span key={p.key} className="min-w-0 flex-1"><PlaceLink p={p} labelled side="top" /></span>)}
       <span className="min-w-0 flex-1">
         <Menu variant="ghost" label={moreName ? `${moreName}, in More` : 'More'} side="top" align="end" items={more} className={item(true, moreOn)}>
-          <Ellipsis aria-hidden className="size-5" />
+          <MoreIcon aria-hidden className="size-5" />
           <Name>{moreName ?? 'More'}</Name>
         </Menu>
       </span>

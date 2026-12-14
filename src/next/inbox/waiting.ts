@@ -98,3 +98,14 @@ export function summaryOf(items: Item[]): Summary[] {
   }
   return [group('Needs you', needsYou(items)), group('To review', toReview(items))].filter((g) => g.n)
 }
+
+/** After the first item, what else waits, in one plain sentence: "then 4 more questions, 1 failed run, 5 PRs with
+ *  feedback". Empty when nothing is left. Counts what is "next" too, in its own words, so it says everything the list does. */
+export function thenOf(rest: Pick<Item, 'rank'>[]): string {
+  const WORDS: Record<Rank, [string, string]> = {
+    asks: ['question', 'questions'], failed: ['failed run', 'failed runs'], yours: ['PR with feedback', 'PRs with feedback'],
+    review: ['PR to review', 'PRs to review'], partway: ['review in progress', 'reviews in progress'], start: ['ticket to start', 'tickets to start'],
+  }
+  const parts = RANKS.map((r) => ({ r, k: rest.filter((i) => i.rank === r).length })).filter((x) => x.k).map(({ r, k }, i) => `${k}${i === 0 ? ' more' : ''} ${WORDS[r][k === 1 ? 0 : 1]}`)
+  return parts.length ? `then ${parts.join(', ')}` : ''
+}

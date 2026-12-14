@@ -59,6 +59,7 @@ const SkillsWorkspace = lazy(() => import('../components/SkillsWorkspace.tsx').t
 const PlansWorkspace = lazy(() => import('../components/PlansWorkspace.tsx').then((m) => ({ default: m.PlansWorkspace })))
 const Waiting = () => <div className="flex h-full min-h-40 items-center justify-center"><Spinner size="lg" className="text-fg-3" /></div>
 
+const MORE_ICON: Partial<Record<Dest, LucideIcon>> = { standup: ClipboardList, skills: Library, codebase: MapIcon, plans: Network, design: MapIcon }
 const NAMES: Record<Dest, string> = { inbox: 'Inbox', work: 'Work', agents: 'Agents', standup: 'Standup', skills: 'Skills', plans: 'Plans', design: 'Design', codebase: 'Codebase' }
 const chordOf = (key: string) => VIEWS.find((v) => v.key === key)?.chord
 /** The Work list last looked at, per browser (its own key: the old shell's `mode:*` and `place:*` are left alone). */
@@ -343,7 +344,7 @@ export function NextApp() {
   return (
     <div ref={setRoot} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
       {arr !== 'one' && (
-        <Rail places={[...main, ...own]} more={plain(moreItems)} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} labelled={labelled} foot={<>
+        <Rail places={[...main, ...own]} more={plain(moreItems)} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} moreIcon={moreOn ? MORE_ICON[dest] : undefined} labelled={labelled} foot={<>
           <AlertsButton pop={alertsPop} labelled={labelled} />
           <StatusButton pop={statusPop} labelled={labelled} />
           <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={plain(youItems)} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
@@ -409,7 +410,7 @@ export function NextApp() {
         </div>
       </div>
       {arr === 'one' && (
-        <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined} more={plain([
+        <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined} moreIcon={moreOn || dest === 'plans' || dest === 'design' ? MORE_ICON[dest] : undefined} more={plain([
           ...own.map((p) => ({ id: p.key, label: p.label, icon: p.icon, keys: p.keys, onSelect: p.go })), ...moreItems,
           { separator: true }, { id: 'status', label: 'Status', icon: Pulse, hint: 'The sync, this machine, spend and load', onSelect: () => toggleStatus(statusPop.current, bar.current, { side: 'top', align: 'end' }) },
           ...youItems.slice(1),

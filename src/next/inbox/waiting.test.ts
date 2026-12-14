@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PrView, TicketView } from '../../../server/index.ts'
-import { inboxOf, needsYou, summaryOf, shippedToday, toReview, type Rules } from './waiting.ts'
+import { inboxOf, needsYou, summaryOf, shippedToday, thenOf, toReview, type Rank, type Rules } from './waiting.ts'
 
 // the lists' own rules, as they stand in PrList.tsx (waiting) and ExecList.tsx (groupOf)
 const rules: Rules = {
@@ -94,4 +94,11 @@ test('the home pane gets one line per kind under each counted section, and its s
   assert.deepEqual(s[0].kinds.map((k) => [k.label, k.n, k.first.id]), [['Asked you a question', 2, 'AC-2'], ['Approved: yours to merge', 1, 'acme/app#3'], ['Review threads to answer', 2, 'acme/app#4']])
   assert.equal(s[0].kinds.reduce((n, k) => n + k.n, 0), s[0].n)
   assert.deepEqual(summaryOf(inboxOf([], [ticket('AC-1', 'todo')], rules)), [], 'what could be started is not something that waits')
+})
+
+test('the home pane says what comes after the first item in one plain sentence', () => {
+  const at = (...ranks: Rank[]) => ranks.map((rank) => ({ rank }))
+  assert.equal(thenOf([]), '')
+  assert.equal(thenOf(at('asks', 'asks', 'asks', 'asks', 'failed', 'yours', 'yours', 'yours', 'yours', 'yours')), 'then 4 more questions, 1 failed run, 5 PRs with feedback')
+  assert.equal(thenOf(at('start')), 'then 1 more ticket to start')
 })

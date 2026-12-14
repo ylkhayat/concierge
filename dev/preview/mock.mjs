@@ -253,6 +253,10 @@ http.createServer(async (req, res) => {
     const phase = updateNow ? 'restarting' : updateAsked && process.env.MOCK_UPDATE === 'behind' ? 'building' : process.env.MOCK_UPDATE
     return json(res, { deployed: 'aaaaaaa', latest: { sha: 'bbbbbbbcccc', n: 812 }, status: phase === 'behind' ? { phase: 'idle', text: '', busy: false } : { phase, text: phase === 'draining' ? 'Built; waiting for 2 agents to finish' : 'Building v812', busy: true } })
   }
+  // the batch writes of the lists (Work's "Run together"): accepted, nothing runs
+  if (req.method === 'POST' && p === '/review/run') return json(res, { ok: true })
+  if (req.method === 'POST' && p === '/exec/plan') { const b = await bodyOf(req); return json(res, { stacks: (b.ids ?? []).map((i) => [i]), why: 'Nothing builds on another' }) }
+  if (req.method === 'POST' && p === '/exec') { const b = await bodyOf(req); return json(res, { stacks: b.stacks ?? (b.ids ?? []).map((i) => [i]) }) }
   // MOCK_HELD=1: no machine can work on acme/app now (the work pages are read only)
   if (process.env.MOCK_HELD && p === '/repos/held') return json(res, { 'acme/app': 'the studio is offline' })
   if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {

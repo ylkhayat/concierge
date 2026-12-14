@@ -6,3 +6,11 @@
 @media (max-width: 699.98px) { [data-detail][data-work-back='show'] .work-back { min-height: 2.75rem; } }
 /* a finger: the rows of every menu are at least 40px */
 @media (pointer: coarse) { .menu-item { min-height: 2.5rem; } }
+/* what opens from the rail (More, You) sits 8px off the rail's edge: the rail pads its buttons by 8px, the popover's own gap is 6px */
+.rail > .menu-pop { margin-left: 1.0625rem; }
+/* Settings' list inside the new shell: 40px rows with a pointer, 44px for a finger or a narrow window */
+.set-row { min-height: 2.5rem; }
+@media (pointer: coarse), (max-width: 699.98px) { .set-row { min-height: 2.75rem; } }
+/* a list's body, replaced by another (pull requests, tickets): it fades in, opacity only */
+.list-body { animation: fade-in 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .list-body { animation: none; } }

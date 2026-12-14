@@ -49,6 +49,8 @@ new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__shifts
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); for (const [k, v] of Object.entries(${process.env.SHOT_LS ?? '{}'})) localStorage.setItem(k, v) } catch {}\n${rec}` })
 await send('Page.navigate', { url })
 await sleep(Number(process.env.SHIFT_LOAD) || 5000)
+// SHIFT_HOVER=x,y: a real pointer parked there for the steps (a list holds still while it is read)
+if (process.env.SHIFT_HOVER) { const [x, y] = process.env.SHIFT_HOVER.split(',').map(Number); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }) }
 for (const [i, step] of (process.env.SHIFT_STEPS ?? '').split(';;').filter(Boolean).entries()) {
   const r = await send('Runtime.evaluate', { expression: `window.__mark = ${JSON.stringify(`step ${i + 1}`)}; (() => { ${step} })()`, returnByValue: true })
   console.log(`step ${i + 1}:`, JSON.stringify(r.result?.value ?? r.exceptionDetails?.text ?? null))
