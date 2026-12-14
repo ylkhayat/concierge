@@ -23,6 +23,15 @@ const SCREENS = [
   ['work', 'pr-107', pr(107), 'developer'],
   ['work', 'pr-110', pr(110), 'developer'],
   ['work', 'pr-111', pr(111), 'developer'],
+  // the work pages' second slide and their Explain sheet, by URL (?pane= on a PR, ?tpane= on a ticket)
+  ['work-more', 'ticket-200-picture', '/ship?tpane=picture#AC-200', 'developer'],
+  ['work-more', 'ticket-200-explain', '/ship?tpane=ticket#AC-200', 'developer'],
+  ['work-more', 'pr-102-picture', '/review?pane=picture#acme/app%23102', 'developer'],
+  ['work-more', 'pr-102-explain', '/review?pane=explain#acme/app%23102', 'developer'],
+  ['work-more', 'pr-107-picture', '/review?pane=picture#acme/app%23107', 'developer'],
+  ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],
+  ['work-more', 'pr-111-picture', '/review?pane=picture#acme/app%23111', 'developer'],
+  ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many
