@@ -3,7 +3,7 @@
 // inbox's), one line, nothing wraps: the page below starts at the same y on every view.
 import { CircleHelp, Ellipsis } from 'lucide-react'
 import './kit.css'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 
@@ -44,6 +44,9 @@ export function useRowKeys(box: { current: HTMLElement | null }, back?: () => vo
   }, [box, on])
 }
 
+/** The way back to a list that is a pane of its own: a view that has one provides it, and every heading under it starts with it. */
+export const BackLead = createContext<ReactNode>(undefined)
+
 export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, help, className = '' }: {
   /** what the view is for and its real keys, behind a quiet "?" */
   help?: Help
@@ -67,6 +70,8 @@ export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot
   moreLabel?: string
   className?: string
 }) {
+  const back = useContext(BackLead)
+  lead ??= back
   return (
     <header className={`flex h-14 min-w-0 shrink-0 items-center gap-3 px-5 ${className}`}>
       {lead}

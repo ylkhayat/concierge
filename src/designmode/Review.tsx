@@ -28,7 +28,8 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   // each control is its own write: the one pressed spins, ticks, or says why it failed beside it. The answer is the PR's
   // visuals as they now are (the same as the read), so the page shows it in that same moment
   const told = (msg?: (v: Full) => string | undefined) => ({ onDone: (v: Full) => { remember(path, v); void refresh('/visuals'); const m = msg?.(v); if (m) toast(m) } })
-  const stop = useAct((): Promise<Full> => api(path, { cancel: true }), told(() => 'Stopped'))
+  // the new design: Stopped carries Undo (capture again); a stop is one slip of the pointer from "Capture now"
+  const stop = useAct((): Promise<Full> => api(path, { cancel: true }), { onDone: (v: Full) => { remember(path, v); void refresh('/visuals'); toast('Stopped', 'ok', designNow() === 'next' ? { undo: () => void capture.run() } : undefined) } })
   const capture = useAct((): Promise<Full> => api(path, { capture: true }), told(() => 'Capturing its screens'))
   const setting = useAct((v: 'repo' | 'on' | 'off'): Promise<Full> => api(path, { override: v === 'repo' ? null : v }).then((r: Full) => Object.assign(r, { asked: v })),
     told((r) => { const v = (r as Full & { asked?: string }).asked; return v === 'repo' ? `Follows ${r.repo}: ${modeWord[r.mode]}` : v === 'on' ? 'Captured for every commit' : 'Not captured' }))
@@ -53,15 +54,15 @@ export function VisualsView({ id, feed, toast }: { id: string; feed: Activity[];
   return (
     <div className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
       {nx && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageHead stack name={<Tip text={p.title} side="bottom" align="start"><h1 className="truncate text-title font-semibold leading-snug text-fg-1">{p.title}</h1></Tip>}
-                  sub={<><span>{p.repo.split('/')[1]}#{p.number} · </span><span className={TONE[s.tone]}>{s.text}</span></>}
+        <PageHead wrap name={<Tip text={p.title} side="bottom" align="start"><h1 className="truncate text-title font-semibold text-fg-1">{p.title}</h1></Tip>}
+                  sub={`${p.repo.split('/')[1]}#${p.number}`}
                   primary={<>
                     {busy(p.task) ? <Btn variant="outline" size="sm" icon={Square} act={stop}>Stop</Btn> : <Btn variant="primary" size="sm" icon={Camera} act={capture}>Capture now</Btn>}
                   </>} more={more} moreDot={unread} moreLabel={unread ? 'More about this PR (new remarks in the conversation)' : 'More about this PR'} />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="max-w-5xl space-y-3 px-5 pb-6">
             {setting.error && <Why>{setting.error}</Why>}
-            {p.ui?.is && <p className="truncate text-meta text-fg-3">{p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}</p>}
+            <p className="truncate text-meta text-fg-3"><span className={TONE[s.tone]}>{s.text}</span>{p.ui?.is && ` · ${p.ui.why.charAt(0).toUpperCase() + p.ui.why.slice(1)}`}</p>
             {p.sets.length > 1 && (
               <Tabs size="sm" label="Capture" value={set!.sha} onChange={(x) => setSha(x)}
                     options={p.sets.slice(0, 6).map((x) => ({ id: x.sha, label: `${x.sha.slice(0, 7)}${x.sha === p.headSha ? ' · latest' : ''}`, title: new Date(x.at).toLocaleString() }))} />

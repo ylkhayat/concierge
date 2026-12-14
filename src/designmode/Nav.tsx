@@ -6,7 +6,7 @@ import type { DesignView } from '../modes.ts'
 import { useApi } from '../query.ts'
 import { inSettings } from '../copy.ts'
 import { designNow } from '../lib.ts'
-import { BESIDE, LIST_W, PageHead, useBoxWidth } from '../next/kit/PageHead.tsx'
+import { BackLead, BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { Button } from '../design/Button.tsx'
 import { Empty as KitEmpty } from '../design/Empty.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -48,20 +48,22 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
   // the new design: the inbox's section label and its flat rows (the same inset, a wash for the open one)
   const lbl = (old: string) => (nx ? 'label mt-1 flex h-8 items-center px-5 text-fg-4' : `label px-2.5 ${old} text-fg-4`)
   const rowCls = (on: boolean, old: string, block?: boolean) => (nx ? `${block ? 'block' : 'flex gap-2'} px-5 py-2 text-left ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}` : `${old} ${on ? 'sel-row' : 'hover:bg-hover'}`)
+  useRowKeys(root, nx && !beside && !listing && current ? () => setListing(true) : undefined, nx)
   const roomy = !aspect && !!current?.startsWith('repo:')
   const name = current?.startsWith('repo:') ? `${current.slice(5).split("/")[1]} · ${aspect ? view : 'map'}` : ticket ? ticket.title : prs.find((p) => p.id === current)?.title
   return (
     <div ref={root} className="flex h-full min-h-0">
       <nav aria-label="Design" style={beside ? LIST_W : undefined}
            className={nx ? `${beside ? 'flex' : listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col border-r border-line` : `${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'lg:flex lg:w-60'}`}>
-        {nx && <PageHead name="Design" />}
+        {nx && <PageHead name="Design" sub={list.data ? `${prs.length} pull request${prs.length === 1 ? '' : 's'} · ${repos.length} map${repos.length === 1 ? '' : 's'}` : undefined}
+                         help={{ what: 'What each pull request looks like before and after, captured from its Storybook or the running app, and the map of each product.', keys: [['j / k', 'walk the list'], ['Esc', 'back to the list'], ['Marks', 'in a capture point at what changed']] }} />}
         <div className={nx ? 'flex min-h-0 flex-1 flex-col overflow-y-auto pb-3' : 'contents'}>
         {aspect ? <>
           <p className={lbl('pb-1 pt-2')}>Projects</p>
           {!list.data && <NavLoading rows={2} tall={false} />}
           {list.data && !repos.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}.</p>}
           {repos.map((r) => (
-            <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
+            <Button variant="bare" key={r.repo} data-row onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {view === 'tokens' ? <SwatchBook className="size-4 text-fg-3" /> : <Component className="size-4 text-fg-3" />}
               </span>
@@ -78,7 +80,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         {prs.map((p) => {
           const s = standing(p, p.latest?.sha)
           return (
-            <Button variant="bare" key={p.id} onClick={() => pickItem(p.id)} className={rowCls(current === p.id, 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
+            <Button variant="bare" key={p.id} data-row onClick={() => pickItem(p.id)} className={rowCls(current === p.id, 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {p.latest?.thumb ? <img src={shotUrl(p.id, p.latest.sha, p.latest.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Images className="size-4 text-fg-4" />}
               </span>
@@ -92,7 +94,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         })}
         {repos.length > 0 && <p className={lbl('pb-1 pt-3')}>Maps</p>}
         {repos.map((r) => (
-          <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
+          <Button variant="bare" key={r.repo} data-row onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
             <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
               {r.baseline?.thumb ? <img src={shotUrl(baselineKey(r.repo), r.baseline.sha, r.baseline.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <LayoutTemplate className="size-4 text-fg-4" />}
             </span>
@@ -104,7 +106,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         ))}
         {tickets.length > 0 && <p className={lbl('pb-1 pt-3')}>Tickets</p>}
         {tickets.map((t) => (
-          <Button variant="bare" key={t.id} onClick={() => pickItem(`ticket:${t.id}`)} className={rowCls(current === `ticket:${t.id}`, 'rounded-ctl px-2.5 py-1.5 text-left', true)}>
+          <Button variant="bare" key={t.id} data-row onClick={() => pickItem(`ticket:${t.id}`)} className={rowCls(current === `ticket:${t.id}`, 'rounded-ctl px-2.5 py-1.5 text-left', true)}>
             <span className="block truncate text-small text-fg-1">{t.title}</span>
             <span className="block truncate text-micro text-fg-3">{t.id}{t.prs.length ? ` · ${t.prs.length} PR${t.prs.length === 1 ? '' : 's'}` : ' · no PR yet'}</span>
           </Button>
@@ -112,9 +114,10 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
         </>}
         </div>
       </nav>
+      <BackLead.Provider value={nx && !beside && current ? <Button variant="ghost" size="sm" icon={ArrowLeft} label="All designs" onClick={() => setListing(true)} /> : undefined}>
       <div className={`min-w-0 flex-1 flex-col ${nx ? (beside || !listing ? 'flex' : 'hidden') : listing ? (roomy ? 'hidden xl:flex' : 'hidden lg:flex') : 'flex'}`}>
         {current && (
-          <Button variant="bare" onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${nx ? (beside ? 'hidden' : '') : roomy ? 'xl:hidden' : 'lg:hidden'}`}>
+          <Button variant="bare" onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${nx ? 'hidden' : roomy ? 'xl:hidden' : 'lg:hidden'}`}>
             <ArrowLeft className="size-4 shrink-0 text-fg-3" /><span className="shrink-0 font-medium text-fg-1">All designs</span>{!nx && <span className="min-w-0 flex-1 truncate text-fg-3">{name}</span>}
           </Button>
         )}
@@ -126,12 +129,14 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
           : <Empty />}
         </div>
       </div>
+      </BackLead.Provider>
     </div>
   )
 }
 
 export const Empty = () => (
   <KitEmpty className="h-full p-8" icon={Palette} title="What your pull requests look like, before and after"
+            action={designNow() === 'next' ? <Button variant="quiet" onClick={() => dispatchEvent(new CustomEvent('concierge:settings', { detail: 'repos' }))}>Turn visuals on</Button> : undefined}
             hint={<>Turn visuals on for a repository ({inSettings('repos')}), and each PR that changes what people see gets its screens captured: from its Storybook stories, else from the running app.</>} />
 )
 

@@ -8,7 +8,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
 import { api, designNow, flowControls, useIsDark, type Health, calm } from '../lib.ts'
-import { PageHead } from '../next/kit/PageHead.tsx'
+import { PageHead, useRowKeys } from '../next/kit/PageHead.tsx'
 import { edgeTypes, layoutTree, nodeTypes, SYSTEM_ICON, viewportFor, type Card, type Link, type TNode } from './Explain.tsx'
 import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
@@ -97,6 +97,8 @@ function businessTree(d: Data): { roots: TNode[]; links: Link[] } {
   const ids = new Set(roots.map((r) => r.card.id))
   return { roots, links: (d.skeleton?.edges ?? []).filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => ({ from: e.from, to: e.to, label: e.label, weight: 1 })) }
 }
+
+const CODEBASE_HELP = { what: 'A map of what each folder of a repository does, in business terms or technical ones. Open a box to go deeper.', keys: [['/', 'find a folder'], ['↵', 'reveal the first match'], ['Esc', 'clears the search']] as [string, string][] }
 
 function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
   /** the new design, where the shell shows no list beside the map: the list is a pane of its own (kept above, since each repository is its own map) */
@@ -206,29 +208,35 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
 
   const nx = designNow() === 'next'
   // the shell shows the repositories in a column beside the map when there is room; where it doesn't (and there is more than one) this view lists them itself
-  const root = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null), shell = useRef<HTMLElement | null>(null)
   const [shellList, setShellList] = useState(true)
+  const single = repos.length < 2
   useLayoutEffect(() => {
     const m = root.current?.closest('main')
     if (!nx || !m) return
-    const f = () => setShellList(!!m.previousElementSibling)
+    shell.current = m.parentElement
+    const side = m.previousElementSibling as HTMLElement | null
+    // one repository has nothing to choose from: no column for it, the map takes the width (the shell draws it at 1100px and up)
+    if (single && side) side.style.display = 'none'
+    const f = () => setShellList(!!side && side.style.display !== 'none' && getComputedStyle(side).display !== 'none')
     f()
     const ro = new ResizeObserver(f)
     if (m.parentElement) ro.observe(m.parentElement)
-    return () => ro.disconnect()
-  }, [nx])
+    return () => { ro.disconnect(); if (side) side.style.display = '' }
+  }, [nx, single])
   const own = nx && !shellList && repos.length > 1
+  useRowKeys(shell, own && pane === 'map' ? () => setPane('list') : undefined, nx)
   const [now] = useState(Date.now)
   if (own && pane === 'list') return (
     <div ref={root} className="flex h-full min-h-0 flex-col">
-      <PageHead name="Codebase" sub={`${repos.length} repositories`} />
+      <PageHead name="Codebase" sub={`${repos.length} repositories`} help={CODEBASE_HELP} />
       <div className="min-h-0 flex-1 border-t border-line"><RepoList selected={repo} onSelect={(r) => { setPane('map'); onRepo(r) }} now={now} /></div>
     </div>
   )
   return (
     <div ref={root} className={nx ? 'flex h-full min-h-0 flex-col' : 'flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8'}>
       {nx && <PageHead name="Codebase" lead={own ? <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All repositories</Button> : undefined}
-                       sub={<><span className="font-mono text-fg-2">{repo}</span>{d ? <> · {d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</> : null}</>}
+                       help={CODEBASE_HELP} sub={<><span className="font-mono text-fg-2">{repo}</span>{d ? <> · {d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</> : null}</>}
                        more={repos.length > 1 ? [{ heading: 'Codebase of' }, ...repos.map((r) => ({ id: `repo:${r}`, label: r, icon: r === repo ? Check : undefined, onSelect: () => onRepo(r) }))] : undefined} moreLabel="Other repositories" />}
       {/* heading, like a PR's: what you are looking at, and at which commit */}
       {!nx && <header className="shrink-0 space-y-2">
@@ -264,7 +272,7 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
           <div className="relative">
             <label className={`flex w-72 max-w-full items-center gap-2 rounded-ctl px-3 py-1.5 text-body transition-all focus-within:ring-2 focus-within:ring-accent/60 ${nx ? 'bg-fill' : 'bg-fill/60 ring-1 ring-line hover:ring-line-strong'}`}>
               <Search className="size-3.5 text-fg-3" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a folder or what it does" className="w-full bg-transparent outline-none placeholder:text-fg-3"
+              <input data-filter value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a folder or what it does" className="w-full bg-transparent outline-none placeholder:text-fg-3"
                      onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) reveal(results[0][0]); if (e.key === 'Escape') setQuery('') }} />
             </label>
             {results.length > 0 && (
@@ -309,7 +317,7 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
                 ? <><span className="font-medium">{plan.toMap} folder{plan.toMap === 1 ? '' : 's'} changed</span> on {d.meta.branch} since this map.</>
                 : <><span className="font-medium">Partly mapped:</span> {plan.known} of {plan.folders} folders, {plan.toMap} to go.</>}</span>
               {(() => { const say = `${!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~$${plan.estimateUsd.toFixed(2)}`; return nx
-                ? <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" icon={RefreshCw} label={say} act={mapAct} why="none" onClick={() => startMap()} className="ml-auto" />
+                ? <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" icon={RefreshCw} act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">{!plan.toMap ? 'Redraw' : plan.complete ? 'Update' : 'Finish mapping'} · ~${plan.estimateUsd.toFixed(2)}</Btn>
                 : <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">{say}</Btn> })()}
             </>
           )}
