@@ -288,3 +288,48 @@
 .xb-thread .xb-stance:has(svg) { display: inline-flex; padding: 0.125rem; }
 .xb-rounds-list { flex-wrap: nowrap; gap: 0.25rem; overflow: hidden; white-space: nowrap; }
 .xb-round-dot { display: inline-flex; align-items: center; gap: 0.1875rem; }
+/* --- the Next panel (Next.tsx): the path to done beside the ways forward, in the thread cards' look --- */
+.nx { container-type: inline-size; height: 100%; min-height: 0; padding: 0.75rem 1rem; }
+.nx-in { display: grid; height: 100%; min-height: 0; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 0.75rem 1rem; }
+.nx-path { display: flex; min-height: 0; flex-direction: column; gap: 0.125rem; overflow: hidden; }
+.nx-stop { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 0.5rem; padding: 0.1875rem 0.5rem; border-radius: var(--radius-ctl); font-size: var(--text-meta); color: var(--fg-3); }
+.nx-stop-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-count { margin-left: 0.375rem; font-size: var(--text-micro); color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.nx-stop[data-state='done'] { color: var(--fg-2); }
+.nx-stop[data-state='done'] .nx-mark { color: var(--st-ok); }
+.nx-stop[data-state='blocked'] { color: var(--st-fail-text); }
+.nx-stop[data-state='later'] .nx-mark { color: var(--fg-4); }
+.nx-stop[data-state='now'] { background: color-mix(in oklch, var(--accent) 12%, transparent); color: var(--fg-1); font-weight: 500; }
+.nx-stop[data-state='now'] .nx-mark { color: var(--accent-text); }
+.nx-todo { grid-column: 2 / -1; font-size: var(--text-micro); font-weight: 400; color: var(--accent-text); }
+.nx-stop[data-state='blocked'] .nx-todo { color: var(--st-fail-text); }
+.nx-ways { display: grid; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr)); align-content: start; gap: 0.5rem; overflow-y: auto; }
+.nx-way { display: flex; min-width: 0; flex-direction: column; gap: 0.375rem; padding: 0.5rem 0.625rem; border-radius: var(--radius-card); background: var(--surface-2); box-shadow: var(--e1); }
+.nx-way[data-rec] { background: color-mix(in oklch, var(--accent) 7%, var(--surface-2)); }
+.nx-way-head { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.375rem; font-size: var(--text-meta); }
+.nx-way-name { min-width: 0; font-weight: 600; line-height: 1.25; color: var(--fg-1); }
+.nx-rec { flex: none; border-radius: var(--radius-chip); padding: 0 0.3125rem; font-size: var(--text-micro); color: var(--accent-text); background: color-mix(in oklch, var(--accent) 14%, transparent); }
+.nx-by { margin-left: auto; flex: none; font-size: var(--text-micro); color: var(--fg-4); }
+.nx-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.625rem; font-size: var(--text-micro); color: var(--fg-3); }
+.nx-step { display: inline-flex; align-items: center; }
+.nx-step-in, .nx-decide { display: inline-flex; align-items: center; gap: 0.25rem; }
+.nx-decide { height: auto; padding: 0 0.125rem; font-size: var(--text-micro); color: var(--st-wait-text, var(--fg-2)); }
+.nx-step[data-state='done'] { color: var(--st-ok-text, var(--fg-2)); }
+.nx-step[data-state='failed'] { color: var(--st-fail-text); }
+.nx-step:is([data-state='running'], [data-state='started'], [data-state='sent']) { color: var(--st-run-text, var(--fg-1)); }
+.nx-go { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: auto; }
+.nx-going { font-size: var(--text-micro); color: var(--st-run-text, var(--fg-2)); }
+.nx-idle { display: flex; align-items: center; gap: 0.75rem; align-self: start; font-size: var(--text-body); color: var(--fg-2); }
+.nx-why { grid-column: 1 / -1; font-size: var(--text-micro); color: var(--st-fail-text); }
+@media (prefers-reduced-motion: reduce) { .nx-step .animate-spin { animation: none; } }
+/* a narrow lane (the map beside the thread cards at 1440): the path is one row of stops, the one you are at in words */
+@container (max-width: 40rem) {
+  .nx-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.5rem; }
+  .nx-in .nx-path { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0.25rem; }
+  .nx-in .nx-stop { grid-template-columns: auto auto; padding: 0.1875rem 0.375rem; }
+  .nx-in .nx-stop:not([aria-current]) .nx-stop-name { display: none; }
+  .nx-in .nx-stop[aria-current] { grid-template-columns: auto auto; }
+  .nx-in .nx-stop[aria-current] .nx-stop-name { display: none; }
+  .nx-in .nx-stop[aria-current] .nx-todo { grid-column: auto; white-space: nowrap; font-size: var(--text-meta); font-weight: 500; }
+  .nx-in .nx-stop[aria-current] .nx-mark { display: none; }
+}

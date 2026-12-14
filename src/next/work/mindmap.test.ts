@@ -168,5 +168,8 @@ test('the ways forward hang under the Outcome, the stack as a chain under the ro
   const next = m.parts[2].parts.find((p) => p.key === 'outcome/next')!
   assert.deepEqual(next.parts.map((p) => [p.term, p.change, p.parts.length]), [['Keep the flag', 'new', 2], ['Ship without the flag', undefined, 1]])
   assert.deepEqual(m.parts[3].parts.map((p) => [p.key, p.change]), [['stack/1', undefined], ['stack/2', 'changed']])
+  // shown in the Next panel: the Outcome keeps one closed box that points there, the ways are not drawn twice
+  const one = mapOf({ lens: 'technical', title: 'fix: x', forwardPanel: true, forward: [{ title: 'Keep the flag', steps: ['a'] }, { title: 'Ship', steps: ['b'] }] }).parts[2].parts.find((p) => p.key === 'outcome/next')!
+  assert.deepEqual([one.term, one.parts.length], ['2 ways forward', 0])
   assert.equal(mapOf({ lens: 'technical', title: 'x', stack: [{ number: 1, title: 'a', here: true }] }).parts.length, 3) // alone: no stack
 })

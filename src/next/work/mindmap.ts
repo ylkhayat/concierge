@@ -48,6 +48,7 @@ export type MapInput = {
   checks?: { name: string; tone: Tone }[]
   ci?: Tone
   forward?: { title: string; recommended?: boolean; steps: string[] }[] // the ways forward the agent offers (its next moves)
+  forwardPanel?: boolean // the ways show in the Next panel (Next.tsx): here one closed box that points there, not each way again
   stack?: { number: number; title: string; here: boolean }[] // the PRs it is stacked with, bottom to top
   write?: { business?: { label: string; go: () => void }; technical?: { label: string; go: () => void } } // what makes a missing lens
 }
@@ -82,7 +83,7 @@ export function mapOf(x: MapInput): Term {
       ...(better ? [T('outcome/better', termOf(better) || 'What gets better', 'outcome', { does: better })] : []),
       ...(u?.check ? [T('outcome/notice', termOf(u.check) || 'How you notice', 'check', { does: line(u.check), tone: x.ci })] : []),
       // the ways forward from here: each a box, its steps inside it
-      ...(x.forward?.length ? [T('outcome/next', `${x.forward.length} way${x.forward.length === 1 ? '' : 's'} forward`, 'way', { parts: x.forward.slice(0, 4).map((f, k) => T(`outcome/next/${k}`, termOf(f.title, 5) || `Way ${k + 1}`, 'way', { does: line(f.title), ...(f.recommended && { change: 'new' as const, tone: 'ok' as const }), flow: 'chain', parts: f.steps.slice(0, 6).map((st, j) => T(`outcome/next/${k}/${j}`, termOf(st) || `Step ${j + 1}`, 'step', { does: line(st) })) })) })] : []),
+      ...(x.forward?.length ? [T('outcome/next', `${x.forward.length} way${x.forward.length === 1 ? '' : 's'} forward`, 'way', { ...(x.forwardPanel ? { does: 'In the Next panel, under the map' } : { parts: x.forward.slice(0, 4).map((f, k) => T(`outcome/next/${k}`, termOf(f.title, 5) || `Way ${k + 1}`, 'way', { does: line(f.title), ...(f.recommended && { change: 'new' as const, tone: 'ok' as const }), flow: 'chain', parts: f.steps.slice(0, 6).map((st, j) => T(`outcome/next/${k}/${j}`, termOf(st) || `Step ${j + 1}`, 'step', { does: line(st) })) })) }) })] : []),
     ],
   })
   // the root: the approach as its Intent names it, else the title without its prefix; whole, never cut mid-phrase

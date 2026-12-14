@@ -192,6 +192,7 @@ if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind:
 // Board is answered with what the agent drew: a focus, a kept box inside a folder, a box for now with a note, a link;
 // the next one takes the box for now away (shared/board.ts)
 const LONG_PR = 'acme/app#107'
+let longGo // #107's Go, once pressed: its steps as they run
 const longFeed = () => {
   const out = [], start = now - 3 * day
   let m = 0
@@ -547,7 +548,11 @@ http.createServer(async (req, res) => {
   }
   if (LIST && /^\/(prs\/[^/]+|exec\/tickets\/[^/]+)\/activity$/.test(p)) return feedJson(res, p)
   // the next design's work page: a PR whose agent asks (#102: two ways, one with a decision), and one whose review is at work (#110)
-  if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/next`) return json(res, { board: 1, now: { who: 'you', state: 'ready', line: 'CI red on lint', tone: 'fail' }, steps: null })
+  // #107: the agent asks, two ways forward (one recommended that publishes and watches, one with a decision); its Go runs
+  if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/go` && req.method === 'POST') { longGo = { id: 'g1', dir: 'Fix the threads, then publish', at: new Date().toISOString(), results: [], steps: [{ i: 0, act: 'agent', text: 'Fix the four open threads', state: 'done' }, { i: 1, act: 'publish', text: 'Publish the fixes and replies', state: 'running' }, { i: 2, act: 'watch', text: 'Watch CI until green', state: 'held' }] }; return json(res, { go: longGo }) }
+  if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/next`) return json(res, { board: 1, turn: 't7', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'round per line or after summing?', tone: 'wait' }, ...(longGo && { go: longGo }), steps: { source: 'agent', directions: [
+    { title: 'Fix the threads, then publish', by: 'agent', recommended: true, why: 'Four threads ask for small changes; CI is red on the same lines', steps: [{ id: 'a', act: 'agent', text: 'Fix the four open threads', need: 'must' }, { id: 'b', act: 'publish', text: 'Publish the fixes and replies', need: 'must' }, { id: 'c', act: 'watch', text: 'Watch CI until green', need: 'should' }] },
+    { title: 'Settle rounding first', by: 'concierge', steps: [{ id: 'd', act: 'decide', text: 'Round per line, or after summing?', need: 'must', blocking: true, options: [{ label: 'After summing', recommended: true }, { label: 'Per line' }] }, { id: 'e', act: 'agent', text: 'Apply it in invoice.ts and its test', need: 'must' }] }] } })
   if (LIST && decodeURIComponent(p) === '/prs/acme/app#102/next') return json(res, { turn: 't1', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'keep the seats flag?', tone: 'wait' }, steps: { source: 'agent', directions: [
     { title: 'Keep the flag', by: 'agent', recommended: true, steps: [{ id: 'a', act: 'decide', text: 'Keep the seats flag for one more release, or remove it with this PR?', need: 'must', blocking: true, options: [{ label: 'Keep it one more release', recommended: true }, { label: 'Remove it now' }] }, { id: 'b', act: 'agent', text: 'Update the billing tests for a paused seat', need: 'should' }] },
     { title: 'Ship without the flag', by: 'agent', steps: [{ id: 'c', act: 'agent', text: 'Remove the flag and the checks that read it', need: 'must' }] }] } })
