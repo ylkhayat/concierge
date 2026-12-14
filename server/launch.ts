@@ -19,6 +19,7 @@
 import { bankArgs, wholeBankArgs } from './bank.ts'
 import { kindOf, type ProviderId } from './providers.ts'
 import { config } from './store.ts'
+import { knownConnections, ownServers } from './connections.ts'
 
 export const PURPOSES = ['agent', 'discussion', 'planner', 'explain', 'small', 'chore'] as const
 export type Purpose = (typeof PURPOSES)[number]
@@ -34,8 +35,40 @@ const USE_OF: Partial<Record<Purpose, Use>> = { agent: 'agents', discussion: 'di
 const LINEAR_WRITES = ['save_issue', 'save_comment', 'save_project', 'save_document', 'save_milestone', 'save_initiative', 'save_status_update', 'save_issue_label', 'save_project_label', 'save_initiative_label', 'save_release', 'save_release_note', 'save_diff_comment',
   'create_issue', 'create_comment', 'create_project', 'create_document', 'create_attachment', 'create_attachment_from_upload', 'create_issue_label', 'create_initiative_label', 'update_issue', 'update_project', 'update_document', 'update_diff',
   'delete_comment', 'delete_attachment', 'delete_status_update', 'delete_diff_comment', 'merge_diff', 'mark_notification', 'resolve_diff_thread', 'restore_issue_label', 'restore_project_label', 'restore_initiative_label',
-  'retire_issue_label', 'retire_project_label', 'retire_initiative_label', 'share_issue', 'unshare_issue', 'submit_diff_review', 'prepare_file_upload', 'prepare_attachment_upload']
-export const linearWrites = () => ['mcp__linear-key', 'mcp__claude_ai_Linear'].flatMap((s) => LINEAR_WRITES.map((t) => `${s}__${t}`))
+  'retire_issue_label', 'retire_project_label', 'retire_initiative_label', 'share_issue', 'unshare_issue', 'submit_diff_review', 'prepare_file_upload', 'prepare_attachment_upload',
+  'delete_home_resource', 'delete_review_criterion', 'save_home_pin', 'save_home_section', 'save_review_criterion', 'request_linear_review', 'share_document', 'unshare_document', 'update_diff_finding', 'delete_issue', 'delete_project', 'delete_document']
+// Linear's servers by every name a run may have it under: Concierge's key, claude.ai's connector, the plugins', and any
+// connection whose name says Linear (Settings → Connections, the account's own list as last read)
+const LINEAR_NAMES = ['linear-key', 'claude.ai Linear', 'plugin:productivity:linear', 'plugin:engineering:linear', 'linear']
+const SENTRY_NAMES = ['sentry-token', 'claude.ai Sentry', 'plugin:sentry:sentry', 'sentry']
+// Sentry's writes (its MCP server's tool names): the rest of its tools read
+const SENTRY_WRITES = ['update_issue', 'update_project', 'create_team', 'create_project', 'create_dsn', 'analyze_issue_with_seer']
+const named = () => [...new Set([...LINEAR_NAMES, ...SENTRY_NAMES, ...knownConnections(), ...ownServers().map((s) => s.name), ...Object.keys(config.connections?.use ?? {})])]
+export const linearWrites = () => named().filter((n) => /linear/i.test(n)).flatMap((s) => LINEAR_WRITES.map((t) => `${toolsOf(s)}__${t}`))
+
+// what a run that may not publish is refused by name, on top of the gh and git that refuse (gate.ts bin-ro): the shell's
+// publishing commands, and Concierge's own API (a run could ask it to publish for it). Belt and braces
+const BASH_SENDS = ['git push', 'git send-pack', 'gh pr create', 'gh pr edit', 'gh pr ready', 'gh pr merge', 'gh pr close', 'gh pr reopen', 'gh pr review', 'gh pr comment',
+  'gh issue create', 'gh issue edit', 'gh issue comment', 'gh issue close', 'gh issue reopen', 'gh issue delete', 'gh issue transfer', 'gh issue lock', 'gh label create', 'gh label edit', 'gh label delete',
+  'gh release', 'gh repo create', 'gh repo edit', 'gh repo delete', 'gh repo fork', 'gh repo rename', 'gh repo archive', 'gh repo sync', 'gh workflow run', 'gh workflow enable', 'gh workflow disable', 'gh run rerun', 'gh run cancel', 'gh run delete',
+  'gh secret', 'gh variable set', 'gh variable delete', 'gh gist create', 'gh gist edit', 'gh gist delete', 'gh stack link', 'gh stack submit', 'gh auth token', 'gh api -X', 'gh api --method', 'gh api graphql -f query=mutation',
+  'npm publish', 'pnpm publish', 'yarn publish', 'vercel deploy', 'netlify deploy']
+  .map((c) => `Bash(${c}:*)`)
+const OWN_API = ['Bash(*127.0.0.1:4747*)', 'Bash(*localhost:4747*)', 'Bash(*127.0.0.1:4748*)', 'Bash(*localhost:4748*)']
+/**
+ * Every tool a run without the right to publish is refused (Claude Code's --disallowedTools): Linear's and Sentry's
+ * writes by name, every other connector whole (its reads can't be told from its writes by name, so it is off for the
+ * run), and the shell's publishing commands.
+ */
+export function offDeny(): string[] {
+  const out: string[] = []
+  for (const n of named()) {
+    if (/linear/i.test(n)) out.push(...LINEAR_WRITES.map((t) => `${toolsOf(n)}__${t}`))
+    else if (/sentry/i.test(n)) out.push(...SENTRY_WRITES.map((t) => `${toolsOf(n)}__${t}`))
+    else out.push(toolsOf(n))
+  }
+  return [...out, ...BASH_SENDS, ...OWN_API]
+}
 
 /** A connection's tools as Claude Code names them: "claude.ai Bliro Dev" → mcp__claude_ai_Bliro_Dev. */
 export const toolsOf = (name: string) => `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`

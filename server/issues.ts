@@ -1,6 +1,7 @@
 // GitHub issues as tickets: for repos that don't track work in Linear. The open issues assigned to you in the repos
 // Concierge watches become tickets like Linear's, under a key per repo ("ELBU-12" is elbuffeh's issue #12), so the
 // board, the runs and the links treat both the same. Linear-only moves (comment, assign) go through gh here instead.
+import { assertCommand } from './publish.ts'
 import { execFile } from 'node:child_process'
 import type { Ticket } from './linear.ts'
 
@@ -76,8 +77,7 @@ export const issueNote = (ids: string[]) => {
     + '`gh issue comment` and stop; never look it up in Linear. Name the key in the branch and the PR title, and put `Fixes #<n>` in the PR body.' : ''
 }
 
-const run = (args: string[]) => new Promise<string>((ok, no) =>
-  execFile('gh', args, { timeout: 30_000 }, (e, out, err) => (e ? no(new Error(String(err || e.message).trim().slice(0, 300))) : ok(out.trim()))))
+const run = (args: string[]) => new Promise<string>((ok, no) => { try { assertCommand('gh', args) } catch (e) { return no(e) } return execFile('gh', args, { timeout: 30_000 }, (e, out, err) => (e ? no(new Error(String(err || e.message).trim().slice(0, 300))) : ok(out.trim()))) })
 /** Your words on the issue, as you (Linear's postComment, for an issue). Returns the comment's URL. */
 export const commentOnIssue = (id: string, body: string) => { const i = issueOf(id)!; return run(['issue', 'comment', String(i.number), '-R', i.repo, '--body', body]) }
 /** Yours (Linear's assignToMe, for an issue). */

@@ -2,6 +2,7 @@ import { pendingOf } from './reply.ts'
 // Linear, read-only: the tickets assigned to you, bucketed the way the exec command picks them.
 // Uses LINEAR_API_KEY; the exec command itself does every write (state, labels, comments).
 import { config } from './config.ts'
+import { assertMayPublish } from './publish.ts'
 
 export type Ticket = {
   id: string // "AC-1234"
@@ -30,6 +31,8 @@ export type Ticket = {
 export const hasKey = () => !!process.env.LINEAR_API_KEY
 
 export async function gql<T>(query: string, variables: object = {}): Promise<T> {
+  // every write to Linear Concierge makes goes through here: the switch decides (publish.ts)
+  if (/^\s*mutation\b/.test(query)) assertMayPublish(`Linear ${/\{\s*(\w+)/.exec(query)?.[1] ?? 'change'}`)
   const res = await fetch('https://api.linear.app/graphql', {
     method: 'POST',
     headers: { Authorization: process.env.LINEAR_API_KEY ?? '', 'Content-Type': 'application/json' },

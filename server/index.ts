@@ -56,7 +56,7 @@ import { updateStatus } from './updateStatus.ts'
 import { accountToken, accountTokenAt, applyShared, local as localKeys, SHARED_KEYS, sharedNow, type SharedKey } from './sharedEnv.ts'
 import { call } from './worker.ts'
 import { areaOf, suggestPr } from './links.ts'
-import { collectFixes, reharvestPending, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
+import { collectFixes, runRight, reharvestPending, heldAfter, tailOf, SUBAGENTS_RESUME, STOPPED, setStackHolds } from './runner.ts'
 import { children, stopAt, planRunsWith, routing, whyNot, tell, planSpent, waitingOn, queuedWhy, windowsFor, activity, loadActivity, setLinkNote, ticketActivity, bus, cancel, note, cancelExec, runAgain, followUnfollowed, enqueueExec, ticketBusy, cancelExplain, enqueue, enqueueBase, enqueueExplain, explainAfterBase, mapping, pump, running, shutdown, drained, waitReason, type Activity } from './runner.ts'
 import { loadBase, loadNodes, loadOverlay, loadSkeleton } from './explain.ts'
 import { git } from './atlas.ts'
@@ -101,7 +101,7 @@ import { baseSlots, ownerOf, roles, setOwner, setRoles, slot, withRole, type Own
 import { CERTIFICATIONS, DATA, REGIONS, REVIEWS, ROLES, type Compliance } from './readiness.ts'
 import { suggestCompliance } from './complianceScan.ts'
 import { allowed as allowedLogins, refuse, whoFrom } from './access.ts'
-import { decisionsFrom, linearTeams, prdNoteFor } from './plans.ts'
+import { decisionsFrom, linearTeams, prdNoteFor, writeHeldDecisions } from './plans.ts'
 import { brokenSkillLinks, checkedOut, markClones, notHere, reviewIn, critInstalled, checks, cloneRepo, findRepos, cloneState, ensureClones, installSourceSkills, skillSources, missingError, missingFor, whenMissingChanges, skillExists, skillFile, skillsNeeded, sourceSkills, suggestions, validate } from './setup.ts'
 import { afterMerge, config, isFollowUp, overBudget, prune, save, saveNow, slow, spentToday, state, type BaseTask, type ExecRun, type Job, type StackRef, type Pr, STATE_DIR, addSpend, today, snapshotNow, heldRebase } from './store.ts'
 import { planFor } from './router.ts'
@@ -133,6 +133,7 @@ import { AutoStartBody, LaneBody, PinBody, StartRun, TicketAction, TicketWords, 
 import { machinesRoutes } from './routes/machines.ts'
 import { accountsRoutes } from './routes/accounts.ts'
 import { settingsRoutes } from './routes/settings.ts'
+import { assertCommand, forgetOwed, gateOn, mayAuto, publishOn, publishWhenDone, waitingForPublish, withGrant, clickGrants } from './publish.ts'
 import { debugRoutes } from './routes/debug.ts'
 
 export type Queued = { why: string; until?: number; signIn?: { machine: string; account: string } } // why queued work hasn't started, when it should, and the sign-in it waits for (queuedWhy)
@@ -145,6 +146,8 @@ const whyFailed = (e: unknown) => {
 const health: { lastPollAt?: string; pollError?: string; polling: boolean } = { polling: false }
 export const healthView = () => ({
   ...health, autoStart: state.autoStart, running: running(), waiting: waitReason(), settings: state.settings,
+  // the publishing switch (publish.ts): what it is, whether it is enforced, and what an automatic path holds for it
+  publish: publishOn(), publishGate: gateOn(), publishWaiting: waitingForPublish(),
   spentToday: spentToday(), overBudget: overBudget(), base: state.base, github: ghBudget, traffic: githubTraffic(), routing: routing(), now: accountNow(),
   // the last 7 days of agent spend, oldest first, for the sidebar meter
   spendDays: Array.from({ length: 7 }, (_, i) => {
@@ -408,6 +411,7 @@ if (readSecrets().webhookSecret) void startHooks().catch(() => {})
 async function heartbeat() {
   const h = state.hooks
   if (!h?.url || fleet.elsewhere()) return
+  if (!mayAuto('hooks:ping', 'the webhooks check (a ping to each repository)')) return // a write to GitHub: not while publishing is off
   for (const [repo, { id }] of Object.entries(h.repos)) {
     const r = await pingHook(ghCall, repo, id).catch((e: Error) => ({ ok: false, gone: false, text: e.message }))
     if (r.gone) { delete h.repos[repo]; (h.problems ??= {})[repo] = { problem: 'error', text: 'Its webhook was removed on GitHub: connect it again', at: new Date().toISOString() }; save() }
@@ -627,7 +631,7 @@ function deliverTo(key: string, text: string): boolean {
     if (!r) return false
     if (r.state === 'queued') { holdWords(r, key, text); return true }
     // a run that ended has no agent to tell: it goes on in its session (tell is only for one still running)
-    return tell(key, text, continueExec(r)) !== 'idle' || continueExec(r)(text)
+    return tell(key, text, continueExec(r, false)) !== 'idle' || continueExec(r, false)(text)
   }
   return !!state.prs[key] && !!sendReply(state.prs[key], text)
 }
@@ -839,6 +843,8 @@ async function startJobs(): Promise<boolean> {
 /** The machine jobs go to: the one chosen, when it's another one and it answers; else none (they run here). */
 function jobHost(need?: string) {
   const n = need && need !== 'vpn' ? need : state.settings.jobMachine, m = n && n !== fleet.machine ? machines.get(n) : undefined
+  // publishing off and enforced: a machine whose build doesn't hold a job to it (publish.ts) runs none; it runs here
+  if (m?.status && gateOn() && !publishOn() && !m.status.takes?.includes('publish-gate')) return undefined
   return m?.status ? m : undefined
 }
 
@@ -849,7 +855,7 @@ async function forcePush(p: Pr, said: boolean): Promise<string> {
   if (on) { if (said) throw new Error(`the fix is on ${on}: publish from there`); return '' } // ponytail: this machine's clone only, /x/ route when needed
   const dir = config.repos[p.repo]
   if (!dir) { if (said) throw new Error(`no clone of ${p.repo} here`); return '' }
-  const git = (args: string[]) => promisify(execFile)('git', args, { cwd: dir, timeout: 120_000 }).then((r) => r.stdout.trim())
+  const git = (args: string[]) => { assertCommand('git', args, p.repo); return promisify(execFile)('git', args, { cwd: dir, timeout: 120_000 }).then((r) => r.stdout.trim()) }
   // the mark, or (you asked for the force-push) the ledger's newest pending fix: the mark is emptied into the ledger
   // when a run ends and isn't there after a restart, which read as "no fix is marked to push" for fixes Concierge held
   // (fixes.ts fixTip). Only when asked: a held fix made on an older head is Publish's to land, never to force over the PR
@@ -920,7 +926,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
       if (m.act === 'job' || m.act === 'watch') startWait(key, repo, p, g, st, m)
       else if (m.act === 'side') {
         // a fresh agent, no ticket: its own id (its session is its own), woken back here when it ends (sideEnded)
-        const run = enqueueExec([`SIDE-${g.id}${m.i}`], repo, false, { label: 'Side quest', role: 'side', said: m.text, prompt: sidePrompt(m, p) })
+        const run = enqueueExec([`SIDE-${g.id}${m.i}`], repo, false, { label: 'Side quest', role: 'side', said: m.text, prompt: sidePrompt(m, p), byYou: true })
         if (!run) throw new Error(`no clone of ${repo} here to start it in`)
         Object.assign(run, { parent: key, group: g.id }); st.run = run.id; st.state = 'running'
       } else if (m.act === 'handover') {
@@ -990,7 +996,7 @@ async function goWith(key: string, repo: string, p: Pr | undefined, d: Direction
   // now: a PR's through its reply (a step naming another of your PRs goes to that one's agent, as from the checklist)
   if (plan.message && !waiting) {
     if (p) await app.request(`/api/prs/${encodeURIComponent(p.id)}/reply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.message }) })
-    else wakeKey(key, plan.message)
+    else { if (pushOrder) pushGrant.add(key); try { wakeKey(key, plan.message) } finally { pushGrant.delete(key) } }
     g.woke = at
   }
   note(where, { at, kind: 'event', text: `You chose: ${d.title}. ${g.steps.filter((x) => x.act !== 'agent').length} step(s) Concierge runs${waiting ? '; the agent is woken when they end' : ''}.` })
@@ -1173,7 +1179,11 @@ bus.on('finished', (id: string, job: Job) => {
   // its new answer settles the go before it, now (not when a page next reads it): what it no longer has is cancelled
   if (job.state === 'done') void prOffer(pr, false).then((x) => (x === ASK ? undefined : settleGo(pr.id, x.steps?.directions, job.endedAt))).catch(() => {})
   // its publish run pushed and listed the replies: Concierge posts them now (the one poster)
-  if (pr.mine && job.kind === 'publish' && job.state === 'done' && draftsFor(state.replies, pr.id).length && !posting.has(pr.id)) { posting.add(pr.id); void postHeld([pr]) }
+  // (your Push & reply started it: its replies go out under that click, whatever the switch says)
+  if (pr.mine && job.kind === 'publish' && job.state === 'done' && draftsFor(state.replies, pr.id).length && !posting.has(pr.id)) { posting.add(pr.id); void withGrant('Push & reply', () => postHeld([pr]), { repo: pr.repo }) }
+  // publishing is on and you started this run by talking to it: what it marked and drafted is published now, as Publish
+  // would (publish.ts). A run that started by itself stays ready for your click
+  autoPublish(pr, `pr:${pr.id}:${job.queuedAt}`, { done: job.state === 'done', byYou: !!job.said, clicked: job.kind === 'publish' || job.kind === 'post' || job.kind === 'approve' })
   // an agent may have pushed from its own worktree: your checkout of that branch follows when it is only behind
   if (pr.mine) setTimeout(() => followRemote([pr]).catch((e) => console.error('follow remote:', e.message)), 3000)
   const src = agentOf(JOB[job.kind])
@@ -1354,6 +1364,9 @@ setLinkNote(({ pr: p, ticketIds }) => {
     + '\nIf it is working right now, do not push to the same branch or post on the same threads; say in your final message what you left for it.' + agreed
 })
 bus.on('decisions', (ids: string[], text: string, from: string) => decisionsFrom(ids, text, from))
+// publishing turned on (publish.ts): what an automatic path held for it goes now; the align and the stack links follow on
+// the next sync by themselves
+bus.on('publish-on', () => { forgetOwed(); writeHeldDecisions(); void doPoll().catch(() => {}) })
 bus.on('pr-decisions', (p: Pr, text: string) => decisionsFrom(linksOfPr(p).filter((l) => l.kind === 'ticket').map((l) => l.id), text, `PR #${p.number}`))
 
 const app = new Hono().basePath('/api')
@@ -1371,6 +1384,8 @@ app.use('*', async (c, next) => {
   if (site === 'cross-site') return c.json({ error: 'Refused: this request came from another website' }, 403)
   await next()
 })
+// your own publishing clicks: each such route's operation goes out under its grant (publish.ts clickGrants)
+clickGrants(app)
 // every refusal carries a code beside its sentence, so a page (or a script) decides on the code and shows the sentence:
 // the route's own when it gave one (elsewhere, held, busy, handed_over), else the kind its status means
 const CODE: Record<number, string> = { 400: 'invalid', 401: 'signed_out', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'limited', 502: 'unreachable', 503: 'unavailable' }
@@ -1381,7 +1396,7 @@ app.use('*', async (c, next) => {
   if (!body || typeof body !== 'object' || body.error === undefined || body.code !== undefined) return
   const res = c.res
   c.res = undefined
-  c.res = new Response(JSON.stringify({ ...body, code: CODE[res.status] ?? (res.status >= 500 ? 'failed' : 'refused') }), { status: res.status, headers: res.headers })
+  c.res = new Response(JSON.stringify({ ...body, code: /^Publishing is off:/.test(String(body.error)) ? 'publish-off' : CODE[res.status] ?? (res.status >= 500 ? 'failed' : 'refused') }), { status: res.status, headers: res.headers })
 })
 // what is sent is bounded (a snapshot of a page is the largest thing a page sends: a few megabytes), so one request
 // can't make the server hold whatever it is given
@@ -2116,7 +2131,7 @@ async function execAction(t: Ticket, action: string, note = '') {
   }) + (a.env ? azureNote() : '')
   // an investigation reads the database: right after a restart its connectors take a minute; it waits in the queue
   // (its activity says so) and starts once they are there
-  return enqueueExec([t.id], repo, false, { label: a.label, prompt, allowedTools: a.allowedTools, said: note ? `${a.label}: ${note}` : a.label })
+  return enqueueExec([t.id], repo, false, { label: a.label, prompt, allowedTools: a.allowedTools, said: note ? `${a.label}: ${note}` : a.label, byYou: true })
 }
 
 // the tools menu on a ticket: run it (alone, with its stack, or every ticket in its column), the configured
@@ -2430,6 +2445,7 @@ export const setupView = async (light = false, fresh = false) => {
   codeDirSet: CODE_DIR_SET, // CODE_DIR unset: clones go to Concierge's own folder (workDir), and setup says so
   placement: fleet.machine ? matrix() : [], // where each repository's work runs (machines.ts route)
   onboardingStep: state.onboardingStep,
+  publish: publishOn(), // the publishing switch (publish.ts), as /health says it too
   // every skill the settings run (and the ones they name), found or missing here: a new machine shows what to sync
   needed: slow?.needed ?? await skillsNeeded([config.agent.review.command, config.agent.revise.command, config.agent.stack ?? '', config.exec.command, ...config.exec.actions.map((x) => x.prompt)]),
   commands: slow?.commands ?? { review: await skillExists(config.agent.review.command), revise: await skillExists(config.agent.revise.command), stack: !!config.agent.stack && await skillExists(config.agent.stack) },
@@ -2744,6 +2760,7 @@ function rerequestReviews(p: Pr): Promise<string[]> {
   if (!p.mine || !p.reviewers?.length) return Promise.resolve([])
   if (!once(`rerequest:${p.id}:${p.headSha ?? p.head}`, 3_600_000)) return Promise.resolve([]) // once per head (an hour, when it has no sha): not once per Publish pressed
   const args = ['api', '-X', 'POST', `repos/${p.repo}/pulls/${p.number}/requested_reviewers`, ...p.reviewers.flatMap((r) => ['-f', `reviewers[]=${r}`])]
+  try { assertCommand('gh', args, p.repo) } catch (e) { return Promise.reject(e) }
   return new Promise((resolve, reject) => execFile('gh', args, (err) => {
     if (err) return reject(new Error(err.message.split('\n').pop()))
     logged(p.id, `Asked ${p.reviewers!.join(', ')} to review again`)
@@ -2986,6 +3003,27 @@ async function publishStack(p: Pr): Promise<{ landing: number[]; posting: number
   // what it really posts: the held drafts of every PR it lands (not only the ones that read ready)
   return { landing: upTo.map((m) => m.number), posting: [...new Set([...ready, ...upTo.filter((m) => draftsFor(state.replies, m.id).length)].map((m) => m.number))] }
 }
+/**
+ * Publishing is on and a run you started by talking ended with fixes marked or replies drafted: Publish them now, by the
+ * same path as your click (publish.ts publishWhenDone). Anything that stops it (a red gate, a conflict, the switch
+ * turned off meanwhile) leaves it ready to publish, with the reason in the feed, as a click would.
+ */
+function autoPublish(p: Pr, key: string, run: { done: boolean; byYou: boolean; clicked?: boolean }) {
+  const ids = () => (p.stack && p.stack.length > 1 ? p.stack.map((s) => `${s.repo}#${s.number}`) : [p.id])
+  publishWhenDone({ mine: !!p.mine && !p.closed, ...run }, key, {
+    repo: p.repo, once: (k) => once(k, 6 * 3600_000),
+    ready: () => !p.closed && ids().some((id) => pendingFor(state.fixes, id).length || draftsFor(state.replies, id).length),
+    publish: () => publishStack(p).then((r) =>
+      note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'error' in r ? 'error' : 'event', text: 'error' in r ? `Publishing is on, but this stays ready to publish: ${r.error}` : `Published by Concierge because publishing is on${r.landing.length ? `: landing ${r.landing.map((n) => `#${n}`).join(', ')}` : ''}${r.posting.length ? `, posting the replies on ${r.posting.map((n) => `#${n}`).join(', ')}` : ''}` }),
+    (e: Error) => note(`pr:${p.id}`, { at: new Date().toISOString(), kind: 'error', text: `Publishing is on, but this stays ready to publish: ${e.message}` })),
+  })
+}
+// a stack's run you started (your words, Resolve, a Go): the same, for its stack
+bus.on('exec-finished', (run: ExecRun) => {
+  if (run.role !== 'stack' || fleet.elsewhere()) return
+  const anchor = Object.values(state.prs).find((p) => p.mine && !p.closed && driveKey(p) === run.ids[0])
+  if (anchor) autoPublish(anchor, `exec:${run.id}`, { done: run.state === 'done', byYou: !!run.byYou, clicked: !!run.publish })
+})
 // Fix CI: a stack's red PRs go to its one pass in one message (a failure inherited from below is fixed once, where it
 // starts); a single PR's to its own agent. Either way the fix is a marked commit, so the PR turns ready to publish and
 // stays so across syncs; the red it took is noted (its signature, ci.ts), so the same red isn't offered again
@@ -3227,13 +3265,16 @@ const AFTER_NOTE = '\n\n(Sent from Concierge while you were finishing that run: 
   + 'Push, post or submit only if I said so above.' + MOVES_REMINDER + ')'
 // words for an exec run that was wrapping up: once it ends, its session goes on with them (on a re-read of the run,
 // so its cost then is the one carried over)
-const continueExec = (run: ExecRun) => (t: string): boolean => {
+// byYou: your words (most callers); a wake Concierge delivers (a watch ended, a job) is not. A Go's push order for a ticket
+// with no PR yet (goWith) is your click: the run it starts may publish (pushGrant, for that one start)
+const pushGrant = new Set<string>()
+const continueExec = (run: ExecRun, byYou = true) => (t: string): boolean => {
   const r = state.execs[run.id] ?? run
   // another run of its Work is at work by now (its PR's agent, on the same branch): that one is told, and this
   // session is not resumed beside it
   const other = liveFor(`exec:${r.id}`)
   if (other && tellLive(other, `${t}\n\n(Meant for ${r.ids.join(', ')}'s run, which has ended: you are at work on the same piece of work, so it comes to you.)`) !== 'idle') return true
-  if (enqueueExec(r.ids, r.repo, false, { label: 'Your steer', prompt: t + AFTER_NOTE, resume: r.sessionId, said: t, costBefore: (r.costBefore ?? 0) + (r.costUsd ?? 0), allowedTools: r.allowedTools })) return true
+  if (enqueueExec(r.ids, r.repo, false, { label: 'Your steer', prompt: t + AFTER_NOTE, resume: r.sessionId, said: t, costBefore: (r.costBefore ?? 0) + (r.costUsd ?? 0), allowedTools: r.allowedTools, ...(byYou && { byYou }), ...(pushGrant.has(`exec:${r.id}`) && { publish: true }) })) return true
   note(`exec:${r.id}`, { at: new Date().toISOString(), kind: 'error', text: `Your words didn't reach it (the ticket is busy again): ${t.slice(0, 200)}` })
   return false // (a wake is kept and tried again: wakeKey)
 }
@@ -3494,7 +3535,8 @@ async function nextOf(c: Context, self: string | undefined, ask: string, none: (
     if (o === ASK) return c.json({ pending: true, ask, board: 1 })
     const key = d && driverKey(d), j = d && holderOf(d)
     if (key) await settleGo(key, o.steps?.directions, j?.state === 'done' ? j.endedAt : undefined)
-    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), board: 1, ...(d && { driver: driverTag(d, self) }) })
+    // publish: the switch, and whether this item's last run could publish (publish.ts), so the page can say so
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), board: 1, ...(d && { driver: driverTag(d, self) }), publish: { on: publishOn(), enforced: gateOn(), ...(key && runRight(key) !== undefined && { run: runRight(key) }) } })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 const prNext = (pay: boolean) => (c: Context) => {
@@ -4033,7 +4075,7 @@ async function driveStack(p: Pr, text?: string, said?: string): Promise<{ status
     (() => { const { w, members } = workOfMember(`pr:${p.id}`); return workBrief(w, members, `pr:${p.id}`).trim() })(),
     `Never push, rebase, restack or force-push the PRs' branches: a stack is pushed together, when the person presses Publish, bottom first in one push (a push to a PR branch is refused). For each PR: take a worktree with \`wt=$(concierge-wt origin/<its branch>)\` (a reused one, packages already installed; never \`git worktree add\`), commit its fixes on top, then mark them for Publish with \`git update-ref refs/concierge/fix/<its branch> HEAD\` (every worktree of the clone sees it; move it after each new commit), then \`concierge-wt done "$wt"\`. Never make a new branch for fixes. Never post replies, comments or reviews on GitHub in this run: draft every reply in your report and list them in the deck-replies block (below): Concierge posts them, paced (a burst of posts gets refused by GitHub as abuse, HTTP 422). A reply not posted is never a failed check. Never ask the person to publish: Publish is their button, always offered; when only Publish is left, end with \`STACK done\`. After that line, close with your next moves (the deck-next directions in your instructions): what the stack needs next, each a step from the set (the stack's Smart publish is a publish step; link-stack, smart-rebase and straighten-stack are action steps for the whole stack; a PR beside the line, two on one base, is straighten-stack, never a publish); a question for the person is a decide step in them, never only prose. You drive every PR of this stack: an item that says to hand something to #N's agent, or to ask the #N agent, is yours (do it, or give it to your subagent for #N), never a HANDOVER line, and never "not worked in this run". New work I ask for that isn't a fix of these PRs (a feature to build, new branches) is never \`nothing to change\` and never refused: hand it over, one line per ticket, \`HANDOVER <TICKET-ID>: <the brief>\` (the brief on the next lines until a blank one), in build order, and Concierge starts one run for them once this one ends, a later ticket stacked on an earlier one's branch. Every PR with an item gets worked before you end. Git's way here is always a rebase, never a merge commit, and how branches move is Publish's (gh stack's restack): never ask the person how to push, merge or rebase. Fan out: one subagent per PR that has work, all at once, up to 20 (Claude Code refuses more); start the next as one ends. Don't do PRs one after another when they can go side by side. Never sleep, poll or start a background command to wait for helpers: each one's report comes to you by itself, so end your turn and you are woken when one does. While helpers work, don't answer each of their reports with a status line ("Waiting on 3 agents"): say something only when a PR is finished or something needs the person. To check a fix compiles, typecheck only what it touches (\`NX_CACHE_DIRECTORY=$(git rev-parse --git-common-dir)/concierge-nx-cache npx nx affected -t typecheck --base=origin/<its branch> --head=HEAD\`), never the whole repo. Check in parallel, never one after another: as a PR's helper marks its fixes, start a checker helper for that PR (fresh eyes, read-only: every item and open thread for the PR is answered by the marked commits, and the narrow typecheck passes); checkers run side by side with the fixers, and a failed check goes back to a fixer for that PR, then is checked again. Say how each PR stands the moment it changes, on a line of its own, exactly one of: \`PR #<n>: working\`, \`PR #<n>: marked <sha>\`, \`PR #<n>: checked <sha>\`, \`PR #<n>: check failed: <why>\`, \`PR #<n>: nothing to change\`, \`PR #<n>: needs you: <the question>? (a) <option>, or (b) <option>. My pick: <option>\`. Concierge writes each into that PR's own state, so the PR shows where it stands. Your final message repeats each PR's last line. ${REPLIES_NOTE}`,
   ].filter(Boolean).join('\n\n')
-  const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: said ?? (words || 'Resolve the stack'), role: 'stack' })
+  const run = enqueueExec([key], p.repo, false, { label: 'Resolve stack', prompt, said: said ?? (words || 'Resolve the stack'), role: 'stack', ...(said === undefined && { byYou: true }) })
   return run ? res({ ok: true, run: { id: run.id, state: run.state } }) : res({ error: 'Could not start the stack run' }, 400)
 }
 /**
@@ -4171,7 +4213,7 @@ async function sendHanded(t: TicketView, msg: string, r: Routed): Promise<{ sent
   const below = p ?? { number: h.main, url: h.to.find((x) => x.number === h.main)?.url ?? '', head: '', base: '' }
   const prompt = stackedPrompt({ ticket: t.id, title: t.title, url: t.url, text: msg, command: slot('exec') ? execCommand(slot('exec'), [t.id]) : undefined,
     pr: { number: below.number, url: below.url, head: below.head || `#${below.number}'s branch`, base: below.base || 'the default branch', merged: h.mainState !== 'open' } })
-  const run = enqueueExec([t.id], t.repo!, false, { label: h.mainState === 'open' ? `New PR on #${h.main}` : `New PR after #${h.main}`, prompt, said: msg })
+  const run = enqueueExec([t.id], t.repo!, false, { label: h.mainState === 'open' ? `New PR on #${h.main}` : `New PR after #${h.main}`, prompt, said: msg, byYou: true })
   if (!run) throw new Error('Could not start the run for the new PR')
   rememberSaid(`ticket:${t.id}`, msg)
   note(feed, { at, kind: 'event', text: `${h.mainState === 'open' ? `A new PR stacked on #${h.main}` : `A new PR (#${h.main} is ${h.mainState})`} is being built for this (${r.why}).` })
@@ -4214,7 +4256,7 @@ app.post('/exec/tickets/:id/steer', async (c) => {
   const where = `${t.id} "${t.title}" (${t.url})${pr ? `; its PR is ${pr.url}${t.branch ? ` on branch ${t.branch}` : ''}` : ''}`
   const prompt = `Direction from the ticket owner for ${where}:\n\n${asked}\n\nApply it to the existing implementation: work on the ticket's branch the way your exec command does (worktree, checks), `
     + `then update the PR (follow the repo's rules for amending or adding commits, and never rewrite history others built on). End with what changed.`
-  const run = enqueueExec([t.id], t.repo, false, { label: 'Your direction', prompt, said: msg })
+  const run = enqueueExec([t.id], t.repo, false, { label: 'Your direction', prompt, said: msg, byYou: true })
   return run ? c.json({ run }) : c.json({ error: 'Could not start the run' }, 400)
 })
 

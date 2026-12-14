@@ -8,12 +8,15 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Fix } from './fixes.ts'
+import { assertCommand } from './publish.ts'
 
 export type Outcome = { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }
 type R = { code: number; out: string; err: string }
 
 // git without hooks (a Publish is git's own work: the repository's husky has nothing to check here); never rejects
 function run(cwd: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: string } = {}): Promise<R> {
+  // a push asks the switch first (publish.ts): Publish's click is its grant
+  try { assertCommand('git', args) } catch (e) { return Promise.resolve({ code: 1, out: '', err: (e as Error).message }) }
   return new Promise((done) => {
     // stdin only when there is something to give: a git that exits before reading it (most do) is EPIPE otherwise
     const c = spawn('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: o.env ?? process.env, stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] })

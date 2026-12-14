@@ -127,11 +127,11 @@ test('in an nx repo the push checks only what it adds to the branch as GitHub ha
 
 test("a run's worktree lease names the run (Running maps the worktree to it), unique per launch", async () => {
   const { gateEnv, runTag } = await import('./gate.ts')
-  const a = gateEnv({ CONCIERGE_RUN_FOR: 'o/r#12' }).CONCIERGE_RUN!, b = gateEnv({ CONCIERGE_RUN_FOR: 'o/r#12' }).CONCIERGE_RUN!
+  const a = gateEnv({ CONCIERGE_RUN_FOR: 'o/r#12' }, true).CONCIERGE_RUN!, b = gateEnv({ CONCIERGE_RUN_FOR: 'o/r#12' }, true).CONCIERGE_RUN!
   assert.match(a, /^o_r_12\.[0-9a-f]{8}$/); assert.notEqual(a, b)
   assert.equal(a.replace(/\.[^.]*$/, ''), runTag('o/r#12'))
   assert.equal(runTag('exec:ab-1'), 'exec_ab-1')
-  assert.match(gateEnv({}).CONCIERGE_RUN!, /^[0-9a-f-]{36}$/) // no run named: as before
+  assert.match(gateEnv({}, true).CONCIERGE_RUN!, /^[0-9a-f-]{36}$/) // no run named: as before
 })
 
 test("an agent's gh posts no pull request comment or reply; everything else goes through", async () => {

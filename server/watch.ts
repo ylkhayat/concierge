@@ -3,6 +3,8 @@
 // watch runs out of time) the agent that set it is woken with what it said to do. Set by a deck-watch block in its
 // final message, so it works wherever the run ran (a fleet worker too). Only your own runs set one: the check is a
 // command Concierge runs, and a review of someone else's PR mustn't get to choose that.
+import { gateEnv } from './gate.ts'
+import { mayPublish } from './publish.ts'
 import { exec, execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile } from 'node:fs/promises'
@@ -62,8 +64,10 @@ export function addWatches(all: Record<string, Watch>, key: string, repo: string
 }
 
 /** Run a check: exit 0 holds. Off the thread (a child process), with a time limit; a check that hangs counts as not yet. */
+// a check an agent asked for runs as its agent would: behind the push gate and the publishing switch (gate.ts, publish.ts)
+export const jobEnv = (base: NodeJS.ProcessEnv = process.env) => gateEnv(base, mayPublish(undefined))
 export const runCheck = (cmd: string, cwd: string | undefined, env?: NodeJS.ProcessEnv) => new Promise<{ ok: boolean; out: string }>((done) => {
-  exec(cmd, { cwd, env, timeout: 60_000, maxBuffer: 1 << 20, shell: '/bin/sh' }, (e, stdout, stderr) =>
+  exec(cmd, { cwd, env: env ?? jobEnv(), timeout: 60_000, maxBuffer: 1 << 20, shell: '/bin/sh' }, (e, stdout, stderr) =>
     done({ ok: !e, out: `${stdout}${stderr}`.trim().split('\n').slice(-5).join('\n').slice(0, 600) }))
 })
 
@@ -102,7 +106,8 @@ export async function startJob(w: Watch, clone: string, ref: string, tool: strin
   const j = w.job!
   await mkdir(logs, { recursive: true })
   j.log = join(logs, `${w.id}.log`); j.exit = join(logs, `${w.id}.exit`)
-  const env = { ...process.env, CONCIERGE_RUN: `side-${w.id}` }
+  // the same gate as an agent's, and the right to publish only when the switch is on (a job a run asked for has no click)
+  const env = { ...jobEnv(), CONCIERGE_RUN: `side-${w.id}` }
   try {
     j.dir = (await promisify(execFile)(tool, [ref], { cwd: clone, env, timeout: 1_800_000, maxBuffer: 1 << 24 })).stdout.trim().split('\n').pop()!
     const child = spawn('/bin/sh', ['-c', `( ${j.cmd} ) > ${q(j.log)} 2>&1 < /dev/null; echo $? > ${q(j.exit)}`], { cwd: j.dir, env, detached: true, stdio: 'ignore' })

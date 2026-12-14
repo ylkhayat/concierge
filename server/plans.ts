@@ -3,6 +3,7 @@
 // The agent changes the map with op lines in its reply ("@op {json}", one per line); each is applied the moment its
 // line is complete, so the map grows while it writes. What it says between them is its reply, streamed too.
 // How it breaks a brief down is a skill: the one picked in Settings → Skills (plan-project by default), or another per plan.
+import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
 import { skillBody } from './method.ts'
 import { randomUUID } from 'node:crypto'
@@ -58,8 +59,15 @@ export const prdNoteFor = (ids: string[]) => { const p = planOfTicket(ids); retu
 /** An agent's DECISION lines, into its tickets' plan's PRD. */
 export function decisionsFrom(ids: string[], text: string, from: string) {
   const p = planOfTicket(ids); if (!p) return
-  for (const d of decisionsIn(text)) void addDecision(p.id, d, from).catch(() => {})
+  for (const d of decisionsIn(text)) {
+    // the PRD lives in Linear: while publishing is off a decision waits here (shown as waiting), written once it is on
+    if (!mayAuto(`prd:${p.id}:${d.slice(0, 80)}`, `a decision for the PRD of "${p.title}"`)) { heldDecisions.push({ id: p.id, d, from }); continue }
+    void addDecision(p.id, d, from).catch(() => {})
+  }
 }
+const heldDecisions: { id: string; d: string; from: string }[] = []
+/** Publishing was turned on: the decisions held meanwhile go into their PRDs now. */
+export const writeHeldDecisions = () => { for (const h of heldDecisions.splice(0)) void addDecision(h.id, h.d, h.from).catch(() => {}) }
 export const planOf = (id: string) => all()[id]
 
 export function newPlan(title: string, brief: string, method: Plan['method'] = 'agile', appetite?: number, org?: string): Plan {

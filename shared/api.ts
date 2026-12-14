@@ -21,7 +21,8 @@ export const Words = v.looseObject({ text, board: v.optional(v.unknown()) })
 /** POST /exec/tickets/:id/steer: your words to the ticket's agent, and where they go (to: 'pr' or 'stack'; else the rules say). */
 export const TicketWords = v.looseObject({ text, to: text, board: v.optional(v.unknown()) })
 /** POST /settings: what Settings keeps (null for no daily budget). */
-export const SettingsBody = v.looseObject({ timezone: text, jobMachine: text, maxJobs: v.optional(v.number()), replanCapUsd: v.optional(v.number()), dailyBudgetUsd: v.nullish(v.number()) })
+// publish: the switch "the agent may publish" (server/publish.ts); an older page never sends it, and it stays as it is
+export const SettingsBody = v.looseObject({ timezone: text, jobMachine: text, maxJobs: v.optional(v.number()), replanCapUsd: v.optional(v.number()), dailyBudgetUsd: v.nullish(v.number()), publish: v.optional(v.boolean()) })
 /** POST /access: who may open it through the tailnet link. */
 export const AccessBody = v.looseObject({ logins: v.array(v.string()) })
 /** POST /plans: a new plan (appetite in weeks; 0 or none: no appetite). */
