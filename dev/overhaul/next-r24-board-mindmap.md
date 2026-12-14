@@ -37,3 +37,32 @@ Ops (focus/expand/collapse/box/note/link/remove) now address map nodes: keep the
 - shift.mjs: hover every node/card, switch lens, expand/collapse: nothing outside the board moves; no shift on hover (b24/shift.txt).
 - typecheck, your tests, design.test.ts. No full suite.
 Commit and push in proven steps: (1) the map model + Technical lens replacing the old skeleton, (2) concerns as red cards with roll-up and endorsers, (3) Business lens, (4) next/stack hung on the map. Report under 400 words with proof files, what from r22 was kept/dropped, and what is not done.
+
+## Addendum: ONE box, the same at every depth (owner: "find the perfect way how we can formulate the boxes recursively")
+Decided by the lead. Build the map from a single recursive type and a single renderer; no per-kind components.
+```ts
+type Term = {
+  key: string            // stable path: 'solution/process/2'
+  term: string           // 2–4 words, a noun phrase; never an id or a sentence
+  kind: 'problem'|'actor'|'context'|'entity'|'rule'|'step'|'event'|'check'|'file'|'outcome'|'way'|'pr'  // only picks the icon
+  change?: 'new'|'changed'|'removed'|'same'
+  given?: string         // what comes in / who triggers it      (one line)
+  does?: string          // what it does / the rule               (one line)
+  gives?: string         // what comes out / what is true after   (one line)
+  parts: Term[]          // the SAME shape again: how `does` breaks down
+  links: { to: string; label?: string }[]   // to sibling or cousin keys
+  proof?: { file: string; lines?: string; excerpt?: string }[]   // where recursion ends
+  concerns: Concern[]    // red cards pinned here
+  notes: AgentNote[]     // what the agent drew here
+}
+```
+Every box answers the same three things in the same order, **Given → Does → Gives**, and opening a box shows its `parts`, each answering the same three things one level finer. The whole PR is one Term (given: the problem; does: the chosen approach; gives: the outcome); the lenses only choose how `parts` are cut and what the three are called: Technical = Input → Process → Output (parts = steps, then files, then lines); Business = Who/when → Rule or step → Result/event (parts = contexts, then entities and journey steps, then rules). The Problem region is the root's `given` opened; the Outcome region is the root's `gives` opened; Solution is `does` opened. So the three regions are not special: they are depth 1 of the same recursion.
+Rendering rules (one function `Box(term, depth, room)`):
+- **Closed**: icon + term + change mark, and roll-ups: parts count, red badge = unsettled concerns in the subtree, endorsers' avatars when it has concerns. One line.
+- **Open**: the box does NOT draw a border around its children (no box in a box): it dissolves into a labelled group on the dotted ground: its term as a small heading, its Given at the left edge, its Gives at the right edge, its parts between them left to right in order, connectors between parts following `links` (default: sequence). Only closed boxes and leaves are drawn as boxes.
+- **Leaf** (no parts): opening shows its three lines and its `proof` (excerpt of the lines, or the rule's example) in the answer lane, not more boxes.
+- **Focus + context**: opening a part gives it the room; its siblings stay as closed boxes (shrinking to icon + term, then to icon chips with Tips when room is short); ancestors become a breadcrumb in the board's head (root › Process › Step 2), each crumb a click back. At most two open levels are laid out at once; deeper = the view moves down one level (FLIP), never smaller text.
+- **Budget**: `room` (width, height) is passed down; a level shows as many parts as fit at the readable size and rolls the rest into "+N" which opens them in place of their siblings.
+- Concerns and agent notes pin to a Term by key and roll up through every ancestor; a concern card on a closed ancestor says how deep it is ("in Step 2 › auth.ts").
+- Keys are paths, so the agent's ops, stored pins and the old keys (`change`→`solution`, `checks`→`solution/gives/check` or nearest, `review`→root, `questions`→root) resolve by longest existing prefix.
+Tests: the builder functions (Intent/Understanding/Domain → Term tree) for both lenses, prefix resolution, roll-ups at three depths, layout with room budgets (nothing overlaps, nothing below the micro token), open/close keeps sibling order. A capture at depth 1, 2 and 3 in each lens.
