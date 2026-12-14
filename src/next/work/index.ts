@@ -2,4 +2,4 @@
 // the layout they share.
 export { NextPrThread } from './PrPage.tsx'
 export { NextTicketThread } from './TicketPage.tsx'
-export { WorkLayout, useFrame, type Size, type WorkTab } from './WorkLayout.tsx'
+export { WorkLayout, useFrame, type Size, type SheetDef, type Mark } from './WorkLayout.tsx'

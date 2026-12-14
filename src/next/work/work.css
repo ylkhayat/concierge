@@ -1,15 +1,20 @@
 /* The work page of the next design (src/next/work): a PR or a ticket. Its measures are its own and said once, here:
-   two header rows and a tab row of fixed heights, one region that scrolls, the box on the floor. Colours, sizes of
-   type and corners are the tokens' (src/design/tokens.css). Arrangements follow the page's own width (its container),
-   never the window's: under 700px, 700 to 1499, 1500 and up (the overview's pane). */
-.work { container: work / inline-size; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; --side: 0rem; --col: 47.5rem; }
-@container work (min-width: 1500px) { .work-head, .work-tabs { --side: 22.5rem; } }
-@container work (max-width: 699.98px) { .work-head, .work-tabs, .work-foot { --work-pad: 0.75rem; } }
+   two header rows and the row of slides at fixed heights, the stage (two slides on one track, each scrolling inside
+   itself), the box on the floor. Colours, sizes of type and corners are the tokens' (src/design/tokens.css).
+   Arrangements follow the page's own width (its container), never the window's. The other slide's peek is as wide as
+   the page allows: 20rem and 17.5rem from 1300px, 16.25rem and 15rem from 900px, a rail of 2.75rem below, none under 560px. */
+.work { container: work / inline-size; position: relative; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; background: var(--bg-app); --work-pad: 1.5rem; --col: 47.5rem; }
+.work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 2.75rem; --pa: 2.75rem; }
+@container work (min-width: 900px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 16.25rem; --pa: 15rem; } }
+@container work (min-width: 1300px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 20rem; --pa: 17.5rem; } }
+@container work (max-width: 559.98px) { .work-head, .work-switch, .work-stage, .work-foot, .work-sheet { --pp: 0rem; --pa: 0rem; } }
+@container work (max-width: 699.98px) { .work-head, .work-switch, .work-foot, .work-sheet { --work-pad: 0.75rem; } }
 
 /* --- the header: two rows that never wrap and never change height ------------------------------------------------ */
-/* the header is as wide as the column it heads (the reading column, centred in what the overview leaves), so the one action sits at the column's end, not at the far edge of a wide pane */
-.work-head, .work-tabs { --gap: max(var(--work-pad), calc((100cqw - var(--side) - var(--col)) / 2)); }
-.work-head { flex: none; padding: 0.25rem calc(var(--gap) + var(--side)) 0 var(--gap); }
+/* the header starts where the activity's reading column starts (centred in what the picture's peek leaves) and runs to
+   the page's edge, so the one action and "more" sit over the peek, at the same x on both slides */
+.work-head, .work-switch { --gap: max(var(--work-pad), calc((100cqw - var(--pp) - var(--col)) / 2)); }
+.work-head { flex: none; padding: 0.25rem var(--work-pad) 0 var(--gap); }
 .work-row1 { display: flex; height: 2.75rem; align-items: center; gap: 0.5rem; min-width: 0; }
 .work-row2 { display: flex; height: 2rem; align-items: center; gap: 0.625rem; min-width: 0; }
 .work-back { flex: none; margin-left: -0.375rem; }
@@ -70,15 +75,9 @@
 /* narrow: the sentence has the row; the details wait in the menu */
 @container work (max-width: 699.98px) { .work-meta { display: none; } .work-say { max-width: none; flex: 1 1 0; } }
 
-/* --- the tabs: one row; narrow, it scrolls sideways under a fade at each edge ------------------------------------ */
-.work-tabs { flex: none; display: flex; height: 2.5rem; align-items: stretch; gap: 0; padding: 0 calc(var(--gap) + var(--side)) 0 calc(var(--gap) - 0.375rem); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.work-tabs::-webkit-scrollbar { display: none; }
-/* where the row is longer than the page it scrolls sideways, and a soft edge on that side says so (nothing at all when it fits) */
-.work-tabs { background:
-  linear-gradient(to right, var(--bg-app) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
-  linear-gradient(to left, var(--bg-app) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
-  linear-gradient(to right, color-mix(in oklch, var(--fg-1) 12%, transparent), transparent) 0 0 / 0.75rem 100% no-repeat scroll,
-  linear-gradient(to left, color-mix(in oklch, var(--fg-1) 12%, transparent), transparent) 100% 0 / 0.75rem 100% no-repeat scroll, var(--bg-app); }
+/* --- the row of slides: the two names at the left (a dot and a count beside each), the sheets' buttons at the right -- */
+.work-switch { flex: none; display: flex; height: 2.5rem; align-items: stretch; gap: 0.5rem; padding: 0 calc(var(--work-pad) - 0.375rem) 0 calc(var(--gap) - 0.375rem); border-bottom: 1px solid var(--line); }
+.work-slides { display: flex; align-items: stretch; }
 .work-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.25rem; height: 100%; padding: 0 0.375rem; font-size: var(--text-small); font-weight: 500; color: var(--fg-3); white-space: nowrap; outline: none; transition: color 150ms; }
 .work-tab:hover { color: var(--fg-1); }
 .work-tab[aria-selected='true'] { color: var(--fg-1); }
@@ -86,30 +85,135 @@
 .work-tab:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); border-radius: var(--radius-chip); }
 .work-dot { display: inline-flex; width: 1.5rem; flex: none; align-items: center; gap: 0.25rem; font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg-3); }
 .work-dot > i { flex: none; width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: var(--dot, var(--fg-4)); }
-@container work (max-width: 699.98px) { .work-tab { min-width: 2.75rem; justify-content: center; } }
-
-/* --- the body: one region scrolls; from 960px the overview is a pane of its own at the right --------------------- */
-.work-body { display: grid; min-height: 0; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); }
-.work-main { display: flex; min-height: 0; min-width: 0; flex-direction: column; }
-.work-view { position: relative; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
-.work-view[hidden] { display: none; }
-.work-view > div { scrollbar-gutter: stable; }
-.work-side { display: none; min-height: 0; min-width: 0; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; border-left: 1px solid var(--line); background: color-mix(in oklch, var(--surface-2) 40%, transparent); }
-@container work (min-width: 1500px) {
-  .work-body { grid-template-columns: minmax(0, 1fr) 22.5rem; }
-  .work-side { display: flex; }
+.work-dot[data-live] > i { animation: work-breathe 1.6s ease-in-out infinite; }
+@keyframes work-breathe { 50% { opacity: 0.35; } }
+.work-sheets { display: flex; margin-left: auto; align-items: center; gap: 0.125rem; }
+.work-sheet-btn { color: var(--fg-3); }
+.work-sheet-btn .work-dot { width: auto; }
+.work-sheet-btn[aria-expanded='true'] { color: var(--fg-1); background: var(--fill); }
+.work-pips { display: none; }
+@container work (max-width: 699.98px) { .work-switch { height: 2.75rem; } .work-tab { min-width: 2.75rem; justify-content: center; } }
+/* a phone: no peek; the two slides are two dots (and a swipe), their names kept for a screen reader */
+@container work (max-width: 559.98px) {
+  .work-slides { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .work-pips { display: flex; align-items: center; gap: 0.375rem; padding-left: 0.75rem; }
+  .work-pips > i { width: 0.4375rem; height: 0.4375rem; border-radius: 9999px; background: var(--fg-4); opacity: 0.5; transition: opacity 200ms, background 200ms; }
+  .work-pips > i[data-on] { background: var(--accent); opacity: 1; }
 }
-.work-side { outline: none; }
-.work-side:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
-.work-side[data-pulse] { animation: work-pulse 900ms ease-out 1; }
+
+/* --- the stage: two slides on one track. The one you are on has the width; the other's peek stays at the edge ------
+   (the track moves by translate only, once, 260ms; each slide keeps its width, so nothing in it is laid out again) */
+.work-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.work-track { position: absolute; inset: 0; transition: translate 260ms var(--ease-out); }
+.work-track[data-at='picture'] { translate: calc(var(--pp) + var(--pa) - 100cqw) 0; }
+.work-slide { position: absolute; top: 0; bottom: 0; display: flex; min-height: 0; flex-direction: column; }
+.work-slide-act { left: 0; width: calc(100cqw - var(--pp)); }
+.work-slide-pic { left: calc(100cqw - var(--pp)); width: calc(100cqw - var(--pa)); container: pic / inline-size; }
+.work-full { position: relative; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; transition: opacity 260ms var(--ease-out); }
+.work-slide:not([data-on]) .work-full { opacity: 0; }
+/* the leaving slide becomes its minimal form, in the peek (a cross-fade, opacity only) */
+.work-peek { position: absolute; top: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity 260ms var(--ease-out);
+  background: color-mix(in oklch, var(--surface-2) 45%, var(--bg-app)); }
+.work-slide:not([data-on]) .work-peek { opacity: 1; pointer-events: auto; }
+.work-peek-act { right: 0; width: var(--pa); box-shadow: inset -1px 0 0 var(--line); }
+.work-peek-pic { left: 0; width: var(--pp); box-shadow: inset 1px 0 0 var(--line); }
+/* the whole peek is one button (its words are under it, drawn for the eye; the button names it) */
+.work-peek .work-peek-hit { position: absolute; inset: 0; z-index: 1; width: auto; height: auto; padding: 0; border-radius: 0; background: transparent; }
+.work-peek .work-peek-hit:hover { background: color-mix(in oklch, var(--fg-1) 4%, transparent); }
+.work-peek .work-peek-hit:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.work-peek-in { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 1rem; padding: 0.875rem 1.125rem; }
+.work-rail { display: none; }
+@container work (max-width: 899.98px) {
+  .work-peek-in { display: none; }
+  .work-rail { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding-top: 0.875rem; color: var(--fg-3); }
+  .work-rail .work-dot { width: auto; flex-direction: column; }
+}
+.work-peek-head { display: flex; height: 1.25rem; flex: none; align-items: center; justify-content: space-between; font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-4); }
+.work-new { display: inline-flex; height: 1.125rem; align-items: center; border-radius: 9999px; padding: 0 0.4375rem; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--st-run-text); background: color-mix(in oklch, var(--st-run) 16%, transparent); animation: work-line-in 320ms var(--ease-out) both; }
+/* the activity's peek: its state (a clock ticks while it works), then its last four lines, newest first */
+.work-peek-state { display: flex; height: 1.5rem; flex: none; align-items: center; gap: 0.5rem; font-size: var(--text-small); font-weight: 600; color: var(--fg-1); }
+.work-peek-state > i { width: 0.5rem; height: 0.5rem; flex: none; border-radius: 9999px; background: var(--dot); }
+.work-peek-state > i[data-live] { animation: work-breathe 1.6s ease-in-out infinite; }
+.work-clock { margin-left: auto; flex: none; font-size: var(--text-meta); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.work-peek-win { flex: none; height: 8rem; overflow: hidden; margin-top: -0.375rem; }
+.work-peek-lines { display: flex; flex-direction: column; }
+.work-peek-lines[data-shift] { animation: work-shift 280ms var(--ease-out); }
+.work-peek-lines > li { display: flex; height: 2rem; flex: none; align-items: center; gap: 0.375rem; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--text-meta); color: var(--fg-2); box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--line) 60%, transparent); }
+.work-peek-lines > li:last-child { box-shadow: none; }
+.work-peek-lines > li > b { flex: none; font-weight: 600; color: var(--fg-3); }
+.work-peek-lines > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.work-peek-lines > li[data-kind='tool'] > span { font-family: var(--font-mono); font-size: var(--text-micro); color: var(--fg-3); }
+.work-peek-lines > li[data-kind='error'] > b { color: var(--st-fail-text); }
+.work-peek-lines > li[data-kind='done'] > b { color: var(--st-ok-text); }
+.work-peek-lines > li[data-new] { animation: work-line-in 360ms var(--ease-out) both; }
+@keyframes work-line-in { from { opacity: 0; transform: translateY(-0.25rem); } }
+@keyframes work-shift { from { transform: translateY(-2rem); } }
+/* the picture's peek: each card's state and open questions, where it stands, the minute */
+.work-peek-card, .work-peek-minute { display: flex; flex: none; flex-direction: column; gap: 0.25rem; }
+.work-peek-name { display: flex; height: 1.25rem; align-items: center; gap: 0.5rem; font-size: var(--text-small); font-weight: 600; color: var(--fg-1); }
+.work-peek-card .work-peek-name::before { content: ''; width: 0.1875rem; height: 0.875rem; border-radius: 2px; background: var(--vital-intent); }
+.work-peek-card[data-topic='understanding'] .work-peek-name::before { background: var(--vital-understanding); }
+.work-peek-open { margin-left: auto; display: inline-flex; height: 1.125rem; align-items: center; border-radius: 9999px; padding: 0 0.4375rem; font-size: var(--text-micro); font-weight: 600; color: var(--st-wait-text); background: color-mix(in oklch, var(--st-wait) 16%, transparent); }
+.work-peek-open[data-run] { color: var(--st-run-text); background: color-mix(in oklch, var(--st-run) 14%, transparent); }
+.work-peek-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5rem; font-size: var(--text-meta); line-height: 1.25rem; color: var(--fg-2); }
+.work-peek-minute .work-peek-text { -webkit-line-clamp: 4; min-height: 5rem; }
+.work-peek-minute .work-risk { margin-left: auto; }
+.work-peek-facts { display: flex; flex: none; flex-direction: column; gap: 0.125rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
+.work-peek-facts > li { display: flex; height: 1.375rem; align-items: center; gap: 0.5rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-meta); color: var(--fg-2); }
+.work-peek-facts > li > i, .work-fact > i { width: 0.375rem; height: 0.375rem; flex: none; border-radius: 9999px; background: var(--fg-4); }
+:is(.work-peek-facts > li, .work-fact)[data-tone='ok'] > i { background: var(--st-ok); }
+:is(.work-peek-facts > li, .work-fact)[data-tone='wait'] > i { background: var(--st-wait); }
+:is(.work-peek-facts > li, .work-fact)[data-tone='fail'] > i { background: var(--st-fail); }
+:is(.work-peek-facts > li, .work-fact)[data-tone='run'] > i { background: var(--st-run); }
+
+/* --- the picture: one slim strip (where it stands; the minute), then Intent and Understanding side by side ---------- */
+.work-pic { display: flex; height: 100%; min-height: 0; flex-direction: column; gap: 0.75rem; padding: 0.625rem 1rem 1rem; }
+.work-pic-strip { display: flex; flex: none; flex-direction: column; padding: 0 0.25rem 0.5rem; border-bottom: 1px solid var(--line); }
+.work-pic-row { display: flex; height: 2rem; min-width: 0; align-items: center; gap: 0.75rem; }
+.work-pic-label { flex: none; width: 7.25rem; font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-4); }
+.work-pic-facts { display: flex; min-width: 0; flex: 1 1 0; align-items: center; gap: 1.125rem; overflow: hidden; white-space: nowrap; }
+.work-fact { display: inline-flex; align-items: center; gap: 0.4375rem; font-size: var(--text-small); color: var(--fg-2); }
+.work-pic-minute { display: block; min-width: 0; flex: 1 1 0; }
+.work-pic-minute > p, p.work-pic-minute { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); }
+.work-pic-minute > p { font-weight: 500; color: var(--fg-1); }
+.work-risk { display: inline-flex; flex: none; height: 1.125rem; align-items: center; border-radius: 9999px; padding: 0 0.4375rem; font-size: var(--text-micro); font-weight: 600; color: var(--st-ok-text); background: color-mix(in oklch, var(--st-ok) 14%, transparent); }
+.work-risk[data-risk='medium'] { color: var(--st-wait-text); background: color-mix(in oklch, var(--st-wait) 16%, transparent); }
+.work-risk[data-risk='high'] { color: var(--st-fail-text); background: color-mix(in oklch, var(--st-fail) 14%, transparent); }
+.work-pic-go { flex: none; margin-right: -0.5rem; color: var(--accent-text); }
+.work-pic-failed { flex: none; }
+.work-pic-row > .work-startover, .work-pic-row > :has(> .work-startover) { margin-left: auto; }
+.work-pic-cols { display: grid; min-height: 0; flex: 1 1 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
+.work-pic-col { display: flex; min-height: 0; min-width: 0; flex-direction: column; }
+.work-pic-col > .card { min-height: 0; flex: 1 1 0; }
+/* a narrow picture: the labels go (the facts say what they are), and the two cards read one under the other, in one scroll */
+@container pic (max-width: 899.98px) { .work-pic-label { display: none; } }
+@container pic (max-width: 619.98px) {
+  .work-pic-cols { display: flex; flex-direction: column; overflow-y: auto; }
+  .work-pic-col { flex: none; }
+  .work-pic-col > .card { height: auto; flex: none; }
+}
+
+/* the scrolling parts keep the scrollbar's room, so nothing moves when one appears */
+.work-slide-act .work-full > div { scrollbar-gutter: stable; }
 .work-pane { margin: 0 auto; width: 100%; max-width: 47.5rem; }
-.work-over { height: 100%; }
-.work-side .work-over { max-width: none; }
 .work-pane-pad { padding: 1rem var(--work-pad, 1.5rem) 1.5rem; }
 .work-sub { display: flex; height: 2.5rem; align-items: center; padding: 0 0.5rem; }
 
+/* --- a sheet hangs from the row of slides over the page (Sheet.tsx): as wide as the page, down to near its foot ----- */
+.work-scrim { position: absolute; inset: 0; z-index: 40; background: oklch(0.15 0.02 265 / 0.45); opacity: 0; transition: opacity 220ms var(--ease-out); }
+.work-scrim[data-down] { opacity: 1; }
+.work-sheet { position: absolute; z-index: 41; top: var(--sheet-top, 5.5rem); right: 0; bottom: 1.75rem; left: 0; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  color: var(--fg-1); background: var(--surface-1); border-radius: 0 0 var(--radius-panel) var(--radius-panel); box-shadow: var(--e3);
+  clip-path: inset(0 -3rem 100% -3rem); opacity: 0.6; transition: clip-path 280ms var(--ease-out), opacity 200ms var(--ease-out); }
+.work-sheet[data-down] { clip-path: inset(0 -3rem -3rem -3rem); opacity: 1; }
+.work-sheet:not([data-down]) { transition-duration: 180ms; transition-timing-function: var(--ease-in); }
+@container work (max-width: 559.98px) { .work-sheet { bottom: 0; border-radius: 0; } }
+.work-sheet-head { display: flex; height: 2.5rem; flex: none; align-items: center; gap: 0.5rem; padding: 0 calc(var(--work-pad) - 0.375rem) 0 var(--work-pad); border-bottom: 1px solid var(--line); }
+.work-sheet-head > h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); font-weight: 600; color: var(--fg-1); }
+.work-sheet-body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
+
 /* --- the floor: what the agent asked (one fixed block), then the box ---------------------------------------------- */
-.work-foot { flex: none; border-top: 1px solid var(--line); padding: 0.5rem var(--work-pad) 0.875rem; background: var(--bg-app); }
+.work-foot { position: relative; z-index: 4; flex: none; border-top: 1px solid var(--line); padding: 0.5rem calc(var(--work-pad) + var(--pp)) 0.875rem var(--work-pad); background: var(--bg-app); }
 .work-foot-in { margin: 0 auto; display: flex; width: 100%; max-width: 47.5rem; flex-direction: column; gap: 0.5rem; }
 .work-box { max-height: min(40vh, 22rem); overflow-y: auto; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-card); background: var(--surface-1); padding: 0.75rem; box-shadow: var(--e1); }
 /* ONE border: the box's. The field inside has none of its own (the kit's ring on it was a second and a third outline) */
@@ -146,12 +250,13 @@
 .work-stack-row .work-stack-open { min-width: 0; flex: 1 1 0; justify-content: flex-start; }
 .work-stack-row .work-stack-name { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 
-/* touch: every control of the header and the tabs is at least 44px under 700px */
-@container work (max-width: 699.98px) {
-  .work-row1 .btn-icon { width: 2.75rem; height: 2.75rem; }
-  .work-tabs { height: 2.75rem; }
+/* touch: every control of the header and the row of slides is at least 44px under 700px */
+@container work (max-width: 699.98px) { .work-row1 .btn-icon { width: 2.75rem; height: 2.75rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .work-tab, .work-track, .work-full, .work-peek, .work-scrim, .work-sheet, .work-pips > i { transition: none !important; }
+  .work-peek-lines[data-shift], .work-peek-lines > li[data-new], .work-new, .work-dot[data-live] > i, .work-peek-state > i[data-live] { animation: none; }
+  .work-box[data-pulse] { animation: none; box-shadow: var(--e1), 0 0 0 2px var(--accent); }
 }
-@media (prefers-reduced-motion: reduce) { .work-tab { transition: none; } .work-box[data-pulse], .work-side[data-pulse] { animation: none; box-shadow: var(--e1), 0 0 0 2px var(--accent); } }
 
 /* the cards fail together: their one reason and one retry are said above them (the cards are told to be quiet: TopicCard's quiet) */
 .work-failed { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-radius: var(--radius-ctl); background: color-mix(in oklch, var(--st-wait) 10%, transparent); padding: 0.5rem 0.75rem; box-shadow: inset 2px 0 0 var(--st-wait); }
@@ -166,9 +271,9 @@
 @keyframes work-fade { from { opacity: 1; } to { opacity: 0; } }
 
 /* where there is more above, the top edge fades (opacity only: the scroll position drives it, nothing listens, nothing moves) */
-.work-view { timeline-scope: --work-scroll; }
-.work-view > div { scroll-timeline: --work-scroll block; }
-.work-view::before { content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 0.75rem; pointer-events: none; opacity: 0;
+.work-slide-act .work-full { timeline-scope: --work-scroll; }
+.work-slide-act .work-full > div { scroll-timeline: --work-scroll block; }
+.work-slide-act .work-full::before { content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 0.75rem; pointer-events: none; opacity: 0;
   background: linear-gradient(to bottom, var(--bg-app), transparent); animation: work-fade-in linear both; animation-timeline: --work-scroll; animation-range: 0 1.5rem; }
 @keyframes work-fade-in { from { opacity: 0; } to { opacity: 1; } }
 

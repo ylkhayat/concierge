@@ -1,7 +1,7 @@
 // The ticket page in the next design: everything the current one knows and can do (useTicketThread), said once. One
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
-import { ArrowUpRight, Bookmark, FileText, FolderGit2, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
+import { ArrowUpRight, Bookmark, FileText, FolderGit2, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Shapes, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
 import { Children, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import type { Now } from '../../../server/contract.ts'
 import { useAct } from '../../act.ts'
@@ -29,21 +29,25 @@ import { useArm } from '../../arm.tsx'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type Discussions } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
-import { TicketOverview } from '../../thread/Overview.tsx'
+import { phaseDoing } from '../../phases.ts'
 import { YOURS } from '../../thread/TicketThread.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
-import { CardTab, cardMark, Details, named, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { cardMark, Details, named, usePin, useSend, useVia } from './parts.tsx'
+import { Picture, PicturePeek, type Fact, type Minute } from './Picture.tsx'
+import { placeOf, type Slide } from './slides.ts'
 import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
-import { answerBox, useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
+import { answerBox, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
 
-type Tab = 'activity' | 'overview' | 'intent' | 'understanding' | 'domain'
-type Open = Tab | 'ticket' // 'ticket': the whole ticket, opened from the overview
-const OPEN: Open[] = ['activity', 'overview', 'intent', 'understanding', 'domain', 'ticket']
-let last: Open | undefined // the tab carries over to the next ticket
+// the sheets that hang over the page: the whole ticket, and the domain (not a developer's)
+type Sheet = 'ticket' | 'domain'
+const SHEETS: Sheet[] = ['ticket', 'domain']
+type Place = { slide: Slide; sheet?: Sheet }
+let last: Place | undefined // the slide carries over to the next ticket, and sits in the URL (`tpane`; an old `tab` link too)
+const paramOf = (p: Place) => p.sheet ?? (p.slide === 'picture' ? 'picture' : null)
 
 export function NextTicketThread(given: TicketThreadProps) {
   const props = { ...given, t: useWholeTicket(given.t) } // its whole texts: the board carries their start
@@ -59,15 +63,15 @@ export function NextTicketThread(given: TicketThreadProps) {
   const held = t.repo ? heldRepos[t.repo] : undefined // no machine can work on its application now: read only
   const role = useRole()
   const [frame, size] = useFrame()
-  const wide = size === 'wide', narrow = size === 'narrow'
+  const narrow = size === 'narrow'
 
-  const [openState, setOpenState] = useState<Open>(() => OPEN.find((p) => p === param('tpane')) ?? last ?? 'activity')
-  const setOpen = (p: Open) => { last = p; setOpenState(p); setParam('tpane', p === 'activity' ? null : p) }
-  // a tab this role or this width doesn't have: the activity
-  const has = (p: Open) => p !== 'domain' || role !== 'developer'
-  const open: Open = has(openState) ? openState : 'activity'
-  const overviewOpen = open === 'overview' || open === 'ticket'
-  const tab: Tab = overviewOpen ? (wide ? 'activity' : 'overview') : open
+  const [place, setPlaceState] = useState<Place>(() => { const v = param('tpane') ?? param('tab'); return v ? placeOf(v, SHEETS) : last ?? { slide: 'activity' } })
+  const setPlace = (p: Place) => { last = p; setPlaceState(p); setParam('tpane', paramOf(p)); setParam('tab', null) }
+  const setSlide = (s: Slide) => setPlace({ slide: s })
+  const setSheet = (s?: Sheet) => setPlace({ slide: place.slide, sheet: s })
+  const setOpen = (s: Sheet) => setSheet(s)
+  // a sheet this role doesn't have: none
+  const slide = place.slide, sheet = place.sheet === 'domain' && role === 'developer' ? undefined : place.sheet
 
   // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
   const work = useWork(`ticket:${t.id}`)
@@ -217,19 +221,20 @@ export function NextTicketThread(given: TicketThreadProps) {
   const pair = useArm()
   const write = useAct((fresh?: boolean) => (api('/discussions/refresh', { target, member: `ticket:${t.id}`, fresh: !!fresh }) as Promise<Discussions>).then(talks.set))
   const card = { target, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: questions }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined, write, pair }
-  const tabs: WorkTab<Tab>[] = [
-    { id: 'activity', label: 'Activity' },
-    { id: 'overview' as const, label: 'Overview', tip: wide ? 'Beside the page: this takes you to it' : undefined },
-    { id: 'intent', label: 'Intent', ...cardMark(talks.d?.intent) },
-    { id: 'understanding', label: 'Understanding', ...cardMark(talks.d?.understanding) },
-    ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
+  // --- the picture: where it stands, the ticket in a line, and Intent and Understanding side by side ------------------
+  const facts = ticketFacts(asked ? { ...t, agentWaiting: false, lastComment: undefined } : t)
+  const first = t.description.replace(/[#*_`>]+/g, '').replace(/\s+/g, ' ').trim()
+  const minute: Minute = { label: 'The ticket', text: first ? (first.match(/^.{1,240}?[.!?](\s|$)/)?.[0] ?? first).trim() : undefined, empty: 'No description', go: { label: 'Read it', run: () => setOpen('ticket') } }
+  const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
+  const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
+  const pictureMark: Mark | undefined = open ? { dot: 'wait', count: open, word: `${open} question${open === 1 ? '' : 's'} still open`, tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding` }
+    : marks.some((m) => m.dot === 'run') ? { dot: 'run', word: 'being written', tip: 'Intent and Understanding are being written' }
+    : marks.some((m) => m.dot) ? { dot: marks.find((m) => m.dot)!.dot, word: marks.find((m) => m.dot)!.word, tip: marks.find((m) => m.dot)!.tip } : undefined
+  const working = (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
+  const sheets: SheetDef[] = [
+    { id: 'ticket', label: 'Ticket', title: `${t.id} · ${t.title}`, icon: SquareKanban, button: true, tip: 'The whole ticket and its last comment', body: <div className="work-pane work-pane-pad">{ticketBody}</div> },
+    ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),
   ]
-  const overview = open === 'ticket' ? <SubView back="Overview" onBack={() => setOpen(wide ? 'activity' : 'overview')}>{ticketBody}</SubView>
-    : <TicketOverview t={asked ? { ...t, agentWaiting: false, lastComment: undefined } : t} onPr={openPr} onOpen={() => setOpen('ticket')} onStack={props.onSelect} />
-  const pane = tab === 'overview' ? <div className="work-pane work-over">{overview}</div>
-    : tab === 'intent' || tab === 'understanding' ? <CardTab topic={tab} d={talks.d} {...card} />
-    : tab === 'domain' ? <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
-    : undefined
   const body = <SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>
   const since = feed.findLastIndex((a) => a.kind === 'section')
   const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
@@ -247,8 +252,9 @@ export function NextTicketThread(given: TicketThreadProps) {
         say={header} sayTip={sayText(header)}
         ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
-        tabs={tabs} tab={tab} onTab={setOpen}
-        pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
+        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={<Picture facts={facts} minute={minute} d={talks.d} card={card} />} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
+        live={{ feed: all, working, since: now.since ?? run?.startedAt, tone: chip.tone, label: chip.label }}
+        sheets={sheets} sheet={sheet} onSheet={(id) => setSheet(id as Sheet | undefined)}
         ask={asked ? { q: plainAsk(asking_[0] ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}
         box={box}
         onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
@@ -277,3 +283,17 @@ export function NextTicketThread(given: TicketThreadProps) {
 }
 
 const open_ = (url: string) => { window.open(url, '_blank', 'noreferrer') }
+
+/** Where a ticket stands, in a few words each (what the overview said): its agent, Linear, its pull requests. */
+function ticketFacts(t: TicketThreadProps['t']): Fact[] {
+  const run = t.run, said = t.lastComment
+  const done = !!run && !t.busy && !t.queued && run.state !== 'failed'
+  return [
+    { k: 'Agent', tone: t.queued ? 'idle' : t.busy ? 'run' : run?.state === 'failed' ? 'fail' : run?.state === 'done' ? 'ok' : 'idle',
+      text: t.queued ? 'Queued' : t.busy ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}` : run?.state === 'failed' ? 'Its run failed' : done ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd ? ` · $${run!.costUsd.toFixed(2)}` : ''}` : 'No run yet' },
+    ...(t.waitsOn ? [{ k: 'Stack', tone: 'wait', text: `Waits on ${t.waitsOn}` } as Fact] : []),
+    { k: 'Linear', tone: t.agentWaiting ? 'wait' : 'idle', text: t.agentWaiting ? 'Asked on the ticket' : said ? `${said.by} commented last` : 'No comments' },
+    { k: 'Pull requests', tone: t.prs.some((p) => p.ci === 'failure') ? 'fail' : t.prs.some((p) => p.openThreads) ? 'wait' : t.prs.length ? 'ok' : 'idle',
+      text: t.prs.length ? t.prs.map((p) => `#${p.number}${p.openThreads ? ` · ${p.openThreads} thread${p.openThreads === 1 ? '' : 's'}` : ''}`).join(', ') : 'No PR yet' },
+  ]
+}

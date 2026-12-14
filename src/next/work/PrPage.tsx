@@ -1,8 +1,9 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
-import { ArrowUpRight, Bookmark, Check, CheckCheck, ChevronLeft, ChevronRight, EyeOff, FileText, FileDiff, GitPullRequest, History, Layers, MessagesSquare, Play, Reply, RotateCcw, Rows3, Send, Split, SquareKanban, SquareTerminal, Upload, Wand, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Bookmark, Check, ChevronLeft, ChevronRight, EyeOff, FileText, FileDiff, GitPullRequest, History, Layers, MessagesSquare, Play, Reply, RotateCcw, Rows3, Send, Shapes, Split, SquareKanban, SquareTerminal, Upload, Wand, type LucideIcon } from 'lucide-react'
 import { Children, cloneElement, isValidElement, lazy, Suspense, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import type { Overlay } from '../../../server/explain.ts'
 import type { Now, OfferedStep } from '../../../server/contract.ts'
 import type { FlowAction } from '../../../server/flow.ts'
 import type { Act } from '../../act.ts'
@@ -26,32 +27,36 @@ import { useHeld } from '../../held.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
-import { explainPath } from '../../query.ts'
+import { explainPath, keepSame, useApi } from '../../query.ts'
 import { useRole, type Role } from '../../role.ts'
 import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type Discussions, type View } from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
-import { Overview } from '../../thread/Overview.tsx'
 import { TITLE } from '../../thread/PrThread.tsx'
 import { useStackNext } from '../../thread/StackNext.tsx'
 import { useLaneActions } from '../../thread/Vitals.tsx'
 import { queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
-import { CardTab, cardMark, Details, ExplainSkeleton, named, StackList, SubView, usePin, useSend, useStackKeys, useVia } from './parts.tsx'
+import { Tabs } from '../../components/Tabs.tsx'
+import { cardMark, Details, ExplainSkeleton, named, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { Picture, PicturePeek, type Fact, type Minute } from './Picture.tsx'
+import { placeOf, type Slide } from './slides.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
-import { answerBox, useFrame, WorkLayout, type WorkTab } from './WorkLayout.tsx'
+import { answerBox, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
 
 const Explain = lazy(() => import('../../components/Explain.tsx'))
 
-type Tab = 'activity' | 'overview' | 'intent' | 'understanding' | 'domain' | 'explain' | 'stack'
-// (what opens from the overview with a way back: the description, the ticket it ships; from Explain: how it changed direction)
-type Open = Tab | 'description' | 'ticket' | 'turns'
-const OPEN: Open[] = ['activity', 'overview', 'intent', 'understanding', 'domain', 'explain', 'stack', 'description', 'ticket', 'turns']
-// the tab carries over to the next PR, per role (each role keeps its place), and sits in the URL
-const last: Partial<Record<Role, Open>> = {}
+// the sheets that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
+// the picture with a way back (the description, the ticket it ships; from Explain: how it changed direction)
+type Sheet = 'explain' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns'
+const SHEETS: Sheet[] = ['explain', 'stack', 'domain', 'description', 'ticket', 'turns']
+type Place = { slide: Slide; sheet?: Sheet }
+// the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
+const last: Partial<Record<Role, Place>> = {}
+const paramOf = (p: Place) => p.sheet ?? (p.slide === 'picture' ? 'picture' : null)
 let lastWhole = false
 const out = (url: string) => { window.open(url, '_blank', 'noreferrer') }
 type Row = Extract<MenuItem, { id: string }>
@@ -59,7 +64,7 @@ type AnyButton = ReactElement<{ act?: Act; armed?: boolean; children?: ReactNode
 
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a tab the page owns
+  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a sheet the page owns
   // what is happening and what comes next, read once for the page: kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
   const nextQ = useNext(nextUrl)
@@ -78,17 +83,19 @@ export function NextPrThread(given: PrThreadProps) {
   // every next step the stack's agents wait on, answered at once (two or more of its PRs waiting)
   const { card: stackNext, covers } = useStackNext({ stack: stack ?? [], prs, toast })
 
-  const [openState, setOpenState] = useState<Open>(() => OPEN.find((p) => p === param('pane')) ?? last[role] ?? 'activity')
-  const setOpen = (p: Open) => { last[role] = p; setOpenState(p); setParam('pane', p === 'activity' ? null : p) }
+  const [place, setPlaceState] = useState<Place>(() => { const v = param('pane') ?? param('tab'); return v ? placeOf(v, SHEETS) : last[role] ?? { slide: 'activity' } })
+  const setPlace = (p: Place) => { last[role] = p; setPlaceState(p); setParam('pane', paramOf(p)); setParam('tab', null) }
+  const setSlide = (s: Slide) => setPlace({ slide: s })
+  // a sheet opens over the slide you are on, and closing it leaves you there
+  const setSheet = (s?: Sheet) => setPlace({ slide: place.slide, sheet: s })
+  const setOpen = (s: Sheet) => setSheet(s)
   // another role: back where that role was
   const was = useRef(role)
-  useEffect(() => { if (was.current !== role) { was.current = role; const p = last[role] ?? 'activity'; setOpenState(p); setParam('pane', p === 'activity' ? null : p) } }, [role])
+  useEffect(() => { if (was.current !== role) { was.current = role; const p = last[role] ?? { slide: 'activity' as const }; setPlaceState(p); setParam('pane', paramOf(p)) } }, [role])
   openTab.current = setOpen
-  // a tab this PR or this role doesn't have: the activity
-  const has = (p: Open) => (p === 'domain' ? role !== 'developer' : p === 'stack' ? !!stack : p === 'ticket' ? !!props.ticket : true)
-  const open: Open = has(openState) ? openState : 'activity'
-  const inOverview = open === 'overview' || open === 'description' || open === 'ticket'
-  const tab: Tab = inOverview ? (wide ? 'activity' : 'overview') : open === 'turns' ? 'explain' : open
+  // a sheet this PR or this role doesn't have: none
+  const has = (p?: Sheet) => (p === 'domain' ? role !== 'developer' : p === 'stack' ? !!stack : p === 'ticket' ? !!props.ticket : true)
+  const slide = place.slide, sheet = has(place.sheet) ? place.sheet : undefined
 
   // a PR in a stack can talk about itself or the whole stack: one decision, mapped to each PR
   const [wholeState, setWhole] = useState(() => lastWhole)
@@ -201,7 +208,7 @@ export function NextPrThread(given: PrThreadProps) {
   // what the primary button names is not said again: where it asks for the verdict the sentence is what the review found,
   // where the feedback waits it is how many threads (crit's header chip then keeps its word and its tone, without the count)
   // (the overview says the findings' count too: where it is shown with the header, the header leaves it to the overview)
-  const overviewShown = wide || tab === 'overview'
+  const overviewShown = !narrow || slide === 'picture' // (where it stands is in sight: the picture, or its peek)
   const foundWhy = !asked && now.who === 'you' && !busy && next === 'post' && found && !overviewShown ? `${found} finding${found === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ', none blocking'}`
     : !asked && now.who === 'you' && pr.mine && next === 'run' && waiting ? `${waiting} review thread${waiting === 1 ? '' : 's'} to answer` : undefined
   const said_ = asked ? askOf(questions.length ? questions : flow.why ? [flow.why] : [], sentence) : foundWhy ? { ...sentence, lead: foundWhy } : sentence
@@ -235,7 +242,7 @@ export function NextPrThread(given: PrThreadProps) {
   const here = items.findIndex((i) => i.id === pr.id)
   const openItem = (i: (typeof items)[number]) => (i.url && !prs.some((p) => p.id === i.id) ? out(i.url) : props.onSelect(i.id))
   const down = here > 0 ? items[here - 1] : undefined, up = here >= 0 && here < items.length - 1 ? items[here + 1] : undefined
-  useStackKeys(down && !props.compact ? () => openItem(down) : undefined, up && !props.compact ? () => openItem(up) : undefined)
+  // ([ and ] step between the slides now: down and up the stack are in the menu, and in the Stack sheet)
   const copyResume = () => resumeCmd && navigator.clipboard.writeText(resumeCmd).then(() => toast('Resume command copied'), () => toast('Could not copy', 'error'))
   // every move the flow can name, as a row: the ones it offers beside its next step ("also"), then the ones always at hand
   const MOVE: Partial<Record<string, Row>> = {
@@ -260,7 +267,7 @@ export function NextPrThread(given: PrThreadProps) {
   const more: MenuItem[] = groups(
     ['This PR', [
       ...(ways ? [{ id: 'ways', label: directions.length ? `Choose a way forward (${directions.length} offered)` : 'What the agent offered', icon: Split, onSelect: () => setDlg('ways'), ...off }] : []),
-      ...(stackNext ? [{ id: 'stack-waits', label: `The stack waits on you (${covers.length} PRs)`, icon: Layers, hint: 'Answered at once, in the Stack tab', onSelect: () => setOpen('stack') }] : []),
+      ...(stackNext ? [{ id: 'stack-waits', label: `The stack waits on you (${covers.length} PRs)`, icon: Layers, hint: 'Answered at once, in the Stack sheet', onSelect: () => setOpen('stack') }] : []),
       ...moves,
       ...(busy && !steps && next && MOVE[next] && !moves.some((m) => m.id === next) ? [held ? { ...MOVE[next]!, ...off } : MOVE[next]!] : []),
       { id: 'description', label: 'Read the description', icon: FileText, onSelect: () => setOpen('description') },
@@ -329,29 +336,39 @@ export function NextPrThread(given: PrThreadProps) {
   const card = { target, onChange: talks.set, onSteer: steerMain, onSteerPr: steerPr, toast, here: pr.number, prId: pr.id, explainPath: explainPath(pr), write, pair,
     facts: whole ? undefined : { awaiting: pr.mine ? pr.awaiting : undefined, url: pr.url, asks: questions } }
   const scope = stack ? { size: stack.length, stack: whole, set: (v: boolean) => { lastWhole = v; setWhole(v) } } : undefined
-  const tabs: WorkTab<Tab>[] = [
-    { id: 'activity', label: 'Activity' },
-    { id: 'overview', label: 'Overview', tip: wide ? 'Beside the page: this takes you to it' : undefined },
-    { id: 'intent', label: 'Intent', ...cardMark(talks.d?.intent) },
-    { id: 'understanding', label: 'Understanding', ...cardMark(talks.d?.understanding) },
-    ...(role === 'developer' ? [] : [{ id: 'domain' as const, label: role === 'design' ? 'Experience' : 'Domain' }]),
-    { id: 'explain', label: 'Explain', fill: open !== 'turns', ...(pr.explain?.state === 'running' || pr.explain?.state === 'queued' ? { dot: 'run' as const, tip: 'The explanation is being written', word: 'being written' } : {}) },
-    ...(stack ? [{ id: 'stack' as const, label: 'Stack', ...(stackNext ? { dot: 'wait' as const, count: covers.length, tip: `${covers.length} PRs of the stack wait on you`, word: `${covers.length} PRs waiting on you` } : {}) }] : []),
+  // --- the picture: where it stands, what it is in a minute, and Intent and Understanding side by side -------------------
+  const ex = useApi<{ overlay?: Overlay; stale: boolean }>(explainPath(pr), { placeholderData: keepSame(`/prs/${enc(pr.id)}/explain`) })
+  const biz = ex.data?.overlay?.business
+  const explaining = pr.explain?.state === 'running' || pr.explain?.state === 'queued'
+  const facts = prFacts(pr, ciText(pr.ci, pr.status))
+  const minute: Minute = { label: 'In one minute', text: biz?.headline || biz?.what || undefined, more: biz?.headline ? biz.what : undefined, risk: biz?.risk, loading: !ex.data && !ex.isError,
+    empty: biz ? 'Explained: the tour has it' : explaining ? 'Being explained now' : 'Not explained yet', go: biz ? { label: 'Take the tour', run: () => setOpen('explain') } : undefined } // (not explained: the row's Explain is the way)
+  const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
+  const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
+  const pictureMark: Mark | undefined = open ? { dot: 'wait', count: open, word: `${open} question${open === 1 ? '' : 's'} still open`, tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding` }
+    : marks.some((m) => m.dot === 'run') ? { dot: 'run', word: 'being written', tip: 'Intent and Understanding are being written' }
+    : marks.some((m) => m.dot) ? { dot: marks.find((m) => m.dot)!.dot, word: marks.find((m) => m.dot)!.word, tip: marks.find((m) => m.dot)!.tip } : undefined
+  const scopeSwitch = scope && <Tabs size="sm" label="Intent and Understanding of" value={scope.stack ? 'stack' : 'pr'} onChange={(v) => scope.set(v === 'stack')} options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
+  const picture = <Picture key={whole ? 'stack' : 'own'} facts={facts} minute={minute} scope={scopeSwitch} d={talks.d} card={card} />
+  const working = (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
+
+  // --- the sheets ---------------------------------------------------------------------------------------------------
+  const sheets: SheetDef[] = [
+    { id: 'explain', label: 'Explain', icon: BookOpen, keys: 'e', button: true, fill: true, tip: 'What changes for users, and which parts of the code',
+      ...(explaining ? { mark: { dot: 'run' as const, word: 'being written', tip: 'The explanation is being written' } } : {}),
+      body: (
+        <Suspense fallback={<ExplainSkeleton />}>
+          <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lean loading={<ExplainSkeleton />} lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
+        </Suspense>
+      ) },
+    ...(stack ? [{ id: 'stack', label: 'Stack', title: `The stack, ${items.length} PRs`, icon: Layers, keys: 's', button: true, tip: 'Its PRs, bottom to top',
+      ...(stackNext ? { mark: { dot: 'wait' as const, count: covers.length, tip: `${covers.length} PRs of the stack wait on you`, word: `${covers.length} PRs waiting on you` } } : {}),
+      body: <div className="work-pane work-pane-pad space-y-3">{stackNext}<StackList items={items} current={pr.id} onOpen={openItem} /></div> }] : []),
+    ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),
+    { id: 'description', label: 'Description', title: 'The author’s description', icon: FileText, body: <div className="work-pane work-pane-pad"><Description pr={pr} /></div> },
+    ...(props.ticket ? [{ id: 'ticket', label: props.ticket.id, title: `${props.ticket.id} · ${props.ticket.title}`, icon: SquareKanban, body: <div className="work-pane work-pane-pad space-y-3">{props.ticket.description.trim() ? <Md text={props.ticket.description} /> : <p className="text-small text-fg-3">No description.</p>}</div> }] : []),
+    { id: 'turns', label: 'How it changed direction', icon: History, body: <SubView back="Explain" onBack={() => setOpen('explain')}><Turns pr={pr} /></SubView> },
   ]
-  const toOverview = () => setOpen(wide ? 'activity' : 'overview')
-  const overview = open === 'description' ? <SubView back="Overview" onBack={toOverview}><Description pr={pr} /></SubView>
-    : open === 'ticket' && props.ticket ? <SubView back="Overview" onBack={toOverview}><div className="space-y-3 px-5 pb-5"><p className="text-body font-semibold text-fg-1">{props.ticket.title}</p>{props.ticket.description.trim() ? <Md text={props.ticket.description} /> : <p className="text-small text-fg-3">No description.</p>}</div></SubView>
-    : <Overview pr={pr} prs={prs} onSelect={props.onSelect} toast={toast} onOpen={(t) => setOpen(t)} ci={ciText(pr.ci, pr.status)} steady />
-  const pane = tab === 'overview' ? <div className="work-pane work-over">{overview}</div>
-    : tab === 'intent' || tab === 'understanding' ? <CardTab key={whole ? 'stack' : 'own'} topic={tab} d={talks.d} scope={scope} {...card} />
-    : tab === 'domain' ? <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} />
-    : tab === 'stack' ? <div className="work-pane work-pane-pad space-y-3">{stackNext}<StackList items={items} current={pr.id} onOpen={openItem} /></div>
-    : open === 'turns' ? <SubView back="Explain" onBack={() => setOpen('explain')}><Turns pr={pr} /></SubView>
-    : tab === 'explain' ? (
-      <Suspense fallback={<ExplainSkeleton />}>
-        <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lean loading={<ExplainSkeleton />} lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
-      </Suspense>
-    ) : undefined
 
   return (
     <>
@@ -366,8 +383,9 @@ export function NextPrThread(given: PrThreadProps) {
         say={header} sayTip={sayText(header)}
         ledger={busy && steps ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
-        tabs={tabs} tab={tab} onTab={setOpen}
-        pane={pane} side={wide ? <div className="work-pane work-over">{overview}</div> : undefined}
+        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={picture} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
+        live={{ feed: all, working, since: now.since ?? job?.startedAt, tone: chip.tone, label: chip.label }}
+        sheets={sheets} sheet={sheet} onSheet={(id) => setSheet(id as Sheet | undefined)}
         ask={asked ? { q: plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}
         box={box}
         onAsk={(q) => appendDraft(`pr:${pr.id}`, q)}
@@ -390,4 +408,21 @@ export function NextPrThread(given: PrThreadProps) {
       {submit && <PostDialog pr={pr} pick={submit} onClose={() => setSubmit(undefined)} toast={toast} />}
     </>
   )
+}
+
+/** Where a PR stands, in a few words each (what the overview said): its review or its findings, its checks, its base. */
+function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string }): Fact[] {
+  const approved = (pr.verdicts ?? []).filter((v) => v.state === 'APPROVED').length, asked = (pr.verdicts ?? []).length
+  const changes = (pr.verdicts ?? []).filter((v) => v.state === 'CHANGES_REQUESTED').map((v) => v.who)
+  const findings = pr.crit?.aiComments ?? 0, blocking = pr.crit?.blocking ?? 0
+  const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
+  return [
+    ...(pr.mine ? [
+      { k: 'Review', tone: changes.length ? 'fail' : asked && approved === asked ? 'ok' : asked ? 'wait' : 'idle', text: changes.length ? `${changes.join(', ')} asked for changes` : asked ? `${approved} of ${asked} approved` : 'No reviewer yet' } as Fact,
+      { k: 'Threads', tone: pr.awaiting ? 'wait' : pr.unresolved ? 'idle' : 'ok', text: pr.unresolved ? `${n(pr.unresolved, 'open thread')}${pr.awaiting ? `, ${pr.awaiting} on you` : ''}` : 'No open threads' } as Fact,
+    ] : [{ k: 'Findings', tone: blocking ? 'fail' : findings ? 'wait' : 'idle', text: findings ? `${n(findings, 'finding')}${blocking ? `, ${blocking} blocking` : ', none blocking'}` : pr.job ? 'Nothing flagged' : 'Not reviewed yet' } as Fact]),
+    { k: 'CI', tone: ci.tone, text: ci.tone === 'fail' ? `CI ${ci.text.replace(/^Red/, 'red')}` : `CI ${ci.text.toLowerCase()}` },
+    ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: 'Behind the PR below' } as Fact] : []),
+    { k: 'Into', tone: 'idle', text: `into ${pr.base}` },
+  ]
 }
