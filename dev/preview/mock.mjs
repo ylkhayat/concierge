@@ -253,6 +253,8 @@ http.createServer(async (req, res) => {
     const phase = updateNow ? 'restarting' : updateAsked && process.env.MOCK_UPDATE === 'behind' ? 'building' : process.env.MOCK_UPDATE
     return json(res, { deployed: 'aaaaaaa', latest: { sha: 'bbbbbbbcccc', n: 812 }, status: phase === 'behind' ? { phase: 'idle', text: '', busy: false } : { phase, text: phase === 'draining' ? 'Built; waiting for 2 agents to finish' : 'Building v812', busy: true } })
   }
+  // MOCK_HELD=1: no machine can work on acme/app now (the work pages are read only)
+  if (process.env.MOCK_HELD && p === '/repos/held') return json(res, { 'acme/app': 'the studio is offline' })
   if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {
     // MOCK_EVENTS_MS=n: the lists arrive that late (what a page draws while it waits for them)
     if (process.env.MOCK_EVENTS_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_EVENTS_MS)))
