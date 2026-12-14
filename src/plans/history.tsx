@@ -70,7 +70,7 @@ export function TurnChanges({ id, turn, onSelect, onReplay }: { id: string; turn
 }
 
 /** Undo and redo on the board: every edit, scenario move and planner turn is a step; ⌘Z and ⇧⌘Z (or ⌘Y) outside a text box. */
-export function History({ p, onBack }: { p: Plan; onBack: (undo: boolean) => unknown }) {
+export function History({ p, onBack, keysOnly }: { p: Plan; onBack: (undo: boolean) => unknown; /** the new design: undo and redo are in the page's menu; only the keys are kept here */ keysOnly?: boolean }) {
   const now = useRef({ p, onBack }); now.current = { p, onBack }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -85,6 +85,7 @@ export function History({ p, onBack }: { p: Plan; onBack: (undo: boolean) => unk
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
   }, [])
+  if (keysOnly) return null
   const off = p.busy || p.creating
   const btn = 'rounded-ctl p-1.5 text-fg-3 transition-colors hover:bg-hover hover:text-fg-1 disabled:pointer-events-none disabled:opacity-30'
   return (
