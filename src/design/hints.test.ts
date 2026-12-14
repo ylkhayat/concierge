@@ -5,9 +5,9 @@ import { badgeSpot, isHoldKey } from './hints.ts'
 const win = { width: 1440, height: 900 }
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height })
 
-test('a control in view gets a badge at its top-right corner', () => {
+test('a control in view gets a badge at its bottom-right corner', () => {
   const s = badgeSpot(rect(100, 200, 80, 32), win, 'g 1')
-  assert.ok(s && s.left === 184 && s.top === 200)
+  assert.ok(s && s.left === 182 && s.top === 230)
 })
 test('a control with no size, or mostly out of the window, gets none', () => {
   assert.equal(badgeSpot(rect(100, 200, 0, 0), win, 'g 1'), null)
@@ -17,7 +17,7 @@ test('a control with no size, or mostly out of the window, gets none', () => {
 })
 test('the badge stays inside the window', () => {
   const s = badgeSpot(rect(1380, 2, 60, 24), win, 'mod+k')!
-  assert.ok(s.left <= win.width - 2 && s.top >= 12)
+  assert.ok(s.left <= win.width - 2 && s.top >= 12 && s.top <= win.height - 12)
 })
 test('only the platform modifier alone holds', () => {
   const e = { key: 'Meta', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }

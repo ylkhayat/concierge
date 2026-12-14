@@ -16,6 +16,7 @@ let id = 0; const wait4 = new Map()
 ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && wait4.has(m.id)) { wait4.get(m.id)(m.result); wait4.delete(m.id) } })
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait4.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
 await send('Runtime.enable'); await send('Page.enable')
+if (process.env.SHOT_FOCUS) await send('Emulation.setFocusEmulationEnabled', { enabled: true }) // a headless page isn't focused
 const rec = `
 window.__shifts = []; window.__mark = 'load'
 const say = (n) => { if (!n) return '?'; const e = n.nodeType === 1 ? n : n.parentElement; if (!e) return '?'; return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + '.' + String(e.className?.baseVal ?? e.className ?? '').split(/\\s+/).slice(0, 5).join('.') + ' "' + (e.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 46) + '"' }

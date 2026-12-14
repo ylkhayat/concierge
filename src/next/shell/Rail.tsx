@@ -25,8 +25,8 @@ function PlaceLink({ p, labelled, side = 'right' }: { p: Place; labelled: boolea
       {labelled && <Name>{p.label}</Name>}
     </a>
   )
-  // with its name under it, the name is said already: the tip only adds the shortcut
-  return <Tip text={labelled ? undefined : p.label} keys={p.keys} side={side} labels>{link}</Tip>
+  // with its name under it, the name is said already: the tip is there for the shortcut (and the badge while ⌘ / Ctrl is held)
+  return <Tip text={labelled && !p.keys ? undefined : p.label} keys={p.keys} side={side} labels>{link}</Tip>
 }
 
 /** The rail, from 700 up. `foot`: the Status control and you. */

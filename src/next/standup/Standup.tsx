@@ -117,7 +117,7 @@ export function Standup({ onOpenTicket, toast }: { onOpenTicket: (id: string) =>
         </span>}
         help={{
           what: 'Pin what you will talk about.',
-          keys: [['j / k', 'walk the rows'], ['h / l / 1 / 2 / 3', 'move between columns'], ['Space', 'pin a row'], ['Enter', 'open its ticket'], ['[ / ]', 'step a day'], ['t', 'today'], ['c', 'copy'], ['s', 'summary']],
+          keys: [['j / k', 'walk the rows'], ['h / l / 1 / 2 / 3', 'columns'], ['Space', 'pin a row'], ['Enter', 'open its ticket'], ['[ / ]', 'step a day'], ['t', 'today'], ['c', 'copy'], ['s', 'summary']],
         }}
         primary={<>
           <Button variant="quiet" className="relative" keys={KEYS.summary} onClick={() => setSummary(true)}>Summary{written && <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}</Button>
