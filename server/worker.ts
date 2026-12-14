@@ -40,11 +40,13 @@ const needsTerm = (method: string | undefined, what: string, id: string) => (met
 // untrusted: it reads someone else's work (their PR): the worker fences its tools and keeps its secrets to what it needs,
 // as the control plane does for one it runs itself (untrusted.ts)
 // sideOnly: an agent on a stacked PR: its pushes may go to side branches only (gate.ts), wherever it runs
-export type Spawn = { provider: string; args: string[]; cwd: string; stdin?: boolean; untrusted?: boolean; sideOnly?: boolean; runFor?: string }
+// publish: whether it may publish (publish.ts), as the control plane decided; an older control plane says nothing, and the
+// worker then goes by the switch as its own copy of the state has it
+export type Spawn = { provider: string; args: string[]; cwd: string; stdin?: boolean; untrusted?: boolean; sideOnly?: boolean; runFor?: string; publish?: boolean }
 export type WorkerStatus = { name: string; role?: string; slots: number; running: number; freeMb: number; cores?: number; mb?: number; cpu?: number; usedMb?: number; can?: string[]; repos?: string[]
   who?: Record<string, string> // each account's login there (providers.ts identityOf): one account is one login on every machine
   crit?: { key: string; port?: number }[] // the crit sessions running there, so the page finds a review's crit on the machine that ran it
-  takes?: string[] // what it runs beyond Ship runs: 'review' (fences someone else's PR, reports its crit). Older versions say nothing
+  takes?: string[] // what it runs beyond Ship runs: 'review' (fences someone else's PR, reports its crit); 'publish-gate' (it holds a run to the publishing switch, publish.ts). Older versions say nothing
   lapsed?: string[] // the added Claude accounts whose login stopped working there (claudeLogin.ts): a notice, and a Sign in button
 } // cpu, usedMb: what its agents use; can: the accounts it can run
 

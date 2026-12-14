@@ -22,9 +22,12 @@ import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
 import { dropStaleNext, restack } from './github.ts'
 import { shq } from './shell.ts'
+import { assertCommand, mayAuto } from './publish.ts'
 
 const run = promisify(execFile)
-const sh = async (cmd: string, args: string[], cwd?: string) => (await run(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
+// every command these tools run: one that would leave the machine asks the switch first (publish.ts), so an automatic one
+// is held while publishing is off and one you clicked goes, under your click's grant
+const sh = async (cmd: string, args: string[], cwd?: string) => { assertCommand(cmd, args); return (await run(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout.trim() }
 
 /** Where a tool's steps go: the PR's feed, plus any mirrored ones (the Exec ticket it was run from). */
 export type Log = (a: Omit<Activity, 'at'>) => void
@@ -104,9 +107,14 @@ export function interruptedRuns(cutOps: [string, Pick<Op, 'action' | 'label' | '
  * again with the same scope, once. A restart killed a Smart rebase at "(2 of 5)" and nothing resumed it or said so.
  * `run`: how to run it again (index.ts: runAction, and Publish through its own plan). Returns how many it started.
  */
+// the actions that leave the machine (a push, a write to GitHub)
+const SENDS = new Set(['publish', 'smart-rebase', 'straighten-stack', 'link-stack', 'rerun-ci', 'ready', 'align-stack'])
 export function resumeInterrupted(run: (prId: string, action: string, scope: Scope) => void, say: (prId: string, text: string) => void): number {
   const list = interruptedRuns(cut.splice(0).flatMap((id): [string, Op][] => { const o = ops.get(id); return o ? [[id, o]] : [] }), (key) => onceIn(state.effects ??= {}, key, 600_000))
   for (const r of list) {
+    // one that pushes or writes to GitHub was your click, and that click's grant ended with the restart: while publishing
+    // is off it isn't run again by itself, it is said instead (press it again: your click is the approval)
+    if (SENDS.has(r.action) && !mayAuto(`resume:${r.id}:${r.action}`, `${r.action} on ${r.id}, cut by a restart`)) { say(r.id, `${r.text.split('.')[0]}. Publishing is off, so it wasn't run again by itself: run it again (your click publishes it).`); continue }
     for (const id of r.notes) say(id, r.text)
     try { run(r.id, r.action, r.scope) } catch (e) { say(r.id, `It couldn't run again by itself: ${(e as Error).message}`) }
   }
@@ -841,6 +849,8 @@ export function alignStacks(prs: Pr[]) {
     if (chain.length !== stack.length || chain.some(busy)) continue
     const heads = chain.map((x) => x.headSha).join()
     if (alignTried.get(key) === heads) continue
+    // an align force-pushes: while publishing is off it waits (shown as waiting, tried again on a later poll once it is on)
+    if (!mayAuto(`align:${key}`, `aligning the stack ${key} after a push`)) continue
     alignTried.set(key, heads)
     // the pipeline decides (pipeline.ts): a stack Drive moves, or with fixes waiting on side branches, is Publish's land's
     const top = chain.at(-1)!
@@ -913,6 +923,8 @@ export function linkStacks(prs: Pr[]): Pr[] {
     if (need !== 'link' || chain.some(busy) || !checkedOut(p.repo)) continue // linking runs in the checkout
     const heads = chain.map((x) => x.number).join()
     if (linkTried.get(key) === heads) continue
+    // linking writes to GitHub: while publishing is off it is offered (Link into stack, your click) instead of done
+    if (!mayAuto(`link:${key}`, `linking the stack ${key} on GitHub`)) { for (const x of chain) if (!x.ghStack && !x.unlinked) { x.unlinked = true; asked.push(x) } continue }
     linkTried.set(key, heads)
     void linkChain(chain.at(-1)!, chain, 'Linking the stack on GitHub').then(() => { save(); bus.emit('change') })
   }

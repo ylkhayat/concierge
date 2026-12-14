@@ -90,6 +90,8 @@ export function withAliases(list: string[], aliases: string[], prefix: string): 
 }
 
 let cache: { at: number; list: Connection[] } | undefined
+/** The account's connections by name as last read (none read yet: none), for refusing their writes (launch.ts offDeny). */
+export const knownConnections = (): string[] => cache?.list.map((c) => c.name) ?? []
 // `claude mcp list` starts and checks every connector (with claude.ai's, ~40): heavy, so one at a time, shared by all
 // callers, and kept 5 minutes (a connect, remove or login clears it)
 let checking: Promise<Connection[]> | undefined

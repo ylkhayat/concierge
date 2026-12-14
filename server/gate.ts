@@ -122,8 +122,16 @@ export const typechecks = () => Number(process.env.DECK_TYPECHECKS) || Math.max(
 const script = (name: string) => `#!/bin/sh
 # written by Concierge (server/gate.ts): ${name === 'pre-push' ? 'typecheck before a push, then ' : ''}the repository's own hook
 name=${name}
-top=$(git rev-parse --show-toplevel)
+${name === 'pre-push' ? NO_PUBLISH : ''}top=$(git rev-parse --show-toplevel)
 ${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK.replaceAll('__TYPECHECKS__', String(typechecks())) + '\nfi\n' + CHAIN.replace('exec "$own/$name" "$@"', 'printf \'%s\\n\' "$refs" | "$own/$name" "$@"; exit $?') : CHAIN}
+`
+
+// publishing is off for this run (CONCIERGE_PUBLISH=0, gateEnv): the git wrapper refuses the push first; this is the second
+// line, for a git reached around it
+const NO_PUBLISH = `if [ "\${CONCIERGE_PUBLISH:-}" = 0 ]; then
+  echo "Concierge: refused. Publishing is off: nothing leaves this machine in this run. Commit locally and mark your fixes for Publish (git update-ref refs/concierge/fix/<branch> HEAD); the person publishes them." >&2
+  exit 1
+fi
 `
 
 // a push only to side branches (concierge/fix/*, server/side.ts) skips the typecheck: they hold a stack agent's fixes
@@ -310,6 +318,97 @@ esac
 exec "$real" "$@"
 `
 
+// While publishing is off (publish.ts), a run's PATH starts with bin-ro: gh and git that read and work locally, and
+// refuse what would leave the machine. They don't read the environment to decide (a variable an agent sets can't unlock
+// them): a run that may publish simply has no bin-ro on its PATH. What a run is told when refused says what to do
+// instead. ponytail: argument patterns, the same as GH_GATE's; a determined agent can still call a git or gh found
+// elsewhere, or the network by other means (the report of the publishing switch lists those)
+const REFUSE_RO = `refuse() {
+  echo "Concierge: refused ($1). Publishing is off: nothing leaves this machine in this run. Commit locally, mark your fixes for Publish (git update-ref refs/concierge/fix/<branch> HEAD) and draft replies in your final message's deck-replies block; tell the person what is ready to publish." >&2
+  exit 1
+}`
+const FIND_REAL = (tool: string) => `self=$(cd "$(dirname "$0")" && pwd)
+real=""
+old_ifs=$IFS; IFS=:
+for d in $PATH; do [ "$d" != "$self" ] && [ -x "$d/${tool}" ] && { real="$d/${tool}"; break; }; done
+IFS=$old_ifs
+[ -n "$real" ] || { echo "${tool} is not installed" >&2; exit 127; }`
+
+export const GH_RO = `#!/bin/sh
+# written by Concierge (server/gate.ts): gh while publishing is off: it reads, it never writes
+${FIND_REAL('gh')}
+${REFUSE_RO}
+all=" $* "
+case "$1" in
+  api)
+    w=0
+    case "$all" in
+      *" graphql "*) case "$all" in *mutation*|*" --input "*|*" --input="*) w=1 ;; esac ;;
+      *)
+        m=""
+        case "$all" in
+          *" -X GET "*|*" -XGET "*|*" -X get "*|*" --method GET "*|*" --method=GET "*|*" --method get "*|*" --method=get "*) m=GET ;;
+          *" -X"*|*" --method "*|*" --method="*) m=OTHER ;;
+        esac
+        if [ "$m" = OTHER ]; then w=1
+        elif [ -z "$m" ]; then case "$all" in *" -f"*|*" -F"*|*" --field "*|*" --field="*|*" --raw-field "*|*" --raw-field="*|*" --input "*|*" --input="*) w=1 ;; esac
+        fi ;;
+    esac
+    [ $w = 1 ] && refuse "gh api, a write" ;;
+  auth) case "$2" in token) refuse "gh auth token" ;; esac; case "$all" in *" --show-token "*) refuse "gh auth token" ;; esac ;;
+  pr) case "$2" in view|list|diff|checks|status|checkout|""|-*) ;; *) refuse "gh pr $2" ;; esac ;;
+  issue) case "$2" in view|list|status|""|-*) ;; *) refuse "gh issue $2" ;; esac ;;
+  run) case "$2" in view|list|watch|download|""|-*) ;; *) refuse "gh run $2" ;; esac ;;
+  repo) case "$2" in view|list|clone|""|-*) ;; *) refuse "gh repo $2" ;; esac ;;
+  release) case "$2" in view|list|download|""|-*) ;; *) refuse "gh release $2" ;; esac ;;
+  workflow) case "$2" in view|list|""|-*) ;; *) refuse "gh workflow $2" ;; esac ;;
+  label|cache|org) case "$2" in list|""|-*) ;; *) refuse "gh $1 $2" ;; esac ;;
+  stack) case "$2" in view|list|status|""|-*) ;; *) refuse "gh stack $2" ;; esac ;;
+  gist|secret) case "$2" in view|list|""|-*) ;; *) refuse "gh $1 $2" ;; esac ;;
+  variable) case "$2" in list|get|""|-*) ;; *) refuse "gh variable $2" ;; esac ;;
+  project) case "$2" in view|list|field-list|item-list|""|-*) ;; *) refuse "gh project $2" ;; esac ;;
+  ruleset) case "$2" in view|list|check|""|-*) ;; *) refuse "gh ruleset $2" ;; esac ;;
+  search|browse|status|help|version|--version|--help|-h|completion|"") ;;
+  *) refuse "gh $1" ;;
+esac
+exec "$real" "$@"
+`
+
+// git while publishing is off: everything but sending to a remote. The subcommand is read past git's own options
+// (-C, -c, --git-dir…), so \`git -C x push\`, \`git -c a=b push\` and \`git push --no-verify\` are all refused; an alias
+// that stands for a push is too (one set with -c alias.… at all)
+const GIT_COMMON = 'add|am|apply|archive|bisect|blame|branch|bundle|cat-file|check-attr|check-ignore|checkout|cherry|cherry-pick|clean|clone|commit|commit-tree|config|count-objects|describe|diff|diff-files|diff-index|diff-tree|fetch|for-each-ref|format-patch|fsck|gc|grep|hash-object|help|init|log|ls-files|ls-remote|ls-tree|maintenance|merge|merge-base|merge-file|merge-tree|mktree|mv|name-rev|notes|pull|range-diff|read-tree|rebase|reflog|remote|repack|replace|replay|rerere|reset|restore|rev-list|rev-parse|revert|rm|shortlog|show|show-ref|sparse-checkout|stash|status|submodule|switch|symbolic-ref|tag|unpack-objects|update-index|update-ref|var|verify-commit|verify-pack|version|worktree|write-tree|--version|--help|-h'
+export const GIT_RO = `#!/bin/sh
+# written by Concierge (server/gate.ts): git while publishing is off: everything but sending to a remote
+${FIND_REAL('git')}
+${REFUSE_RO}
+sub=""; dir=""; want=""
+for a in "$@"; do
+  if [ -n "$want" ]; then
+    case "$want" in
+      -C) dir=$a ;;
+      -c|--config-env) case "$a" in alias.*|Alias.*|ALIAS.*) refuse "git -c alias" ;; esac ;;
+    esac
+    want=""; continue
+  fi
+  case "$a" in
+    -C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env|--super-prefix|--attr-source) want=$a ;;
+    --config-env=alias.*|--config-env=Alias.*) refuse "git -c alias" ;;
+    -*) ;;
+    *) sub=$a; break ;;
+  esac
+done
+case "$sub" in
+  push|send-pack|http-push) refuse "git $sub" ;;
+  lfs) case " $* " in *" push "*) refuse "git lfs push" ;; esac ;;
+  ""|${GIT_COMMON}) ;;
+  *)
+    if [ -n "$dir" ]; then al=$("$real" -C "$dir" config --get "alias.$sub" 2>/dev/null); else al=$("$real" config --get "alias.$sub" 2>/dev/null); fi
+    case "$al" in *push*|*send-pack*) refuse "git $sub, an alias for a push" ;; esac ;;
+esac
+exec "$real" "$@"
+`
+
 export async function writeGate() {
   await mkdir(HOOKS_DIR, { recursive: true })
   for (const h of HOOKS) { const f = join(HOOKS_DIR, h); await writeFile(f, script(h)); await chmod(f, 0o755) }
@@ -317,6 +416,9 @@ export async function writeGate() {
   await mkdir(join(HOOKS_DIR, 'bin'), { recursive: true })
   const wt = join(HOOKS_DIR, 'bin', 'concierge-wt'); await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX)); await chmod(wt, 0o755)
   const g = join(HOOKS_DIR, 'bin', 'gh'); await writeFile(g, GH_GATE); await chmod(g, 0o755)
+  // the read-only pair, first on the PATH of a run that may not publish (gateEnv)
+  await mkdir(join(HOOKS_DIR, 'bin-ro'), { recursive: true })
+  for (const [n, text] of [['gh', GH_RO], ['git', GIT_RO]] as const) { const f = join(HOOKS_DIR, 'bin-ro', n); await writeFile(f, text); await chmod(f, 0o755) }
   // a lease under this process's pid was taken by an earlier server that had the same pid (a container restart): it's
   // free. ponytail: only for leases written before srv-<boot> leases; drop once no machine has one
   for (const repo of await readdir(join(WT_DIR, 'pool')).catch(() => [] as string[])) {
@@ -344,11 +446,16 @@ export const sideOnlyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.Proce
 
 /** A run's key as it goes in a worktree lease (CONCIERGE_RUN): the run it is, read back by Running. */
 export const runTag = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '_')
-export function gateEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+/** `publish`: whether this run may publish (publish.ts). Without it, bin-ro's gh and git come first on its PATH and its
+ *  pre-push hook refuses; with it, the run is as before. Required: a caller that forgets says so in the types. */
+export function gateEnv(base: NodeJS.ProcessEnv, publish: boolean): NodeJS.ProcessEnv {
   const n = Number(base.GIT_CONFIG_COUNT ?? 0) || 0
+  // a PATH this run was given with bin-ro already in it (a job started from a run) loses it first: the right is this one
+  const path = (base.PATH ?? process.env.PATH ?? '').split(':').filter((d) => d !== join(HOOKS_DIR, 'bin-ro') && d !== join(HOOKS_DIR, 'bin')).join(':')
   // concierge-wt on its PATH, and the run's id it leases a worktree under (POOL_SCRIPT)
   return { ...base, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR,
-    PATH: `${join(HOOKS_DIR, 'bin')}:${base.PATH ?? process.env.PATH ?? ''}`,
+    PATH: `${publish ? '' : `${join(HOOKS_DIR, 'bin-ro')}:`}${join(HOOKS_DIR, 'bin')}:${path}`,
+    CONCIERGE_PUBLISH: publish ? '1' : '0',
     // the run it is for, in front (Running maps a worktree to it), then unique to this launch (its lease ends with it)
     CONCIERGE_RUN: base.CONCIERGE_RUN_FOR ? `${runTag(base.CONCIERGE_RUN_FOR)}.${randomUUID().slice(0, 8)}` : randomUUID() }
 }

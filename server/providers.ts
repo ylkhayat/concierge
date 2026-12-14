@@ -4,6 +4,8 @@
 // Claude Code's flags and reading its stream, translated for Codex on the way in and out, so every run reads the same.
 import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
+import { mayPublish, offEnv } from './publish.ts'
+import { offDeny } from './launch.ts'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -656,10 +658,16 @@ export type AgentProcess = Pick<ChildProcess, 'kill' | 'pid'> & EventEmitter & {
  * the prompt (a slash command turned into its skill's file, the system prompt in front) on stdin, and its events as
  * Claude's stream lines; `close` comes only after the last of them.
  */
-export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; stdin?: boolean; signal?: AbortSignal; purpose?: string }): AgentProcess {
+export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; stdin?: boolean; signal?: AbortSignal; purpose?: string
+  publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
+}): AgentProcess {
   // stdin stays open only for a run that takes messages mid-way (runAgent): `claude -p` otherwise waits for it to end
   const stdio: ['pipe' | 'ignore', 'pipe', 'pipe'] = [opts.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe']
-  const kind = kindOf(p), env = gateEnv(envOf(p, opts.env)) // the push gate (gate.ts): a push that doesn't typecheck is refused
+  // publishing (publish.ts): without the right, gh and git that never send, its pre-push refusing, no service key it would
+  // write with, every connector's writes refused by name (Claude Code), and no bank for a tool that can't be held to a list
+  const publish = opts.publish ?? mayPublish(undefined)
+  if (!publish) args = withoutPublishing(kindOf(p), args)
+  const kind = kindOf(p), env = gateEnv(publish ? envOf(p, opts.env) : offEnv(envOf(p, opts.env)), publish) // the push gate (gate.ts): a push that doesn't typecheck is refused
   if (kind === 'claude') {
     let a = claudeModels(args, p)
     // what holds for every launch (launch.ts): connectors that start have their tools deferred (ToolSearch), never
@@ -688,6 +696,7 @@ export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; e
   }
   if (kind === 'copilot') {
     const c = copilotArgs(p, args)
+    if (!publish && !c.args.includes('--disable-builtin-mcps')) c.args.push('--disable-builtin-mcps') // its own GitHub server writes
     const child = spawn('copilot', c.args, { cwd: opts.cwd, env, signal: opts.signal, stdio: ['ignore', 'pipe', 'pipe'] })
     child.on('close', (code) => { if (code === 0) copilotWorked() })
     return translated(child, copilotTranslator(p, c.model, c.json, c.session))
@@ -698,6 +707,19 @@ export function spawnAgent(p: ProviderId, args: string[], opts: { cwd: string; e
   child.stdin!.on('error', () => {})
   child.stdin!.end(c.stdin)
   return translated(child, translator(p, model, c.json))
+}
+
+/**
+ * A run's flags when it may not publish. Claude Code (a Claude account, or Llama through it): every connector's writes and
+ * the shell's publishing commands refused by name (launch.ts offDeny), on top of what the caller set. The other tools
+ * can't be held to a list: no connection bank (--mcp-config), and Copilot without its built-in GitHub servers. (An agent
+ * run on them is refused before it gets here: runner.ts runAgent.)
+ */
+export function withoutPublishing(kind: string, args: string[]): string[] {
+  if (kind === 'claude' || kind === 'llama') return [...args, '--disallowedTools', ...offDeny()]
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) { if (args[i] === '--mcp-config') { i++; continue } out.push(args[i]) }
+  return out
 }
 
 /** Another CLI's process with its output translated to Claude Code's stream: `close` only after the last line. */

@@ -2,6 +2,7 @@
 // writes where its worker answers into its heartbeat (hosts/<name>.json, in the synced state); the control plane asks
 // each one how much room it has every 15s and sends an exec run to the one with the most. A machine's room is its own
 // DECK_SLOTS (your work laptop: 1), so the busy ones get less. Nothing here while this is one machine (no fleet).
+import { mayPublish } from './publish.ts'
 import { readdir, readFile } from 'node:fs/promises'
 import { availableParallelism, cpus, freemem, homedir, totalmem } from 'node:os'
 import { statfs } from 'node:fs/promises'
@@ -203,7 +204,9 @@ export function signInFor(repo: string, account: string): { machine: string; acc
  * this machine runs and may run; `out` how many this control plane already sent to each machine. Undefined: nowhere
  * can take it now. '' is this machine with one machine.
  */
-export function place(prefer: string | undefined, here: { running: number; slots: number; freeMb: number; lacks?: boolean }, out: Map<string, number>, provider?: string, repo?: string, review?: boolean): string | undefined {
+// gated: publishing is off and enforced (publish.ts): only a machine that says it holds runs to the switch takes one; an
+// older build would run it as before, free to push and post
+export function place(prefer: string | undefined, here: { running: number; slots: number; freeMb: number; lacks?: boolean }, out: Map<string, number>, provider?: string, repo?: string, review?: boolean, gated?: boolean): string | undefined {
   const room = new Map<string, number>()
   // a machine without the repository's checkout (not allowed there, or still cloning) gets none of its runs
   if (!here.lacks && (here.freeMb >= LOW_MB || here.running === 0) && (!provider || loginOk(undefined, provider))) room.set(fleet.machine ?? '', capped(fleet.machine, here.slots) - here.running)
@@ -215,6 +218,7 @@ export function place(prefer: string | undefined, here: { running: number; slots
     // a review or revision only to a machine that says it takes them (fences someone else's PR, reports its crit): one
     // on an older version gets Ship runs only, as before, until it updates
     if (review && !m.status.takes?.includes('review')) continue
+    if (gated && !m.status.takes?.includes('publish-gate')) continue
     room.set(m.name, capped(m.name, m.status.slots) - Math.max(m.status.running, out.get(m.name) ?? 0))
   }
   for (const [k, v] of room) if (v <= 0) room.delete(k)
@@ -273,13 +277,13 @@ export function serve(cap: () => number, own: () => Promise<{ cpu: number; mb: n
   served = serveWorker({
     port, host, token: accepted,
     // someone else's work keeps its fence here too: the control plane only marks it (runner.ts runAgent)
-    start: (s) => spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, { cwd: s.cwd, stdin: s.stdin, env: { ...(s.untrusted ? untrustedEnv() : s.sideOnly ? sideOnlyEnv() : process.env), ...(s.runFor && { CONCIERGE_RUN_FOR: s.runFor }) } }),
+    start: (s) => spawnAgent(s.provider as ProviderId, s.untrusted ? [...s.args, ...UNTRUSTED_ARGS] : s.args, { cwd: s.cwd, stdin: s.stdin, publish: typeof s.publish === 'boolean' ? s.publish : mayPublish(undefined), env: { ...(s.untrusted ? untrustedEnv() : s.sideOnly ? sideOnlyEnv() : process.env), ...(s.runFor && { CONCIERGE_RUN_FOR: s.runFor }) } }),
     // no room while this machine is the control plane itself (it runs its own), or low on memory
     status: () => {
       const freeMb = Math.round(freemem() / 1048576)
       return { name: fleet.machine!, role: process.env.DECK_ROLE, slots: fleet.elsewhere() && freeMb >= LOW_MB ? slotsHere(cap()) : 0, running: served?.hosted.size ?? 0, freeMb,
         cores: availableParallelism(), mb: Math.round(totalmem() / 1048576), cpu: usage.cpu, usedMb: usage.mb, can: can(), repos: Object.keys(config.repos).filter((r) => !(r in cloneState())), // checked out here (what isn't is in cloneState)
-        who: Object.fromEntries(accounts().flatMap((a) => { const w = identityOf(a.id); return w ? [[a.id, w]] : [] })), crit: liveCrit(), takes: ['review'], lapsed: lapsedLogins() }
+        who: Object.fromEntries(accounts().flatMap((a) => { const w = identityOf(a.id); return w ? [[a.id, w]] : [] })), crit: liveCrit(), takes: ['review', 'publish-gate'], lapsed: lapsedLogins() }
     },
     busy: busyUnder,
     logs: () => recentLines().map(scrub),

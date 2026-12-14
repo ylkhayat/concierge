@@ -9,6 +9,10 @@ import { rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { STATE_DIR } from './paths.ts'
 import { mine as ownFile } from './perMachine.ts'
+import { assertMayPublish, currentGrant } from './publish.ts'
+
+/** The repository a REST path is about (/repos/<owner>/<repo>/…), for a grant kept to one repository. */
+const repoIn = (path: string) => /^\/?repos\/([^/]+\/[^/?]+)/.exec(path)?.[1]
 
 let token = process.env.GITHUB_TOKEN ?? ''
 /** The shared GitHub token changed (sharedEnv.ts): use it from the next call. */
@@ -96,6 +100,7 @@ export async function readScopes(): Promise<string[] | undefined> {
 
 /** A REST call that keeps GitHub's status (the webhook setup tells "no admin" from "no scope"), through the same gate. */
 export async function ghCall<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<{ status: number; json: T & { message?: string } }> {
+  if (method !== 'GET') assertMayPublish(`${method} ${path.split('?')[0]}`, currentGrant(), repoIn(path)) // the switch (publish.ts)
   if (slowedUntil()) throw new Error(slowNotice())
   const res = await gate(async () => fetch(`https://api.github.com${path}`, {
     method, ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -323,6 +328,7 @@ export const firstWords = (body?: string | null): { said?: string } => {
 }
 
 export async function ghSend<T>(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<T> {
+  assertMayPublish(`${method} ${path.split('?')[0]}`, currentGrant(), repoIn(path)) // the switch (publish.ts)
   const res = await fetch(`https://api.github.com${path}`, {
     method, body: JSON.stringify(body),
     headers: { Authorization: `Bearer ${await getToken()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
@@ -336,6 +342,7 @@ export async function ghSend<T>(method: 'POST' | 'PATCH', path: string, body: un
 /** GitHub's GraphQL budget as of the last poll (5000 points an hour, shared with your own `gh`). */
 export const ghBudget: { remaining?: number; resetAt?: string } = {}
 export async function graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  if (/^\s*mutation\b/.test(query)) assertMayPublish(`GitHub ${/\{\s*(\w+)/.exec(query)?.[1] ?? 'mutation'}`) // the switch (publish.ts)
   if (slowedUntil()) throw new Error(slowNotice())
   const res = await gate(async () => fetch('https://api.github.com/graphql', {
     method: 'POST',

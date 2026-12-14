@@ -1,5 +1,6 @@
 // First-run onboarding: check the tools, find local checkouts, suggest repos, install the skills from the skill source.
 import { fleet } from './fleet.ts'
+import { assertCommand } from './publish.ts'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { access, lstat, mkdir, readdir, readFile, readlink, rm, stat, symlink } from 'node:fs/promises'
@@ -179,7 +180,7 @@ async function busyDirs(): Promise<string[]> {
  * Undefined when it went; otherwise why it stays (for now: it is tried again).
  */
 export async function takeOff(path: string, machine = fleet.machine ?? 'this-machine'): Promise<string | undefined> {
-  const git = (args: string[], cwd = path) => run('git', ['-C', cwd, ...args], { timeout: 60_000 }).then((r) => r.stdout.trim())
+  const git = (args: string[], cwd = path) => { assertCommand('git', args); return run('git', ['-C', cwd, ...args], { timeout: 60_000 }).then((r) => r.stdout.trim()) }
   const who = ['-c', 'user.email=concierge@localhost', '-c', 'user.name=Concierge']
   try {
     const trees = (await git(['worktree', 'list', '--porcelain'])).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9))

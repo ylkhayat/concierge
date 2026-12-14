@@ -127,6 +127,8 @@ export type StackRef = { repo: string; number: number; title: string; url: strin
 /** One exec run: one or more tickets, worked (and stacked) in order by the exec command. */
 export type ExecRun = {
   id: string
+  byYou?: boolean // you started it by talking (your words, a Go, Resolve): with publishing on, what it marks is published when it ends (publish.ts)
+  publish?: boolean // a publishing click started it (a Go's push order): it may publish whatever the switch says (publish.ts)
   handedSaid?: string[] // the hand-over lines already in its feed (index.ts settleHandover): each said once
   as?: import('./roles.ts').Role // the role it was started in (roles.ts)
   ids: string[]
@@ -256,6 +258,8 @@ export type Settings = {
   workMachine?: string // the machine you work on (several machines): it takes at most workSlots agents, so it stays quick
   workSlots?: number // 0: it takes none
   jobMachine?: string // where jobs run (watch.ts): the machine on your VPN; none: the one that runs Concierge
+  publish?: boolean // the agent may publish (publish.ts): only true is on; missing is off. Set only by your click on the switch
+  publishGate?: boolean // internal: whether the switch is enforced at all (publish.ts gateOn); never set from the page
 }
 type State = {
   prs: Record<string, Pr>

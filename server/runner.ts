@@ -52,6 +52,7 @@ import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
 import { sideOnlyEnv, WT_NOTE } from './gate.ts'
 import { every } from './every.ts'
+import { gateOn, mayPublish, noGrant, OFF_NOTE, ON_NOTE, publishOn } from './publish.ts'
 import * as times from './startTimes.ts'
 
 /** Reviewing someone else's PR: proving their change is theirs to do. */
@@ -75,6 +76,9 @@ function finalWords(result: string): { summary: string; next?: NextSteps } {
 }
 
 export const bus = new EventEmitter()
+// what the bus wakes never runs under a click's grant to publish (publish.ts): the click's own call chain has it, the
+// work it only woke (a tick, a pump, a listener's timer) does not
+{ const emit = bus.emit.bind(bus); bus.emit = (...a: Parameters<typeof emit>) => noGrant(() => emit(...a)) }
 
 export type Activity = {
   at: string
@@ -675,7 +679,8 @@ const explainWaits = (repo: string) => {
 }
 /** A planned review waits while the PR below it is at work, or queued ahead of it (two waiting on each other: neither waits). */
 const waitsBelow = (p: Pr) => { const b = state.prs[p.job?.after ?? '']?.job; return !!b && (b.state === 'running' || (b.state === 'queued' && b.after !== p.id)) }
-export function pump() {
+export function pump() { noGrant(pumpNow) }
+function pumpNow() {
   if (!homeReady) return
   // another machine runs it now (fleet.ts), and this one stops shortly
   if (fleet.elsewhere()) return bus.emit('health')
@@ -727,7 +732,8 @@ export function pump() {
     if (!p) { if (short || here >= state.settings.maxJobs) continue; here++; w.go(); continue }
     // the machine its repository's route picks (the main server when it has the checkout), with room and the account
     // signed in as itself; the machine it ran on before first, where its worktree and session are
-    const to = place(p.prefer, { running: here, slots, freeMb: short ? 0 : freemem() / 1048576, lacks: p.repo in cloneState() }, out, p.provider, p.repo, p.review)
+    // publishing off and enforced: only a machine whose build enforces it takes a run (an older one would let it publish)
+    const to = place(p.prefer, { running: here, slots, freeMb: short ? 0 : freemem() / 1048576, lacks: p.repo in cloneState() }, out, p.provider, p.repo, p.review, gateOn() && !publishOn())
     if (to === undefined) continue
     if (!to || to === fleet.machine) { here++; w.go() } else { out.set(to, (out.get(to) ?? 0) + 1); w.go(to) }
   }
@@ -1035,6 +1041,7 @@ async function startSetup(repo: string, on?: string) {
   const dir = join(VISUALS_DIR, slugOf(baselineId(repo)))
   runAgent({
     key, label: `Storybook ${repo}`, cwd: config.repos[repo], repo, on, provider: t.provider,
+    publish: true, // you started it, and it exists to open the PR that sets Storybook up: your click is its right (publish.ts)
     onSession: (id) => { if (t.sessionId !== id) { t.sessionId = id; save() } },
     args: [
       '-p', t.board ? boardPrompt({ repo, dir, last, said: t.said, how: map }) : again ? `${t.said}\n\nGo on with the Storybook and its map with that in mind.` : setupPrompt({ repo, dir, said: t.said, how: setup, map }), ...(again ? ['--resume', sid] : ['--session-id', sid]),
@@ -1104,6 +1111,7 @@ async function startChat(view: ChatView, repo: string, on?: string) {
   const prompt = again ? said : chatPrompt({ view, repo, said, context: await chatContext(view, repo) })
   runAgent({
     key, label: `${view === 'tokens' ? 'Tokens' : 'Components'} ${repo}`, cwd: config.repos[repo], repo, on, provider: t.provider,
+    publish: true, // your words in Design's conversation, which opens its change as a PR: your click is its right (publish.ts)
     onSession: (x) => { if (t.sessionId !== x) { t.sessionId = x; save() } },
     args: [
       '-p', prompt, ...(again ? ['--resume', sid] : ['--session-id', sid]),
@@ -1133,6 +1141,9 @@ async function startChat(view: ChatView, repo: string, on?: string) {
   })
 }
 
+// each run's right to publish as it started (publish.ts), for the page: a run keeps the right it started with
+const rights = new Map<string, boolean>()
+export const runRight = (key: string): boolean | undefined => rights.get(key)
 export function runAgent(o: {
   key: string; label: string; args: string[]; cwd: string
   on?: string // another machine runs it (machines.ts): its worker gets the same arguments
@@ -1145,11 +1156,23 @@ export function runAgent(o: {
   repo?: string // the repository it works in: its workspace decides which connections it may use (launch.ts reach)
   sideOnly?: boolean // a stacked PR of yours: its pushes may go to side branches only, the land alone moves the PR (gate.ts)
   untrusted?: boolean // it reads work by someone else (their PR): its secrets kept to what it needs, and its tools fenced (untrusted.ts)
-}) {
+  publish?: boolean // a publishing click started it (Post, Approve, Push & reply, a Go's push, a Storybook PR): it may publish whatever the switch says (publish.ts)
+  onNote?: boolean // you started it by talking: with publishing on, it is told Concierge publishes what it marks (publish.ts ON_NOTE)
+}) { noGrant(() => runAgentNow(o)) }
+function runAgentNow(o: Parameters<typeof runAgent>[0]) {
   newRun(o.key) // what ended in the background before is history; what still runs stays in view
   // Claude: the prompt goes in on stdin, which stays open until the run's last result: a nudge can join it mid-run
   // (tell()). Codex takes its prompt once: words for it wait until it ends
   const provider = o.provider ?? 'claude'
+  // may it publish (publish.ts)? Decided here, once, for wherever it runs: the switch, or the click that started it
+  const publish = mayPublish(undefined) || o.publish === true
+  rights.set(o.key, publish)
+  // a tool that can't be held to a list of tools (Codex, Copilot, Gemini) gets no agent run while it may not publish:
+  // its own connectors could write where no flag reaches
+  if (!publish && !isClaudeCode(provider)) return o.onError(new Error(`Publishing is off, and ${accountOf(provider).label} can't be held to reading only (it takes no list of refused tools): this run waits for publishing to be on, or for a Claude account to take it.`))
+  // what it is told about publishing: off, one fixed line on every run
+  if (!publish) o = { ...o, args: withNote(o.args, OFF_NOTE) }
+  else if (o.onNote && gateOn() && publishOn()) o = { ...o, args: withNote(o.args, `\n\n${ON_NOTE}`) }
   const m = o.on ? machines.get(o.on) : undefined
   // a repository whose runs must start in a folder of it (its own hooks refuse the root): that folder, in whichever checkout
   const sub = o.repo ? config.startIn?.[o.repo] : undefined
@@ -1161,8 +1184,8 @@ export function runAgent(o: {
     return child
   }
   const start = (args: string[], stdin: boolean) => m
-    ? collected(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly, runFor: o.key }))
-    : collected(spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', env: { ...(o.untrusted ? untrustedEnv() : o.sideOnly ? sideOnlyEnv() : process.env), CONCIERGE_RUN_FOR: o.key } }))
+    ? collected(remoteAgent(m.name, m.base, token(), { provider, args, cwd: o.cwd, stdin, label: o.label, untrusted: o.untrusted, sideOnly: o.sideOnly, runFor: o.key, publish }))
+    : collected(spawnAgent(provider, o.untrusted ? [...args, ...UNTRUSTED_ARGS] : args, { cwd: o.cwd, stdin, purpose: 'agent', publish, env: { ...(o.untrusted ? untrustedEnv() : o.sideOnly ? sideOnlyEnv() : process.env), CONCIERGE_RUN_FOR: o.key } }))
   // its part of the connection bank (bank.ts): every run, on whichever account. Not a review of someone else's PR,
   // which is kept away from your keys
   // what it may reach (launch.ts): every connection in for agents and its workspace; someone else's PR, none of the bank
@@ -1300,6 +1323,12 @@ const NUDGE_NOTE = '\n\n(Sent from Concierge while you work. Nothing was stopped
 const afterward = new Map<string, { texts: string[]; then: (text: string) => void }>()
 
 /** The words kept for runs that were finishing when the server stopped: taken (and forgotten here), for the start to give them. */
+/** A run's flags with a line added to what it is told beside the prompt (--append-system-prompt; one is added when none). */
+export function withNote(args: string[], note: string): string[] {
+  const at = args.indexOf('--append-system-prompt')
+  return at >= 0 && at + 1 < args.length ? [...args.slice(0, at + 1), args[at + 1] + note, ...args.slice(at + 2)] : [...args, '--append-system-prompt', note.trim()]
+}
+
 export function heldAfter(): [string, string][] {
   const out = Object.entries(state.afterWords ?? {}).map(([k, texts]) => [k, texts.join('\n\n')] as [string, string])
   if (out.length) { state.afterWords = {}; save() }
@@ -1415,7 +1444,7 @@ function start(pr: Pr, on?: string) {
   else if (reviewIn() === 'concierge') asked += NO_CRIT_REVISE
   // how a change of its reaches the PR, said on every turn: it committed seven commits on a branch of its own, was told
   // pushing is Concierge's, and nothing had told it how Concierge finds them
-  if (pr.mine) asked += `\n\n(You never push this PR's branch and never post on GitHub: both are Concierge's Publish. Whenever you commit a change for this PR, in the same turn mark it for Publish from the worktree that has the commit: \`git update-ref refs/concierge/fix/${pr.head} HEAD\`. Concierge takes the marked commits when your turn ends and Publish lands them. Then offer a publish step in your next moves.)`
+  if (pr.mine) asked += `\n\n(${publishOn() && job.said && gateOn() ? ON_NOTE : "You never push this PR's branch and never post on GitHub: both are Concierge's Publish."} Whenever you commit a change for this PR, in the same turn mark it for Publish from the worktree that has the commit: \`git update-ref refs/concierge/fix/${pr.head} HEAD\`. Concierge takes the marked commits when your turn ends and Publish lands them. Then offer a publish step in your next moves.)`
   if (wasPaused) note(pr.id, { at: startedAt, kind: 'event', text: "The plan's window has room again: it continues where it left off." })
   else if (job.continuing) note(pr.id, { at: startedAt, kind: 'event', text: `It continues where it left off${job.continued ? ` (restart ${job.continued} of ${MAX_CONTINUES})` : ''}.` })
   else if (job.shown) note(pr.id, { at: startedAt, kind: 'event', text: 'Started.' })
@@ -1430,6 +1459,8 @@ function start(pr: Pr, on?: string) {
 
   const go = () => runAgent({
     key: pr.id, label: `${LABEL[job.kind]} #${pr.number}`, cwd, repo: pr.repo, provider: job.provider, on,
+    // Post, Approve, Push & reply: your click started it, and is its right to publish (publish.ts)
+    publish: job.kind === 'post' || job.kind === 'approve' || job.kind === 'publish',
     sideOnly: !!pr.mine && (pr.stack?.length ?? 0) > 1, // a stack is pushed together by Publish (side.ts stackNote)
     onSession: (id) => { if (job.sessionId !== id) { job.sessionId = id; save() } },
     args: [
@@ -1706,7 +1737,7 @@ export const ticketBusy = (id: string) => {
   return busyIds.ids.has(id)
 }
 
-export function enqueueExec(ids: string[], repo: string, auto = false, action?: { label?: string; prompt?: string; resume?: string; costBefore?: number; allowedTools?: string[]; said?: string; batch?: string; role?: ExecRun['role']; brief?: string }): ExecRun | undefined {
+export function enqueueExec(ids: string[], repo: string, auto = false, action?: { label?: string; prompt?: string; resume?: string; costBefore?: number; allowedTools?: string[]; said?: string; batch?: string; role?: ExecRun['role']; brief?: string; byYou?: boolean; publish?: boolean }): ExecRun | undefined {
   if (!ids.length || ids.some(ticketBusy) || !config.repos[repo] || (!config.exec.command && !action && !ids.every((id) => issueOf(id)))) return undefined
   // continue the first ticket's session; an explicit resume (a reply to a run) wins
   // a reply stays with its run's provider; fresh work goes to the one set for Exec, continuing its session if it has one there
@@ -1931,7 +1962,7 @@ function startExec(run: ExecRun, on?: string) {
   if (on) note(key, { at: new Date().toISOString(), kind: 'event', text: `Runs on ${on}.` })
   if (planning.has(run.id) && !run.plan) unplanned.add(run.id) // its plan, when it comes after this, is told to it (planBeside)
   runAgent({
-    key, label: `${run.label ?? 'Ship'} ${run.ids.join(' → ')}`, cwd: config.repos[run.repo], repo: run.repo, on, sideOnly: run.role === 'stack',
+    key, label: `${run.label ?? 'Ship'} ${run.ids.join(' → ')}`, cwd: config.repos[run.repo], repo: run.repo, on, sideOnly: run.role === 'stack', publish: run.publish, onNote: !!run.byYou,
     provider: run.provider, onSession: (id) => { if (run.sessionId !== id) { run.sessionId = id; save() } },
     args: [
       ...(run.continuing ? ['-p', continuePrompt(asked, key), '--resume', run.sessionId]

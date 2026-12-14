@@ -143,6 +143,14 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       if (!(typeof b.replanCapUsd === 'number' && b.replanCapUsd >= 0 && b.replanCapUsd <= 100)) return c.json({ error: 're-planning a day must be 0 to 100 dollars' }, 400)
       state.settings.replanCapUsd = b.replanCapUsd
     }
+    // the publishing switch (publish.ts): on only by a person's click in a browser (a page's request says how it was
+    // made: a script asking for it doesn't, and is refused); off at once, from anywhere
+    if (b.publish !== undefined) {
+      if (b.publish === true && !c.req.header('sec-fetch-mode')) return c.json({ error: 'Publishing is turned on from the switch on the page, by you', code: 'publish-click' }, 403)
+      const was = state.settings.publish === true
+      if (b.publish) state.settings.publish = true; else delete state.settings.publish
+      if (b.publish && !was) bus.emit('publish-on') // what waited for it goes now (index.ts)
+    }
     if (b.dailyBudgetUsd !== undefined) {
       if (b.dailyBudgetUsd !== null && !(typeof b.dailyBudgetUsd === 'number' && b.dailyBudgetUsd >= 0 && b.dailyBudgetUsd <= 10000)) return c.json({ error: 'budget must be a dollar amount or empty' }, 400)
       state.settings.dailyBudgetUsd = b.dailyBudgetUsd
