@@ -247,8 +247,12 @@ const ticketLongFeed = () => {
   return out
 }
 let drew = 0
-const boardReply = (keys) => {
+// the owner's answer shape (r28): a lead naming a thread by file and line, three bold-led paragraphs, a lead-in and a list,
+// and no drawing: the page derives its tour (src/next/work/tour.ts)
+const PLAIN_TOUR = "The core problem is that the proration reads `asked = left0` once and reuses it for the whole cycle. It's in the first review thread (`invoice.ts:48`).\n\n**What the PR is for.** Admins can pause a seat instead of removing the member, so the team keeps its data and stops paying for it.\n\n**How it's meant to work.** `server/seats.ts` marks the seat paused; the proration in `server/billing/invoice.ts` then skips it from the next cycle on.\n\n**What's broken.** `asked = left0` is set once at the top of the loop, so a pause that ends mid-cycle is counted twice.\n\nAs a result:\n- the invoice total drifts by a cent on long invoices\n- `test (unit)` in `invoice.test.ts` still expects the old rounding"
+const boardReply = (keys, text = '') => {
   const has = (k) => keys.includes(k)
+  if (/problem|wrong|broken/i.test(text)) return { text: PLAIN_TOUR }
   drew++
   if (drew % 2 === 1) return { text: 'The paused seat is skipped in `server/billing/invoice.ts`: the proration rule reads the pause date first, and `test (unit)` checks it.',
     board: [{ op: 'focus', at: has('server/billing/invoice.ts') ? 'server/billing/invoice.ts' : 'change' },
@@ -454,7 +458,7 @@ http.createServer(async (req, res) => {
     if (text && Array.isArray(body.board?.keys)) {
       // said on the Board: answered as the server serves it, the drawing beside the words (never in them)
       sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })
-      const r = boardReply(body.board.keys)
+      const r = boardReply(body.board.keys, text)
       setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: r.text, board: r.board }), Number(process.env.MOCK_REPLY_MS ?? 2200))
     } else if (text) {
       sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })

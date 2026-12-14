@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { depthOf, MAX_TOUR, partsOf, placeOf, tourFrom, type Place } from './tour.ts'
+
+// the owner's answer, in its shape: a lead naming a thread by file and line, three bold-led paragraphs, a lead-in and a list
+const owner = [
+  "The core problem is that `asked` is guessed once and reused. It's in the first review thread (`brain_runner.py:559`).",
+  '**What the PR is for.** It lets a meeting end early without losing its history: the runner keeps the turns it had.',
+  "**How it's meant to work.** The **Brain runner** reads the history, then asks once per turn.",
+  "**What's broken.** `asked = left0` is set once at the top of the loop, so a meeting that ends mid-cycle is counted twice.",
+  'As a result:\n- the summary repeats the last turn\n- `test_runner.py` expects the old count',
+].join('\n\n')
+const places: Place[] = [
+  { key: 'work', name: 'Meetings that end early' },
+  { key: 'solution/process/1', name: 'Brain runner', files: ['app/brain_runner.py'] },
+  { key: 'solution/gives/0', name: 'Runner tests', files: ['tests/test_runner.py'] },
+  { key: 'thread:1', name: 'Separate from the missing-history bug', thread: true, files: ['app/brain_runner.py'], line: 559 },
+  { key: 'thread:2', name: 'Name this rate', thread: true, files: ['app/brain_runner.py'], line: 600 },
+]
+
+test('parts: paragraphs, bold leads (titled), a lead-in kept with its list', () => {
+  const p = partsOf(owner)
+  assert.equal(p.length, 5)
+  assert.deepEqual(p.map((x) => x.title), [undefined, 'What the PR is for', "How it's meant to work", "What's broken", undefined])
+  assert.ok(p[4].text.startsWith('As a result:\n- the summary'))
+  assert.equal(partsOf('One. **The cause.** two **The fix.** three').length, 3) // bold leads inside one paragraph
+})
+
+test('place: a file and line finds the thread on it; a file alone its box; "the first thread"; a term by name; none', () => {
+  assert.equal(placeOf('see `brain_runner.py:559`', places), 'thread:1')
+  assert.equal(placeOf('in brain_runner.py at L600', places), 'solution/process/1')
+  assert.equal(placeOf('`brain_runner.py:600`', places), 'thread:2')
+  assert.equal(placeOf('the second review thread asks', places), 'thread:2')
+  assert.equal(placeOf('The Brain runner reads it', places), 'solution/process/1')
+  assert.equal(placeOf('Nothing named here.', places), undefined)
+})
+
+test("the owner's answer: at most four steps, every word of it in them, each placed", () => {
+  const t = tourFrom(owner, places, 'work')
+  assert.ok(t.length <= MAX_TOUR && t.length >= 3, `${t.length}`)
+  const all = t.map((s) => `${s.title ?? ''} ${s.say}`).join('\n\n')
+  for (const w of ['core problem', 'What the PR is for', "meant to work", "What's broken", 'As a result:', 'expects the old count']) assert.ok(all.includes(w), w)
+  assert.equal(t[0].at, 'thread:1') // it names the thread by its line
+  assert.ok(t.some((s) => s.at === 'solution/process/1'))
+  assert.equal(t.at(-1)!.at, 'solution/gives/0') // the list names the test file
+})
+
+test('no place: the root, then where the step before was; neighbours on one place merge first', () => {
+  const t = tourFrom('First thing.\n\nSecond thing.\n\nThird, in brain_runner.py.\n\nFourth.\n\nFifth.\n\nSixth.', places, 'work')
+  assert.equal(t.length, MAX_TOUR)
+  assert.equal(t[0].at, 'work')
+  assert.ok(t.map((s) => s.say).join(' ').includes('Sixth'))
+  assert.deepEqual(tourFrom('', places, 'work'), [])
+})
+
+test('a long paragraph is split at a sentence end while there is room, never cut', () => {
+  const long = Array.from({ length: 9 }, (_, i) => `Sentence ${i} says something about the runner in a few words.`).join(' ')
+  const t = tourFrom(long, places, 'work')
+  assert.ok(t.length >= 2 && t.length <= MAX_TOUR)
+  assert.ok(t.every((s) => /[.!?]$/.test(s.say)))
+  assert.equal(t.map((s) => s.say).join(' '), long)
+})
+
+test('depth: the question says how many steps at most; the answer is merged down to it, never padded', () => {
+  assert.equal(depthOf('Is CI green?'), 1)
+  assert.equal(depthOf('Rebased?'), 1)
+  assert.equal(depthOf('Where is the proration rule?'), 2)
+  assert.equal(depthOf('What is a paused seat?'), 2)
+  assert.equal(depthOf('Why is CI red?'), 4)
+  assert.equal(depthOf("Don't where's problem"), 4)
+  assert.equal(depthOf('Walk me through the change'), 4)
+  assert.equal(depthOf('Tell me about the seats and the invoices'), 3)
+  assert.equal(tourFrom(owner, places, 'work', 1).length, 1)
+  assert.ok(tourFrom(owner, places, 'work', 1)[0].say.includes('As a result:'))
+  assert.equal(tourFrom(owner, places, 'work', 2).length, 2)
+  assert.equal(tourFrom('Yes: it is green.', places, 'work', 4).length, 1)
+})

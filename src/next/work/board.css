@@ -333,3 +333,27 @@
   .nx-in .nx-stop[aria-current] .nx-todo { grid-column: auto; white-space: nowrap; font-size: var(--text-meta); font-weight: 500; }
   .nx-in .nx-stop[aria-current] .nx-mark { display: none; }
 }
+/* --- an answer as a tour (tour.ts): the pointer travels, its card rides beside it --- */
+.xb-stage[data-glide] .xb-pointer { transition: transform var(--glide-ms, 350ms) cubic-bezier(0.65, 0, 0.35, 1); }
+.xb-tourcard { position: absolute; top: 0; left: 0; z-index: 7; display: flex; width: max-content; max-width: 22.5rem; max-height: 17rem; flex-direction: column; gap: 0.375rem; padding: 0.625rem 0.75rem 0.5rem; border-radius: var(--radius-card); background: var(--surface-2); box-shadow: var(--e2, var(--e1)); will-change: transform; }
+.xb-tour-head { display: flex; align-items: baseline; gap: 0.75rem; font-size: var(--text-meta); color: var(--fg-1); }
+.xb-tour-head b { min-width: 0; flex: 1 1 auto; font-weight: 600; }
+.xb-tour-n { flex: none; font-size: var(--text-micro); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.xb-tour-say { min-height: 0; overflow-y: auto; overscroll-behavior: contain; font-family: var(--font-mono); font-size: var(--text-meta); line-height: 1.55; color: var(--fg-1); animation: xb-in 200ms var(--ease-out); }
+.xb-tour-say .xb-md { font-size: inherit; line-height: inherit; }
+.xb-tour-say .xb-md :is(p, ul, ol) + :is(p, ul, ol) { margin-top: 0.375rem; }
+.xb-tour-foot { display: flex; align-items: center; gap: 0.25rem; }
+.xb-tour-key { height: 1.5rem; padding: 0 0.25rem; }
+.xb-tour-esc { margin-left: auto; }
+.xb-tour-dots { display: flex; align-items: center; }
+.xb-tour-dot { width: 1.25rem; height: 1.5rem; padding: 0; }
+.xb-tour-dot > i { display: block; width: 0.375rem; height: 0.375rem; margin: auto; border-radius: 999px; background: var(--fg-4); }
+.xb-tour-dot[aria-current] > i { background: var(--accent); }
+.xb-tourline { display: flex; height: 2.5rem; flex: none; margin-top: auto; align-items: center; gap: 0.5rem; padding: 0 0.5rem 0 1rem; font-size: var(--text-meta); color: var(--fg-3); }
+.xb-tourline-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); }
+.xb-tourline-n { flex: none; margin-right: auto; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .xb-stage[data-glide] .xb-tourcard { transition: none !important; } .xb-tour-say { animation: none; } }
+.xb-tour-say .xb-md :is(ul, ol) { margin-top: 0.25rem; padding-left: 1.1rem; list-style: disc; }
+.xb-tour-say .xb-md li { margin: 0; }
+.xb-tour-say .xb-md li > p { margin: 0; }
+.xb-tour-say .xb-md li + li { margin-top: 0.125rem; }
