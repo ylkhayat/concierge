@@ -1,0 +1,3 @@
+/* The Standup view: the body of a day replaces the last one in place, by opacity only (nothing moves). */
+.standup-in { animation: fade-in 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .standup-in { animation: none; } }

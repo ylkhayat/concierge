@@ -14,8 +14,8 @@ import type { TicketView } from '../index.ts'
 type Deps = { ticketViews: () => TicketView[] }
 export function standupRoutes(app: App, { ticketViews }: Deps) {
   // standup: since the start of the last working day by default (?since=ISO for another start)
-  const standupFacts = async (since: Date) =>
-    standup({ since, runs: await runs(Math.ceil((Date.now() - since.getTime()) / 86400_000) + 1), prs: state.prs, tickets: ticketViews(), execs: state.execs })
+  const standupFacts = async (since: Date, until?: Date) =>
+    standup({ since, until, runs: await runs(Math.ceil((Date.now() - since.getTime()) / 86400_000) + 1), prs: state.prs, tickets: ticketViews(), execs: state.execs })
   const writtenKey = (day: string, teams: string[]) => `${day}|${[...teams].sort().join(',')}`
   const writing = new Map<string, Promise<Written | undefined>>()
   /** Word a day's standup with the model, from the facts as they are now (for these teams), and keep it with them. */
@@ -42,7 +42,10 @@ export function standupRoutes(app: App, { ticketViews }: Deps) {
   app.get('/standup', async (c) => {
     const q = c.req.query('since'), since = q && !isNaN(Date.parse(q)) ? new Date(q) : lastWorkday()
     const day = c.req.query('day') ?? '', teams = (c.req.query('teams') ?? '').split(',').filter(Boolean)
-    const s = await standupFacts(since)
+    // ?until=ISO: a past day's standup (what it counted, up to the end of that day); what is blocked and next is only known for now
+    const u = c.req.query('until'), until = u && !isNaN(Date.parse(u)) ? new Date(u) : undefined
+    const live = await standupFacts(since, until)
+    const s = until ? { ...live, blockers: [], next: [] } : live
     const written = day ? state.standups?.[writtenKey(day, teams)] : undefined
     const notes = (day && state.standupNotes?.[day]) || {}
     const now = factsKey(forTeams(s.did, teams), forTeams(s.next, teams), forTeams(s.blockers, teams), notes)

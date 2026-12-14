@@ -240,6 +240,8 @@ const overlayMock = { headSha: 'abc1234', iteration: 1, baseSha: 'base123', crea
       { id: 'a3', text: 'An owner cannot pause themselves', look: 'The guard before pausing', path: 'server/seats.ts', lines: '17-21' },
     ],
     risks: [{ text: 'Proration rounding could differ by a cent from the old invoices.', level: 'medium' }, { text: 'Emails to paused members are skipped by the same check as sign-in.', level: 'low' }] } } }
+const standupNotes = {}
+let standupWritten
 const json = (res, v, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
 // what changed is said to every open page, as the server does (live.ts stale): the pages showing it read it again
 const pages = new Set()
@@ -392,12 +394,15 @@ http.createServer(async (req, res) => {
   // Design: the list, a repository's baseline, a PR's capture, and the made-up screens themselves
   // Standup: three projects, one that skips "blocked" (its line crosses the empty stage), one with something in each
   if (p === '/standup' && process.env.MOCK_STANDUP === 'fail') return json(res, { error: 'The server did not answer' }, 500)
-  if (p === '/standup' && process.env.MOCK_STANDUP === 'empty') return json(res, { since: new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: {}, did: [], blockers: [], next: [] })
-  if (p === '/standup') return json(res, { since: new URL(req.url, 'http://x').searchParams.get('since') ?? new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: { did: ['Call with billing about proration'] },
+  if (p === '/standup' && process.env.MOCK_STANDUP === 'empty') return json(res, { since: new URL(req.url, 'http://x').searchParams.get('since') ?? new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: {}, did: [], blockers: [], next: [] })
+  // your own lines, kept per day as the server keeps them; a past day (?until) has no blockers or plan, as the server says
+  if (req.method === 'POST' && p === '/standup/notes') { const b = await bodyOf(req); standupNotes[b.day] = { ...standupNotes[b.day], [b.part]: b.lines }; return json(res, { ok: true, notes: standupNotes[b.day] }) }
+  if (req.method === 'POST' && p === '/standup/write') { await new Promise((r) => setTimeout(r, 1500)); standupWritten = { day: 'x', teams: [], since: '', key: '', at: new Date().toISOString(), costUsd: 0.004, tickets: 5, text: 'What I did\n- Opened the PR for AC-200 and merged AC-201 on seat pausing.\n- Reviewed AC-310 for the desktop app.\nBlockers\n- AC-205 waits on an answer from product.\nWhat I will do\n- Keep going on AC-206.\n- Pick up AC-311 and review AC-312.' }; return json(res, standupWritten) }
+  if (p === '/standup') return json(res, { since: new URL(req.url, 'http://x').searchParams.get('since') ?? new Date(Date.now() - 86_400_000).toISOString(), text: '', notes: standupNotes[new URL(req.url, 'http://x').searchParams.get('day') ?? ''] ?? (process.env.MOCK_STANDUP === 'bare' ? {} : { did: ['Call with billing about proration'] }), written: standupWritten && { ...standupWritten, stale: false },
     did: [{ id: 'AC-200', title: 'Read the diff and checked how billing handles a paused seat', lead: 'Opened the PR for', project: 'Seat pausing' }, { id: 'AC-201', title: 'Proration path before it changes', lead: 'Merged', project: 'Seat pausing' },
       { id: 'AC-310', title: 'Desktop: admin view of members', lead: 'Reviewed', project: 'Acme for Desktop', review: true }, { id: 'AC-405', title: 'Flaky checkout test', lead: 'Fixed' }],
-    blockers: [{ id: 'AC-205', title: 'Paused member still gets product emails?', why: 'An answer is owed on Linear', kind: 'answer', project: 'Seat pausing' }],
-    next: [{ kind: 'continue', id: 'AC-206', title: 'Owner pauses their own seat', project: 'Seat pausing' }, { kind: 'pickup', id: 'AC-311', title: 'Desktop: invite flow', project: 'Acme for Desktop' }, { kind: 'review', id: 'AC-312', title: 'Desktop: settings page', project: 'Acme for Desktop' }] })
+    blockers: new URL(req.url, 'http://x').searchParams.get('until') ? [] : [{ id: 'AC-205', title: 'Paused member still gets product emails?', why: 'An answer is owed on Linear', kind: 'answer', project: 'Seat pausing' }],
+    next: new URL(req.url, 'http://x').searchParams.get('until') ? [] : [{ kind: 'continue', id: 'AC-206', title: 'Owner pauses their own seat', project: 'Seat pausing' }, { kind: 'pickup', id: 'AC-311', title: 'Desktop: invite flow', project: 'Acme for Desktop' }, { kind: 'review', id: 'AC-312', title: 'Desktop: settings page', project: 'Acme for Desktop' }] })
   if (p === '/standup/days') return json(res, { at: [] })
   if (p === '/visuals') return json(res, { joined: true, repos: [{ repo: 'ylkhayat/elbuffeh', mode: 'auto', baseline: process.env.MOCK_MAP === 'none' ? undefined : { sha: baseline.sha, at: baseline.at, count: PARTS.length, thumb: 'board-s1.png', ...(process.env.MOCK_MAP ? {} : { screens: SCREENS.length, domains: 3 }) }, fromApp: false }], prs: [{ ...prView, latest: { sha: prSet.sha, at: prSet.at, summary: prSet.summary, count: prSet.shots.length, thumb: 'board-s1.png' } }], tickets: [{ id: 'ELBU-3', title: 'Learner creates a course with a language and level', labels: ['design'], url: '#', prs: [prView.id] }] })
   // MOCK_MAP: the blueprint's page before its map: none (nothing set up), stories (its components, no screens), running (the map being made), bare (the answer is only {sets: []})

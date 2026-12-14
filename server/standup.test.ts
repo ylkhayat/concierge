@@ -94,3 +94,11 @@ test('blockers come from where the tickets stand, an answer owed first; your own
   assert.ok(text.includes('- Pair with Sam on the release'))
   assert.ok(!text.includes('- Nothing waiting on me')) // your line fills the part
 })
+
+test('a past day counts only what happened before it ended', () => {
+  const prs = { 'o/r#1': pr(1, 'feat(x): WA-1 early', { createdAt: '2026-10-22T10:00:00Z' }), 'o/r#2': pr(2, 'feat(x): WA-2 late', { createdAt: '2026-10-24T10:00:00Z' }) }
+  const all = standup({ since, runs: [], prs, tickets: [], execs: {} })
+  const day = standup({ since, until: new Date('2026-10-23T00:00:00Z'), runs: [], prs, tickets: [], execs: {} })
+  assert.deepEqual(all.did.map((d) => d.id), ['WA-1', 'WA-2'])
+  assert.deepEqual(day.did.map((d) => d.id), ['WA-1'])
+})
