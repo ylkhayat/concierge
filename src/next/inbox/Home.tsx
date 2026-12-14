@@ -1,9 +1,9 @@
 // The home pane: what stands beside the list when nothing is open (wide windows). One card, "Start here", with the
 // first thing to take and the one button of the screen; under it two quiet numbers. Never blank, never more.
 import { Button } from '../../design/Button.tsx'
-import { useSynced } from './Inbox.tsx'
+import { CaughtUp, useSynced } from './Inbox.tsx'
 import { useCounts, useInbox } from './useInbox.ts'
-import { isNext, type Item } from './waiting.ts'
+import { kindsOf, type Item } from './waiting.ts'
 
 const Count = ({ n, label, known }: { n: number; label: string; known: boolean }) => (
   <div className="min-w-0 flex-1">
@@ -15,30 +15,34 @@ const Count = ({ n, label, known }: { n: number; label: string; known: boolean }
 export function Home({ focus, onOpen, onWork }: { focus?: string; onOpen: (item: Item) => void; onWork: () => void }) {
   const live = useInbox(focus), counts = useCounts(focus), synced = useSynced()
   const quiet = counts.known && counts.workingKnown && !counts.working && !counts.shipped // two zeros: the row keeps its place, unseen
-  const top = live?.find((i) => !isNext(i)) ?? live?.[0] // what is owed first; with nothing owed, the first of up next
+  const kinds = live ? kindsOf(live) : []
+  const top = live?.[0] // the first of what waits: what the one button opens
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto px-8 py-10">
       <div className="w-full max-w-xl">
         {!live ? (
-          <section aria-label="Start here" className="card flex h-44 flex-col p-6">
-            <div aria-busy="true" aria-label="Reading what needs you" className="space-y-3">
-              <span className="block h-3 w-20 rounded-chip bg-fill" /><span className="block h-5 w-4/5 rounded-chip bg-fill" /><span className="block h-3 w-2/5 rounded-chip bg-fill" />
+          <section aria-label="Summary" className="card flex h-64 flex-col p-6">
+            <div aria-busy="true" aria-label="Reading what needs you" className="space-y-4">
+              {[60, 48, 54].map((w) => <span key={w} className="block h-4 rounded-chip bg-fill" style={{ width: `${w}%` }} />)}
             </div>
           </section>
         ) : top ? (
-          // the card keeps one height whatever it says
-          <section aria-label="Start here" className="card flex h-44 flex-col p-6">
-            <h2 className="label text-fg-4">Start here</h2>
-            <p className="mt-2 truncate text-title font-semibold text-fg-1">{top.title}</p>
-            <p className="mt-1 truncate text-body text-fg-3">{top.why} <span className="font-mono text-meta text-fg-4">{top.ref}</span></p>
-            <div className="mt-auto"><Button variant="primary" size="lg" onClick={() => onOpen(top)}>Open it</Button></div>
+          // the card keeps one height whatever it says (room for every kind, the most there can be)
+          <section aria-label="What waits" className="card flex h-64 flex-col p-6">
+            <ul className="space-y-1">
+              {kinds.map((k) => (
+                <li key={k.id}>
+                  <Button variant="ghost" className="-mx-2 h-8 w-full justify-start text-body text-fg-1" onClick={() => onOpen(k.first)}>
+                    <span className="min-w-0 truncate"><span className="font-semibold tabular-nums">{k.label.split(' ')[0]}</span>{k.label.slice(k.label.indexOf(' '))}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-auto"><Button variant="primary" size="lg" onClick={() => onOpen(top)}>Open the first</Button></div>
           </section>
         ) : (
-          // the list beside it says "Nothing needs you": here only when it was read and the way on
-          <section aria-label="Caught up" className="flex h-44 flex-col items-center justify-center gap-2 text-center">
-            <p className="h-5 text-small text-fg-3">{synced}</p>
-            <Button variant="quiet" onClick={onWork}>See all work</Button>
-          </section>
+          // the list beside it says "Nothing needs you": here the one calm card, and the way on
+          <div className="flex h-64 items-center justify-center"><CaughtUp synced={synced} onWork={onWork} /></div>
         )}
         {/* the numbers are the other places' own; two zeros are not worth a row */}
         <div aria-hidden={quiet} className={`mt-8 flex gap-6 px-6 ${quiet ? 'invisible' : ''}`}>

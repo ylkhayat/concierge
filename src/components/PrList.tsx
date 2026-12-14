@@ -1,3 +1,4 @@
+import { Tabs } from './Tabs.tsx'
 import { useAway } from '../away.ts'
 import { useHeld } from '../held.ts'
 import { appColor } from '../appColor.ts'
@@ -88,7 +89,8 @@ export function Avatar({ src, className = 'size-8' }: { src: string; className?:
   )
 }
 
-export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, onTab, picked, onPick, toast }: {
+export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, onTab, picked, onPick, toast, compact }: {
+  compact?: boolean // the new design's column: the tabs share the filter's row, and the empty groups are one last line
   prs: PrView[]; selected?: string; onSelect: (id: string) => void; tab: Tab; onTab: (t: Tab) => void
   query: string; onQuery: (q: string) => void
   picked: string[]; onPick: (ids: string[]) => void; toast: (m: string, tone?: 'ok' | 'error') => void
@@ -144,6 +146,7 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, on
 
   return (
     <div className="flex h-full flex-col">
+      {!compact && (
       <div className="px-3 pt-3">
         <div role="tablist" className="relative grid grid-cols-2 rounded-ctl bg-fill/60 p-1">
           <span className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-ctl bg-surface-1 shadow-sm ring-1 ring-black/5 transition-transform duration-300 ease-[var(--ease-snappy)] dark:ring-white/5"
@@ -161,8 +164,9 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, on
           })}
         </div>
       </div>
-      <div className="px-3 py-2.5">
-        <label className="group flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 text-body shadow-sm ring-1 ring-line transition-all duration-200 hover:ring-line-strong focus-within:ring-2 focus-within:ring-accent/60">
+      )}
+      <div className={`px-3 ${compact ? 'flex items-center gap-2 py-2.5' : 'py-2.5'}`}>
+        <label className={`group flex items-center gap-2 rounded-ctl bg-surface-1 px-3 py-1.5 text-body shadow-sm ring-1 ring-line transition-all duration-200 hover:ring-line-strong focus-within:ring-2 focus-within:ring-accent/60 ${compact ? 'min-w-0 flex-1' : ''}`}>
           <Search className="size-4 text-fg-3 transition-colors group-focus-within:text-accent" aria-hidden />
           <input
             data-filter
@@ -174,8 +178,10 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, on
           />
           {query
             ? <button onClick={() => onQuery('')} className="rounded-chip p-0.5 text-fg-3 transition-colors hov hover:text-fg-2" aria-label="Clear filter"><X className="size-3.5" /></button>
-            : <kbd className="rounded-chip border border-line-strong px-1.5 font-mono text-micro text-fg-3">/</kbd>}
+            : !compact && <kbd className="rounded-chip border border-line-strong px-1.5 font-mono text-micro text-fg-3">/</kbd>}
         </label>
+        {compact && <Tabs as="tab" size="sm" label="Which pull requests" value={tab} onChange={onTab}
+          options={tabs.map((t) => { const n = prs.filter((p) => tabOf(p) === t.id && waiting(p)).length; return { id: t.id, label: <>{t.label}{n > 0 && <span className="ml-1 tabular-nums text-fg-3">{n}</span>}</> } })} />}
       </div>
 
       <nav ref={nav} className="relative flex-1 overflow-y-auto px-2 pb-4" aria-label="Pull requests">
@@ -192,7 +198,7 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, on
           // An empty section keeps its place as one quiet line (its name, 24px high, no count), nothing to open. They used to be left
           // out, so "CI failing" or "Running" appeared and vanished as PRs moved and every section under them jumped.
           // Not while you filter (the list is then yours to shape), nor when the whole list is empty (it says so above)
-          if (!units.length) return query || !list.length ? null : (
+          if (!units.length) return query || !list.length || compact ? null : (
             <section key={g.title} aria-label={`${g.title}: none`}>
               <h2 className="flex h-6 w-full items-center gap-2 px-2.5 label text-fg-4">
                 <span className="size-3.5" aria-hidden />{g.title}
@@ -214,6 +220,8 @@ export function PrList({ prs: given, selected, onSelect, query, onQuery, tab, on
             </section>
           )
         })}
+        {/* the empty groups, as the list's one last line (its place kept whether it has words or not) */}
+        {compact && <p className="h-6 shrink-0 truncate px-5 text-small leading-6 text-fg-4">{!query && list.length > 0 && groups.some((g) => !g.units.length) ? `Nothing in: ${groups.filter((g) => !g.units.length).map((g) => g.group.title).join(', ')}` : ''}</p>}
       </nav>
       <ReviewBar prs={prs} picked={picked} onPick={onPick} toast={toast} />
     </div>

@@ -338,7 +338,7 @@ export function NextApp() {
   return (
     <div ref={setRoot} className={`grain flex bg-bg-app text-fg-1 antialiased ${arr === 'one' ? 'flex-col' : ''}`} style={{ height: 'calc(100dvh / var(--z, 1))', paddingTop: 'env(safe-area-inset-top)' }}>
       {arr !== 'one' && (
-        <Rail places={[...main, ...own]} more={moreItems} moreOn={moreOn} labelled={labelled} foot={<>
+        <Rail places={[...main, ...own]} more={moreItems} moreOn={moreOn} moreName={moreOn ? NAMES[dest] : undefined} labelled={labelled} foot={<>
           <StatusButton pop={statusPop} labelled={labelled} />
           <Menu variant="ghost" label="You" tip={labelled ? undefined : 'You, the theme and Settings'} tipSide="right" side="right" align="end" items={youItems} className={`w-full flex-col gap-0.5 px-0 ${labelled ? 'h-14' : 'h-11'} ${settingsOpen ? 'sel text-accent-text' : ''}`}>
             {me ? <Avatar src={me.avatar} className="size-6" /> : <span aria-hidden className="size-6 rounded-full bg-fill" />}
@@ -358,7 +358,7 @@ export function NextApp() {
         <BudgetBanner onAdjust={() => setSettingsOpen('limits')} />
         {/* Settings fills the content area with the rail still there; what was open stays mounted behind it, as it was */}
         {settingsOpen && <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={{ '--settings-nav': beside ? 'clamp(320px, 28%, 400px)' : '15rem' } as React.CSSProperties}>
-          {settingsOpen && <Suspense fallback={null}><SettingsLive embedded open={!!settingsOpen} tab={settingsOpen || 'general'} onTab={(t) => { setParam('settings', t); try { localStorage.setItem('settings:last', t) } catch { /* private window */ } }} onClose={() => setSettingsOpen(false)} theme={theme} onTheme={setTheme} toast={toast} onSetup={() => setSetupOpen(true)} /></Suspense>}
+          {settingsOpen && <Suspense fallback={null}><SettingsLive embedded single={arr !== 'three'} open={!!settingsOpen} tab={settingsOpen || 'general'} onTab={(t) => { setParam('settings', t); try { localStorage.setItem('settings:last', t) } catch { /* private window */ } }} onClose={() => setSettingsOpen(false)} theme={theme} onTheme={setTheme} toast={toast} onSetup={() => setSetupOpen(true)} /></Suspense>}
         </div>}
         <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${settingsOpen ? 'hidden' : ''}`}>
           <Caught key={dest} what={NAMES[dest]}>
@@ -403,7 +403,7 @@ export function NextApp() {
         </div>
       </div>
       {arr === 'one' && (
-        <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} more={[
+        <BottomBar anchor={bar} places={main} moreOn={moreOn || dest === 'plans' || dest === 'design'} moreName={moreOn || dest === 'plans' || dest === 'design' ? NAMES[dest] : undefined} more={[
           ...own.map((p) => ({ id: p.key, label: p.label, icon: p.icon, keys: p.keys, onSelect: p.go })), ...moreItems,
           { separator: true }, { id: 'status', label: 'Status', icon: Pulse, hint: 'The sync, alerts, spend and load', onSelect: () => toggleStatus(statusPop.current, bar.current, { side: 'top', align: 'end' }) },
           ...youItems.slice(1),
