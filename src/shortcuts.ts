@@ -18,7 +18,7 @@ export const shortcuts = (views: View[], codebase: boolean): [string, string][] 
     ['↵', 'Send to the agent (Shift+↵: a new line)'],
     ['Alt ↑ / ↓', 'Move an account in the fallback order (Settings)'],
     // the work page's own keys (src/next/work/WorkLayout.tsx), only where they work
-    ...(nextDesign() ? [['1 / 2, ← / →, [ / ]', 'The activity or the picture of a PR or ticket'], ['e', 'Explain a PR (again: close it)'], ['s', 'The stack of a PR (again: close it)'], ['Esc', 'Close the sheet over a PR or ticket'], ['c', 'Write in the box of a PR or ticket'], ['.', 'Open the “…” menu of a PR or ticket'], ['Enter', 'With nothing focused: press the main button of a PR or ticket']] as [string, string][] : []),
+    ...(nextDesign() ? [['1 / 2, ← / →, [ / ]', 'The activity or the picture of a PR or ticket'], ['e', 'Explain a PR (again: close it)'], ['s', 'The stack of a PR (again: close it)'], ['Esc', 'Close the sheet over a PR or ticket'], ['c', 'Write in the box of a PR or ticket'], ['.', 'Open the “…” menu of a PR or ticket'], ['Enter', 'With nothing focused: press the main button of a PR or ticket'], ['p', 'Publishing on or read-only (on asks first: p again)']] as [string, string][] : []),
     ...(nextDesign() ? [['j / k, ↵', 'Walk the rows of Agents, Skills, Plans, Design and Codebase, and open one'] as [string, string], ['Space', 'In Standup: pick the ticket under the pointer; Esc lets go'] as [string, string]] : []),
   ]
 }
@@ -29,5 +29,5 @@ export const KEYS = {
   go: (chord: string) => `g ${chord}`,
   palette: 'mod+k', help: '?', filter: '/', close: 'Esc', open: 'Enter',
   activity: '1', picture: '2', explain: 'e', stack: 's', crit: 'o', resume: 'r', github: 'g h', compose: 'c', menu: '.',
-  prev: '[', next: ']', today: 't', copy: 'c', summary: 's', stop: 'x',
+  prev: '[', next: ']', today: 't', copy: 'c', summary: 's', stop: 'x', publish: 'p',
 } as const

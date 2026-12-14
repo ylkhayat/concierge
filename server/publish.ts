@@ -26,8 +26,9 @@ export type Grant = { by: 'click' | 'switch'; what: string; repo?: string }
 
 const scope = new AsyncLocalStorage<Grant>()
 
-/** Whether publishing is enforced at all (the second, internal switch). Off: everything may publish, as before. */
-export const gateOn = (): boolean => (state?.settings as { publishGate?: unknown } | undefined)?.publishGate === true
+/** Whether publishing is enforced at all (the second, internal switch): on unless set to false, the way back if the
+ *  enforcement itself goes wrong. False: everything may publish, as before the switch. */
+export const gateOn = (): boolean => (state?.settings as { publishGate?: unknown } | undefined)?.publishGate !== false
 /** The switch: true only when it is set to true. Missing, unknown or unreadable: off. */
 export const publishOn = (): boolean => { try { return (state?.settings as { publish?: unknown } | undefined)?.publish === true } catch { return false } }
 /** The grant of the click this call chain belongs to, if any. */

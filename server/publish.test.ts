@@ -21,8 +21,8 @@ import { machines } from './machines.ts'
 import { settingsRoutes } from './routes/settings.ts'
 
 const settings = state.settings as typeof state.settings & { publish?: unknown; publishGate?: unknown }
-const off = () => { settings.publishGate = true; delete settings.publish }
-const on = () => { settings.publishGate = true; settings.publish = true }
+const off = () => { delete settings.publishGate; delete settings.publish }
+const on = () => { delete settings.publishGate; settings.publish = true }
 
 test('missing, unknown or unreadable is off; only true is on', () => {
   off()
@@ -33,12 +33,13 @@ test('missing, unknown or unreadable is off; only true is on', () => {
   off()
 })
 
-test('the enforcement is dormant until publishGate is set: everything may publish, as before', () => {
-  delete settings.publishGate; delete settings.publish
+test('enforced by default; publishGate false (the way back) lets everything publish, as before', () => {
+  off()
+  assert.equal(mayPublish(undefined), false)
+  settings.publishGate = false
   assert.equal(mayPublish(undefined), true)
   assert.doesNotThrow(() => assertMayPublish('a push'))
   off()
-  assert.equal(mayPublish(undefined), false)
 })
 
 test('off: every sender refuses before it sends', async () => {

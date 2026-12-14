@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { harvest, record, type Fix } from './fixes.ts'
 import { applyInMemory, canReplay, landInMemory } from './land.ts'
+import { state } from './store.ts'
+// these pushes are a person's Publish (to local bare repos): the switch on lets them out; off is server/publish.test.ts
+(state.settings as { publish?: boolean }).publish = true
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim()
 const commit = (cwd: string, f: string, s: string, msg = f) => { writeFileSync(join(cwd, f), s); git(cwd, 'add', f); git(cwd, 'commit', '-qm', msg) }

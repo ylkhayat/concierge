@@ -1,4 +1,5 @@
-import { Check, ChevronRight, Search, Workflow, GitPullRequestArrow, Layers, Minus, Plus, Rocket, Wand, type LucideIcon } from 'lucide-react'
+import { Check, ChevronRight, Search, Workflow, GitPullRequestArrow, Layers, Minus, Plus, Rocket, Upload, Wand, type LucideIcon } from 'lucide-react'
+import { PublishSwitch } from '../components/PublishSwitch.tsx'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api, designNow, type Health } from '../lib.ts'
@@ -16,6 +17,15 @@ export function Workflows({ part, health, setup, save, saveConfig }: { part: 'vi
   const step = 'flex size-7 items-center justify-center rounded-ctl text-fg-3 transition-all hover:bg-surface-1 hover:text-fg-1 hover:shadow-sm disabled:pointer-events-none disabled:opacity-30'
   return (
     <>
+      {/* the publishing switch, beside the workflows it governs (the same control as beside Send on the new design) */}
+      {part === 'views' && health?.publishGate && (
+        <Group title="Publishing" hint="Whether an agent's work leaves this machine without your click.">
+          <Row icon={Upload} title="The agent may publish" hint={health.publish ? 'On: what you start by talking is pushed and posted when its run ends.' : 'Off: nothing an agent does leaves this machine. Your own Publish still works.'}
+               more="Off, agents and automations commit and draft locally only: no push, no GitHub or Linear write. On, a run you started by talking publishes its fixes and replies when it ends; runs that start by themselves still wait for you.">
+            <PublishSwitch variant="outline" />
+          </Row>
+        </Group>
+      )}
       {part === 'views' && setup && (
         <Group title="Views" hint={designNow() === 'next' ? 'Which halves of Concierge you use: pull requests, tickets, or both. Work lists the ones you keep on.' : 'Which halves of Concierge you use. Each has its own place in the rail and its own setup.'}>
           {(['review', 'exec'] as const).map((w) => {
