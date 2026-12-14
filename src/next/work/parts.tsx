@@ -60,7 +60,7 @@ export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic
       {d ? (failed.includes(d[topic]) && !d[topic]?.brief ? null : (
         <>
           <TopicCard {...card} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />
-          {over && <div className="flex h-8 items-center justify-end"><Confirm variant="ghost" size="sm" icon={RotateCcw} confirm={`Confirm: start both over (${COST})`} run={() => card.write.run(true)} detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay.">Start over</Confirm></div>}
+          {over && <div className="flex h-8 items-center justify-end"><Confirm variant="ghost" size="sm" icon={RotateCcw} className="work-startover" confirm={`Confirm: start both over (${COST})`} run={() => card.write.run(true)} detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay.">Start over</Confirm></div>}
         </>
       ))
         : <div className="card p-4"><Skeleton lines={7} size="body" /></div>}
