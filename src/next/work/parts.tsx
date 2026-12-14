@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 import type { CardView } from '../../../server/discussions.ts'
 import { useAct } from '../../act.ts'
 import { Btn, Button } from '../../design/Button.tsx'
+import { Confirm } from '../../design/Confirm.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
 import { Skeleton } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
@@ -12,7 +13,7 @@ import { HoverCard } from '../../design/Tip.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
 import { api, isTyping } from '../../lib.ts'
-import { COST, tileOf } from '../../thread/cards.ts'
+import { COST, pairAction, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
 import { TopicCard } from '../../thread/Vitals.tsx'
 import { plainAsk } from './state.ts'
@@ -56,8 +57,10 @@ export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic
   // button writes both again; the cards' own copies of it are hidden by the stylesheet while it shows
   const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
   const why = [...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean))].join(' · ')
+  // "Start over" forgets both cards and what was asked: it is asked twice, on the button (the card's own copy is hidden)
+  const over = pairAction(d?.intent, d?.understanding) === 'over' && !!d?.[topic]?.brief
   return (
-    <div className="work-pane work-pane-pad space-y-3" data-failed={failed.length ? '' : undefined}>
+    <div className="work-pane work-pane-pad space-y-3" data-failed={failed.length ? '' : undefined} data-over={over ? '' : undefined}>
       {failed.length > 0 && (
         <div role="alert" className="work-failed">
           <p>{failed.length > 1 ? 'Intent and Understanding couldn’t be written' : 'The card couldn’t be written'}{why && `: ${why}`}</p>
@@ -70,7 +73,12 @@ export function CardTab({ topic, d, scope, ...card }: CardProps & { topic: Topic
           <Tabs size="sm" label="Scope" value={scope.stack ? 'stack' : 'pr'} onChange={(v) => scope.set(v === 'stack')} options={[{ id: 'pr', label: 'This PR' }, { id: 'stack', label: `The stack (${scope.size})` }]} />
         </div>
       )}
-      {d ? (failed.includes(d[topic]) && !d[topic]?.brief ? null : <TopicCard {...card} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />)
+      {d ? (failed.includes(d[topic]) && !d[topic]?.brief ? null : (
+        <>
+          <TopicCard {...card} topic={topic} d={d[topic]} other={d[topic === 'intent' ? 'understanding' : 'intent']} />
+          {over && <div className="flex h-8 items-center justify-end"><Confirm variant="ghost" size="sm" icon={RotateCcw} confirm={`Confirm: start both over (${COST})`} run={() => card.write.run(true)} detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay.">Start over</Confirm></div>}
+        </>
+      ))
         : <div className="card p-4"><Skeleton lines={7} size="body" /></div>}
     </div>
   )
