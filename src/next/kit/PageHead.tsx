@@ -9,7 +9,9 @@ import { Menu, type MenuItem } from '../../design/Menu.tsx'
 /** The widest measure of a view's content with no list column (Agents, Standup); the heading and the content inside it both start 20px in. */
 export const PAGE = 'w-full max-w-7xl'
 
-export function PageHead({ name, sub, primary, more, moreLabel = 'More', lead, className = '' }: {
+export function PageHead({ name, sub, primary, more, moreLabel = 'More', lead, wrap, className = '' }: {
+  /** the name may take two lines and more of the row (a long title in a narrow window) */
+  wrap?: boolean
   /** the view's name; a node (the open plan's editable name) when the view's own name is the list column's heading */
   name: ReactNode
   /** a control before the title: the way back to the list when it is a pane of its own */
@@ -26,7 +28,7 @@ export function PageHead({ name, sub, primary, more, moreLabel = 'More', lead, c
   return (
     <header className={`flex h-14 min-w-0 shrink-0 items-center gap-3 px-5 ${className}`}>
       {lead}
-      {typeof name === 'string' ? <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1> : <div className="min-w-0 max-w-sm flex-1">{name}</div>}
+      {typeof name === 'string' ? <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1> : <div className={`min-w-0 flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}>{name}</div>}
       {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
       {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
       {primary}

@@ -45,6 +45,9 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
   const root = useRef<HTMLDivElement>(null)
   const width = useBoxWidth(root, nx)
   const beside = nx && width >= BESIDE // the new design: the list stands beside the item from the view's own 1020px
+  // the new design: the inbox's section label and its flat rows (the same inset, a wash for the open one)
+  const lbl = (old: string) => (nx ? 'label mt-1 flex h-8 items-center px-5 text-fg-4' : `label px-2.5 ${old} text-fg-4`)
+  const rowCls = (on: boolean, old: string, block?: boolean) => (nx ? `${block ? 'block' : 'flex gap-2'} px-5 py-2 text-left ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}` : `${old} ${on ? 'sel-row' : 'hover:bg-hover'}`)
   const roomy = !aspect && !!current?.startsWith('repo:')
   const name = current?.startsWith('repo:') ? `${current.slice(5).split("/")[1]} · ${aspect ? view : 'map'}` : ticket ? ticket.title : prs.find((p) => p.id === current)?.title
   return (
@@ -52,13 +55,13 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
       <nav aria-label="Design" style={beside ? LIST_W : undefined}
            className={nx ? `${beside ? 'flex' : listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col border-r border-line` : `${listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 ${roomy ? 'xl:flex xl:w-60' : 'lg:flex lg:w-60'}`}>
         {nx && <PageHead name="Design" />}
-        <div className={nx ? 'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3' : 'contents'}>
+        <div className={nx ? 'flex min-h-0 flex-1 flex-col overflow-y-auto pb-3' : 'contents'}>
         {aspect ? <>
-          <p className="label px-2.5 pb-1 pt-2 text-fg-4">Projects</p>
+          <p className={lbl('pb-1 pt-2')}>Projects</p>
           {!list.data && <NavLoading rows={2} tall={false} />}
           {list.data && !repos.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}.</p>}
           {repos.map((r) => (
-            <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
+            <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {view === 'tokens' ? <SwatchBook className="size-4 text-fg-3" /> : <Component className="size-4 text-fg-3" />}
               </span>
@@ -69,13 +72,13 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
             </Button>
           ))}
         </> : <>
-        <p className="label px-2.5 pb-1 pt-2 text-fg-4">Pull requests</p>
+        <p className={lbl('pb-1 pt-2')}>Pull requests</p>
         {!list.data && <NavLoading rows={3} />}
         {list.data && !prs.length && <p className="px-2.5 text-meta text-fg-3">None yet. Turn visuals on for a repository in {inSettings('repos')}, or for one PR from its page.</p>}
         {prs.map((p) => {
           const s = standing(p, p.latest?.sha)
           return (
-            <Button variant="bare" key={p.id} onClick={() => pickItem(p.id)} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === p.id ? 'sel-row' : 'hover:bg-hover'}`}>
+            <Button variant="bare" key={p.id} onClick={() => pickItem(p.id)} className={rowCls(current === p.id, 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
               <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
                 {p.latest?.thumb ? <img src={shotUrl(p.id, p.latest.sha, p.latest.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Images className="size-4 text-fg-4" />}
               </span>
@@ -87,9 +90,9 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
             </Button>
           )
         })}
-        {repos.length > 0 && <p className="label px-2.5 pb-1 pt-3 text-fg-4">Maps</p>}
+        {repos.length > 0 && <p className={lbl('pb-1 pt-3')}>Maps</p>}
         {repos.map((r) => (
-          <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={`flex gap-2 rounded-ctl px-2 py-1.5 text-left ${current === baselineKey(r.repo) ? 'sel-row' : 'hover:bg-hover'}`}>
+          <Button variant="bare" key={r.repo} onClick={() => pickItem(baselineKey(r.repo))} className={rowCls(current === baselineKey(r.repo), 'flex gap-2 rounded-ctl px-2 py-1.5 text-left')}>
             <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-ctl bg-fill ring-1 ring-line">
               {r.baseline?.thumb ? <img src={shotUrl(baselineKey(r.repo), r.baseline.sha, r.baseline.thumb)} alt="" loading="lazy" className="size-full object-cover object-top" /> : <LayoutTemplate className="size-4 text-fg-4" />}
             </span>
@@ -99,9 +102,9 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
             </span>
           </Button>
         ))}
-        {tickets.length > 0 && <p className="label px-2.5 pb-1 pt-3 text-fg-4">Tickets</p>}
+        {tickets.length > 0 && <p className={lbl('pb-1 pt-3')}>Tickets</p>}
         {tickets.map((t) => (
-          <Button variant="bare" key={t.id} onClick={() => pickItem(`ticket:${t.id}`)} className={`rounded-ctl px-2.5 py-1.5 text-left ${current === `ticket:${t.id}` ? 'sel-row' : 'hover:bg-hover'}`}>
+          <Button variant="bare" key={t.id} onClick={() => pickItem(`ticket:${t.id}`)} className={rowCls(current === `ticket:${t.id}`, 'rounded-ctl px-2.5 py-1.5 text-left', true)}>
             <span className="block truncate text-small text-fg-1">{t.title}</span>
             <span className="block truncate text-micro text-fg-3">{t.id}{t.prs.length ? ` · ${t.prs.length} PR${t.prs.length === 1 ? '' : 's'}` : ' · no PR yet'}</span>
           </Button>
@@ -112,7 +115,7 @@ export function DesignWorkspace({ view = 'map', selected, onSelect, feedOf, focu
       <div className={`min-w-0 flex-1 flex-col ${nx ? (beside || !listing ? 'flex' : 'hidden') : listing ? (roomy ? 'hidden xl:flex' : 'hidden lg:flex') : 'flex'}`}>
         {current && (
           <Button variant="bare" onClick={() => setListing(true)} className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-left text-small text-fg-2 ${nx ? (beside ? 'hidden' : '') : roomy ? 'xl:hidden' : 'lg:hidden'}`}>
-            <ArrowLeft className="size-4 shrink-0 text-fg-3" /><span className="shrink-0 font-medium text-fg-1">All designs</span><span className="min-w-0 flex-1 truncate text-fg-3">{name}</span>
+            <ArrowLeft className="size-4 shrink-0 text-fg-3" /><span className="shrink-0 font-medium text-fg-1">All designs</span>{!nx && <span className="min-w-0 flex-1 truncate text-fg-3">{name}</span>}
           </Button>
         )}
         <div className="min-h-0 flex-1">
