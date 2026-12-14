@@ -46,6 +46,8 @@ export type MapInput = {
   ticket?: { id: string; title: string }
   checks?: { name: string; tone: Tone }[]
   ci?: Tone
+  forward?: { title: string; recommended?: boolean; steps: string[] }[] // the ways forward the agent offers (its next moves)
+  stack?: { number: number; title: string; here: boolean }[] // the PRs it is stacked with, bottom to top
   write?: { business?: { label: string; go: () => void }; technical?: { label: string; go: () => void } } // what makes a missing lens
 }
 
@@ -78,11 +80,13 @@ export function mapOf(x: MapInput): Term {
     parts: [
       ...(better ? [T('outcome/better', termOf(better) || 'What gets better', 'outcome', { does: better })] : []),
       ...(u?.check ? [T('outcome/notice', termOf(u.check) || 'How you notice', 'check', { does: line(u.check), tone: x.ci })] : []),
+      // the ways forward from here: each a box, its steps inside it
+      ...(x.forward?.length ? [T('outcome/next', `${x.forward.length} way${x.forward.length === 1 ? '' : 's'} forward`, 'way', { parts: x.forward.slice(0, 4).map((f, k) => T(`outcome/next/${k}`, termOf(f.title, 5) || `Way ${k + 1}`, 'way', { does: line(f.title), ...(f.recommended && { change: 'new' as const, tone: 'ok' as const }), flow: 'chain', parts: f.steps.slice(0, 6).map((st, j) => T(`outcome/next/${k}/${j}`, termOf(st) || `Step ${j + 1}`, 'step', { does: line(st) })) })) })] : []),
     ],
   })
   // the root: the approach as its Intent names it, else the title without its prefix; whole, never cut mid-phrase
   const name = line(i?.chosen?.label) ?? (line(x.title.replace(/^\w+(\([^)]*\))?!?:\s*/, '')) || 'This work')
-  return T('work', name.replace(/^./, (c) => c.toUpperCase()), 'work', { given: problem.does, does: solution.does, gives: outcome.does, parts: [problem, solution, outcome], flow: 'row', links: [{ to: 'solution' }, { to: 'outcome' }] })
+  return T('work', name.replace(/^./, (c) => c.toUpperCase()), 'work', { given: problem.does, does: solution.does, gives: outcome.does, parts: [problem, solution, outcome, ...(x.stack && x.stack.length > 1 ? [T('stack', `Stack of ${x.stack.length}`, 'pr', { flow: 'chain', parts: x.stack.map((s) => T(`stack/${s.number}`, `#${s.number} ${termOf(s.title.replace(/^\w+(\([^)]*\))?!?:\s*/, ''), 5)}`, 'pr', { does: line(s.title), ...(s.here && { change: 'changed' as const }) })) })] : [])], flow: 'row', links: [{ to: 'solution' }, { to: 'outcome' }] })
 }
 
 /** Technical: what comes in → the steps (each proved in its file and lines) → what is true after, and its checks. */
@@ -186,7 +190,7 @@ export function mapNodes(root: Term, concerns: Concern[], lens: Lens): { nodes: 
   const nodes: WNode[] = []
   const walk = (t: Term, parent?: string) => {
     nodes.push({ key: t.key, ...(parent && { parent }), kind: parent ? 'item' : 'component', title: t.term, term: t, tone: t.tone, red: red.get(t.key), sub: t.does, body: [t.given && `**Given** ${t.given}`, t.does && `**Does** ${t.does}`, t.gives && `**Gives** ${t.gives}`, ...(t.proof ?? []).map((p) => `**In** \`${p.file}\`${p.lines ? ` lines ${p.lines}` : ''}`)].filter(Boolean).join('\n\n') || undefined,
-      ...(t.proof?.[0] && { paths: [t.proof[0].file] }), quiet: t.kind === 'missing' })
+      ...(t.proof?.[0] && { paths: [t.proof[0].file] }), quiet: t.kind === 'missing', ...(t.act && { open: { label: t.act.label, go: t.act.go } }) })
     for (const p of t.parts) walk(p, t.key)
     for (const c of (at.get(t.key) ?? []).filter((c) => !settled(c.state))) {
       // only what is not on screen already: the file (unless it is the box it hangs on) and the line

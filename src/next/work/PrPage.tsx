@@ -383,11 +383,13 @@ export function NextPrThread(given: PrThreadProps) {
   const nodes = useMemo((): WNode[] => {
     const root = mapOf({ lens, title: pr.title, intent: iView, understanding, domain: dom.data?.domain, ticket: props.ticket && { id: props.ticket.id, title: props.ticket.title },
       checks: (pr.ci?.failing ?? []).map((f) => ({ name: f, tone: 'fail' as const })), ci: ci.tone,
+      forward: (nextQ.data?.steps?.directions ?? []).map((d) => ({ title: d.title, recommended: d.recommended, steps: (d.steps ?? []).map((s) => s.text) })),
+      stack: stack?.map((s) => ({ number: s.number, title: s.title, here: s.number === pr.number })),
       write: { business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() }, technical: { label: 'Write it', go: () => void write.run() } } })
     const { nodes: ns } = mapNodes(root, concerns, lens)
     // who reviews, on the Solution: approved with a green mark, asked for changes with a red one; and how much is settled
     return ns.map((n) => (n.key === 'solution' ? { ...n, people: (pr.verdicts ?? []).map((v) => ({ login: v.who, avatar: pr.avatars?.[v.who], state: v.state })), ...(prog.all && { bar: prog.segs }) } : n))
-  }, [lens, pr.title, iView, understanding, dom.data, props.ticket, pr.ci?.failing, ci.tone, concerns, prog, pr.verdicts, pr.avatars]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lens, pr.title, iView, understanding, dom.data, props.ticket, nextQ.data, stack, pr.ci?.failing, ci.tone, concerns, prog, pr.verdicts, pr.avatars]) // eslint-disable-line react-hooks/exhaustive-deps
   const picture = (
     <div className="work-boardcols">
       <Board nodes={nodes} map={{ lens, setLens }} known={known} feed={all} working={working} since={now.since ?? job?.startedAt} subject={pr.id} onAbout={setAbout}
