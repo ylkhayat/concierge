@@ -7,7 +7,8 @@ import type { Act } from '../act.ts'
 import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { GithubSignIn } from '../components/MachinesSettings.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
-import { sendKey } from '../lib.ts'
+import { designNow, sendKey } from '../lib.ts'
+import { Tabs } from '../components/Tabs.tsx'
 import { areaOf } from '../planLook.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { TurnChanges } from './history.tsx'
@@ -32,9 +33,11 @@ function Brief({ text }: { text?: string }) {
 
 
 // --- the chat: the planning partner, its questions as cards and what to do next one click away ------------------------
-export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angles, onExplore, calm }: { calm?: boolean; p: Plan; toast: Toast; say: Act<[string], Plan>; stage?: Stage; settings: ReactNode; onSelect?: (id: string) => void; onReplay?: (from: number) => void; angles?: Gap[]; onExplore?: (g: Gap) => void }) {
+export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angles, onExplore, calm, narrow }: { calm?: boolean; /** the new design: the panel is a sheet (under 820 or so): per-item controls stay in view */ narrow?: boolean; p: Plan; toast: Toast; say: Act<[string], Plan>; stage?: Stage; settings: ReactNode; onSelect?: (id: string) => void; onReplay?: (from: number) => void; angles?: Gap[]; onExplore?: (g: Gap) => void }) {
   const [text, setText] = useState('')
   const [picks, setPicks] = useState<Record<number, number>>({})
+  const nx = designNow() === 'next'
+  const [tab, setTab] = useState<'chat' | 'asks' | 'brief'>()
   const scroll = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   // pinned to the newest line, also as replies render and grow; scrolling up unpins, back down pins again
@@ -65,7 +68,7 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
   const answers = asks.map((a, i) => (picks[i] !== undefined ? `${a.q} ${a.options[picks[i]]}` : undefined)).filter(Boolean) as string[]
   const answer = () => send([...answers, text.trim()].filter(Boolean).join('\n'))
   const questions = asks.length > 0 && (
-    <div className="space-y-2.5 rounded-card bg-surface-1 p-3 shadow-e1 ring-1 ring-line">
+    <div className={nx ? 'space-y-3 py-1' : 'space-y-2.5 rounded-card bg-surface-1 p-3 shadow-e1 ring-1 ring-line'}>
       <p className="label text-fg-3">{asks.length === 1 ? 'A question' : `${asks.length} questions`}</p>
       {asks.map((a, i) => (
         <div key={i} className="space-y-1.5">
@@ -98,6 +101,51 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
           <span className="shrink-0 text-meta font-medium text-accent-text opacity-0 transition-opacity group-hover/gap:opacity-100">Take it on</span>
         </Button>
       ) })}
+    </div>
+  )
+  const composer = (
+        <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
+          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder}
+                    onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); if (asks.length) void answer(); else void send(text) } }}
+                    className="max-h-50 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
+          <Btn variant="bare" icon={ArrowUp} iconClass="size-4" label="Send" act={say} why="none" busy={p.busy || say.pending} onClick={() => void (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} className={`flex size-9 shrink-0 items-center justify-center rounded-ctl disabled:opacity-40 ${calm ? 'bg-fill-strong text-fg-1' : 'bg-accent text-on-accent'}`} />
+  </div>
+  )
+  const view = tab ?? (asks.length ? 'asks' : 'chat')
+  if (nx) return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {settings}
+      <div className="flex h-11 shrink-0 items-center gap-3 px-4">
+        <Tabs size="sm" as="tab" label="What the panel shows" value={view} onChange={setTab}
+              options={[{ id: 'chat', label: 'Chat' }, { id: 'asks', label: asks.length ? `Questions ${asks.length}` : 'Questions' }, { id: 'brief', label: 'Brief' }]} />
+      </div>
+      <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div ref={inner}>
+          {view === 'chat' && <>
+            {feed.length > 0 ? <ActivityFeed feed={feed} live={!!p.busy} toast={toast} pin={false} after={(a) => a.turn && <TurnChanges id={p.id} turn={a.turn} onSelect={onSelect} onReplay={onReplay} narrow={narrow} />} />
+              : <p className="px-5 pt-3 text-small text-fg-3">Nothing said yet: tell it below what the project is for.</p>}
+            {p.error && <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-ctl bg-fail/10 px-3 py-2 text-small text-fail-text">
+              <span className="min-w-0 flex-1">{p.error}</span>
+              {/"project" permission/.test(p.error) && <GithubSignIn onDone={(m, bad) => toast(bad ? m : `${m}. Now Add to a GitHub project`, bad ? 'error' : 'ok')} />}
+            </div>}
+          </>}
+          {view === 'asks' && <div className="px-4 pb-3">
+            {asks.length > 0 ? questions : <div className="space-y-1.5 pt-1">
+              <p className="px-1 text-small text-fg-3">{p.busy ? 'It is working: questions come when it has them.' : 'No questions open. What to do next:'}</p>
+              {suggest.map((x) => (
+                <Button variant="ghost" key={x} onClick={() => void send(x)} disabled={p.busy} className="flex w-full !items-start !justify-start gap-2 !px-2 !py-1.5 text-left text-small text-fg-2 hover:text-fg-1">
+                  <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent-text" /><span className="min-w-0 whitespace-normal">{x}</span>
+                </Button>
+              ))}
+            </div>}
+          </div>}
+          {view === 'brief' && <div className="space-y-4 px-4 pb-3"><Brief text={p.brief || p.project?.vision} />{gapsList}</div>}
+        </div>
+      </div>
+      <div className="shrink-0 space-y-1 px-3 pb-3 pt-1">
+        {composer}
+        <Why className="px-2">{say.error}</Why>
+      </div>
     </div>
   )
   return (
@@ -139,12 +187,7 @@ export function Chat({ p, toast, say, stage, settings, onSelect, onReplay, angle
           </div>
         )}
         </div>
-        <div className="flex items-end gap-2 rounded-card bg-surface-1 p-2 shadow-e1 ring-1 ring-line focus-within:ring-accent/40">
-          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={placeholder}
-                    onKeyDown={(e) => { if (sendKey(e)) { e.preventDefault(); if (asks.length) void answer(); else void send(text) } }}
-                    className="max-h-50 flex-1 resize-none bg-transparent px-2 py-1.5 text-body outline-none placeholder:text-fg-4" />
-          <Btn variant="bare" icon={ArrowUp} iconClass="size-4" label="Send" act={say} why="none" busy={p.busy || say.pending} onClick={() => void (asks.length ? answer() : send(text))} disabled={(!text.trim() && !answers.length) || p.busy} className={`flex size-9 shrink-0 items-center justify-center rounded-ctl disabled:opacity-40 ${calm ? 'bg-fill-strong text-fg-1' : 'bg-accent text-on-accent'}`} />
-        </div>
+        {composer}
         <Why className="px-2">{say.error}</Why>
       </div>
         </div>

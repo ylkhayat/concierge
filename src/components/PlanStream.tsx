@@ -10,10 +10,12 @@
 // Moves (onMove): drag a pebble earlier or later, onto another stream, or down into Later to cut it; each is a move of
 // the scenario being tried. With a scenario, `base` is the plan before it: what moved leaves a dashed outline where it
 // was, with a line to where it is. The critical path (what sets the end date) is underlined.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { LATER, type Because, type Gap, type Op, type Plan } from '../../server/planOps.ts'
 import { ChevronRight } from 'lucide-react'
 import { Btn } from '../design/Button.tsx'
+import { designNow } from '../lib.ts'
+import { Pop } from '../next/kit/Pop.tsx'
 import { areaOf, initials } from '../planLook.tsx'
 import { planStream, ranksOf, sizeFor, type Slot } from '../planStream.ts'
 
@@ -32,9 +34,10 @@ const nameHue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)
 /** An item's name on the board: in Linear, its title there; still a draft, the planner's short name, else its title. */
 const labelOf = (n?: { title: string; short?: string; created?: unknown }) => (n ? (n.created ? n.title : n.short ?? n.title) : undefined)
 
-export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, onSelect, onExplore, compact, open, onToggle, legend, onMove, draft = [], fresh, noGaps }: { p: Plan; base?: Plan; draft?: Op[]; fresh?: string; people: number; pace: number; selected?: string; onSelect: (id?: string) => void; onExplore?: (g: Gap) => void; noGaps?: boolean
+export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, onSelect, onExplore, compact, open, onToggle, legend, onMove, draft = [], fresh, noGaps, narrow, foot }: { /** the new design: the plan's side panel is a sheet, so the per-item controls stay in view */ narrow?: boolean; /** the new design: at the right of the chart's foot */ foot?: ReactNode; p: Plan; base?: Plan; draft?: Op[]; fresh?: string; people: number; pace: number; selected?: string; onSelect: (id?: string) => void; onExplore?: (g: Gap) => void; noGaps?: boolean
   compact?: boolean; open?: Set<string>; onToggle?: (id: string) => void; legend?: boolean; onMove?: (m: Move) => void; colorBy?: ColorBy }) {
   const box = useRef<HTMLDivElement>(null)
+  const nxd = designNow() === 'next'
   // the room the map is drawn in: it fits it, never scrolls (unless every ticket is listed and even packed they don't fit)
   const [w, setW] = useState(0), [room, setRoom] = useState(0)
   useLayoutEffect(() => {
@@ -387,7 +390,7 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
      </div>
       {/* under the map: the angles not explored yet (one click hands one to the planner), and Later, where cut work goes */}
       {/* noGaps: they are listed beside the conversation instead */}
-      {gaps.length > 0 && !noGaps && (
+      {gaps.length > 0 && !noGaps && !nxd && (
         <div className="mx-4 mt-1 flex shrink-0 items-center gap-1.5 overflow-x-auto py-1">
           <span className="label shrink-0 whitespace-nowrap text-fg-4">Not explored</span>
           {gaps.map((g) => { const a = areaOf(g), I = a.icon; return (
@@ -400,7 +403,24 @@ export function PlanStream({ p, base, colorBy = 'epic', people, pace, selected, 
           ) })}
         </div>
       )}
-      {onMove && (
+      {nxd && (
+        <div ref={laterRef} className={`mx-5 mb-2 mt-1 flex h-9 shrink-0 items-center gap-3 rounded-ctl px-1 text-meta transition-colors ${drag?.moved ? (drag.overLater ? 'bg-fail/10 text-fail-text' : 'bg-hover text-fg-2') : 'text-fg-4'}`}>
+          {onMove && (cutNodes.length ? (
+            <Pop label={`${cutNodes.length} cut from this plan`} disabled={!!drag?.moved}>
+              {cutNodes.map((n) => (
+                <div key={n.id} className="group/c flex items-center gap-2 px-3 py-1.5 hover:bg-hover focus-within:bg-hover">
+                  <Btn variant="bare" onClick={() => onSelect(n.id)} className="min-w-0 flex-1 truncate text-left text-small text-fg-1">{n.created?.identifier ? `${n.created.identifier} ` : ''}{n.title}</Btn>
+                  <Btn variant="bare" onClick={() => onMove({ op: 'move', id: n.id, cut: false })} tip="Bring it back" className={`shrink-0 text-meta font-medium text-accent-text hover:underline focus-visible:opacity-100 pointer-coarse:opacity-100 ${narrow ? '' : 'opacity-0 group-hover/c:opacity-100'}`}>Restore</Btn>
+                </div>
+              ))}
+            </Pop>
+          ) : <span className="px-2">{drag?.moved ? 'Drop here to cut it' : 'Drag a ticket here to cut it from the plan'}</span>)}
+          {cutNodes.length > 0 && drag?.moved && <span>{drag.overLater ? 'Drop here to cut it' : 'Drag here to cut it'}</span>}
+          <span className="flex-1" />
+          {foot}
+        </div>
+      )}
+      {!nxd && onMove && (
         <div ref={laterRef} className={`mx-4 mb-3 mt-1 flex min-h-9.5 shrink-0 items-center gap-3 overflow-x-auto rounded-card border border-dashed px-3 py-1.5 transition-colors ${drag?.moved ? (drag.overLater ? 'border-fail bg-fail/10' : 'border-fg-4 bg-hover/40') : 'border-line-strong'}`}>
           <p className="label shrink-0 whitespace-nowrap text-fg-4">Later · cut from this plan {cutNodes.length > 0 && <span className="normal-case tracking-normal text-fg-4">· {cutNodes.length}</span>}</p>
           {cutNodes.length ? (
