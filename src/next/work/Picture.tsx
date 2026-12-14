@@ -11,7 +11,7 @@ import { COST, pairAction, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
 import { TopicCard } from '../../thread/Vitals.tsx'
 import { cardMark } from './parts.tsx'
-import { PairCards, pairReady } from './Pair.tsx'
+import { PairPicture } from './Pair.tsx'
 
 export type FactTone = 'ok' | 'wait' | 'fail' | 'run' | 'idle'
 /** One thing about where it stands, in a few words: its tone is its dot. */
@@ -73,15 +73,7 @@ export function PicturePeek({ facts, minute, d }: { facts: Fact[]; minute: Minut
   return (
     <>
       <div className="work-peek-head"><span>Board</span></div>
-      {(['intent', 'understanding'] as const).map((t) => {
-        const m = cardMark(d?.[t]), tile = tileOf(d?.[t])
-        return (
-          <div key={t} className="work-peek-card" data-topic={t}>
-            <p className="work-peek-name">{NAME[t]}{m.count ? <span className="work-peek-open">{m.count} open</span> : m.dot === 'run' ? <span className="work-peek-open" data-run>writing</span> : null}</p>
-            <p className="work-peek-text">{d ? tile.text : '…'}</p>
-          </div>
-        )
-      })}
+      <div className="work-peek-pair"><PairPicture d={d} still /></div>
       <ul className="work-peek-facts">{facts.slice(0, 4).map((f) => <li key={f.k} data-tone={f.tone}><i aria-hidden />{f.text}</li>)}</ul>
       <div className="work-peek-minute">
         <p className="work-peek-name">{minute.label}{minute.risk && <span className="work-risk" data-risk={minute.risk}>{minute.risk}</span>}</p>
@@ -99,13 +91,12 @@ export function Vitals({ d, card, scope }: { d?: Discussions; card: CardProps; s
   const me = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!open) return
-    const out = (e: PointerEvent) => { if (!me.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false) } }
+    // (a card pinned from the picture floats in the top layer: a press in it, or the Esc that closes it, leaves the panel open)
+    const out = (e: PointerEvent) => { if (!me.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[popover]')) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.pp-pin:popover-open')) { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false) } }
     document.addEventListener('pointerdown', out, true); window.addEventListener('keydown', esc, true)
     return () => { document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true) }
   }, [open])
-  const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
-  const why = [...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean))].join(' · ')
   return (
     <aside ref={me} className="work-vitals" data-open={open ? '' : undefined} aria-label="Intent and Understanding">
       <div className="work-vitals-rail">
@@ -120,19 +111,8 @@ export function Vitals({ d, card, scope }: { d?: Discussions; card: CardProps; s
       </div>
       <div className="work-vitals-in">
         {scope && <div className="work-vitals-scope">{scope}</div>}
-        {failed.length > 0 && (
-          <div role="alert" className="work-failed">
-            <p>{failed.length > 1 ? 'Intent and Understanding couldn’t be written' : `${NAME[failed[0] === d?.intent ? 'intent' : 'understanding']} couldn’t be written`}{why && `: ${why}`}</p>
-            <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>Try again</Btn>
-          </div>
-        )}
-        {/* both written: one pair, Intent's points pointing into Understanding; else each card as it stands */}
-        {d && pairReady(d) && !failed.length ? <PairCards d={d} onChange={card.onChange} onSteer={card.onSteer} /> : (['intent', 'understanding'] as const).map((t) => (
-          <section key={t} aria-label={NAME[t]} className="work-vitals-card">
-            {d ? <TopicCard {...card} fill quiet sub={SUB[t]} topic={t} d={d[t]} other={d[t === 'intent' ? 'understanding' : 'intent']} />
-              : <div className="card h-full p-4"><Skeleton lines={5} size="body" /></div>}
-          </section>
-        ))}
+        {/* one picture: the decision leading into the path, in every state the two cards can be in */}
+        <PairPicture d={d} card={card} />
       </div>
     </aside>
   )

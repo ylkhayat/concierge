@@ -1,94 +1,276 @@
-// Intent and Understanding beside the Board, as one pair that completes itself: Intent's talking points above (each a
-// numbered short line, its whole text opened in place), Understanding's sections below, each point pointing to the
-// section(s) that explain it (pair.ts) and each section saying which point it answers. What both cards would say (that
-// they are out of date, what they cost) is said once, over the pair. Every line still takes a remark (Remarks.tsx).
-import { ArrowDownRight, Compass, Target } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+// Intent and Understanding beside the Board, as one picture (pair.ts draws it): the decision at the top (why, the way
+// chosen as the one solid node, the ways set aside dim beside it, the questions still open dashed), and hanging from the
+// way chosen the path (before, the numbered steps with their files, after, the one check, what it does not cover), the
+// limits quiet at the foot. At rest every node is an icon and a few words. Pointing at one (or reaching it with the
+// keys) shows its whole text beside it in a hover card; a click pins that card, with a remark on the line (Remarks.tsx:
+// an open question is answered there) and, for a step, its file on the board. Nothing in the panel moves on hover: only
+// fills and opacity change, the cards float in the top layer. A step pointed at marks its file's box on the Board, and
+// the file box you are on there marks its step here.
+import {
+  ArrowDownRight, Ban, Check, CircleAlert, CircleDashed, CircleQuestionMark, Compass, Crosshair, ExternalLink, Eye, Flag,
+  RotateCcw, Shield, Sparkles, Target, Undo2, X, type LucideIcon,
+} from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
-import { Md } from '../../components/Md.tsx'
-import { Btn } from '../../design/Button.tsx'
+import type { CardView } from '../../../server/discussions.ts'
+import { Btn, Button } from '../../design/Button.tsx'
+import { hide, showAt } from '../../design/pop.ts'
+import { HoverCard, Tip } from '../../design/Tip.tsx'
+import { COST, tileOf } from '../../thread/cards.ts'
 import type { Discussions } from '../../thread/Discussion.tsx'
-import { tileOf } from '../../thread/cards.ts'
 import { Noted, Remarks } from '../../thread/Remarks.tsx'
-import { pairUp, sectionsOf, talkingPoints } from './pair.ts'
+import type { TopicCard } from '../../thread/Vitals.tsx'
+import { boardMark, boardShow, onBoardFile } from './Board.tsx'
+import { diagramOf, DOT, IN, layoutOf, stepAt, stepIn, type Box, type Diagram, type DNode, type Kind, type Topic } from './pair.ts'
+import './pair.css'
 
-type Props = { d: Discussions; onChange: (all: Discussions) => void; onSteer?: (text: string) => Promise<unknown> }
+type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill' | 'quiet' | 'sub'>
 
-/** True when both cards are written: the pair is shown; otherwise the page shows each card as it stands (an offer, its
- *  first words while it is written, or why it failed). */
-export const pairReady = (d?: Discussions) => !!d?.intent?.brief && !!d?.understanding?.brief
+const ICON: Partial<Record<Kind, LucideIcon>> = {
+  why: CircleAlert, chosen: Check, aside: X, asides: X, open: CircleQuestionMark, opens: CircleQuestionMark, before: Undo2, after: Flag,
+  check: Eye, edge: Ban, edges: Ban, within: Shield, watch: Eye, watches: Eye, gap: CircleDashed,
+}
+const KICK: Partial<Record<Kind, string>> = {
+  why: 'Why', chosen: 'Chosen', aside: 'Set aside', asides: 'Set aside', open: 'Open question', opens: 'Open questions', before: 'Before', after: 'After',
+  check: 'Check', edge: 'Not covered', edges: 'Not covered', within: 'Within', watch: 'To watch', watches: 'To watch',
+}
+const NAME: Record<Topic, string> = { intent: 'Intent', understanding: 'Understanding' }
+const base = (f: string) => f.split('/').pop()!
 
-export function PairCards({ d, onChange, onSteer }: Props) {
-  const i = d.intent, u = d.understanding
-  const ic = (i.brief!.view ?? cardOf('intent', i.brief!)) as Intent, uc = (u.brief!.view ?? cardOf('understanding', u.brief!)) as Understanding
-  const points = useMemo(() => talkingPoints(ic), [ic]), sections = useMemo(() => sectionsOf(uc), [uc])
-  const { to, from } = useMemo(() => pairUp(points, sections), [points, sections])
-  const [open, setOpen] = useState<string>(), [hot, setHot] = useState<string>()
-  const below = useRef<HTMLOListElement>(null)
-  const lit = new Set(hot ? to.get(hot) ?? [] : [])
-  const sectionEl = (id: string) => below.current?.querySelector<HTMLElement>(`[data-section="${CSS.escape(id)}"]`)
-  const show = (id: string | undefined, jump = false) => {
-    setHot(id)
-    const first = id && to.get(id)?.[0]
-    const el = first ? sectionEl(first) : undefined
-    if (el) el.scrollIntoView({ block: jump ? 'start' : 'nearest', behavior: jump && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' })
-    if (el && jump) el.focus({ preventScroll: true })
-  }
-  // one header for the two: their state (said once when both say it), and what both cost
-  const tiles = [tileOf(i), tileOf(u)]
-  const stale = [...new Set(tiles.filter((t) => t.state === 'stale').map((t) => t.why).filter(Boolean))]
-  const cost = (i.costUsd ?? 0) + (u.costUsd ?? 0)
+// the shape a picture will have, for while it is written (its skeleton) and before it is (its ghost)
+const GHOST = diagramOf(
+  { status: '', problem: 'x', chosen: { label: 'x', why: '' }, setAside: [{ label: 'x', why: '' }, { label: 'x', why: '' }], open: ['x'], watch: [], sources: [] },
+  { status: '', points: [{ text: 'x' }, { label: 'x', text: 'x' }, { label: 'x', text: 'x' }, { label: 'x', text: 'x' }], check: 'x', edges: [] },
+)
+
+const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined => (c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined)
+
+/** The column's size, read as it changes. */
+function useSize() {
+  const ref = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = () => setSize((s) => (s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight }))
+    read()
+    const o = new ResizeObserver(read); o.observe(el)
+    return () => o.disconnect()
+  }, [])
+  return [ref, size] as const
+}
+
+/** The picture of Intent and Understanding, in every state the two cards can be in. `still`: drawn only (the peek
+ *  beside the Activity, which is one link to the Board as a whole). */
+export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardProps; still?: boolean }) {
+  const ti = tileOf(d?.intent), tu = tileOf(d?.understanding)
+  const i = viewOf<Intent>(d?.intent), u = viewOf<Understanding>(d?.understanding)
+  const states = [ti.state, tu.state]
+  const writing = states.includes('writing'), failed = states.includes('failed'), stale = states.includes('stale')
+  const has = !!(i || u)
+  const diagram = useMemo(() => (has ? diagramOf(i, u) : GHOST), [i, u, has])
+  const [area, size] = useSize()
+  const lay = useMemo(() => (size.w > 0 ? layoutOf(diagram, size) : undefined), [diagram, size])
+  const write = card?.write
+  const status = !d ? '' : writing && !has ? 'writing…' : [d.intent?.brief?.status, d.understanding?.brief?.status].filter(Boolean).join(' · ') || (failed ? 'not written' : '')
+  const cost = (d?.intent?.costUsd ?? 0) + (d?.understanding?.costUsd ?? 0)
+  const why = [...new Set([ti, tu].filter((t) => t.state === 'failed').map((t) => t.why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean))].join(' · ')
+  const staleWhy = [ti, tu].find((t) => t.state === 'stale')?.why?.replace(/^It is /, '').replace(/\.$/, '')
   return (
-    <div className="work-pair">
-      <div className="work-pair-head">
-        <Target aria-hidden className="work-pair-i size-3.5" /><span>Intent</span>
-        <ArrowDownRight aria-hidden className="size-3 text-fg-4" />
-        <Compass aria-hidden className="work-pair-u size-3.5" /><span>Understanding</span>
-        {cost > 0 && <span className="work-pair-meta">${cost.toFixed(2)}</span>}
-        {stale.length > 0 && <span className="work-pair-stale">{stale.join(' ')}</span>}
+    <div className="pp" data-still={still ? '' : undefined} data-mode={lay?.mode} aria-label="Intent and Understanding">
+      <div className="pp-head">
+        <Target aria-hidden className="pp-i size-3.5 shrink-0" /><ArrowDownRight aria-hidden className="size-3 shrink-0 text-fg-4" /><Compass aria-hidden className="pp-u size-3.5 shrink-0" />
+        <span className="sr-only">Intent, leading into Understanding: </span>
+        {status && (still ? <span className="pp-status">{status}</span>
+          : <Tip focusable side="bottom" align="start" text={`${status}${cost > 0 ? ` · $${cost.toFixed(2)} so far` : ''}`} className="pp-status-tip"><span className="pp-status">{status}</span></Tip>)}
+        {writing && <span className="pp-dot" data-run aria-hidden />}
       </div>
-      <section className="work-pair-card" data-topic="intent" aria-label="Intent: talking points">
-        <p className="work-pair-sub">What it is meant to do</p>
-        <Remarks target={i.target} topic="intent" notes={i.remarks} onChange={onChange} onSend={onSteer} openOn="click">
-          <ol className="work-tps">
-            {points.map((p) => {
-              const goes = to.get(p.id) ?? []
-              return (
-                <li key={p.id} data-hot={hot === p.id ? '' : undefined} onMouseEnter={() => setHot(p.id)} onMouseLeave={() => setHot(undefined)} onFocus={(e) => { if (!(e.target as HTMLElement).classList.contains('work-tp')) return; if (e.target.matches(':focus-visible')) show(p.id); else setHot(p.id) }}>
-                  <Noted id={p.id}>
-                    <Btn variant="ghost" size="sm" className="work-tp" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? undefined : p.id)}>
-                      <b className="work-tp-n">{p.n}</b><span className="work-tp-head">{p.head}</span><span className="work-tp-line">{p.line}</span>
-                    </Btn>
-                  </Noted>
-                  {open === p.id && <p className="work-tp-full">{p.full}</p>}
-                  {goes.length > 0 && (
-                    <Btn variant="ghost" size="sm" className="work-tp-to" aria-label={`Explained in Understanding: ${goes.map((g) => sections.find((s) => s.id === g)?.subject).join(', ')}`} onClick={() => show(p.id, true)}>
-                      <ArrowDownRight aria-hidden className="size-3" />{goes.map((g) => sections.find((s) => s.id === g)?.subject).join(' · ')}
-                    </Btn>
-                  )}
-                </li>
-              )
-            })}
-          </ol>
-        </Remarks>
-      </section>
-      <section className="work-pair-card" data-topic="understanding" aria-label="Understanding">
-        <p className="work-pair-sub">What to know before you trust it</p>
-        <Remarks target={u.target} topic="understanding" notes={u.remarks} onChange={onChange} onSend={onSteer} openOn="click">
-          <ol ref={below} className="work-secs">
-            {sections.map((s) => (
-              <li key={s.id} data-section={s.id} tabIndex={-1} data-lit={lit.has(s.id) ? '' : undefined}>
-                <p className="work-sec-head">
-                  {(from.get(s.id) ?? []).map((n) => <b key={n} className="work-tp-n" aria-label={`answers point ${n}`}>{n}</b>)}
-                  <span><i className="work-sec-kind">{s.kind}</i>{s.subject}</span>
-                  {s.file && (!s.subject.includes(s.file.split('/').pop()!) || s.lines) && <span className="work-sec-file">{s.subject.includes(s.file.split('/').pop()!) ? s.lines : `${s.file.split('/').pop()}${s.lines ? ` ${s.lines}` : ''}`}</span>}
-                </p>
-                <Noted id={s.id}><Md text={s.text} className="work-sec-text" /></Noted>
-              </li>
-            ))}
-          </ol>
-        </Remarks>
-      </section>
+      {(stale || (failed && has)) && !writing && (
+        <div className="pp-note" role={failed ? 'alert' : undefined}>
+          <i data-tone={failed ? 'wait' : 'idle'} aria-hidden />
+          <span className="pp-note-text">{failed ? 'Update failed' : staleWhy}</span>
+          {!still && write && (failed
+            ? <Tip text={why || undefined}><Btn variant="ghost" size="sm" icon={RotateCcw} act={write} className="pp-note-act" onClick={() => void write.run()}>Try again</Btn></Tip>
+            : <Button variant="ghost" size="sm" icon={RotateCcw} act={write} label={`Write both again · ${COST}`} tipSide="left" className="pp-note-act" onClick={() => void write.run()} />)}
+        </div>
+      )}
+      <div ref={area} className="pp-area">
+        {lay && (has ? <Drawn d={d!} diagram={diagram} lay={lay} size={size} still={still} card={card} tiles={{ intent: ti.state, understanding: tu.state }} />
+          : <Ghost lay={lay} size={size} writing={writing || !d} />)}
+        {!has && d && !writing && (
+          <div className="pp-offer">
+            {failed ? <p className="pp-offer-line"><i data-tone="wait" aria-hidden />Couldn’t be written{why && <span className="sr-only">: {why}</span>}</p> : <p className="pp-offer-line">Why it was done, and how it works</p>}
+            {!still && write && (failed
+              ? <Tip text={why || undefined}><Btn variant="outline" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()}>Try again · {COST}</Btn></Tip>
+              : <Btn variant="primary" size="sm" icon={Sparkles} act={write} onClick={() => void write.run()}>Write both · {COST}</Btn>)}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
+
+/** The skeleton (being written) or the ghost (not yet) of a picture: its shape at its final size, no words. */
+function Ghost({ lay, size, writing }: { lay: ReturnType<typeof layoutOf>; size: { w: number; h: number }; writing: boolean }) {
+  const top = Math.max(0, Math.round((size.h - lay.height) / 2))
+  return (
+    <div className="pp-stage" data-ghost={writing ? 'writing' : 'none'} aria-hidden style={{ width: size.w, height: lay.height, transform: `translateY(${top}px)` }}>
+      <Wires lay={lay} w={size.w} />
+      {lay.boxes.map((b) => <span key={b.id} className="pp-node" data-kind={b.kind} style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>{badge(b)}<span className="pp-box"><span className={writing ? 'skeleton pp-bone' : 'pp-bone'} /></span></span>)}
+    </div>
+  )
+}
+
+function Wires({ lay, w }: { lay: ReturnType<typeof layoutOf>; w: number }) {
+  return (
+    <svg className="pp-wires" width={w} height={lay.height} aria-hidden>
+      {lay.wires.map((x) => <path key={x.id} d={x.d} data-strong={x.strong ? '' : undefined} data-faint={x.faint ? '' : undefined} />)}
+    </svg>
+  )
+}
+
+const badge = (b: Box) => {
+  const n = b.node, I = ICON[b.kind]
+  if (b.kind === 'stepdots' || b.kind === 'gap' || b.kind === 'aside' || b.kind === 'asides' || b.kind === 'open' || b.kind === 'opens' || b.kind === 'edge' || b.kind === 'edges' || b.kind === 'within' || b.kind === 'watch' || b.kind === 'watches') return I ? <I aria-hidden className="pp-glyph" /> : null
+  return <i className="pp-badge" aria-hidden>{b.kind === 'step' ? <b>{n?.n}</b> : I ? <I className="size-3" strokeWidth={2.25} /> : null}</i>
+}
+
+function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; diagram: Diagram; lay: ReturnType<typeof layoutOf>; size: { w: number; h: number }; still?: boolean; card?: CardProps; tiles: Record<Topic, string> }) {
+  const [cur, setCur] = useState<string>(), [hot, setHot] = useState<string>(), [pin, setPin] = useState<string>(), [lit, setLit] = useState<string>()
+  const stage = useRef<HTMLDivElement>(null), pop = useRef<HTMLDivElement>(null)
+  const order = useMemo(() => lay.order.filter((id) => !id.startsWith('gap:')), [lay])
+  const byId = useMemo(() => new Map(lay.boxes.filter((b) => b.node).map((b) => [b.id, b])), [lay])
+  const top = Math.max(0, Math.round((size.h - lay.height) / 2))
+  const nodeEl = (id: string) => stage.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+  // the Board: a step pointed at marks its file there; the file box you are on there marks its step here
+  const fileOf = (id?: string) => (id ? byId.get(id)?.node?.file : undefined)
+  useEffect(() => { if (!still) boardMark(fileOf(hot ?? pin)) }, [hot, pin, still]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => (still ? undefined : () => { boardMark(undefined) }), [still])
+  useEffect(() => (still ? undefined : onBoardFile((p) => setLit(stepAt(diagram, p)))), [diagram, still])
+  // a card pinned: beside its node, one at a time; Esc or a press outside closes it, the keys go back to the node
+  useLayoutEffect(() => {
+    const p = pop.current, a = pin ? nodeEl(pin) : undefined
+    if (!p) return
+    if (!pin || !a) { hide(p); return }
+    showAt(p, a, { side: 'left', align: 'start' })
+    if (byId.get(pin)?.kind === 'open') requestAnimationFrame(() => p.querySelector<HTMLElement>('[data-remark="mark"][aria-expanded="false"]')?.click()) // an open question: its answer field, ready
+  }, [pin]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!pin) return
+    const out = (e: PointerEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !nodeEl(pin)?.contains(t)) setPin(undefined) }
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopImmediatePropagation(); const was = pin; setPin(undefined); nodeEl(was)?.focus({ preventScroll: true }) } }
+    document.addEventListener('pointerdown', out, true); window.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true) }
+  }, [pin]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pin && !byId.has(pin)) setPin(undefined) }, [byId, pin])
+  const onKey = (e: KeyboardEvent) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('.pp-node')?.dataset.id
+    if ((e.key === 'Enter' || e.key === ' ') && id) { e.preventDefault(); setCur(id); setPin(pin === id ? undefined : id); return } // (said here, not left to the button: one toggle per press)
+    const by = ({ ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 } as Record<string, 1 | -1>)[e.key]
+    if (!by || (e.target as HTMLElement).closest('textarea')) return
+    e.preventDefault(); e.stopPropagation()
+    const to = stepIn(order, cur, by)
+    if (to) { setCur(to); nodeEl(to)?.focus({ preventScroll: true }) }
+  }
+  const notes = (t: Topic) => d[t]?.remarks ?? {}
+  const repo = card?.prId?.split('#')[0], sha = /^[0-9a-f]{7,40}$/.exec(d.understanding?.brief?.version.split(':')[0] ?? '')?.[0]
+  const href = (f: string, lines?: string) => { const [a, z] = (lines ?? '').split(/[-–]/).map((x) => Number(x.trim())); return repo && sha ? `https://github.com/${repo}/blob/${sha}/${f}${a ? `#L${a}${z ? `-L${z}` : ''}` : ''}` : undefined }
+  const pinned = pin ? byId.get(pin)?.node : undefined
+  const dotsAt = (hot && byId.get(hot)?.kind === 'step' ? hot : undefined) ?? (cur && byId.get(cur)?.kind === 'step' ? cur : undefined) ?? (lit && byId.get(lit)?.kind === 'step' ? lit : undefined)
+  const dotStep = dotsAt ? byId.get(dotsAt)?.node : undefined
+
+  const item = (b: Box) => {
+    if (b.kind === 'gap') return <GapNode key={b.id} b={b} topic={b.id === 'gap:intent' ? 'intent' : 'understanding'} state={tiles[b.id === 'gap:intent' ? 'intent' : 'understanding']} card={still ? undefined : card} />
+    if (b.kind === 'stepdots') return <span key={b.id} className="pp-dotsline" style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>{/* the same three slots at rest and on a step, each of a set size: only their words change */}<b>{dotStep?.n}</b><span className="pp-dotsline-l" data-rest={dotStep ? undefined : ''}>{dotStep ? dotStep.label : `${diagram.steps.length} steps`}</span><code>{dotStep?.file ? base(dotStep.file) : ''}</code></span>
+    const n = b.node!
+    const said = !!notes(n.topic)[n.id]?.text?.trim() || !!n.of?.some((x) => notes(x.topic)[x.id]?.text?.trim())
+    const inner = <>{badge(b)}<NodeWords b={b} />{n.changed && <i className="pp-new" aria-hidden />}{said && <i className="pp-said" aria-hidden />}</>
+    const style = { transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }
+    const attrs = { 'data-id': b.id, 'data-kind': b.kind, 'data-mode': lay.mode, 'data-hot': hot === b.id ? '' : undefined, 'data-lit': lit === b.id ? '' : undefined, 'data-pinned': pin === b.id ? '' : undefined }
+    if (still) return <span key={b.id} className="pp-node" {...attrs} style={style}>{inner}</span>
+    const said2 = `${KICK[n.kind] ?? `Step ${n.n}`}: ${n.text}${n.file ? `, in ${base(n.file)}` : ''}${n.changed ? ', new since you last looked' : ''}`
+    return (
+      <HoverCard key={b.id} side="left" align="start" off={pin === b.id} card={<NodeCard n={n} sources={n.kind === 'why' || n.kind === 'chosen' ? diagram.sources : undefined} hint />}>
+        <Btn variant="ghost" size="sm" className="pp-node" {...attrs} style={style} aria-label={said2} aria-expanded={pin === b.id} tabIndex={(cur ?? order[0]) === b.id ? 0 : -1}
+             onPointerEnter={() => setHot(b.id)} onPointerLeave={() => setHot((h) => (h === b.id ? undefined : h))}
+             onFocus={() => { setCur(b.id); setHot(b.id) }} onBlur={() => setHot((h) => (h === b.id ? undefined : h))}
+             onClick={() => { setCur(b.id); setPin(pin === b.id ? undefined : b.id) }}>{inner}</Btn>
+      </HoverCard>
+    )
+  }
+  return (
+    <>
+      <div ref={stage} className="pp-stage" role={still ? undefined : 'group'} aria-label={still ? undefined : 'The picture: arrows walk it, Enter pins a node'} onKeyDown={still ? undefined : onKey}
+           style={{ width: size.w, height: lay.height, transform: `translateY(${top}px)` }}>
+        <Wires lay={lay} w={size.w} />
+        {lay.boxes.map(item)}
+      </div>
+      {!still && (
+        <div ref={pop} popover="manual" role="dialog" aria-label={pinned ? `${KICK[pinned.kind] ?? `Step ${pinned.n}`}, pinned` : undefined} className="pop hover-card pp-pin">
+          {pinned && (
+            <Remarks target={d[pinned.topic]!.target} topic={pinned.topic} notes={notes(pinned.topic)} onChange={card?.onChange ?? (() => {})} onSend={card?.onSteer} openOn="click">
+              <NodeCard n={pinned} sources={pinned.kind === 'why' || pinned.kind === 'chosen' ? diagram.sources : undefined} noted />
+              <div className="pp-pin-acts">
+                {pinned.file && <Button variant="ghost" size="sm" icon={Crosshair} onClick={() => { boardShow(pinned.file!); setPin(undefined) }}>On the board</Button>}
+                {pinned.file && href(pinned.file, pinned.lines) && <a className="pp-pin-link" href={href(pinned.file, pinned.lines)} target="_blank" rel="noreferrer">{base(pinned.file)}{pinned.lines ? ` ${pinned.lines}` : ''}<ExternalLink aria-hidden className="size-3" /></a>}
+                <Button variant="ghost" size="sm" icon={X} label="Close" keys="Esc" tipSide="bottom" className="ml-auto" onClick={() => { const was = pin; setPin(undefined); if (was) nodeEl(was)?.focus({ preventScroll: true }) }} />
+              </div>
+            </Remarks>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A node's few words, by its kind and the layout's size: a step's file as a small chip, on its own line when there is room. */
+function NodeWords({ b }: { b: Box }) {
+  const n = b.node!
+  if (b.kind === 'step' && b.w <= DOT) return null // a numbered dot: its number is its badge
+  // a step's file as a chip: under its words when there is a second line, beside them when the box is wide enough to
+  // keep the words whole, else only in its card (and on the board, which marks it)
+  const two = !!n.file && b.kind === 'step' && b.h >= 38
+  const file = n.file && b.kind === 'step' && (two || b.w - IN >= 250) ? <code className="pp-file">{base(n.file)}</code> : undefined
+  return (
+    <span className="pp-box" data-two={two ? '' : undefined} data-wrap={b.wrap ? '' : undefined}>
+      <span className="pp-label">{b.short && n.short ? n.short : n.label}</span>
+      {file}
+    </span>
+  )
+}
+
+/** What a node says in full: its kind, its whole text, the why, an example, where it is, and (the decision) its sources. */
+function NodeCard({ n, sources, hint, noted }: { n: DNode; sources?: string[]; hint?: boolean; noted?: boolean }) {
+  const I = ICON[n.kind]
+  const line = (x: DNode) => {
+    const body = <><p className="pp-card-text">{x.text}</p>{x.why && <p className="pp-card-why"><b>{x.kind === 'aside' ? 'Not, because' : 'Because'}</b> {x.why}</p>}{x.example && <p className="pp-card-why"><b>For example</b> {x.example}</p>}</>
+    return noted ? <Noted key={x.id} id={x.id}><div className="pp-card-line">{body}</div></Noted> : <div key={x.id} className="pp-card-line">{body}</div>
+  }
+  return (
+    <div className="pp-card">
+      <p className="pp-card-kick">
+        {n.kind === 'step' ? <i className="pp-badge" aria-hidden><b>{n.n}</b></i> : I && <I aria-hidden className="size-3.5" data-kind={n.kind} />}
+        <span>{KICK[n.kind] ?? `Step ${n.n}`}</span>
+        {n.file && <code className="pp-file">{base(n.file)}{n.lines ? ` ${n.lines}` : ''}</code>}
+        {n.changed && <span className="pp-card-new">new since you looked</span>}
+      </p>
+      {n.of ? n.of.map(line) : line(n)}
+      {!!sources?.length && <p className="pp-card-src">From {sources.join(' · ')}</p>}
+      {hint && <p className="pp-card-hint">Click to pin{n.kind === 'open' ? ' and answer' : ' and remark'}</p>}
+    </div>
+  )
+}
+
+/** The half not written yet: one dashed node, with what writes it and what that costs (both are written together). */
+function GapNode({ b, topic, state, card }: { b: Box; topic: Topic; state: string; card?: CardProps }) {
+  const write = card?.write
+  return (
+    <div className="pp-gap" style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>
+      <i className="pp-badge" aria-hidden>{topic === 'intent' ? <Target className="size-3" /> : <Compass className="size-3" />}</i>
+      <span className="pp-gap-box">
+        <span className="pp-gap-words"><b>{NAME[topic]}</b> · {state === 'writing' ? 'writing…' : state === 'failed' ? 'couldn’t be written' : 'not written yet'}</span>
+        {write && state !== 'writing' && <Btn variant="outline" size="sm" icon={state === 'failed' ? RotateCcw : Sparkles} act={write} className="pp-gap-act" onClick={() => void write.run()}>{state === 'failed' ? 'Try again' : 'Write'} · {COST}</Btn>}
+      </span>
+    </div>
+  )
+}
+

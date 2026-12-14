@@ -33,6 +33,9 @@ const SCREENS = [
   ['work-more', 'pr-107-explain', '/review?pane=explain#acme/app%23107', 'developer'],
   ['work-more', 'pr-111-board', '/review?pane=board#acme/app%23111', 'developer'],
   ['work-more', 'pr-111-explain', '/review?pane=explain#acme/app%23111', 'developer'],
+  // the picture of Intent and Understanding beside the Board, in each state (Pair.tsx; the mock's cards by PR number)
+  ...[[105, 'agent'], [112, 'rich'], [113, 'small'], [114, 'intent-only'], [115, 'understanding-only'], [102, 'writing'], [103, 'stale'], [104, 'failed'], [107, 'failed-kept'], [101, 'none']]
+    .map(([n, what]) => ['pair', `pair-${what}`, `/review?pane=board#acme/app%23${n}`, 'developer']),
   ['views', 'agents', '/running', 'developer'],
   ['views', 'agents-open', '/running#acme%2Fweb%236001', 'developer'],
   ['views', 'agents-many', '/running?mock=many', 'developer'], // the mock answers ~25 runs on ~20 worktrees to a page opened with ?mock=many

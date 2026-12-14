@@ -32,6 +32,15 @@ const QUESTIONS: [Question, string][] = [['what', 'What is this?'], ['changed', 
 const bus = new EventTarget()
 export const boardHover = (exchange?: string) => bus.dispatchEvent(new CustomEvent('hover', { detail: exchange }))
 export const boardOpen = (exchange: string) => bus.dispatchEvent(new CustomEvent('open', { detail: exchange }))
+// ...and the picture of Intent and Understanding beside it (Pair.tsx): a step pointed at marks its file's box (a fill),
+// a step's "Show on the board" opens that box, and the file box you are on marks its step there
+export const boardMark = (path?: string) => bus.dispatchEvent(new CustomEvent('mark', { detail: path }))
+export const boardShow = (path: string) => bus.dispatchEvent(new CustomEvent('show', { detail: path }))
+export function onBoardFile(f: (path?: string) => void) {
+  const on = (e: Event) => f((e as CustomEvent<string | undefined>).detail)
+  bus.addEventListener('file', on)
+  return () => bus.removeEventListener('file', on)
+}
 // what is drawn now, per item: the keys the agent may name when you ask from the board (the page sends them)
 const drawnKeys = new Map<string, string[]>()
 export const boardKeys = (subject: string) => drawnKeys.get(subject) ?? []
@@ -169,8 +178,21 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     return () => { bus.removeEventListener('hover', over); bus.removeEventListener('open', open) }
   }, [])
   const hotNode = hot ? [...pins].find(([, xs]) => xs.some((x) => x.key === hot))?.[0] : undefined
+  // a step of the picture beside, pointed at: the deepest box on the board that holds its file
+  const [marked, setMarked] = useState<string>()
+  const treeNow = useRef(tree); treeNow.current = tree
+  useEffect(() => {
+    const mark = (e: Event) => setMarked((e as CustomEvent<string | undefined>).detail)
+    const show = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (treeNow.current.nodes.has(k)) { setCur(k); setPick({ at: 'node', key: k, q: 'what' }) } }
+    bus.addEventListener('mark', mark); bus.addEventListener('show', show)
+    return () => { bus.removeEventListener('mark', mark); bus.removeEventListener('show', show) }
+  }, [])
+  const markNode = useMemo(() => !marked ? undefined : laid.items.filter((i) => i.node && (i.node === marked || marked.startsWith(`${i.node}/`))).sort((a, b) => b.node!.length - a.node!.length)[0]?.node, [marked, laid])
 
   const on = view.at ?? view.focus ?? tree.roots[0]
+  const onFile = (() => { const k = cur ?? (pick?.at === 'node' ? pick.key : undefined), n = k ? tree.nodes.get(k) : undefined; return n && (n.kind === 'file' || n.kind === 'folder') ? n.key : undefined })()
+  useEffect(() => { bus.dispatchEvent(new CustomEvent('file', { detail: onFile })) }, [onFile])
+  useEffect(() => () => { bus.dispatchEvent(new CustomEvent('file', { detail: undefined })) }, [])
   const onNode = on ? tree.nodes.get(on) : undefined
   useEffect(() => { onAbout?.(pick?.at === 'node' && onNode && onNode.kind !== 'component' ? onNode.title : undefined) }, [pick?.at, onNode?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -375,7 +397,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const detail = p.big ? detailOf(n) : undefined
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-hot={hotNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} style={at(p)}>
+           data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} style={at(p)}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key ? !!p.open : undefined}
              aria-label={`${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
              onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
