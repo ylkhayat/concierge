@@ -6,7 +6,7 @@
 //   floor  the box (when the agent asked, it is the answer box: the question is the header's sentence)
 // Every row has its height whatever it holds, and whatever a click opens (the menu, the steps, a dialog) opens over the
 // page. It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
-import { ArrowLeft, ChevronDown, CloudOff, ListChecks, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ChevronDown, CloudOff, ListChecks, MoreHorizontal, Reply } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { move, navKey } from '../../design/listNav.ts'
@@ -116,7 +116,7 @@ function TabBar<Id extends string>({ tabs, tab, onTab, panel, row }: { tabs: Wor
   )
 }
 
-export function WorkLayout<Id extends string>({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, meta, tabs, tab, onTab, children, pane, side, asking, box, held, loading, follow, onAsk }: {
+export function WorkLayout<Id extends string>({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, meta, tabs, tab, onTab, children, pane, side, ask, box, held, loading, follow, onAsk }: {
   frame: RefObject<HTMLDivElement | null>
   subject: string // the PR or ticket shown: another one simply appears
   back?: { label: string; go: () => void } // to the list, where the list is not beside the page
@@ -134,7 +134,7 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
   children: ReactNode // the activity: the timeline
   pane?: ReactNode // the open tab's content, when it isn't the activity
   side?: ReactNode // wide: the overview, a pane of its own
-  asking?: string // what the agent asked: the box is its answer box, and the question is its name
+  ask?: { q: string; on: boolean; set: (on: boolean) => void } // what the agent asked: while `on` the box is its answer box (the question is its label); one link tells the agent something else instead, and back
   box: ReactNode // the composer
   held?: string // why no machine can work on its application now: the box says so instead
   loading?: boolean; follow?: unknown
@@ -177,7 +177,18 @@ export function WorkLayout<Id extends string>({ frame, subject, back, crumb, nam
             <div className="work-foot-in">
               {held
                 ? <p className="work-held"><CloudOff aria-hidden className="mt-0.5 size-3.5 shrink-0 text-wait-text" /><span>Actions are off here: no machine can work on this application now ({held}). Everything stays to read; they come back when a machine it is allowed on is online.</span></p>
-                : <div className="work-box" data-asking={asking ? '' : undefined} role={asking ? 'group' : undefined} aria-label={asking ? `Your answer to: ${asking}` : undefined}>{box}</div>}
+                : (
+                  <div className="work-box" data-asking={ask?.on ? '' : undefined} role={ask?.on ? 'group' : undefined} aria-label={ask?.on ? `Your answer to: ${ask.q}` : undefined}>
+                    {ask && (
+                      <div className="work-ask">
+                        <Reply aria-hidden className="size-3.5 shrink-0" />
+                        <Tip focusable text={ask.q} side="top" align="start" className="work-ask-q"><span>{ask.on ? ask.q : 'The agent is waiting on an answer'}</span></Tip>
+                        <Button variant="ghost" size="sm" className="work-ask-switch" onClick={() => { ask.set(!ask.on); requestAnimationFrame(() => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus({ preventScroll: true })) }}>{ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'}</Button>
+                      </div>
+                    )}
+                    {box}
+                  </div>
+                )}
             </div>
           </footer>
         </div>
