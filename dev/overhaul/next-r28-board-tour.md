@@ -30,3 +30,7 @@ Captures into /Users/youssef/.claude/jobs/dbf10c43/tmp/b28/. Worktree n28-tour, 
 
 ## Change from the owner
 "no more than 4 steps": a tour has at most 4 steps everywhere (agent tours capped at 4, the hint asks for 2–4; a derived tour merges into at most 4, a merged step scrolling inside the popover).
+
+## Two more from the owner
+1. "from 1 to 4 based on how in depth is the question": a tour's length follows the question (a pure `depthOf(question)`); never padded.
+2. "for the place where it had the actions, these actions came from reviews probably or self revise so we need to place the reviews somewhere more strategic and make them compact with a summary sentence about the concern it mentions": the unsettled threads leave the map's right column and become a compact "Reviews" block in the Next lane, between the path and the ways: one row each with a one-sentence summary of the concern, rounds, faces, state; a way says which threads it settles; a row's pointer to its box on the map shows on hover or focus; the map keeps its red count badges.
