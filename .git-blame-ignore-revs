@@ -1,0 +1,2 @@
+# The one-time Prettier format of the whole codebase: git blame skips it (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+75644c390eb4d53c6998399b54cb5f0021889287
