@@ -9,6 +9,7 @@ import type { Say } from '../toast.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useRole, type Role, type RolesView } from '../role.ts'
+import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Tabs } from './Tabs.tsx'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { Btn, Button } from '../design/Button.tsx'
@@ -818,7 +819,15 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               <p className="px-5 pt-3 text-small text-fg-3">
                 The numbers did not load. Press Try again on the left; your skills are untouched.
               </p>
-            ) : null
+            ) : (
+              // being read: the overview's shape (its totals, then its parts), so what arrives lands on it
+              <div aria-hidden className="space-y-4 px-5 pt-5">
+                <SkeletonBox className="h-6 w-40" />
+                <SkeletonBox className="h-20 w-full max-w-[980px]" delay={80} />
+                <SkeletonBox className="h-40 w-full max-w-[980px]" delay={160} />
+                <SkeletonBox className="h-28 w-full max-w-[980px]" delay={240} />
+              </div>
+            )
           ) : cur ? (
             <Detail
               key={cur.name}
