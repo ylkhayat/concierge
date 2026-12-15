@@ -43,32 +43,33 @@ const where = `(() => { const p = document.querySelector('.xb-pointer'), c = doc
   const tx = st.x + (pm?.m41 ?? 0), ty = st.y + (pm?.m42 ?? 0), r = c?.getBoundingClientRect()
   const gap = r ? Math.round(Math.min(...[[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(([x, y]) => Math.hypot(x - tx, y - ty)))) : null
   const open = [...document.querySelectorAll('.xb-stage [data-node]')].filter((e) => e.matches('.xb-region, [data-rows]') || e.querySelector('[aria-expanded=true]')).map((e) => e.dataset.node).sort().join(',')
-  return { step: c?.querySelector('.xb-tour-n')?.textContent ?? (c ? '…' : '-'), ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, gap, travel: !!c?.hasAttribute('data-travel'), open } })()`
+  const f = document.querySelector('.xb-tourfollow'); return { step: f ? f.dataset.step + ' / ' + f.dataset.steps : '-', ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, gap, travel: !!c?.hasAttribute('data-travel'), open } })()`
 const lines = [], settled = []
-const n = Number((await ev(`document.querySelector('.xb-tour-n')?.textContent ?? '0 / 0'`)).split('/')[1])
+const n = Number(await ev(`document.querySelector('.xb-tourfollow')?.dataset.steps ?? 0`))
 settled.push(await ev(where)); await shot('step1')
 lines.push(`steps: ${n}`, `step 1 settled: ${JSON.stringify(settled[0])}`)
 for (let s = 2; s <= n; s++) {
   await key('ArrowRight')
   const t0 = Date.now(), frames = []
-  for (let f = 0; f < 22; f++) {
+  for (let f = 0; f < 60; f++) {
     frames.push({ t: Date.now() - t0, ...(await ev(where)) })
-    if (f === 2 || f === 5 || f === 8) await shot(`move${s}-${f}`)
+    if (f % 4 === 1 && f < 40) await shot(`move${s}-${String(f).padStart(2, '0')}`)
+    if (f > 3 && !frames.at(-1).travel && !frames.at(-2)?.travel) break
     await sleep(40)
   }
-  await sleep(300)
+  await sleep(200)
   settled.push(await ev(where)); await shot(`step${s}`)
   lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')}${x.travel ? ' …' : ` gap ${x.gap}`} open[${x.open}]`).join(' | ')}`)
   lines.push(`step ${s} settled: ${JSON.stringify(settled.at(-1))}`)
 }
 // back: each step's place again, the same as going forward
 for (let s = n - 1; s >= 1; s--) {
-  await key('ArrowLeft'); await sleep(1100)
+  await key('ArrowLeft'); await sleep(2200)
   const back = await ev(where), fwd = settled[s - 1]
   lines.push(`← step ${s}: ${JSON.stringify(back)} ${JSON.stringify(back.ptr) === JSON.stringify(fwd.ptr) && JSON.stringify(back.box) === JSON.stringify(fwd.box) && back.open === fwd.open ? 'SAME as forward' : `DIFFERS from forward ${JSON.stringify(fwd)}`}`)
 }
 // the keys, and typing in the composer
-const idx = async () => (await ev(`document.querySelector('.xb-tour-n')?.textContent ?? 'no tour'`))
+const idx = async () => (await ev(`(() => { const f = document.querySelector('.xb-tourfollow'); return f ? f.dataset.step + ' / ' + f.dataset.steps : 'no tour' })()`))
 const seq = []
 for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End']) { await key(k); await sleep(700); seq.push(`${k} → ${await idx()}`) }
 await ev(`document.querySelector('textarea[data-composer]').focus()`)
@@ -78,5 +79,14 @@ await ev(`(() => { const t = document.querySelector('textarea[data-composer]'); 
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: stage[0], y: stage[1] + 1 })
 await key('Escape'); await sleep(700); seq.push(`Escape → ${await idx()}`)
 lines.push('keys: ' + seq.join(' ; '))
+// rapid presses: → → → ← with no wait between them end on step 3, the map as step 3 had it going forward
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: stage[0], y: stage[1] })
+await ev(`document.querySelector('textarea[data-composer]').focus()`)
+await send('Input.insertText', { text: process.env.QUESTION ?? "Where's the problem?" }); await key('Enter')
+await sleep(Number(process.env.REPLY_MS ?? 4500) + 1500)
+for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft']) { await key(k); await sleep(60) }
+await sleep(2600)
+const fast = await ev(where), slow = settled[2]
+lines.push(`rapid → → → ←: ${JSON.stringify(fast)} ${fast.step === slow?.step && fast.open === slow?.open && JSON.stringify(fast.ptr) === JSON.stringify(slow?.ptr) ? 'SAME as step 3 going forward' : `DIFFERS from ${JSON.stringify(slow)}`}`)
 console.log(lines.join('\n'))
 process.exit(0)

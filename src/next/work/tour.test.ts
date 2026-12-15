@@ -91,3 +91,21 @@ test('the bubble hangs from the pointer: its corner ~12px from the tip, off the 
   assert.ok(t.side.startsWith('t'))
   for (const b of [a, t]) assert.ok(corner(b) <= 14)
 })
+
+test('a step change is the agent clicking: closing deepest first, opening outermost first, ending exactly as the step needs', async () => {
+  const { beatsOf } = await import('./tour.ts')
+  const parent: Record<string, string> = { s: 'w', 's/p': 's', 's/p/2': 's/p', o: 'w' }
+  const up = (k: string) => parent[k]
+  // forward into depth: s, then s/p
+  assert.deepEqual(beatsOf([], ['s', 's/p'], up).map((b) => b.click), ['s', 's/p'])
+  // back out: one click on the outermost section that must close takes what is inside with it
+  const back = beatsOf(['s', 's/p', 's/p/2'], [], up)
+  assert.deepEqual(back.map((b) => b.click), ['s'])
+  assert.deepEqual(back.at(-1)!.open, [])
+  // across: close s/p (deepest first), open o
+  const across = beatsOf(['s', 's/p'], ['s', 'o'], up)
+  assert.deepEqual(across.map((b) => b.click), ['s/p', 'o'])
+  assert.deepEqual([...across.at(-1)!.open].sort(), ['o', 's'])
+  // already there: no clicks
+  assert.deepEqual(beatsOf(['s'], ['s'], up), [])
+})

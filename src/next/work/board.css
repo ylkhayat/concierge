@@ -414,3 +414,8 @@
 .xb-tour-head { align-items: center; gap: 0.5rem; }
 .xb[data-touring] .xb-tag, .xb[data-touring] .xb-pill { opacity: 0; pointer-events: none; transition: opacity 160ms; }
 @media (prefers-reduced-motion: reduce) { .xb[data-touring] .xb-tag, .xb[data-touring] .xb-pill { transition: none; } }
+/* the agent's click: its pointer pressed, a ring on the box it clicks (the box's own pressed look) */
+.xb-pointer[data-click] .xb-cursor { transform: scale(0.85); transition: transform 90ms ease-out; transform-origin: 2px 2px; }
+.xb-pointer[data-click] .xb-ring { animation: xb-ring 260ms var(--ease-out) 1; }
+.xb-stage [data-press] > .xb-hit { background: var(--fill-strong, var(--fill)); }
+@media (prefers-reduced-motion: reduce) { .xb-pointer[data-click] .xb-cursor { transform: none; } .xb-pointer[data-click] .xb-ring { animation: none; } }
