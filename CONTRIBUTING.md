@@ -32,7 +32,7 @@ CI runs the same three steps.
 
 | Folder | What it holds |
 |---|---|
-| `server/` | The Hono server: `index.ts` puts it together from its parts in `app/` (one module per concern, each with a `start…()` for what it does at start-up), `routes/` holds routes by feature, `runner.ts` starts and follows agent runs, `store.ts` is the state |
+| `server/` | The Hono server: `index.ts` puts it together from its parts in `app/` (one module per concern, each with a `start…()` for what it does at start-up), `routes/` holds routes by feature, `runner.ts` starts and follows agent runs (its parts are in `run/`), `store.ts` is the state |
 | `shared/` | Types and request shapes used by both sides (`api.ts`) |
 | `src/next/` | The new design (`?design=next`): `shell/` the frame and lists, `work/` a pull request's or ticket's page, `inbox/`, `kit/` |
 | `src/design/` | The component kit (buttons, dialogs, menus) and the rules its tests enforce |
