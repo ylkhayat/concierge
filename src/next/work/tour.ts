@@ -112,3 +112,18 @@ export function bubbleAt(tip: { x: number; y: number }, size: { w: number; h: nu
   const side = (['br', 'tr', 'bl', 'tl'] as Side[]).reduce((best, s) => (score(s) < score(best) ? s : best), 'br' as Side)
   return { ...at[side], side }
 }
+
+/** A step change as the agent's clicks on the map: from what is open to what the next step needs. Back: each open section
+ *  that must close, deepest first, clicked on its title (it closes with all inside it); forward: each box to open, the
+ *  outermost first (each click shows the next). The map after each click is in `open`; the last is exactly `to`. */
+export function beatsOf(from: readonly string[], to: readonly string[], parentOf: (k: string) => string | undefined): { click: string; open: string[] }[] {
+  const depth = (k: string) => { let d = 0; for (let p = parentOf(k); p; p = parentOf(p)) d++; return d }
+  const under = (k: string, a: string) => { for (let p = parentOf(k); p; p = parentOf(p)) if (p === a) return true; return false }
+  const want = new Set(to), shut = from.filter((k) => !want.has(k))
+  const tops = shut.filter((k) => !shut.some((a) => a !== k && under(k, a))).sort((a, b) => depth(b) - depth(a))
+  const out: { click: string; open: string[] }[] = []
+  let now = [...from]
+  for (const k of tops) { now = now.filter((x) => x !== k && !under(x, k)); out.push({ click: k, open: now }) }
+  for (const k of to.filter((k) => !now.includes(k)).sort((a, b) => depth(a) - depth(b))) { now = [...now, k]; out.push({ click: k, open: now }) }
+  return out
+}
