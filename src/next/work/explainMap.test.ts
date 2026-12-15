@@ -68,7 +68,7 @@ test('layout: anchored at the top left, a part shows at most six files, columns 
   assert.ok(layoutExplain(ps, undefined, AREAS[2]).n >= layoutExplain(ps, undefined, AREAS[0]).n)
   assert.ok(layoutExplain(ps, undefined, AREAS[0]).n >= 1, 'at 1440 a part shows at least its first file when there are three')
   const wide = layoutExplain(SHAPES[1][1], undefined, AREAS[2]), narrow = layoutExplain(SHAPES[1][1], undefined, AREAS[0])
-  assert.ok(wide.scale > 1 && narrow.scale === 1)
+  assert.ok(wide.scale === 1 && narrow.scale === 1) // (never drawn larger than the page: a wide screen gets room, not bigger type)
   assert.ok(wide.cols >= 2 && wide.n >= 2, 'six parts at 2560 use two columns and show files')
 })
 test('layout: a skeleton is laid out where the three parts will be (nothing moves when they arrive)', () => {
