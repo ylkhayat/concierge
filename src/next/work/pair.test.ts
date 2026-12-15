@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Intent, Understanding } from '../../../server/card.ts'
-import { diagramOf, gist, layoutOf, stepsAt, stepIn, type Diagram } from './pair.ts'
+import { beatsOf, caseOf, coverOf, diagramOf, ghostAt, gist, layoutOf, proofOf, stepsAt, stepIn, type Diagram } from './pair.ts'
 
 const intent: Intent = {
   status: 'x', problem: 'Admins removed members on leave to stop paying for them, and the drafts went with the seat (AC-198).',
@@ -131,4 +131,56 @@ test('dots only when a line per step cannot fit; then on balanced rows, evenly s
   assert.deepEqual(rows.map((y) => dots.filter((b) => b.y === y).length), [6, 6])
   const xs = dots.filter((b) => b.y === rows[0]).map((b) => b.x), gaps = xs.slice(1).map((x, i) => x - xs[i])
   assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, 'evenly spaced')
+})
+
+// --- play it ---------------------------------------------------------------------------------------------------------
+const playU: Understanding = {
+  status: 'y', before: 'A 600-token result was sent as one append and the second append was lost.', check: 'append.ts has a test for two appends.',
+  edges: ['The retry path in retry.ts is not covered.'],
+  points: [
+    { text: 'Users see the full result.' },
+    { text: 'The writer splits a long result into chunks.', file: 'server/writer.ts', example: 'a 600-token result is sent as two appends' },
+    { text: 'Each append is numbered so none is lost.', file: 'server/append.ts', example: 'the second append keeps number 2' },
+    { text: 'A retry sends the chunk again.', file: 'server/retry.ts' },
+  ],
+}
+test('caseOf: a case from the steps\' examples; the break only where the card\'s "before" shares words with a step', () => {
+  const d = diagramOf(intent, playU)
+  const c = caseOf(d)!
+  assert.ok(c)
+  assert.equal(c.subject, '600-token result')
+  assert.deepEqual(c.frames.map((f) => f.step), [1, 2]) // only the steps with an example
+  assert.equal(c.frames.filter((f) => f.breaks).length, 1)
+  assert.equal(c.frames[0].breaks, true)
+  assert.ok(c.frames[0].before)
+  assert.equal(c.start, 'problem')
+  assert.equal(c.end, d.after!.id)
+})
+test('caseOf: no example, no case; no "before", no break (unknown is not drawn)', () => {
+  assert.equal(caseOf(diagramOf(intent, und)), undefined)
+  assert.equal(caseOf(diagramOf(intent, undefined)), undefined)
+  const noBefore = caseOf(diagramOf(intent, { ...playU, before: undefined }))!
+  assert.ok(noBefore.frames.every((f) => !f.breaks && !f.before))
+})
+test('beatsOf: the problem, each step with an example in order, then the end; the ghost stays where it stopped', () => {
+  const c = caseOf(diagramOf(intent, playU))!
+  const beats = beatsOf(c)
+  assert.deepEqual(beats.map((b) => b.mark), ['start', 'pass', 'pass', 'end'])
+  assert.equal(beats[0].at, 'problem')
+  assert.equal(ghostAt(beats, 0), undefined)
+  assert.equal(ghostAt(beats, 1)?.at, c.frames[0].id)
+  assert.equal(ghostAt(beats, 3)?.at, c.frames[0].id) // it stays
+  assert.deepEqual(proofOf(beats), { [c.end!]: 'ok', [c.frames[0].id]: 'fail' }) // the resting state: both
+})
+test('beatsOf: without a problem it starts at the first step; without a break there is no ✕', () => {
+  const d = diagramOf(undefined, { ...playU, before: undefined })
+  const beats = beatsOf(caseOf(d)!)
+  assert.equal(beats[0].at, 'point:1')
+  assert.deepEqual(Object.values(proofOf(beats)), ['ok'])
+})
+test('coverOf: ✓ and ○ only where the check or the not-covered names the step\'s file', () => {
+  const cv = coverOf(diagramOf(intent, playU))
+  assert.equal(cv['point:2'], 'tested') // append.ts
+  assert.equal(cv['point:3'], 'open') // retry.ts
+  assert.equal(cv['point:1'], undefined) // writer.ts is named by neither: not guessed
 })
