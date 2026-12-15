@@ -123,7 +123,7 @@ const mockDomain = { headSha: 'sha7', at: new Date(now - 3600e3).toISOString(), 
   entities: [{ name: 'Seat', context: 'Seats', change: 'changed', meaning: 'A place in the team, now with a paused state' }, { name: 'Pause', context: 'Seats', change: 'added', meaning: 'When and by whom a seat was paused' },
     { name: 'Invoice', context: 'Billing', change: 'changed', meaning: 'Counts active seats only' }, { name: 'Proration', context: 'Billing', change: 'changed', meaning: 'Charges the days left when a seat resumes' },
     { name: 'Member', context: 'Members', change: 'changed', meaning: 'Signed out while paused, keeps drafts and history' }, { name: 'Session', context: 'Members', change: 'changed', meaning: 'Ended on pause' }],
-  rules: [{ rule: 'A paused seat is not billed from the next cycle', change: 'added' }, { rule: 'Proration rounds after summing, to the cent', change: 'changed' }, { rule: 'A paused owner is refused', change: 'added' }, { rule: 'A member of a paused seat cannot sign in', change: 'added' }, { rule: "A seat's 'can't prepare / nothing to add' answer is accepted, so the admin is not asked twice", change: 'added' }, { rule: 'A seat paused twice keeps its first pause date', change: 'changed' }],
+  rules: [{ rule: 'A paused seat is not billed from the next cycle', change: 'added' }, { rule: 'Proration rounds after summing, to the cent', change: 'changed' }, { rule: 'A paused owner is refused', change: 'added' }, { rule: 'A member of a paused seat cannot sign in', change: 'added' }, { rule: "A seat's 'can't prepare / nothing to add' answer is accepted, so the admin is not asked twice", change: 'added' }, { rule: 'A seat paused twice keeps its first pause date', change: 'changed' }, { rule: 'Teams on a trial are never charged, paused or not', change: 'same' }, { rule: 'Every admin action is logged with its time', change: 'added' }, { rule: 'Refunds are never automatic: an admin decides', change: 'changed' }, { rule: 'A cycle that ends on a Sunday closes the Monday morning', change: 'same' }],
   journey: [{ actor: 'Admin', step: 'Opens the members table', change: 'same' }, { actor: 'Admin', step: 'Pauses a member', change: 'added' }, { actor: 'Member', step: 'Is signed out', change: 'added' }, { actor: 'Billing', step: 'Skips the seat next cycle', change: 'added' }],
   events: [{ name: 'Seat paused', when: 'An admin pauses a member' }, { name: 'Seat resumed', when: 'An admin resumes them' }],
   screens: [], glossary: [], questions: [] }
@@ -260,8 +260,17 @@ const AGENT_TOUR = (keys) => [
   { at: keys.find((k) => k.startsWith('thread:')) ?? 'work', title: 'The review says so too', say: 'The first review thread asks for the same fix: read the seat state per line, not once.' },
   { at: keys.find((k) => /^outcome$/.test(k)) ?? keys.find((k) => k.startsWith('outcome')) ?? 'work', title: 'What it gives', look: 'out', say: 'Fixed, an admin can pause and resume a seat without a cent of drift.' },
 ]
+// a tour that crosses lenses (ask with "lens"): a step in Technical (Process), one in Business (Journey; a rule), then boxes that are
+// open already or have nothing to open (the Problem, the Outcome), so the pointer must switch the lens and never click for nothing
+const LENS_TOUR = [
+  { at: 'problem', title: 'The problem', look: 'out', say: 'Admins removed members to stop paying, and the member lost drafts and history.' },
+  { at: 'solution/process/1', title: 'How it works', look: 'in', say: 'Technically, the seat is marked paused with a `pausedAt` time and the member is signed out.' },
+  { at: 'solution/journey', title: 'What an admin does', look: 'in', say: 'In business terms: the admin pauses a member, the member is signed out, billing skips the seat.' },
+  { at: 'outcome', title: 'What it gives', look: 'out', say: 'An admin can pause and resume a seat without losing anything.' },
+]
 const boardReply = (keys, text = '', tour = false) => {
   const has = (k) => keys.includes(k)
+  if (tour && /lens/i.test(text)) return { text: 'It reads one way as a design and another as a flow: the pause is a state on the seat, and for the admin it is one click.', tour: LENS_TOUR }
   if (tour && /how|why|explain|walk/i.test(text)) return { text: 'Pausing a seat keeps the member and stops the charge; the proration reads `asked = left0` once per loop, so a pause ending mid-cycle is billed twice. The first review thread asks for the same fix.', tour: AGENT_TOUR(keys) }
   if (/problem|wrong|broken/i.test(text)) return { text: PLAIN_TOUR }
   drew++

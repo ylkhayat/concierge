@@ -144,3 +144,19 @@ export function beatsOf(from: readonly string[], to: readonly string[], parentOf
   for (const k of to.filter((k) => !now.includes(k)).sort((a, b) => depth(a) - depth(b))) { now = [...now, k]; out.push({ click: k, open: now }) }
   return out
 }
+
+/** The beats that change what you see: a click whose map is the one before it (the box is open already, a leaf with
+ *  nothing to open, a section that was not shown) is dropped, so the pointer only arrives and the box lights: no click
+ *  without an effect. `look` says what a map looks like for what is open and zoomed (any string that differs when the
+ *  drawing does). */
+export function seenBeats<B extends { click: string; open: string[]; out?: boolean }>(beats: B[], from: { open: readonly string[]; focus?: string }, look: (open: readonly string[], focus?: string) => string): B[] {
+  const out: B[] = []
+  let focus = from.focus, was = look(from.open, focus)
+  for (const b of beats) {
+    if (b.out) focus = undefined
+    const now = look(b.open, focus)
+    if (now !== was) out.push(b)
+    was = now
+  }
+  return out
+}

@@ -25,9 +25,9 @@ import { exchangesOf, firstQuestion, gist, nodeAnswer, type Answer, type Exchang
 import { Tip } from '../../design/Tip.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
-import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
-import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
-import { beatsOf, bubbleAt, depthOf, travelMs, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
+import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
+import { beatsOf, bubbleAt, depthOf, seenBeats, travelMs, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -36,6 +36,8 @@ import { needsOf, wrongOf } from './brief.ts'
 import './board.css'
 
 const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
+const LENS = 'lens:switch' // where the tour's pointer goes to change the lens (not a box)
+type MapStep = TourStep // (a step's key may be one only the other lens draws: the pointer then switches the lens first, whichever way the tour goes)
 /** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
 const wireRects = (d: string) => {
   const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number), pts: [number, number][] = []
@@ -193,7 +195,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const talk = pick?.at === 'talk' ? talks.find((x) => x.key === pick.key) : undefined
   const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
   // --- the answer as a tour: at most four steps, each a place and a short text the pointer carries there --------------------
-  const [tour, setTour] = useState<{ key: string; i: number; steps: TourStep[]; ask: string; chapter?: string }>()
+  const [tour, setTour] = useState<{ key: string; i: number; steps: MapStep[]; ask: string; chapter?: string }>()
   const places = useMemo<Place[]>(() => [...tree.nodes.values()].map((n) => {
     const m = /L(\d+)(?:–(\d+))?/.exec(n.sub ?? '')
     return { key: n.key, name: n.title, files: n.paths ?? n.term?.proof?.map((x) => x.file), thread: n.kind === 'thread', ...(m && (m[2] ? { start: +m[1], line: +m[2] } : { line: +m[1] })) }
@@ -204,7 +206,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     // the agent's own tour (a board-2 server) as it is, each place the nearest box there is; an old answer that only drew
     // (its ops) one step at what it drew on; else the tour is derived from the words (tour.ts)
     const drawnAt = x.ops?.map((o) => ('at' in o ? o.at : 'in' in o ? o.in : 'from' in o ? o.from : undefined)).find((k) => k && resolveKey(k, keys))
-    const steps = x.tour?.length ? x.tour.flatMap((s) => { const at = resolveKey(s.at, keys); return at ? [{ ...s, at }] : [] }).slice(0, MAX_TOUR)
+    // (a box drawn only under the other lens keeps its key and its lens: the pointer switches the lens, then goes on)
+    const there = (k: string): { at: string } | undefined => { const l = lensOf(k); if (keys.has(k) || (map && l && l !== map.lens)) return { at: k }; const at = resolveKey(k, keys); return at ? { at } : undefined }
+    const steps: MapStep[] = x.tour?.length ? x.tour.flatMap((s) => { const a = there(s.at); return a ? [{ ...s, ...a }] : [] }).slice(0, MAX_TOUR)
       : drawnAt ? [{ at: resolveKey(drawnAt, keys)!, say: x.reply }]
       : tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({ ...s, at: resolveKey(s.at, keys) ?? top }))
     if (!steps.length) return
@@ -244,8 +248,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   // A key pressed during a change ends it at once (its end state) and starts the next: never queued, never out of step.
   const [tv, setTv] = useState<{ open: string[]; at: string; focus?: string; click?: string; busy?: boolean; ms?: number }>()
   const tvNow = useRef(tv); tvNow.current = tv
-  const wantOf = (st: TourStep) => {
-    const top = tree.roots[0], t = tree.nodes.get(st.at)
+  const keySet = useMemo(() => new Set(tree.nodes.keys()), [tree])
+  // (a step's box as the map has it now: its nearest existing ancestor when the key is not drawn, so the agent lights that)
+  const stepAt = (st: MapStep) => (keySet.has(st.at) ? st.at : resolveKey(st.at, keySet) ?? tree.roots[0])
+  const [lensR, setLensR] = useState<{ x: number; y: number; w: number; h: number }>()
+  const wantOf = (st0: MapStep) => {
+    const top = tree.roots[0], st = { ...st0, at: stepAt(st0) }, t = tree.nodes.get(st.at)
     if (!t) return { open: [] as string[], at: top, focus: undefined as string | undefined }
     const up = pathTo(tree, st.at).filter((k) => k !== top && k !== st.at)
     const look = st.look ?? (t.kind === 'thread' ? 'stay' : up.length ? 'in' : 'out')
@@ -262,11 +270,33 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     if (!map || !tour) { if (tvNow.current) setTv(undefined); return }
     const st = tour.steps[tour.i]
     if (!st) return
-    const want = wantOf(st), from = tvNow.current ?? { open: [], at: tree.roots[0] }
+    // a step under the other lens: the pointer goes to the lens switch, clicks it, and the step goes on under it (the box may
+    // arrive a moment later: the Business lens is fetched; until then the nearest box there is is lit)
+    const need = lensOf(st.at)
+    if (need && need !== map.lens && !tree.nodes.has(st.at)) {
+      const sw = root.current, b = [...(sw?.querySelectorAll<HTMLElement>('.xb-maphead [data-tab]') ?? [])].find((e) => e.textContent?.trim().toLowerCase() === need), a = sw?.getBoundingClientRect(), r = b?.getBoundingClientRect()
+      if (calm() || !a || !r) { map.setLens(need); return }
+      const to = { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }, was = tvNow.current ?? { open: [], at: tree.roots[0] }, here = laidNow.current?.rectOf(was.at)
+      setLensR(to)
+      const ms = Math.max(340, travelMs(here ? Math.hypot(to.x - here.x, to.y - here.y) : 380))
+      let t: ReturnType<typeof setTimeout> | undefined = undefined
+      setTv({ ...was, at: LENS, busy: true, click: undefined, ms })
+      t = setTimeout(() => {
+        setTv((v) => ({ ...(v ?? was), click: LENS, busy: true }))
+        t = setTimeout(() => { setTv((v) => ({ ...(v ?? was), open: (v ?? was).open.filter((k) => lensOf(k) !== map.lens), click: undefined, busy: true })); map.setLens(need) }, 180)
+      }, ms)
+      return () => clearTimeout(t)
+    }
+    const want = wantOf(st), from0 = tvNow.current ?? { open: [], at: tree.roots[0] }
+    const from = { ...from0, open: from0.open.filter((k) => tree.nodes.has(k)) } // (what the other lens had open is not there to close)
     const beats: { click: string; open: string[]; out?: boolean }[] = beatsOf(from.open, want.open, (k) => tree.nodes.get(k)?.parent)
-    if (calm() || (!beats.length && from.focus === want.focus)) { setTv(want); return }
     // (zoomed in: first a click on the zoomed part's title steps out, so the clicks that follow are on the whole map)
     if (from.focus && from.focus !== want.focus) beats.unshift({ click: from.focus, open: from.open, out: true })
+    // no click without an effect: one that leaves the map as it was (open already, a leaf) is not made; the pointer arrives and the box lights
+    const look = (open: readonly string[], focus?: string) => layoutMap(tree, { focus, open: new Set(open), closed: new Set() }, { w: fieldW, h: boardH }, { lane: !!rest }).items.map((i) => `${i.id}:${i.type}:${i.open ? 1 : 0}:${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.w)},${Math.round(i.h)}`).join('|')
+    const shown = seenBeats(beats, from, look)
+    beats.splice(0, beats.length, ...shown)
+    if (calm() || (!beats.length && from.focus === want.focus)) { setTv(want); return }
     // about 3s at most for the whole change: the moves and waits shrink together when there are many clicks, but a move
     // is never shorter than a glide the eye can follow
     const squeeze = Math.min(1, 3000 / Math.max(1, beats.length * (560 + 180 + FLIP_MS)))
@@ -284,7 +314,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     }
     next()
     return () => { clearTimeout(t); if (!done) tvNow.current = want }
-  }, [tour?.key, tour?.i, !!map]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tour?.key, tour?.i, !!map, map?.lens, !!tour && tree.nodes.has(tour.steps[tour.i]?.at ?? '')]) // eslint-disable-line react-hooks/exhaustive-deps
   const goStep = (i: number) => setTour((t) => (t ? { ...t, i: Math.max(0, Math.min(t.steps.length - 1, i)) } : t))
   const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
@@ -489,7 +519,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     <>
       {head(picked.kind === 'drawn' ? (picked.keep ? 'Drawn by the agent' : 'Drawn for now') : pathTo(tree, picked.key).slice(0, -1).map((k) => tree.nodes.get(k)!.title).join(' › ') || 'This work',
         nodeAnswer(picked, asked, known).title)}
-      {picked.kind === 'drawn' ? (picked.text && <p className="xb-p">{picked.text}</p>) : answerOf({ ...nodeAnswer(picked, asked, known), title: '' })}
+      {picked.kind === 'drawn' ? (picked.text && <p className="xb-p">{picked.text}</p>) : (() => {
+        // never only a title: what the box says, and when it says nothing, what it is and what it holds ("4 rules, 2 changed")
+        const a = nodeAnswer(picked, asked, known), says = !!a.body || !!a.points?.length
+        return <>{answerOf({ ...a, title: '' })}{picked.term && (!says || picked.term.parts.length > 0) && <p className={`xb-p${says ? ' xb-quiet' : ''}`}>{holdsOf(picked.term)}</p>}</>
+      })()}
       {folded.notes.filter((n) => n.at === picked.key).map((n) => <p key={n.id} className="xb-p xb-note-line">{n.text}</p>)}
     </>
   ) : onNode ? (
@@ -544,7 +578,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           {revs.shown.map((n) => {
             const S = n.state ? STATE_ICON[n.state as ConcernState] : MessageSquare, rounds = n.rounds ?? 1
             return (
-              <li key={n.key} className="nx-rev" data-sev={n.sev} data-lit={litRows?.has(n.key) || stepOn?.at === n.key ? '' : undefined}>
+              <li key={n.key} className="nx-rev" data-sev={n.sev} data-lit={litRows?.has(n.key) || (stepOn && stepAt(stepOn) === n.key) ? '' : undefined}>
                 <Button variant="ghost" size="sm" className="nx-rev-hit" aria-label={`${n.sev ? `${n.sev}: ` : ''}${summaryOf(n.said ?? n.title)}${n.state ? `, ${WORD[n.state]}` : ''}, ${rounds} round${rounds === 1 ? '' : 's'}`}
                         onPointerEnter={() => setRevHot(n.key)} onPointerLeave={() => setRevHot((h) => (h === n.key ? undefined : h))} onFocus={() => setRevHot(n.key)} onBlur={() => setRevHot((h) => (h === n.key ? undefined : h))}
                         onClick={() => { setRevHot(undefined); setPick({ at: 'node', key: n.key, q: 'what' }); root.current?.focus({ preventScroll: true }) /* (Esc on the board brings the rows back) */ }}>
@@ -564,7 +598,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   } : undefined
   // (a thread that is a row in the lane, not a card on the map: the box it is about)
   const boxOf = (k: string) => { for (let p: string | undefined = k; p; p = tree.nodes.get(p)?.parent) { const x = laid.rectOf(p); if (x) return x } }
-  const r = on ? boxOf(on) : undefined
+  const r = on === LENS ? lensR : on ? boxOf(on) : undefined
   const bw = lane - 16, [boxH, setBoxH] = useState(200)
   const boxRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -611,7 +645,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const o = new ResizeObserver(read); o.observe(el)
     return () => o.disconnect()
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
-  const nextRect = tour?.steps[tour.i + 1] ? boxOf(tour.steps[tour.i + 1].at) : undefined
+  const nextRect = tour?.steps[tour.i + 1] ? boxOf(stepAt(tour.steps[tour.i + 1])) : undefined
   const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, 34) }
   // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
   // next step's box when nothing else is left; never the step's title nor off the board)
@@ -707,6 +741,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const I = iconOf(n, !!p.open), kids = p.count ?? 0
     const lit = view.at === n.key
     const detail = p.big ? detailOf(n) : undefined
+    // a card of the level you are looking at: what it says by its kind (mindmap.ts tileOf), as many lines as its height holds
+    const tile = p.tile && n.term ? tileBody(n.term, Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH))) : undefined
     // a review thread: the whole card is the button; its severity and gist, then its state, its rounds and who stands by it
     const th = map && p.type === 'card' && n.kind === 'thread' && n.state ? n.state : undefined
     const two = p.h >= 44, rounds = n.rounds ?? 1, st = th && stanceOf(n.key, th)
@@ -731,7 +767,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       </>
     )
     return (
-      <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}${th ? ' xb-thread' : ''}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
+      <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-tile={p.tile ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}${th ? ' xb-thread' : ''}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
            data-press={tv?.click === n.key ? '' : undefined} data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
            onPointerEnter={map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
@@ -740,8 +776,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
              onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
           {threadBody || <>
           <span className="xb-top">
+            {p.tile?.n !== undefined && <span className="xb-tile-n" aria-hidden>{p.tile.n}</span>}
             {p.type === 'row' && (kids > 0 ? <ChevronRight aria-hidden className="xb-chev size-3 shrink-0" data-open={p.open ? '' : undefined} /> : <i className="xb-chev-gap" aria-hidden />)}
-            <I aria-hidden className="size-3.5 shrink-0" />
+            {p.tile?.n === undefined && <I aria-hidden className="size-3.5 shrink-0" />}
             {n.who && p.type !== 'row' && !(map && p.type === 'card') && <Face who={n.who} />}
             <span className="xb-name">{n.title}</span>
             {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && <span className="xb-change" data-c={n.term.change}>{n.term.change}</span>}
@@ -751,10 +788,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {n.bar && p.type !== 'line' && p.w > 320 && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
             {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
             {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && <span className="xb-sub-inline">{n.sub}</span>}
-            {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && <span className="xb-count">{kids}</span>}
+            {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile && <span className="xb-count">{kids}</span>}
             {n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
           </span>
-          {p.type === 'line' && map && p.h >= 44 && n.term?.proof?.[0] && !(n.term.kind === 'file' && !n.term.proof[0].lines) && <span className="xb-sub"><code className="xb-file">{n.term.kind === 'file' ? `lines ${n.term.proof[0].lines ?? ''}` : `${n.term.proof[0].file.split('/').pop()}${n.term.proof[0].lines ? ` ${n.term.proof[0].lines}` : ''}`}</code></span>}
+          {tile}
+          {p.type === 'line' && map && !p.tile && p.h >= 44 && n.term?.proof?.[0] && !(n.term.kind === 'file' && !n.term.proof[0].lines) && <span className="xb-sub"><code className="xb-file">{n.term.kind === 'file' ? `lines ${n.term.proof[0].lines ?? ''}` : `${n.term.proof[0].file.split('/').pop()}${n.term.proof[0].lines ? ` ${n.term.proof[0].lines}` : ''}`}</code></span>}
           {p.type === 'card' && n.state && p.h >= 40 && !(map && p.h < 60) && <span className="xb-sub xb-sub-state"><span>{n.sub}</span><span className="xb-state">{WORD[n.state]}</span></span>}
           {p.type === 'card' && map && p.h >= 60 && !!n.log?.length && <span className="xb-iters" aria-label="What happened, in order">{n.log.slice(-4).map((u, i) => { const U = UPD_ICON[u.kind]; return <span key={i} className="xb-iter" data-kind={u.kind}>{i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}<U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}</span> })}</span>}
           {p.type === 'card' && !n.state && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
@@ -846,6 +884,24 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
         ) : map && !pick && rest ? (laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest) : box}</section>}
     </div>
   )
+}
+
+/** The body of a card in `nl` lines: its steps (the rest as "+N"), what triggers it → what follows, its most changed parts as
+ *  chips under its sentence, or its sentence and the file it is proved in. Never empty: a Term that says nothing says what it holds. */
+function tileBody(t: Term, nl: number): ReactNode {
+  const b = tileOf(t)
+  if (b.steps) {
+    const total = b.steps.length + (b.more ?? 0), can = total <= nl ? total : Math.max(1, nl - 1), rest = total - can
+    return <ol className="xb-run">{b.steps.slice(0, can).map((x, i) => <li key={i}><b>{i + 1}</b>{x}</li>)}{rest > 0 && <li className="xb-run-more">+{rest} more</li>}</ol>
+  }
+  if (b.flow) return <span className="xb-does" style={{ '--n': Math.min(2, nl) } as CSSProperties}>{b.flow[0]} → {b.flow[1]}</span>
+  if (b.chips) {
+    const chips = nl >= 2 && <span className="xb-tile-chips">{b.chips.map((c, i) => <span key={i} className="xb-tile-chip" data-c={c.change && c.change !== 'same' ? c.change : undefined}>{c.term}</span>)}{b.more ? <span className="xb-tile-chip" data-more>+{b.more}</span> : null}</span>
+    const rest = nl - (chips ? 2 : 0)
+    return <>{chips}{(b.does && rest > 0) ? <span className="xb-does" style={{ '--n': rest } as CSSProperties}>{b.does}</span> : !chips ? <span className="xb-does" style={{ '--n': nl } as CSSProperties}>{b.does ?? holdsOf(t)}</span> : null}</>
+  }
+  const file = b.file && nl >= 2
+  return <><span className="xb-does" style={{ '--n': Math.max(1, nl - (file ? 1 : 0)) } as CSSProperties} data-quiet={b.does ? undefined : ''}>{b.does ?? holdsOf(t)}</span>{file && <code className="xb-file xb-tile-file">{b.file}</code>}</>
 }
 
 const REVIEW_ROWS = 6 // the rows the lane holds at 900px high (the least urgent fold into +N)

@@ -128,3 +128,27 @@ test('the agent writes a step word by word: its first words lead, code kept, fas
   const { travelMs } = await import('./tour.ts')
   assert.ok(travelMs(10) >= 380 && travelMs(2000) <= 900 && travelMs(600) > travelMs(100))
 })
+
+test('no click beat without a visible effect: open already, a leaf, or nothing drawn differently', async () => {
+  const { beatsOf, seenBeats } = await import('./tour.ts')
+  const parent: Record<string, string> = { 'a/b': 'a', 'a/b/c': 'a/b', 'a/leaf': 'a' }
+  const up = (k: string) => parent[k]
+  // the map as the layout draws it: a box open at rest looks the same whether or not "open" lists it; a leaf has nothing to open
+  const atRest = new Set(['a'])
+  const look = (open: readonly string[], focus?: string) => `${focus ?? '-'}|${open.filter((k) => !atRest.has(k) && k !== 'a/leaf').join(',')}`
+  // already open (a, drawn open at rest): the pointer arrives, no click
+  assert.deepEqual(seenBeats(beatsOf([], ['a'], up), { open: [] }, look), [])
+  // a leaf: nothing to open
+  assert.deepEqual(seenBeats(beatsOf(['a'], ['a', 'a/leaf'], up), { open: ['a'] }, look), [])
+  // a box that does open is clicked; the one before it (open at rest) is not
+  assert.deepEqual(seenBeats(beatsOf([], ['a', 'a/b'], up), { open: [] }, look).map((b) => b.click), ['a/b'])
+  // closing a section that was open: clicked; stepping out of a zoom: clicked (the focus changes)
+  assert.deepEqual(seenBeats(beatsOf(['a', 'a/b'], ['a'], up), { open: ['a', 'a/b'] }, look).map((b) => b.click), ['a/b'])
+  const zoomed = [{ click: 'a', open: ['a/b'], out: true }, ...beatsOf(['a/b'], ['a/b/c'], up)]
+  assert.equal(seenBeats(zoomed, { open: ['a/b'], focus: 'a' }, look)[0].click, 'a')
+  // every kept beat changes the map
+  for (const [from, to] of [[[], ['a', 'a/b', 'a/b/c']], [['a', 'a/b'], []], [['a', 'a/leaf'], ['a/b']]] as [string[], string[]][]) {
+    let cur = look(from)
+    for (const b of seenBeats(beatsOf(from, to, up), { open: from }, look)) { const next = look(b.open); assert.notEqual(next, cur); cur = next }
+  }
+})

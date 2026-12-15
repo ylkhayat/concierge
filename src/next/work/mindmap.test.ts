@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { layoutMap } from './mapLayout.ts'
-import { attach, mapNodes, mapOf, resolveKey, rollUp, termOf, type Term } from './mindmap.ts'
+import { attach, holdsOf, lensOf, mapNodes, mapOf, resolveKey, rollUp, termOf, tileOf, type Term } from './mindmap.ts'
 import { treeOf } from './whiteboard.ts'
 
 const intent = { status: 's', problem: 'Admins removed members on leave to stop paying, and lost their history.', chosen: { label: 'A paused state on the seat', why: 'It keeps everything.' },
@@ -186,4 +186,79 @@ test('an opened box among its siblings: none squeezed below its icon and two who
     for (const i of l.items.filter((x) => x.type === 'line' && x.node?.startsWith('solution/process/'))) assert.ok(i.w >= 110, `${JSON.stringify(v)} @${area.w}: ${i.node} is ${Math.round(i.w)}px`)
     for (const e of l.items.filter((x) => x.type === 'text')) assert.ok(e.h >= 18 && e.h % 18 === 0 && e.h <= 54)
   }
+})
+
+// --- r32: what a card says by its kind, the lane never only a title, a key under the other lens ---------------------------
+
+const find = (t: Term, k: string): Term => (t.key === k ? t : t.parts.map((p) => find(p, k)).find(Boolean)!)
+test('a card says what its kind says: steps run, trigger → follow, most changed parts, one sentence', () => {
+  const journey = find(biz, 'solution/journey')
+  assert.deepEqual(tileOf(journey), { steps: ['Pauses a member'] })
+  const long = { ...journey, parts: Array.from({ length: 6 }, (_, i) => ({ ...journey.parts[0], key: `j${i}`, term: `Step ${i + 1}` })) }
+  assert.deepEqual(tileOf(long), { steps: ['Step 1', 'Step 2', 'Step 3'], more: 3 }) // first 3, then "+3"
+  assert.deepEqual(tileOf({ ...long, parts: long.parts.slice(0, 4) }), { steps: ['Step 1', 'Step 2', 'Step 3', 'Step 4'] }) // four whole
+  assert.deepEqual(tileOf(find(biz, 'solution/events/0')), { flow: ['on pause', 'Seat paused'] })
+  const seats = find(biz, 'solution/seats'), rules = find(biz, 'solution/rules')
+  assert.deepEqual(tileOf(seats).chips, [{ term: 'Seat', change: 'changed' }]); assert.equal(tileOf(seats).does, 'm')
+  // the most changed first (new, changed, removed, same), kept in their order, at most three, the rest counted
+  const many = { ...rules, parts: ['same', 'added', 'same', 'changed', 'same'].map((c, i) => ({ ...rules.parts[0], key: `r${i}`, term: `R${i}`, change: c === 'added' ? 'new' as const : c as 'same' | 'changed' })) }
+  assert.deepEqual(tileOf(many), { chips: [{ term: 'R1', change: 'new' }, { term: 'R3', change: 'changed' }, { term: 'R0', change: 'same' }].sort((a, b) => a.term.localeCompare(b.term)), more: 2 })
+  assert.deepEqual(tileOf(rules.parts[0]), { does: 'An owner cannot be paused' }) // a rule: its sentence
+  assert.equal(tileOf(find(tech, 'solution/process/1')).does, 'Pausing writes pausedAt.')
+  assert.deepEqual(tileOf(find(tech, 'solution/process/1')).chips, [{ term: 'seats.ts', change: undefined }]) // (its file is its one part)
+})
+
+test('a Term that says nothing says what it is and what it holds, never only its title', () => {
+  const rules = find(biz, 'solution/rules'), t = (o: Partial<Term>): Term => ({ key: 'k', term: 'T', kind: 'rule', parts: [], links: [], ...o })
+  assert.equal(holdsOf(rules), '1 rule, 1 changed')
+  assert.equal(holdsOf(t({ parts: [t({ kind: 'rule', change: 'same' }), t({ kind: 'rule' }), t({ kind: 'rule', change: 'new' })] })), '3 rules, 1 changed')
+  assert.equal(holdsOf(t({ kind: 'entity', parts: [t({ kind: 'rule' })] })), '1 rule')
+  assert.equal(holdsOf(t({ kind: 'step', proof: [{ file: 'server/seats.ts' }] })), 'A step, in seats.ts, nothing more written')
+  assert.equal(holdsOf(t({ kind: 'rule' })), 'A rule, nothing more written')
+})
+
+test('a key only one lens draws names its lens; the rest are in both', () => {
+  assert.equal(lensOf('solution/process/2'), 'technical'); assert.equal(lensOf('solution/given'), 'technical'); assert.equal(lensOf('solution/gives/check'), 'technical')
+  assert.equal(lensOf('solution/journey'), 'business'); assert.equal(lensOf('solution/rules/3'), 'business'); assert.equal(lensOf('solution/billing/invoice'), 'business')
+  for (const k of ['work', 'problem', 'problem/open/1', 'outcome', 'solution', 'solution/missing', 'thread:3']) assert.equal(lensOf(k), undefined, k)
+  // (the Business tree has none of Technical's keys, so a tour step there is a lens switch, not a click on nothing)
+  const bk = new Set(keys(biz)), tk = new Set(keys(tech))
+  assert.ok(!bk.has('solution/process/1') && tk.has('solution/process/1') && !tk.has('solution/journey') && bk.has('solution/journey'))
+  // a key that no lens draws: its nearest ancestor is lit
+  assert.equal(resolveKey('solution/billing/invoice/rule-9', bk), 'solution/billing/invoice')
+  assert.equal(resolveKey('solution/journey/9', bk), 'solution/journey')
+  assert.equal(resolveKey('solution/process/1', bk), 'solution') // under the other lens: the Solution, until the lens is switched
+})
+
+const bigDomain = { ...domain, rules: Array.from({ length: 8 }, (_, i) => ({ rule: `Standalone ${i} holds for the team`, change: i % 3 ? 'added' : 'changed' })), journey: Array.from({ length: 8 }, (_, i) => ({ actor: 'Admin', step: `Does thing ${i}`, change: 'added' })), events: Array.from({ length: 6 }, (_, i) => ({ name: `Event ${i}`, when: `Something ${i} happens` })) }
+const bizBig = mapOf({ lens: 'business', title: 'feat: x', intent: intent as never, understanding: understanding as never, domain: bigDomain as never })
+const laidBiz = (view: { focus?: string; open?: string[]; at?: string }, area: { w: number; h: number }) => layoutMap(treeOf(mapNodes(bizBig, [], 'business').nodes), { focus: view.focus, at: view.at, open: new Set(view.open ?? []), closed: new Set() }, area)
+
+test('the box you look at shows its parts as cards: 260–420 wide, grown with the room, shrunk to the one-line box before anything is cut', () => {
+  for (const area of [{ w: 1400, h: 700 }, { w: 1000, h: 520 }, { w: 780, h: 430 }, { w: 470, h: 270 }]) {
+    const l = laidBiz({ focus: 'solution', open: ['solution/rules'] }, area)
+    const rules = l.items.filter((i) => i.node?.startsWith('solution/rules/'))
+    if (area.w >= 780) assert.ok(rules.length >= 1, `@${area.w}: some rules are drawn`)
+    for (const b of l.items) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5, `@${area.w}x${area.h}: ${b.id} off the board`)
+    const cards = rules.filter((i) => i.tile)
+    if (cards.length) for (const c of cards) assert.ok(c.w <= 420.5 && (c.w >= 259.5 || c.w >= area.w - 40), `@${area.w}: card ${Math.round(c.w)}px wide`)
+  }
+  // room: all eight, as cards (two or more lines), in a grid as wide as the board allows
+  const roomy = laidBiz({ focus: 'solution', open: ['solution/rules'] }, { w: 1400, h: 700 }), cards = roomy.items.filter((i) => i.node?.startsWith('solution/rules/') && i.tile)
+  assert.equal(cards.length, 8); assert.ok(cards.every((c) => c.h >= 34 + 2 * 17), 'two lines of what it says at least')
+  assert.ok(new Set(cards.map((c) => Math.round(c.x))).size >= 3, 'more than one column, by the width')
+  // tight: the same eight shrink toward the one-line box rather than leave the board
+  const tight = laidBiz({ focus: 'solution', open: ['solution/rules'] }, { w: 780, h: 330 }), t = tight.items.filter((i) => i.node?.startsWith('solution/rules/'))
+  assert.ok(t.length >= 2 && t.every((i) => i.y + i.h <= 330 + 0.5))
+  assert.ok(Math.max(...t.map((i) => i.h)) <= Math.max(...cards.map((c) => c.h)), 'no taller than with room')
+})
+
+test('cards never overlap, and the box the view is on is never folded into "+N more"', () => {
+  for (const view of [{ open: ['solution'] }, { focus: 'solution', open: ['solution/journey'] }, { focus: 'solution', open: ['solution/rules'] }, { open: ['solution', 'solution/events'] }]) for (const area of [{ w: 1400, h: 640 }, { w: 900, h: 420 }]) {
+    const l = laidBiz(view, area), solid = l.items.filter((i) => i.type !== 'region' && i.type !== 'text')
+    for (const a of solid) for (const b of solid) if (a !== b) assert.ok(a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5, `${JSON.stringify(view)} @${area.w}: ${a.id} over ${b.id}`)
+  }
+  // (a crowded Solution at rest: Events is the last of five, so it would be "+N more"; the agent is on it: it is drawn)
+  const crowded = laidBiz({ open: ['solution'], at: 'solution/events' }, { w: 560, h: 330 })
+  assert.ok(crowded.items.some((i) => i.node === 'solution/events'), 'the box the view is on is there')
 })
