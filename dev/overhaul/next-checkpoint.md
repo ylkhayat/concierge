@@ -76,3 +76,9 @@ Briefs: `next-r4-shell.md`, `next-r4-work.md`, `next-r4-views.md` (rules in `nex
 - Map boxes are cards by kind (r32); lane under the map folds to one line (key d), chat box is one row growing upward as an overlay (r34).
 - Right column: sequence diagram Before | Now from the card's optional `flow` (server/sequence.ts, prompt asks for it); cards without one get a derived "sketch" (r35).
 - Open: sketch labels overlap at 1440 and actors fall to initials; diagram clips under ~800px height; cards stay pills at 1440 when the board is narrow; tickets have no map/Explain slide; "Working" tag distance and going-back positions at the new glide speed not re-verified live.
+
+## Round notes
+
+The per-round notes this file names (`next-r2-…` to `next-r37-…`) were removed from the tree on 2026-12-15 to keep the
+folder readable. They are in git history: `git log --diff-filter=D --name-only -- dev/overhaul/` lists them, and
+`git show <commit>^:dev/overhaul/<name>` reads one.
