@@ -1,3 +1,4 @@
+import { startRun } from './planHold.ts'
 import {
   Clock,
   Coins,
@@ -453,7 +454,7 @@ export function App() {
   knowApps(focusRepos) // each app its own colour in the lists
   const execWaiting = shell.execWaiting // dimmed or set aside: not now
   const runPicked = (stacks?: string[][], note?: string, prep?: Prep, mode?: 'one-pr') =>
-    api('/exec', { ids: picked, stacks, note, prep, mode }).then(
+    startRun<{ stacks: string[][]; prep?: Prep; merge?: boolean }>({ ids: picked, stacks, note, prep, mode }).then(
       (r: { stacks: string[][]; prep?: Prep; merge?: boolean }) => {
         toast(
           mode

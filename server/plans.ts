@@ -20,7 +20,17 @@ const save = () => {
 }
 
 import { cleanTies, tiedTo, tiesText, type Tied } from './planTies.ts'
-import { flowOf, flowText, loopWith, seenTies, standingOf, tiesOf, unblocked } from './planFlow.ts'
+import {
+  flowOf,
+  flowText,
+  loopWith,
+  projectsBefore,
+  seenTies,
+  standingOf,
+  standingText,
+  tiesOf,
+  unblocked,
+} from './planFlow.ts'
 import { alert } from './alerts.ts'
 import { haiku } from './ask.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
@@ -180,6 +190,24 @@ export const withHistory = <T extends Plan | undefined>(p: T) =>
     tied: tiedView(p),
     flow: flowOf(p, plans()),
   }
+/**
+ * Why these tickets should not start yet, if one of them is in a plan that waits for another plan or was replaced by
+ * one (planFlow.ts): said once, and the same start pressed again goes through (the page sends `anyway`).
+ */
+export function planHold(ids: string[]): string | undefined {
+  for (const id of ids) {
+    const p = planOfTicket([id])
+    if (!p) continue
+    const f = flowOf(p, plans())
+    const why = f.replacedBy
+      ? `was superseded by “${f.replacedBy.title}”`
+      : f.waits.length
+        ? `waits for ${f.waits.map((w) => `“${w.title}” (${standingText(w.standing)})`).join(' and ')}`
+        : undefined
+    if (why) return `${id} is in the plan “${p.title}”, which ${why}. Start it again to run it anyway.`
+  }
+  return undefined
+}
 /** The plans tied to this one, from either end and from its tracker, each with how far it is. */
 export function tiedView(p: Plan): Tied[] {
   const all = plans()
@@ -1257,6 +1285,7 @@ export function mergeProject(p: Plan, pr: LProject, viewer: string) {
       if (!made.includes(`${from}>${to}`)) made.push(`${from}>${to}`)
     }
   p.outside = outsideOf(pr, idOf)
+  p.linearProject = pr.id
   p.trackedAt = new Date().toISOString()
 }
 /** The project's blocks that reach an issue outside it: another plan's ticket, if a plan has it (planFlow.ts seenTies). */
@@ -1318,6 +1347,20 @@ export async function refreshTracker(id: string) {
       if (n) Object.assign(n, { state: i.state, assignee: i.assignee?.name, assigneeId: i.assignee?.id })
     }
     p.outside = outsideOf(pr, new Map([...byLinear].map(([lin, n]) => [lin, n.id])))
+    p.linearProject = project
+    // the dependencies between projects, a query of its own: a workspace without them still gives the rest
+    const deps = await gql<{
+      project: {
+        relations: { nodes: { anchorType: string; relatedAnchorType: string; relatedProject?: { id: string } }[] }
+        inverseRelations: { nodes: { anchorType: string; relatedAnchorType: string; project?: { id: string } }[] }
+      }
+    }>(
+      `query($id: String!) { project(id: $id) {
+        relations(first: 50) { nodes { anchorType relatedAnchorType relatedProject { id } } }
+        inverseRelations(first: 50) { nodes { anchorType relatedAnchorType project { id } } } } }`,
+      { id: project },
+    ).catch(() => undefined)
+    if (deps) p.projectBefore = projectsBefore(deps.project.relations.nodes, deps.project.inverseRelations.nodes)
   }
   p.trackedAt = new Date().toISOString()
   save()

@@ -15,7 +15,12 @@ export type Standing = {
   state: 'draft' | 'todo' | 'doing' | 'done'
   from?: Tracker
 }
-type Flowing = Pick<Plan, 'id' | 'title' | 'nodes'> & { ties?: Tie[]; outside?: string[] }
+type Flowing = Pick<Plan, 'id' | 'title' | 'nodes'> & {
+  ties?: Tie[]
+  outside?: string[]
+  linearProject?: string
+  projectBefore?: string[]
+}
 
 const trackerOf = (n: PlanNode): Tracker => (n.created?.node ? 'github' : 'linear')
 /** The id its tracker knows a made node by (GitHub: the issue's node id). */
@@ -76,12 +81,39 @@ export function seenTies(p: Flowing, all: Flowing[]): SeenTie[] {
       if (theirs && mine?.plan.id === p.id) note({ plan: x, node: theirs }, mine.node)
     }
   }
+  // and between their projects: a dependency Linear holds from another plan's project to this plan's
+  for (const id of p.projectBefore ?? []) {
+    const x = all.find((y) => y.id !== p.id && y.linearProject === id)
+    if (!x) continue
+    const w = why.get(x.id) ?? { from: 'linear' as Tracker, pairs: [] }
+    w.pairs.unshift('a dependency between their projects')
+    why.set(x.id, w)
+  }
   return [...why].map(([to, w]) => ({
     to,
     kind: 'needs' as TieKind,
     from: w.from,
     why: w.pairs.slice(0, 3).join(', ') + (w.pairs.length > 3 ? ` and ${w.pairs.length - 3} more` : ''),
   }))
+}
+/**
+ * The projects that come before one, from Linear's project dependencies as it gives them: `relations` (this project is
+ * the source) and `inverseRelations` (it is the related one). Linear does not name a blocker: a dependency joins two
+ * anchors (a project's start or end), and the source comes first unless it is the source's start that hangs on the
+ * other's end.
+ */
+export function projectsBefore(
+  relations: { anchorType: string; relatedAnchorType: string; relatedProject?: { id: string } }[],
+  inverse: { anchorType: string; relatedAnchorType: string; project?: { id: string } }[],
+): string[] {
+  const sourceLater = (r: { anchorType: string; relatedAnchorType: string }) =>
+    r.anchorType === 'start' && r.relatedAnchorType === 'end'
+  return [
+    ...new Set([
+      ...relations.filter(sourceLater).map((r) => r.relatedProject?.id),
+      ...inverse.filter((r) => !sourceLater(r)).map((r) => r.project?.id),
+    ]),
+  ].filter((x): x is string => !!x)
 }
 /** Every tie that counts for a plan: the ones said on it, and the ones its tracker holds (not said twice). */
 export function tiesOf(p: Flowing, all: Flowing[]): (Tie & { from?: Tracker; why?: string })[] {

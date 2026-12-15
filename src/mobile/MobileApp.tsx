@@ -1,3 +1,4 @@
+import { startRun } from '../planHold.ts'
 import { useSettled } from '../settle.ts'
 import {
   ArrowUpRight,
@@ -790,7 +791,7 @@ function TicketSheet({
   const g = groupOf(t)
   const run = t.run
   const { armed, arm } = useArm()
-  const starting = useAct(() => api('/exec', { ids: [t.id] }))
+  const starting = useAct(() => startRun({ ids: [t.id] }))
   const start = () => arm('run', () => void starting.elsewhere(toast, `Running ${t.id}`)())
   // Stop is pending until the server answers, runs once, and says why beside it when refused
   const stopping = useAct(() => api(`/exec/${run!.id}/cancel`, {}))

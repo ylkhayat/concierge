@@ -97,6 +97,7 @@ import { isOpen, prKey, prStateOf, settleHandovers } from './ticketHandover.ts'
 import { logged, resume } from './webhookIntake.ts'
 import { app } from './works.ts'
 import { commandFor } from '../skillScan.ts'
+import { planHold } from '../plans.ts'
 
 export type PrHealth = Awaited<ReturnType<typeof prHealth>>
 export let issuesAt = 0 // when your GitHub issues were last searched (the ticket sync)
@@ -981,6 +982,9 @@ export function startTicketBoard() {
     const picked = pickedTickets(ids),
       note = noteOf(given)
     if ('error' in picked) return c.json({ error: picked.error }, picked.code)
+    // a ticket of a plan that waits for another plan, or that was replaced: held once, with the reason (plans.ts)
+    const held = b.body.anyway ? undefined : planHold(picked.map((t) => t.id))
+    if (held) return c.json({ error: held, code: 'plan-waits' }, 409)
     // Ship as one PR: no plan to make; one agent works them together into one PR
     if (mode === 'one-pr') {
       if (new Set(picked.map((t) => t.repo)).size > 1)

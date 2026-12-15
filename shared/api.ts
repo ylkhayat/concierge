@@ -18,6 +18,8 @@ export const StartRun = v.looseObject({
   note: v.optional(v.unknown()),
   prep: v.optional(v.unknown()),
   mode: v.optional(v.unknown()),
+  /** start although the tickets' plan waits for another plan (server/plans.ts planHold): the second press */
+  anyway: v.optional(v.unknown()),
 })
 /** POST /exec/action: do one thing with a ticket (note: what you added). */
 export const TicketAction = v.looseObject({ id: text, action: text, note: v.nullish(v.string()) })

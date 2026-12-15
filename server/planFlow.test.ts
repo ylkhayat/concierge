@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { flowOf, flowText, loopWith, seenTies, standingOf, tiesOf, unblocked } from './planFlow.ts'
+import { flowOf, flowText, loopWith, projectsBefore, seenTies, standingOf, tiesOf, unblocked } from './planFlow.ts'
 import type { PlanNode } from './planOps.ts'
 import type { Tie } from './planTies.ts'
 
@@ -117,4 +117,30 @@ test('a plan is told once that what it waited for is done', () => {
   const a2 = plan('a', [t('A-1', 'started')])
   const b2 = plan('b', [t('B-1', 'backlog')])
   assert.deepEqual(unblocked(['a'], flowOf(b2, [a2, b2]), [a2, b2]), { keep: [], freed: [] })
+})
+
+test('a dependency between two plans’ Linear projects is a dependency between the plans', () => {
+  // the source comes first, unless it is the source's start that hangs on the other's end
+  assert.deepEqual(
+    projectsBefore(
+      [
+        { anchorType: 'start', relatedAnchorType: 'end', relatedProject: { id: 'P1' } },
+        { anchorType: 'end', relatedAnchorType: 'start', relatedProject: { id: 'P2' } },
+      ],
+      [
+        { anchorType: 'end', relatedAnchorType: 'start', project: { id: 'P3' } },
+        { anchorType: 'start', relatedAnchorType: 'end', project: { id: 'P4' } },
+      ],
+    ),
+    ['P1', 'P3'],
+  )
+  const a = { ...plan('a', [t('A-1', 'started')]), linearProject: 'P1' }
+  const b = { ...plan('b', [t('B-1', 'backlog')]), linearProject: 'P9', projectBefore: ['P1', 'unknown'] }
+  assert.deepEqual(seenTies(b, [a, b]), [
+    { to: 'a', kind: 'needs', from: 'linear', why: 'a dependency between their projects' },
+  ])
+  assert.deepEqual(
+    flowOf(b, [a, b]).waits.map((w) => w.id),
+    ['a'],
+  )
 })
