@@ -2,7 +2,8 @@
 // the right one map of the project (PlanStream): where it stands, what is done, going on, still to refine, and the
 // angles not explored yet, faint, one click from the planner. Not another Linear: the tickets themselves live there.
 // The parts are in src/plans/: this file is the list of plans and the choice between them; one plan is plans/view.tsx.
-import { ArrowLeft, Plus } from 'lucide-react'
+import { ArrowLeft, Plus, Waypoints } from 'lucide-react'
+import { PlansMap } from '../plans/PlansMap.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -20,7 +21,7 @@ const SHEET = 1280
 
 export function PlansWorkspace({ toast }: { toast: Toast }) {
   const list = useApi<{ plans: Summary[] }>('/plans') // a saved plan refreshes it at once (live.ts)
-  const [open, setOpen] = useState<string | 'new' | undefined>(
+  const [open, setOpen] = useState<string | 'new' | 'map' | undefined>(
     () => new URLSearchParams(location.search).get('plan') ?? undefined,
   )
   const plans = useMemo(() => list.data?.plans ?? [], [list.data])
@@ -69,6 +70,18 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
             primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />}
           />
           <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+            {plans.length > 1 && (
+              <Button
+                variant="ghost"
+                data-nav
+                icon={Waypoints}
+                onClick={() => choose('map')}
+                aria-current={current === 'map' && (beside || pane === 'detail')}
+                className={`w-full !justify-start rounded-none !px-5 ${current === 'map' && beside ? 'bg-fill' : ''}`}
+              >
+                How they are tied
+              </Button>
+            )}
             {plans.map((x) => (
               <Button
                 variant="ghost"
@@ -109,6 +122,17 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                 </div>
               )}
               <NewPlan onMade={choose} toast={toast} />
+            </>
+          ) : current === 'map' ? (
+            <>
+              {!beside && (
+                <div className="shrink-0 px-3 pt-2">
+                  <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>
+                    All plans
+                  </Button>
+                </div>
+              )}
+              <PlansMap plans={plans} />
             </>
           ) : current ? (
             <Settled fill key={current}>

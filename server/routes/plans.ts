@@ -51,7 +51,8 @@ export function plansRoutes(app: App) {
   const planErr = (c: Context, e: unknown) => c.json({ error: (e as Error).message }, 400)
   app.get('/plans', (c) =>
     c.json({
-      plans: allPlans().map(({ id, title, method, nodes, busy, creating, at }) => ({
+      plans: allPlans().map(({ id, title, method, nodes, busy, creating, at, ties }) => ({
+        ties,
         id,
         title,
         method,

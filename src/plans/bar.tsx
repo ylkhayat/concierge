@@ -418,6 +418,7 @@ export function PlanBar({
           value={level ?? 'streams'}
           onChange={onLevel}
           options={[
+            { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
             { id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' },
             { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' },
             { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
@@ -535,6 +536,7 @@ export function PlanBar({
           value={level ?? 'streams'}
           onChange={onLevel}
           options={[
+            { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
             { id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' },
             { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' },
             { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },

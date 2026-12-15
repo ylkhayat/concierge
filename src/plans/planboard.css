@@ -1,0 +1,159 @@
+/* The plan's board (PlanBoard.tsx): the Board's dotted ground, boxes placed by planBoard.ts, nothing that scrolls. */
+.pb-ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.pb-wires {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pb-wires path {
+  fill: none;
+  stroke: var(--line-strong, var(--line));
+  stroke-width: 1.25;
+}
+.pb-box {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--radius-card, 12px);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.pb-box[data-on] {
+  box-shadow: 0 0 0 1px var(--line-strong, var(--line));
+  background: var(--surface-3, var(--surface-2));
+}
+.pb-goal {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 1rem;
+}
+.pb-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-small, 0.8125rem);
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.pb-count,
+.pb-meta,
+.pb-more,
+.pb-says {
+  font-size: var(--text-meta, 0.75rem);
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.pb-tied {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  text-align: left;
+  border-radius: var(--radius-ctl, 8px);
+}
+.pb-tied:hover {
+  background: var(--surface-3, var(--surface-2));
+}
+.pb-says {
+  flex: none;
+}
+.pb-tied .pb-name {
+  font-weight: 500;
+}
+.pb-stream > header {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 4px 4px 0 4px;
+}
+.pb-stream-name {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.pb-meta {
+  display: flex;
+  height: 22px;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+}
+.pb-bar {
+  position: relative;
+  height: 3px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--fill);
+}
+.pb-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--done, 0));
+  background: var(--ok, var(--accent));
+}
+.pb-stream > ul {
+  padding: 4px 4px 0 4px;
+}
+.pb-stream li {
+  height: 26px;
+}
+.pb-ticket {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  font-weight: 400;
+  color: var(--fg-2);
+}
+.pb-ticket [data-state='done'] {
+  color: var(--ok-text, var(--ok));
+}
+.pb-ticket [data-state='going'] {
+  color: var(--run-text, var(--accent-text));
+}
+.pb-ticket [data-state='todo'] {
+  color: var(--fg-4);
+}
+.pb-ticket [data-state='refine'] {
+  color: var(--wait-text, var(--fg-3));
+}
+.pb-more {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem;
+}
+.pb-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.125rem;
+  padding: 0 0.875rem;
+  text-align: left;
+}
+.pb-plan:hover {
+  background: var(--surface-3, var(--surface-2));
+}
+.pb-plan .pb-name,
+.pb-plan .pb-count {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-wires path[data-kind='parallel'],
+.pb-wires path[data-kind='supersedes'] {
+  stroke-dasharray: 3 4;
+}
