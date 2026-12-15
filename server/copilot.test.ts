@@ -19,17 +19,35 @@ const RUN = [
 test("Copilot's events read as Claude Code's stream", () => {
   const t = copilotTranslator('copilot', 'auto', false)
   const lines = RUN.flatMap(t.line).map((l) => JSON.parse(l))
-  assert.equal(lines[0].subtype, 'init'); assert.equal(lines[0].session_id, 's-1')
-  assert.deepEqual(lines[1].message.content[0], { type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: '/x/a.txt' } })
+  assert.equal(lines[0].subtype, 'init')
+  assert.equal(lines[0].session_id, 's-1')
+  assert.deepEqual(lines[1].message.content[0], {
+    type: 'tool_use',
+    id: 'c1',
+    name: 'Read',
+    input: { file_path: '/x/a.txt' },
+  })
   assert.equal(lines[2].message.content[0].content, 'hello world')
   assert.equal(lines[3].message.content[0].text, 'hello')
   const r = JSON.parse(t.end()[0])
-  assert.equal(r.result, 'hello'); assert.equal(r.num_turns, 2); assert.equal(r.model, 'gpt-5.6-luna'); assert.equal(r.session_id, 's-1')
+  assert.equal(r.result, 'hello')
+  assert.equal(r.num_turns, 2)
+  assert.equal(r.model, 'gpt-5.6-luna')
+  assert.equal(r.session_id, 's-1')
   assert.equal(r.total_cost_usd, 0.04)
 })
 
 test('a structured call asks for JSON in words, and reads it back from a fenced answer', () => {
-  const a = copilotArgs('copilot', ['-p', 'Decide', '--json-schema', '{"type":"object"}', '--tools', '', '--output-format', 'json'])
+  const a = copilotArgs('copilot', [
+    '-p',
+    'Decide',
+    '--json-schema',
+    '{"type":"object"}',
+    '--tools',
+    '',
+    '--output-format',
+    'json',
+  ])
   assert.match(a.args[a.args.indexOf('-p') + 1], /matching this JSON schema/)
   assert.ok(a.args.includes('--allow-tool=read') && !a.args.includes('--allow-all'))
   const t = copilotTranslator('copilot', 'auto', true)

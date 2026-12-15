@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { execCommand, furthest, gate, outcomesIn, prepOf, settledIn, workNote, type Outcome, phaseOf, prLinksIn, repoFor, stackLinesIn, stackOrder, ticketStacks } from './exec.ts'
+import {
+  execCommand,
+  furthest,
+  gate,
+  outcomesIn,
+  prepOf,
+  settledIn,
+  workNote,
+  type Outcome,
+  phaseOf,
+  prLinksIn,
+  repoFor,
+  stackLinesIn,
+  stackOrder,
+  ticketStacks,
+} from './exec.ts'
 import { bucketOf, handedBack, type Ticket } from './linear.ts'
 
 test('outcome lines, including markdown wrapping', () => {
@@ -19,8 +34,12 @@ test('outcome lines, including markdown wrapping', () => {
 })
 
 test('PR links and stack lines', () => {
-  const text = 'Opened https://github.com/acme/api/pull/12 and https://github.com/acme/api/pull/13.\nstack #12: #12 → #13'
-  assert.deepEqual(prLinksIn(text).map((p) => p.number), [12, 13])
+  const text =
+    'Opened https://github.com/acme/api/pull/12 and https://github.com/acme/api/pull/13.\nstack #12: #12 → #13'
+  assert.deepEqual(
+    prLinksIn(text).map((p) => p.number),
+    [12, 13],
+  )
   assert.deepEqual(stackLinesIn(text), ['stack #12: #12 → #13'])
 })
 
@@ -42,37 +61,72 @@ test('repo by prefix and the command line', () => {
 })
 
 test('buckets mirror the exec pick order', () => {
-  const t = (over: Partial<Ticket>): Ticket => ({ id: 'BLI-1', title: '', url: '', description: '', state: 'Todo', stateType: 'unstarted', priority: 2, labels: [], team: 'BLI', branch: '', updatedAt: new Date().toISOString(), createdAt: '', agentWaiting: false, prs: [], ...over })
+  const t = (over: Partial<Ticket>): Ticket => ({
+    id: 'BLI-1',
+    title: '',
+    url: '',
+    description: '',
+    state: 'Todo',
+    stateType: 'unstarted',
+    priority: 2,
+    labels: [],
+    team: 'BLI',
+    branch: '',
+    updatedAt: new Date().toISOString(),
+    createdAt: '',
+    agentWaiting: false,
+    prs: [],
+    ...over,
+  })
   assert.equal(bucketOf(t({ agentWaiting: true, state: 'In Progress', stateType: 'started' })), 'needs-you')
   assert.equal(bucketOf(t({ state: 'In Review', stateType: 'started' }), { actionable: true }), 'tend')
   // someone else's now, or closed: never on your plate, whatever else it says
-  assert.equal(bucketOf(t({ handedTo: 'Nick', agentWaiting: true, state: 'In Progress', stateType: 'started' })), 'handed')
+  assert.equal(
+    bucketOf(t({ handedTo: 'Nick', agentWaiting: true, state: 'In Progress', stateType: 'started' })),
+    'handed',
+  )
   assert.equal(bucketOf(t({ closed: true, handedTo: 'Nick', state: 'Done', stateType: 'completed' })), 'closed')
   assert.equal(bucketOf(t({ state: 'Backlog', stateType: 'backlog' })), 'backlog')
   assert.equal(bucketOf(t({ state: 'In Review', stateType: 'started' }), { actionable: false }), 'shipped')
-  assert.equal(bucketOf(t({ state: 'In Progress', stateType: 'started', updatedAt: '2020-01-01T00:00:00Z' })), 'stalled')
+  assert.equal(
+    bucketOf(t({ state: 'In Progress', stateType: 'started', updatedAt: '2020-01-01T00:00:00Z' })),
+    'stalled',
+  )
   assert.equal(bucketOf(t({ state: 'In Progress', stateType: 'started' })), 'in-progress')
   assert.equal(bucketOf(t({})), 'todo')
   assert.equal(bucketOf(t({ state: 'Triage', stateType: 'triage' })), 'triage')
 })
 
-
 test('stackOrder puts each PR after the one it builds on', () => {
   const p = (n: number, base: string, head: string) => ({ n, base, head })
-  const got = stackOrder([p(4256, 'b', 'c'), p(4264, 'a', 'b'), p(4262, 'c', 'd'), p(4214, 'main', 'a')]).map((x) => x.n)
+  const got = stackOrder([p(4256, 'b', 'c'), p(4264, 'a', 'b'), p(4262, 'c', 'd'), p(4214, 'main', 'a')]).map(
+    (x) => x.n,
+  )
   assert.deepEqual(got, [4214, 4264, 4256, 4262])
-  assert.deepEqual(stackOrder<{ n: number; base?: string; head?: string }>([{ n: 1 }, { n: 2 }]).map((x) => x.n), [1, 2])
+  assert.deepEqual(
+    stackOrder<{ n: number; base?: string; head?: string }>([{ n: 1 }, { n: 2 }]).map((x) => x.n),
+    [1, 2],
+  )
 })
 
 test('ticketStacks: a GitHub stack holds its tickets in order, a run holds the rest', () => {
   const pr = (number: number) => ({ repo: 'o/r', number })
-  const gh: Record<string, { number: number }[]> = { 'o/r#1': [pr(1), pr(2), pr(3)], 'o/r#2': [pr(1), pr(2), pr(3)], 'o/r#3': [pr(1), pr(2), pr(3)] }
+  const gh: Record<string, { number: number }[]> = {
+    'o/r#1': [pr(1), pr(2), pr(3)],
+    'o/r#2': [pr(1), pr(2), pr(3)],
+    'o/r#3': [pr(1), pr(2), pr(3)],
+  }
   const run = { id: 'r1', ids: ['C', 'D', 'E'] }
-  const got = ticketStacks([
-    { id: 'B', prs: [pr(2), pr(3)] }, { id: 'A', prs: [pr(1)] }, // B's two PRs sit above A's
-    { id: 'C', prs: [], run }, { id: 'D', prs: [], run }, // E is not in the list (not yours any more)
-    { id: 'F', prs: [pr(9)], run: { id: 'r2', ids: ['F'] } },
-  ], (k) => gh[k])
+  const got = ticketStacks(
+    [
+      { id: 'B', prs: [pr(2), pr(3)] },
+      { id: 'A', prs: [pr(1)] }, // B's two PRs sit above A's
+      { id: 'C', prs: [], run },
+      { id: 'D', prs: [], run }, // E is not in the list (not yours any more)
+      { id: 'F', prs: [pr(9)], run: { id: 'r2', ids: ['F'] } },
+    ],
+    (k) => gh[k],
+  )
   assert.deepEqual(got.get('A'), { key: 'o/r#1', ids: ['A', 'B'] })
   assert.deepEqual(got.get('B'), got.get('A'))
   assert.deepEqual(got.get('C'), { key: 'run:r1', ids: ['C', 'D'] })
@@ -91,9 +145,15 @@ test('a handover line names another ticket and carries its brief until a blank l
     'HANDOVER AC-1212: never to itself',
   ].join('\n')
   const h = handoversIn(text, ['AC-1212'])
-  assert.deepEqual(h.map((x) => x.id), ['AC-1264', 'AC-1265']) // bold is fine; never to itself
+  assert.deepEqual(
+    h.map((x) => x.id),
+    ['AC-1264', 'AC-1265'],
+  ) // bold is fine; never to itself
   assert.equal(h[1].brief, 'later')
-  assert.equal(h[0].brief, 'Build it as a PR stacked on #4801 (branch ac-1212-stop-generic-words).\nDecided: separate PR; reuse the libpostal dictionaries.')
+  assert.equal(
+    h[0].brief,
+    'Build it as a PR stacked on #4801 (branch ac-1212-stop-generic-words).\nDecided: separate PR; reuse the libpostal dictionaries.',
+  )
   assert.deepEqual(handoversIn('- `HANDOVER WA-9: do it`', []), [{ id: 'WA-9', brief: 'do it' }])
 })
 
@@ -107,7 +167,10 @@ test('a run that handed back decisions waits on you; a busy, closed or handed-ov
 })
 
 test('a ticket whose outcome is in leaves the running run', () => {
-  const run = { state: 'running', outcomes: { 'AI-1': { outcome: 'refined' as const }, 'AI-2': { outcome: 'shipped' as const } } }
+  const run = {
+    state: 'running',
+    outcomes: { 'AI-1': { outcome: 'refined' as const }, 'AI-2': { outcome: 'shipped' as const } },
+  }
   assert.equal(settledIn(run, 'AI-1'), 'parked')
   assert.equal(settledIn(run, 'AI-2'), 'shipped')
   assert.equal(settledIn(run, 'AI-3'), undefined)
@@ -115,24 +178,48 @@ test('a ticket whose outcome is in leaves the running run', () => {
 })
 
 test('a stack is submitted once every ticket in it is ready, each by its latest run in the batch', () => {
-  const r = (ids: string[], o: Record<string, Outcome>, extra = {}) => ({ batch: 'b1', state: 'done', ids, queuedAt: '2026-11-10T08:00:00Z', outcomes: o, ...extra })
+  const r = (ids: string[], o: Record<string, Outcome>, extra = {}) => ({
+    batch: 'b1',
+    state: 'done',
+    ids,
+    queuedAt: '2026-11-10T08:00:00Z',
+    outcomes: o,
+    ...extra,
+  })
   const a = r(['AI-1'], { 'AI-1': { outcome: 'ready', branch: 'ai-1', sha: 'abc1234' } })
   const asked = r(['AI-2'], { 'AI-2': { outcome: 'refined' } })
   assert.deepEqual(gate(['AI-1', 'AI-2'], [a, asked], 'b1'), { ready: ['AI-1'], waiting: ['AI-2'] })
-  const answered = r(['AI-2'], { 'AI-2': { outcome: 'ready', branch: 'ai-2', sha: 'def5678' } }, { queuedAt: '2026-11-10T09:00:00Z' })
-  assert.deepEqual(gate(['AI-1', 'AI-2'], [a, asked, answered], 'b1'), { go: [{ id: 'AI-1', branch: 'ai-1', sha: 'abc1234' }, { id: 'AI-2', branch: 'ai-2', sha: 'def5678' }] })
+  const answered = r(
+    ['AI-2'],
+    { 'AI-2': { outcome: 'ready', branch: 'ai-2', sha: 'def5678' } },
+    { queuedAt: '2026-11-10T09:00:00Z' },
+  )
+  assert.deepEqual(gate(['AI-1', 'AI-2'], [a, asked, answered], 'b1'), {
+    go: [
+      { id: 'AI-1', branch: 'ai-1', sha: 'abc1234' },
+      { id: 'AI-2', branch: 'ai-2', sha: 'def5678' },
+    ],
+  })
   // another batch's run, a prep run, or one still running don't count
   assert.ok('waiting' in gate(['AI-1', 'AI-2'], [a, { ...answered, batch: 'b2' }], 'b1'))
   assert.ok('waiting' in gate(['AI-1', 'AI-2'], [a, { ...answered, role: 'prep' }], 'b1'))
   assert.ok('waiting' in gate(['AI-1', 'AI-2'], [a, { ...answered, state: 'running' }], 'b1'))
-  assert.deepEqual(outcomesIn('AI-3 ai-3-x 1234567 ready'), { 'AI-3': { outcome: 'ready', branch: 'ai-3-x', sha: '1234567' } })
+  assert.deepEqual(outcomesIn('AI-3 ai-3-x 1234567 ready'), {
+    'AI-3': { outcome: 'ready', branch: 'ai-3-x', sha: '1234567' },
+  })
 })
 
 test('the prep says its branch on its last line, and the ticket runs get its brief and the gate', () => {
   assert.deepEqual(prepOf('Decided X.\nPREP prep/ai-1-shared'), { branch: 'prep/ai-1-shared' })
   assert.deepEqual(prepOf('Only decisions.\n`PREP none`'), {})
   assert.equal(prepOf('I asked on Linear.'), undefined)
-  const b = { id: 'b1', at: '', stacks: [['AI-1', 'AI-2'], ['AI-3']], prep: { ids: ['AI-1', 'AI-2'], task: 't', branch: 'prep/x', brief: 'use Foo' }, submitted: {} }
+  const b = {
+    id: 'b1',
+    at: '',
+    stacks: [['AI-1', 'AI-2'], ['AI-3']],
+    prep: { ids: ['AI-1', 'AI-2'], task: 't', branch: 'prep/x', brief: 'use Foo' },
+    submitted: {},
+  }
   assert.match(workNote(b, 'AI-2'), /Branch off `prep\/x`[\s\S]*use Foo[\s\S]*AI-2 <branch> <sha> ready/)
   assert.equal(workNote(b, 'AI-3'), '') // alone and not in the prep: it ships itself, as always
 })
@@ -149,19 +236,31 @@ test("a Ship run's goal is a prompt Stop hook naming every ticket, or the prep l
 test('a review or revise goal is to reach the person: crit up and next steps, with crit allowed to keep running', async () => {
   const { handGoalSettings, goalSettings } = await import('./exec.ts')
   const p = JSON.parse(handGoalSettings('review')).hooks.Stop[0].hooks[0].prompt
-  assert.match(p, /crit is at/); assert.match(p, /deck-next/)
+  assert.match(p, /crit is at/)
+  assert.match(p, /deck-next/)
   assert.doesNotMatch(p, /background_tasks is empty/)
   assert.match(JSON.parse(goalSettings(['AC-1'])).hooks.Stop[0].hooks[0].prompt, /background_tasks is empty/)
 })
 
 test('Ship as one PR: one agent works the tickets together, never asks, and merges only where allowed', async () => {
   const { togetherPrompt, outcomesIn } = await import('./exec.ts')
-  const p = (merge: boolean) => togetherPrompt({ ids: ['ELBU-3', 'ELBU-4'], command: '/my-exec ELBU-3 ELBU-4', merge, said: 'no new dependencies' })
-  assert.match(p(true), /in this order: ELBU-3, ELBU-4/); assert.match(p(true), /no agent per ticket/); assert.match(p(true), /Never ask me/)
-  assert.match(p(true), /one branch `ship\/elbu-3-elbu-4`/); assert.match(p(true), /My direction for these tickets: no new dependencies/)
-  assert.match(p(true), /gh pr merge --squash/); assert.doesNotMatch(p(false), /gh pr merge/)
+  const p = (merge: boolean) =>
+    togetherPrompt({ ids: ['ELBU-3', 'ELBU-4'], command: '/my-exec ELBU-3 ELBU-4', merge, said: 'no new dependencies' })
+  assert.match(p(true), /in this order: ELBU-3, ELBU-4/)
+  assert.match(p(true), /no agent per ticket/)
+  assert.match(p(true), /Never ask me/)
+  assert.match(p(true), /one branch `ship\/elbu-3-elbu-4`/)
+  assert.match(p(true), /My direction for these tickets: no new dependencies/)
+  assert.match(p(true), /gh pr merge --squash/)
+  assert.doesNotMatch(p(false), /gh pr merge/)
   // its lines read as every run's do
-  assert.deepEqual(outcomesIn('ELBU-3 ship/elbu-3-elbu-4 abc1234 shipped\nELBU-4 failed: needs a paid API\nPR https://x/1 merged'), { 'ELBU-3': { outcome: 'shipped', branch: 'ship/elbu-3-elbu-4', sha: 'abc1234' }, 'ELBU-4': { outcome: 'failed', reason: 'needs a paid API' } })
+  assert.deepEqual(
+    outcomesIn('ELBU-3 ship/elbu-3-elbu-4 abc1234 shipped\nELBU-4 failed: needs a paid API\nPR https://x/1 merged'),
+    {
+      'ELBU-3': { outcome: 'shipped', branch: 'ship/elbu-3-elbu-4', sha: 'abc1234' },
+      'ELBU-4': { outcome: 'failed', reason: 'needs a paid API' },
+    },
+  )
 })
 
 test('tickets shipped as one PR stay one group once it is up, even after one of them runs again alone', () => {
@@ -180,8 +279,16 @@ test('tickets shipped as one PR stay one group once it is up, even after one of 
 
 test("a stack run's word per PR: marked, checked, failed, clean, needs you", async () => {
   const { prStatesIn } = await import('./exec.ts')
-  const got = prStatesIn('Done.\nPR #5859: marked 9d2ffe4e94\n- `PR #5860: check failed: the test for /off is missing`\nPR #5861: nothing to change\nPR #5862: needs you: keep A or B? (I pick A)\nPR #5863: checked 75f5b53')
-  assert.deepEqual(got, [{ n: 5859, state: 'marked', sha: '9d2ffe4e94' }, { n: 5860, state: 'check-failed', note: 'the test for /off is missing' }, { n: 5861, state: 'clean' }, { n: 5862, state: 'yours', note: 'keep A or B? (I pick A)' }, { n: 5863, state: 'checked', sha: '75f5b53' }])
+  const got = prStatesIn(
+    'Done.\nPR #5859: marked 9d2ffe4e94\n- `PR #5860: check failed: the test for /off is missing`\nPR #5861: nothing to change\nPR #5862: needs you: keep A or B? (I pick A)\nPR #5863: checked 75f5b53',
+  )
+  assert.deepEqual(got, [
+    { n: 5859, state: 'marked', sha: '9d2ffe4e94' },
+    { n: 5860, state: 'check-failed', note: 'the test for /off is missing' },
+    { n: 5861, state: 'clean' },
+    { n: 5862, state: 'yours', note: 'keep A or B? (I pick A)' },
+    { n: 5863, state: 'checked', sha: '75f5b53' },
+  ])
 })
 
 test('a reply GitHub refused to post is not a failed check', async () => {
@@ -205,8 +312,17 @@ test("a stack's two handovers go as one run per repo, in the order handed (the s
     'HANDOVER ZZ-9: elsewhere',
   ].join('\n')
   const hs = handoversIn(text, ['STACK-o-51'])
-  assert.deepEqual(hs.map((h) => h.id), ['AC-80', 'AC-81', 'ZZ-9'])
+  assert.deepEqual(
+    hs.map((h) => h.id),
+    ['AC-80', 'AC-81', 'ZZ-9'],
+  )
   assert.match(hs[0].brief, /bottom branch\.\n- A blocked job/)
   const g = handoverGroups(hs, (id) => (id.startsWith('ZZ') ? 'o/other' : 'o/mono'))
-  assert.deepEqual(g.map(([r, xs]) => [r, xs.map((h) => h.id)]), [['o/mono', ['AC-80', 'AC-81']], ['o/other', ['ZZ-9']]])
+  assert.deepEqual(
+    g.map(([r, xs]) => [r, xs.map((h) => h.id)]),
+    [
+      ['o/mono', ['AC-80', 'AC-81']],
+      ['o/other', ['ZZ-9']],
+    ],
+  )
 })

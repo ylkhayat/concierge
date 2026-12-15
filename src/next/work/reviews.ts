@@ -7,7 +7,11 @@ import { gistOf, prose, severityOf, wrongOf, type Severity } from './brief.ts'
  *  else their first clause (gistOf). Never the card's cut title. */
 export function summaryOf(said: string, most = 14): string {
   const gist = gistOf(said)
-  const ss = (wrongOf(said, { gist }) || prose(severityOf(said).rest)).match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)?.map((x) => x.trim()).filter((x) => x.length > 1) ?? []
+  const ss =
+    (wrongOf(said, { gist }) || prose(severityOf(said).rest))
+      .match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)
+      ?.map((x) => x.trim())
+      .filter((x) => x.length > 1) ?? []
   const fit = ss.find((x) => x.split(/\s+/).length <= most)
   return fit ?? gistOf(said, most)
 }
@@ -18,7 +22,13 @@ type Row = { key: string; sev?: string; state?: string }
 /** The rows that fit in `room`, in their own order; the least urgent (severity, then state, then the latest) fold away. */
 export function foldOf<T extends Row>(rows: T[], room: number): { shown: T[]; folded: number } {
   if (rows.length <= room) return { shown: rows, folded: 0 }
-  const keep = new Set(rows.map((r, i) => ({ r, i, u: (URGENT[r.sev as Severity] ?? 2) * 10 + (STATE[r.state ?? ''] ?? 3) })).sort((a, b) => a.u - b.u || a.i - b.i).slice(0, Math.max(0, room)).map((x) => x.r.key))
+  const keep = new Set(
+    rows
+      .map((r, i) => ({ r, i, u: (URGENT[r.sev as Severity] ?? 2) * 10 + (STATE[r.state ?? ''] ?? 3) }))
+      .sort((a, b) => a.u - b.u || a.i - b.i)
+      .slice(0, Math.max(0, room))
+      .map((x) => x.r.key),
+  )
   const shown = rows.filter((r) => keep.has(r.key))
   return { shown, folded: rows.length - shown.length }
 }
@@ -28,7 +38,13 @@ export function foldOf<T extends Row>(rows: T[], room: number): { shown: T[]; fo
 export function settlesOf(steps: { text: string }[], threads: { key: string; path?: string }[]): string[] | undefined {
   const text = steps.map((s) => s.text).join(' ')
   if (!threads.length) return undefined
-  if (/\b(all|every|each|the)\s+(\w+\s+)?(review\s+)?(threads?|comments?|review(er)?s?'?\s+(points|asks))\b/i.test(text)) return threads.map((t) => t.key)
-  const hit = threads.filter((t) => { const f = t.path?.split('/').pop(); return f && text.includes(f) })
+  if (
+    /\b(all|every|each|the)\s+(\w+\s+)?(review\s+)?(threads?|comments?|review(er)?s?'?\s+(points|asks))\b/i.test(text)
+  )
+    return threads.map((t) => t.key)
+  const hit = threads.filter((t) => {
+    const f = t.path?.split('/').pop()
+    return f && text.includes(f)
+  })
   return hit.length ? hit.map((t) => t.key) : undefined
 }

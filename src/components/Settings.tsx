@@ -1,4 +1,22 @@
-import { ArrowLeft, BookOpen, Bot, Network, Palette, Search, Workflow, Coins, FolderGit2, ShieldCheck, Gauge, PlugZap, Settings2, Sparkles, UsersRound, Wand, type LucideIcon } from 'lucide-react'
+import {
+  ArrowLeft,
+  BookOpen,
+  Bot,
+  Network,
+  Palette,
+  Search,
+  Workflow,
+  Coins,
+  FolderGit2,
+  ShieldCheck,
+  Gauge,
+  PlugZap,
+  Settings2,
+  Sparkles,
+  UsersRound,
+  Wand,
+  type LucideIcon,
+} from 'lucide-react'
 import { ReviewIn } from './ReviewIn.tsx'
 import { usePhone } from './NextPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -32,30 +50,100 @@ export { forgetSkills, SkillSources, skillsFor, type FoundSkill } from '../setti
 export { WorkflowCard } from '../settings/Workflows.tsx'
 export { guessSkill } from '../skillGuess.ts'
 
-const ALIAS: Partial<Record<SettingsTab, SettingsTab>> = { general: 'workflows', exec: 'workflows', agents: 'accounts', usage: 'spend', company: 'compliance' }
+const ALIAS: Partial<Record<SettingsTab, SettingsTab>> = {
+  general: 'workflows',
+  exec: 'workflows',
+  agents: 'accounts',
+  usage: 'spend',
+  company: 'compliance',
+}
 
 type Page = { id: SettingsTab; label: string; hint: string; icon: LucideIcon }
 
 const NAV: { group: string; pages: Page[] }[] = [
-  { group: 'Start', pages: [{ id: 'overview', label: SETTINGS.overview, hint: 'What runs when, with which skill, on which account', icon: Workflow }] },
-  { group: 'Work', pages: [
-    { id: 'roles', label: SETTINGS.roles, hint: 'The roles you work as, and what each one runs', icon: UsersRound },
-    { id: 'workflows', label: SETTINGS.workflows, hint: 'What starts a review, a revision or a ticket, and the command each runs', icon: Wand },
-    { id: 'skills', label: SETTINGS.skills, hint: 'Where the skills come from, which one each feature runs, and your organization’s', icon: Sparkles },
-    { id: 'limits', label: SETTINGS.limits, hint: 'How much runs at once, what it may spend, and what a run may use without asking', icon: Gauge },
-    { id: 'accounts', label: SETTINGS.accounts, hint: 'Claude, OpenAI, Copilot, Gemini or Llama, and which one takes what', icon: Bot },
-    { id: 'spend', label: SETTINGS.spend, hint: 'What the runs cost, by account and by day', icon: Coins },
-    { id: 'compliance', label: SETTINGS.compliance, hint: 'What plans are checked against (regions, certifications, data, reviews) and the people who build them', icon: ShieldCheck },
-  ] },
-  { group: 'Sources', pages: [
-    { id: 'repos', label: SETTINGS.repos, hint: 'The organizations Concierge works with and the repositories it watches in each, where they live, their codebase maps', icon: FolderGit2 },
-    { id: 'connections', label: SETTINGS.connections, hint: 'Databases and services the agents can reach', icon: PlugZap },
-    { id: 'machines', label: SETTINGS.machines, hint: 'Where Concierge runs, your tailnet, sync and updates', icon: Network },
-  ] },
-  { group: 'You', pages: [
-    { id: 'appearance', label: SETTINGS.appearance, hint: 'How it looks in this browser, and how links and the terminal open', icon: Palette },
-    { id: 'about', label: SETTINGS.about, hint: 'Setup, the settings file and shortcuts', icon: BookOpen },
-  ] },
+  {
+    group: 'Start',
+    pages: [
+      {
+        id: 'overview',
+        label: SETTINGS.overview,
+        hint: 'What runs when, with which skill, on which account',
+        icon: Workflow,
+      },
+    ],
+  },
+  {
+    group: 'Work',
+    pages: [
+      { id: 'roles', label: SETTINGS.roles, hint: 'The roles you work as, and what each one runs', icon: UsersRound },
+      {
+        id: 'workflows',
+        label: SETTINGS.workflows,
+        hint: 'What starts a review, a revision or a ticket, and the command each runs',
+        icon: Wand,
+      },
+      {
+        id: 'skills',
+        label: SETTINGS.skills,
+        hint: 'Where the skills come from, which one each feature runs, and your organization’s',
+        icon: Sparkles,
+      },
+      {
+        id: 'limits',
+        label: SETTINGS.limits,
+        hint: 'How much runs at once, what it may spend, and what a run may use without asking',
+        icon: Gauge,
+      },
+      {
+        id: 'accounts',
+        label: SETTINGS.accounts,
+        hint: 'Claude, OpenAI, Copilot, Gemini or Llama, and which one takes what',
+        icon: Bot,
+      },
+      { id: 'spend', label: SETTINGS.spend, hint: 'What the runs cost, by account and by day', icon: Coins },
+      {
+        id: 'compliance',
+        label: SETTINGS.compliance,
+        hint: 'What plans are checked against (regions, certifications, data, reviews) and the people who build them',
+        icon: ShieldCheck,
+      },
+    ],
+  },
+  {
+    group: 'Sources',
+    pages: [
+      {
+        id: 'repos',
+        label: SETTINGS.repos,
+        hint: 'The organizations Concierge works with and the repositories it watches in each, where they live, their codebase maps',
+        icon: FolderGit2,
+      },
+      {
+        id: 'connections',
+        label: SETTINGS.connections,
+        hint: 'Databases and services the agents can reach',
+        icon: PlugZap,
+      },
+      {
+        id: 'machines',
+        label: SETTINGS.machines,
+        hint: 'Where Concierge runs, your tailnet, sync and updates',
+        icon: Network,
+      },
+    ],
+  },
+  {
+    group: 'You',
+    pages: [
+      {
+        id: 'appearance',
+        label: SETTINGS.appearance,
+        hint: 'How it looks in this browser, and how links and the terminal open',
+        icon: Palette,
+      },
+      { id: 'about', label: SETTINGS.about, hint: 'Setup, the settings file and shortcuts', icon: BookOpen },
+    ],
+  },
 ]
 
 const PAGES = NAV.flatMap((g) => g.pages)
@@ -67,10 +155,30 @@ const GROUPS_NEXT: typeof NAV = [{ group: 'Work', pages: [...NAV[0].pages, ...NA
  * Settings, as a page of its own: grouped navigation, a search over every setting, and "How it works" first, so what
  * runs when (and with which skill and account) is the first thing you read. Esc or Back returns to where you were.
  */
-export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose, health, theme, onTheme, toast: shout, onSetup, embedded, single }: {
+export function SettingsDialog({
+  open,
+  tab: initial = 'overview',
+  onTab,
+  onClose,
+  health,
+  theme,
+  onTheme,
+  toast: shout,
+  onSetup,
+  embedded,
+  single,
+}: {
   single?: boolean // embedded in one pane (a narrow window): the sections are a list of their own, a page has its way back to it
   embedded?: boolean // inside the new shell's content area (its rail stays): no layer, no top bar; the sections are the list column
-  open: boolean; tab?: SettingsTab; onTab?: (t: SettingsTab) => void; onClose: () => void; health?: Health; theme: Theme; onTheme: (t: Theme) => void; toast: Toast; onSetup: () => void
+  open: boolean
+  tab?: SettingsTab
+  onTab?: (t: SettingsTab) => void
+  onClose: () => void
+  health?: Health
+  theme: Theme
+  onTheme: (t: Theme) => void
+  toast: Toast
+  onSetup: () => void
 }) {
   const [tab, setTabState] = useState<SettingsTab>(ALIAS[initial] ?? initial)
   const [setup, setSetup] = useState<SetupView>()
@@ -83,42 +191,97 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
   const [fail, setFail] = useState<{ at: Element; why: string }>()
   const toast: Toast = (m, tone) => {
     if (tone === 'error' && lastRow.current?.isConnected) return setFail({ at: lastRow.current, why: m })
-    setFail(undefined); shout(m, tone)
+    setFail(undefined)
+    shout(m, tone)
   }
-  const touched = (e: { target: EventTarget }) => { const row = (e.target as Element).closest?.(`[${ROW}]`) ?? null; if (row !== lastRow.current) { lastRow.current = row; setFail(undefined) } }
-  const loadSetup = (tries = 0): void => { setSetupFailed(undefined); api('/setup').then(setSetup, (e: Error) => (tries < 10 ? void setTimeout(() => loadSetup(tries + 1), 3000) : setSetupFailed(e.message))) }
+  const touched = (e: { target: EventTarget }) => {
+    const row = (e.target as Element).closest?.(`[${ROW}]`) ?? null
+    if (row !== lastRow.current) {
+      lastRow.current = row
+      setFail(undefined)
+    }
+  }
+  const loadSetup = (tries = 0): void => {
+    setSetupFailed(undefined)
+    api('/setup').then(setSetup, (e: Error) =>
+      tries < 10 ? void setTimeout(() => loadSetup(tries + 1), 3000) : setSetupFailed(e.message),
+    )
+  }
   // the server may be restarting (an update): asked again every 3s for half a minute before it says so
-  useEffect(() => { if (open) { setTabState(ALIAS[initial] ?? initial); loadSetup() } }, [open, initial]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (open) {
+      setTabState(ALIAS[initial] ?? initial)
+      loadSetup()
+    }
+  }, [open, initial]) // eslint-disable-line react-hooks/exhaustive-deps
   // a phone: the sections are a list of their own (opened from the tab bar), a page is a screen with its way back to
   // them; not a strip of tabs to scroll sideways over a page. A page asked for by name (Adjust, Open Ship settings) opens
   const phone = usePhone() || !!single
   const [sections, setSections] = useState(false)
-  useEffect(() => { if (open) setSections(initial === 'general' || initial === 'overview') }, [open, initial])
+  useEffect(() => {
+    if (open) setSections(initial === 'general' || initial === 'overview')
+  }, [open, initial])
   const list = phone && sections
   useEffect(() => {
     if (!open) return
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector(':popover-open, dialog[open]')) { e.preventDefault(); onClose() } }
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector(':popover-open, dialog[open]')) {
+        e.preventDefault()
+        onClose()
+      }
+    }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
   }, [open, onClose])
   if (!open) return null
-  const go = (t: SettingsTab) => { setTabState(t); onTab?.(t); setQ(''); setSections(false) }
+  const go = (t: SettingsTab) => {
+    setTabState(t)
+    onTab?.(t)
+    setQ('')
+    setSections(false)
+  }
   // (the row is taken when the write starts: a field saved as you leave it has lost the focus by the time it fails)
-  const save: Save = (path, body, msg) => { const at = lastRow.current; return api(path, body).then((r) => { toast(msg); return r }, (e: Error) => { if (at?.isConnected) setFail({ at, why: e.message }); else shout(e.message, 'error'); throw e }) }
-  const saveConfig: SaveConfig = (body, msg) => save('/config', body, msg).then((s) => setSetup(s as SetupView)).catch(() => {})
+  const save: Save = (path, body, msg) => {
+    const at = lastRow.current
+    return api(path, body).then(
+      (r) => {
+        toast(msg)
+        return r
+      },
+      (e: Error) => {
+        if (at?.isConnected) setFail({ at, why: e.message })
+        else shout(e.message, 'error')
+        throw e
+      },
+    )
+  }
+  const saveConfig: SaveConfig = (body, msg) =>
+    save('/config', body, msg)
+      .then((s) => setSetup(s as SetupView))
+      .catch(() => {})
   const uses = (w: 'review' | 'exec') => !setup || setup.config.workspaces.includes(w)
   const current = PAGES.find((t) => t.id === tab) ?? PAGES[0]
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  const hits = words.length ? SETTINGS_INDEX.filter((x) => words.every((w) => `${x.say} ${x.has}`.toLowerCase().includes(w))).slice(0, 8) : []
+  const hits = words.length
+    ? SETTINGS_INDEX.filter((x) => words.every((w) => `${x.say} ${x.has}`.toLowerCase().includes(w))).slice(0, 8)
+    : []
   // a result opens its page and shows where the setting is: scrolled to, and lit for a moment
   const find = (x: Found) => {
     go(x.page)
     setTimeout(() => {
-      const el = [...(main.current?.querySelectorAll<HTMLElement>('h3, p, span, label') ?? [])].find((e) => e.childElementCount === 0 && e.textContent?.trim() === x.has)
+      const el = [...(main.current?.querySelectorAll<HTMLElement>('h3, p, span, label') ?? [])].find(
+        (e) => e.childElementCount === 0 && e.textContent?.trim() === x.has,
+      )
       const row = el?.closest<HTMLElement>('section, [data-row]') ?? el
       if (!row) return
       row.scrollIntoView({ block: 'center', behavior: smooth() })
-      row.animate([{ boxShadow: '0 0 0 2px var(--accent), 0 0 0 8px var(--accent-soft)' }, { boxShadow: '0 0 0 2px transparent, 0 0 0 8px transparent' }], { duration: 1600, easing: 'ease-out' })
+      row.animate(
+        [
+          { boxShadow: '0 0 0 2px var(--accent), 0 0 0 8px var(--accent-soft)' },
+          { boxShadow: '0 0 0 2px transparent, 0 0 0 8px transparent' },
+        ],
+        { duration: 1600, easing: 'ease-out' },
+      )
     }, 320) // after the page has drawn (its rise-in)
   }
 
@@ -126,16 +289,34 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
     <div className={embedded ? 'relative' : 'relative ml-auto w-[min(360px,50vw)]'}>
       <label className="flex items-center gap-2 card px-3 py-1.5">
         <Search className="size-4 text-fg-4" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting…" aria-label="Find a setting"
-               onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) find(hits[0]); if (e.key === 'Escape') { e.stopPropagation(); setQ('') } }}
-               className="w-full bg-transparent text-body outline-none placeholder:text-fg-4" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Find a setting…"
+          aria-label="Find a setting"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && hits[0]) find(hits[0])
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              setQ('')
+            }
+          }}
+          className="w-full bg-transparent text-body outline-none placeholder:text-fg-4"
+        />
       </label>
       {words.length > 0 && (
         <ul className="absolute inset-x-0 top-full z-10 mt-1.5 overflow-hidden rounded-ctl bg-surface-2 p-1 shadow-e3">
           {hits.map((x) => (
-            <li key={x.say}><Button variant="bare" onClick={() => find(x)} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov">
-              <span className="min-w-0 flex-1 truncate">{x.say}</span><span className="text-meta text-fg-4">{SETTINGS[x.page]}</span>
-            </Button></li>
+            <li key={x.say}>
+              <Button
+                variant="bare"
+                onClick={() => find(x)}
+                className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov"
+              >
+                <span className="min-w-0 flex-1 truncate">{x.say}</span>
+                <span className="text-meta text-fg-4">{SETTINGS[x.page]}</span>
+              </Button>
+            </li>
           ))}
           {!hits.length && <li className="px-2.5 py-2 text-small text-fg-3">No setting matches “{q.trim()}”.</li>}
         </ul>
@@ -146,83 +327,219 @@ export function SettingsDialog({ open, tab: initial = 'overview', onTab, onClose
   const body = (
     <>
       {!embedded && (
-      <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 md:px-6">
-        <Button variant="bare" onClick={onClose} className="inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-small font-medium text-fg-3 transition-colors hov hover:text-fg-1"><ArrowLeft className="size-4" />Back</Button>
-        <h1 className="flex items-center gap-2 text-title font-semibold"><Settings2 className="size-4 text-fg-4" />Settings</h1>
-        {search}
-      </header>
+        <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 md:px-6">
+          <Button
+            variant="bare"
+            onClick={onClose}
+            className="inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-small font-medium text-fg-3 transition-colors hov hover:text-fg-1"
+          >
+            <ArrowLeft className="size-4" />
+            Back
+          </Button>
+          <h1 className="flex items-center gap-2 text-title font-semibold">
+            <Settings2 className="size-4 text-fg-4" />
+            Settings
+          </h1>
+          {search}
+        </header>
       )}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Settings sections" className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} ${single ? '' : 'md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3'} ${embedded ? 'md:pb-5 md:pt-0' : 'md:py-5'}`} style={embedded && !single ? { width: 'var(--settings-nav, 15rem)' } : undefined}>
-          {embedded && <div className={`${single ? 'block' : 'hidden md:block'} shrink-0 space-y-2 pb-2`}><h1 className="flex h-14 items-center px-2 text-title font-semibold">Settings</h1>{search}</div>}
+        <nav
+          aria-label="Settings sections"
+          className={`${phone ? (list ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4' : 'hidden') : 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2'} ${single ? '' : 'md:w-60 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r md:px-3'} ${embedded ? 'md:pb-5 md:pt-0' : 'md:py-5'}`}
+          style={embedded && !single ? { width: 'var(--settings-nav, 15rem)' } : undefined}
+        >
+          {embedded && (
+            <div className={`${single ? 'block' : 'hidden md:block'} shrink-0 space-y-2 pb-2`}>
+              <h1 className="flex h-14 items-center px-2 text-title font-semibold">Settings</h1>
+              {search}
+            </div>
+          )}
           {(embedded ? GROUPS_NEXT : NAV).map((g) => (
             <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
-              {embedded ? <h2 className={`label h-8 items-center px-2.5 text-fg-4 md:flex ${list ? 'flex' : 'hidden'}`}>{g.group}</h2>
-                : <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>{g.group}</p>}
-              {g.pages.filter((t) => t.id !== 'workflows' || uses('review') || uses('exec')).map((t) => (
-                <Button variant="bare" key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id} tip={t.hint}
-                        className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}>
-                  <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />{t.label}
-                </Button>
-              ))}
+              {embedded ? (
+                <h2 className={`label h-8 items-center px-2.5 text-fg-4 md:flex ${list ? 'flex' : 'hidden'}`}>
+                  {g.group}
+                </h2>
+              ) : (
+                <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>
+                  {g.group}
+                </p>
+              )}
+              {g.pages
+                .filter((t) => t.id !== 'workflows' || uses('review') || uses('exec'))
+                .map((t) => (
+                  <Button
+                    variant="bare"
+                    key={t.id}
+                    onClick={() => go(t.id)}
+                    aria-current={tab === t.id}
+                    tip={t.hint}
+                    className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}
+                  >
+                    <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />
+                    {t.label}
+                  </Button>
+                ))}
             </div>
           ))}
         </nav>
-        <main ref={main} onClickCapture={touched} onFocusCapture={touched} className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${list ? 'hidden' : ''}`}>
-          <RowFail.Provider value={fail ?? {}}><LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
-          <Caught key={tab} what={`Settings: ${current.label}`}>
-          <div className="mx-auto max-w-[880px] animate-[rise-in_220ms_var(--ease-snappy)] space-y-6 px-4 pb-16 pt-6 md:px-8">
-            {phone && !embedded && <button onClick={() => setSections(true)} className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"><ArrowLeft className="size-4" />{single ? 'Settings' : 'All settings'}</button>}
-            {/* embedded in one pane: the way back to the sections is in the heading, as the other views have it */}
-            <header className={phone && embedded ? 'flex items-start gap-2' : undefined}>
-              {phone && embedded && <Button variant="ghost" size="sm" icon={ArrowLeft} label="All settings" onClick={() => setSections(true)} className="mt-1 shrink-0" />}
-              <div className="min-w-0">
-                <h2 className="text-display font-semibold">{current.label}</h2>
-                <p className="mt-1 text-body text-fg-3">{current.hint}</p>
-              </div>
-            </header>
-            {/* the page's parts read their own data: shown together once they are in, not one after another */}
-            <Settled className="space-y-6">
-            {tab === 'overview' && <HowItWorks setup={setup} health={health} go={go} />}
-            {tab === 'workflows' && <>
-              <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
-              <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-              {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
-            </>}
-            {tab === 'skills' && <Skills setup={setup} toast={toast} saveConfig={saveConfig} reload={() => api('/setup?fresh=1').then(setSetup)} />}
-            {/* every ceiling in one place: how many at once, how much money, which tools */}
-            {tab === 'limits' && <>
-              <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-              <Usage part="limits" health={health} setup={setup} save={save} saveConfig={saveConfig} />
-              {uses('exec') && <Exec setup={setup} saveConfig={saveConfig} />}
-            </>}
-            {tab === 'roles' && <RolesSettings />}
-            {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
-            {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
-            {tab === 'spend' && <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />}
-            {tab === 'repos' && (setup ? <Repositories setup={setup} health={health} toast={toast} saveConfig={saveConfig} reload={() => api('/setup?fresh=1').then(setSetup)} />
-              // never the workspaces drawn empty while their repositories haven't come
-              : <p className="flex items-center gap-2 py-6 text-small text-fg-3">{setupFailed
-                ? <>Couldn't read the repositories ({setupFailed}). <Button variant="bare" onClick={() => loadSetup()} className="font-medium text-accent-text hover:underline">Try again</Button></>
-                : <><Spinner size="md" />Loading the repositories…</>}</p>)}
-            {tab === 'connections' && <><SharedKeys /><Connections toast={toast} /></>}
-            {tab === 'machines' && <><Access toast={toast} /><MachinesSettings /><Update /><LiveUpdates toast={toast} />
-              <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
-                <summary className="cursor-pointer px-3.5 py-2.5 text-small font-medium text-fg-3 hover:text-fg-1">Advanced: control plane, sync, tailnet, machine key</summary>
-                <div className="space-y-5 px-3.5 pt-1"><JoinRequests /><Machines /><MachineKey /><Tailnet /></div>
-              </details></>}
-            {tab === 'appearance' && <Appearance setup={setup} theme={theme} onTheme={onTheme} saveConfig={saveConfig} />}
-            {tab === 'about' && <About setup={setup} onSetup={() => { onClose(); onSetup() }} />}
-            </Settled>
-          </div>
-          </Caught>
-          </LoadFail.Provider></RowFail.Provider>
+        <main
+          ref={main}
+          onClickCapture={touched}
+          onFocusCapture={touched}
+          className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${list ? 'hidden' : ''}`}
+        >
+          <RowFail.Provider value={fail ?? {}}>
+            <LoadFail.Provider value={setupFailed && !setup ? { error: setupFailed, retry: () => loadSetup() } : {}}>
+              <Caught key={tab} what={`Settings: ${current.label}`}>
+                <div className="mx-auto max-w-[880px] animate-[rise-in_220ms_var(--ease-snappy)] space-y-6 px-4 pb-16 pt-6 md:px-8">
+                  {phone && !embedded && (
+                    <button
+                      onClick={() => setSections(true)}
+                      className="btn-ghost -mx-2.5 -my-2 inline-flex min-h-10 items-center gap-1.5"
+                    >
+                      <ArrowLeft className="size-4" />
+                      {single ? 'Settings' : 'All settings'}
+                    </button>
+                  )}
+                  {/* embedded in one pane: the way back to the sections is in the heading, as the other views have it */}
+                  <header className={phone && embedded ? 'flex items-start gap-2' : undefined}>
+                    {phone && embedded && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={ArrowLeft}
+                        label="All settings"
+                        onClick={() => setSections(true)}
+                        className="mt-1 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <h2 className="text-display font-semibold">{current.label}</h2>
+                      <p className="mt-1 text-body text-fg-3">{current.hint}</p>
+                    </div>
+                  </header>
+                  {/* the page's parts read their own data: shown together once they are in, not one after another */}
+                  <Settled className="space-y-6">
+                    {tab === 'overview' && <HowItWorks setup={setup} health={health} go={go} />}
+                    {tab === 'workflows' && (
+                      <>
+                        <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />
+                        <Workflows part="views" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                        {uses('review') && setup && <ReviewIn setup={setup} onSaved={setSetup} />}
+                      </>
+                    )}
+                    {tab === 'skills' && (
+                      <Skills
+                        setup={setup}
+                        toast={toast}
+                        saveConfig={saveConfig}
+                        reload={() => api('/setup?fresh=1').then(setSetup)}
+                      />
+                    )}
+                    {/* every ceiling in one place: how many at once, how much money, which tools */}
+                    {tab === 'limits' && (
+                      <>
+                        <Workflows part="runs" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                        <Usage part="limits" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                        {uses('exec') && <Exec setup={setup} saveConfig={saveConfig} />}
+                      </>
+                    )}
+                    {tab === 'roles' && <RolesSettings />}
+                    {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
+                    {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
+                    {tab === 'spend' && (
+                      <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />
+                    )}
+                    {tab === 'repos' &&
+                      (setup ? (
+                        <Repositories
+                          setup={setup}
+                          health={health}
+                          toast={toast}
+                          saveConfig={saveConfig}
+                          reload={() => api('/setup?fresh=1').then(setSetup)}
+                        />
+                      ) : (
+                        // never the workspaces drawn empty while their repositories haven't come
+                        <p className="flex items-center gap-2 py-6 text-small text-fg-3">
+                          {setupFailed ? (
+                            <>
+                              Couldn't read the repositories ({setupFailed}).{' '}
+                              <Button
+                                variant="bare"
+                                onClick={() => loadSetup()}
+                                className="font-medium text-accent-text hover:underline"
+                              >
+                                Try again
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Spinner size="md" />
+                              Loading the repositories…
+                            </>
+                          )}
+                        </p>
+                      ))}
+                    {tab === 'connections' && (
+                      <>
+                        <SharedKeys />
+                        <Connections toast={toast} />
+                      </>
+                    )}
+                    {tab === 'machines' && (
+                      <>
+                        <Access toast={toast} />
+                        <MachinesSettings />
+                        <Update />
+                        <LiveUpdates toast={toast} />
+                        <details className="group/adv rounded-ctl ring-1 ring-line [&[open]]:pb-3">
+                          <summary className="cursor-pointer px-3.5 py-2.5 text-small font-medium text-fg-3 hover:text-fg-1">
+                            Advanced: control plane, sync, tailnet, machine key
+                          </summary>
+                          <div className="space-y-5 px-3.5 pt-1">
+                            <JoinRequests />
+                            <Machines />
+                            <MachineKey />
+                            <Tailnet />
+                          </div>
+                        </details>
+                      </>
+                    )}
+                    {tab === 'appearance' && (
+                      <Appearance setup={setup} theme={theme} onTheme={onTheme} saveConfig={saveConfig} />
+                    )}
+                    {tab === 'about' && (
+                      <About
+                        setup={setup}
+                        onSetup={() => {
+                          onClose()
+                          onSetup()
+                        }}
+                      />
+                    )}
+                  </Settled>
+                </div>
+              </Caught>
+            </LoadFail.Provider>
+          </RowFail.Provider>
         </main>
       </div>
     </>
   )
   // embedded: in the new shell's content area (its rail stays); otherwise a layer over the whole window
-  return embedded
-    ? <section aria-label="Settings" className="flex h-full min-h-0 flex-col text-fg-1">{body}</section>
-    : <Shell label="Settings" className="grain fixed inset-0 z-50 flex animate-[fade-in_160ms] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-fg-1">{body}</Shell>
+  return embedded ? (
+    <section aria-label="Settings" className="flex h-full min-h-0 flex-col text-fg-1">
+      {body}
+    </section>
+  ) : (
+    <Shell
+      label="Settings"
+      className="grain fixed inset-0 z-50 flex animate-[fade-in_160ms] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-fg-1"
+    >
+      {body}
+    </Shell>
+  )
 }

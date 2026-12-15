@@ -13,8 +13,15 @@ import { designNow } from './lib.ts'
 // Settings → Interface size can fix it instead ('ui-scale' in this browser: 'auto' or a factor like '1.15').
 const fit = () => {
   let pick = 'auto'
-  try { pick = localStorage.getItem('ui-scale') ?? 'auto' } catch { /* private window */ }
-  const z = pick !== 'auto' && Number(pick) > 0 ? Number(pick) : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
+  try {
+    pick = localStorage.getItem('ui-scale') ?? 'auto'
+  } catch {
+    /* private window */
+  }
+  const z =
+    pick !== 'auto' && Number(pick) > 0
+      ? Number(pick)
+      : Math.min(1.4, Math.max(1, Math.round((innerWidth / 2400) * 20) / 20))
   document.documentElement.style.zoom = String(z)
   document.documentElement.style.setProperty('--z', String(z))
 }
@@ -25,8 +32,18 @@ addEventListener('resize', fit)
 // full desktop one anyway (kept for the tab)
 // (also a phone on its side: wide enough for the desktop app, but 390px tall, where its rail and list left no room)
 const PHONE = '(max-width: 767px), (max-height: 500px) and (pointer: coarse)'
-try { if (new URLSearchParams(location.search).has('desktop')) sessionStorage.setItem('desktop', '1') } catch { /* private window */ }
-const wantsDesktop = () => { try { return sessionStorage.getItem('desktop') === '1' } catch { return false } }
+try {
+  if (new URLSearchParams(location.search).has('desktop')) sessionStorage.setItem('desktop', '1')
+} catch {
+  /* private window */
+}
+const wantsDesktop = () => {
+  try {
+    return sessionStorage.getItem('desktop') === '1'
+  } catch {
+    return false
+  }
+}
 // a phone loads the phone's app and a desktop the desktop's: neither carries the other
 const App = lazy(() => import('./App.tsx').then((m) => ({ default: m.App })))
 // the new design (src/next), behind its switch (lib.ts designNow): the desktop's only, the phone's app is the same in both
@@ -34,11 +51,32 @@ const NextApp = lazy(() => import('./next/NextApp.tsx').then((m) => ({ default: 
 const MobileApp = lazy(() => import('./mobile/MobileApp.tsx').then((m) => ({ default: m.MobileApp })))
 function Root() {
   const [phone, setPhone] = useState(() => matchMedia(PHONE).matches && !wantsDesktop())
-  useEffect(() => { const m = matchMedia(PHONE); const f = () => setPhone(m.matches && !wantsDesktop()); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
-  return <Caught what="Concierge"><Suspense fallback={null}>{phone ? <MobileApp /> : designNow() === 'next' ? <NextApp /> : <App />}</Suspense></Caught>
+  useEffect(() => {
+    const m = matchMedia(PHONE)
+    const f = () => setPhone(m.matches && !wantsDesktop())
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
+  return (
+    <Caught what="Concierge">
+      <Suspense fallback={null}>{phone ? <MobileApp /> : designNow() === 'next' ? <NextApp /> : <App />}</Suspense>
+    </Caught>
+  )
 }
 
 // the dev server's gallery of parts (src/dev/Gallery.tsx): never in a build
 const gallery = import.meta.env.DEV && new URLSearchParams(location.search).has('gallery')
-const Gallery = !gallery ? undefined : new URLSearchParams(location.search).get('gallery') === 'design' ? (await import('./dev/DesignSheet.tsx')).DesignSheet : new URLSearchParams(location.search).get('gallery') === 'feedback' ? (await import('./dev/Feedback.tsx')).Feedback : new URLSearchParams(location.search).get('gallery') === 'stacks' ? (await import('./dev/StackSheet.tsx')).StackSheet : (await import('./dev/Gallery.tsx')).Gallery
-createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queryClient}>{Gallery ? <Gallery /> : <Root />}</QueryClientProvider></StrictMode>)
+const Gallery = !gallery
+  ? undefined
+  : new URLSearchParams(location.search).get('gallery') === 'design'
+    ? (await import('./dev/DesignSheet.tsx')).DesignSheet
+    : new URLSearchParams(location.search).get('gallery') === 'feedback'
+      ? (await import('./dev/Feedback.tsx')).Feedback
+      : new URLSearchParams(location.search).get('gallery') === 'stacks'
+        ? (await import('./dev/StackSheet.tsx')).StackSheet
+        : (await import('./dev/Gallery.tsx')).Gallery
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>{Gallery ? <Gallery /> : <Root />}</QueryClientProvider>
+  </StrictMode>,
+)

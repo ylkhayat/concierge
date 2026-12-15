@@ -14,7 +14,16 @@ const KEEP = 20_000
 const TRIM_EVERY = 10 * 60_000 // and trimmed by the clock: a count of this process's writes never got there across restarts
 
 /** One event of the event log as the table holds it: what it is about (entity, ent), which run, where it went, who wrote it, and its line. */
-export type EventRow = { at: string; entity: string; ent: string; run: string; to: string; cause: string; machine: string; body: string }
+export type EventRow = {
+  at: string
+  entity: string
+  ent: string
+  run: string
+  to: string
+  cause: string
+  machine: string
+  body: string
+}
 /** How opening went for the shape: a step that failed (the database is as it was before it), or a copy that couldn't be kept. */
 export type MigrationFailure = { n: number; name: string; error: string }
 export type OpenOptions = {
@@ -38,7 +47,16 @@ export class StateDb {
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;')
     if (opts.check) {
       const wrong = this.check()
-      if (wrong.length) { try { this.db.close() } catch { /* as it is */ } throw new Error(`it is damaged: ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? `; and ${wrong.length - 3} more` : ''}`) }
+      if (wrong.length) {
+        try {
+          this.db.close()
+        } catch {
+          /* as it is */
+        }
+        throw new Error(
+          `it is damaged: ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? `; and ${wrong.length - 3} more` : ''}`,
+        )
+      }
     }
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL) STRICT;
@@ -56,28 +74,47 @@ export class StateDb {
    * own values, which both read (87 MB of state: 140 ms cold, 22 ms warm, either way; dev/overhaul/storage.md).
    */
   check(): string[] {
-    try { return (this.db.prepare('PRAGMA integrity_check(20)').all() as { integrity_check: string }[]).map((r) => r.integrity_check).filter((x) => x !== 'ok') }
-    catch (e) { return [(e as Error).message] }
+    try {
+      return (this.db.prepare('PRAGMA integrity_check(20)').all() as { integrity_check: string }[])
+        .map((r) => r.integrity_check)
+        .filter((x) => x !== 'ok')
+    } catch (e) {
+      return [(e as Error).message]
+    }
   }
   /** The number of the last step of the shape this database has taken (0: the three tables it began with). */
-  get schema(): number { return Number(this.getKv('schema') ?? 0) || 0 }
+  get schema(): number {
+    return Number(this.getKv('schema') ?? 0) || 0
+  }
   /**
    * Take the steps this database hasn't yet (migrations/index.ts), in order, each in its own transaction with its
    * number: a step either happened whole and is counted, or didn't happen. The first that fails stops the rest, is said,
    * and is tried again at the next opening.
    */
   private migrate(list: Migration[], before?: OpenOptions['before']) {
-    const from = this.schema, todo = list.filter((m) => m.n > from).sort((a, b) => a.n - b.n)
+    const from = this.schema,
+      todo = list.filter((m) => m.n > from).sort((a, b) => a.n - b.n)
     const known = list.reduce((n, m) => Math.max(n, m.n), 0)
-    if (from > known) console.warn(`state: this database is at step ${from} of its shape and this version knows ${known}: opened as it is (a newer version made it)`)
+    if (from > known)
+      console.warn(
+        `state: this database is at step ${from} of its shape and this version knows ${known}: opened as it is (a newer version made it)`,
+      )
     if (!todo.length) return
     const to = todo.at(-1)!.n
     // a database with nothing in it has nothing to lose: no copy
     const fresh = this.empty && this.head() === 0
     if (before && !fresh) {
-      try { before(this, from, to) } catch (e) {
-        this.failed = { n: todo[0].n, name: todo[0].name, error: `no copy could be kept first (${(e as Error).message})` }
-        console.error(`state: the database stays at step ${from} of its shape: ${this.failed.error}. Step ${todo[0].n} (${todo[0].name}) is tried again at the next start.`)
+      try {
+        before(this, from, to)
+      } catch (e) {
+        this.failed = {
+          n: todo[0].n,
+          name: todo[0].name,
+          error: `no copy could be kept first (${(e as Error).message})`,
+        }
+        console.error(
+          `state: the database stays at step ${from} of its shape: ${this.failed.error}. Step ${todo[0].n} (${todo[0].name}) is tried again at the next start.`,
+        )
         return
       }
     }
@@ -88,13 +125,20 @@ export class StateDb {
         this.setKv('schema', String(m.n))
         this.db.exec('COMMIT')
       } catch (e) {
-        try { this.db.exec('ROLLBACK') } catch { /* SQLite already rolled it back */ }
+        try {
+          this.db.exec('ROLLBACK')
+        } catch {
+          /* SQLite already rolled it back */
+        }
         this.failed = { n: m.n, name: m.name, error: (e as Error).message }
-        console.error(`state: step ${m.n} of the database's shape (${m.name}) failed and was undone: ${this.failed.error}. The database is as it was, at step ${this.schema}; it is tried again at the next start.`)
+        console.error(
+          `state: step ${m.n} of the database's shape (${m.name}) failed and was undone: ${this.failed.error}. The database is as it was, at step ${this.schema}; it is tried again at the next start.`,
+        )
         return
       }
     }
-    if (!fresh) console.log(`state: the database's shape went from step ${from} to ${to} (${todo.map((m) => m.name).join('; ')})`)
+    if (!fresh)
+      console.log(`state: the database's shape went from step ${from} to ${to} (${todo.map((m) => m.name).join('; ')})`)
   }
   /** Cut the change log to the last `keep` changes. */
   trim() {
@@ -104,42 +148,75 @@ export class StateDb {
   /** Give freed pages back to the disk when they are most of the file (a log that was never trimmed): a rewrite of what is live. */
   private compact() {
     const n = (q: string) => Object.values(this.db.prepare(q).get() as Record<string, number>)[0]
-    const pages = n('PRAGMA page_count'), free = n('PRAGMA freelist_count')
+    const pages = n('PRAGMA page_count'),
+      free = n('PRAGMA freelist_count')
     if (pages < 2560 || free < pages / 2) return // under 10 MB, or mostly live: nothing worth a rewrite
-    try { this.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);') } catch { /* another reader has it open: next start */ }
+    try {
+      this.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+    } catch {
+      /* another reader has it open: next start */
+    }
   }
   private tables = new Set<string>()
   /** Whether a table is there (a step that failed leaves its table out, and what would use it does without). */
   private has(table: string): boolean {
-    if (!this.tables.has(table) && this.db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) this.tables.add(table)
+    if (
+      !this.tables.has(table) &&
+      this.db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)
+    )
+      this.tables.add(table)
     return this.tables.has(table)
   }
 
   // --- the cache: what can be read or worked out again. Beside the entries, with an expiry per row; never in the change
   // log, so never sent to another machine (each fills its own). Without its table (its step failed) nothing is kept.
-  get cacheReady(): boolean { return this.has('cache') }
+  get cacheReady(): boolean {
+    return this.has('cache')
+  }
   /** Every cached value that hasn't expired, by key. */
   cacheAll(now = Date.now()): Map<string, string> {
     const out = new Map<string, string>()
     if (!this.cacheReady) return out
-    for (const r of this.db.prepare('SELECT key, value FROM cache WHERE expires IS NULL OR expires > ?').all(now) as { key: string; value: string }[]) out.set(r.key, r.value)
+    for (const r of this.db.prepare('SELECT key, value FROM cache WHERE expires IS NULL OR expires > ?').all(now) as {
+      key: string
+      value: string
+    }[])
+      out.set(r.key, r.value)
     return out
   }
   cacheGet(key: string, now = Date.now()): string | undefined {
     if (!this.cacheReady) return undefined
-    return (this.db.prepare('SELECT value FROM cache WHERE key = ? AND (expires IS NULL OR expires > ?)').get(key, now) as { value: string } | undefined)?.value
+    return (
+      this.db.prepare('SELECT value FROM cache WHERE key = ? AND (expires IS NULL OR expires > ?)').get(key, now) as
+        { value: string } | undefined
+    )?.value
   }
   /** Set (JSON) or drop (null) cached values in one transaction. `ttl`: how long each counts from now, in ms (none: it stays). */
-  cacheWrite(changes: { key: string; value: string | null }[], ttl: (key: string) => number | undefined = () => undefined, now = Date.now()) {
+  cacheWrite(
+    changes: { key: string; value: string | null }[],
+    ttl: (key: string) => number | undefined = () => undefined,
+    now = Date.now(),
+  ) {
     if (!changes.length || !this.cacheReady) return
-    const set = this.db.prepare('INSERT INTO cache (key, value, at, expires) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at, expires = excluded.expires')
+    const set = this.db.prepare(
+      'INSERT INTO cache (key, value, at, expires) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at, expires = excluded.expires',
+    )
     const del = this.db.prepare('DELETE FROM cache WHERE key = ?')
     const at = new Date(now).toISOString()
     this.db.exec('BEGIN')
     try {
-      for (const c of changes) { if (c.value === null) del.run(c.key); else { const t = ttl(c.key); set.run(c.key, c.value, at, t === undefined ? null : now + t) } }
+      for (const c of changes) {
+        if (c.value === null) del.run(c.key)
+        else {
+          const t = ttl(c.key)
+          set.run(c.key, c.value, at, t === undefined ? null : now + t)
+        }
+      }
       this.db.exec('COMMIT')
-    } catch (e) { this.db.exec('ROLLBACK'); throw e }
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
   }
   /** Remove the cached values that have expired. Returns how many went. */
   cachePurge(now = Date.now()): number {
@@ -148,7 +225,7 @@ export class StateDb {
   }
   /** The entries of these kinds (a top-level name: itself and everything under "<name>/"). */
   private entriesOfKinds(kinds: string[]): { key: string; value: string; at: string }[] {
-    const q = this.db.prepare("SELECT key, value, at FROM entries WHERE key = ? OR (key > ? AND key < ?)") // "/" is followed by "0"
+    const q = this.db.prepare('SELECT key, value, at FROM entries WHERE key = ? OR (key > ? AND key < ?)') // "/" is followed by "0"
     return kinds.flatMap((k) => q.all(k, `${k}/`, `${k}0`) as { key: string; value: string; at: string }[])
   }
   /**
@@ -157,69 +234,115 @@ export class StateDb {
    * reads them again itself if it ever runs Concierge). `before` is called first when there is anything to move: keep a
    * copy. Returns how many moved; none without the cache's table.
    */
-  moveToCache(kinds: string[], ttl: (key: string) => number | undefined = () => undefined, before?: (rows: number) => void, now = Date.now()): number {
+  moveToCache(
+    kinds: string[],
+    ttl: (key: string) => number | undefined = () => undefined,
+    before?: (rows: number) => void,
+    now = Date.now(),
+  ): number {
     if (!this.cacheReady || !kinds.length) return 0
     const rows = this.entriesOfKinds(kinds)
     if (!rows.length) return 0
     before?.(rows.length)
-    const put = this.db.prepare('INSERT INTO cache (key, value, at, expires) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at, expires = excluded.expires WHERE excluded.at > cache.at')
+    const put = this.db.prepare(
+      'INSERT INTO cache (key, value, at, expires) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at, expires = excluded.expires WHERE excluded.at > cache.at',
+    )
     const del = this.db.prepare('DELETE FROM entries WHERE key = ?')
     const log = this.db.prepare('INSERT INTO changes (key, value, at) VALUES (?, NULL, ?)')
     const at = new Date(now).toISOString()
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      for (const r of rows) { const t = ttl(r.key); put.run(r.key, r.value, r.at, t === undefined ? null : now + t); del.run(r.key); log.run(r.key, at) }
+      for (const r of rows) {
+        const t = ttl(r.key)
+        put.run(r.key, r.value, r.at, t === undefined ? null : now + t)
+        del.run(r.key)
+        log.run(r.key, at)
+      }
       this.db.exec('COMMIT')
-    } catch (e) { this.db.exec('ROLLBACK'); throw e }
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
     return rows.length
   }
 
   // --- the event log's rows (lifecycle.ts): every machine's events, read from their files and written as they happen.
   // Not in the change log: each machine fills its own from the files, which are what travels.
-  get eventsReady(): boolean { return this.has('events') }
+  get eventsReady(): boolean {
+    return this.has('events')
+  }
   /** Add events; one already there (the same change, read again from its file) is left as it is. Returns how many were new. */
   eventsAdd(rows: EventRow[]): number {
     if (!rows.length || !this.eventsReady) return 0
-    const add = this.db.prepare('INSERT OR IGNORE INTO events (at, entity, ent, run, to_state, cause, machine, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    const add = this.db.prepare(
+      'INSERT OR IGNORE INTO events (at, entity, ent, run, to_state, cause, machine, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
     let n = 0
     this.db.exec('BEGIN')
     try {
       for (const r of rows) n += Number(add.run(r.at, r.entity, r.ent, r.run, r.to, r.cause, r.machine, r.body).changes)
       this.db.exec('COMMIT')
-    } catch (e) { this.db.exec('ROLLBACK'); throw e }
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
     return n
   }
   /** The events from `at` on (all: ''), oldest first: each as its line has it, and the machine that wrote it. */
   eventsSince(at = ''): EventRow[] {
     if (!this.eventsReady) return []
-    return this.db.prepare('SELECT at, entity, ent, run, to_state AS "to", cause, machine, body FROM events WHERE at >= ? ORDER BY at, id').all(at) as EventRow[]
+    return this.db
+      .prepare(
+        'SELECT at, entity, ent, run, to_state AS "to", cause, machine, body FROM events WHERE at >= ? ORDER BY at, id',
+      )
+      .all(at) as EventRow[]
   }
   /** One thing's events (a PR's jobs, a ticket's runs), oldest first. */
   eventsOf(entity: string, ent: string, at = ''): EventRow[] {
     if (!this.eventsReady) return []
-    return this.db.prepare('SELECT at, entity, ent, run, to_state AS "to", cause, machine, body FROM events WHERE entity = ? AND ent = ? AND at >= ? ORDER BY at, id').all(entity, ent, at) as EventRow[]
+    return this.db
+      .prepare(
+        'SELECT at, entity, ent, run, to_state AS "to", cause, machine, body FROM events WHERE entity = ? AND ent = ? AND at >= ? ORDER BY at, id',
+      )
+      .all(entity, ent, at) as EventRow[]
   }
   /** The last event's number (0: none): it moves whenever one is added. */
-  eventsHead(): number { return this.eventsReady ? (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM events').get() as { n: number }).n : 0 }
+  eventsHead(): number {
+    return this.eventsReady
+      ? (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM events').get() as { n: number }).n
+      : 0
+  }
 
   /** Every entry, by key (its JSON). */
   all(): Map<string, string> {
     const out = new Map<string, string>()
-    for (const r of this.db.prepare('SELECT key, value FROM entries').all() as { key: string; value: string }[]) out.set(r.key, r.value)
+    for (const r of this.db.prepare('SELECT key, value FROM entries').all() as { key: string; value: string }[])
+      out.set(r.key, r.value)
     return out
   }
-  get empty() { return !(this.db.prepare('SELECT 1 AS x FROM entries LIMIT 1').get()) }
+  get empty() {
+    return !this.db.prepare('SELECT 1 AS x FROM entries LIMIT 1').get()
+  }
   /** Write changes in one transaction: each entry set (JSON) or deleted (null), and logged. */
   write(changes: { key: string; value: string | null }[], at = new Date().toISOString()) {
     if (!changes.length) return
-    const set = this.db.prepare('INSERT INTO entries (key, value, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at')
+    const set = this.db.prepare(
+      'INSERT INTO entries (key, value, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, at = excluded.at',
+    )
     const del = this.db.prepare('DELETE FROM entries WHERE key = ?')
     const log = this.db.prepare('INSERT INTO changes (key, value, at) VALUES (?, ?, ?)')
     this.db.exec('BEGIN')
     try {
-      for (const c of changes) { if (c.value === null) del.run(c.key); else set.run(c.key, c.value, at); log.run(c.key, c.value, at) }
+      for (const c of changes) {
+        if (c.value === null) del.run(c.key)
+        else set.run(c.key, c.value, at)
+        log.run(c.key, c.value, at)
+      }
       this.db.exec('COMMIT')
-    } catch (e) { this.db.exec('ROLLBACK'); throw e }
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
     // the log is trimmed now and then, not on every write
     if (Date.now() - this.trimmedAt > TRIM_EVERY) this.trim()
   }
@@ -233,15 +356,25 @@ export class StateDb {
     return changes
   }
   /** The last change's number (0: none yet). */
-  head(): number { return (this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM changes').get() as { n: number }).n }
+  head(): number {
+    return (this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM changes').get() as { n: number }).n
+  }
   /** The oldest change still kept (a follower behind it takes every entry). */
-  oldest(): number { return (this.db.prepare('SELECT COALESCE(MIN(seq), 0) AS n FROM changes').get() as { n: number }).n }
+  oldest(): number {
+    return (this.db.prepare('SELECT COALESCE(MIN(seq), 0) AS n FROM changes').get() as { n: number }).n
+  }
   /** What changed after `seq`, at most `limit` changes, oldest first. */
   since(seq: number, limit = 2000): Change[] {
-    return this.db.prepare('SELECT seq, key, value, at FROM changes WHERE seq > ? ORDER BY seq LIMIT ?').all(seq, limit) as Change[]
+    return this.db
+      .prepare('SELECT seq, key, value, at FROM changes WHERE seq > ? ORDER BY seq LIMIT ?')
+      .all(seq, limit) as Change[]
   }
-  getKv(k: string): string | undefined { return (this.db.prepare('SELECT v FROM kv WHERE k = ?').get(k) as { v: string } | undefined)?.v }
-  setKv(k: string, v: string) { this.db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, v) }
+  getKv(k: string): string | undefined {
+    return (this.db.prepare('SELECT v FROM kv WHERE k = ?').get(k) as { v: string } | undefined)?.v
+  }
+  setKv(k: string, v: string) {
+    this.db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, v)
+  }
   /**
    * A copy of the entries as they are now, in a file of its own (the change log left out: it is for followers, and a
    * copy without it is a tenth the size). What a start falls back to when this file can't be read.
@@ -249,7 +382,13 @@ export class StateDb {
   snapshot(dest: string) {
     this.db.prepare('VACUUM INTO ?').run(dest)
     const copy = new DatabaseSync(dest)
-    try { copy.exec('DELETE FROM changes; VACUUM;') } finally { copy.close() }
+    try {
+      copy.exec('DELETE FROM changes; VACUUM;')
+    } finally {
+      copy.close()
+    }
   }
-  close() { this.db.close() }
+  close() {
+    this.db.close()
+  }
 }

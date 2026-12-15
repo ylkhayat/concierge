@@ -14,14 +14,48 @@ type Choice = Verdict & { id: string; label: string; hint: string; icon: typeof 
 
 /** The ways to end a review of `found` findings, the page's own order: comments, approve with them, approve without. */
 export function choicesOf(found: number): Choice[] {
-  if (!found) return [
-    { id: 'approve', event: 'APPROVE', drop: true, label: 'Approve', hint: 'Approves with only your note', icon: CheckCheck },
-    { id: 'note', event: 'COMMENT', drop: true, label: 'Post a note', hint: 'A comment review with only your note; needs words', icon: Send },
-  ]
+  if (!found)
+    return [
+      {
+        id: 'approve',
+        event: 'APPROVE',
+        drop: true,
+        label: 'Approve',
+        hint: 'Approves with only your note',
+        icon: CheckCheck,
+      },
+      {
+        id: 'note',
+        event: 'COMMENT',
+        drop: true,
+        label: 'Post a note',
+        hint: 'A comment review with only your note; needs words',
+        icon: Send,
+      },
+    ]
   return [
-    { id: 'comments', event: 'COMMENT', label: `Post the ${found} as comments`, hint: 'A comment review: your note first, each finding on its line. No verdict', icon: Send },
-    { id: 'approve', event: 'APPROVE', label: 'Approve, with the findings', hint: 'Approves, and posts the findings as comments', icon: CheckCheck },
-    { id: 'quiet', event: 'APPROVE', drop: true, label: 'Approve without them', hint: 'Approves with only your note. The findings stay in crit, unposted', icon: Check },
+    {
+      id: 'comments',
+      event: 'COMMENT',
+      label: `Post the ${found} as comments`,
+      hint: 'A comment review: your note first, each finding on its line. No verdict',
+      icon: Send,
+    },
+    {
+      id: 'approve',
+      event: 'APPROVE',
+      label: 'Approve, with the findings',
+      hint: 'Approves, and posts the findings as comments',
+      icon: CheckCheck,
+    },
+    {
+      id: 'quiet',
+      event: 'APPROVE',
+      drop: true,
+      label: 'Approve without them',
+      hint: 'Approves with only your note. The findings stay in crit, unposted',
+      icon: Check,
+    },
   ]
 }
 
@@ -31,35 +65,110 @@ export const recommended = (found: number, blocking: number): Verdict =>
 
 const same = (a: Verdict, b: Verdict) => a.event === b.event && !!a.drop === !!b.drop
 
-export function PostDialog({ pr, pick, onClose, toast }: { pr: PrView; pick?: Verdict; onClose: () => void; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+export function PostDialog({
+  pr,
+  pick,
+  onClose,
+  toast,
+}: {
+  pr: PrView
+  pick?: Verdict
+  onClose: () => void
+  toast: (m: string, tone?: 'ok' | 'error') => void
+}) {
   const [note, setNote] = useDraft(`submit:${pr.id}`)
-  const [gif, setGif] = useState(''), [which, setWhich] = useState('')
+  const [gif, setGif] = useState(''),
+    [which, setWhich] = useState('')
   const found = pr.crit?.aiComments ?? 0
   const all = choicesOf(found)
   const first = all.find((c) => pick && same(c, pick)) ?? all[0]
   const rest = all.filter((c) => c !== first)
-  const send = useAct((c: Choice) => api(`/prs/${enc(pr.id)}/submit`, { event: c.event, note, gif: c.event === 'APPROVE' ? gif : '', findings: c.drop ? 'drop' : 'post' }), {
-    onDone: () => { toast('Sent: the agent is posting it to GitHub'); onClose() },
-  })
+  const send = useAct(
+    (c: Choice) =>
+      api(`/prs/${enc(pr.id)}/submit`, {
+        event: c.event,
+        note,
+        gif: c.event === 'APPROVE' ? gif : '',
+        findings: c.drop ? 'drop' : 'post',
+      }),
+    {
+      onDone: () => {
+        toast('Sent: the agent is posting it to GitHub')
+        onClose()
+      },
+    },
+  )
   const needsNote = (c: Choice) => c.event === 'COMMENT' && !!c.drop && !note.trim()
   const button = (c: Choice, primary: boolean) => (
-    <Button key={c.id} variant={primary ? 'primary' : 'quiet'} icon={c.icon} tip={needsNote(c) ? 'Write your note first' : c.hint} disabled={needsNote(c)} busy={send.pending && which === c.id} onClick={() => { setWhich(c.id); void send.run(c) }}>{c.label}</Button>
+    <Button
+      key={c.id}
+      variant={primary ? 'primary' : 'quiet'}
+      icon={c.icon}
+      tip={needsNote(c) ? 'Write your note first' : c.hint}
+      disabled={needsNote(c)}
+      busy={send.pending && which === c.id}
+      onClick={() => {
+        setWhich(c.id)
+        void send.run(c)
+      }}
+    >
+      {c.label}
+    </Button>
   )
   return (
-    <Dialog {...named(`Decide on #${pr.number}`, found ? `${found} finding${found === 1 ? '' : 's'} from the review. Nothing reaches GitHub before you press one of the three.` : 'The review found nothing to flag. Nothing reaches GitHub before you press.')}
-            open onClose={onClose} size="lg"
-            footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>{rest.map((c) => button(c, false))}{button(first, true)}</>}>
+    <Dialog
+      {...named(
+        `Decide on #${pr.number}`,
+        found
+          ? `${found} finding${found === 1 ? '' : 's'} from the review. Nothing reaches GitHub before you press one of the three.`
+          : 'The review found nothing to flag. Nothing reaches GitHub before you press.',
+      )}
+      open
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          {rest.map((c) => button(c, false))}
+          {button(first, true)}
+        </>
+      }
+    >
       <div className="space-y-3">
         <label className="block space-y-1.5">
-          <span className="text-small font-medium text-fg-2">Your note <span className="font-normal text-fg-3">(optional, opens the review body)</span></span>
-          <textarea data-autofocus rows={4} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} className="field w-full resize-y"
-                    placeholder="A few things to look at before this goes in." />
+          <span className="text-small font-medium text-fg-2">
+            Your note <span className="font-normal text-fg-3">(optional, opens the review body)</span>
+          </span>
+          <textarea
+            data-autofocus
+            rows={4}
+            maxLength={4000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className="field w-full resize-y"
+            placeholder="A few things to look at before this goes in."
+          />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-small font-medium text-fg-2">GIF URL <span className="font-normal text-fg-3">(optional, with an approval)</span></span>
-          <input type="url" pattern="https://.*" value={gif} onChange={(e) => setGif(e.target.value)} className="field w-full" placeholder="https://media.giphy.com/…" />
+          <span className="text-small font-medium text-fg-2">
+            GIF URL <span className="font-normal text-fg-3">(optional, with an approval)</span>
+          </span>
+          <input
+            type="url"
+            pattern="https://.*"
+            value={gif}
+            onChange={(e) => setGif(e.target.value)}
+            className="field w-full"
+            placeholder="https://media.giphy.com/…"
+          />
         </label>
-        {send.error && <p role="alert" className="text-small text-fail-text">{send.error}</p>}
+        {send.error && (
+          <p role="alert" className="text-small text-fail-text">
+            {send.error}
+          </p>
+        )}
       </div>
     </Dialog>
   )

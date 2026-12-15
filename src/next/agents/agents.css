@@ -1,30 +1,106 @@
 /* The Agents graph: its wires and the motion of its nodes. Only the new design draws it. */
 
 /* a node glides to its new place when the topology changes, and fades in where it first appears */
-.g-node { position: absolute; left: 0; top: 0; transition: transform 200ms var(--ease-out, ease-out), width 200ms var(--ease-out, ease-out), height 200ms var(--ease-out, ease-out), opacity 300ms ease; animation: g-in 260ms ease-out; }
-@keyframes g-in { from { opacity: 0; } }
-.g-dim { opacity: 0.22; }
-.g-gone { opacity: 0.45; }
+.g-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition:
+    transform 200ms var(--ease-out, ease-out),
+    width 200ms var(--ease-out, ease-out),
+    height 200ms var(--ease-out, ease-out),
+    opacity 300ms ease;
+  animation: g-in 260ms ease-out;
+}
+@keyframes g-in {
+  from {
+    opacity: 0;
+  }
+}
+.g-dim {
+  opacity: 0.22;
+}
+.g-gone {
+  opacity: 0.45;
+}
 
 /* the wires: one hairline each, a live one in the run tone with a slow pulse running along it */
-.g-wire { fill: none; stroke: var(--line-strong); stroke-width: 1.25; transition: d 200ms var(--ease-out, ease-out), opacity 200ms ease, stroke 200ms ease; }
-.g-wire.live { stroke: color-mix(in oklab, var(--st-run) 45%, transparent); }
-.g-wire.fail { stroke: color-mix(in oklab, var(--st-fail) 70%, transparent); }
-.g-wire.quiet { stroke: var(--line); stroke-dasharray: 2 4; }
-.g-wire.lit { stroke-width: 1.75; }
-.g-wire.lit:not(.live):not(.fail) { stroke: var(--fg-3); }
-.g-wire.g-dim { opacity: 0.18; }
-.g-pulse { fill: none; stroke: var(--st-run); stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: 6 94; animation: g-pulse 2.8s linear infinite; transition: d 200ms var(--ease-out, ease-out), opacity 200ms ease; }
-.g-pulse.g-dim { opacity: 0.12; }
-@keyframes g-pulse { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.g-wire {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.25;
+  transition:
+    d 200ms var(--ease-out, ease-out),
+    opacity 200ms ease,
+    stroke 200ms ease;
+}
+.g-wire.live {
+  stroke: color-mix(in oklab, var(--st-run) 45%, transparent);
+}
+.g-wire.fail {
+  stroke: color-mix(in oklab, var(--st-fail) 70%, transparent);
+}
+.g-wire.quiet {
+  stroke: var(--line);
+  stroke-dasharray: 2 4;
+}
+.g-wire.lit {
+  stroke-width: 1.75;
+}
+.g-wire.lit:not(.live):not(.fail) {
+  stroke: var(--fg-3);
+}
+.g-wire.g-dim {
+  opacity: 0.18;
+}
+.g-pulse {
+  fill: none;
+  stroke: var(--st-run);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-dasharray: 6 94;
+  animation: g-pulse 2.8s linear infinite;
+  transition:
+    d 200ms var(--ease-out, ease-out),
+    opacity 200ms ease;
+}
+.g-pulse.g-dim {
+  opacity: 0.12;
+}
+@keyframes g-pulse {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 
 /* the state ring of a working agent breathes */
-.g-ring-live { animation: g-breathe 2.2s ease-in-out infinite; }
-@keyframes g-breathe { 50% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-run) 22%, transparent); } }
+.g-ring-live {
+  animation: g-breathe 2.2s ease-in-out infinite;
+}
+@keyframes g-breathe {
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-run) 22%, transparent);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .g-node { transition: none; animation: none; }
-  .g-wire, .g-pulse { transition: none; }
-  .g-pulse { animation: none; stroke-dasharray: none; opacity: 0.5; }
-  .g-ring-live { animation: none; }
+  .g-node {
+    transition: none;
+    animation: none;
+  }
+  .g-wire,
+  .g-pulse {
+    transition: none;
+  }
+  .g-pulse {
+    animation: none;
+    stroke-dasharray: none;
+    opacity: 0.5;
+  }
+  .g-ring-live {
+    animation: none;
+  }
 }

@@ -6,30 +6,54 @@ export type Slide = 'activity' | 'board' | 'explain'
 /** The slides in order, left to right: `3` and `e` go to the last, ← and → to the one beside. A page without an Explain slide (a ticket) has the first two. */
 export const SLIDES: readonly Slide[] = ['activity', 'board', 'explain']
 export const nextSlide = (at: Slide, by: 1 | -1, has: { explain: boolean }): Slide => {
-  const list = SLIDES.filter((s) => s !== 'explain' || has.explain), i = list.indexOf(at)
+  const list = SLIDES.filter((s) => s !== 'explain' || has.explain),
+    i = list.indexOf(at)
   return list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + by))]
 }
 /** What the page's `pane` (a PR) or `tpane` (a ticket) parameter, or an old `tab` link, opens: a slide, and a sheet over it. `explain`: the page has that slide. */
-export function placeOf<S extends string>(v: string | undefined, sheets: readonly S[], explain = false): { slide: Slide; sheet?: S } {
+export function placeOf<S extends string>(
+  v: string | undefined,
+  sheets: readonly S[],
+  explain = false,
+): { slide: Slide; sheet?: S } {
   if (v && (sheets as readonly string[]).includes(v)) return { slide: 'activity', sheet: v as S }
   if (explain && v === 'explain') return { slide: 'explain' }
   // the old tabs and slide: Overview, Intent and Understanding, the picture, are the Board now (its vitals hold them)
-  if (v === 'board' || v === 'picture' || v === 'overview' || v === 'intent' || v === 'understanding') return { slide: 'board' }
+  if (v === 'board' || v === 'picture' || v === 'overview' || v === 'intent' || v === 'understanding')
+    return { slide: 'board' }
   return { slide: 'activity' }
 }
 
-const md = (s: string) => s.replace(/```[\s\S]*?```/g, ' ').replace(/(^|\n)\s*([-*+]|\d+\.)\s+/g, '$1').replace(/^#+\s*/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`>|#]+/g, '').replace(/\s+/g, ' ').trim()
+const md = (s: string) =>
+  s
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/(^|\n)\s*([-*+]|\d+\.)\s+/g, '$1')
+    .replace(/^#+\s*/gm, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`>|#]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 /** One line of the activity, for the peek: what kind it is (a word) and what it says (short). Undefined: not worth a line. */
-export function lineOf(a: Activity): { kind: 'tool' | 'said' | 'you' | 'done' | 'error' | 'event' | 'run'; text: string } | undefined {
+export function lineOf(
+  a: Activity,
+): { kind: 'tool' | 'said' | 'you' | 'done' | 'error' | 'event' | 'run'; text: string } | undefined {
   const t = md(a.text ?? '')
   switch (a.kind) {
-    case 'tool': return { kind: 'tool', text: [a.tool, t].filter(Boolean).join(' ') }
-    case 'text': return t ? { kind: 'said', text: t } : undefined
-    case 'you': return t ? { kind: 'you', text: t } : undefined
-    case 'result': return { kind: 'done', text: t.replace(/^Done\s*/i, '') || 'Done' }
-    case 'error': case 'denied': return { kind: 'error', text: t || 'Failed' }
-    case 'section': return { kind: 'run', text: t ? `${t} started` : 'A run started' }
-    case 'event': return t ? { kind: 'event', text: t } : undefined
+    case 'tool':
+      return { kind: 'tool', text: [a.tool, t].filter(Boolean).join(' ') }
+    case 'text':
+      return t ? { kind: 'said', text: t } : undefined
+    case 'you':
+      return t ? { kind: 'you', text: t } : undefined
+    case 'result':
+      return { kind: 'done', text: t.replace(/^Done\s*/i, '') || 'Done' }
+    case 'error':
+    case 'denied':
+      return { kind: 'error', text: t || 'Failed' }
+    case 'section':
+      return { kind: 'run', text: t ? `${t} started` : 'A run started' }
+    case 'event':
+      return t ? { kind: 'event', text: t } : undefined
   }
   return undefined
 }
@@ -37,7 +61,10 @@ export function lineOf(a: Activity): { kind: 'tool' | 'said' | 'you' | 'done' | 
 export const keyOf = (a: Activity, i: number) => `${a.at}|${a.kind}|${(a.text ?? '').slice(0, 40)}|${a.at ? '' : i}`
 
 /** The last `n` lines worth showing, newest last. */
-export function lastLines(feed: Activity[], n = 4): { key: string; kind: NonNullable<ReturnType<typeof lineOf>>['kind']; text: string }[] {
+export function lastLines(
+  feed: Activity[],
+  n = 4,
+): { key: string; kind: NonNullable<ReturnType<typeof lineOf>>['kind']; text: string }[] {
   const out: { key: string; kind: NonNullable<ReturnType<typeof lineOf>>['kind']; text: string }[] = []
   for (let i = feed.length - 1; i >= 0 && out.length < n; i--) {
     const l = lineOf(feed[i])
@@ -56,4 +83,5 @@ export function clock(ms: number): string {
 }
 
 /** How many lines arrived since `seen` lines were there (the peek's "N new"). */
-export const newSince = (feed: Activity[], seen: number | undefined) => (seen === undefined ? 0 : Math.max(0, feed.filter((a) => a.kind !== 'section').length - seen))
+export const newSince = (feed: Activity[], seen: number | undefined) =>
+  seen === undefined ? 0 : Math.max(0, feed.filter((a) => a.kind !== 'section').length - seen)

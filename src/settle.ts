@@ -6,7 +6,11 @@
 import { useEffect, useReducer, useRef } from 'react'
 
 /** The arrangement alone: each section's units, as ids. Same key, same rows in the same places. */
-export function shapeKey<S extends { units: T[][] }, T>(sections: S[], id: (t: T) => string, head: (s: S) => string): string {
+export function shapeKey<S extends { units: T[][] }, T>(
+  sections: S[],
+  id: (t: T) => string,
+  head: (s: S) => string,
+): string {
   return sections.map((s) => `${head(s)}:${s.units.map((u) => u.map(id).join('+')).join(',')}`).join('|')
 }
 
@@ -14,14 +18,24 @@ export function shapeKey<S extends { units: T[][] }, T>(sections: S[], id: (t: T
  *  (and units left empty with them). Ones that are new wait for the next arrangement. */
 export function relayout<S extends { units: T[][] }, T>(held: S[], fresh: S[], id: (t: T) => string): S[] {
   const now = new Map(fresh.flatMap((s) => s.units.flat()).map((t) => [id(t), t]))
-  return held.map((s) => ({ ...s, units: s.units.map((u) => u.flatMap((t) => now.get(id(t)) ?? [])).filter((u) => u.length) }))
+  return held.map((s) => ({
+    ...s,
+    units: s.units.map((u) => u.flatMap((t) => now.get(id(t)) ?? [])).filter((u) => u.length),
+  }))
 }
 
 /**
  * The sections to show: `fresh` when its arrangement is the one on screen or `mine` changed (what you did), else the
  * arrangement on screen with fresh data until updates have been quiet for `ms` (at most `most` after the first).
  */
-export function useSettled<S extends { units: T[][] }, T>(fresh: S[], id: (t: T) => string, head: (s: S) => string, mine: string, ms = 400, most = 1200): S[] {
+export function useSettled<S extends { units: T[][] }, T>(
+  fresh: S[],
+  id: (t: T) => string,
+  head: (s: S) => string,
+  mine: string,
+  ms = 400,
+  most = 1200,
+): S[] {
   const key = shapeKey(fresh, id, head)
   const s = useRef({ held: fresh, key, mine, since: 0, go: false })
   const [, redraw] = useReducer((n: number) => n + 1, 0)
@@ -31,7 +45,13 @@ export function useSettled<S extends { units: T[][] }, T>(fresh: S[], id: (t: T)
   const waiting = c.key !== key
   useEffect(() => {
     if (!waiting) return
-    const t = setTimeout(() => { s.current.go = true; redraw() }, Math.max(0, Math.min(ms, s.current.since + most - Date.now())))
+    const t = setTimeout(
+      () => {
+        s.current.go = true
+        redraw()
+      },
+      Math.max(0, Math.min(ms, s.current.since + most - Date.now())),
+    )
     return () => clearTimeout(t)
   }, [key, waiting, ms, most])
   return waiting ? relayout(c.held, fresh, id) : fresh
@@ -42,6 +62,9 @@ export function useSettled<S extends { units: T[][] }, T>(fresh: S[], id: (t: T)
  *  update, then up again); one for an item that went is dropped. */
 export function pending<O extends object>(over: Record<string, O>, given: { id: string }[]): Record<string, O> {
   const by = new Map(given.map((x) => [x.id, x as unknown as Record<string, unknown>]))
-  const keep = Object.entries(over).filter(([id, o]) => { const x = by.get(id); return !!x && Object.entries(o).some(([k, v]) => !!x[k] !== !!v) })
+  const keep = Object.entries(over).filter(([id, o]) => {
+    const x = by.get(id)
+    return !!x && Object.entries(o).some(([k, v]) => !!x[k] !== !!v)
+  })
   return keep.length === Object.keys(over).length ? over : Object.fromEntries(keep)
 }

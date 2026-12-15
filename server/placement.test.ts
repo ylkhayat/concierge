@@ -9,20 +9,31 @@ import { test } from 'node:test'
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-placement-'))
 process.env.CONCIERGE_FLEET = new URL('./testdata/fleet-test.mjs', import.meta.url).pathname
-process.env.DECK_NAME = 'main'; process.env.HOLDER = 'main'
+process.env.DECK_NAME = 'main'
+process.env.HOLDER = 'main'
 const { machines, place, route, loginOk, whyNowhere, heldWhy, signInFor } = await import('./machines.ts')
 const { config, state } = await import('./store.ts')
 const { setIdentity } = await import('./providers.ts')
 
-const add = (name: string, repos: string[], o: { slots?: number; running?: number; can?: string[]; who?: Record<string, string> } = {}) =>
-  machines.set(name, { name, base: `http://${name}:4748`, seen: 0, status: { name, slots: o.slots ?? 2, running: o.running ?? 0, freeMb: 8000, repos, can: o.can, who: o.who } })
+const add = (
+  name: string,
+  repos: string[],
+  o: { slots?: number; running?: number; can?: string[]; who?: Record<string, string> } = {},
+) =>
+  machines.set(name, {
+    name,
+    base: `http://${name}:4748`,
+    seen: 0,
+    status: { name, slots: o.slots ?? 2, running: o.running ?? 0, freeMb: 8000, repos, can: o.can, who: o.who },
+  })
 const idle = { running: 0, slots: 2, freeMb: 9000 }
 
 test('a repository allowed on the main server runs there; one that is not goes to the work machine, then the others', () => {
   config.repos = { 'acme/api': '/code/api', 'acme/web': '/code/web', 'bliro/app': '/code/app' }
   config.cloneOn = { 'acme/*': ['main', 'mac', 'win'], 'bliro/app': ['mac', 'win'] }
   state.settings.workMachine = 'win'
-  add('mac', ['acme/api', 'acme/web', 'bliro/app']); add('win', ['acme/api', 'acme/web', 'bliro/app'])
+  add('mac', ['acme/api', 'acme/web', 'bliro/app'])
+  add('win', ['acme/api', 'acme/web', 'bliro/app'])
   assert.deepEqual(route('acme/api').order, ['main', 'win', 'mac'])
   assert.equal(place(undefined, idle, new Map(), 'claude', 'acme/api'), 'main')
   assert.deepEqual(route('bliro/app').order, ['win', 'mac']) // not allowed on the main server
@@ -49,7 +60,8 @@ test('an account is one login: a machine signed in as someone else under its nam
   config.repos = { 'acme/api': '/code/api' }
   config.cloneOn = { 'acme/api': ['mac', 'win'] }
   config.accounts = [{ id: 'claude', label: 'Claude', kind: 'claude', login: 'login:me@work.com|Work' }]
-  add('mac', ['acme/api'], { who: { claude: 'login:me@home.com|?' } }); add('win', ['acme/api'], { who: { claude: 'login:me@work.com|Work' } })
+  add('mac', ['acme/api'], { who: { claude: 'login:me@home.com|?' } })
+  add('win', ['acme/api'], { who: { claude: 'login:me@work.com|Work' } })
   assert.equal(loginOk('mac', 'claude'), false)
   assert.equal(loginOk('win', 'claude'), true)
   assert.equal(place(undefined, idle, new Map(), 'claude', 'acme/api'), 'win')
@@ -104,7 +116,12 @@ test('reviews go only to a machine that says it takes them: one on an older vers
   add('win', ['bliro/app']) // says nothing about reviews: an older version
   assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app', true), undefined)
   assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app'), 'win') // a Ship run still goes
-  machines.set('win', { name: 'win', base: 'http://win:4748', seen: 0, status: { name: 'win', slots: 2, running: 0, freeMb: 8000, repos: ['bliro/app'], takes: ['review'] } })
+  machines.set('win', {
+    name: 'win',
+    base: 'http://win:4748',
+    seen: 0,
+    status: { name: 'win', slots: 2, running: 0, freeMb: 8000, repos: ['bliro/app'], takes: ['review'] },
+  })
   assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app', true), 'win')
   machines.clear()
 })

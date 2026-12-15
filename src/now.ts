@@ -8,10 +8,14 @@ import type { NextSteps } from '../server/next.ts'
 
 /** A thread's /next (GET /prs/:id/next, /exec/:run/next), and what a refused Go carries in its body. */
 export type NextView = {
-  pending?: true; ask?: string // not read yet: POSTing `ask` reads it, and may cost a small model call
+  pending?: true
+  ask?: string // not read yet: POSTing `ask` reads it, and may cost a small model call
   steps: (Omit<NextSteps, 'directions'> & { directions?: Offered[] }) | null
   turn?: string // the card's id: sent back with a Go, and new whenever the offer changes
-  gone?: Gone[]; now?: Now; replan?: Replan; go?: Go
+  gone?: Gone[]
+  now?: Now
+  replan?: Replan
+  go?: Go
   driver?: { kind: 'pr' | 'run'; key: string; label: string }
   handed?: { to: number[]; at: string }
   board?: 1 | 2 // this server takes words said on the Board (shared/board.ts): the page may send `board` with them; 2: with `tour: true`, and the answer comes as a tour
@@ -36,21 +40,40 @@ export function cardMode(v: NextView | undefined, o: { starting?: boolean; busy?
   if (v.replan?.state === 'running' || v.now?.state === 'replanning') return 'replanning'
   // `busy`: the page's own word for it while /next carries no `now`
   // (Concierge running something, the agent to be woken after: the same, nothing to choose until it ends)
-  if (v.now ? (v.now.who === 'agent' && (v.now.state === 'working' || v.now.state === 'queued')) || (v.now.who === 'concierge' && v.now.state === 'running') : o.busy) return 'working'
+  if (
+    v.now
+      ? (v.now.who === 'agent' && (v.now.state === 'working' || v.now.state === 'queued')) ||
+        (v.now.who === 'concierge' && v.now.state === 'running')
+      : o.busy
+  )
+    return 'working'
   return v.steps?.directions?.length ? 'offered' : 'empty'
 }
 
 /** The directions the card lists: the offer, and before it a go's own direction when the offer no longer has it but
  *  it still runs or left a failed step (its rows, from the go itself: a bare count said nothing of what). */
 export function listed(v: NextView | undefined): Offered[] {
-  const offered = v?.steps?.directions ?? [], g = v?.go
-  if (!g || offered.some((d) => d.title === g.dir) || !(goLive(g) || g.steps.some((x) => x.state === 'failed'))) return offered
-  return [{ title: g.dir, by: 'agent', steps: g.steps.map((x, i) => ({ ...(x.move ?? { act: x.act, text: x.text, need: 'must' as const }), id: `go:${i}` })) }, ...offered]
+  const offered = v?.steps?.directions ?? [],
+    g = v?.go
+  if (!g || offered.some((d) => d.title === g.dir) || !(goLive(g) || g.steps.some((x) => x.state === 'failed')))
+    return offered
+  return [
+    {
+      title: g.dir,
+      by: 'agent',
+      steps: g.steps.map((x, i) => ({
+        ...(x.move ?? { act: x.act, text: x.text, need: 'must' as const }),
+        id: `go:${i}`,
+      })),
+    },
+    ...offered,
+  ]
 }
 
 /** What the offer asks of you: its decide steps' questions, each once (the cards list them as still open). */
-export const asksOf = (v: NextView | undefined): string[] =>
-  [...new Set((v?.steps?.directions ?? []).flatMap((d) => d.steps.filter((x) => x.act === 'decide').map((x) => x.text)))]
+export const asksOf = (v: NextView | undefined): string[] => [
+  ...new Set((v?.steps?.directions ?? []).flatMap((d) => d.steps.filter((x) => x.act === 'decide').map((x) => x.text))),
+]
 
 /** The Now line in two words, for the header's pill: the same reading, shorter. Undefined: the pill keeps its own. */
 export function shortNow(n: Now | undefined): string | undefined {
@@ -70,5 +93,9 @@ export function elapsed(since: string | undefined, now: number): string {
   const t = since ? Date.parse(since) : NaN
   if (Number.isNaN(t)) return ''
   const s = Math.max(0, Math.round((now - t) / 1000))
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
+  return s < 60
+    ? `${s}s`
+    : s < 3600
+      ? `${Math.floor(s / 60)}m`
+      : `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
 }

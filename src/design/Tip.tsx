@@ -34,16 +34,34 @@ type Props = Place & {
   keys?: string
 }
 
-function Hover({ children, content, look, role = 'tooltip', side = 'top', align = 'center', focusable, className = '', labels, off, into, keys }: Props & { content: ReactNode; look: string; role?: 'tooltip' | 'note'; into?: boolean }) {
+function Hover({
+  children,
+  content,
+  look,
+  role = 'tooltip',
+  side = 'top',
+  align = 'center',
+  focusable,
+  className = '',
+  labels,
+  off,
+  into,
+  keys,
+}: Props & { content: ReactNode; look: string; role?: 'tooltip' | 'note'; into?: boolean }) {
   const id = 'tip' + useId().replace(/[^a-zA-Z0-9]/g, '')
-  const wrap = useRef<HTMLSpanElement>(null), pop = useRef<HTMLSpanElement>(null)
+  const wrap = useRef<HTMLSpanElement>(null),
+    pop = useRef<HTMLSpanElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const none = content === undefined || content === null || content === '' || content === false
   const anchor = () => (focusable ? wrap.current : (wrap.current?.firstElementChild as HTMLElement | null))
   const close = (fast?: boolean) => {
     clearTimeout(timer.current)
     const p = pop.current
-    if (p?.matches(':popover-open')) { if (fast === true) p.setAttribute('data-instant', ''); else p.removeAttribute('data-instant'); lastClosed = performance.now() }
+    if (p?.matches(':popover-open')) {
+      if (fast === true) p.setAttribute('data-instant', '')
+      else p.removeAttribute('data-instant')
+      lastClosed = performance.now()
+    }
     hide(p)
     if (shown === close) shown = undefined
   }
@@ -55,7 +73,8 @@ function Hover({ children, content, look, role = 'tooltip', side = 'top', align 
     if (shown && shown !== close) shown(true)
     shown = close
     // passing from one tip to the next: no entrance (it would flash); a first one fades in from its side
-    if (chained) pop.current.setAttribute('data-instant', ''); else pop.current.removeAttribute('data-instant')
+    if (chained) pop.current.setAttribute('data-instant', '')
+    else pop.current.removeAttribute('data-instant')
     showAt(pop.current, a, { side, align })
   }
   useEffect(() => {
@@ -65,19 +84,56 @@ function Hover({ children, content, look, role = 'tooltip', side = 'top', align 
   useEffect(() => {
     const a = anchor()
     if (a && !labels && !off && !none) a.setAttribute('aria-describedby', id)
-    return () => { a?.removeAttribute('aria-describedby'); close() }
+    return () => {
+      a?.removeAttribute('aria-describedby')
+      close()
+    }
   }, [id, labels, off, none]) // eslint-disable-line react-hooks/exhaustive-deps
   if (none && !keys) return <>{children}</>
   return (
-    <span ref={wrap} tabIndex={focusable ? 0 : undefined} className={focusable ? `inline-flex max-w-full min-w-0 cursor-default rounded-chip ${className}` : 'contents'}
-          onPointerEnter={(e) => { if (e.pointerType !== 'touch') { clearTimeout(timer.current); timer.current = setTimeout(open, pop.current?.matches(':popover-open') || chaining() ? 0 : REST) } }}
-          onPointerLeave={() => { clearTimeout(timer.current); if (into) timer.current = setTimeout(close, LEAVE); else close() }}
-          onPointerDown={(e) => { if (!pop.current?.contains(e.target as Node)) close() }}
-          onFocus={(e) => { if ((e.target as HTMLElement).matches(':focus-visible')) open() }}
-          onBlur={() => close()}
-          onKeyDown={(e) => { if (e.key === 'Escape' && pop.current?.matches(':popover-open')) { e.stopPropagation(); close() } }}>
+    <span
+      ref={wrap}
+      tabIndex={focusable ? 0 : undefined}
+      className={focusable ? `inline-flex max-w-full min-w-0 cursor-default rounded-chip ${className}` : 'contents'}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') {
+          clearTimeout(timer.current)
+          timer.current = setTimeout(open, pop.current?.matches(':popover-open') || chaining() ? 0 : REST)
+        }
+      }}
+      onPointerLeave={() => {
+        clearTimeout(timer.current)
+        if (into) timer.current = setTimeout(close, LEAVE)
+        else close()
+      }}
+      onPointerDown={(e) => {
+        if (!pop.current?.contains(e.target as Node)) close()
+      }}
+      onFocus={(e) => {
+        if ((e.target as HTMLElement).matches(':focus-visible')) open()
+      }}
+      onBlur={() => close()}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && pop.current?.matches(':popover-open')) {
+          e.stopPropagation()
+          close()
+        }
+      }}
+    >
       {children}
-      {!none && <span ref={pop} id={id} popover="manual" role={role} data-side={side} data-noshift className={`pop ${look} ${into ? '' : 'pointer-events-none'}`}>{content}</span>}
+      {!none && (
+        <span
+          ref={pop}
+          id={id}
+          popover="manual"
+          role={role}
+          data-side={side}
+          data-noshift
+          className={`pop ${look} ${into ? '' : 'pointer-events-none'}`}
+        >
+          {content}
+        </span>
+      )}
     </span>
   )
 }
@@ -85,14 +141,29 @@ function Hover({ children, content, look, role = 'tooltip', side = 'top', align 
 /** A short line about a control: what an icon does, why it is off, its shortcut (`keys`). */
 export function Tip({ text, keys, ...rest }: Props & { text?: ReactNode }) {
   // the new design: the words at the left, the keys as chips at the right; the old one keeps its inline text
-  const content = !text ? undefined : nextOn() ? <span className="tip-row"><span className="tip-text">{text}</span>{keys && <Kbd keys={keys} />}</span>
-    : <>{text}{keys && <kbd className="ml-1.5 font-sans opacity-70">{keys}</kbd>}</>
+  const content = !text ? undefined : nextOn() ? (
+    <span className="tip-row">
+      <span className="tip-text">{text}</span>
+      {keys && <Kbd keys={keys} />}
+    </span>
+  ) : (
+    <>
+      {text}
+      {keys && <kbd className="ml-1.5 font-sans opacity-70">{keys}</kbd>}
+    </>
+  )
   return <Hover {...rest} keys={keys} look="tip" content={content} />
 }
 
 /** A card of detail about a thing (what happened to a step, who a person is): laid out by the caller, read without a
  *  click. `into`: the pointer can go into it (to select its text); it holds no controls, which belong in a Menu or a
  *  Dialog where the keyboard can reach them. */
-export function HoverCard({ card, into = true, side = 'bottom', align = 'start', ...rest }: Props & { card?: ReactNode; into?: boolean }) {
+export function HoverCard({
+  card,
+  into = true,
+  side = 'bottom',
+  align = 'start',
+  ...rest
+}: Props & { card?: ReactNode; into?: boolean }) {
   return <Hover {...rest} side={side} align={align} into={into} look="hover-card" content={card} />
 }

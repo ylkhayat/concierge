@@ -21,7 +21,12 @@ export const queryClient = new QueryClient({
 
 /** A GET of the API, cached under its path. `enabled: false` (or no path) waits. */
 export function useApi<T>(path: string | undefined, opts: Omit<UseQueryOptions<T>, 'queryKey' | 'queryFn'> = {}) {
-  return useQuery<T>({ queryKey: [path], queryFn: () => api(path!) as Promise<T>, enabled: !!path && (opts.enabled ?? true), ...opts })
+  return useQuery<T>({
+    queryKey: [path],
+    queryFn: () => api(path!) as Promise<T>,
+    enabled: !!path && (opts.enabled ?? true),
+    ...opts,
+  })
 }
 
 // live state (live.ts) is kept here too, under ['live', …]: the stream says it, nothing asks for it, and it is kept
@@ -29,13 +34,20 @@ export function useApi<T>(path: string | undefined, opts: Omit<UseQueryOptions<T
 queryClient.setQueryDefaults(['live'], { staleTime: Infinity, gcTime: Infinity })
 queryClient.setQueryDefaults(['live', 'feed'], { structuralSharing: false })
 
-const pathOf = (q: { queryKey: readonly unknown[] }) => (typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('/') ? q.queryKey[0] : undefined)
+const pathOf = (q: { queryKey: readonly unknown[] }) =>
+  typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('/') ? q.queryKey[0] : undefined
 
 /** Mark the reads `said` names stale (refetched if on screen): after a change you made. See `names`. */
-export const refresh = (said: string) => queryClient.invalidateQueries({ predicate: (q) => { const p = pathOf(q); return p !== undefined && names(said, p) } })
+export const refresh = (said: string) =>
+  queryClient.invalidateQueries({
+    predicate: (q) => {
+      const p = pathOf(q)
+      return p !== undefined && names(said, p)
+    },
+  })
 
 /** Put a known answer in the cache (a POST that returns the new state), so nothing waits for a refetch. */
-export const remember = <T,>(path: string, data: T) => queryClient.setQueryData([path], data)
+export const remember = <T>(path: string, data: T) => queryClient.setQueryData([path], data)
 
 /**
  * A write's answer carried the new state of some reads (`view`, act.ts): each is put in the cache at once, under its
@@ -46,7 +58,10 @@ export function applyViews(views: View[] | undefined) {
   for (const v of views ?? []) {
     if (!v || typeof v.path !== 'string') continue
     queryClient.setQueryData([v.path], v.data)
-    queryClient.setQueriesData({ predicate: (q) => typeof q.queryKey[0] === 'string' && (q.queryKey[0] as string).startsWith(`${v.path}?`) }, v.data)
+    queryClient.setQueriesData(
+      { predicate: (q) => typeof q.queryKey[0] === 'string' && (q.queryKey[0] as string).startsWith(`${v.path}?`) },
+      v.data,
+    )
   }
 }
 views.apply = applyViews // useAct's answers land here (act.ts)
@@ -60,13 +75,24 @@ views.apply = applyViews // useAct's answers land here (act.ts)
 // between: a run's every step patches the list, and each patch named the same few reads (the machine's load, which the
 // server answers by listing its processes) in every open tab.
 const SPACING = 2000
-const readAt = new Map<string, number>(), later = new Map<string, ReturnType<typeof setTimeout>>()
+const readAt = new Map<string, number>(),
+  later = new Map<string, ReturnType<typeof setTimeout>>()
 export function staleNow(prefixes: string[]) {
-  const now = Date.now(), go: string[] = []
+  const now = Date.now(),
+    go: string[] = []
   for (const p of prefixes) {
     const since = now - (readAt.get(p) ?? 0)
-    if (since >= SPACING) { readAt.set(p, now); go.push(p) }
-    else if (!later.has(p)) later.set(p, setTimeout(() => { later.delete(p); staleNow([p]) }, SPACING - since))
+    if (since >= SPACING) {
+      readAt.set(p, now)
+      go.push(p)
+    } else if (!later.has(p))
+      later.set(
+        p,
+        setTimeout(() => {
+          later.delete(p)
+          staleNow([p])
+        }, SPACING - since),
+      )
   }
   if (!go.length) return
   for (const p of go) void refresh(p)
@@ -87,12 +113,25 @@ export function staleAll() {
 export function useLive(prefixes: string[], read: () => unknown, fallback = 60_000) {
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined
-    const soon = () => { t ??= setTimeout(() => { t = undefined; void read() }, 150) }
+    const soon = () => {
+      t ??= setTimeout(() => {
+        t = undefined
+        void read()
+      }, 150)
+    }
     void read()
-    const on = (e: Event) => { if (touches((e as CustomEvent<string[]>).detail, prefixes)) soon() }
+    const on = (e: Event) => {
+      if (touches((e as CustomEvent<string[]>).detail, prefixes)) soon()
+    }
     addEventListener('deck-stale', on)
-    const slow = setInterval(() => { if (document.visibilityState === 'visible') void read() }, fallback)
-    return () => { removeEventListener('deck-stale', on); clearInterval(slow); if (t) clearTimeout(t) }
+    const slow = setInterval(() => {
+      if (document.visibilityState === 'visible') void read()
+    }, fallback)
+    return () => {
+      removeEventListener('deck-stale', on)
+      clearInterval(slow)
+      if (t) clearTimeout(t)
+    }
   }, [prefixes.join()])
 }
 
@@ -100,8 +139,10 @@ export function useLive(prefixes: string[], read: () => unknown, fallback = 60_0
  * placeholderData that keeps showing what a read said last while its next version loads, only for the same thing
  * (`prefix`): switching to another PR shows its own loading, never the previous PR's answer for a moment.
  */
-export const keepSame = (prefix: string) => <T,>(prev: T | undefined, q?: { queryKey: readonly unknown[] }) =>
-  typeof q?.queryKey[0] === 'string' && q.queryKey[0].startsWith(prefix) ? prev : undefined
+export const keepSame =
+  (prefix: string) =>
+  <T>(prev: T | undefined, q?: { queryKey: readonly unknown[] }) =>
+    typeof q?.queryKey[0] === 'string' && q.queryKey[0].startsWith(prefix) ? prev : undefined
 /** A PR's explanation, one read for Explain, Overview and the cards: versioned by its run and push, so a new one reads again. */
 export const explainPath = (pr: { id: string; headSha: string; explain?: { state?: string; endedAt?: string } }) =>
   `/prs/${encodeURIComponent(pr.id)}/explain?v=${pr.explain?.state ?? ''}:${pr.explain?.endedAt ?? ''}:${pr.headSha}`

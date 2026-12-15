@@ -16,7 +16,9 @@ const single: Fleet = { elsewhere: () => undefined, mayWrite: () => true }
 async function load(): Promise<Fleet> {
   const from = process.env.CONCIERGE_FLEET
   if (!from) return single
-  try { return { ...single, ...(await import(from)).default } } catch (e) {
+  try {
+    return { ...single, ...(await import(from)).default }
+  } catch (e) {
     console.error(`fleet: can't load ${from} (${(e as Error).message}); going on as one machine`)
     return single
   }

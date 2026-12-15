@@ -11,18 +11,44 @@ test('Linear markdown: bold ending in a space, and pipes inside code in a table 
 
 test('titleParts and chainsOf read a PR stack', async () => {
   const { titleParts, chainsOf } = await import('./stack.ts')
-  assert.deepEqual(titleParts('feat(web-app): AC-1064 set the daily call time'), { type: 'feat', scope: 'web-app', text: 'set the daily call time' })
+  assert.deepEqual(titleParts('feat(web-app): AC-1064 set the daily call time'), {
+    type: 'feat',
+    scope: 'web-app',
+    text: 'set the daily call time',
+  })
   assert.deepEqual(titleParts('plain title'), { text: 'plain title' })
   const p = (n: number, base: string, head: string) => ({ number: n, base, head, url: `u${n}`, repo: 'r' }) as never
-  assert.deepEqual(chainsOf([p(1, 'main', 'a'), p(2, 'a', 'b'), p(3, 'main', 'c')]).map((c: { number: number }[]) => c.map((x) => x.number)), [[1, 2], [3]])
+  assert.deepEqual(
+    chainsOf([p(1, 'main', 'a'), p(2, 'a', 'b'), p(3, 'main', 'c')]).map((c: { number: number }[]) =>
+      c.map((x) => x.number),
+    ),
+    [[1, 2], [3]],
+  )
 })
 
 test('chaptersOf: each run a chapter, nothing lost, the outcome kept', async () => {
   const { chaptersOf } = await import('./chapters.ts')
   const a = (kind: string, text: string, at = '2026-10-19T09:00:00Z') => ({ kind, text, at }) as never
-  const ch = chaptersOf([a('event', 'pushed'), a('section', 'Review'), a('tool', 'git'), a('result', 'done'), a('section', 'Revise'), a('error', 'boom')])
-  assert.deepEqual(ch.map((c: { head?: { text: string }; items: unknown[]; outcome?: { kind: string } }) => [c.head?.text ?? '-', c.items.length, c.outcome?.kind ?? '-']),
-    [['Earlier', 1, '-'], ['Review', 2, 'result'], ['Revise', 1, 'error']])
+  const ch = chaptersOf([
+    a('event', 'pushed'),
+    a('section', 'Review'),
+    a('tool', 'git'),
+    a('result', 'done'),
+    a('section', 'Revise'),
+    a('error', 'boom'),
+  ])
+  assert.deepEqual(
+    ch.map((c: { head?: { text: string }; items: unknown[]; outcome?: { kind: string } }) => [
+      c.head?.text ?? '-',
+      c.items.length,
+      c.outcome?.kind ?? '-',
+    ]),
+    [
+      ['Earlier', 1, '-'],
+      ['Review', 2, 'result'],
+      ['Revise', 1, 'error'],
+    ],
+  )
 })
 
 test('time: date-fns based labels', async () => {
@@ -39,6 +65,13 @@ test('time: date-fns based labels', async () => {
 test('chaptersOf shows the final message once', async () => {
   const { chaptersOf } = await import('./chapters.ts')
   const a = (kind: string, text: string) => ({ kind, text, at: '2026-10-19T09:00:00Z' }) as never
-  const [ch] = chaptersOf([a('section', 'Push'), a('text', 'I published nothing, because there is…'), a('result', 'I published nothing, because there is still nothing fixed.\n\n- Code: …')])
-  assert.deepEqual(ch.items.map((x: { kind: string }) => x.kind), ['result'])
+  const [ch] = chaptersOf([
+    a('section', 'Push'),
+    a('text', 'I published nothing, because there is…'),
+    a('result', 'I published nothing, because there is still nothing fixed.\n\n- Code: …'),
+  ])
+  assert.deepEqual(
+    ch.items.map((x: { kind: string }) => x.kind),
+    ['result'],
+  )
 })

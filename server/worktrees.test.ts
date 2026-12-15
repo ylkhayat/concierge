@@ -4,7 +4,10 @@ import { verdict } from './worktrees.ts'
 
 test('worktree cleanup never takes work, and takes what is idle', () => {
   const w = { path: '/x', gone: false, dirty: 0, unpushed: 0, touchedAgo: 3600_000, crit: false }
-  const v = (o: object) => { const r = verdict({ ...w, ...o }); return `${r.remove ? 'remove' : 'keep'}: ${r.why}` }
+  const v = (o: object) => {
+    const r = verdict({ ...w, ...o })
+    return `${r.remove ? 'remove' : 'keep'}: ${r.why}`
+  }
   assert.equal(v({}), 'remove: clean, pushed and idle')
   assert.equal(v({ gone: true, dirty: 3 }), 'remove: its folder is already gone')
   assert.equal(v({ dirty: 1 }), 'keep: 1 uncommitted change')
@@ -17,7 +20,10 @@ test('worktree cleanup never takes work, and takes what is idle', () => {
   assert.equal(v({ own: { base: false, prOpen: false } }), 'remove: clean, pushed and idle')
   // an agent's leftover nobody touched for two hours goes, its work kept in a ref first; never one in use, crit's, or the map
   const day = 25 * 3600_000
-  assert.equal(v({ dirty: 1, touchedAgo: day }), 'remove: idle for two hours: its changes are kept under refs/concierge/kept/')
+  assert.equal(
+    v({ dirty: 1, touchedAgo: day }),
+    'remove: idle for two hours: its changes are kept under refs/concierge/kept/',
+  )
   assert.equal(verdict({ ...w, unpushed: 162, touchedAgo: day }).keep, true)
   assert.equal(verdict({ ...w, unpushed: 2, touchedAgo: day, crit: true }).remove, false)
   assert.equal(v({ dirty: 1, touchedAgo: day, own: { base: true, prOpen: false } }), 'keep: the codebase map')
@@ -49,14 +55,29 @@ test('a squash-merged or rebased branch counts as landed; one with work main lac
   const { execFileSync } = await import('node:child_process')
   const { mkdtempSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
-  const dir = mkdtempSync(`${tmpdir()}/wt-`), g = (...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' }).toString()
-  g('init', '-q', '-b', 'main'); writeFileSync(`${dir}/a`, '1\n'); g('add', '.'); g('commit', '-qm', 'base')
-  g('checkout', '-qb', 'feat'); writeFileSync(`${dir}/b`, 'x\n'); g('add', '.'); g('commit', '-qm', 'feat')
+  const dir = mkdtempSync(`${tmpdir()}/wt-`),
+    g = (...a: string[]) =>
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' }).toString()
+  g('init', '-q', '-b', 'main')
+  writeFileSync(`${dir}/a`, '1\n')
+  g('add', '.')
+  g('commit', '-qm', 'base')
+  g('checkout', '-qb', 'feat')
+  writeFileSync(`${dir}/b`, 'x\n')
+  g('add', '.')
+  g('commit', '-qm', 'feat')
   // main gets the same change squashed, plus more; origin/main points at it
-  g('checkout', '-q', 'main'); writeFileSync(`${dir}/b`, 'x\n'); writeFileSync(`${dir}/c`, 'y\n'); g('add', '.'); g('commit', '-qm', 'squash')
-  g('update-ref', 'refs/remotes/origin/main', 'main'); g('checkout', '-q', 'feat')
+  g('checkout', '-q', 'main')
+  writeFileSync(`${dir}/b`, 'x\n')
+  writeFileSync(`${dir}/c`, 'y\n')
+  g('add', '.')
+  g('commit', '-qm', 'squash')
+  g('update-ref', 'refs/remotes/origin/main', 'main')
+  g('checkout', '-q', 'feat')
   assert.equal(await landed(dir), true)
-  writeFileSync(`${dir}/d`, 'new\n'); g('add', '.'); g('commit', '-qm', 'more')
+  writeFileSync(`${dir}/d`, 'new\n')
+  g('add', '.')
+  g('commit', '-qm', 'more')
   assert.equal(await landed(dir), false)
 })
 

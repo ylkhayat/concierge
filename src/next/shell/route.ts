@@ -14,7 +14,16 @@ export type Route = {
   design: DesignView
 }
 
-export const PATHS: Record<Dest, string> = { inbox: '/inbox', work: '/work', agents: '/running', standup: '/standup', skills: '/skills', plans: '/plans', design: '/design', codebase: '/codebase' }
+export const PATHS: Record<Dest, string> = {
+  inbox: '/inbox',
+  work: '/work',
+  agents: '/running',
+  standup: '/standup',
+  skills: '/skills',
+  plans: '/plans',
+  design: '/design',
+  codebase: '/codebase',
+}
 const designPath = (v: DesignView) => (v === 'map' ? '/design' : `/design/${v}`)
 
 /** The address of a place: its path and, with something open, the hash the old shell would write. */
@@ -23,30 +32,54 @@ export function pathOf(dest: Dest, selected?: string, design: DesignView = 'map'
 }
 
 const first = (path: string) => path.split('/')[1] ?? ''
-const decoded = (hash: string) => { try { return decodeURIComponent(hash.replace(/^#/, '')) } catch { return hash.replace(/^#/, '') } }
+const decoded = (hash: string) => {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ''))
+  } catch {
+    return hash.replace(/^#/, '')
+  }
+}
 
 /** The place an address names. An address of the old shell opens where its content lives now. */
 export function routeOf(pathname: string, hash: string): Route {
-  const sel = decoded(hash) || undefined, seg = first(pathname), design = designViewOf(pathname)
+  const sel = decoded(hash) || undefined,
+    seg = first(pathname),
+    design = designViewOf(pathname)
   // the codebase map was a selection of Review ("codebase:owner/repo"); here it is a place of its own
-  if (sel?.startsWith('codebase:')) return { dest: 'codebase', selected: sel.slice('codebase:'.length) || undefined, design }
+  if (sel?.startsWith('codebase:'))
+    return { dest: 'codebase', selected: sel.slice('codebase:'.length) || undefined, design }
   switch (seg) {
-    case 'codebase': return { dest: 'codebase', selected: sel, design }
-    case 'work': return { dest: 'work', selected: sel, design }
-    case 'review': case 'read': case 'focus': case 'desk': return { dest: 'work', selected: sel, kind: 'pr', design }
-    case 'ship': case 'exec': return { dest: 'work', selected: sel, kind: 'ticket', design }
-    case 'running': return { dest: 'agents', selected: sel, design }
-    case 'standup': return { dest: 'standup', selected: sel, design }
-    case 'skills': return { dest: 'skills', design }
-    case 'plans': return { dest: 'plans', design }
-    case 'design': return { dest: 'design', selected: sel, design }
-    default: return { dest: 'inbox', selected: sel, design } // "/" and /inbox, and anything unknown: home
+    case 'codebase':
+      return { dest: 'codebase', selected: sel, design }
+    case 'work':
+      return { dest: 'work', selected: sel, design }
+    case 'review':
+    case 'read':
+    case 'focus':
+    case 'desk':
+      return { dest: 'work', selected: sel, kind: 'pr', design }
+    case 'ship':
+    case 'exec':
+      return { dest: 'work', selected: sel, kind: 'ticket', design }
+    case 'running':
+      return { dest: 'agents', selected: sel, design }
+    case 'standup':
+      return { dest: 'standup', selected: sel, design }
+    case 'skills':
+      return { dest: 'skills', design }
+    case 'plans':
+      return { dest: 'plans', design }
+    case 'design':
+      return { dest: 'design', selected: sel, design }
+    default:
+      return { dest: 'inbox', selected: sel, design } // "/" and /inbox, and anything unknown: home
   }
 }
 
 /** Whether an id reads as a pull request's (owner/repo#12, stack:owner/repo#12) or a ticket's (AC-1, stack:ticket:AC-1),
  *  for the moment before the lists are in and can say. */
-export const kindOfId = (id: string): Kind => (id.startsWith('stack:ticket:') || id.startsWith('ticket:') ? 'ticket' : /.+\/.+#\d+$/.test(id) ? 'pr' : 'ticket')
+export const kindOfId = (id: string): Kind =>
+  id.startsWith('stack:ticket:') || id.startsWith('ticket:') ? 'ticket' : /.+\/.+#\d+$/.test(id) ? 'pr' : 'ticket'
 
 /** The arrangement that fits a width (the app root's own, not the screen's): one pane; the rail and one pane; the rail,
  *  the list and the open item. */

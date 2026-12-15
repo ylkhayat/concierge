@@ -17,45 +17,116 @@ import { Spinner } from '../design/Spinner.tsx'
 type Owner = Role | 'shared'
 
 type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
-type View = { days: number; runs: number; withSkill: number; skills: Row[]; installed: Installed[]; perDay: Record<string, number>; advice: Advice[] }
+type View = {
+  days: number
+  runs: number
+  withSkill: number
+  skills: Row[]
+  installed: Installed[]
+  perDay: Record<string, number>
+  advice: Advice[]
+}
 type Improve = import('../../server/skills.ts').Improvement
 type Suggest = { suggestions: (Advice & { change: string })[]; costUsd: number; from: number; at: string; days: number }
 /** A proposal as the server keeps it: the last one written, whether one is being written now, and why the last try failed. */
 type Kept<T> = { result?: T; busy: boolean; error?: string }
-const ago = (at: string) => { const m = Math.round((Date.now() - Date.parse(at)) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }
+const ago = (at: string) => {
+  const m = Math.round((Date.now() - Date.parse(at)) / 60_000)
+  return m < 1
+    ? 'just now'
+    : m < 60
+      ? `${m} min ago`
+      : m < 1440
+        ? `${Math.round(m / 60)} h ago`
+        : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
 type Toast = Say
 type Scope = 'all' | 'mine' | 'company' | 'others'
 type Sort = 'used' | 'trending' | 'work' | 'tokens'
 
-const SOURCE: Record<Source, string> = { mine: 'Yours', company: 'Organization', source: 'Skill source', plugin: 'Plugin' }
+const SOURCE: Record<Source, string> = {
+  mine: 'Yours',
+  company: 'Organization',
+  source: 'Skill source',
+  plugin: 'Plugin',
+}
 const VERDICT: Record<Verdict, { label: string; dot: string; text: string; soft: string }> = {
   good: { label: 'Healthy', dot: 'bg-ok', text: 'text-ok-text', soft: 'bg-ok/12' },
   watch: { label: 'Watch', dot: 'bg-wait', text: 'text-wait-text', soft: 'bg-wait/14' },
   fix: { label: 'Needs work', dot: 'bg-fail', text: 'text-fail-text', soft: 'bg-fail/12' },
   few: { label: 'Too few runs', dot: 'bg-fg-4', text: 'text-fg-3', soft: 'bg-hover' },
 }
-const ADVICE: Record<Advice['kind'], { label: string; cls: string }> = { new: { label: 'New', cls: 'bg-accent-soft text-accent-text' }, modify: { label: 'Change', cls: 'bg-wait/14 text-wait-text' }, remove: { label: 'Remove', cls: 'bg-hover text-fg-2' } }
+const ADVICE: Record<Advice['kind'], { label: string; cls: string }> = {
+  new: { label: 'New', cls: 'bg-accent-soft text-accent-text' },
+  modify: { label: 'Change', cls: 'bg-wait/14 text-wait-text' },
+  remove: { label: 'Remove', cls: 'bg-hover text-fg-2' },
+}
 /** Runs in the period's first half and its second: the trend, from inside the period itself. */
 const halves = (perDay: Record<string, number>, days: number): [number, number] => {
   const mid = new Date(Date.now() - (days / 2) * 86400_000).toISOString().slice(0, 10)
-  let early = 0, late = 0
-  for (const [d, n] of Object.entries(perDay)) if (d < mid) early += n; else late += n
+  let early = 0,
+    late = 0
+  for (const [d, n] of Object.entries(perDay))
+    if (d < mid) early += n
+    else late += n
   return [early, late]
 }
-const tok = (n?: number) => (n == null ? '–' : n >= 1_000_000 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
+const tok = (n?: number) =>
+  n == null ? '–' : n >= 1_000_000 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 const pct = (x: number) => (x > 0 && x < 0.005 ? '<1%' : `${Math.round(x * 100)}%`)
-const dayList = (days: number) => { const n = Math.min(days, 90); return Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * 86400_000).toISOString().slice(0, 10)) }
-const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+const dayList = (days: number) => {
+  const n = Math.min(days, 90)
+  return Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * 86400_000).toISOString().slice(0, 10))
+}
+const shortDay = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 // a skill with no runs in the period: still listed, so the unused show up
-const idle = (i: Installed): Row => ({ name: i.name, source: i.source, tokens: i.tokens, mode: i.mode, before: 0, runs: 0, done: 0, failed: 0, cancelled: 0, costUsd: 0, turns: 0, steers: 0, refusedRuns: 0, followed: 0, lastAt: '', kinds: {}, score: 0, verdict: 'few', reasons: [], recent: [], perDay: {} })
+const idle = (i: Installed): Row => ({
+  name: i.name,
+  source: i.source,
+  tokens: i.tokens,
+  mode: i.mode,
+  before: 0,
+  runs: 0,
+  done: 0,
+  failed: 0,
+  cancelled: 0,
+  costUsd: 0,
+  turns: 0,
+  steers: 0,
+  refusedRuns: 0,
+  followed: 0,
+  lastAt: '',
+  kinds: {},
+  score: 0,
+  verdict: 'few',
+  reasons: [],
+  recent: [],
+  perDay: {},
+})
 /** The four parts of a skill's score, as server/skills.ts weighs them. */
 const parts = (r: Row) => {
   const judged = r.runs - r.cancelled
   return [
     { label: 'Finished', weight: 40, v: judged ? r.done / judged : 1, note: `${r.done} of ${judged}` },
-    { label: 'Right the first time', weight: 25, v: r.runs ? 1 - r.followed / r.runs : 1, note: `${r.followed} run again` },
-    { label: 'Little of your help', weight: 20, v: r.runs ? 1 - Math.min(1, r.steers / r.runs / 2) : 1, note: `${r.runs ? (r.steers / r.runs).toFixed(1) : 0} messages a run` },
-    { label: 'No tool refused', weight: 15, v: r.runs ? 1 - r.refusedRuns / r.runs : 1, note: `${r.refusedRuns} refused` },
+    {
+      label: 'Right the first time',
+      weight: 25,
+      v: r.runs ? 1 - r.followed / r.runs : 1,
+      note: `${r.followed} run again`,
+    },
+    {
+      label: 'Little of your help',
+      weight: 20,
+      v: r.runs ? 1 - Math.min(1, r.steers / r.runs / 2) : 1,
+      note: `${r.runs ? (r.steers / r.runs).toFixed(1) : 0} messages a run`,
+    },
+    {
+      label: 'No tool refused',
+      weight: 15,
+      v: r.runs ? 1 - r.refusedRuns / r.runs : 1,
+      note: `${r.refusedRuns} refused`,
+    },
   ]
 }
 
@@ -76,45 +147,118 @@ function Trend({ now, before }: { now: number; before: number }) {
   if (!before && !now) return <span className="text-meta text-fg-4">–</span>
   const d = before ? Math.round(((now - before) / before) * 100) : 100
   const Icon = d > 5 ? ArrowUpRight : d < -5 ? ArrowDownRight : Minus
-  return <span className={`inline-flex items-center gap-0.5 text-meta tabular-nums ${d > 5 ? 'text-ok-text' : d < -5 ? 'text-fail-text' : 'text-fg-3'}`}><Icon className="size-3.5" />{before ? `${d > 0 ? '+' : ''}${d}%` : 'new'}</span>
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 text-meta tabular-nums ${d > 5 ? 'text-ok-text' : d < -5 ? 'text-fail-text' : 'text-fg-3'}`}
+    >
+      <Icon className="size-3.5" />
+      {before ? `${d > 0 ? '+' : ''}${d}%` : 'new'}
+    </span>
+  )
 }
 
 /** A row's runs per day, as a line: the shape, not the values (those are in the row). */
-function Spark({ perDay, days, w = 56, h = 16 }: { perDay: Record<string, number>; days: number; w?: number; h?: number }) {
-  const ds = dayList(days), max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
-  const pts = ds.map((d, i) => `${(i / Math.max(1, ds.length - 1)) * w},${h - 1 - ((perDay[d] ?? 0) / max) * (h - 2)}`).join(' ')
-  return <svg width={w} height={h} className="shrink-0 overflow-visible" aria-hidden><polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" opacity={Object.keys(perDay).length ? 0.9 : 0.25} /></svg>
+function Spark({
+  perDay,
+  days,
+  w = 56,
+  h = 16,
+}: {
+  perDay: Record<string, number>
+  days: number
+  w?: number
+  h?: number
+}) {
+  const ds = dayList(days),
+    max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
+  const pts = ds
+    .map((d, i) => `${(i / Math.max(1, ds.length - 1)) * w},${h - 1 - ((perDay[d] ?? 0) / max) * (h - 2)}`)
+    .join(' ')
+  return (
+    <svg width={w} height={h} className="shrink-0 overflow-visible" aria-hidden>
+      <polyline
+        points={pts}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        opacity={Object.keys(perDay).length ? 0.9 : 0.25}
+      />
+    </svg>
+  )
 }
 
 /** Runs per day: thin bars on a baseline, the busiest day as the scale, dates under it, the day's value on hover. */
 function DayChart({ perDay, days, label }: { perDay: Record<string, number>; days: number; label: string }) {
-  const ds = dayList(days), max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
+  const ds = dayList(days),
+    max = Math.max(1, ...ds.map((d) => perDay[d] ?? 0))
   const [at, setAt] = useState<number>()
   const [ref, W] = useWidth()
-  const H = 120, gap = 2, bw = Math.max(1, W / ds.length - gap)
+  const H = 120,
+    gap = 2,
+    bw = Math.max(1, W / ds.length - gap)
   const shown = at != null ? ds[at] : undefined
   return (
     <figure className="card p-4">
       <figcaption className="mb-3 flex items-baseline gap-2">
         <span className="text-small font-medium text-fg-1">{label}</span>
-        <span className="ml-auto text-meta tabular-nums text-fg-3">{shown ? <><b className="font-semibold text-fg-1">{perDay[shown] ?? 0}</b> on {shortDay(shown)}</> : null}</span>
+        <span className="ml-auto text-meta tabular-nums text-fg-3">
+          {shown ? (
+            <>
+              <b className="font-semibold text-fg-1">{perDay[shown] ?? 0}</b> on {shortDay(shown)}
+            </>
+          ) : null}
+        </span>
       </figcaption>
       <div ref={ref}>
-      <svg width={W} height={H + 32} className="block overflow-visible" role="img" aria-label={`${label}: at most ${max} a day`} onMouseLeave={() => setAt(undefined)}>
-        <text x={W} y="9" textAnchor="end" className="fill-fg-4 text-micro tabular-nums">{max} a day</text>
-        <g transform="translate(0 14)">
-        <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} stroke="var(--line)" />
-        <line x1="0" x2={W} y1="0.5" y2="0.5" stroke="var(--line)" strokeDasharray="2 4" />
-        {ds.map((d, i) => {
-          const v = perDay[d] ?? 0, bh = (v / max) * (H - 4)
-          return <g key={d} onMouseEnter={() => setAt(i)}>
-            <rect x={i * (bw + gap)} y="0" width={bw + gap} height={H} fill="transparent" />
-            {v > 0 && <rect x={i * (bw + gap)} y={H - bh} width={bw} height={bh} rx={Math.min(3, bw / 2)} fill="var(--accent)" opacity={at == null || at === i ? 1 : 0.45} />}
+        <svg
+          width={W}
+          height={H + 32}
+          className="block overflow-visible"
+          role="img"
+          aria-label={`${label}: at most ${max} a day`}
+          onMouseLeave={() => setAt(undefined)}
+        >
+          <text x={W} y="9" textAnchor="end" className="fill-fg-4 text-micro tabular-nums">
+            {max} a day
+          </text>
+          <g transform="translate(0 14)">
+            <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} stroke="var(--line)" />
+            <line x1="0" x2={W} y1="0.5" y2="0.5" stroke="var(--line)" strokeDasharray="2 4" />
+            {ds.map((d, i) => {
+              const v = perDay[d] ?? 0,
+                bh = (v / max) * (H - 4)
+              return (
+                <g key={d} onMouseEnter={() => setAt(i)}>
+                  <rect x={i * (bw + gap)} y="0" width={bw + gap} height={H} fill="transparent" />
+                  {v > 0 && (
+                    <rect
+                      x={i * (bw + gap)}
+                      y={H - bh}
+                      width={bw}
+                      height={bh}
+                      rx={Math.min(3, bw / 2)}
+                      fill="var(--accent)"
+                      opacity={at == null || at === i ? 1 : 0.45}
+                    />
+                  )}
+                </g>
+              )
+            })}
+            {[0, Math.floor(ds.length / 2), ds.length - 1].map((i) => (
+              <text
+                key={i}
+                x={i * (bw + gap) + bw / 2}
+                y={H + 14}
+                textAnchor={i === 0 ? 'start' : i === ds.length - 1 ? 'end' : 'middle'}
+                className="fill-fg-4 text-micro"
+              >
+                {shortDay(ds[i])}
+              </text>
+            ))}
           </g>
-        })}
-        {[0, Math.floor(ds.length / 2), ds.length - 1].map((i) => <text key={i} x={i * (bw + gap) + bw / 2} y={H + 14} textAnchor={i === 0 ? 'start' : i === ds.length - 1 ? 'end' : 'middle'} className="fill-fg-4 text-micro">{shortDay(ds[i])}</text>)}
-        </g>
-      </svg>
+        </svg>
       </div>
     </figure>
   )
@@ -126,7 +270,8 @@ function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) 
   const [hover, setHover] = useState<string>()
   const [ref, W] = useWidth()
   if (judged.length < 2) return null
-  const H = 240, P = { l: 30, r: 16, t: 14, b: 26 }
+  const H = 240,
+    P = { l: 30, r: 16, t: 14, b: 26 }
   // the score scale fits the skills (a set that all score in the 90s would sit on one line of a 0-100 scale), the
   // healthy line at 80 always in view
   const lo = Math.max(0, Math.min(70, Math.floor((Math.min(...judged.map((r) => r.score)) - 5) / 10) * 10))
@@ -138,50 +283,137 @@ function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) 
   // and on the left of its dot near the right edge
   const placed: { x: number; y: number; w: number }[] = []
   const labels = new Map<string, { x: number; anchor: 'start' | 'end' }>()
-  for (const r of [...judged.filter((r) => r.verdict === 'fix'), ...[...judged].sort((a, b) => b.runs - a.runs)].slice(0, 8)) {
+  for (const r of [...judged.filter((r) => r.verdict === 'fix'), ...[...judged].sort((a, b) => b.runs - a.runs)].slice(
+    0,
+    8,
+  )) {
     if (labels.has(r.name)) continue
-    const w = r.name.length * 6.2, cx = x(r.runs), cy = y(r.score), left = cx + 8 + w > W - P.r
+    const w = r.name.length * 6.2,
+      cx = x(r.runs),
+      cy = y(r.score),
+      left = cx + 8 + w > W - P.r
     const lx = left ? cx - 8 - w : cx + 8
     if (lx < P.l || placed.some((p) => Math.abs(p.y - cy) < 13 && lx < p.x + p.w && lx + w > p.x)) continue
-    placed.push({ x: lx, y: cy, w }); labels.set(r.name, { x: left ? cx - 8 : cx + 8, anchor: left ? 'end' : 'start' })
+    placed.push({ x: lx, y: cy, w })
+    labels.set(r.name, { x: left ? cx - 8 : cx + 8, anchor: left ? 'end' : 'start' })
   }
   const h = judged.find((r) => r.name === hover)
-  const quad = (tx: number, ty: number, t: string, anchor: 'start' | 'end') => <text x={tx} y={ty} textAnchor={anchor} className="fill-fg-4 text-[9.5px] font-semibold uppercase tracking-[0.08em]">{t}</text>
+  const quad = (tx: number, ty: number, t: string, anchor: 'start' | 'end') => (
+    <text
+      x={tx}
+      y={ty}
+      textAnchor={anchor}
+      className="fill-fg-4 text-[9.5px] font-semibold uppercase tracking-[0.08em]"
+    >
+      {t}
+    </text>
+  )
   return (
     <figure className="card p-4">
       <figcaption className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="ml-auto flex items-center gap-3 text-meta text-fg-3">{(['good', 'watch', 'fix'] as const).map((v) => <span key={v} className="inline-flex items-center gap-1"><span className={`size-2 rounded-full ${VERDICT[v].dot}`} />{VERDICT[v].label}</span>)}</span>
+        <span className="ml-auto flex items-center gap-3 text-meta text-fg-3">
+          {(['good', 'watch', 'fix'] as const).map((v) => (
+            <span key={v} className="inline-flex items-center gap-1">
+              <span className={`size-2 rounded-full ${VERDICT[v].dot}`} />
+              {VERDICT[v].label}
+            </span>
+          ))}
+        </span>
       </figcaption>
       <div className="relative">
         <div ref={ref}>
-        <svg width={W} height={H} className="block" role="img" aria-label="Skills by runs and score">
-          <rect x={x(busy)} y={y(80)} width={W - P.r - x(busy)} height={y(lo) - y(80)} fill="var(--st-fail)" opacity="0.05" />
-          <line x1={P.l} x2={W - P.r} y1={y(80)} y2={y(80)} stroke="var(--line-strong)" strokeDasharray="3 4" />
-          <line x1={x(busy)} x2={x(busy)} y1={P.t} y2={H - P.b} stroke="var(--line-strong)" strokeDasharray="3 4" />
-          <line x1={P.l} x2={W - P.r} y1={H - P.b + 0.5} y2={H - P.b + 0.5} stroke="var(--line)" />
-          {[lo, 80, 100].map((v) => <text key={v} x={P.l - 6} y={y(v) + 3} textAnchor="end" className="fill-fg-4 text-micro tabular-nums">{v}</text>)}
-          {[1, 10, 100, 1000].filter((v) => v <= Math.max(10, maxRuns)).map((v) => <text key={v} x={x(v)} y={H - 8} textAnchor="middle" className="fill-fg-4 text-micro tabular-nums">{v}</text>)}
-          <text x={W - P.r} y={H - 8} textAnchor="end" className="fill-fg-4 text-micro">runs →</text>
-          {quad(W - P.r - 4, P.t + 12, 'Carries the work', 'end')}
-          {quad(W - P.r - 4, H - P.b - 6, 'Fix first', 'end')}
-          {quad(P.l + 6, P.t + 12, 'Healthy, rarely used', 'start')}
-          {quad(P.l + 6, H - P.b - 6, 'Rarely used, struggling', 'start')}
-          {judged.map((r) => (
-            <g key={r.name} role="button" tabIndex={0} aria-label={`${r.name}: ${r.runs} runs, score ${Math.round(r.score)}`} className="cursor-pointer outline-none focus-visible:[&>circle:nth-of-type(2)]:stroke-accent" onMouseEnter={() => setHover(r.name)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(r.name)} onBlur={() => setHover(undefined)} onClick={() => onPick(r.name)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(r.name) } }}>
-              <circle cx={x(r.runs)} cy={y(r.score)} r="12" fill="transparent" />
-              <circle cx={x(r.runs)} cy={y(r.score)} r={hover === r.name ? 6 : 4.5} stroke="var(--surface-1)" strokeWidth="2"
-                      fill={r.verdict === 'good' ? 'var(--st-ok)' : r.verdict === 'watch' ? 'var(--st-wait)' : 'var(--st-fail)'} />
-              {labels.has(r.name) && hover !== r.name && <text x={labels.get(r.name)!.x} y={y(r.score) + 3} textAnchor={labels.get(r.name)!.anchor} className="pointer-events-none fill-fg-2 font-mono text-micro">{r.name}</text>}
-            </g>
-          ))}
-        </svg>
+          <svg width={W} height={H} className="block" role="img" aria-label="Skills by runs and score">
+            <rect
+              x={x(busy)}
+              y={y(80)}
+              width={W - P.r - x(busy)}
+              height={y(lo) - y(80)}
+              fill="var(--st-fail)"
+              opacity="0.05"
+            />
+            <line x1={P.l} x2={W - P.r} y1={y(80)} y2={y(80)} stroke="var(--line-strong)" strokeDasharray="3 4" />
+            <line x1={x(busy)} x2={x(busy)} y1={P.t} y2={H - P.b} stroke="var(--line-strong)" strokeDasharray="3 4" />
+            <line x1={P.l} x2={W - P.r} y1={H - P.b + 0.5} y2={H - P.b + 0.5} stroke="var(--line)" />
+            {[lo, 80, 100].map((v) => (
+              <text key={v} x={P.l - 6} y={y(v) + 3} textAnchor="end" className="fill-fg-4 text-micro tabular-nums">
+                {v}
+              </text>
+            ))}
+            {[1, 10, 100, 1000]
+              .filter((v) => v <= Math.max(10, maxRuns))
+              .map((v) => (
+                <text key={v} x={x(v)} y={H - 8} textAnchor="middle" className="fill-fg-4 text-micro tabular-nums">
+                  {v}
+                </text>
+              ))}
+            <text x={W - P.r} y={H - 8} textAnchor="end" className="fill-fg-4 text-micro">
+              runs →
+            </text>
+            {quad(W - P.r - 4, P.t + 12, 'Carries the work', 'end')}
+            {quad(W - P.r - 4, H - P.b - 6, 'Fix first', 'end')}
+            {quad(P.l + 6, P.t + 12, 'Healthy, rarely used', 'start')}
+            {quad(P.l + 6, H - P.b - 6, 'Rarely used, struggling', 'start')}
+            {judged.map((r) => (
+              <g
+                key={r.name}
+                role="button"
+                tabIndex={0}
+                aria-label={`${r.name}: ${r.runs} runs, score ${Math.round(r.score)}`}
+                className="cursor-pointer outline-none focus-visible:[&>circle:nth-of-type(2)]:stroke-accent"
+                onMouseEnter={() => setHover(r.name)}
+                onMouseLeave={() => setHover(undefined)}
+                onFocus={() => setHover(r.name)}
+                onBlur={() => setHover(undefined)}
+                onClick={() => onPick(r.name)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onPick(r.name)
+                  }
+                }}
+              >
+                <circle cx={x(r.runs)} cy={y(r.score)} r="12" fill="transparent" />
+                <circle
+                  cx={x(r.runs)}
+                  cy={y(r.score)}
+                  r={hover === r.name ? 6 : 4.5}
+                  stroke="var(--surface-1)"
+                  strokeWidth="2"
+                  fill={
+                    r.verdict === 'good' ? 'var(--st-ok)' : r.verdict === 'watch' ? 'var(--st-wait)' : 'var(--st-fail)'
+                  }
+                />
+                {labels.has(r.name) && hover !== r.name && (
+                  <text
+                    x={labels.get(r.name)!.x}
+                    y={y(r.score) + 3}
+                    textAnchor={labels.get(r.name)!.anchor}
+                    className="pointer-events-none fill-fg-2 font-mono text-micro"
+                  >
+                    {r.name}
+                  </text>
+                )}
+              </g>
+            ))}
+          </svg>
         </div>
         {h && (
-          <div className="pointer-events-none absolute z-10 w-56 rounded-ctl bg-surface-2 px-3 py-2 text-meta shadow-e2 ring-1 ring-line"
-               style={{ left: `${Math.min(70, (x(h.runs) / W) * 100)}%`, top: `${Math.max(0, (y(h.score) / H) * 100 - 6)}%`, transform: 'translate(12px, -100%)' }}>
+          <div
+            className="pointer-events-none absolute z-10 w-56 rounded-ctl bg-surface-2 px-3 py-2 text-meta shadow-e2 ring-1 ring-line"
+            style={{
+              left: `${Math.min(70, (x(h.runs) / W) * 100)}%`,
+              top: `${Math.max(0, (y(h.score) / H) * 100 - 6)}%`,
+              transform: 'translate(12px, -100%)',
+            }}
+          >
             <div className="truncate font-mono text-small text-fg-1">{h.name}</div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-fg-2"><span className={`size-2 rounded-full ${VERDICT[h.verdict].dot}`} />{VERDICT[h.verdict].label} · score {h.score}</div>
-            <div className="text-fg-3 tabular-nums">{h.runs} runs · {tok(h.tokens)} tokens a load</div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-fg-2">
+              <span className={`size-2 rounded-full ${VERDICT[h.verdict].dot}`} />
+              {VERDICT[h.verdict].label} · score {h.score}
+            </div>
+            <div className="text-fg-3 tabular-nums">
+              {h.runs} runs · {tok(h.tokens)} tokens a load
+            </div>
             {h.reasons[0] && <div className="mt-1 text-fg-3">{h.reasons[0]}</div>}
           </div>
         )}
@@ -192,22 +424,42 @@ function Matrix({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) 
 
 /** Where the tokens go: what loading each skill cost over its runs, the biggest first, as a share of all of it. */
 function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void }) {
-  const by = rows.map((r) => ({ r, n: (r.tokens ?? 0) * r.runs })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)
+  const by = rows
+    .map((r) => ({ r, n: (r.tokens ?? 0) * r.runs }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
   const all = by.reduce((t, x) => t + x.n, 0)
   if (!all) return null
   return (
     <section className="card p-4">
-      <div className="mb-3 flex items-baseline gap-2"><span className="whitespace-nowrap text-small font-medium text-fg-1">Where the tokens go</span></div>
+      <div className="mb-3 flex items-baseline gap-2">
+        <span className="whitespace-nowrap text-small font-medium text-fg-1">Where the tokens go</span>
+      </div>
       <ul className="space-y-1.5">
         {by.slice(0, 7).map(({ r, n }) => (
-          <li key={r.name}><Button variant="bare" onClick={() => onPick(r.name)} className="group grid w-full grid-cols-[minmax(0,8rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left">
-            <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
-            <span className="h-2 rounded-full bg-fill"><span className="block h-2 rounded-full bg-accent" style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }} /></span>
-            <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
-          </Button></li>
+          <li key={r.name}>
+            <Button
+              variant="bare"
+              onClick={() => onPick(r.name)}
+              className="group grid w-full grid-cols-[minmax(0,8rem)_minmax(3rem,1fr)_2.75rem] items-center gap-3 text-left"
+            >
+              <span className="truncate font-mono text-small text-fg-2 group-hover:text-fg-1">{r.name}</span>
+              <span className="h-2 rounded-full bg-fill">
+                <span
+                  className="block h-2 rounded-full bg-accent"
+                  style={{ width: `${Math.max(2, (n / by[0].n) * 100)}%` }}
+                />
+              </span>
+              <span className="text-right text-meta tabular-nums text-fg-3">{pct(n / all)}</span>
+            </Button>
+          </li>
         ))}
       </ul>
-      {by.length > 7 && <p className="mt-2 text-meta text-fg-4">and {by.length - 7} more, {pct(by.slice(7).reduce((t, x) => t + x.n, 0) / all)} together</p>}
+      {by.length > 7 && (
+        <p className="mt-2 text-meta text-fg-4">
+          and {by.length - 7} more, {pct(by.slice(7).reduce((t, x) => t + x.n, 0) / all)} together
+        </p>
+      )}
     </section>
   )
 }
@@ -215,17 +467,51 @@ function TokenShare({ rows, onPick }: { rows: Row[]; onPick: (n: string) => void
 /** A part of the Overview kept shut until you ask for it; shut or open is remembered in this browser. */
 function Fold({ id, name, note, children }: { id: string; name: string; note: string; children: React.ReactNode }) {
   const key = `skills:open:${id}`
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
-  const flip = () => { setOpen(!open); try { localStorage.setItem(key, open ? '0' : '1') } catch { /* private window */ } }
-  return <>
-    <div className="card"><Button variant="ghost" onClick={flip} aria-expanded={open} className="flex w-full items-baseline justify-start gap-2 !px-4 !py-3 text-left">
-      <span className="text-small font-medium text-fg-1">{name}</span><span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span><span className="shrink-0 text-meta text-fg-3">{open ? 'Hide' : 'Show'}</span>
-    </Button></div>
-    {open && children}
-  </>
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(key) === '1'
+    } catch {
+      return false
+    }
+  })
+  const flip = () => {
+    setOpen(!open)
+    try {
+      localStorage.setItem(key, open ? '0' : '1')
+    } catch {
+      /* private window */
+    }
+  }
+  return (
+    <>
+      <div className="card">
+        <Button
+          variant="ghost"
+          onClick={flip}
+          aria-expanded={open}
+          className="flex w-full items-baseline justify-start gap-2 !px-4 !py-3 text-left"
+        >
+          <span className="text-small font-medium text-fg-1">{name}</span>
+          <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{note}</span>
+          <span className="shrink-0 text-meta text-fg-3">{open ? 'Hide' : 'Show'}</span>
+        </Button>
+      </div>
+      {open && children}
+    </>
+  )
 }
 
-const Kpi = ({ label, value, sub, children }: { label: string; value: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) => (
+const Kpi = ({
+  label,
+  value,
+  sub,
+  children,
+}: {
+  label: string
+  value: React.ReactNode
+  sub?: React.ReactNode
+  children?: React.ReactNode
+}) => (
   <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
     <span className="label text-fg-4">{label}</span>
     <span className="text-display font-semibold tabular-nums tracking-tight text-fg-1">{value}</span>
@@ -241,7 +527,10 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const role = useRole()
   const roles = useApi<RolesView>('/roles', { staleTime: 60_000 })
   const owner = (name: string): Owner => roles.data?.owners[name] ?? 'developer'
-  const mineHere = (name: string) => { const o = owner(name); return o === 'shared' || o === role }
+  const mineHere = (name: string) => {
+    const o = owner(name)
+    return o === 'shared' || o === role
+  }
   const [days, setDays] = useState(30)
   // cached per period: the counting reads every run's log, so coming back shows the last answer while it refreshes
   const q = useApi<View>(`/skills/view?days=${days}`, { staleTime: 5 * 60_000, placeholderData: (prev) => prev })
@@ -261,18 +550,44 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const compact = nx && width < 1280
   const cols = compact ? { gridTemplateColumns: 'minmax(0,1fr) 2.5rem 2.25rem' } : undefined
   const [pane, setPane] = useState<'list' | 'detail'>('list')
-  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : beside && sel ? () => setSelState(undefined) : undefined, nx)
-  const back = nx && !beside ? <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} /> : undefined
-  const setSel = (n?: string) => { setSelState(n); setPane('detail') }
+  useRowKeys(
+    root,
+    !beside && pane === 'detail' ? () => setPane('list') : beside && sel ? () => setSelState(undefined) : undefined,
+    nx,
+  )
+  const back =
+    nx && !beside ? (
+      <Button variant="ghost" size="sm" icon={ArrowLeft} label="All skills" onClick={() => setPane('list')} />
+    ) : undefined
+  const setSel = (n?: string) => {
+    setSelState(n)
+    setPane('detail')
+  }
   const load = () => refresh('/skills/view')
-  useEffect(() => { if (q.error && v) toast((q.error as Error).message, 'error') }, [q.error]) // with nothing read yet the list says so itself
+  useEffect(() => {
+    if (q.error && v) toast((q.error as Error).message, 'error')
+  }, [q.error]) // with nothing read yet the list says so itself
 
   const rows = useMemo(() => {
     if (!v) return []
     const used = new Map(v.skills.map((s) => [s.name, s]))
     const all = [...v.skills, ...v.installed.filter((i) => !used.has(i.name)).map(idle)]
-    const scoped = all.filter((r) => (scope === 'others' ? !mineHere(r.name) : mineHere(r.name)) && (scope === 'all' || scope === 'others' || (scope === 'company' ? r.source === 'company' : r.source !== 'company')))
-    const key: Record<Sort, (r: Row) => number> = { used: (r) => r.runs, trending: (r) => { const [a, b] = halves(r.perDay, days); return b - a }, work: (r) => (r.runs >= 3 ? 100 - r.score : -1), tokens: (r) => (r.tokens ?? 0) * Math.max(1, r.runs) }
+    const scoped = all.filter(
+      (r) =>
+        (scope === 'others' ? !mineHere(r.name) : mineHere(r.name)) &&
+        (scope === 'all' ||
+          scope === 'others' ||
+          (scope === 'company' ? r.source === 'company' : r.source !== 'company')),
+    )
+    const key: Record<Sort, (r: Row) => number> = {
+      used: (r) => r.runs,
+      trending: (r) => {
+        const [a, b] = halves(r.perDay, days)
+        return b - a
+      },
+      work: (r) => (r.runs >= 3 ? 100 - r.score : -1),
+      tokens: (r) => (r.tokens ?? 0) * Math.max(1, r.runs),
+    }
     return scoped.sort((a, b) => key[sort](b) - key[sort](a) || a.name.localeCompare(b.name))
   }, [v, scope, sort, days, role, roles.data])
   const cur = rows.find((r) => r.name === sel)
@@ -280,56 +595,248 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
 
   return (
     <div ref={root} className={`flex h-full min-h-0 ${nx ? 'flat' : ''}`}>
-      <aside style={nx && beside ? LIST_W : undefined} className={nx ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}` : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'}>
-        {nx && <PageHead name="Skills" sub={v ? `${rows.length} skill${rows.length === 1 ? '' : 's'}${watch ? ` · ${watch} want${watch === 1 ? 's' : ''} a look` : ''}` : undefined}
-                         help={{ what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.', keys: [['j / k', 'walk the skills'], ['↵', 'open one'], ['Esc', 'back to the overview']] }} primary={<Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} />} />}
+      <aside
+        style={nx && beside ? LIST_W : undefined}
+        className={
+          nx
+            ? `flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`
+            : 'flex w-full shrink-0 flex-col border-r border-line md:w-[360px]'
+        }
+      >
+        {nx && (
+          <PageHead
+            name="Skills"
+            sub={
+              v
+                ? `${rows.length} skill${rows.length === 1 ? '' : 's'}${watch ? ` · ${watch} want${watch === 1 ? 's' : ''} a look` : ''}`
+                : undefined
+            }
+            help={{
+              what: 'Every skill the agents can load: how often it ran, how it scored, and what to change.',
+              keys: [
+                ['j / k', 'walk the skills'],
+                ['↵', 'open one'],
+                ['Esc', 'back to the overview'],
+              ],
+            }}
+            primary={
+              <Tabs
+                size="sm"
+                label="Period"
+                value={String(days)}
+                onChange={(d) => setDays(Number(d))}
+                options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))}
+              />
+            }
+          />
+        )}
         <div className={`space-y-2.5 pb-2 ${nx ? 'px-5' : 'px-4 pt-4'}`}>
-          {!nx && <div className="flex items-center gap-2"><Button variant="bare" onClick={() => setSel(undefined)} className="text-title font-semibold tracking-tight">Skills</Button>
-            <span className="ml-auto"><Tabs size="sm" label="Period" value={String(days)} onChange={(d) => setDays(Number(d))} options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))} /></span>
-          </div>}
-          <Tabs as="tab" size="sm" full label="Skills to show" value={scope} onChange={setScope}
-                options={(['all', 'mine', 'company', 'others'] as const).map((s) => ({ id: s, title: s === 'others' ? 'Other roles\' skills: you can use them, not change them' : s === 'all' ? `Every skill you can use as ${ROLES[role].label}` : undefined, label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others' }))} />
+          {!nx && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="bare"
+                onClick={() => setSel(undefined)}
+                className="text-title font-semibold tracking-tight"
+              >
+                Skills
+              </Button>
+              <span className="ml-auto">
+                <Tabs
+                  size="sm"
+                  label="Period"
+                  value={String(days)}
+                  onChange={(d) => setDays(Number(d))}
+                  options={['7', '30', '90'].map((d) => ({ id: d, label: `${d}d` }))}
+                />
+              </span>
+            </div>
+          )}
+          <Tabs
+            as="tab"
+            size="sm"
+            full
+            label="Skills to show"
+            value={scope}
+            onChange={setScope}
+            options={(['all', 'mine', 'company', 'others'] as const).map((s) => ({
+              id: s,
+              title:
+                s === 'others'
+                  ? "Other roles' skills: you can use them, not change them"
+                  : s === 'all'
+                    ? `Every skill you can use as ${ROLES[role].label}`
+                    : undefined,
+              label: s === 'all' ? 'All' : s === 'mine' ? 'Mine' : s === 'company' ? 'Org' : 'Others',
+            }))}
+          />
           <div className="flex items-center gap-1 text-meta">
             <span className="text-fg-4">Sort</span>
-            <Tabs size="sm" label="Sort" value={sort} onChange={setSort} options={([['used', 'Runs'], ['trending', 'Trend'], ['work', 'Needs work'], ['tokens', 'Tokens']] as const).map(([k, l]) => ({ id: k, label: l }))} />
+            <Tabs
+              size="sm"
+              label="Sort"
+              value={sort}
+              onChange={setSort}
+              options={(
+                [
+                  ['used', 'Runs'],
+                  ['trending', 'Trend'],
+                  ['work', 'Needs work'],
+                  ['tokens', 'Tokens'],
+                ] as const
+              ).map(([k, l]) => ({ id: k, label: l }))}
+            />
           </div>
         </div>
-        {!nx && <div style={cols} className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 px-4`}><span>Skill</span>{!compact && <span>{days}d</span>}<span className="text-right">Runs</span><span className="text-right">Score</span></div>}
+        {!nx && (
+          <div
+            style={cols}
+            className={`grid grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] gap-3 border-y border-line py-1.5 label text-fg-4 px-4`}
+          >
+            <span>Skill</span>
+            {!compact && <span>{days}d</span>}
+            <span className="text-right">Runs</span>
+            <span className="text-right">Score</span>
+          </div>
+        )}
         <div className={`min-h-0 flex-1 overflow-y-auto pb-3 ${nx ? 'border-t border-line' : ''}`}>
-          {nx && <Button variant="ghost" onClick={() => setSel(undefined)} aria-current={!sel} className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'bg-accent-soft/50' : ''}`}><span className="text-small font-medium text-fg-1">Overview</span><span className="text-meta text-fg-3">totals and what to do</span></Button>}
-          {!v ? q.isError
-            ? <p role="alert" className="p-4 text-small text-fail-text">Couldn’t read the runs.<button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">Try again</button></p>
-            : <p className="flex items-center gap-2 p-4 text-small text-fg-3"><Spinner size="md" />Reading the runs…</p> : rows.map((r) => nx ? (
-            <Button variant="ghost" key={r.name} data-nav onClick={() => setSel(r.name)} aria-current={sel === r.name && beside ? 'true' : undefined}
-                    title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
-                    className={`flex w-full !h-14 !justify-start gap-3 rounded-none border-b border-line !px-5 text-left ${sel === r.name && beside ? 'bg-accent-soft/50' : ''}`}>
-              <span className={`size-2 shrink-0 rounded-full ${r.runs >= 3 ? VERDICT[r.verdict].dot : 'bg-fill-strong'}`} aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5"><span className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
-                  {feature.has(r.name) && <Workflow className="size-3 shrink-0 text-fg-4" aria-label={`Concierge runs it: ${feature.get(r.name)}`} />}
-                  {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}</span>
-                <span className="block truncate text-meta text-fg-3">{r.runs ? `${r.runs} run${r.runs === 1 ? '' : 's'} in ${days} days` : 'No runs in this period'}{r.runs >= 3 ? ` · ${VERDICT[r.verdict].label}, score ${r.score}` : r.runs ? ' · too few runs to judge' : ''}</span>
-              </span>
-              {!compact && <Spark perDay={r.perDay} days={days} />}
+          {nx && (
+            <Button
+              variant="ghost"
+              onClick={() => setSel(undefined)}
+              aria-current={!sel}
+              className={`flex w-full !justify-between rounded-none !px-5 py-2 text-left ${!sel && beside ? 'bg-accent-soft/50' : ''}`}
+            >
+              <span className="text-small font-medium text-fg-1">Overview</span>
+              <span className="text-meta text-fg-3">totals and what to do</span>
             </Button>
+          )}
+          {!v ? (
+            q.isError ? (
+              <p role="alert" className="p-4 text-small text-fail-text">
+                Couldn’t read the runs.
+                <button type="button" onClick={() => void q.refetch()} className="btn-quiet ml-2">
+                  Try again
+                </button>
+              </p>
+            ) : (
+              <p className="flex items-center gap-2 p-4 text-small text-fg-3">
+                <Spinner size="md" />
+                Reading the runs…
+              </p>
+            )
           ) : (
-            <Button variant="bare" key={r.name} onClick={() => setSel(r.name)} style={cols} title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
-                    className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 ${nx ? '!px-5' : 'px-4'} py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}>
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}>{r.name}</span>
-                {feature.has(r.name) && <Workflow className="size-3 shrink-0 text-fg-4" aria-label={`Concierge runs it: ${feature.get(r.name)}`} />}
-                {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}
-              </span>
-              {!compact && <Spark perDay={r.perDay} days={days} />}
-              <span className={`text-right text-small tabular-nums ${r.runs ? 'text-fg-1' : 'text-fg-4'}`}>{r.runs || '–'}</span>
-              <span className="flex items-center justify-end gap-1">{r.runs >= 3 ? <><span className={`size-1.5 rounded-full ${VERDICT[r.verdict].dot}`} /><span className="text-small tabular-nums text-fg-2">{r.score}</span></> : <span className="text-meta text-fg-4">–</span>}</span>
-            </Button>
-          ))}
+            rows.map((r) =>
+              nx ? (
+                <Button
+                  variant="ghost"
+                  key={r.name}
+                  data-nav
+                  onClick={() => setSel(r.name)}
+                  aria-current={sel === r.name && beside ? 'true' : undefined}
+                  title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
+                  className={`flex w-full !h-14 !justify-start gap-3 rounded-none border-b border-line !px-5 text-left ${sel === r.name && beside ? 'bg-accent-soft/50' : ''}`}
+                >
+                  <span
+                    className={`size-2 shrink-0 rounded-full ${r.runs >= 3 ? VERDICT[r.verdict].dot : 'bg-fill-strong'}`}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}
+                      >
+                        {r.name}
+                      </span>
+                      {feature.has(r.name) && (
+                        <Workflow
+                          className="size-3 shrink-0 text-fg-4"
+                          aria-label={`Concierge runs it: ${feature.get(r.name)}`}
+                        />
+                      )}
+                      {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}
+                    </span>
+                    <span className="block truncate text-meta text-fg-3">
+                      {r.runs ? `${r.runs} run${r.runs === 1 ? '' : 's'} in ${days} days` : 'No runs in this period'}
+                      {r.runs >= 3
+                        ? ` · ${VERDICT[r.verdict].label}, score ${r.score}`
+                        : r.runs
+                          ? ' · too few runs to judge'
+                          : ''}
+                    </span>
+                  </span>
+                  {!compact && <Spark perDay={r.perDay} days={days} />}
+                </Button>
+              ) : (
+                <Button
+                  variant="bare"
+                  key={r.name}
+                  onClick={() => setSel(r.name)}
+                  style={cols}
+                  title={`${SOURCE[r.source]}${r.tokens != null ? ` · ${tok(r.tokens)} tokens a load` : ''}${feature.has(r.name) ? ` · Concierge runs it: ${feature.get(r.name)}` : ''}`}
+                  className={`grid w-full grid-cols-[minmax(0,1fr)_56px_2.5rem_2.25rem] items-center gap-3 border-l-2 ${nx ? '!px-5' : 'px-4'} py-[7px] text-left transition-colors ${sel === r.name ? 'border-accent bg-accent-soft/50' : 'border-transparent hover:bg-hover/60'}`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className={`truncate font-mono text-small ${r.runs || feature.has(r.name) ? 'text-fg-1' : 'text-fg-3'}`}
+                    >
+                      {r.name}
+                    </span>
+                    {feature.has(r.name) && (
+                      <Workflow
+                        className="size-3 shrink-0 text-fg-4"
+                        aria-label={`Concierge runs it: ${feature.get(r.name)}`}
+                      />
+                    )}
+                    {r.mode === 'off' && <span className="shrink-0 text-micro text-fg-4">off</span>}
+                  </span>
+                  {!compact && <Spark perDay={r.perDay} days={days} />}
+                  <span className={`text-right text-small tabular-nums ${r.runs ? 'text-fg-1' : 'text-fg-4'}`}>
+                    {r.runs || '–'}
+                  </span>
+                  <span className="flex items-center justify-end gap-1">
+                    {r.runs >= 3 ? (
+                      <>
+                        <span className={`size-1.5 rounded-full ${VERDICT[r.verdict].dot}`} />
+                        <span className="text-small tabular-nums text-fg-2">{r.score}</span>
+                      </>
+                    ) : (
+                      <span className="text-meta text-fg-4">–</span>
+                    )}
+                  </span>
+                </Button>
+              ),
+            )
+          )}
         </div>
       </aside>
-      <main className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}>
+      <main
+        className={`min-w-0 flex-1 ${nx ? 'overflow-hidden' : 'overflow-y-auto'} ${nx && !beside && pane === 'list' ? 'hidden' : ''}`}
+      >
         <div className={nx ? 'h-full' : 'mx-auto max-w-[980px] space-y-4 p-4 sm:p-6'}>
-          {nx && !beside && pane === 'list' ? null : !v ? (q.isError ? <p className="px-5 pt-3 text-small text-fg-3">The numbers did not load. Press Try again on the left; your skills are untouched.</p> : null) : cur ? <Detail key={cur.name} lead={back} r={cur} days={days} toast={toast} owner={owner(cur.name)} role={role} feature={feature.get(cur.name)} onRemoved={() => { setSel(undefined); void load() }} /> : <Overview lead={back} v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />}
+          {nx && !beside && pane === 'list' ? null : !v ? (
+            q.isError ? (
+              <p className="px-5 pt-3 text-small text-fg-3">
+                The numbers did not load. Press Try again on the left; your skills are untouched.
+              </p>
+            ) : null
+          ) : cur ? (
+            <Detail
+              key={cur.name}
+              lead={back}
+              r={cur}
+              days={days}
+              toast={toast}
+              owner={owner(cur.name)}
+              role={role}
+              feature={feature.get(cur.name)}
+              onRemoved={() => {
+                setSel(undefined)
+                void load()
+              }}
+            />
+          ) : (
+            <Overview lead={back} v={v} rows={rows} feature={feature} onPick={setSel} toast={toast} />
+          )}
         </div>
       </main>
     </div>
@@ -342,181 +849,548 @@ function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {head}
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"><div className="max-w-4xl space-y-4 px-5 pb-6">{children}</div></div>
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="max-w-4xl space-y-4 px-5 pb-6">{children}</div>
+      </div>
     </div>
   )
 }
 
 /** Nothing picked: the totals, where each skill stands, what costs the most, what moves, and what to do. */
-function Overview({ lead, v, rows, feature, onPick, toast }: { lead?: ReactNode; v: View; rows: Row[]; feature: Map<string, string>; onPick: (n: string) => void; toast: Toast }) {
+function Overview({
+  lead,
+  v,
+  rows,
+  feature,
+  onPick,
+  toast,
+}: {
+  lead?: ReactNode
+  v: View
+  rows: Row[]
+  feature: Map<string, string>
+  onPick: (n: string) => void
+  toast: Toast
+}) {
   const loaded = v.skills.reduce((n, s) => n + (s.tokens ?? 0) * s.runs, 0)
   const judged = v.skills.filter((s) => s.runs >= 3)
-  const health = judged.reduce((t, s) => t + s.score * s.runs, 0) / Math.max(1, judged.reduce((t, s) => t + s.runs, 0))
+  const health =
+    judged.reduce((t, s) => t + s.score * s.runs, 0) /
+    Math.max(
+      1,
+      judged.reduce((t, s) => t + s.runs, 0),
+    )
   const half = (s: Row) => halves(s.perDay, v.days)
-  const moving = [...v.skills].filter((s) => s.runs >= 3).sort((a, b) => (half(b)[1] - half(b)[0]) - (half(a)[1] - half(a)[0]))
+  const moving = [...v.skills]
+    .filter((s) => s.runs >= 3)
+    .sort((a, b) => half(b)[1] - half(b)[0] - (half(a)[1] - half(a)[0]))
   const unused = rows.filter((r) => !r.runs && !feature.has(r.name))
   const [showUnused, setShowUnused] = useState(false)
   // kept on the server: written in the background, there when you come back
   const kept = useApi<Kept<Suggest>>('/skills/advice', { refetchInterval: (q) => (q.state.data?.busy ? 3000 : false) })
-  const ai = kept.data?.result, asking = !!kept.data?.busy
-  useEffect(() => { if (kept.data?.error) toast(kept.data.error, 'error') }, [kept.data?.error])
+  const ai = kept.data?.result,
+    asking = !!kept.data?.busy
+  useEffect(() => {
+    if (kept.data?.error) toast(kept.data.error, 'error')
+  }, [kept.data?.error])
   const suggest = useAct(() => api('/skills/suggest', { days: v.days }), { onDone: () => refresh('/skills/advice') })
   const advice = v.advice.filter((a) => a.kind !== 'remove' || a.skill) // the unused have their own row below
-  const counts = (['good', 'watch', 'fix'] as const).map((k) => [k, judged.filter((s) => s.verdict === k).length] as const)
-  return <Page head={<PageHead lead={lead} name="Overview" sub="Totals, where each skill stands, and what to do" />}>
-    <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
-      <Kpi label="Runs" value={v.runs} sub={`${v.days} days · ${v.runs ? pct(v.withSkill / v.runs) : '–'} loaded a skill`} />
-      <Kpi label="Health" value={judged.length ? Math.round(health) : '–'} sub="score, weighted by runs">
-        <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">{counts.map(([k, n]) => n > 0 && <span key={k} className={`${VERDICT[k].dot} border-r-2 border-surface-1 last:border-r-0`} style={{ width: `${(n / judged.length) * 100}%` }} title={`${VERDICT[k].label}: ${n}`} />)}</span>
-      </Kpi>
-      <Kpi label="In use" value={<>{v.skills.length}<span className="text-title font-normal text-fg-4"> / {v.installed.length}</span></>} sub={`${unused.length} unused · ${feature.size} run by Concierge`} />
-      <Kpi label="Tokens loading skills" value={tok(loaded)} sub="their files, on every run" />
-    </div>
-    <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" />
-    <TokenShare rows={v.skills} onPick={onPick} />
-    {judged.length >= 2 && <Fold id="matrix" name="Usage and health" note="each skill with 3 runs or more: how often it runs, against how well"><Matrix rows={v.skills} onPick={onPick} /></Fold>}
-    {moving.length > 0 && (
-      <Fold id="moving" name="Moving" note="first half of the period → second">
-        <section className="card p-4">
-          <ul className="space-y-1.5">
-            {[...moving].sort((a, b) => Math.abs(half(b)[1] - half(b)[0]) - Math.abs(half(a)[1] - half(a)[0])).slice(0, 7).map((s) => (
-              <li key={s.name}><Button variant="bare" onClick={() => onPick(s.name)} className="group grid w-full grid-cols-[minmax(0,1fr)_56px_4.5rem_3.5rem] items-center gap-3 text-left text-small">
-                <span className="truncate font-mono text-fg-2 group-hover:text-fg-1">{s.name}</span><Spark perDay={s.perDay} days={v.days} /><span className="text-right tabular-nums text-fg-3">{half(s)[0]} → {half(s)[1]}</span><span className="text-right"><Trend now={half(s)[1]} before={half(s)[0]} /></span>
-              </Button></li>
-            ))}
-          </ul>
-        </section>
-      </Fold>
-    )}
-    <section className="space-y-2">
-      <h3 className="text-body font-semibold text-fg-1">What to do</h3>
-      {advice.map((a, i) => (
-        <div key={i} className="card flex items-start gap-3 p-4">
-          <span className={`mt-px shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE[a.kind].cls}`}>{ADVICE[a.kind].label}</span>
-          <div className="min-w-0 flex-1">
-            {a.skill ? <Button variant="bare" onClick={() => onPick(a.skill!)} className="text-body font-medium text-fg-1 hover:underline">{a.title}</Button> : <span className="text-body font-medium text-fg-1">{a.title}</span>}
-            <p className="mt-0.5 text-small text-fg-2">{a.why}</p>
-          </div>
-        </div>
-      ))}
-      {unused.length > 0 && (
-        <div className="card p-4">
-          <Button variant="bare" onClick={() => setShowUnused((x) => !x)} className="flex w-full items-center gap-3 text-left">
-            <span className={`shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE.remove.cls}`}>Unused</span>
-            <span className="min-w-0 flex-1 text-body font-medium text-fg-1">{unused.length} skill{unused.length === 1 ? '' : 's'} no run loaded in {v.days} days</span>
-            <span className="text-meta text-fg-3">{showUnused ? 'Hide' : 'Show'}</span>
-          </Button>
-          {showUnused && <div className="mt-3 flex flex-wrap gap-1">{unused.map((r) => <Button variant="bare" key={r.name} onClick={() => onPick(r.name)} className="rounded-chip bg-hover px-1.5 py-0.5 font-mono text-meta text-fg-2 hover:text-fg-1">{r.name}</Button>)}</div>}
-        </div>
-      )}
-      <div className="card p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-60 flex-1"><p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p><p className="text-small text-fg-3">A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few cents.</p></div>
-          <Btn variant={ai ? 'quiet' : 'primary'} act={suggest} busy={asking || suggest.pending} icon={Sparkles}>{asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}</Btn>
-        </div>
-        {ai && <div className="mt-3 space-y-3 border-t border-line pt-3">
-          <p className="text-meta text-fg-4">Written {ago(ai.at)} over {ai.days} days · from {ai.from} of your messages · ${ai.costUsd.toFixed(3)}</p>
-          {ai.suggestions.map((s, i) => <div key={i}><div className="flex items-center gap-2"><span className={`rounded-full px-2 py-px text-meta font-medium ${ADVICE[s.kind].cls}`}>{ADVICE[s.kind].label}</span><span className="text-body font-medium text-fg-1">{s.title}</span></div><p className="mt-0.5 text-small text-fg-2">{s.why}</p><p className="mt-1 whitespace-pre-wrap rounded-ctl bg-hover px-3 py-2 text-small text-fg-1">{s.change}</p></div>)}
-        </div>}
+  const counts = (['good', 'watch', 'fix'] as const).map(
+    (k) => [k, judged.filter((s) => s.verdict === k).length] as const,
+  )
+  return (
+    <Page head={<PageHead lead={lead} name="Overview" sub="Totals, where each skill stands, and what to do" />}>
+      <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
+        <Kpi
+          label="Runs"
+          value={v.runs}
+          sub={`${v.days} days · ${v.runs ? pct(v.withSkill / v.runs) : '–'} loaded a skill`}
+        />
+        <Kpi label="Health" value={judged.length ? Math.round(health) : '–'} sub="score, weighted by runs">
+          <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
+            {counts.map(
+              ([k, n]) =>
+                n > 0 && (
+                  <span
+                    key={k}
+                    className={`${VERDICT[k].dot} border-r-2 border-surface-1 last:border-r-0`}
+                    style={{ width: `${(n / judged.length) * 100}%` }}
+                    title={`${VERDICT[k].label}: ${n}`}
+                  />
+                ),
+            )}
+          </span>
+        </Kpi>
+        <Kpi
+          label="In use"
+          value={
+            <>
+              {v.skills.length}
+              <span className="text-title font-normal text-fg-4"> / {v.installed.length}</span>
+            </>
+          }
+          sub={`${unused.length} unused · ${feature.size} run by Concierge`}
+        />
+        <Kpi label="Tokens loading skills" value={tok(loaded)} sub="their files, on every run" />
       </div>
-    </section>
-  </Page>
+      <DayChart perDay={v.perDay} days={v.days} label="Runs with a skill, per day" />
+      <TokenShare rows={v.skills} onPick={onPick} />
+      {judged.length >= 2 && (
+        <Fold
+          id="matrix"
+          name="Usage and health"
+          note="each skill with 3 runs or more: how often it runs, against how well"
+        >
+          <Matrix rows={v.skills} onPick={onPick} />
+        </Fold>
+      )}
+      {moving.length > 0 && (
+        <Fold id="moving" name="Moving" note="first half of the period → second">
+          <section className="card p-4">
+            <ul className="space-y-1.5">
+              {[...moving]
+                .sort((a, b) => Math.abs(half(b)[1] - half(b)[0]) - Math.abs(half(a)[1] - half(a)[0]))
+                .slice(0, 7)
+                .map((s) => (
+                  <li key={s.name}>
+                    <Button
+                      variant="bare"
+                      onClick={() => onPick(s.name)}
+                      className="group grid w-full grid-cols-[minmax(0,1fr)_56px_4.5rem_3.5rem] items-center gap-3 text-left text-small"
+                    >
+                      <span className="truncate font-mono text-fg-2 group-hover:text-fg-1">{s.name}</span>
+                      <Spark perDay={s.perDay} days={v.days} />
+                      <span className="text-right tabular-nums text-fg-3">
+                        {half(s)[0]} → {half(s)[1]}
+                      </span>
+                      <span className="text-right">
+                        <Trend now={half(s)[1]} before={half(s)[0]} />
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        </Fold>
+      )}
+      <section className="space-y-2">
+        <h3 className="text-body font-semibold text-fg-1">What to do</h3>
+        {advice.map((a, i) => (
+          <div key={i} className="card flex items-start gap-3 p-4">
+            <span className={`mt-px shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE[a.kind].cls}`}>
+              {ADVICE[a.kind].label}
+            </span>
+            <div className="min-w-0 flex-1">
+              {a.skill ? (
+                <Button
+                  variant="bare"
+                  onClick={() => onPick(a.skill!)}
+                  className="text-body font-medium text-fg-1 hover:underline"
+                >
+                  {a.title}
+                </Button>
+              ) : (
+                <span className="text-body font-medium text-fg-1">{a.title}</span>
+              )}
+              <p className="mt-0.5 text-small text-fg-2">{a.why}</p>
+            </div>
+          </div>
+        ))}
+        {unused.length > 0 && (
+          <div className="card p-4">
+            <Button
+              variant="bare"
+              onClick={() => setShowUnused((x) => !x)}
+              className="flex w-full items-center gap-3 text-left"
+            >
+              <span className={`shrink-0 rounded-full px-2 py-px text-meta font-medium ${ADVICE.remove.cls}`}>
+                Unused
+              </span>
+              <span className="min-w-0 flex-1 text-body font-medium text-fg-1">
+                {unused.length} skill{unused.length === 1 ? '' : 's'} no run loaded in {v.days} days
+              </span>
+              <span className="text-meta text-fg-3">{showUnused ? 'Hide' : 'Show'}</span>
+            </Button>
+            {showUnused && (
+              <div className="mt-3 flex flex-wrap gap-1">
+                {unused.map((r) => (
+                  <Button
+                    variant="bare"
+                    key={r.name}
+                    onClick={() => onPick(r.name)}
+                    className="rounded-chip bg-hover px-1.5 py-0.5 font-mono text-meta text-fg-2 hover:text-fg-1"
+                  >
+                    {r.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="card p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-60 flex-1">
+              <p className="text-body font-medium text-fg-1">Proposals from what you told the agents</p>
+              <p className="text-small text-fg-3">
+                A small model reads your messages to the agents and the scores, and drafts new skills or changes. A few
+                cents.
+              </p>
+            </div>
+            <Btn variant={ai ? 'quiet' : 'primary'} act={suggest} busy={asking || suggest.pending} icon={Sparkles}>
+              {asking ? 'Drafting… you can leave' : ai ? 'Draft again' : 'Draft proposals'}
+            </Btn>
+          </div>
+          {ai && (
+            <div className="mt-3 space-y-3 border-t border-line pt-3">
+              <p className="text-meta text-fg-4">
+                Written {ago(ai.at)} over {ai.days} days · from {ai.from} of your messages · ${ai.costUsd.toFixed(3)}
+              </p>
+              {ai.suggestions.map((s, i) => (
+                <div key={i}>
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded-full px-2 py-px text-meta font-medium ${ADVICE[s.kind].cls}`}>
+                      {ADVICE[s.kind].label}
+                    </span>
+                    <span className="text-body font-medium text-fg-1">{s.title}</span>
+                  </div>
+                  <p className="mt-0.5 text-small text-fg-2">{s.why}</p>
+                  <p className="mt-1 whitespace-pre-wrap rounded-ctl bg-hover px-3 py-2 text-small text-fg-1">
+                    {s.change}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    </Page>
+  )
 }
 
 /** One skill: its numbers against the period before, why it scores as it does, and what to change or cut. */
-function Detail({ lead, r, days, toast, onRemoved, owner, role, feature }: { r: Row; days: number; toast: Toast; onRemoved: () => void; owner: Owner; role: Role; feature?: string; lead?: ReactNode }) {
+function Detail({
+  lead,
+  r,
+  days,
+  toast,
+  onRemoved,
+  owner,
+  role,
+  feature,
+}: {
+  r: Row
+  days: number
+  toast: Toast
+  onRemoved: () => void
+  owner: Owner
+  role: Role
+  feature?: string
+  lead?: ReactNode
+}) {
   // another role's skill: used as it is, changed only from that role
   const mine = owner === 'shared' || owner === role
-  const own = (o: Owner, undo = true): Promise<void> => api('/roles/skill', { name: r.name, owner: o }).then(() => { refresh('/roles'); toast(o === 'shared' ? 'Shared with every role' : `Now only ${ROLES[o].label}'s`, 'ok', designNow() === 'next' && undo ? { undo: () => void own(owner, false) } : undefined) }, (e: Error) => toast(e.message, 'error'))
+  const own = (o: Owner, undo = true): Promise<void> =>
+    api('/roles/skill', { name: r.name, owner: o }).then(
+      () => {
+        refresh('/roles')
+        toast(
+          o === 'shared' ? 'Shared with every role' : `Now only ${ROLES[o].label}'s`,
+          'ok',
+          designNow() === 'next' && undo ? { undo: () => void own(owner, false) } : undefined,
+        )
+      },
+      (e: Error) => toast(e.message, 'error'),
+    )
   // kept on the server: written in the background (a minute or two), there when you come back
-  const kept = useApi<Kept<Improve>>(`/skills/advice?name=${encodeURIComponent(r.name)}`, { refetchInterval: (q) => (q.state.data?.busy ? 3000 : false) })
-  const imp = kept.data?.result, asking = !!kept.data?.busy
-  useEffect(() => { if (kept.data?.error) toast(kept.data.error, 'error') }, [kept.data?.error])
+  const kept = useApi<Kept<Improve>>(`/skills/advice?name=${encodeURIComponent(r.name)}`, {
+    refetchInterval: (q) => (q.state.data?.busy ? 3000 : false),
+  })
+  const imp = kept.data?.result,
+    asking = !!kept.data?.busy
+  useEffect(() => {
+    if (kept.data?.error) toast(kept.data.error, 'error')
+  }, [kept.data?.error])
   const { armed, arm } = useArm() // removing takes a second click, the same way everywhere
-  const improve = useAct(() => api('/skills/improve', { name: r.name, days }), { onDone: () => refresh('/skills/advice') })
+  const improve = useAct(() => api('/skills/improve', { name: r.name, days }), {
+    onDone: () => refresh('/skills/advice'),
+  })
   const remove = () => {
-    api('/skills/remove', { name: r.name }).then((x: { said: string }) => { toast(x.said); onRemoved() }, (e: Error) => toast(e.message, 'error'))
+    api('/skills/remove', { name: r.name }).then(
+      (x: { said: string }) => {
+        toast(x.said)
+        onRemoved()
+      },
+      (e: Error) => toast(e.message, 'error'),
+    )
   }
   const canRemove = mine && r.source !== 'plugin' && r.mode !== 'off'
   const [early, late] = halves(r.perDay, days)
   const judged = r.runs >= 3
-  const removeBtn = canRemove ? <button onClick={() => arm('remove', remove)} className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"><Trash2 className="size-3.5" />{armed === 'remove' ? <><ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel><ArmBar on="plain" /></> : r.source === 'company' ? 'Turn off here' : 'Remove'}</button> : undefined
-  return <Page head={<PageHead fit lead={lead} name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>} sub={<>{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</>} primary={removeBtn} />}>
-    {designNow() !== 'next' && <div className="flex flex-wrap items-start gap-3">
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h2>
-        <p className="mt-0.5 text-small text-fg-3">{SOURCE[r.source]}{r.mode === 'off' ? ' · turned off here' : ''}{feature ? ` · Concierge runs it for ${feature}` : ''}{r.lastAt ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ' · no run loaded it in this period'}</p>
+  const removeBtn = canRemove ? (
+    <button
+      onClick={() => arm('remove', remove)}
+      className="btn-outline relative isolate inline-flex items-center gap-1.5 overflow-hidden hover:text-fail-text"
+    >
+      <Trash2 className="size-3.5" />
+      {armed === 'remove' ? (
+        <>
+          <ArmLabel>{r.source === 'company' ? 'Confirm: turn off' : 'Confirm: remove'}</ArmLabel>
+          <ArmBar on="plain" />
+        </>
+      ) : r.source === 'company' ? (
+        'Turn off here'
+      ) : (
+        'Remove'
+      )}
+    </button>
+  ) : undefined
+  return (
+    <Page
+      head={
+        <PageHead
+          fit
+          lead={lead}
+          name={<h1 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h1>}
+          sub={
+            <>
+              {SOURCE[r.source]}
+              {r.mode === 'off' ? ' · turned off here' : ''}
+              {feature ? ` · Concierge runs it for ${feature}` : ''}
+              {r.lastAt
+                ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                : ' · no run loaded it in this period'}
+            </>
+          }
+          primary={removeBtn}
+        />
+      }
+    >
+      {designNow() !== 'next' && (
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-mono text-title font-semibold text-fg-1">{r.name}</h2>
+            <p className="mt-0.5 text-small text-fg-3">
+              {SOURCE[r.source]}
+              {r.mode === 'off' ? ' · turned off here' : ''}
+              {feature ? ` · Concierge runs it for ${feature}` : ''}
+              {r.lastAt
+                ? ` · last used ${new Date(r.lastAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                : ' · no run loaded it in this period'}
+            </p>
+          </div>
+          {removeBtn}
+        </div>
+      )}
+      {mine ? (
+        <div className="flex flex-wrap items-center gap-2 text-small text-fg-3">
+          <span>Belongs to</span>
+          <Tabs<Owner>
+            size="sm"
+            label="Belongs to"
+            value={owner}
+            onChange={(o) => o !== owner && own(o)}
+            options={([role, 'shared'] as Owner[]).map((o) => ({
+              id: o,
+              label: o === 'shared' ? 'Every role' : `${ROLES[role].label} only`,
+            }))}
+          />
+        </div>
+      ) : (
+        <p className="rounded-ctl bg-hover/60 px-3 py-2 text-small text-fg-2">
+          {OWNER_LABEL(owner)}'s skill: you can use it as {ROLES[role].label}, but change it only as{' '}
+          {OWNER_LABEL(owner)}, or share it with every role from there.
+        </p>
+      )}
+      <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
+        <Kpi
+          label="Score"
+          value={
+            judged ? (
+              <span className="inline-flex items-center gap-2">
+                {r.score}
+                <span
+                  className={`rounded-full px-2 py-px text-meta font-medium ${VERDICT[r.verdict].soft} ${VERDICT[r.verdict].text}`}
+                >
+                  {VERDICT[r.verdict].label}
+                </span>
+              </span>
+            ) : (
+              '–'
+            )
+          }
+          sub={judged ? 'out of 100' : 'needs 3 runs to judge'}
+        />
+        <Kpi
+          label="Runs"
+          value={r.runs}
+          sub={
+            <span className="inline-flex items-center gap-1.5">
+              {early} → {late} by half <Trend now={late} before={early} />
+            </span>
+          }
+        />
+        <Kpi
+          label="Cost"
+          value={`$${r.costUsd.toFixed(2)}`}
+          sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run · ${r.turns.toFixed(0)} turns` : 'no runs'}
+        />
+        <Kpi
+          label="Tokens a load"
+          value={tok(r.tokens)}
+          sub={r.tokens && r.runs ? `${tok(r.tokens * r.runs)} over its runs` : 'its file, loaded each run'}
+        />
       </div>
-      {removeBtn}
-    </div>}
-    {mine ? (
-      <div className="flex flex-wrap items-center gap-2 text-small text-fg-3">
-        <span>Belongs to</span>
-        <Tabs<Owner> size="sm" label="Belongs to" value={owner} onChange={(o) => o !== owner && own(o)}
-                     options={([role, 'shared'] as Owner[]).map((o) => ({ id: o, label: o === 'shared' ? 'Every role' : `${ROLES[role].label} only` }))} />
-      </div>
-    ) : <p className="rounded-ctl bg-hover/60 px-3 py-2 text-small text-fg-2">{OWNER_LABEL(owner)}'s skill: you can use it as {ROLES[role].label}, but change it only as {OWNER_LABEL(owner)}, or share it with every role from there.</p>}
-    <div className="card grid grid-cols-2 divide-line lg:grid-cols-4 lg:divide-x">
-      <Kpi label="Score" value={judged ? <span className="inline-flex items-center gap-2">{r.score}<span className={`rounded-full px-2 py-px text-meta font-medium ${VERDICT[r.verdict].soft} ${VERDICT[r.verdict].text}`}>{VERDICT[r.verdict].label}</span></span> : '–'} sub={judged ? 'out of 100' : 'needs 3 runs to judge'} />
-      <Kpi label="Runs" value={r.runs} sub={<span className="inline-flex items-center gap-1.5">{early} → {late} by half <Trend now={late} before={early} /></span>} />
-      <Kpi label="Cost" value={`$${r.costUsd.toFixed(2)}`} sub={r.runs ? `$${(r.costUsd / r.runs).toFixed(2)} a run · ${r.turns.toFixed(0)} turns` : 'no runs'} />
-      <Kpi label="Tokens a load" value={tok(r.tokens)} sub={r.tokens && r.runs ? `${tok(r.tokens * r.runs)} over its runs` : 'its file, loaded each run'} />
-    </div>
-    {r.runs > 0 && (
-      <section className="card p-4">
-        <div className="mb-3 flex items-baseline gap-2"><span className="text-small font-medium text-fg-1">What makes the score</span><span className="text-meta text-fg-3">each part weighted as shown</span></div>
-        <ul className="space-y-2.5">
-          {parts(r).map((p) => (
-            <li key={p.label} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-3 text-small">
-              <span className="text-fg-2">{p.label} <span className="text-meta text-fg-4">{p.weight}%</span></span>
-              <span className="relative h-2 rounded-full bg-fill"><span className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`} style={{ width: `${Math.max(2, p.v * 100)}%` }} /></span>
-              <span className="text-right tabular-nums text-fg-1" title={p.note}>{pct(p.v)}</span>
-            </li>
-          ))}
-        </ul>
-        {r.reasons.length > 0 && <p className="mt-3 border-t border-line pt-2.5 text-small text-fg-2">{r.reasons.join('; ')}.</p>}
-      </section>
-    )}
-    {r.runs > 0 && <DayChart perDay={r.perDay} days={days} label="Runs per day" />}
-    <div className="card p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-60 flex-1"><p className="text-body font-medium text-fg-1">What to change</p><p className="text-small text-fg-3">A model reads the skill, how its runs went and what you told the agents in them: edits for the goal, and how to spend fewer tokens.</p></div>
-        <Btn variant={imp ? 'quiet' : 'primary'} act={improve} busy={asking || improve.pending} disabled={!mine} tip={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`} icon={Wand}>{asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}</Btn>
-      </div>
-      {imp && <div className="mt-3 space-y-3 border-t border-line pt-3">
-        <p className="text-small text-fg-1"><b className="font-semibold">{imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.</b> {imp.why}</p>
-        {imp.changes.map((c, i) => (
-          <div key={i}><p className="text-small font-medium text-fg-1">{c.title}</p><p className="text-small text-fg-3">{c.why}</p>
-            <div className="mt-1 flex items-start gap-2 rounded-ctl bg-hover px-3 py-2"><p className="min-w-0 flex-1 whitespace-pre-wrap text-small text-fg-1">{c.edit}</p><Button variant="bare" onClick={() => navigator.clipboard.writeText(c.edit).then(() => toast('Copied'))} className="shrink-0 text-meta text-fg-3 hover:text-fg-1">Copy</Button></div></div>
-        ))}
-        <div className="rounded-ctl bg-accent-soft px-3 py-2 text-small text-fg-1"><b className="font-semibold">Tokens:</b> {tok(imp.tokensNow)} → {tok(imp.tokensNew ?? imp.tokens.after)} a load. {imp.tokens.how}</div>
-        {imp.rewrite && (
-          // the new look of the skill, whole: copy it and paste it over the old file
-          <div className="rounded-ctl ring-1 ring-line">
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1 text-small"><b className="font-semibold text-fg-1">The new skill</b> <span className="text-fg-3">· {tok(imp.tokensNew)} tokens{imp.file ? ` · paste it over ${imp.file}` : ''}</span></span>
-              <button onClick={() => navigator.clipboard.writeText(imp.rewrite).then(() => toast(`Copied${imp.file ? `: paste it over ${imp.file}` : ''}`))}
-                      className="inline-flex items-center gap-1.5 btn-primary btn-sm"><Copy className="size-3.5" />Copy the new skill</button>
+      {r.runs > 0 && (
+        <section className="card p-4">
+          <div className="mb-3 flex items-baseline gap-2">
+            <span className="text-small font-medium text-fg-1">What makes the score</span>
+            <span className="text-meta text-fg-3">each part weighted as shown</span>
+          </div>
+          <ul className="space-y-2.5">
+            {parts(r).map((p) => (
+              <li key={p.label} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-3 text-small">
+                <span className="text-fg-2">
+                  {p.label} <span className="text-meta text-fg-4">{p.weight}%</span>
+                </span>
+                <span className="relative h-2 rounded-full bg-fill">
+                  <span
+                    className={`absolute inset-y-0 left-0 rounded-full ${p.v >= 0.85 ? 'bg-ok' : p.v >= 0.7 ? 'bg-wait' : 'bg-fail'}`}
+                    style={{ width: `${Math.max(2, p.v * 100)}%` }}
+                  />
+                </span>
+                <span className="text-right tabular-nums text-fg-1" title={p.note}>
+                  {pct(p.v)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {r.reasons.length > 0 && (
+            <p className="mt-3 border-t border-line pt-2.5 text-small text-fg-2">{r.reasons.join('; ')}.</p>
+          )}
+        </section>
+      )}
+      {r.runs > 0 && <DayChart perDay={r.perDay} days={days} label="Runs per day" />}
+      <div className="card p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-60 flex-1">
+            <p className="text-body font-medium text-fg-1">What to change</p>
+            <p className="text-small text-fg-3">
+              A model reads the skill, how its runs went and what you told the agents in them: edits for the goal, and
+              how to spend fewer tokens.
+            </p>
+          </div>
+          <Btn
+            variant={imp ? 'quiet' : 'primary'}
+            act={improve}
+            busy={asking || improve.pending}
+            disabled={!mine}
+            tip={mine ? undefined : `Switch to ${OWNER_LABEL(owner)} to change it`}
+            icon={Wand}
+          >
+            {asking ? 'Reading… you can leave' : imp ? 'Again' : 'Suggest improvements'}
+          </Btn>
+        </div>
+        {imp && (
+          <div className="mt-3 space-y-3 border-t border-line pt-3">
+            <p className="text-small text-fg-1">
+              <b className="font-semibold">
+                {imp.verdict === 'keep' ? 'Keep it' : imp.verdict === 'change' ? 'Change it' : 'Remove it'}.
+              </b>{' '}
+              {imp.why}
+            </p>
+            {imp.changes.map((c, i) => (
+              <div key={i}>
+                <p className="text-small font-medium text-fg-1">{c.title}</p>
+                <p className="text-small text-fg-3">{c.why}</p>
+                <div className="mt-1 flex items-start gap-2 rounded-ctl bg-hover px-3 py-2">
+                  <p className="min-w-0 flex-1 whitespace-pre-wrap text-small text-fg-1">{c.edit}</p>
+                  <Button
+                    variant="bare"
+                    onClick={() => navigator.clipboard.writeText(c.edit).then(() => toast('Copied'))}
+                    className="shrink-0 text-meta text-fg-3 hover:text-fg-1"
+                  >
+                    Copy
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <div className="rounded-ctl bg-accent-soft px-3 py-2 text-small text-fg-1">
+              <b className="font-semibold">Tokens:</b> {tok(imp.tokensNow)} → {tok(imp.tokensNew ?? imp.tokens.after)} a
+              load. {imp.tokens.how}
             </div>
-            <details className="group/rw border-t border-line">
-              <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">Show it</summary>
-              <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap px-3 pb-3 font-mono text-meta text-fg-2">{imp.rewrite}</pre>
-            </details>
+            {imp.rewrite && (
+              // the new look of the skill, whole: copy it and paste it over the old file
+              <div className="rounded-ctl ring-1 ring-line">
+                <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+                  <span className="min-w-0 flex-1 text-small">
+                    <b className="font-semibold text-fg-1">The new skill</b>{' '}
+                    <span className="text-fg-3">
+                      · {tok(imp.tokensNew)} tokens{imp.file ? ` · paste it over ${imp.file}` : ''}
+                    </span>
+                  </span>
+                  <button
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(imp.rewrite)
+                        .then(() => toast(`Copied${imp.file ? `: paste it over ${imp.file}` : ''}`))
+                    }
+                    className="inline-flex items-center gap-1.5 btn-primary btn-sm"
+                  >
+                    <Copy className="size-3.5" />
+                    Copy the new skill
+                  </button>
+                </div>
+                <details className="group/rw border-t border-line">
+                  <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">
+                    Show it
+                  </summary>
+                  <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap px-3 pb-3 font-mono text-meta text-fg-2">
+                    {imp.rewrite}
+                  </pre>
+                </details>
+              </div>
+            )}
+            {imp.newSkills?.map((n) => (
+              // a part the rewrite moves out: its whole file, to save next to the others before using the rewrite
+              <div key={n.name} className="rounded-ctl ring-1 ring-line">
+                <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+                  <span className="min-w-0 flex-1 text-small">
+                    <b className="font-semibold text-fg-1">
+                      New skill <span className="font-mono">{n.name}</span>
+                    </b>{' '}
+                    <span className="text-fg-3">
+                      · {tok(Math.round(n.content.length / 4))} tokens · save it as ~/.claude/skills/{n.name}/SKILL.md
+                    </span>
+                    <span className="block text-fg-3">{n.why}</span>
+                  </span>
+                  <button
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(n.content)
+                        .then(() => toast(`Copied: save it as ~/.claude/skills/${n.name}/SKILL.md`))
+                    }
+                    className="inline-flex items-center gap-1.5 btn-quiet btn-sm"
+                  >
+                    <Copy className="size-3.5" />
+                    Copy {n.name}
+                  </button>
+                </div>
+                <details className="border-t border-line">
+                  <summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">
+                    Show it
+                  </summary>
+                  <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap px-3 pb-3 font-mono text-meta text-fg-2">
+                    {n.content}
+                  </pre>
+                </details>
+              </div>
+            ))}
+            <p className="text-meta text-fg-4">
+              Written {ago(imp.at)} over {imp.days} days · from {imp.from} of your messages · ${imp.costUsd.toFixed(3)}
+            </p>
           </div>
         )}
-        {imp.newSkills?.map((n) => (
-          // a part the rewrite moves out: its whole file, to save next to the others before using the rewrite
-          <div key={n.name} className="rounded-ctl ring-1 ring-line">
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1 text-small"><b className="font-semibold text-fg-1">New skill <span className="font-mono">{n.name}</span></b> <span className="text-fg-3">· {tok(Math.round(n.content.length / 4))} tokens · save it as ~/.claude/skills/{n.name}/SKILL.md</span><span className="block text-fg-3">{n.why}</span></span>
-              <button onClick={() => navigator.clipboard.writeText(n.content).then(() => toast(`Copied: save it as ~/.claude/skills/${n.name}/SKILL.md`))} className="inline-flex items-center gap-1.5 btn-quiet btn-sm"><Copy className="size-3.5" />Copy {n.name}</button>
-            </div>
-            <details className="border-t border-line"><summary className="cursor-pointer list-none px-3 py-2 text-small text-fg-3 hover:text-fg-1">Show it</summary>
-              <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap px-3 pb-3 font-mono text-meta text-fg-2">{n.content}</pre></details>
-          </div>
-        ))}
-        <p className="text-meta text-fg-4">Written {ago(imp.at)} over {imp.days} days · from {imp.from} of your messages · ${imp.costUsd.toFixed(3)}</p>
-      </div>}
-    </div>
-  </Page>
+      </div>
+    </Page>
+  )
 }

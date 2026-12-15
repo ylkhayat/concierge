@@ -10,7 +10,9 @@ import type { Act, Direction, Go, Move } from './moves.ts'
 /** A pull request as the environment has it now. Everything an offer may depend on is here, and nothing else. */
 export type PrFact = {
   key: string // pr:owner/repo#12 (a Work member's key)
-  repo: string; number: number; title: string
+  repo: string
+  number: number
+  title: string
   mine: boolean
   state: 'open' | 'merged' | 'closed'
   draft: boolean
@@ -28,7 +30,9 @@ export type PrFact = {
   feedbackAt?: string // when the newest of them arrived
   fixes: number // fixes marked for Publish, not landed
   drafts: number // replies drafted, not posted
-  stacked: boolean; unlinked: boolean; tree: boolean // in a stack; built on another PR GitHub doesn't list; two PRs on one base
+  stacked: boolean
+  unlinked: boolean
+  tree: boolean // in a stack; built on another PR GitHub doesn't list; two PRs on one base
   checkedOut: boolean // its repository is on this machine
   adr: boolean // an ADR pull request: a decision, not a build
   busy: boolean // an agent or an action of Concierge's is at work on it

@@ -16,8 +16,22 @@ import { WT_DIR } from './config.ts'
 import { STATE_DIR } from './paths.ts'
 
 export const HOOKS_DIR = join(STATE_DIR, 'githooks')
-const HOOKS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit',
-  'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'post-rewrite', 'pre-auto-gc']
+const HOOKS = [
+  'applypatch-msg',
+  'pre-applypatch',
+  'post-applypatch',
+  'pre-commit',
+  'pre-merge-commit',
+  'prepare-commit-msg',
+  'commit-msg',
+  'post-commit',
+  'pre-rebase',
+  'post-checkout',
+  'post-merge',
+  'pre-push',
+  'post-rewrite',
+  'pre-auto-gc',
+]
 
 // the repository's own hook, if it has one: its core.hooksPath as the repository sets it (husky), else .git/hooks
 const CHAIN = `top=$(git rev-parse --show-toplevel)
@@ -117,7 +131,8 @@ exit 0
 `
 
 // how many typechecks may run at once here: one per 12 GB (a monorepo tsc takes several), 1 to 4. DECK_TYPECHECKS overrides
-export const typechecks = () => Number(process.env.DECK_TYPECHECKS) || Math.max(1, Math.min(4, Math.floor(totalmem() / (12 * 1024 ** 3))))
+export const typechecks = () =>
+  Number(process.env.DECK_TYPECHECKS) || Math.max(1, Math.min(4, Math.floor(totalmem() / (12 * 1024 ** 3))))
 
 const script = (name: string) => `#!/bin/sh
 # written by Concierge (server/gate.ts): ${name === 'pre-push' ? 'typecheck before a push, then ' : ''}the repository's own hook
@@ -162,7 +177,7 @@ fi
 const POOL_MAX = Number(process.env.DECK_WORKTREES) || 12
 // this server's life: a worktree it takes itself (a Publish, a rebase) is leased to it, and free once it restarts. A pid
 // can't say that: a restarted container's server often has the same pid, and a lease cut by the restart held forever
-export const BOOT = process.env.CONCIERGE_BOOT = randomUUID().slice(0, 8)
+export const BOOT = (process.env.CONCIERGE_BOOT = randomUUID().slice(0, 8))
 export const POOL_SCRIPT = (pool: string, max = POOL_MAX) => `#!/bin/sh
 # written by Concierge (server/gate.ts)
 #   concierge-wt <ref>        a worktree of this repository at <ref> (detached), with its packages; prints its path
@@ -269,22 +284,46 @@ export const POOL_KEEP = Number(process.env.DECK_WORKTREES_KEEP) || 5
 export function allot(repos: { clone: string; n: number; last: number }[], keep = POOL_KEEP): Map<string, number> {
   const out = new Map<string, number>()
   let left = keep
-  for (const r of [...repos].sort((a, b) => b.last - a.last)) { const k = Math.min(r.n, left); out.set(r.clone, k); left -= k }
+  for (const r of [...repos].sort((a, b) => b.last - a.last)) {
+    const k = Math.min(r.n, left)
+    out.set(r.clone, k)
+    left -= k
+  }
   return out
 }
 export async function shrinkPool(repos: string[], idleMin = 10) {
   const pool = join(WT_DIR, 'pool')
   // each repository's pool: how many it has, and when one was last taken or given back (its newest lease)
-  const seen = await Promise.all(repos.map(async (clone) => {
-    const dir = join(pool, clone.split('/').filter(Boolean).pop() ?? ''), slots = (await readdir(dir).catch(() => [] as string[])).filter((x) => /^\d+$/.test(x))
-    const last = Math.max(0, ...await Promise.all(slots.map((n) => stat(join(dir, '.leases', n)).then((x) => x.mtimeMs, () => 0))))
-    return { clone, n: slots.length, last }
-  }))
+  const seen = await Promise.all(
+    repos.map(async (clone) => {
+      const dir = join(pool, clone.split('/').filter(Boolean).pop() ?? ''),
+        slots = (await readdir(dir).catch(() => [] as string[])).filter((x) => /^\d+$/.test(x))
+      const last = Math.max(
+        0,
+        ...(await Promise.all(
+          slots.map((n) =>
+            stat(join(dir, '.leases', n)).then(
+              (x) => x.mtimeMs,
+              () => 0,
+            ),
+          ),
+        )),
+      )
+      return { clone, n: slots.length, last }
+    }),
+  )
   const keep = allot(seen)
-  for (const { clone, n } of seen) if (n > (keep.get(clone) ?? 0)) await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['shrink', String(keep.get(clone) ?? 0), String(idleMin)], { cwd: clone, timeout: 600_000 }).catch(() => {})
+  for (const { clone, n } of seen)
+    if (n > (keep.get(clone) ?? 0))
+      await promisify(execFile)(
+        join(HOOKS_DIR, 'bin', 'concierge-wt'),
+        ['shrink', String(keep.get(clone) ?? 0), String(idleMin)],
+        { cwd: clone, timeout: 600_000 },
+      ).catch(() => {})
 }
 /** Every agent run is told: worktrees come from the pool. Ones made by hand (git worktree add) piled up by the dozen. */
-export const WT_NOTE = '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
+export const WT_NOTE =
+  '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
 
 /** Write the hooks folder (at start, on every machine). */
 // gh for an agent (first on its PATH, gateEnv): everything but a comment or thread reply on a pull request. Those are
@@ -377,7 +416,8 @@ exec "$real" "$@"
 // git while publishing is off: everything but sending to a remote. The subcommand is read past git's own options
 // (-C, -c, --git-dir…), so \`git -C x push\`, \`git -c a=b push\` and \`git push --no-verify\` are all refused; an alias
 // that stands for a push is too (one set with -c alias.… at all)
-const GIT_COMMON = 'add|am|apply|archive|bisect|blame|branch|bundle|cat-file|check-attr|check-ignore|checkout|cherry|cherry-pick|clean|clone|commit|commit-tree|config|count-objects|describe|diff|diff-files|diff-index|diff-tree|fetch|for-each-ref|format-patch|fsck|gc|grep|hash-object|help|init|log|ls-files|ls-remote|ls-tree|maintenance|merge|merge-base|merge-file|merge-tree|mktree|mv|name-rev|notes|pull|range-diff|read-tree|rebase|reflog|remote|repack|replace|replay|rerere|reset|restore|rev-list|rev-parse|revert|rm|shortlog|show|show-ref|sparse-checkout|stash|status|submodule|switch|symbolic-ref|tag|unpack-objects|update-index|update-ref|var|verify-commit|verify-pack|version|worktree|write-tree|--version|--help|-h'
+const GIT_COMMON =
+  'add|am|apply|archive|bisect|blame|branch|bundle|cat-file|check-attr|check-ignore|checkout|cherry|cherry-pick|clean|clone|commit|commit-tree|config|count-objects|describe|diff|diff-files|diff-index|diff-tree|fetch|for-each-ref|format-patch|fsck|gc|grep|hash-object|help|init|log|ls-files|ls-remote|ls-tree|maintenance|merge|merge-base|merge-file|merge-tree|mktree|mv|name-rev|notes|pull|range-diff|read-tree|rebase|reflog|remote|repack|replace|replay|rerere|reset|restore|rev-list|rev-parse|revert|rm|shortlog|show|show-ref|sparse-checkout|stash|status|submodule|switch|symbolic-ref|tag|unpack-objects|update-index|update-ref|var|verify-commit|verify-pack|version|worktree|write-tree|--version|--help|-h'
 export const GIT_RO = `#!/bin/sh
 # written by Concierge (server/gate.ts): git while publishing is off: everything but sending to a remote
 ${FIND_REAL('git')}
@@ -411,21 +451,39 @@ exec "$real" "$@"
 
 export async function writeGate() {
   await mkdir(HOOKS_DIR, { recursive: true })
-  for (const h of HOOKS) { const f = join(HOOKS_DIR, h); await writeFile(f, script(h)); await chmod(f, 0o755) }
-  const f = join(HOOKS_DIR, 'store-types'); await writeFile(f, STORE_TYPES); await chmod(f, 0o755)
+  for (const h of HOOKS) {
+    const f = join(HOOKS_DIR, h)
+    await writeFile(f, script(h))
+    await chmod(f, 0o755)
+  }
+  const f = join(HOOKS_DIR, 'store-types')
+  await writeFile(f, STORE_TYPES)
+  await chmod(f, 0o755)
   await mkdir(join(HOOKS_DIR, 'bin'), { recursive: true })
-  const wt = join(HOOKS_DIR, 'bin', 'concierge-wt'); await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX)); await chmod(wt, 0o755)
-  const g = join(HOOKS_DIR, 'bin', 'gh'); await writeFile(g, GH_GATE); await chmod(g, 0o755)
+  const wt = join(HOOKS_DIR, 'bin', 'concierge-wt')
+  await writeFile(wt, POOL_SCRIPT(join(WT_DIR, 'pool'), POOL_MAX))
+  await chmod(wt, 0o755)
+  const g = join(HOOKS_DIR, 'bin', 'gh')
+  await writeFile(g, GH_GATE)
+  await chmod(g, 0o755)
   // the read-only pair, first on the PATH of a run that may not publish (gateEnv)
   await mkdir(join(HOOKS_DIR, 'bin-ro'), { recursive: true })
-  for (const [n, text] of [['gh', GH_RO], ['git', GIT_RO]] as const) { const f = join(HOOKS_DIR, 'bin-ro', n); await writeFile(f, text); await chmod(f, 0o755) }
+  for (const [n, text] of [
+    ['gh', GH_RO],
+    ['git', GIT_RO],
+  ] as const) {
+    const f = join(HOOKS_DIR, 'bin-ro', n)
+    await writeFile(f, text)
+    await chmod(f, 0o755)
+  }
   // a lease under this process's pid was taken by an earlier server that had the same pid (a container restart): it's
   // free. ponytail: only for leases written before srv-<boot> leases; drop once no machine has one
   for (const repo of await readdir(join(WT_DIR, 'pool')).catch(() => [] as string[])) {
     const leases = join(WT_DIR, 'pool', repo, '.leases')
     for (const l of await readdir(leases).catch(() => [] as string[])) {
       const file = join(leases, l)
-      if ((await readFile(file, 'utf8').catch(() => '')).split(' ')[0] === `pid-${process.pid}`) await writeFile(file, 'free\n')
+      if ((await readFile(file, 'utf8').catch(() => '')).split(' ')[0] === `pid-${process.pid}`)
+        await writeFile(file, 'free\n')
     }
   }
 }
@@ -437,12 +495,19 @@ export async function linkStoreTypes(bases: string[], prefer: string[] = []) {
     const versions = await readdir(join(b, '.pnpm-store')).catch(() => [] as string[])
     links.push(...versions.filter((v) => /^v\d+$/.test(v)).map((v) => join(b, '.pnpm-store', v, 'links')))
   }
-  if (links.length) await promisify(execFile)(join(HOOKS_DIR, 'store-types'), links, { timeout: 60_000, env: { ...process.env, CONCIERGE_PREFER: prefer.join(' ') } })
+  if (links.length)
+    await promisify(execFile)(join(HOOKS_DIR, 'store-types'), links, {
+      timeout: 60_000,
+      env: { ...process.env, CONCIERGE_PREFER: prefer.join(' ') },
+    })
 }
 
 /** The environment that puts the gate in front of an agent run's git (added to what it already sets). */
 /** The env of an agent on a stacked PR: the gate lets its pushes reach side branches only. */
-export const sideOnlyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({ ...base, CONCIERGE_SIDE_ONLY: '1' })
+export const sideOnlyEnv = (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...base,
+  CONCIERGE_SIDE_ONLY: '1',
+})
 
 /** A run's key as it goes in a worktree lease (CONCIERGE_RUN): the run it is, read back by Running. */
 export const runTag = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '_')
@@ -451,11 +516,21 @@ export const runTag = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '_')
 export function gateEnv(base: NodeJS.ProcessEnv, publish: boolean): NodeJS.ProcessEnv {
   const n = Number(base.GIT_CONFIG_COUNT ?? 0) || 0
   // a PATH this run was given with bin-ro already in it (a job started from a run) loses it first: the right is this one
-  const path = (base.PATH ?? process.env.PATH ?? '').split(':').filter((d) => d !== join(HOOKS_DIR, 'bin-ro') && d !== join(HOOKS_DIR, 'bin')).join(':')
+  const path = (base.PATH ?? process.env.PATH ?? '')
+    .split(':')
+    .filter((d) => d !== join(HOOKS_DIR, 'bin-ro') && d !== join(HOOKS_DIR, 'bin'))
+    .join(':')
   // concierge-wt on its PATH, and the run's id it leases a worktree under (POOL_SCRIPT)
-  return { ...base, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR,
+  return {
+    ...base,
+    GIT_CONFIG_COUNT: String(n + 1),
+    [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath',
+    [`GIT_CONFIG_VALUE_${n}`]: HOOKS_DIR,
     PATH: `${publish ? '' : `${join(HOOKS_DIR, 'bin-ro')}:`}${join(HOOKS_DIR, 'bin')}:${path}`,
     CONCIERGE_PUBLISH: publish ? '1' : '0',
     // the run it is for, in front (Running maps a worktree to it), then unique to this launch (its lease ends with it)
-    CONCIERGE_RUN: base.CONCIERGE_RUN_FOR ? `${runTag(base.CONCIERGE_RUN_FOR)}.${randomUUID().slice(0, 8)}` : randomUUID() }
+    CONCIERGE_RUN: base.CONCIERGE_RUN_FOR
+      ? `${runTag(base.CONCIERGE_RUN_FOR)}.${randomUUID().slice(0, 8)}`
+      : randomUUID(),
+  }
 }

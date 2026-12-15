@@ -17,16 +17,29 @@ export const DONE_MS = 900 // how long the tick shows
 
 type Tell = (msg: string, tone?: 'ok' | 'error') => void
 type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void }
-const clock: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) }
+const clock: Timers = {
+  set: (f, ms) => setTimeout(f, ms),
+  clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+}
 
 /**
  * The state machine alone, without React (act.test.ts): idle → pending → done (for DONE_MS) → idle, or → failed until
  * the next run or reset. `emit` is told every change; `views` takes what the answer says the page now shows.
  */
-export function actMachine<A extends unknown[], T>(fn: (...a: A) => Promise<T>, opts: () => ActOpts<T> | undefined, emit: (s: ActState) => void, toCache: (v: View[]) => void = () => {}, timers: Timers = clock) {
+export function actMachine<A extends unknown[], T>(
+  fn: (...a: A) => Promise<T>,
+  opts: () => ActOpts<T> | undefined,
+  emit: (s: ActState) => void,
+  toCache: (v: View[]) => void = () => {},
+  timers: Timers = clock,
+) {
   let s: ActState = { pending: false, done: false }
-  let tick: unknown, gen = 0
-  const set = (next: ActState) => { s = next; emit(s) }
+  let tick: unknown,
+    gen = 0
+  const set = (next: ActState) => {
+    s = next
+    emit(s)
+  }
   /** Runs it, unless it is already under way. Never throws: resolves to the answer, or undefined when it failed or was ignored. */
   const go = async (a: A, say?: Tell, ok?: string): Promise<T | undefined> => {
     if (s.pending) return undefined
@@ -42,7 +55,9 @@ export function actMachine<A extends unknown[], T>(fn: (...a: A) => Promise<T>, 
       opts()?.apply?.(v)
       if (mine !== gen) return v // reset meanwhile: the answer is applied, the control stays as it was put
       set({ pending: false, done: true })
-      tick = timers.set(() => { if (mine === gen) set({ pending: false, done: false }) }, DONE_MS)
+      tick = timers.set(() => {
+        if (mine === gen) set({ pending: false, done: false })
+      }, DONE_MS)
       opts()?.onDone?.(v)
       if (ok) say?.(ok)
       return v
@@ -57,12 +72,32 @@ export function actMachine<A extends unknown[], T>(fn: (...a: A) => Promise<T>, 
   const run = (...a: A) => go(a)
   /** The same run, started from where no control shows it (a command of the box, a shortcut): what it did (`ok`) and
    *  why it failed are also said through `say`, a toast. Still one run at a time with the control's own. */
-  const elsewhere = (say: Tell, ok?: string) => (...a: A) => go(a, say, ok)
-  const reset = () => { gen++; timers.clear(tick); set({ pending: false, done: false }) }
-  return { run, elsewhere, reset, state: () => s, stop: () => { gen++; timers.clear(tick) } }
+  const elsewhere =
+    (say: Tell, ok?: string) =>
+    (...a: A) =>
+      go(a, say, ok)
+  const reset = () => {
+    gen++
+    timers.clear(tick)
+    set({ pending: false, done: false })
+  }
+  return {
+    run,
+    elsewhere,
+    reset,
+    state: () => s,
+    stop: () => {
+      gen++
+      timers.clear(tick)
+    },
+  }
 }
 
-export type Act<A extends unknown[] = any[], T = any> = ActState & { run: (...a: A) => Promise<T | undefined>; elsewhere: (say: Tell, ok?: string) => (...a: A) => Promise<T | undefined>; reset: () => void } // eslint-disable-line @typescript-eslint/no-explicit-any
+export type Act<A extends unknown[] = any[], T = any> = ActState & {
+  run: (...a: A) => Promise<T | undefined>
+  elsewhere: (say: Tell, ok?: string) => (...a: A) => Promise<T | undefined>
+  reset: () => void
+} // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** A write a control starts: `run` it, show `pending`, `done` and `error` (Btn does, given `act`). */
 export function useAct<T, A extends unknown[] = []>(fn: (...a: A) => Promise<T>, opts?: ActOpts<T>): Act<A, T> {
@@ -71,7 +106,20 @@ export function useAct<T, A extends unknown[] = []>(fn: (...a: A) => Promise<T>,
   latest.current = { fn, opts } // the newest closure runs, whichever render made the machine
   const m = useRef<ReturnType<typeof actMachine<A, T>>>(undefined)
   const alive = useRef(true)
-  m.current ??= actMachine<A, T>((...a) => latest.current.fn(...a), () => latest.current.opts, (n) => { if (alive.current) setS(n) }, (v) => views.apply(v))
-  useEffect(() => { alive.current = true; return () => { alive.current = false; m.current?.stop() } }, [])
+  m.current ??= actMachine<A, T>(
+    (...a) => latest.current.fn(...a),
+    () => latest.current.opts,
+    (n) => {
+      if (alive.current) setS(n)
+    },
+    (v) => views.apply(v),
+  )
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      m.current?.stop()
+    }
+  }, [])
   return { ...s, run: m.current.run, elsewhere: m.current.elsewhere, reset: m.current.reset }
 }

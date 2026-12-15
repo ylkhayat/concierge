@@ -4,7 +4,8 @@ import { reviewPlan } from './plan.ts'
 import type { PrView } from '../server/index.ts'
 
 const stack = [3, 4, 5].map((n) => ({ repo: 'o/app', number: n }))
-const pr = (n: number, inStack = true) => ({ id: `o/app#${n}`, repo: 'o/app', number: n, stack: inStack ? stack : undefined }) as unknown as PrView
+const pr = (n: number, inStack = true) =>
+  ({ id: `o/app#${n}`, repo: 'o/app', number: n, stack: inStack ? stack : undefined }) as unknown as PrView
 const prs = [pr(3), pr(4), pr(5), pr(9, false)]
 
 test('a stack is reviewed bottom first whatever order it was picked in; other PRs on their own', () => {

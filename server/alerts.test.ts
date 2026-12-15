@@ -8,10 +8,15 @@ const { alert, alerts, seeAlerts } = await import('./alerts.ts')
 
 test('one alert per item holds its updates; a repeat is one update; seen marks it', () => {
   const pr = { kind: 'pr' as const, id: 'o/r#1', label: '#1', title: 'Fix' }
-  alert(pr, 'Review started'); alert(pr, 'Review finished', 'ok'); alert(pr, 'Review finished', 'ok')
+  alert(pr, 'Review started')
+  alert(pr, 'Review finished', 'ok')
+  alert(pr, 'Review finished', 'ok')
   alert({ kind: 'ticket', id: 'AI-1', label: 'AI-1', title: 'T' }, 'Exec failed', 'warn')
   const a = alerts().find((x) => x.key === 'pr:o/r#1')!
-  assert.deepEqual(a.updates.map((u) => u.text), ['Review started', 'Review finished'])
+  assert.deepEqual(
+    a.updates.map((u) => u.text),
+    ['Review started', 'Review finished'],
+  )
   assert.equal(alerts().length, 2)
   seeAlerts(['pr:o/r#1'])
   assert.ok(alerts().find((x) => x.key === 'pr:o/r#1')!.seen)
@@ -21,25 +26,46 @@ test('one alert per item holds its updates; a repeat is one update; seen marks i
 test('a structured update keeps its source, action and detail beside the sentence an old page reads', async () => {
   const { alertAs } = await import('./alerts.ts')
   const t = { kind: 'pr' as const, id: 'o/r#2', label: '#2', title: 'Two' }
-  alertAs(t, { action: 'review-posted', tone: 'info', source: { kind: 'person', name: 'lee', avatar: 'https://a/b.png' }, detail: 'asked for changes' })
-  alertAs(t, { action: 'asks-you', tone: 'you', needs: true, source: { kind: 'agent', name: 'Review' }, detail: 'keep the paused seat?' })
+  alertAs(t, {
+    action: 'review-posted',
+    tone: 'info',
+    source: { kind: 'person', name: 'lee', avatar: 'https://a/b.png' },
+    detail: 'asked for changes',
+  })
+  alertAs(t, {
+    action: 'asks-you',
+    tone: 'you',
+    needs: true,
+    source: { kind: 'agent', name: 'Review' },
+    detail: 'keep the paused seat?',
+  })
   const u = alerts().find((x) => x.key === 'pr:o/r#2')!.updates
-  assert.deepEqual(u.map((x) => x.text), ['lee asked for changes', 'Review asks you: keep the paused seat?'])
+  assert.deepEqual(
+    u.map((x) => x.text),
+    ['lee asked for changes', 'Review asks you: keep the paused seat?'],
+  )
   assert.equal(u[0].source?.avatar, 'https://a/b.png')
   assert.equal(u[1].needs, true)
   assert.equal(u[0].needs, undefined)
   alert(t, 'plain old words') // an update without them is still fine
-  assert.equal(alerts().find((x) => x.key === 'pr:o/r#2')!.updates.at(-1)!.action, undefined)
+  assert.equal(
+    alerts()
+      .find((x) => x.key === 'pr:o/r#2')!
+      .updates.at(-1)!.action,
+    undefined,
+  )
 })
 
 test('what each event says: the action to sentence map, the sync words, jobs and watches ending, CI turning', async () => {
-  const { ACTIONS, sentence, outsideAction, watchEndOf, ciChange, gistOf, isAction } = await import('../shared/alerts.ts')
+  const { ACTIONS, sentence, outsideAction, watchEndOf, ciChange, gistOf, isAction } =
+    await import('../shared/alerts.ts')
   assert.equal(sentence('review-requested', { kind: 'person', name: 'lee' }), 'lee asked for your review')
   assert.equal(sentence('run-finished', { kind: 'agent', name: 'Ship' }), 'Ship finished')
   assert.equal(sentence('run-failed', { kind: 'agent', name: 'Revise' }, 'tool refused'), 'Revise failed: tool refused')
   assert.equal(sentence('machine-online', { kind: 'machine', name: 'mini' }), 'mini is online again and takes runs')
   assert.equal(sentence('ci-red'), 'CI turned red')
-  for (const a of Object.keys(ACTIONS)) assert.ok(sentence(a as never, { kind: 'person', name: 'x' }, 'yyyy').length > 3, a)
+  for (const a of Object.keys(ACTIONS))
+    assert.ok(sentence(a as never, { kind: 'person', name: 'x' }, 'yyyy').length > 3, a)
   assert.ok(isAction('job-failed') && !isAction('nope'))
   assert.equal(ACTIONS['run-started'].notifies, false) // starting is not an end
   assert.deepEqual(outsideAction('approved', 'lee'), { action: 'review-posted', detail: 'approved' })
@@ -49,8 +75,18 @@ test('what each event says: the action to sentence map, the sync words, jobs and
   assert.equal(outsideAction('src/a.ts:4: “why?”').action, 'comment')
   // a job ending, in each way; a watch holding or running out
   const job = { job: { cmd: 'pnpm test:e2e --shard 1/4' }, then: 'rerun the failed jobs' }
-  assert.deepEqual(watchEndOf(job, true, 'exit code 0'), { action: 'job-finished', tone: 'ok', source: { kind: 'job', name: 'pnpm test:e2e --shard' }, detail: 'rerun the failed jobs' })
-  assert.deepEqual(watchEndOf(job, false, 'exit code 1'), { action: 'job-failed', tone: 'warn', source: { kind: 'job', name: 'pnpm test:e2e --shard' }, detail: 'exit code 1' })
+  assert.deepEqual(watchEndOf(job, true, 'exit code 0'), {
+    action: 'job-finished',
+    tone: 'ok',
+    source: { kind: 'job', name: 'pnpm test:e2e --shard' },
+    detail: 'rerun the failed jobs',
+  })
+  assert.deepEqual(watchEndOf(job, false, 'exit code 1'), {
+    action: 'job-failed',
+    tone: 'warn',
+    source: { kind: 'job', name: 'pnpm test:e2e --shard' },
+    detail: 'exit code 1',
+  })
   assert.equal(watchEndOf({ then: 'merge it' }, true, '').action, 'watch-fired')
   assert.equal(watchEndOf({ then: 'merge it' }, false, 'never held').action, 'watch-failed')
   assert.equal(ciChange(undefined, 'failure'), undefined) // the first sight records only

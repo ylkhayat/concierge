@@ -30,14 +30,21 @@ export function units(prs: PrView[], tickets: TicketView[], rules: Rules): Unit[
   const unit = (key: string, kind: Unit['kind'], title: string, members: PrView[], ticket?: TicketView): Unit => {
     // each after what it is built on (PRs built on the same one are a tree, not a line)
     const at = new Map(treeOf(members).map((x, i) => [`${x.repo}#${x.number}`, i]))
-    members = [...members].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0) || pos(a) - pos(b) || a.number - b.number)
+    members = [...members].sort(
+      (a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0) || pos(a) - pos(b) || a.number - b.number,
+    )
     const tAsks = ticket && ASKS.includes(rules.ticketGroup(ticket)) ? 1 : 0
     return {
-      key, kind, title, members, ticket,
+      key,
+      kind,
+      title,
+      members,
+      ticket,
       needs: members.filter(rules.waiting).length + tAsks,
       working: members.filter(busy).length + (ticket?.busy ? 1 : 0),
       fresh: members.filter((p) => p.flow.next === 'run' && !p.job && !p.missing.length),
-      firstAt: [...members.map((p) => p.firstSeenAt), ticket?.updatedAt].filter((x): x is string => !!x).sort()[0] ?? '',
+      firstAt:
+        [...members.map((p) => p.firstSeenAt), ticket?.updatedAt].filter((x): x is string => !!x).sort()[0] ?? '',
     }
   }
   // a ticket and its PRs (whole stacks: a stack belongs with the ticket that holds any of it)
@@ -71,8 +78,15 @@ export const finished = (u: Unit) => !u.needs && !u.working && !u.fresh.length
 export function current(u: Unit, rules: Rules): string {
   const first = (f: (p: PrView) => boolean) => u.members.find(f)?.id
   const tAsks = u.ticket && ASKS.includes(rules.ticketGroup(u.ticket))
-  return first(rules.waiting) ?? (tAsks ? u.ticket!.id : undefined) ?? first(busy) ?? (u.ticket?.busy ? u.ticket.id : undefined)
-    ?? first((p) => u.fresh.includes(p)) ?? u.members[0]?.id ?? u.ticket!.id
+  return (
+    first(rules.waiting) ??
+    (tAsks ? u.ticket!.id : undefined) ??
+    first(busy) ??
+    (u.ticket?.busy ? u.ticket.id : undefined) ??
+    first((p) => u.fresh.includes(p)) ??
+    u.members[0]?.id ??
+    u.ticket!.id
+  )
 }
 
 /**
@@ -96,12 +110,23 @@ export type StackView = { key: string; all: StackItem[]; members: PrView[]; tick
 export function treeOf(prs: PrView[]): StackItem[] {
   type Ref = NonNullable<PrView['stack']>[number]
   const refs = new Map<number, Ref>()
-  for (const p of prs) for (const r of p.stack ?? [{ repo: p.repo, number: p.number, title: p.title, head: p.head, base: p.base } as Ref]) if (!refs.has(r.number)) refs.set(r.number, r)
+  for (const p of prs)
+    for (const r of p.stack ?? [{ repo: p.repo, number: p.number, title: p.title, head: p.head, base: p.base } as Ref])
+      if (!refs.has(r.number)) refs.set(r.number, r)
   const byHead = new Map([...refs.values()].map((r) => [r.head, r]))
   const kids = new Map<number | undefined, Ref[]>()
-  for (const r of [...refs.values()].sort((a, b) => a.number - b.number)) { const below = byHead.get(r.base)?.number; kids.set(below, [...(kids.get(below) ?? []), r]) }
-  const out: StackItem[] = [], seen = new Set<number>()
-  const walk = (r: Ref, depth: number) => { if (seen.has(r.number)) return; seen.add(r.number); out.push({ repo: r.repo, number: r.number, title: r.title, depth }); for (const k of kids.get(r.number) ?? []) walk(k, depth + 1) }
+  for (const r of [...refs.values()].sort((a, b) => a.number - b.number)) {
+    const below = byHead.get(r.base)?.number
+    kids.set(below, [...(kids.get(below) ?? []), r])
+  }
+  const out: StackItem[] = [],
+    seen = new Set<number>()
+  const walk = (r: Ref, depth: number) => {
+    if (seen.has(r.number)) return
+    seen.add(r.number)
+    out.push({ repo: r.repo, number: r.number, title: r.title, depth })
+    for (const k of kids.get(r.number) ?? []) walk(k, depth + 1)
+  }
   for (const r of kids.get(undefined) ?? []) walk(r, 0)
   for (const r of refs.values()) walk(r, 0) // a circle of branches: still listed
   return out
@@ -111,18 +136,31 @@ export function stackAt(prs: PrView[], tickets: TicketView[], id: string): Stack
   if (id.startsWith('ticket:')) {
     const t = tickets.find((x) => x.id === id.slice('ticket:'.length))
     if (!t) return undefined
-    const mine = (t.stack?.ids ?? [t.id]).map((i) => tickets.find((x) => x.id === i)).filter((x): x is TicketView => !!x)
-    const first = mine.flatMap((x) => x.prs).map((x) => prs.find((p) => p.repo === x.repo && p.number === x.number && !p.closed)).find(Boolean)
+    const mine = (t.stack?.ids ?? [t.id])
+      .map((i) => tickets.find((x) => x.id === i))
+      .filter((x): x is TicketView => !!x)
+    const first = mine
+      .flatMap((x) => x.prs)
+      .map((x) => prs.find((p) => p.repo === x.repo && p.number === x.number && !p.closed))
+      .find(Boolean)
     const s = first && stackAt(prs, tickets, first.id)
     const all = [...new Map([...mine, ...(s?.tickets ?? [])].map((x) => [x.id, x])).values()]
-    return { key: s?.key ?? `stack:ticket:${mine[0].id}`, all: s?.all ?? [], members: s?.members ?? [], tickets: all, title: s ? undefined : mine[0].title }
+    return {
+      key: s?.key ?? `stack:ticket:${mine[0].id}`,
+      all: s?.all ?? [],
+      members: s?.members ?? [],
+      tickets: all,
+      title: s ? undefined : mine[0].title,
+    }
   }
   const p = prs.find((x) => x.id === id)
   if (!p) return undefined
   // the whole tree it sits in: every open PR with the same bottom (PRs built on the same one are one stack, not several)
   const root = (x: PrView) => x.stack?.[0].number ?? x.number
   const all = treeOf(prs.filter((x) => !x.closed && x.repo === p.repo && root(x) === root(p)))
-  const members = all.map((s) => prs.find((x) => x.repo === s.repo && x.number === s.number && !x.closed)).filter((x): x is PrView => !!x)
+  const members = all
+    .map((s) => prs.find((x) => x.repo === s.repo && x.number === s.number && !x.closed))
+    .filter((x): x is PrView => !!x)
   const has = new Set(members.map((m) => `${m.repo}#${m.number}`))
   // its tickets, and the ones those ship with (a ticket of the same run-stack that has no PR yet still belongs)
   const direct = tickets.filter((t) => t.prs.some((x) => has.has(`${x.repo}#${x.number}`)))

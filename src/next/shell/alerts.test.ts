@@ -5,19 +5,57 @@ import { countsOf, groupsOf, lineOf, startFilter } from './alertRows.ts'
 import { DEFAULT_PREFS, decide, iconOf, tagOf, wordsOf, wanted, type Env } from './notify.ts'
 
 const at = (m: number) => new Date(Date.UTC(2026, 11, 14, 12, 0) - m * 60_000).toISOString()
-const alert = (key: string, updates: Alert['updates'], seen?: string): Alert => ({ key, kind: key.startsWith('pr') ? 'pr' : key.startsWith('ticket') ? 'ticket' : 'system', target: key.split(':')[1], label: key.startsWith('pr') ? '#6001' : 'WA-1524', title: 'Paused seat billing', updates, at: updates.at(-1)!.at, ...(seen && { seen }) })
-const ask = (m: number) => ({ at: at(m), text: 'Review asks you: keep it?', tone: 'you' as const, needs: true, action: 'asks-you' as const, source: { kind: 'agent' as const, name: 'Review' }, detail: 'keep it?' })
-const done = (m: number) => ({ at: at(m), text: 'Review finished', tone: 'ok' as const, action: 'run-finished' as const, source: { kind: 'agent' as const, name: 'Review' } })
+const alert = (key: string, updates: Alert['updates'], seen?: string): Alert => ({
+  key,
+  kind: key.startsWith('pr') ? 'pr' : key.startsWith('ticket') ? 'ticket' : 'system',
+  target: key.split(':')[1],
+  label: key.startsWith('pr') ? '#6001' : 'WA-1524',
+  title: 'Paused seat billing',
+  updates,
+  at: updates.at(-1)!.at,
+  ...(seen && { seen }),
+})
+const ask = (m: number) => ({
+  at: at(m),
+  text: 'Review asks you: keep it?',
+  tone: 'you' as const,
+  needs: true,
+  action: 'asks-you' as const,
+  source: { kind: 'agent' as const, name: 'Review' },
+  detail: 'keep it?',
+})
+const done = (m: number) => ({
+  at: at(m),
+  text: 'Review finished',
+  tone: 'ok' as const,
+  action: 'run-finished' as const,
+  source: { kind: 'agent' as const, name: 'Review' },
+})
 const old = (m: number, tone: 'info' | 'you' = 'info') => ({ at: at(m), text: 'Something changed', tone })
 
 test('a line: structured, or an older one that has only its text', () => {
   const a = alert('pr:o/r#1', [ask(5), old(9)])
   const l = lineOf(a, a.updates[0], true)
-  assert.deepEqual([l.icon, l.source.name, l.words, l.detail, l.needs, l.tone], ['Hand', 'Review', 'asks you', 'keep it?', true, 'you'])
+  assert.deepEqual(
+    [l.icon, l.source.name, l.words, l.detail, l.needs, l.tone],
+    ['Hand', 'Review', 'asks you', 'keep it?', true, 'you'],
+  )
   const o = lineOf(a, a.updates[1], true)
   assert.deepEqual([o.icon, o.words, o.action, o.needs], ['Info', 'Something changed', undefined, false]) // neutral icon, the text itself
-  const r = alert('pr:o/r#2', [{ at: at(1), text: 'lee approved', tone: 'info', action: 'review-posted', detail: 'approved', source: { kind: 'person', name: 'lee', avatar: 'u' } }])
-  assert.deepEqual([lineOf(r, r.updates[0], true).words, lineOf(r, r.updates[0], true).source.avatar], ['approved', 'u'])
+  const r = alert('pr:o/r#2', [
+    {
+      at: at(1),
+      text: 'lee approved',
+      tone: 'info',
+      action: 'review-posted',
+      detail: 'approved',
+      source: { kind: 'person', name: 'lee', avatar: 'u' },
+    },
+  ])
+  assert.deepEqual(
+    [lineOf(r, r.updates[0], true).words, lineOf(r, r.updates[0], true).source.avatar],
+    ['approved', 'u'],
+  )
 })
 
 test('rows: items with several fresh updates are one group (three shown, the rest earlier), one is a plain row, a seen one is dimmed in All only', () => {
@@ -25,10 +63,20 @@ test('rows: items with several fresh updates are one group (three shown, the res
   const one = alert('ticket:WA-1', [done(15)])
   const seen = alert('pr:o/r#3', [done(90)], at(80))
   const all = groupsOf([many, one, seen], 'all')
-  assert.deepEqual(all.map((g) => [g.key, g.grouped, g.shown.length, g.earlier, g.seen]), [['pr:o/r#1', true, 3, 2, false], ['ticket:WA-1', false, 1, 0, false], ['pr:o/r#3', false, 1, 0, true]])
+  assert.deepEqual(
+    all.map((g) => [g.key, g.grouped, g.shown.length, g.earlier, g.seen]),
+    [
+      ['pr:o/r#1', true, 3, 2, false],
+      ['ticket:WA-1', false, 1, 0, false],
+      ['pr:o/r#3', false, 1, 0, true],
+    ],
+  )
   assert.equal(all[0].shown[0].at, at(10)) // newest first
   const needs = groupsOf([many, one, seen], 'needs')
-  assert.deepEqual(needs.map((g) => [g.key, g.lines.length, g.grouped]), [['pr:o/r#1', 2, true]]) // only the updates that need you; nothing else
+  assert.deepEqual(
+    needs.map((g) => [g.key, g.lines.length, g.grouped]),
+    [['pr:o/r#1', 2, true]],
+  ) // only the updates that need you; nothing else
   assert.deepEqual(groupsOf([], 'all'), [])
 })
 
@@ -39,9 +87,16 @@ test('counts and the filter the panel opens on', () => {
   assert.equal(startFilter([a[1]]), 'all')
 })
 
-const env = (over: Partial<Env> = {}): Env => ({ away: false, onItem: false, permission: 'granted', prefs: { ...DEFAULT_PREFS, on: true }, ...over })
+const env = (over: Partial<Env> = {}): Env => ({
+  away: false,
+  onItem: false,
+  permission: 'granted',
+  prefs: { ...DEFAULT_PREFS, on: true },
+  ...over,
+})
 test('notify: hidden tab is a desktop notification, another item a toast, this item nothing', () => {
-  const a = alert('pr:o/r#1', [done(1)]), u = a.updates[0]
+  const a = alert('pr:o/r#1', [done(1)]),
+    u = a.updates[0]
   assert.equal(decide(a, u, env({ away: true })), 'desktop')
   assert.equal(decide(a, u, env()), 'toast')
   assert.equal(decide(a, u, env({ onItem: true })), 'none')
@@ -53,11 +108,18 @@ test('notify: hidden tab is a desktop notification, another item a toast, this i
 test('notify: starting is not an end; categories; a bookmark ignores them; no repeats', () => {
   const a = alert('pr:o/r#1', [{ at: at(1), text: 'Review started', tone: 'info', action: 'run-started' }])
   assert.equal(decide(a, a.updates[0], env({ away: true })), 'none')
-  const ci = alert('pr:o/r#1', [{ at: at(1), text: 'CI turned red', tone: 'warn', action: 'ci-red', source: { kind: 'ci' } }]).updates[0]
+  const ci = alert('pr:o/r#1', [
+    { at: at(1), text: 'CI turned red', tone: 'warn', action: 'ci-red', source: { kind: 'ci' } },
+  ]).updates[0]
   const noCi = { ...DEFAULT_PREFS, on: true, cats: { ...DEFAULT_PREFS.cats, ci: false } }
   assert.equal(wanted(ci, noCi), false)
   assert.equal(wanted({ ...ci, pin: true }, noCi), true) // bookmarked: still tells
-  const ask1 = ask(1), onlyReviews = { ...DEFAULT_PREFS, on: true, cats: { needs: false, reviews: true, runs: false, ci: false, machines: false } }
+  const ask1 = ask(1),
+    onlyReviews = {
+      ...DEFAULT_PREFS,
+      on: true,
+      cats: { needs: false, reviews: true, runs: false, ci: false, machines: false },
+    }
   assert.equal(wanted(ask1, onlyReviews), false)
   const req = { at: at(1), text: 'x', tone: 'you' as const, needs: true, action: 'review-requested' as const }
   assert.equal(wanted(req, { ...onlyReviews, cats: { ...onlyReviews.cats, reviews: false, needs: true } }), true) // it needs you: "Needs me" covers it
@@ -69,9 +131,21 @@ test('notify: starting is not an end; categories; a bookmark ignores them; no re
 test('notify: the words and the icon', () => {
   const a = alert('pr:o/r#1', [ask(1)])
   assert.deepEqual(wordsOf(a, a.updates[0]), { title: 'Review asks you', body: '#6001 Paused seat billing\nkeep it?' })
-  const r = alert('pr:o/r#1', [{ at: at(1), text: '', tone: 'info', action: 'review-posted', detail: 'approved', source: { kind: 'person', name: 'lee' } }])
+  const r = alert('pr:o/r#1', [
+    {
+      at: at(1),
+      text: '',
+      tone: 'info',
+      action: 'review-posted',
+      detail: 'approved',
+      source: { kind: 'person', name: 'lee' },
+    },
+  ])
   assert.deepEqual(wordsOf(r, r.updates[0]), { title: 'lee approved', body: '#6001 Paused seat billing' })
-  assert.deepEqual(wordsOf(alert('pr:o/r#1', [old(1, 'you')]), old(1, 'you')), { title: '#6001 needs you', body: 'Paused seat billing\nSomething changed' })
+  assert.deepEqual(wordsOf(alert('pr:o/r#1', [old(1, 'you')]), old(1, 'you')), {
+    title: '#6001 needs you',
+    body: 'Paused seat billing\nSomething changed',
+  })
   assert.ok(iconOf('warn').startsWith('data:image/svg+xml'))
 })
 
@@ -79,11 +153,23 @@ import { overallOf, publishOf } from './statusState.ts'
 test('status: one word from the parts', () => {
   const ok = { connected: true, syncFailed: false, syncPaused: false, claude: true, machinesDown: 0, budgetPct: 40 }
   assert.deepEqual(overallOf(ok), { state: 'good', why: [] })
-  assert.deepEqual(overallOf({ ...ok, machinesDown: 1, budgetPct: 91 }), { state: 'degraded', why: ['1 machine down', 'Budget near the cap'] })
+  assert.deepEqual(overallOf({ ...ok, machinesDown: 1, budgetPct: 91 }), {
+    state: 'degraded',
+    why: ['1 machine down', 'Budget near the cap'],
+  })
   assert.equal(overallOf({ ...ok, syncPaused: true }).state, 'degraded')
   assert.equal(overallOf({ ...ok, claude: false }).state, 'degraded') // agents can still run on the token
   assert.equal(overallOf({ ...ok, syncFailed: true }).state, 'down')
   assert.equal(overallOf({ ...ok, connected: false, machinesDown: 2 }).state, 'down') // down outranks degraded
   assert.equal(overallOf({ ...ok, claude: undefined, budgetPct: undefined }).state, 'good') // not read yet is not a problem
-  assert.deepEqual([publishOf(undefined), publishOf({}), publishOf({ publish: false }), publishOf({ publish: 'on' }), publishOf({ publish: { readOnly: true } })], [undefined, undefined, 'Read-only', 'On', 'Read-only'])
+  assert.deepEqual(
+    [
+      publishOf(undefined),
+      publishOf({}),
+      publishOf({ publish: false }),
+      publishOf({ publish: 'on' }),
+      publishOf({ publish: { readOnly: true } }),
+    ],
+    [undefined, undefined, 'Read-only', 'On', 'Read-only'],
+  )
 })

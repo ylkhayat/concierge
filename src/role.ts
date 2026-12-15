@@ -7,23 +7,52 @@ import { useEffect, useState } from 'react'
 export type Role = 'developer' | 'product' | 'design'
 // rail: the role's own workspaces; another role's are a switch away, never mixed in
 // pending: shown as coming soon, never joined or switched to
-export const ROLES: Record<Role, { label: string; short: string; icon: LucideIcon; hint: string; rail: string[]; pending?: boolean }> = {
-  developer: { label: 'Developer', short: 'Dev', icon: Code2, hint: 'The code: Explain\'s tour, business, technical and norms views, the turns, the tools', rail: ['review', 'exec', 'running', 'standup', 'skills'] },
-  product: { label: 'Product', short: 'PM', icon: Lightbulb, hint: 'The domain: contexts, entities, rules and the user\'s journey; nothing technical', rail: ['plans', 'skills'] },
-  design: { label: 'Design', short: 'Design', icon: Palette, hint: 'The experience: what the pull requests look like before and after, the screens and their states, the words people see', rail: ['design', 'review', 'skills'] },
+export const ROLES: Record<
+  Role,
+  { label: string; short: string; icon: LucideIcon; hint: string; rail: string[]; pending?: boolean }
+> = {
+  developer: {
+    label: 'Developer',
+    short: 'Dev',
+    icon: Code2,
+    hint: "The code: Explain's tour, business, technical and norms views, the turns, the tools",
+    rail: ['review', 'exec', 'running', 'standup', 'skills'],
+  },
+  product: {
+    label: 'Product',
+    short: 'PM',
+    icon: Lightbulb,
+    hint: "The domain: contexts, entities, rules and the user's journey; nothing technical",
+    rail: ['plans', 'skills'],
+  },
+  design: {
+    label: 'Design',
+    short: 'Design',
+    icon: Palette,
+    hint: 'The experience: what the pull requests look like before and after, the screens and their states, the words people see',
+    rail: ['design', 'review', 'skills'],
+  },
 }
 const ORDER = (Object.keys(ROLES) as Role[]).filter((r) => !ROLES[r].pending)
 /** The roles you can be in now (not the ones still coming). */
 export const ready = (rs: Role[]) => rs.filter((r) => !ROLES[r].pending)
-const KEY = 'role', EVENT = 'concierge:role'
+const KEY = 'role',
+  EVENT = 'concierge:role'
 
 /** The role this browser reads as now (before any component asks). */
 export const currentRole = (): Role => stored()
 const stored = (): Role => {
-  try { const r = localStorage.getItem(KEY) as Role; return ORDER.includes(r) ? r : 'developer' } catch { return 'developer' }
+  try {
+    const r = localStorage.getItem(KEY) as Role
+    return ORDER.includes(r) ? r : 'developer'
+  } catch {
+    return 'developer'
+  }
 }
 export function setRole(r: Role) {
-  try { localStorage.setItem(KEY, r) } catch {}
+  try {
+    localStorage.setItem(KEY, r)
+  } catch {}
   document.documentElement.dataset.role = r
   // the whole app changes hats at once: a crossfade (a view transition) kept the other role's view on screen while
   // this one's drew; the view it lands on has its own entrance (App.tsx)
@@ -35,11 +64,20 @@ export function useRole(): Role {
   const [r, setR] = useState(stored)
   useEffect(() => {
     const on = () => setR(stored())
-    addEventListener(EVENT, on); addEventListener('storage', on)
-    return () => { removeEventListener(EVENT, on); removeEventListener('storage', on) }
+    addEventListener(EVENT, on)
+    addEventListener('storage', on)
+    return () => {
+      removeEventListener(EVENT, on)
+      removeEventListener('storage', on)
+    }
   }, [])
   return r
 }
 
 /** The roles you joined (server: they follow you to every machine); the one you read as is per browser. */
-export type RolesView = { joined: Role[]; setups: Partial<Record<Role, { slots?: Partial<Record<'review' | 'revise' | 'exec' | 'plan', string>> }>>; base: Record<'review' | 'revise' | 'exec' | 'plan', string>; owners: Record<string, Role | 'shared'> }
+export type RolesView = {
+  joined: Role[]
+  setups: Partial<Record<Role, { slots?: Partial<Record<'review' | 'revise' | 'exec' | 'plan', string>> }>>
+  base: Record<'review' | 'revise' | 'exec' | 'plan', string>
+  owners: Record<string, Role | 'shared'>
+}

@@ -2,7 +2,10 @@
 // node, so the page applies a scenario's moves to a copy for the what-if view exactly as the server applies them.
 export type Kind = 'goal' | 'milestone' | 'epic' | 'ticket'
 export type PlanNode = {
-  id: string; kind: Kind; title: string; description?: string
+  id: string
+  kind: Kind
+  title: string
+  description?: string
   short?: string // its name on the board, 1 to 4 words (the title stays the whole outcome: in Linear, on hover)
   parent?: string // the node it sits under
   priority?: 1 | 2 | 3 | 4 // Linear's: urgent, high, medium, low
@@ -31,17 +34,41 @@ export type Link = { from: string; to: string } // `from` has to be done before 
 export type Said = { who: 'you' | 'agent'; text: string; at: string; turn?: string } // turn: the draft changes this reply made
 export type Plan = {
   refused?: string[] // the planner's changes that didn't go into the draft last turn: told to it at its next (plans.ts draft)
-  undo?: number; redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
-  id: string; title: string; brief: string; method: 'agile' | 'waterfall'; skill?: string; team?: string
+  undo?: number
+  redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
+  id: string
+  title: string
+  brief: string
+  method: 'agile' | 'waterfall'
+  skill?: string
+  team?: string
   org?: string // the organization it is for (orgs.ts planOrg: its compliance profile, its trackers)
-  nodes: PlanNode[]; links: Link[]; messages: Said[]
-  busy?: boolean; live?: string // the reply as it streams
-  creating?: boolean; error?: string; sessionId?: string; costUsd: number; at: string
+  nodes: PlanNode[]
+  links: Link[]
+  messages: Said[]
+  busy?: boolean
+  live?: string // the reply as it streams
+  creating?: boolean
+  error?: string
+  sessionId?: string
+  costUsd: number
+  at: string
   related?: string[] // the links made in Linear ("from>to")
   ghProject?: { id: string; url: string; added: string[] } // on GitHub: the project its issues are in, and which nodes are added
   // an existing Linear project the plan contributes to: its vision and timeline, and whether you lead it (then the
   // plan may rewrite its vision; otherwise it only adds tickets)
-  project?: { id: string; name: string; url: string; lead: boolean; leadName?: string; vision: string; startDate?: string; targetDate?: string; members: number; syncedAt: string }
+  project?: {
+    id: string
+    name: string
+    url: string
+    lead: boolean
+    leadName?: string
+    vision: string
+    startDate?: string
+    targetDate?: string
+    members: number
+    syncedAt: string
+  }
   // its agreement (prd.ts): the PRD document's text as last read or written, and where it lives in Linear
   prd?: { id?: string; url?: string; text: string; at: string }
   vision?: string // a new vision the agent proposes (only for a project you lead), for you to apply
@@ -50,7 +77,8 @@ export type Plan = {
   asks?: { q: string; options: string[]; pick?: number }[]
   suggest?: string[]
   gaps?: Gap[]
-  people?: number; pace?: number // the forecast's: people on it, and points each finishes a week
+  people?: number
+  pace?: number // the forecast's: people on it, and points each finishes a week
   appetite?: { weeks: number; from: string } // how much time the work is worth (Shape Up): the plan fits its scope into it
   members?: { id: string; name: string }[] // the project's people in Linear, to assign work to
   // moves being tried: applied to a copy for the what-if view, and to the plan (and Linear) only on Apply
@@ -58,9 +86,29 @@ export type Plan = {
 }
 // what a change rests on: a lookup (a metric, a ticket, an incident) or what you said, in a few words
 export type Because = { source: string; text: string; url?: string }
-export type Op = ({ turn?: string; because?: Because[] }) & (
-  | { op: 'add'; id: string; kind: Kind; title: string; parent?: string; description?: string; priority?: 1 | 2 | 3 | 4; estimate?: number; refine?: string } & Best
-  | { op: 'update'; id: string; title?: string; parent?: string; description?: string; priority?: 1 | 2 | 3 | 4; estimate?: number; kind?: Kind; refine?: string } & Best
+export type Op = { turn?: string; because?: Because[] } & (
+  | ({
+      op: 'add'
+      id: string
+      kind: Kind
+      title: string
+      parent?: string
+      description?: string
+      priority?: 1 | 2 | 3 | 4
+      estimate?: number
+      refine?: string
+    } & Best)
+  | ({
+      op: 'update'
+      id: string
+      title?: string
+      parent?: string
+      description?: string
+      priority?: 1 | 2 | 3 | 4
+      estimate?: number
+      kind?: Kind
+      refine?: string
+    } & Best)
   | { op: 'remove'; id: string }
   | { op: 'link' | 'unlink'; from: string; to: string }
   | { op: 'vision'; text: string } // a new vision for the project (only when you lead it)
@@ -71,7 +119,17 @@ export type Op = ({ turn?: string; because?: Because[] }) & (
   // back). Unlike update it also moves what is already in Linear (Apply writes it there)
   // a scenario the planner proposes: moves for the product manager to try (never applied by it)
   | { op: 'propose'; ops: Op[]; why?: string }
-  | { op: 'move'; id: string; rank?: number; estimate?: number; parent?: string; priority?: 1 | 2 | 3 | 4; assignee?: string | null; assigneeId?: string | null; cut?: boolean }
+  | {
+      op: 'move'
+      id: string
+      rank?: number
+      estimate?: number
+      parent?: string
+      priority?: 1 | 2 | 3 | 4
+      assignee?: string | null
+      assigneeId?: string | null
+      cut?: boolean
+    }
   // an item already in Linear: its words or its status there (Apply writes it; until then it is the draft's)
   | { op: 'linear'; id: string; title?: string; description?: string; state?: LinearState }
   // anything else in Linear, as one of its own writes (a view, a label, a relation, a milestone, a status post…): kept in
@@ -79,30 +137,83 @@ export type Op = ({ turn?: string; because?: Because[] }) & (
   | { op: 'linear-write'; mutation: string; input: Record<string, unknown>; target?: string; why?: string }
   // the PRD (prd.ts): Product's part rewritten (in the draft, written on Apply), or an engineering decision (added at once)
   | { op: 'prd'; product: string; why?: string }
-  | { op: 'decision'; text: string })
+  | { op: 'decision'; text: string }
+)
 export const LINEAR_STATES = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
 export type LinearState = (typeof LINEAR_STATES)[number]
-const STATE_NAME: Record<LinearState, string> = { triage: 'Triage', backlog: 'Backlog', unstarted: 'Todo', started: 'In Progress', completed: 'Done', canceled: 'Canceled' }
+const STATE_NAME: Record<LinearState, string> = {
+  triage: 'Triage',
+  backlog: 'Backlog',
+  unstarted: 'Todo',
+  started: 'In Progress',
+  completed: 'Done',
+  canceled: 'Canceled',
+}
 
 /** The changes to the map itself: what the planner drafts and a scenario holds (the rest are its reply: asks, next steps…). */
-export const BOARD = new Set<Op['op']>(['add', 'update', 'remove', 'link', 'unlink', 'move', 'linear', 'linear-write', 'prd'])
+export const BOARD = new Set<Op['op']>([
+  'add',
+  'update',
+  'remove',
+  'link',
+  'unlink',
+  'move',
+  'linear',
+  'linear-write',
+  'prd',
+])
 /** Evidence as kept: at most three, short, and a link only when it is a web one. */
 export const becauseOf = (b: unknown): Because[] | undefined => {
-  const out = (Array.isArray(b) ? b : []).filter((x) => x?.source && x?.text).slice(0, 3).map((x) => ({ source: String(x.source).slice(0, 40), text: String(x.text).slice(0, 200), ...(/^https?:\/\//.test(String(x.url ?? '')) && { url: String(x.url).slice(0, 500) }) }))
+  const out = (Array.isArray(b) ? b : [])
+    .filter((x) => x?.source && x?.text)
+    .slice(0, 3)
+    .map((x) => ({
+      source: String(x.source).slice(0, 40),
+      text: String(x.text).slice(0, 200),
+      ...(/^https?:\/\//.test(String(x.url ?? '')) && { url: String(x.url).slice(0, 500) }),
+    }))
   return out.length ? out : undefined
 }
 
 export const LATER = 'later' // the epic cut work goes under
-type Best = { short?: string; rice?: PlanNode['rice']; moscow?: PlanNode['moscow']; horizon?: PlanNode['horizon']; covers?: string[]; risk?: PlanNode['risk'] }
+type Best = {
+  short?: string
+  rice?: PlanNode['rice']
+  moscow?: PlanNode['moscow']
+  horizon?: PlanNode['horizon']
+  covers?: string[]
+  risk?: PlanNode['risk']
+}
 /** RICE: reach × impact × confidence over effort (the estimate; 1 when unsized). Higher is worth more. */
-export const riceOf = (n: PlanNode) => (n.rice ? (n.rice.reach * n.rice.impact * n.rice.confidence) / Math.max(1, n.estimate ?? 1) : undefined)
+export const riceOf = (n: PlanNode) =>
+  n.rice ? (n.rice.reach * n.rice.impact * n.rice.confidence) / Math.max(1, n.estimate ?? 1) : undefined
 const best = (o: Best): Best => ({
   ...(typeof o.short === 'string' && o.short.trim() && { short: o.short.trim().replace(/\s+/g, ' ').slice(0, 40) }),
-  ...(o.rice && [o.rice.reach, o.rice.impact, o.rice.confidence].every((v) => Number.isFinite(Number(v))) && { rice: { reach: Number(o.rice.reach), impact: Number(o.rice.impact), confidence: Math.min(1, Math.max(0, Number(o.rice.confidence))) } }),
+  ...(o.rice &&
+    [o.rice.reach, o.rice.impact, o.rice.confidence].every((v) => Number.isFinite(Number(v))) && {
+      rice: {
+        reach: Number(o.rice.reach),
+        impact: Number(o.rice.impact),
+        confidence: Math.min(1, Math.max(0, Number(o.rice.confidence))),
+      },
+    }),
   ...(o.moscow && ['must', 'should', 'could', 'wont'].includes(o.moscow) && { moscow: o.moscow }),
   ...(o.horizon && ['now', 'next', 'later'].includes(o.horizon) && { horizon: o.horizon }),
-  ...(Array.isArray(o.covers) && { covers: o.covers.map(String).filter((x) => /^[a-z0-9-]{2,40}$/.test(x)).slice(0, 8) }),
-  ...(o.risk && [1, 2, 3].includes(Number(o.risk.likelihood)) && [1, 2, 3].includes(Number(o.risk.impact)) && { risk: { likelihood: Number(o.risk.likelihood) as 1, impact: Number(o.risk.impact) as 1, note: String(o.risk.note ?? '').slice(0, 200) } }),
+  ...(Array.isArray(o.covers) && {
+    covers: o.covers
+      .map(String)
+      .filter((x) => /^[a-z0-9-]{2,40}$/.test(x))
+      .slice(0, 8),
+  }),
+  ...(o.risk &&
+    [1, 2, 3].includes(Number(o.risk.likelihood)) &&
+    [1, 2, 3].includes(Number(o.risk.impact)) && {
+      risk: {
+        likelihood: Number(o.risk.likelihood) as 1,
+        impact: Number(o.risk.impact) as 1,
+        note: String(o.risk.note ?? '').slice(0, 200),
+      },
+    }),
 })
 
 /** Apply one change to the map; one that doesn't fit (an unknown node, a loop) is skipped. Created nodes keep their link to Linear. */
@@ -110,68 +221,148 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
   if (o.op === 'ask') {
     const options = Array.isArray(o.options) ? o.options.map(String).filter(Boolean).slice(0, 4) : []
     if (!o.q || options.length < 2) return false
-    ;(p.asks ??= []).push({ q: String(o.q).slice(0, 300), options: options.map((x) => x.slice(0, 120)), ...(Number.isInteger(o.pick) && o.pick! < options.length && { pick: o.pick }) })
+    ;(p.asks ??= []).push({
+      q: String(o.q).slice(0, 300),
+      options: options.map((x) => x.slice(0, 120)),
+      ...(Number.isInteger(o.pick) && o.pick! < options.length && { pick: o.pick }),
+    })
     return true
   }
-  if (o.op === 'next') { p.suggest = (Array.isArray(o.items) ? o.items : []).map(String).filter(Boolean).slice(0, 4).map((x) => x.slice(0, 90)); return true }
+  if (o.op === 'next') {
+    p.suggest = (Array.isArray(o.items) ? o.items : [])
+      .map(String)
+      .filter(Boolean)
+      .slice(0, 4)
+      .map((x) => x.slice(0, 90))
+    return true
+  }
   if (o.op === 'gaps') {
     const items = Array.isArray(o.items) ? o.items : []
-    p.gaps = items.filter((g) => g?.title).slice(0, 8).map((g, i) => ({ id: `gap${i}`, area: String(g.area ?? 'other').slice(0, 30).toLowerCase(), title: String(g.title).slice(0, 90), why: String(g.why ?? '').slice(0, 240),
-      ...(g.under && p.nodes.some((n) => n.id === g.under) && { under: g.under }) }))
+    p.gaps = items
+      .filter((g) => g?.title)
+      .slice(0, 8)
+      .map((g, i) => ({
+        id: `gap${i}`,
+        area: String(g.area ?? 'other')
+          .slice(0, 30)
+          .toLowerCase(),
+        title: String(g.title).slice(0, 90),
+        why: String(g.why ?? '').slice(0, 240),
+        ...(g.under && p.nodes.some((n) => n.id === g.under) && { under: g.under }),
+      }))
     return true
   }
   if (o.op === 'propose') {
     // only moves, only of what exists: added to whatever is being tried
-    const moves = (Array.isArray(o.ops) ? o.ops : []).filter((x): x is Extract<Op, { op: 'move' }> => x?.op === 'move' && p.nodes.some((n) => n.id === x.id)).slice(0, 100)
+    const moves = (Array.isArray(o.ops) ? o.ops : [])
+      .filter((x): x is Extract<Op, { op: 'move' }> => x?.op === 'move' && p.nodes.some((n) => n.id === x.id))
+      .slice(0, 100)
     if (!moves.length) return false
-    p.scenario = { ops: [...(p.scenario?.ops ?? []), ...moves], at: new Date().toISOString(), ...(o.why && { why: String(o.why).slice(0, 300) }) }
+    p.scenario = {
+      ops: [...(p.scenario?.ops ?? []), ...moves],
+      at: new Date().toISOString(),
+      ...(o.why && { why: String(o.why).slice(0, 300) }),
+    }
     return true
   }
-  if (o.op === 'vision') { if (!p.project || p.project.lead) { p.vision = String(o.text ?? '').slice(0, 20_000); return true } return false }
+  if (o.op === 'vision') {
+    if (!p.project || p.project.lead) {
+      p.vision = String(o.text ?? '').slice(0, 20_000)
+      return true
+    }
+    return false
+  }
   const has = (id?: string) => !!id && p.nodes.some((n) => n.id === id)
-  const under = (id: string, anc: string): boolean => { let n = p.nodes.find((x) => x.id === id); for (let i = 0; n && i < 50; i++) { if (n.parent === anc) return true; n = p.nodes.find((x) => x.id === n!.parent) } return false }
+  const under = (id: string, anc: string): boolean => {
+    let n = p.nodes.find((x) => x.id === id)
+    for (let i = 0; n && i < 50; i++) {
+      if (n.parent === anc) return true
+      n = p.nodes.find((x) => x.id === n!.parent)
+    }
+    return false
+  }
   switch (o.op) {
     case 'add': {
       if (!o.id || !o.title) return false
       if (has(o.id)) return apply(p, { ...o, op: 'update' }, by)
       if (p.project && o.kind === 'goal' && p.nodes.some((n) => n.kind === 'goal')) return false // the project is the goal
-      p.nodes.push({ id: o.id, kind: o.kind ?? 'ticket', title: o.title, ...(has(o.parent) && { parent: o.parent }), description: o.description, priority: o.priority, estimate: o.estimate, ...(o.refine && { refine: String(o.refine).slice(0, 200) }), ...best(o), by })
+      p.nodes.push({
+        id: o.id,
+        kind: o.kind ?? 'ticket',
+        title: o.title,
+        ...(has(o.parent) && { parent: o.parent }),
+        description: o.description,
+        priority: o.priority,
+        estimate: o.estimate,
+        ...(o.refine && { refine: String(o.refine).slice(0, 200) }),
+        ...best(o),
+        by,
+      })
       return true
     }
     case 'update': {
-      const n = p.nodes.find((x) => x.id === o.id); if (!n) return false
+      const n = p.nodes.find((x) => x.id === o.id)
+      if (!n) return false
       // in Linear: its words change there (and sync back); only the planning fields, which live here, change here
       // its name too stays Linear's: no short label of the planner's (the board shows its title there)
-      if (n.created) { const { short: _s, ...b } = best(o); if (!Object.keys(b).length) return false; Object.assign(n, b); return true }
+      if (n.created) {
+        const { short: _s, ...b } = best(o)
+        if (!Object.keys(b).length) return false
+        Object.assign(n, b)
+        return true
+      }
       const { op: _, id: __, parent, short: _s, rice: _r, moscow: _m, horizon: _h, covers: _c, risk: _k, ...rest } = o
       Object.assign(n, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)), best(o), { by })
       if (n.refine === '') delete n.refine
-      if (parent !== undefined) { if (!parent) delete n.parent; else if (has(parent) && parent !== n.id && !under(parent, n.id)) n.parent = parent }
+      if (parent !== undefined) {
+        if (!parent) delete n.parent
+        else if (has(parent) && parent !== n.id && !under(parent, n.id)) n.parent = parent
+      }
       return true
     }
     case 'remove': {
       if (!has(o.id) || p.nodes.find((x) => x.id === o.id)!.created) return false
-      const gone = new Set([o.id]); let grew = true
-      while (grew) { grew = false; for (const n of p.nodes) if (n.parent && gone.has(n.parent) && !gone.has(n.id)) { gone.add(n.id); grew = true } }
-      p.nodes = p.nodes.filter((n) => !gone.has(n.id)); p.links = p.links.filter((l) => !gone.has(l.from) && !gone.has(l.to))
+      const gone = new Set([o.id])
+      let grew = true
+      while (grew) {
+        grew = false
+        for (const n of p.nodes)
+          if (n.parent && gone.has(n.parent) && !gone.has(n.id)) {
+            gone.add(n.id)
+            grew = true
+          }
+      }
+      p.nodes = p.nodes.filter((n) => !gone.has(n.id))
+      p.links = p.links.filter((l) => !gone.has(l.from) && !gone.has(l.to))
       return true
     }
     case 'link': {
-      if (!has(o.from) || !has(o.to) || o.from === o.to || p.links.some((l) => l.from === o.from && l.to === o.to)) return false
+      if (!has(o.from) || !has(o.to) || o.from === o.to || p.links.some((l) => l.from === o.from && l.to === o.to))
+        return false
       // no loops: `to` must not already lead to `from`
-      const leads = (a: string, b: string, seen = new Set<string>()): boolean => a === b || (!seen.has(a) && (seen.add(a), p.links.some((l) => l.from === a && leads(l.to, b, seen))))
+      const leads = (a: string, b: string, seen = new Set<string>()): boolean =>
+        a === b || (!seen.has(a) && (seen.add(a), p.links.some((l) => l.from === a && leads(l.to, b, seen))))
       if (leads(o.to, o.from)) return false
-      p.links.push({ from: o.from, to: o.to }); return true
+      p.links.push({ from: o.from, to: o.to })
+      return true
     }
-    case 'unlink': { const n = p.links.length; p.links = p.links.filter((l) => !(l.from === o.from && l.to === o.to)); return p.links.length < n }
+    case 'unlink': {
+      const n = p.links.length
+      p.links = p.links.filter((l) => !(l.from === o.from && l.to === o.to))
+      return p.links.length < n
+    }
     // nothing on the map: Linear's own, made on Apply
-    case 'linear-write': return typeof o.mutation === 'string' && !!o.input && typeof o.input === 'object'
+    case 'linear-write':
+      return typeof o.mutation === 'string' && !!o.input && typeof o.input === 'object'
     // nothing on the map: the PRD's, written on Apply (prd) or at once by plans.ts (decision)
-    case 'prd': return typeof o.product === 'string' && !!o.product.trim()
-    case 'decision': return typeof o.text === 'string' && !!o.text.trim()
+    case 'prd':
+      return typeof o.product === 'string' && !!o.product.trim()
+    case 'decision':
+      return typeof o.text === 'string' && !!o.text.trim()
     case 'linear': {
       // only what is in Linear: a draft item takes update instead
-      const n = p.nodes.find((x) => x.id === o.id); if (!n?.created) return false
+      const n = p.nodes.find((x) => x.id === o.id)
+      if (!n?.created) return false
       const title = typeof o.title === 'string' && o.title.trim() ? o.title.trim().slice(0, 250) : undefined
       const state = o.state && (LINEAR_STATES as readonly string[]).includes(o.state) ? o.state : undefined
       if (!title && o.description === undefined && !state) return false
@@ -181,21 +372,48 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
       return true
     }
     case 'move': {
-      const n = p.nodes.find((x) => x.id === o.id); if (!n || n.kind === 'goal') return false
+      const n = p.nodes.find((x) => x.id === o.id)
+      if (!n || n.kind === 'goal') return false
       if (o.cut === true && !n.cutFrom) {
         // under one Later epic, at the lowest priority: the cut stays visible, and comes back with cut: false
         let later = p.nodes.find((x) => x.id === LATER)
-        if (!later) { later = { id: LATER, kind: 'epic', title: 'Later: beyond the appetite', priority: 4, by }; const g = p.nodes.find((x) => x.kind === 'goal'); if (g) later.parent = g.id; p.nodes.push(later) }
-        n.cutFrom = n.parent ?? ''; n.parent = LATER; n.priority = 4
+        if (!later) {
+          later = { id: LATER, kind: 'epic', title: 'Later: beyond the appetite', priority: 4, by }
+          const g = p.nodes.find((x) => x.kind === 'goal')
+          if (g) later.parent = g.id
+          p.nodes.push(later)
+        }
+        n.cutFrom = n.parent ?? ''
+        n.parent = LATER
+        n.priority = 4
       } else if (o.cut === false && n.cutFrom !== undefined) {
-        if (n.cutFrom && has(n.cutFrom)) n.parent = n.cutFrom; else delete n.parent
+        if (n.cutFrom && has(n.cutFrom)) n.parent = n.cutFrom
+        else delete n.parent
         delete n.cutFrom
       }
-      if (o.parent !== undefined && o.parent !== n.parent && has(o.parent) && o.parent !== n.id && !under(o.parent, n.id)) { n.parent = o.parent; delete n.cutFrom }
+      if (
+        o.parent !== undefined &&
+        o.parent !== n.parent &&
+        has(o.parent) &&
+        o.parent !== n.id &&
+        !under(o.parent, n.id)
+      ) {
+        n.parent = o.parent
+        delete n.cutFrom
+      }
       if (o.rank !== undefined && Number.isFinite(o.rank)) n.rank = o.rank
       if (o.priority !== undefined && [1, 2, 3, 4].includes(o.priority)) n.priority = o.priority
-      if (o.estimate !== undefined && Number.isFinite(o.estimate) && o.estimate > 0) n.estimate = Math.min(100, Math.round(o.estimate))
-      if (o.assignee !== undefined) { if (o.assignee) { n.assignee = o.assignee; if (o.assigneeId) n.assigneeId = o.assigneeId } else { delete n.assignee; delete n.assigneeId } }
+      if (o.estimate !== undefined && Number.isFinite(o.estimate) && o.estimate > 0)
+        n.estimate = Math.min(100, Math.round(o.estimate))
+      if (o.assignee !== undefined) {
+        if (o.assignee) {
+          n.assignee = o.assignee
+          if (o.assigneeId) n.assigneeId = o.assigneeId
+        } else {
+          delete n.assignee
+          delete n.assigneeId
+        }
+      }
       n.by = by
       return true
     }

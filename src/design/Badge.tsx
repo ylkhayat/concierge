@@ -11,19 +11,41 @@ import { TONE, toneOf, type AnyTone } from './tone.ts'
 
 const SIZE = { micro: 'h-4 px-1.5 text-micro', meta: 'h-5 px-1.5 text-meta' }
 
-export function Badge({ tone = 'idle', form = 'soft', size = 'meta', icon: Icon, dot, busy, children, className = '', ...rest }: {
-  tone?: AnyTone; form?: 'soft' | 'plain'; size?: keyof typeof SIZE
+export function Badge({
+  tone = 'idle',
+  form = 'soft',
+  size = 'meta',
+  icon: Icon,
+  dot,
+  busy,
+  children,
+  className = '',
+  ...rest
+}: {
+  tone?: AnyTone
+  form?: 'soft' | 'plain'
+  size?: keyof typeof SIZE
   icon?: LucideIcon
   /** a dot of the tone before the words */
   dot?: boolean
   /** work is going on: the spinner in the icon's place */
   busy?: boolean
-  children?: ReactNode; className?: string
+  children?: ReactNode
+  className?: string
 } & Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) {
   const t = TONE[toneOf(tone)]
   return (
-    <span {...rest} className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium tabular-nums transition-colors duration-300 ${SIZE[size]} ${form === 'soft' ? t.soft : `${t.text} px-0`} ${className}`}>
-      {busy ? <Spinner size="xs" /> : Icon ? <Icon aria-hidden className="size-3 shrink-0" /> : dot ? <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${t.dot}`} /> : null}
+    <span
+      {...rest}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium tabular-nums transition-colors duration-300 ${SIZE[size]} ${form === 'soft' ? t.soft : `${t.text} px-0`} ${className}`}
+    >
+      {busy ? (
+        <Spinner size="xs" />
+      ) : Icon ? (
+        <Icon aria-hidden className="size-3 shrink-0" />
+      ) : dot ? (
+        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${t.dot}`} />
+      ) : null}
       {children}
     </span>
   )

@@ -31,7 +31,9 @@ const cases: [string, 'ship' | 'intent' | 'understanding', boolean?][] = [
 ]
 
 test('laneOf routes what people actually type', () => {
-  const wrong = cases.filter(([t, want, answering]) => laneOf(t, !!answering) !== want).map(([t, want, a]) => `${JSON.stringify(t)}: got ${laneOf(t, !!a)}, want ${want}`)
+  const wrong = cases
+    .filter(([t, want, answering]) => laneOf(t, !!answering) !== want)
+    .map(([t, want, a]) => `${JSON.stringify(t)}: got ${laneOf(t, !!a)}, want ${want}`)
   assert.deepEqual(wrong, [])
 })
 

@@ -27,8 +27,38 @@ export type LaneLook = {
 
 // whole class names: Tailwind only ships the classes it can read in the source
 export const LANE: Record<Lane, LaneLook> = {
-  ship: { label: 'Ship', hint: 'An instruction: the coding agent acts on it', set: 'lane-ship', cls: 'lane-ship bg-lane/12 text-lane-text', bar: 'lane-ship border-lane', ring: 'lane-ship ring-lane/40 focus:ring-lane/60', fill: 'lane-ship bg-lane text-on-lane', text: 'lane-ship text-lane-text', dot: 'lane-ship bg-lane' },
-  intent: { label: 'Intent', hint: 'What it is meant to do: a read-only discussion toward a decision record', set: 'lane-intent', cls: 'lane-intent bg-lane/12 text-lane-text', bar: 'lane-intent border-lane', ring: 'lane-intent ring-lane/40 focus:ring-lane/60', fill: 'lane-intent bg-lane text-on-lane', text: 'lane-intent text-lane-text', dot: 'lane-intent bg-lane' },
-  understanding: { label: 'Understanding', hint: 'What it does: a read-only discussion, nothing changes', set: 'lane-understanding', cls: 'lane-understanding bg-lane/12 text-lane-text', bar: 'lane-understanding border-lane', ring: 'lane-understanding ring-lane/40 focus:ring-lane/60', fill: 'lane-understanding bg-lane text-on-lane', text: 'lane-understanding text-lane-text', dot: 'lane-understanding bg-lane' },
+  ship: {
+    label: 'Ship',
+    hint: 'An instruction: the coding agent acts on it',
+    set: 'lane-ship',
+    cls: 'lane-ship bg-lane/12 text-lane-text',
+    bar: 'lane-ship border-lane',
+    ring: 'lane-ship ring-lane/40 focus:ring-lane/60',
+    fill: 'lane-ship bg-lane text-on-lane',
+    text: 'lane-ship text-lane-text',
+    dot: 'lane-ship bg-lane',
+  },
+  intent: {
+    label: 'Intent',
+    hint: 'What it is meant to do: a read-only discussion toward a decision record',
+    set: 'lane-intent',
+    cls: 'lane-intent bg-lane/12 text-lane-text',
+    bar: 'lane-intent border-lane',
+    ring: 'lane-intent ring-lane/40 focus:ring-lane/60',
+    fill: 'lane-intent bg-lane text-on-lane',
+    text: 'lane-intent text-lane-text',
+    dot: 'lane-intent bg-lane',
+  },
+  understanding: {
+    label: 'Understanding',
+    hint: 'What it does: a read-only discussion, nothing changes',
+    set: 'lane-understanding',
+    cls: 'lane-understanding bg-lane/12 text-lane-text',
+    bar: 'lane-understanding border-lane',
+    ring: 'lane-understanding ring-lane/40 focus:ring-lane/60',
+    fill: 'lane-understanding bg-lane text-on-lane',
+    text: 'lane-understanding text-lane-text',
+    dot: 'lane-understanding bg-lane',
+  },
 }
 export const LANES = Object.keys(LANE) as Lane[]

@@ -4,29 +4,89 @@ import { layoutMap } from './mapLayout.ts'
 import { attach, holdsOf, lensOf, mapNodes, mapOf, resolveKey, rollUp, termOf, tileOf, type Term } from './mindmap.ts'
 import { tagPlace, treeOf } from './whiteboard.ts'
 
-const intent = { status: 's', problem: 'Admins removed members on leave to stop paying, and lost their history.', chosen: { label: 'A paused state on the seat', why: 'It keeps everything.' },
-  setAside: [{ label: 'A cheaper read-only seat', why: 'Needs finance.' }], watch: ['Invoices may differ by a cent.'], sources: [], open: ['Does a paused seat count toward the minimum?'] }
-const understanding = { status: 's', before: 'Removing was the only way to stop paying.', check: 'Proration on resume, to the cent.', changed: 'Resume prorates by days.', edges: ['1 → 3: the pause feeds the invoice'],
-  points: [{ text: 'An admin pauses a seat.', label: 'Pause on the row', file: 'web/members/MemberRow.tsx', lines: '40-58' }, { text: 'Pausing writes pausedAt.', file: 'server/seats.ts', lines: '44-60' },
-    { text: 'The invoice counts active seats.', file: 'server/billing/invoice.ts', lines: '88-104' }] }
-const domain = { headSha: 'x', at: '', costUsd: 0, headline: 'h', outcome: 'Teams keep a member\'s history', contexts: [{ name: 'Seats', meaning: 'm', touched: true }, { name: 'Billing', meaning: 'm', touched: true }],
-  entities: [{ name: 'Seat', context: 'Seats', change: 'changed', meaning: 'm' }, { name: 'Invoice', context: 'Billing', change: 'changed', meaning: 'm' }],
-  rules: [{ rule: 'A paused seat is not billed', change: 'added' }, { rule: 'An owner cannot be paused', change: 'added' }], journey: [{ actor: 'Admin', step: 'Pauses a member', change: 'added' }],
-  events: [{ name: 'Seat paused', when: 'on pause' }], screens: [], glossary: [], questions: [] }
+const intent = {
+  status: 's',
+  problem: 'Admins removed members on leave to stop paying, and lost their history.',
+  chosen: { label: 'A paused state on the seat', why: 'It keeps everything.' },
+  setAside: [{ label: 'A cheaper read-only seat', why: 'Needs finance.' }],
+  watch: ['Invoices may differ by a cent.'],
+  sources: [],
+  open: ['Does a paused seat count toward the minimum?'],
+}
+const understanding = {
+  status: 's',
+  before: 'Removing was the only way to stop paying.',
+  check: 'Proration on resume, to the cent.',
+  changed: 'Resume prorates by days.',
+  edges: ['1 → 3: the pause feeds the invoice'],
+  points: [
+    { text: 'An admin pauses a seat.', label: 'Pause on the row', file: 'web/members/MemberRow.tsx', lines: '40-58' },
+    { text: 'Pausing writes pausedAt.', file: 'server/seats.ts', lines: '44-60' },
+    { text: 'The invoice counts active seats.', file: 'server/billing/invoice.ts', lines: '88-104' },
+  ],
+}
+const domain = {
+  headSha: 'x',
+  at: '',
+  costUsd: 0,
+  headline: 'h',
+  outcome: "Teams keep a member's history",
+  contexts: [
+    { name: 'Seats', meaning: 'm', touched: true },
+    { name: 'Billing', meaning: 'm', touched: true },
+  ],
+  entities: [
+    { name: 'Seat', context: 'Seats', change: 'changed', meaning: 'm' },
+    { name: 'Invoice', context: 'Billing', change: 'changed', meaning: 'm' },
+  ],
+  rules: [
+    { rule: 'A paused seat is not billed', change: 'added' },
+    { rule: 'An owner cannot be paused', change: 'added' },
+  ],
+  journey: [{ actor: 'Admin', step: 'Pauses a member', change: 'added' }],
+  events: [{ name: 'Seat paused', when: 'on pause' }],
+  screens: [],
+  glossary: [],
+  questions: [],
+}
 const keys = (t: Term): string[] => [t.key, ...t.parts.flatMap(keys)]
-const tech = mapOf({ lens: 'technical', title: 'feat(billing): pause a seat', intent: intent as never, understanding: understanding as never, checks: [{ name: 'lint', tone: 'fail' }] })
-const biz = mapOf({ lens: 'business', title: 'feat(billing): pause a seat', intent: intent as never, understanding: understanding as never, domain: domain as never })
+const tech = mapOf({
+  lens: 'technical',
+  title: 'feat(billing): pause a seat',
+  intent: intent as never,
+  understanding: understanding as never,
+  checks: [{ name: 'lint', tone: 'fail' }],
+})
+const biz = mapOf({
+  lens: 'business',
+  title: 'feat(billing): pause a seat',
+  intent: intent as never,
+  understanding: understanding as never,
+  domain: domain as never,
+})
 
 test('the work as one Term: Problem, Solution, Outcome are its parts, the lens cuts the Solution', () => {
-  assert.deepEqual(tech.parts.map((p) => p.key), ['problem', 'solution', 'outcome'])
+  assert.deepEqual(
+    tech.parts.map((p) => p.key),
+    ['problem', 'solution', 'outcome'],
+  )
   assert.equal(tech.term, 'A paused state on the seat') // the approach, whole
   assert.equal(tech.parts[1].term, 'Solution')
-  assert.deepEqual(tech.parts[1].parts.map((p) => p.key), ['solution/given', 'solution/process', 'solution/gives'])
-  assert.deepEqual(keys(tech).filter((k) => /^solution\/process\/\d+$/.test(k)), ['solution/process/0', 'solution/process/1', 'solution/process/2'])
+  assert.deepEqual(
+    tech.parts[1].parts.map((p) => p.key),
+    ['solution/given', 'solution/process', 'solution/gives'],
+  )
+  assert.deepEqual(
+    keys(tech).filter((k) => /^solution\/process\/\d+$/.test(k)),
+    ['solution/process/0', 'solution/process/1', 'solution/process/2'],
+  )
   assert.equal(tech.parts[1].parts[1].parts[0].term, 'Pause on the row')
   assert.deepEqual(tech.parts[1].parts[1].parts[0].links, [{ to: 'solution/process/2', label: 'the pause feeds' }])
   assert.ok(keys(tech).includes('solution/gives/check/lint'))
-  assert.deepEqual(biz.parts[1].parts.map((p) => p.key), ['solution/seats', 'solution/billing', 'solution/rules', 'solution/journey', 'solution/events'])
+  assert.deepEqual(
+    biz.parts[1].parts.map((p) => p.key),
+    ['solution/seats', 'solution/billing', 'solution/rules', 'solution/journey', 'solution/events'],
+  )
   assert.equal(biz.parts[1].parts[0].parts[0].parts[0]?.term, 'A paused seat') // the rule naming the seat hangs under it
   // the Problem and the Outcome are the same in both lenses
   assert.deepEqual(keys(tech.parts[0]), keys(biz.parts[0]))
@@ -35,9 +95,13 @@ test('the work as one Term: Problem, Solution, Outcome are its parts, the lens c
 test('anything missing: fewer parts, one quiet "not written yet" with its action, never a crash', () => {
   const go = () => {}
   const none = mapOf({ lens: 'business', title: 'fix: x', write: { business: { label: 'Write it', go } } })
-  assert.deepEqual(none.parts[1].parts.map((p) => [p.key, p.kind]), [['solution/missing', 'missing']])
+  assert.deepEqual(
+    none.parts[1].parts.map((p) => [p.key, p.kind]),
+    [['solution/missing', 'missing']],
+  )
   assert.equal(none.parts[1].parts[0].act?.go, go)
-  assert.deepEqual(none.parts[0].parts, []); assert.deepEqual(none.parts[2].parts, [])
+  assert.deepEqual(none.parts[0].parts, [])
+  assert.deepEqual(none.parts[2].parts, [])
   assert.equal(mapOf({ lens: 'technical', title: '' }).parts[1].parts[0].key, 'solution/missing')
   assert.equal(termOf('Round after summing, not per line'), 'Round after summing')
   // whole words, never cut at punctuation; a quoted "x / y" keeps its first choice
@@ -56,8 +120,14 @@ test('a concern goes to the most specific term that owns it, and up when unsure'
   assert.equal(attach(c(undefined), tech, 'technical'), 'solution') // on the PR as a whole
   assert.equal(attach(c(undefined, undefined, 'Is this in the scope of the ticket?'), tech, 'technical'), 'problem')
   assert.equal(attach(c('x.ts', 1), mapOf({ lens: 'technical', title: 't' }), 'technical'), 'solution') // no steps: the Solution
-  assert.equal(attach(c('server/billing.ts', 1, 'A paused seat should still be billed'), biz, 'business'), 'solution/seats/seat/rule-0')
-  assert.equal(attach(c('server/billing.ts', 1, 'The invoice total drifts'), biz, 'business'), 'solution/billing/invoice')
+  assert.equal(
+    attach(c('server/billing.ts', 1, 'A paused seat should still be billed'), biz, 'business'),
+    'solution/seats/seat/rule-0',
+  )
+  assert.equal(
+    attach(c('server/billing.ts', 1, 'The invoice total drifts'), biz, 'business'),
+    'solution/billing/invoice',
+  )
   assert.equal(attach(c('server/x.ts', 1, 'Rename this'), biz, 'business'), 'solution')
 })
 
@@ -75,59 +145,133 @@ test('old keys and keys the map no longer has resolve by their longest existing 
 
 test('unsettled concerns roll up through every ancestor (three depths)', () => {
   const c = (key: string, state: string) => ({ key, state, said: '', words: '', updates: [] }) as never
-  const red = rollUp(tech, new Map([['solution/process/1', [c('a', 'open'), c('b', 'resolved')]], ['solution/process', [c('c', 'reopened')]], ['problem', [c('d', 'answered')]]]))
-  assert.equal(red.get('solution/process/1'), 1); assert.equal(red.get('solution/process'), 2); assert.equal(red.get('solution'), 2); assert.equal(red.get('work'), 2); assert.equal(red.get('problem'), 0)
+  const red = rollUp(
+    tech,
+    new Map([
+      ['solution/process/1', [c('a', 'open'), c('b', 'resolved')]],
+      ['solution/process', [c('c', 'reopened')]],
+      ['problem', [c('d', 'answered')]],
+    ]),
+  )
+  assert.equal(red.get('solution/process/1'), 1)
+  assert.equal(red.get('solution/process'), 2)
+  assert.equal(red.get('solution'), 2)
+  assert.equal(red.get('work'), 2)
+  assert.equal(red.get('problem'), 0)
 })
 
-const concerns = Array.from({ length: 24 }, (_, i) => ({ key: `thread:${i}`, path: ['server/seats.ts', 'server/billing/invoice.ts', undefined][i % 3], line: 50, said: 'x', words: `Concern ${i}`, state: i % 4 ? 'open' : 'resolved', updates: [] })) as never[]
+const concerns = Array.from({ length: 24 }, (_, i) => ({
+  key: `thread:${i}`,
+  path: ['server/seats.ts', 'server/billing/invoice.ts', undefined][i % 3],
+  line: 50,
+  said: 'x',
+  words: `Concern ${i}`,
+  state: i % 4 ? 'open' : 'resolved',
+  updates: [],
+})) as never[]
 const laidOf = (root: Term, view: { focus?: string; open?: string[] }, area: { w: number; h: number }) => {
   const t = treeOf(mapNodes(root, concerns, 'technical').nodes)
   return layoutMap(t, { focus: view.focus, open: new Set(view.open ?? []), closed: new Set() }, area)
 }
 
 test('the layout: nothing over anything, nothing off the board, at every room, open or closed', () => {
-  for (const area of [{ w: 470, h: 380 }, { w: 860, h: 560 }, { w: 300, h: 600 }]) for (const view of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }]) {
-    const laid = laidOf(tech, view, area)
-    const solid = laid.items.filter((i) => i.type !== 'region' && i.type !== 'text')
-    for (const b of laid.items) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5, `${JSON.stringify(view)} @${area.w}: ${b.id} off the board`)
-    for (const a of solid) for (const b of solid) if (a !== b) assert.ok(a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5, `${JSON.stringify(view)} @${area.w}: ${a.id} over ${b.id}`)
-    for (const b of solid) assert.ok(b.h >= (b.type === 'more' ? 24 : 28), `${b.id} too small to read`)
-  }
+  for (const area of [
+    { w: 470, h: 380 },
+    { w: 860, h: 560 },
+    { w: 300, h: 600 },
+  ])
+    for (const view of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }]) {
+      const laid = laidOf(tech, view, area)
+      const solid = laid.items.filter((i) => i.type !== 'region' && i.type !== 'text')
+      for (const b of laid.items)
+        assert.ok(
+          b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5,
+          `${JSON.stringify(view)} @${area.w}: ${b.id} off the board`,
+        )
+      for (const a of solid)
+        for (const b of solid)
+          if (a !== b)
+            assert.ok(
+              a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5,
+              `${JSON.stringify(view)} @${area.w}: ${a.id} over ${b.id}`,
+            )
+      for (const b of solid) assert.ok(b.h >= (b.type === 'more' ? 24 : 28), `${b.id} too small to read`)
+    }
 })
 
 test('the lens re-lays the Solution only; opening a part keeps its siblings in order', () => {
   const area = { w: 1400, h: 700 }
-  const a = laidOf(tech, {}, area), b = laidOf(biz, {}, area)
+  const a = laidOf(tech, {}, area),
+    b = laidOf(biz, {}, area)
   for (const k of ['problem', 'outcome']) assert.deepEqual(a.rectOf(k), b.rectOf(k), k)
-  const o = laidOf(tech, { open: ['solution'] }, area), xs = ['problem', 'solution', 'outcome'].map((k) => o.rectOf(k)!.x)
+  const o = laidOf(tech, { open: ['solution'] }, area),
+    xs = ['problem', 'solution', 'outcome'].map((k) => o.rectOf(k)!.x)
   assert.ok(xs[0] < xs[1] && xs[1] < xs[2], 'Problem, Solution, Outcome left to right')
-  const p = laidOf(tech, { focus: 'solution', open: ['solution/process'] }, area), ys = ['solution/given', 'solution/gives'].map((k) => p.rectOf(k)!)
-  assert.ok(ys[0].x < p.rectOf('solution/process')!.x && ys[1].x > p.rectOf('solution/process')!.x, 'Input left of the open Process, Output right of it')
+  const p = laidOf(tech, { focus: 'solution', open: ['solution/process'] }, area),
+    ys = ['solution/given', 'solution/gives'].map((k) => p.rectOf(k)!)
+  assert.ok(
+    ys[0].x < p.rectOf('solution/process')!.x && ys[1].x > p.rectOf('solution/process')!.x,
+    'Input left of the open Process, Output right of it',
+  )
 })
 
 test('every unsettled thread is one card, always on the board, where it is not changing as parts open and close', () => {
   const area = { w: 1400, h: 760 }
-  const views = [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }, { focus: 'solution/process', open: ['solution/process/1'] }]
+  const views = [
+    {},
+    { open: ['solution'] },
+    { focus: 'solution', open: ['solution/process'] },
+    { focus: 'solution/process', open: ['solution/process/1'] },
+  ]
   const places = views.map((v) => laidOf(tech, v, area))
   const live = (concerns as { key: string; state: string }[]).filter((c) => c.state !== 'resolved').map((c) => c.key)
   for (const l of places) {
     const cards = l.items.filter((i) => i.type === 'card').map((i) => i.node)
     assert.equal(new Set(cards).size, cards.length, 'one card per thread')
-    assert.ok(cards.every((k) => live.includes(k!)), 'only unsettled threads as cards')
+    assert.ok(
+      cards.every((k) => live.includes(k!)),
+      'only unsettled threads as cards',
+    )
     assert.ok(cards.length >= Math.min(live.length, 10))
-    assert.ok(l.items.some((i) => i.node === 'settled'), 'the settled ones: one box')
+    assert.ok(
+      l.items.some((i) => i.node === 'settled'),
+      'the settled ones: one box',
+    )
   }
-  for (const k of live) { const r = places.map((l) => l.items.find((i) => i.node === k)).filter(Boolean).map((i) => `${i!.x},${i!.y}`); assert.ok(new Set(r).size <= 1, `${k} moved`) }
+  for (const k of live) {
+    const r = places
+      .map((l) => l.items.find((i) => i.node === k))
+      .filter(Boolean)
+      .map((i) => `${i!.x},${i!.y}`)
+    assert.ok(new Set(r).size <= 1, `${k} moved`)
+  }
 })
 
 test("a card's pointer goes to the longest visible prefix of what owns it", () => {
   const area = { w: 1400, h: 1100 }
   const at = (v: { focus?: string; open?: string[] }, thread: string) => {
-    const l = laidOf(tech, v, area), w = l.wires.find((x) => x.id === `wire:${thread}`)!
+    const l = laidOf(tech, v, area),
+      w = l.wires.find((x) => x.id === `wire:${thread}`)!
     // where the path ends (M x y, then H x / V y / L x y / C … x y)
     const end = [0, 0]
-    for (const m of w.d.matchAll(/([MHVLC])([^MHVLC]*)/g)) { const n = m[2].trim().split(/[ ,]+/).map(Number); if (m[1] === 'H') end[0] = n[0]; else if (m[1] === 'V') end[1] = n[0]; else { end[0] = n.at(-2)!; end[1] = n.at(-1)! } }
-    const hit = l.items.filter((i) => i.node && i.type !== 'card' && end[0] >= i.x - 3 && end[0] <= i.x + i.w + 3 && end[1] >= i.y - 3 && end[1] <= i.y + i.h + 3)
+    for (const m of w.d.matchAll(/([MHVLC])([^MHVLC]*)/g)) {
+      const n = m[2].trim().split(/[ ,]+/).map(Number)
+      if (m[1] === 'H') end[0] = n[0]
+      else if (m[1] === 'V') end[1] = n[0]
+      else {
+        end[0] = n.at(-2)!
+        end[1] = n.at(-1)!
+      }
+    }
+    const hit = l.items.filter(
+      (i) =>
+        i.node &&
+        i.type !== 'card' &&
+        end[0] >= i.x - 3 &&
+        end[0] <= i.x + i.w + 3 &&
+        end[1] >= i.y - 3 &&
+        end[1] <= i.y + i.h + 3,
+    )
     return hit.map((i) => i.node!).sort((a, b) => b.length - a.length)[0]
   }
   // thread:3 is on server/seats.ts: step 2's file
@@ -140,52 +284,130 @@ test("a card's pointer goes to the longest visible prefix of what owns it", () =
 
 test('no thread pointer crosses a box: right angles along the gap, then into its own box', () => {
   // (the board's width at 2560, 1920 and 1440, and small; at rest, Solution open, a step opened among its siblings at two depths)
-  for (const area of [{ w: 1400, h: 900 }, { w: 1330, h: 760 }, { w: 810, h: 440 }, { w: 484, h: 320 }, { w: 640, h: 560 }]) for (const v of [{}, { open: ['solution'] }, { focus: 'solution/process', open: ['solution/process/1'] }, { open: ['solution', 'solution/process', 'solution/process/1'] }]) {
-    const l = laidOf(tech, v, area)
-    const boxes = l.items.filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more')
-    for (const w of l.wires.filter((x) => x.kind === 'red')) {
-      const pts: number[][] = []; let p = [0, 0]
-      for (const m of w.d.matchAll(/([MHV])([^MHV]*)/g)) { const n = m[2].trim().split(/[ ,]+/).map(Number); p = m[1] === 'H' ? [n[0], p[1]] : m[1] === 'V' ? [p[0], n[0]] : [n[0], n[1]]; pts.push(p) }
-      const own = l.rectOf(w.id.slice(5).replace(/^wire:/, '')) // (the card itself)
-      for (let i = 1; i < pts.length - 1; i++) { // (the last segment enters its own box)
-        const [a, b] = [pts[i - 1], pts[i]]
-        for (const r of boxes) {
-          if (r === own) continue
-          const x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]), y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1])
-          assert.ok(!(x2 > r.x + 1 && x1 < r.x + r.w - 1 && y2 > r.y + 1 && y1 < r.y + r.h - 1), `${JSON.stringify(v)} @${area.w}: ${w.id} crosses ${r.id}`)
+  for (const area of [
+    { w: 1400, h: 900 },
+    { w: 1330, h: 760 },
+    { w: 810, h: 440 },
+    { w: 484, h: 320 },
+    { w: 640, h: 560 },
+  ])
+    for (const v of [
+      {},
+      { open: ['solution'] },
+      { focus: 'solution/process', open: ['solution/process/1'] },
+      { open: ['solution', 'solution/process', 'solution/process/1'] },
+    ]) {
+      const l = laidOf(tech, v, area)
+      const boxes = l.items.filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more')
+      for (const w of l.wires.filter((x) => x.kind === 'red')) {
+        const pts: number[][] = []
+        let p = [0, 0]
+        for (const m of w.d.matchAll(/([MHV])([^MHV]*)/g)) {
+          const n = m[2].trim().split(/[ ,]+/).map(Number)
+          p = m[1] === 'H' ? [n[0], p[1]] : m[1] === 'V' ? [p[0], n[0]] : [n[0], n[1]]
+          pts.push(p)
+        }
+        const own = l.rectOf(w.id.slice(5).replace(/^wire:/, '')) // (the card itself)
+        for (let i = 1; i < pts.length - 1; i++) {
+          // (the last segment enters its own box)
+          const [a, b] = [pts[i - 1], pts[i]]
+          for (const r of boxes) {
+            if (r === own) continue
+            const x1 = Math.min(a[0], b[0]),
+              x2 = Math.max(a[0], b[0]),
+              y1 = Math.min(a[1], b[1]),
+              y2 = Math.max(a[1], b[1])
+            assert.ok(
+              !(x2 > r.x + 1 && x1 < r.x + r.w - 1 && y2 > r.y + 1 && y1 < r.y + r.h - 1),
+              `${JSON.stringify(v)} @${area.w}: ${w.id} crosses ${r.id}`,
+            )
+          }
         }
       }
     }
-  }
 })
 
 test('a thread that went back and forth is still one card, its rounds inside it', () => {
-  const c = { key: 'thread:x', path: 'server/seats.ts', line: 50, said: 'x', words: 'Keep one skip', state: 'reopened', updates: [{ kind: 'asked' }, { kind: 'marked' }, { kind: 'reviewer' }, { kind: 'replied' }] } as never
+  const c = {
+    key: 'thread:x',
+    path: 'server/seats.ts',
+    line: 50,
+    said: 'x',
+    words: 'Keep one skip',
+    state: 'reopened',
+    updates: [{ kind: 'asked' }, { kind: 'marked' }, { kind: 'reviewer' }, { kind: 'replied' }],
+  } as never
   const ns = mapNodes(tech, [c], 'technical').nodes.filter((n) => n.key === 'thread:x')
   assert.equal(ns.length, 1)
-  assert.deepEqual(ns[0].log?.map((u) => u.kind), ['asked', 'marked', 'reviewer', 'replied'])
+  assert.deepEqual(
+    ns[0].log?.map((u) => u.kind),
+    ['asked', 'marked', 'reviewer', 'replied'],
+  )
 })
 
 test('the ways forward hang under the Outcome, the stack as a chain under the root', () => {
-  const m = mapOf({ lens: 'technical', title: 'fix: x', intent: intent as never, understanding: understanding as never,
-    forward: [{ title: 'Keep the flag', recommended: true, steps: ['Decide on the flag', 'Update the tests'] }, { title: 'Ship without the flag', steps: ['Remove the flag'] }],
-    stack: [{ number: 1, title: 'feat: base', here: false }, { number: 2, title: 'fix: this', here: true }] })
-  assert.deepEqual(m.parts.map((p) => p.key), ['problem', 'solution', 'outcome', 'stack'])
+  const m = mapOf({
+    lens: 'technical',
+    title: 'fix: x',
+    intent: intent as never,
+    understanding: understanding as never,
+    forward: [
+      { title: 'Keep the flag', recommended: true, steps: ['Decide on the flag', 'Update the tests'] },
+      { title: 'Ship without the flag', steps: ['Remove the flag'] },
+    ],
+    stack: [
+      { number: 1, title: 'feat: base', here: false },
+      { number: 2, title: 'fix: this', here: true },
+    ],
+  })
+  assert.deepEqual(
+    m.parts.map((p) => p.key),
+    ['problem', 'solution', 'outcome', 'stack'],
+  )
   const next = m.parts[2].parts.find((p) => p.key === 'outcome/next')!
-  assert.deepEqual(next.parts.map((p) => [p.term, p.change, p.parts.length]), [['Keep the flag', 'new', 2], ['Ship without the flag', undefined, 1]])
-  assert.deepEqual(m.parts[3].parts.map((p) => [p.key, p.change]), [['stack/1', undefined], ['stack/2', 'changed']])
+  assert.deepEqual(
+    next.parts.map((p) => [p.term, p.change, p.parts.length]),
+    [
+      ['Keep the flag', 'new', 2],
+      ['Ship without the flag', undefined, 1],
+    ],
+  )
+  assert.deepEqual(
+    m.parts[3].parts.map((p) => [p.key, p.change]),
+    [
+      ['stack/1', undefined],
+      ['stack/2', 'changed'],
+    ],
+  )
   // shown in the Next panel: the Outcome keeps one closed box that points there, the ways are not drawn twice
-  const one = mapOf({ lens: 'technical', title: 'fix: x', forwardPanel: true, forward: [{ title: 'Keep the flag', steps: ['a'] }, { title: 'Ship', steps: ['b'] }] }).parts[2].parts.find((p) => p.key === 'outcome/next')!
+  const one = mapOf({
+    lens: 'technical',
+    title: 'fix: x',
+    forwardPanel: true,
+    forward: [
+      { title: 'Keep the flag', steps: ['a'] },
+      { title: 'Ship', steps: ['b'] },
+    ],
+  }).parts[2].parts.find((p) => p.key === 'outcome/next')!
   assert.deepEqual([one.term, one.parts.length], ['2 ways forward', 0])
   assert.equal(mapOf({ lens: 'technical', title: 'x', stack: [{ number: 1, title: 'a', here: true }] }).parts.length, 3) // alone: no stack
 })
 
 test('an opened box among its siblings: none squeezed below its icon and two whole words; its lines whole, wrapped', () => {
-  for (const area of [{ w: 1330, h: 760 }, { w: 810, h: 440 }, { w: 484, h: 320 }]) for (const v of [{ focus: 'solution/process', open: ['solution/process/1'] }, { open: ['solution', 'solution/process', 'solution/process/1'] }]) {
-    const l = laidOf(tech, v, area)
-    for (const i of l.items.filter((x) => x.type === 'line' && x.node?.startsWith('solution/process/'))) assert.ok(i.w >= 110, `${JSON.stringify(v)} @${area.w}: ${i.node} is ${Math.round(i.w)}px`)
-    for (const e of l.items.filter((x) => x.type === 'text')) assert.ok(e.h >= 18 && e.h % 18 === 0 && e.h <= 54)
-  }
+  for (const area of [
+    { w: 1330, h: 760 },
+    { w: 810, h: 440 },
+    { w: 484, h: 320 },
+  ])
+    for (const v of [
+      { focus: 'solution/process', open: ['solution/process/1'] },
+      { open: ['solution', 'solution/process', 'solution/process/1'] },
+    ]) {
+      const l = laidOf(tech, v, area)
+      for (const i of l.items.filter((x) => x.type === 'line' && x.node?.startsWith('solution/process/')))
+        assert.ok(i.w >= 110, `${JSON.stringify(v)} @${area.w}: ${i.node} is ${Math.round(i.w)}px`)
+      for (const e of l.items.filter((x) => x.type === 'text')) assert.ok(e.h >= 18 && e.h % 18 === 0 && e.h <= 54)
+    }
 })
 
 // --- r32: what a card says by its kind, the lane never only a title, a key under the other lens ---------------------------
@@ -194,130 +416,311 @@ const find = (t: Term, k: string): Term => (t.key === k ? t : t.parts.map((p) =>
 test('a card says what its kind says: steps run, trigger → follow, most changed parts, one sentence', () => {
   const journey = find(biz, 'solution/journey')
   assert.deepEqual(tileOf(journey), { steps: ['Pauses a member'] })
-  const long = { ...journey, parts: Array.from({ length: 6 }, (_, i) => ({ ...journey.parts[0], key: `j${i}`, term: `Step ${i + 1}` })) }
+  const long = {
+    ...journey,
+    parts: Array.from({ length: 6 }, (_, i) => ({ ...journey.parts[0], key: `j${i}`, term: `Step ${i + 1}` })),
+  }
   assert.deepEqual(tileOf(long), { steps: ['Step 1', 'Step 2', 'Step 3'], more: 3 }) // first 3, then "+3"
-  assert.deepEqual(tileOf({ ...long, parts: long.parts.slice(0, 4) }), { steps: ['Step 1', 'Step 2', 'Step 3', 'Step 4'] }) // four whole
+  assert.deepEqual(tileOf({ ...long, parts: long.parts.slice(0, 4) }), {
+    steps: ['Step 1', 'Step 2', 'Step 3', 'Step 4'],
+  }) // four whole
   assert.deepEqual(tileOf(find(biz, 'solution/events/0')), { flow: ['on pause', 'Seat paused'] })
-  const seats = find(biz, 'solution/seats'), rules = find(biz, 'solution/rules')
-  assert.deepEqual(tileOf(seats).chips, [{ term: 'Seat', change: 'changed' }]); assert.equal(tileOf(seats).does, 'm')
+  const seats = find(biz, 'solution/seats'),
+    rules = find(biz, 'solution/rules')
+  assert.deepEqual(tileOf(seats).chips, [{ term: 'Seat', change: 'changed' }])
+  assert.equal(tileOf(seats).does, 'm')
   // the most changed first (new, changed, removed, same), kept in their order, at most three, the rest counted
-  const many = { ...rules, parts: ['same', 'added', 'same', 'changed', 'same'].map((c, i) => ({ ...rules.parts[0], key: `r${i}`, term: `R${i}`, change: c === 'added' ? 'new' as const : c as 'same' | 'changed' })) }
-  assert.deepEqual(tileOf(many), { chips: [{ term: 'R1', change: 'new' }, { term: 'R3', change: 'changed' }, { term: 'R0', change: 'same' }].sort((a, b) => a.term.localeCompare(b.term)), more: 2 })
+  const many = {
+    ...rules,
+    parts: ['same', 'added', 'same', 'changed', 'same'].map((c, i) => ({
+      ...rules.parts[0],
+      key: `r${i}`,
+      term: `R${i}`,
+      change: c === 'added' ? ('new' as const) : (c as 'same' | 'changed'),
+    })),
+  }
+  assert.deepEqual(tileOf(many), {
+    chips: [
+      { term: 'R1', change: 'new' },
+      { term: 'R3', change: 'changed' },
+      { term: 'R0', change: 'same' },
+    ].sort((a, b) => a.term.localeCompare(b.term)),
+    more: 2,
+  })
   assert.deepEqual(tileOf(rules.parts[0]), { does: 'An owner cannot be paused' }) // a rule: its sentence
   assert.equal(tileOf(find(tech, 'solution/process/1')).does, 'Pausing writes pausedAt.')
   assert.deepEqual(tileOf(find(tech, 'solution/process/1')).chips, [{ term: 'seats.ts', change: undefined }]) // (its file is its one part)
 })
 
 test('a Term that says nothing says what it is and what it holds, never only its title', () => {
-  const rules = find(biz, 'solution/rules'), t = (o: Partial<Term>): Term => ({ key: 'k', term: 'T', kind: 'rule', parts: [], links: [], ...o })
+  const rules = find(biz, 'solution/rules'),
+    t = (o: Partial<Term>): Term => ({ key: 'k', term: 'T', kind: 'rule', parts: [], links: [], ...o })
   assert.equal(holdsOf(rules), '1 rule, 1 changed')
-  assert.equal(holdsOf(t({ parts: [t({ kind: 'rule', change: 'same' }), t({ kind: 'rule' }), t({ kind: 'rule', change: 'new' })] })), '3 rules, 1 changed')
+  assert.equal(
+    holdsOf(
+      t({ parts: [t({ kind: 'rule', change: 'same' }), t({ kind: 'rule' }), t({ kind: 'rule', change: 'new' })] }),
+    ),
+    '3 rules, 1 changed',
+  )
   assert.equal(holdsOf(t({ kind: 'entity', parts: [t({ kind: 'rule' })] })), '1 rule')
-  assert.equal(holdsOf(t({ kind: 'step', proof: [{ file: 'server/seats.ts' }] })), 'A step, in seats.ts, nothing more written')
+  assert.equal(
+    holdsOf(t({ kind: 'step', proof: [{ file: 'server/seats.ts' }] })),
+    'A step, in seats.ts, nothing more written',
+  )
   assert.equal(holdsOf(t({ kind: 'rule' })), 'A rule, nothing more written')
 })
 
 test('a key only one lens draws names its lens; the rest are in both', () => {
-  assert.equal(lensOf('solution/process/2'), 'technical'); assert.equal(lensOf('solution/given'), 'technical'); assert.equal(lensOf('solution/gives/check'), 'technical')
-  assert.equal(lensOf('solution/journey'), 'business'); assert.equal(lensOf('solution/rules/3'), 'business'); assert.equal(lensOf('solution/billing/invoice'), 'business')
-  for (const k of ['work', 'problem', 'problem/open/1', 'outcome', 'solution', 'solution/missing', 'thread:3']) assert.equal(lensOf(k), undefined, k)
+  assert.equal(lensOf('solution/process/2'), 'technical')
+  assert.equal(lensOf('solution/given'), 'technical')
+  assert.equal(lensOf('solution/gives/check'), 'technical')
+  assert.equal(lensOf('solution/journey'), 'business')
+  assert.equal(lensOf('solution/rules/3'), 'business')
+  assert.equal(lensOf('solution/billing/invoice'), 'business')
+  for (const k of ['work', 'problem', 'problem/open/1', 'outcome', 'solution', 'solution/missing', 'thread:3'])
+    assert.equal(lensOf(k), undefined, k)
   // (the Business tree has none of Technical's keys, so a tour step there is a lens switch, not a click on nothing)
-  const bk = new Set(keys(biz)), tk = new Set(keys(tech))
-  assert.ok(!bk.has('solution/process/1') && tk.has('solution/process/1') && !tk.has('solution/journey') && bk.has('solution/journey'))
+  const bk = new Set(keys(biz)),
+    tk = new Set(keys(tech))
+  assert.ok(
+    !bk.has('solution/process/1') &&
+      tk.has('solution/process/1') &&
+      !tk.has('solution/journey') &&
+      bk.has('solution/journey'),
+  )
   // a key that no lens draws: its nearest ancestor is lit
   assert.equal(resolveKey('solution/billing/invoice/rule-9', bk), 'solution/billing/invoice')
   assert.equal(resolveKey('solution/journey/9', bk), 'solution/journey')
   assert.equal(resolveKey('solution/process/1', bk), 'solution') // under the other lens: the Solution, until the lens is switched
 })
 
-const bigDomain = { ...domain, rules: Array.from({ length: 8 }, (_, i) => ({ rule: `Standalone ${i} holds for the team`, change: i % 3 ? 'added' : 'changed' })), journey: Array.from({ length: 8 }, (_, i) => ({ actor: 'Admin', step: `Does thing ${i}`, change: 'added' })), events: Array.from({ length: 6 }, (_, i) => ({ name: `Event ${i}`, when: `Something ${i} happens` })) }
-const bizBig = mapOf({ lens: 'business', title: 'feat: x', intent: intent as never, understanding: understanding as never, domain: bigDomain as never })
-const laidBiz = (view: { focus?: string; open?: string[]; at?: string }, area: { w: number; h: number }) => layoutMap(treeOf(mapNodes(bizBig, [], 'business').nodes), { focus: view.focus, at: view.at, open: new Set(view.open ?? []), closed: new Set() }, area)
+const bigDomain = {
+  ...domain,
+  rules: Array.from({ length: 8 }, (_, i) => ({
+    rule: `Standalone ${i} holds for the team`,
+    change: i % 3 ? 'added' : 'changed',
+  })),
+  journey: Array.from({ length: 8 }, (_, i) => ({ actor: 'Admin', step: `Does thing ${i}`, change: 'added' })),
+  events: Array.from({ length: 6 }, (_, i) => ({ name: `Event ${i}`, when: `Something ${i} happens` })),
+}
+const bizBig = mapOf({
+  lens: 'business',
+  title: 'feat: x',
+  intent: intent as never,
+  understanding: understanding as never,
+  domain: bigDomain as never,
+})
+const laidBiz = (view: { focus?: string; open?: string[]; at?: string }, area: { w: number; h: number }) =>
+  layoutMap(
+    treeOf(mapNodes(bizBig, [], 'business').nodes),
+    { focus: view.focus, at: view.at, open: new Set(view.open ?? []), closed: new Set() },
+    area,
+  )
 
 test('the box you look at shows its parts as cards: 260–420 wide, grown with the room, shrunk to the one-line box before anything is cut', () => {
-  for (const area of [{ w: 1400, h: 700 }, { w: 1000, h: 520 }, { w: 780, h: 430 }, { w: 470, h: 270 }]) {
+  for (const area of [
+    { w: 1400, h: 700 },
+    { w: 1000, h: 520 },
+    { w: 780, h: 430 },
+    { w: 470, h: 270 },
+  ]) {
     const l = laidBiz({ focus: 'solution', open: ['solution/rules'] }, area)
     const rules = l.items.filter((i) => i.node?.startsWith('solution/rules/'))
     if (area.w >= 780) assert.ok(rules.length >= 1, `@${area.w}: some rules are drawn`)
-    for (const b of l.items) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5, `@${area.w}x${area.h}: ${b.id} off the board`)
+    for (const b of l.items)
+      assert.ok(
+        b.x >= 0 && b.y >= 0 && b.x + b.w <= area.w + 0.5 && b.y + b.h <= area.h + 0.5,
+        `@${area.w}x${area.h}: ${b.id} off the board`,
+      )
     const cards = rules.filter((i) => i.tile)
-    if (cards.length) for (const c of cards) assert.ok(c.w <= 420.5 && (c.w >= 259.5 || c.w >= area.w - 40), `@${area.w}: card ${Math.round(c.w)}px wide`)
+    if (cards.length)
+      for (const c of cards)
+        assert.ok(c.w <= 420.5 && (c.w >= 259.5 || c.w >= area.w - 40), `@${area.w}: card ${Math.round(c.w)}px wide`)
   }
   // room: all eight, as cards (two or more lines), in a grid as wide as the board allows
-  const roomy = laidBiz({ focus: 'solution', open: ['solution/rules'] }, { w: 1400, h: 700 }), cards = roomy.items.filter((i) => i.node?.startsWith('solution/rules/') && i.tile)
-  assert.equal(cards.length, 8); assert.ok(cards.every((c) => c.h >= 34 + 2 * 17), 'two lines of what it says at least')
+  const roomy = laidBiz({ focus: 'solution', open: ['solution/rules'] }, { w: 1400, h: 700 }),
+    cards = roomy.items.filter((i) => i.node?.startsWith('solution/rules/') && i.tile)
+  assert.equal(cards.length, 8)
+  assert.ok(
+    cards.every((c) => c.h >= 34 + 2 * 17),
+    'two lines of what it says at least',
+  )
   assert.ok(new Set(cards.map((c) => Math.round(c.x))).size >= 3, 'more than one column, by the width')
   // tight: the same eight shrink toward the one-line box rather than leave the board
-  const tight = laidBiz({ focus: 'solution', open: ['solution/rules'] }, { w: 780, h: 330 }), t = tight.items.filter((i) => i.node?.startsWith('solution/rules/'))
+  const tight = laidBiz({ focus: 'solution', open: ['solution/rules'] }, { w: 780, h: 330 }),
+    t = tight.items.filter((i) => i.node?.startsWith('solution/rules/'))
   assert.ok(t.length >= 2 && t.every((i) => i.y + i.h <= 330 + 0.5))
   assert.ok(Math.max(...t.map((i) => i.h)) <= Math.max(...cards.map((c) => c.h)), 'no taller than with room')
 })
 
 test('cards never overlap, and the box the view is on is never folded into "+N more"', () => {
-  for (const view of [{ open: ['solution'] }, { focus: 'solution', open: ['solution/journey'] }, { focus: 'solution', open: ['solution/rules'] }, { open: ['solution', 'solution/events'] }]) for (const area of [{ w: 1400, h: 640 }, { w: 900, h: 420 }]) {
-    const l = laidBiz(view, area), solid = l.items.filter((i) => i.type !== 'region' && i.type !== 'text')
-    for (const a of solid) for (const b of solid) if (a !== b) assert.ok(a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5, `${JSON.stringify(view)} @${area.w}: ${a.id} over ${b.id}`)
-  }
+  for (const view of [
+    { open: ['solution'] },
+    { focus: 'solution', open: ['solution/journey'] },
+    { focus: 'solution', open: ['solution/rules'] },
+    { open: ['solution', 'solution/events'] },
+  ])
+    for (const area of [
+      { w: 1400, h: 640 },
+      { w: 900, h: 420 },
+    ]) {
+      const l = laidBiz(view, area),
+        solid = l.items.filter((i) => i.type !== 'region' && i.type !== 'text')
+      for (const a of solid)
+        for (const b of solid)
+          if (a !== b)
+            assert.ok(
+              a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5,
+              `${JSON.stringify(view)} @${area.w}: ${a.id} over ${b.id}`,
+            )
+    }
   // (a crowded Solution at rest: Events is the last of five, so it would be "+N more"; the agent is on it: it is drawn)
   const crowded = laidBiz({ open: ['solution'], at: 'solution/events' }, { w: 560, h: 330 })
-  assert.ok(crowded.items.some((i) => i.node === 'solution/events'), 'the box the view is on is there')
+  assert.ok(
+    crowded.items.some((i) => i.node === 'solution/events'),
+    'the box the view is on is there',
+  )
 })
 
 test('connectors collide with nothing: the root fans out of its bottom centre along the gutters, and no line runs through a box or its words', () => {
   // (the board's width and height with the lane folded, at 1440x900, 1920x1080 and 2560x1300; a box open or focused)
-  for (const area of [{ w: 760, h: 640 }, { w: 1100, h: 760 }, { w: 1380, h: 990 }]) for (const v of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }, { focus: 'solution', open: ['solution/journey'] }]) for (const lens of ['technical', 'business'] as const) {
-    const l = lens === 'technical' ? laidOf(tech, v, area) : laidBiz(v, area), where = `${lens} ${JSON.stringify(v)} @${area.w}x${area.h}`
-    const solid = l.items.filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more').map((i) => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h }))
-    const heads = l.items.filter((i) => i.type === 'region').map((i) => ({ id: `${i.id} head`, x: i.x, y: i.y, w: i.w, h: 20 }))
-    const words = l.items.filter((i) => i.type === 'text').map((i) => ({ id: i.id, x: i.x - 8, y: i.y - 8, w: i.w + 16, h: i.h + 16 })) // (8px of room round the words)
-    const root = l.items.find((i) => i.node === 'work')
-    for (const w of l.wires.filter((x) => x.kind !== 'red')) {
-      const pts: number[][] = []; let p = [0, 0]
-      for (const m of w.d.matchAll(/([MHVL])([^MHVL]*)/g)) { const n = m[2].trim().split(/[ ,]+/).map(Number); p = m[1] === 'H' ? [n[0], p[1]] : m[1] === 'V' ? [p[0], n[0]] : [n[0], n[1]]; pts.push(p) }
-      assert.ok(!/C/.test(w.d), `${where}: ${w.id} is not right-angled`)
-      if (root && (w.id === 'trunk:work' || (w.id.startsWith('fan:') && !l.wires.some((x) => x.id === 'trunk:work')))) assert.deepEqual(pts[0], [root.x + root.w / 2, root.y + root.h], `${where}: ${w.id} leaves the root's bottom centre`)
-      for (let i = 1; i < pts.length; i++) {
-        const [a, b] = [pts[i - 1], pts[i]], x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]), y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1])
-        for (const r of [...solid, ...heads, ...words]) assert.ok(!(x2 > r.x + 1 && x1 < r.x + r.w - 1 && y2 > r.y + 1 && y1 < r.y + r.h - 1), `${where}: ${w.id} runs through ${r.id}`)
+  for (const area of [
+    { w: 760, h: 640 },
+    { w: 1100, h: 760 },
+    { w: 1380, h: 990 },
+  ])
+    for (const v of [
+      {},
+      { open: ['solution'] },
+      { focus: 'solution', open: ['solution/process'] },
+      { focus: 'solution', open: ['solution/journey'] },
+    ])
+      for (const lens of ['technical', 'business'] as const) {
+        const l = lens === 'technical' ? laidOf(tech, v, area) : laidBiz(v, area),
+          where = `${lens} ${JSON.stringify(v)} @${area.w}x${area.h}`
+        const solid = l.items
+          .filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more')
+          .map((i) => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h }))
+        const heads = l.items
+          .filter((i) => i.type === 'region')
+          .map((i) => ({ id: `${i.id} head`, x: i.x, y: i.y, w: i.w, h: 20 }))
+        const words = l.items
+          .filter((i) => i.type === 'text')
+          .map((i) => ({ id: i.id, x: i.x - 8, y: i.y - 8, w: i.w + 16, h: i.h + 16 })) // (8px of room round the words)
+        const root = l.items.find((i) => i.node === 'work')
+        for (const w of l.wires.filter((x) => x.kind !== 'red')) {
+          const pts: number[][] = []
+          let p = [0, 0]
+          for (const m of w.d.matchAll(/([MHVL])([^MHVL]*)/g)) {
+            const n = m[2].trim().split(/[ ,]+/).map(Number)
+            p = m[1] === 'H' ? [n[0], p[1]] : m[1] === 'V' ? [p[0], n[0]] : [n[0], n[1]]
+            pts.push(p)
+          }
+          assert.ok(!/C/.test(w.d), `${where}: ${w.id} is not right-angled`)
+          if (
+            root &&
+            (w.id === 'trunk:work' || (w.id.startsWith('fan:') && !l.wires.some((x) => x.id === 'trunk:work')))
+          )
+            assert.deepEqual(
+              pts[0],
+              [root.x + root.w / 2, root.y + root.h],
+              `${where}: ${w.id} leaves the root's bottom centre`,
+            )
+          for (let i = 1; i < pts.length; i++) {
+            const [a, b] = [pts[i - 1], pts[i]],
+              x1 = Math.min(a[0], b[0]),
+              x2 = Math.max(a[0], b[0]),
+              y1 = Math.min(a[1], b[1]),
+              y2 = Math.max(a[1], b[1])
+            for (const r of [...solid, ...heads, ...words])
+              assert.ok(
+                !(x2 > r.x + 1 && x1 < r.x + r.w - 1 && y2 > r.y + 1 && y1 < r.y + r.h - 1),
+                `${where}: ${w.id} runs through ${r.id}`,
+              )
+          }
+        }
       }
-    }
-  }
 })
 
 test("the agent's tag keeps off the connectors when a place beside the tip is free of them (the words first)", () => {
-  const tip = { x: 100, y: 100 }, tag = { w: 50, h: 18 }, board = { x: 0, y: 0, w: 400, h: 300 }
+  const tip = { x: 100, y: 100 },
+    tag = { w: 50, h: 18 },
+    board = { x: 0, y: 0, w: 400, h: 300 }
   // a line runs along where the tag would sit by default (right and below the tip): it goes to the other side of the tip
   const line = [{ x: 118, y: 100, w: 90, h: 6 }]
-  const at = tagPlace(tip, tag, undefined, [], board, line), r = { x: tip.x + at.x, y: tip.y + at.y, w: tag.w, h: tag.h }
+  const at = tagPlace(tip, tag, undefined, [], board, line),
+    r = { x: tip.x + at.x, y: tip.y + at.y, w: tag.w, h: tag.h }
   assert.ok(!(r.x < 208 && r.x + r.w > 118 && r.y < 106 && r.y + r.h > 100), 'not on the line')
   // words and a line both in the way: the words win (it sits on the line rather than the words)
-  const words = [{ x: 0, y: 0, w: 400, h: 90 }], none = tagPlace(tip, tag, undefined, words, board, [{ x: 0, y: 112, w: 400, h: 6 }]), q = { y: tip.y + none.y }
+  const words = [{ x: 0, y: 0, w: 400, h: 90 }],
+    none = tagPlace(tip, tag, undefined, words, board, [{ x: 0, y: 112, w: 400, h: 6 }]),
+    q = { y: tip.y + none.y }
   assert.ok(q.y >= 90, 'below the words')
 })
 
 test('r37: a card is one rectangle: its head and body fit in it, siblings never meet, a group head clears its first part, brackets stand 8px off', () => {
-  for (const area of [{ w: 1000, h: 800 }, { w: 1500, h: 1000 }, { w: 2000, h: 1300 }]) for (const view of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }]) {
-    const laid = laidOf(tech, view, area), items = laid.items.filter((i) => i.type === 'line' || i.type === 'region' || i.type === 'more')
-    for (const i of laid.items.filter((i) => i.type === 'line' && !i.tile && i.node && i.depth !== 9)) {
-      const proof = !!i.node && !!treeOf(mapNodes(tech, concerns, 'technical').nodes).nodes.get(i.node)?.term?.proof?.length
-      assert.ok(i.h >= 34, `a line holds its head row: ${i.id} ${i.h}`)
-      if (i.h > 34) assert.ok(i.h >= 44, `a tall line holds head 34 + file: ${i.id} ${i.h}`)
-      void proof
+  for (const area of [
+    { w: 1000, h: 800 },
+    { w: 1500, h: 1000 },
+    { w: 2000, h: 1300 },
+  ])
+    for (const view of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }]) {
+      const laid = laidOf(tech, view, area),
+        items = laid.items.filter((i) => i.type === 'line' || i.type === 'region' || i.type === 'more')
+      for (const i of laid.items.filter((i) => i.type === 'line' && !i.tile && i.node && i.depth !== 9)) {
+        const proof =
+          !!i.node && !!treeOf(mapNodes(tech, concerns, 'technical').nodes).nodes.get(i.node)?.term?.proof?.length
+        assert.ok(i.h >= 34, `a line holds its head row: ${i.id} ${i.h}`)
+        if (i.h > 34) assert.ok(i.h >= 44, `a tall line holds head 34 + file: ${i.id} ${i.h}`)
+        void proof
+      }
+      for (const i of laid.items.filter((i) => i.tile))
+        assert.ok(i.h >= 34 + 17 + 8, `a card holds its head, a line and its padding: ${i.id}`)
+      for (let a = 0; a < items.length; a++)
+        for (let b = a + 1; b < items.length; b++) {
+          const p = items[a],
+            q = items[b]
+          if (p.type === 'region' || q.type === 'region') continue // (a group holds its parts)
+          assert.ok(
+            !(p.x < q.x + q.w - 0.5 && q.x < p.x + p.w - 0.5 && p.y < q.y + q.h - 0.5 && q.y < p.y + p.h - 0.5),
+            `${p.id} meets ${q.id} at ${area.w}`,
+          )
+        }
+      for (const r of items.filter((i) => i.type === 'region')) {
+        // the head row (26) and the first thing under it
+        const under = items.filter(
+          (i) =>
+            i !== r &&
+            i.type !== 'region' &&
+            i.x >= r.x - 0.5 &&
+            i.x + i.w <= r.x + r.w + 0.5 &&
+            i.y >= r.y &&
+            i.y < r.y + r.h &&
+            !items.some(
+              (g) =>
+                g.type === 'region' &&
+                g !== r &&
+                g.x >= r.x &&
+                g.y >= r.y &&
+                g.y + g.h <= r.y + r.h &&
+                g.x + g.w <= r.x + r.w &&
+                i.x >= g.x &&
+                i.y >= g.y &&
+                i.y < g.y + g.h &&
+                g.id !== r.id &&
+                g.w < r.w,
+            ),
+        )
+        for (const u of under) assert.ok(u.y >= r.y + 26 - 0.5, `${u.id} clears the head of ${r.id}`)
+      }
+      for (const w of laid.wires.filter((w) => w.id.startsWith('tree:'))) {
+        const m = /^M (\S+) (\S+) L (\S+) (\S+)$/.exec(w.d)!,
+          endX = Number(m[3]),
+          y = Number(m[4])
+        const hit = items.find(
+          (i) => i.type !== 'region' && i.y - 0.5 <= y && y <= i.y + i.h + 0.5 && i.x >= endX - 0.5 && i.x - endX < 40,
+        )
+        if (hit) assert.ok(hit.x - endX >= 8 - 0.5, `the bracket stands 8px off ${hit.id}: ${hit.x - endX}`)
+      }
     }
-    for (const i of laid.items.filter((i) => i.tile)) assert.ok(i.h >= 34 + 17 + 8, `a card holds its head, a line and its padding: ${i.id}`)
-    for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
-      const p = items[a], q = items[b]
-      if (p.type === 'region' || q.type === 'region') continue // (a group holds its parts)
-      assert.ok(!(p.x < q.x + q.w - 0.5 && q.x < p.x + p.w - 0.5 && p.y < q.y + q.h - 0.5 && q.y < p.y + p.h - 0.5), `${p.id} meets ${q.id} at ${area.w}`)
-    }
-    for (const r of items.filter((i) => i.type === 'region')) { // the head row (26) and the first thing under it
-      const under = items.filter((i) => i !== r && i.type !== 'region' && i.x >= r.x - 0.5 && i.x + i.w <= r.x + r.w + 0.5 && i.y >= r.y && i.y < r.y + r.h && !items.some((g) => g.type === 'region' && g !== r && g.x >= r.x && g.y >= r.y && g.y + g.h <= r.y + r.h && g.x + g.w <= r.x + r.w && i.x >= g.x && i.y >= g.y && i.y < g.y + g.h && g.id !== r.id && g.w < r.w))
-      for (const u of under) assert.ok(u.y >= r.y + 26 - 0.5, `${u.id} clears the head of ${r.id}`)
-    }
-    for (const w of laid.wires.filter((w) => w.id.startsWith('tree:'))) {
-      const m = /^M (\S+) (\S+) L (\S+) (\S+)$/.exec(w.d)!, endX = Number(m[3]), y = Number(m[4])
-      const hit = items.find((i) => i.type !== 'region' && i.y - 0.5 <= y && y <= i.y + i.h + 0.5 && i.x >= endX - 0.5 && i.x - endX < 40)
-      if (hit) assert.ok(hit.x - endX >= 8 - 0.5, `the bracket stands 8px off ${hit.id}: ${hit.x - endX}`)
-    }
-  }
 })

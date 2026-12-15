@@ -18,13 +18,24 @@ export type TicketHandover = {
   carriedAt?: string // when they went to it (once)
 }
 
-type RunIn = { id: string; state: string; queuedAt: string; endedAt?: string; prs: PrRef[]; role?: string; outcome?: string }
+type RunIn = {
+  id: string
+  state: string
+  queuedAt: string
+  endedAt?: string
+  prs: PrRef[]
+  role?: string
+  outcome?: string
+}
 export type PrIn = PrRef & { open: boolean; agentAt?: string } // agentAt: when its PR-side agent was last started
 const busy = (s: string) => s === 'queued' || s === 'running'
 const same = (a: PrRef, b: PrRef) => a.repo === b.repo && a.number === b.number
 
 /** The handover in force for a ticket whose latest run is `run`: none once a newer run took the ticket up again. */
-export function activeHandover(was: TicketHandover | undefined, run: Pick<RunIn, 'id' | 'queuedAt' | 'state'> & { endedAt?: string } | undefined) {
+export function activeHandover(
+  was: TicketHandover | undefined,
+  run: (Pick<RunIn, 'id' | 'queuedAt' | 'state'> & { endedAt?: string }) | undefined,
+) {
   if (!was) return undefined
   // the run handed over and went on (woken again, words of yours) and answered since: that answer is fresh
   if (!run || run.id === was.run) return run?.endedAt && run.endedAt > was.at && !busy(run.state) ? undefined : was
@@ -42,10 +53,17 @@ export function activeHandover(was: TicketHandover | undefined, run: Pick<RunIn,
  * The PRs it goes to are its open ones, or all of them when none is open (merged: new words start a new PR).
  * Returns the record to keep, or undefined when nothing changes (already handed for this run, to the same PRs).
  */
-export function handoverDue(x: { run?: RunIn; prs: PrIn[]; steps?: Step[] | null; was?: TicketHandover; now?: string }): Omit<TicketHandover, 'carry' | 'carriedAt'> | undefined {
+export function handoverDue(x: {
+  run?: RunIn
+  prs: PrIn[]
+  steps?: Step[] | null
+  was?: TicketHandover
+  now?: string
+}): Omit<TicketHandover, 'carry' | 'carriedAt'> | undefined {
   const { run, prs, was } = x
   if (!prs.length || (run && (busy(run.state) || run.role === 'prep'))) return undefined
-  const open = prs.filter((p) => p.open), to = (open.length ? open : prs).map(({ repo, number }) => ({ repo, number }))
+  const open = prs.filter((p) => p.open),
+    to = (open.length ? open : prs).map(({ repo, number }) => ({ repo, number }))
   const id = run?.id ?? '' // no run of its own: '' (a run started later is newer, and takes the ticket back)
   if (was?.run === id) {
     // handed already: only its PRs can change (one more opened in the stack, one merged)
@@ -66,7 +84,8 @@ export function handoverDue(x: { run?: RunIn; prs: PrIn[]; steps?: Step[] | null
 }
 
 /** The PR a handed ticket's words go to: the top of its open stack (the newest work), else its last. */
-export const mainOf = (h: Pick<TicketHandover, 'to'>, open: (p: PrRef) => boolean) => [...h.to].reverse().find(open) ?? h.to.at(-1)
+export const mainOf = (h: Pick<TicketHandover, 'to'>, open: (p: PrRef) => boolean) =>
+  [...h.to].reverse().find(open) ?? h.to.at(-1)
 
 /**
  * The ticket's steps still open when it handed over, as lines for the PR's agent: what the PR's agent already lists
@@ -74,22 +93,29 @@ export const mainOf = (h: Pick<TicketHandover, 'to'>, open: (p: PrRef) => boolea
  */
 export function carryOf(steps: Step[] | null | undefined, theirs: string[] = []): string[] {
   const known = new Set(theirs.map(stepHash))
-  return (steps ?? []).filter((s) => !known.has(stepHash(s.text))).map((s) => s.kind === 'decide'
-    ? `- Decide: ${s.text}${s.options?.length ? ` (${s.options.map((o) => o.label + (o.recommended ? ', recommended' : '')).join(' / ')})` : ''}`
-    : `- ${s.text}${s.checked ? '' : ' (optional)'}`).slice(0, 12)
+  return (steps ?? [])
+    .filter((s) => !known.has(stepHash(s.text)))
+    .map((s) =>
+      s.kind === 'decide'
+        ? `- Decide: ${s.text}${s.options?.length ? ` (${s.options.map((o) => o.label + (o.recommended ? ', recommended' : '')).join(' / ')})` : ''}`
+        : `- ${s.text}${s.checked ? '' : ' (optional)'}`,
+    )
+    .slice(0, 12)
 }
 
 /** What the PR's agent is told once, with the next word it gets, about the steps its ticket left open. */
-export const carryNote = (ticket: string, lines: string[]) => lines.length
-  ? `\n\n(${ticket} handed over to this PR with these of its steps still open. They were written before your latest runs here: do what still applies, say which no longer do, and list what is left as your own next steps.\n${lines.join('\n')})`
-  : ''
+export const carryNote = (ticket: string, lines: string[]) =>
+  lines.length
+    ? `\n\n(${ticket} handed over to this PR with these of its steps still open. They were written before your latest runs here: do what still applies, say which no longer do, and list what is left as your own next steps.\n${lines.join('\n')})`
+    : ''
 
 export type RouteTo = 'pr' | 'stack'
 export type Routed = { to: RouteTo; pr: number; why: string; by: 'rule' | 'model'; fixed?: boolean } // fixed: the PR can't take it (merged, closed)
 export type RoutePr = { number: number; state: 'open' | 'merged' | 'closed'; approved?: boolean; agent?: boolean } // agent false: not your PR tracked here, so no agent of yours can take words for it
 
 // your words name where it goes: a rule, before any model
-const ASK_NEW = /\b(?:new|separate|another|second|follow[- ]?up|own)\s+(?:pr|pull request)\b|\bstack(?:ed)?\s+(?:it\s+|this\s+)?on\b|\bon top of\b/i
+const ASK_NEW =
+  /\b(?:new|separate|another|second|follow[- ]?up|own)\s+(?:pr|pull request)\b|\bstack(?:ed)?\s+(?:it\s+|this\s+)?on\b|\bon top of\b/i
 const ASK_SAME = /\b(?:same|this|existing|that|the current)\s+(?:pr|pull request)\b|\bamend\b|\bin #\d+/i
 
 /**
@@ -101,26 +127,52 @@ const ASK_SAME = /\b(?:same|this|existing|that|the current)\s+(?:pr|pull request
  */
 export function routeFallback(text: string, pr: RoutePr): Routed & { sure: boolean } {
   const n = pr.number
-  if (pr.state !== 'open') return { to: 'stack', pr: n, why: `#${n} is ${pr.state}: it can't take more`, by: 'rule', fixed: true, sure: true }
-  if (pr.agent === false) return { to: 'stack', pr: n, why: `no agent of yours works on #${n} here`, by: 'rule', fixed: true, sure: true }
+  if (pr.state !== 'open')
+    return { to: 'stack', pr: n, why: `#${n} is ${pr.state}: it can't take more`, by: 'rule', fixed: true, sure: true }
+  if (pr.agent === false)
+    return { to: 'stack', pr: n, why: `no agent of yours works on #${n} here`, by: 'rule', fixed: true, sure: true }
   if (ASK_NEW.test(text)) return { to: 'stack', pr: n, why: 'you asked for a new PR', by: 'rule', sure: true }
   if (ASK_SAME.test(text)) return { to: 'pr', pr: n, why: `you asked for #${n} itself`, by: 'rule', sure: true }
-  if (pr.approved) return { to: 'stack', pr: n, why: `#${n} is approved: it shouldn't grow under that approval`, by: 'rule', sure: true }
+  if (pr.approved)
+    return {
+      to: 'stack',
+      pr: n,
+      why: `#${n} is approved: it shouldn't grow under that approval`,
+      by: 'rule',
+      sure: true,
+    }
   return { to: 'pr', pr: n, why: `same work: #${n}'s agent takes it`, by: 'rule', sure: false }
 }
 
 /** The rule, and for an open PR it doesn't settle, a small model's read of whether the words fit that PR's scope. */
-export async function routeInstruction(text: string, pr: RoutePr, classify?: () => Promise<{ route: 'same' | 'new'; why: string }>): Promise<Routed> {
+export async function routeInstruction(
+  text: string,
+  pr: RoutePr,
+  classify?: () => Promise<{ route: 'same' | 'new'; why: string }>,
+): Promise<Routed> {
   const { sure, ...r } = routeFallback(text, pr)
   if (sure || !classify) return r
   try {
     const m = await classify()
-    return m.route === 'new' ? { to: 'stack', pr: pr.number, why: m.why || 'a separate piece of work', by: 'model' } : { to: 'pr', pr: pr.number, why: m.why || `fits #${pr.number}`, by: 'model' }
-  } catch { return r }
+    return m.route === 'new'
+      ? { to: 'stack', pr: pr.number, why: m.why || 'a separate piece of work', by: 'model' }
+      : { to: 'pr', pr: pr.number, why: m.why || `fits #${pr.number}`, by: 'model' }
+  } catch {
+    return r
+  }
 }
 
-export const ROUTE_SCHEMA = { type: 'object', additionalProperties: false, required: ['route', 'why'], properties: { route: { enum: ['same', 'new'] }, why: { type: 'string' } } }
-export const routePrompt = (x: { ticket: string; text: string; pr: { number: number; title: string; body?: string; said?: string } }) => `A ticket (${x.ticket}) shipped as pull request #${x.pr.number}, whose own agent works on it now. The person sends new words about the ticket. Decide where they go:
+export const ROUTE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['route', 'why'],
+  properties: { route: { enum: ['same', 'new'] }, why: { type: 'string' } },
+}
+export const routePrompt = (x: {
+  ticket: string
+  text: string
+  pr: { number: number; title: string; body?: string; said?: string }
+}) => `A ticket (${x.ticket}) shipped as pull request #${x.pr.number}, whose own agent works on it now. The person sends new words about the ticket. Decide where they go:
 - same: they change, fix or finish what #${x.pr.number} already does (a tweak, a bug in it, review feedback, a missing piece of that same change). Its agent does it on its branch.
 - new: a separate change, a follow-up, or scope that would make #${x.pr.number} bigger and harder to review. A new PR is built on top of it, by another agent.
 When unsure, same. why: one short line, in plain words.
@@ -134,7 +186,14 @@ ${x.text.slice(0, 3000)}
 </new-words>`
 
 /** The prompt for a new PR stacked on the ticket's PR: its own branch on top, never the PR below's. */
-export const stackedPrompt = (x: { ticket: string; title: string; url: string; text: string; command?: string; pr: { number: number; url: string; head: string; base: string; merged: boolean } }) => `New work on ${x.ticket} "${x.title}" (${x.url}), which already shipped as ${x.pr.url} (#${x.pr.number}, branch ${x.pr.head}). This goes into a NEW pull request, not into #${x.pr.number}:
+export const stackedPrompt = (x: {
+  ticket: string
+  title: string
+  url: string
+  text: string
+  command?: string
+  pr: { number: number; url: string; head: string; base: string; merged: boolean }
+}) => `New work on ${x.ticket} "${x.title}" (${x.url}), which already shipped as ${x.pr.url} (#${x.pr.number}, branch ${x.pr.head}). This goes into a NEW pull request, not into #${x.pr.number}:
 
 ${x.text}
 

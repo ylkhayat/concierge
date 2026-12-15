@@ -12,7 +12,20 @@
 //
 // What replaced Syncthing, which re-walked ~100k files every minute and re-sent a 7 MB state file on every change.
 import { randomUUID } from 'node:crypto'
-import { appendFile, chmod, lstat, mkdir, open, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { CLAUDE_HOME, sessionDir } from './agentHome.ts'
 import { reloadConfig } from './config.ts'
@@ -27,11 +40,16 @@ import { expired } from './retention.ts'
 
 // --- where the other machines answer: their heartbeats (hosts/<name>.json, bin/standby) say ------------------------
 export async function peers(): Promise<{ name: string; base: string; active?: boolean }[]> {
-  const dir = join(STATE_DIR, 'hosts'), out: { name: string; base: string; active?: boolean }[] = []
+  const dir = join(STATE_DIR, 'hosts'),
+    out: { name: string; base: string; active?: boolean }[] = []
   for (const f of await readdir(dir).catch(() => [] as string[])) {
     if (!f.endsWith('.json') || f.startsWith('.') || f.slice(0, -5) === fleet.machine) continue
-    const b = JSON.parse(await readFile(join(dir, f), 'utf8').catch(() => '{}')) as { worker?: string; active?: boolean }
-    if (b.worker && /^https?:\/\/[\w.:[\]-]+$/.test(b.worker)) out.push({ name: f.slice(0, -5), base: b.worker, active: b.active })
+    const b = JSON.parse(await readFile(join(dir, f), 'utf8').catch(() => '{}')) as {
+      worker?: string
+      active?: boolean
+    }
+    if (b.worker && /^https?:\/\/[\w.:[\]-]+$/.test(b.worker))
+      out.push({ name: f.slice(0, -5), base: b.worker, active: b.active })
   }
   return out
 }
@@ -39,12 +57,22 @@ export async function peers(): Promise<{ name: string; base: string; active?: bo
 // --- the state: follow the holder's change log -----------------------------------------------------------------------
 /** This database's identity: a follower that has another one's numbers starts over (it was recreated). */
 const epoch = () => db.getKv('epoch') ?? (db.setKv('epoch', randomUUID()), db.getKv('epoch')!)
-type Changes = { epoch: string; head: number; upto: number; term?: number; more?: boolean; changes?: { key: string; value: string | null }[]; full?: [string, string][] }
+type Changes = {
+  epoch: string
+  head: number
+  upto: number
+  term?: number
+  more?: boolean
+  changes?: { key: string; value: string | null }[]
+  full?: [string, string][]
+}
 
 /** The holder's side: what changed after `since` (or every entry, when the follower is new or too far behind). */
 export function changesSince(since: number, theirEpoch?: string): Changes {
-  const head = db.head(), mine = epoch()
-  if (!since || theirEpoch !== mine || since > head || since < db.oldest() - 1) return { epoch: mine, head, upto: head, full: [...db.all()] }
+  const head = db.head(),
+    mine = epoch()
+  if (!since || theirEpoch !== mine || since > head || since < db.oldest() - 1)
+    return { epoch: mine, head, upto: head, full: [...db.all()] }
   const got = db.since(since)
   const upto = got.at(-1)?.seq ?? since
   return { epoch: mine, head, upto, more: upto < head, changes: got.map(({ key, value }) => ({ key, value })) }
@@ -57,58 +85,136 @@ export function changesSince(since: number, theirEpoch?: string): Changes {
  */
 export const wouldEmpty = (ours: number, theirs: number) => ours >= 50 && theirs < ours / 10
 
-const follow = { from: undefined as string | undefined, head: 0, applied: 0, at: 0, error: undefined as string | undefined }
+const follow = {
+  from: undefined as string | undefined,
+  head: 0,
+  applied: 0,
+  at: 0,
+  error: undefined as string | undefined,
+}
 async function pullState() {
   const from = fleet.elsewhere()
-  if (!from) { follow.from = undefined; return } // this machine holds it (or nobody does): nothing to follow
+  if (!from) {
+    follow.from = undefined
+    return
+  } // this machine holds it (or nobody does): nothing to follow
   const peer = (await peers()).find((p) => p.name === from)
-  if (!peer) { Object.assign(follow, { from, error: `no address for ${from} yet` }); return }
+  if (!peer) {
+    Object.assign(follow, { from, error: `no address for ${from} yet` })
+    return
+  }
   try {
-    for (let round = 0; round < 50; round++) { // a long backlog in pages of 2000, then wait for the next tick
+    for (let round = 0; round < 50; round++) {
+      // a long backlog in pages of 2000, then wait for the next tick
       const since = Number(db.getKv(`applied:${from}`) ?? 0)
-      const r = await call<Changes>(peer.base, token(), 'POST', '/x/replica', { since, epoch: db.getKv(`epoch:${from}`) }, 60_000)
+      const r = await call<Changes>(
+        peer.base,
+        token(),
+        'POST',
+        '/x/replica',
+        { since, epoch: db.getKv(`epoch:${from}`) },
+        60_000,
+      )
       // an answer from a holder behind the term this machine knows (it was cut off and has not seen who took over):
       // not applied. An answer without a term (an older machine) is taken as before
-      if (staleSource(r.term)) throw new Error(`${from} answers from term ${r.term}, behind the one this machine knows: not taken`)
+      if (staleSource(r.term))
+        throw new Error(`${from} answers from term ${r.term}, behind the one this machine knows: not taken`)
       if (r.full) {
         const ours = db.all().size
-        if (wouldEmpty(ours, r.full.length)) throw new Error(`${from} has ${r.full.length} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`)
+        if (wouldEmpty(ours, r.full.length))
+          throw new Error(
+            `${from} has ${r.full.length} entries where this machine has ${ours}: not taken (its state looks newly made, and taking it would remove what is here)`,
+          )
         // replaced whole: what is here is kept aside first (the last three such copies, in snapshots/)
-        if (ours) try { keepBeforeReplace() } catch (e) { console.warn(`replica: couldn't keep a copy before taking ${from}'s state: ${(e as Error).message}`) }
-        applyRemote([], new Map(r.full)); console.log(`replica: took all ${r.full.length} entries from ${from}`)
-      }
-      else if (r.changes?.length) applyRemote(r.changes)
-      db.setKv(`applied:${from}`, String(r.upto)); db.setKv(`epoch:${from}`, r.epoch)
+        if (ours)
+          try {
+            keepBeforeReplace()
+          } catch (e) {
+            console.warn(`replica: couldn't keep a copy before taking ${from}'s state: ${(e as Error).message}`)
+          }
+        applyRemote([], new Map(r.full))
+        console.log(`replica: took all ${r.full.length} entries from ${from}`)
+      } else if (r.changes?.length) applyRemote(r.changes)
+      db.setKv(`applied:${from}`, String(r.upto))
+      db.setKv(`epoch:${from}`, r.epoch)
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
       if (!r.more) break
     }
-  } catch (e) { Object.assign(follow, { from, error: (e as Error).message }) }
+  } catch (e) {
+    Object.assign(follow, { from, error: (e as Error).message })
+  }
 }
 
 // --- files: an index of what may travel, and a pull of what is newer elsewhere --------------------------------------
 type Root = { id: string; dir: string; walk: string[]; keep?: (rel: string) => boolean } // walk: the top-level files and folders that travel ('' : all); keep: which of what is under them
 // the session folders of runs Concierge started: Claude names one after the run's working directory, every other character a dash
-const SESSION_DIRS = [process.env.DECK_CODE || process.env.CODE_DIR, STATE_DIR, CLONES].filter((x): x is string => !!x).map(sessionDir)
+const SESSION_DIRS = [process.env.DECK_CODE || process.env.CODE_DIR, STATE_DIR, CLONES]
+  .filter((x): x is string => !!x)
+  .map(sessionDir)
 const ROOTS: Root[] = [
-  { id: 'state', dir: STATE_DIR, walk: ['logs', 'explain', 'domain', 'drafts', 'devlogs', 'atlas', 'crit', 'evals', 'review-records', 'review-pr-records', 'review-pr', 'revise', 'norms.json', 'events.jsonl',
-    // your organization's skills, as every machine shares them (orgSkills.ts): a machine claude.ai never synced them to runs them from here
-    'org-skills',
-    // Design's screenshots, per PR and commit (visuals.ts): captured on the machine that has the checkout, shown anywhere
-    'visuals'] },
+  {
+    id: 'state',
+    dir: STATE_DIR,
+    walk: [
+      'logs',
+      'explain',
+      'domain',
+      'drafts',
+      'devlogs',
+      'atlas',
+      'crit',
+      'evals',
+      'review-records',
+      'review-pr-records',
+      'review-pr',
+      'revise',
+      'norms.json',
+      'events.jsonl',
+      // your organization's skills, as every machine shares them (orgSkills.ts): a machine claude.ai never synced them to runs them from here
+      'org-skills',
+      // Design's screenshots, per PR and commit (visuals.ts): captured on the machine that has the checkout, shown anywhere
+      'visuals',
+    ],
+  },
   { id: 'config', dir: CONFIG_DIR, walk: [''] },
   // Claude files a session under its working directory with every other character a dash: Concierge's agents all work
   // under the clones folder, the same path on every machine. Your own sessions elsewhere stay where they are
   // Only those sessions travel, by the folder each run worked in: your clones (and their worktrees) and Concierge's own
   // worktrees in its state folder. Your Claude settings never do: they are yours, and each machine's own
-  { id: 'claude', dir: CLAUDE_HOME, walk: ['projects'], keep: (rel: string) => { const d = rel.split('/')[1]; return !d || SESSION_DIRS.some((p) => d.startsWith(p)) } },
+  {
+    id: 'claude',
+    dir: CLAUDE_HOME,
+    walk: ['projects'],
+    keep: (rel: string) => {
+      const d = rel.split('/')[1]
+      return !d || SESSION_DIRS.some((p) => d.startsWith(p))
+    },
+  },
 ]
 // never: checkouts and what they rebuild, scratch, conflict copies, and the sign-ins (each machine signs in itself)
-const SKIP_DIR = new Set(['node_modules', '.venv', 'venv', '.pnpm-store', 'uv-cache', '__pycache__', '.git', '.nx', '.turbo', '.next', 'coverage', 'worktrees'])
+const SKIP_DIR = new Set([
+  'node_modules',
+  '.venv',
+  'venv',
+  '.pnpm-store',
+  'uv-cache',
+  '__pycache__',
+  '.git',
+  '.nx',
+  '.turbo',
+  '.next',
+  'coverage',
+  'worktrees',
+])
 // in an account's folder: what is a link on each machine (to your files and to this machine's plugins), never a copy from another
-const LINKED = /^accounts\/[^/]+\/(claude|codex)\/(settings\.json|CLAUDE\.md|config\.toml|skills|commands|agents|plugins)(\/|$)/
+const LINKED =
+  /^accounts\/[^/]+\/(claude|codex)\/(settings\.json|CLAUDE\.md|config\.toml|skills|commands|agents|plugins)(\/|$)/
 const LOGINS = [/^accounts\/[^/]+\/claude\/\.credentials\.json$/, /^accounts\/[^/]+\/codex\/auth\.json$/]
 // mcp.env: your values for the bank's connections, on this machine alone (localEnv.ts)
-const skipFile = (root: string, rel: string) => (root === 'config' && rel === 'mcp.env') || /\.tmp$|\.sync-conflict-|\.bak-|(^|\/)\.st(folder|ignore|versions)/.test(rel) || (root === 'config' && (LOGINS.some((r) => r.test(rel)) || LINKED.test(rel)))
+const skipFile = (root: string, rel: string) =>
+  (root === 'config' && rel === 'mcp.env') ||
+  /\.tmp$|\.sync-conflict-|\.bak-|(^|\/)\.st(folder|ignore|versions)/.test(rel) ||
+  (root === 'config' && (LOGINS.some((r) => r.test(rel)) || LINKED.test(rel)))
 const MAX = 512 * 1024 * 1024 // a file bigger than this is someone's mistake, not state
 /** The mode a pulled file is written with: the settings folder holds keys and sign-ins, so only you read it. */
 const privateOf = (k: string) => (k.startsWith('config:') ? 0o600 : 0o644)
@@ -116,13 +222,28 @@ const privateOf = (k: string) => (k.startsWith('config:') ? 0o600 : 0o644)
 type Entry = { size: number; mtimeMs: number; v: number }
 const index = new Map<string, Entry>() // "<root>:<rel>"
 const proc = randomUUID() // this index's identity: a pull with another one's numbers asks for all of it again
-let ver = 0, scanned: Promise<void> | undefined, scanning = false
+let ver = 0,
+  scanned: Promise<void> | undefined,
+  scanning = false
 
 /** Whether `<root>:<rel>` is one that travels (the same rules as the scan: a request for anything else is refused). */
 function travels(rootId: string, rel: string): Root | undefined {
   const root = ROOTS.find((r) => r.id === rootId)
-  if (!root || !rel || rel.includes('\0') || rel.split('/').some((p) => p === '..' || p === '' || SKIP_DIR.has(p)) || skipFile(rootId, rel)) return undefined
-  const top = root.walk.some((w) => w === '' || rel === w || rel.startsWith(w + '/') || (w === 'events.jsonl' && /^events(\.[\w-]+)?\.jsonl$/.test(rel)))
+  if (
+    !root ||
+    !rel ||
+    rel.includes('\0') ||
+    rel.split('/').some((p) => p === '..' || p === '' || SKIP_DIR.has(p)) ||
+    skipFile(rootId, rel)
+  )
+    return undefined
+  const top = root.walk.some(
+    (w) =>
+      w === '' ||
+      rel === w ||
+      rel.startsWith(w + '/') ||
+      (w === 'events.jsonl' && /^events(\.[\w-]+)?\.jsonl$/.test(rel)),
+  )
   return top && (!root.keep || root.keep(rel)) ? root : undefined
 }
 
@@ -133,24 +254,33 @@ async function walk(root: Root, rel: string, depth = 0): Promise<void> {
   if (!st || st.isSymbolicLink()) return // a link points somewhere of that machine's own (a skills folder, a cache): never followed
   if (st.isFile()) {
     if (st.size > MAX || skipFile(root.id, rel)) return
-    const key = `${root.id}:${rel}`, was = index.get(key)
-    if (!was || was.size !== st.size || was.mtimeMs !== Math.floor(st.mtimeMs)) index.set(key, { size: st.size, mtimeMs: Math.floor(st.mtimeMs), v: ++ver })
+    const key = `${root.id}:${rel}`,
+      was = index.get(key)
+    if (!was || was.size !== st.size || was.mtimeMs !== Math.floor(st.mtimeMs))
+      index.set(key, { size: st.size, mtimeMs: Math.floor(st.mtimeMs), v: ++ver })
     return
   }
   if (!st.isDirectory() || depth > 8) return
   const kids = await readdir(abs, { withFileTypes: true }).catch(() => [])
   if (kids.some((k) => k.name === '.git')) return // a checkout (a skill's worktree): git rebuilds it from the branch
-  for (const k of kids) if (!SKIP_DIR.has(k.name) && !(k.isDirectory() && /^wt/.test(k.name))) await walk(root, rel ? `${rel}/${k.name}` : k.name, depth + 1)
+  for (const k of kids)
+    if (!SKIP_DIR.has(k.name) && !(k.isDirectory() && /^wt/.test(k.name)))
+      await walk(root, rel ? `${rel}/${k.name}` : k.name, depth + 1)
 }
 async function scan() {
   if (scanning) return
   scanning = true
   try {
-    for (const root of ROOTS) for (const w of root.walk) {
-      if (w === 'events.jsonl') { for (const f of await readdir(root.dir).catch(() => [] as string[])) if (/^events(\.[\w-]+)?\.jsonl$/.test(f)) await walk(root, f, 1) }
-      else await walk(root, w, w ? 1 : 0)
-    }
-  } finally { scanning = false }
+    for (const root of ROOTS)
+      for (const w of root.walk) {
+        if (w === 'events.jsonl') {
+          for (const f of await readdir(root.dir).catch(() => [] as string[]))
+            if (/^events(\.[\w-]+)?\.jsonl$/.test(f)) await walk(root, f, 1)
+        } else await walk(root, w, w ? 1 : 0)
+      }
+  } finally {
+    scanning = false
+  }
 }
 
 /** The index, or what changed in it after `since` (any machine's side). */
@@ -162,19 +292,27 @@ export async function filesSince(since: number, theirProc?: string) {
 }
 /** A piece of a file that travels (8 MB at most), for another machine. */
 export async function readPiece(key: string, from = 0, len = 8 * 1024 * 1024) {
-  const i = key.indexOf(':'), rootId = key.slice(0, i), rel = key.slice(i + 1)
+  const i = key.indexOf(':'),
+    rootId = key.slice(0, i),
+    rel = key.slice(i + 1)
   const root = travels(rootId, rel)
   if (!root) throw new Error('not a file that travels')
   const fh = await open(join(root.dir, rel), 'r')
   try {
     const { size, mtimeMs } = await fh.stat()
-    const n = Math.max(0, Math.min(len, size - from)), buf = Buffer.alloc(n)
+    const n = Math.max(0, Math.min(len, size - from)),
+      buf = Buffer.alloc(n)
     if (n) await fh.read(buf, 0, n, from)
     return { size, mtimeMs: Math.floor(mtimeMs), data: buf.toString('base64') }
-  } finally { await fh.close() }
+  } finally {
+    await fh.close()
+  }
 }
 
-const pulled = new Map<string, { proc: string; ver: number; at: number; pending: number; skipped?: number; error?: string }>()
+const pulled = new Map<
+  string,
+  { proc: string; ver: number; at: number; pending: number; skipped?: number; error?: string }
+>()
 /** Whether a file there is newer than ours. */
 export const newer = (there: { size: number; mtimeMs: number }, here?: { size: number; mtimeMs: number }) =>
   !here || (there.mtimeMs > here.mtimeMs && (there.size !== here.size || there.mtimeMs - here.mtimeMs > 1))
@@ -182,7 +320,13 @@ export const newer = (there: { size: number; mtimeMs: number }, here?: { size: n
 /** Whether to take that file from that machine. The settings come only from the machine running Concierge (the lease),
  *  as it has them: a machine that just joined has newer ones of its own (its onboarding), and newest-wins would hand
  *  those (no repositories) to every machine. Everything else: whichever copy is newer. */
-export function takes(k: string, peer: { active?: boolean }, there: { size: number; mtimeMs: number }, here: { size: number; mtimeMs: number } | undefined, holder = fleet.mayWrite()) {
+export function takes(
+  k: string,
+  peer: { active?: boolean },
+  there: { size: number; mtimeMs: number },
+  here: { size: number; mtimeMs: number } | undefined,
+  holder = fleet.mayWrite(),
+) {
   if (!k.startsWith('config:')) return newer(there, here)
   return !holder && !!peer.active && (!here || here.size !== there.size || here.mtimeMs !== there.mtimeMs)
 }
@@ -192,56 +336,112 @@ async function pullFiles() {
   for (const peer of await peers()) {
     const was = pulled.get(peer.name)
     try {
-      const r = await call<Awaited<ReturnType<typeof filesSince>>>(peer.base, token(), 'POST', '/x/replica-files', { since: was?.ver ?? 0, proc: was?.proc }, 60_000)
+      const r = await call<Awaited<ReturnType<typeof filesSince>>>(
+        peer.base,
+        token(),
+        'POST',
+        '/x/replica-files',
+        { since: was?.ver ?? 0, proc: was?.proc },
+        60_000,
+      )
       // never one past its keeping (retention.ts): this machine removed it, and a machine that hasn't yet would hand it back
-      const todo = r.entries.filter(([k, size, mtimeMs]) => travels(k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)) && !expired(k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1), mtimeMs) && takes(k, peer, { size, mtimeMs }, index.get(k)))
+      const todo = r.entries.filter(
+        ([k, size, mtimeMs]) =>
+          travels(k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)) &&
+          !expired(k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1), mtimeMs) &&
+          takes(k, peer, { size, mtimeMs }, index.get(k)),
+      )
       // the settings first: a machine that just joined has thousands of files to take, and shows its onboarding until
       // these come. config.json and the other files at the top of the settings before the accounts' homes beside them
       // (each a whole agent home, sessions and all: a hundred megabytes and more)
-      const first = (k: string) => k === 'config:config.json' ? 0 : k.startsWith('config:') && !k.slice(7).includes('/') ? 1 : k.startsWith('config:') ? 2 : 3
+      const first = (k: string) =>
+        k === 'config:config.json'
+          ? 0
+          : k.startsWith('config:') && !k.slice(7).includes('/')
+            ? 1
+            : k.startsWith('config:')
+              ? 2
+              : 3
       todo.sort((a, b) => first(a[0]) - first(b[0]))
       let left = todo.length
       const failed: string[] = []
       // how far it is, while it goes (a first pull takes a while): Settings → Machines and bin/standby read it
-      const progress = () => pulled.set(peer.name, { proc: was?.proc ?? '', ver: was?.ver ?? 0, at: was?.at ?? 0, pending: left, ...(failed.length && { skipped: failed.length }) })
+      const progress = () =>
+        pulled.set(peer.name, {
+          proc: was?.proc ?? '',
+          ver: was?.ver ?? 0,
+          at: was?.at ?? 0,
+          pending: left,
+          ...(failed.length && { skipped: failed.length }),
+        })
       if (todo.length) progress()
       const made = new Map<string, string>() // the temporary file each is written under, to take away if it fails
-      for (const [k, size, mtimeMs] of todo) try {
-        const i = k.indexOf(':'), root = travels(k.slice(0, i), k.slice(i + 1))!, abs = join(root.dir, k.slice(i + 1))
-        const here = index.get(k)
-        // a log that only grew: the new part; anything else: all of it
-        let from = here && size > here.size && /\.(jsonl|log|md|txt)$/.test(k) ? here.size : 0
-        const append = from > 0, tmp = `${abs}.${proc.slice(0, 8)}.tmp`
-        if (!append) made.set(k, tmp)
-        await mkdir(dirname(abs), { recursive: true })
-        // a whole file lands under a temporary name, then takes its place; what comes from the settings folder (keys,
-        // sign-ins) is readable by you alone, here as where it came from
-        if (!append) await writeFile(tmp, '', { mode: privateOf(k) })
-        while (from < size) {
-          const p = await call<{ data: string }>(peer.base, token(), 'POST', '/x/replica-file', { key: k, from }, 120_000)
-          const buf = Buffer.from(p.data, 'base64')
-          if (!buf.length) break
-          await appendFile(append ? abs : tmp, buf)
-          from += buf.length
+      for (const [k, size, mtimeMs] of todo)
+        try {
+          const i = k.indexOf(':'),
+            root = travels(k.slice(0, i), k.slice(i + 1))!,
+            abs = join(root.dir, k.slice(i + 1))
+          const here = index.get(k)
+          // a log that only grew: the new part; anything else: all of it
+          let from = here && size > here.size && /\.(jsonl|log|md|txt)$/.test(k) ? here.size : 0
+          const append = from > 0,
+            tmp = `${abs}.${proc.slice(0, 8)}.tmp`
+          if (!append) made.set(k, tmp)
+          await mkdir(dirname(abs), { recursive: true })
+          // a whole file lands under a temporary name, then takes its place; what comes from the settings folder (keys,
+          // sign-ins) is readable by you alone, here as where it came from
+          if (!append) await writeFile(tmp, '', { mode: privateOf(k) })
+          while (from < size) {
+            const p = await call<{ data: string }>(
+              peer.base,
+              token(),
+              'POST',
+              '/x/replica-file',
+              { key: k, from },
+              120_000,
+            )
+            const buf = Buffer.from(p.data, 'base64')
+            if (!buf.length) break
+            await appendFile(append ? abs : tmp, buf)
+            from += buf.length
+          }
+          if (!append) {
+            await rename(tmp, abs)
+            await chmod(abs, privateOf(k)).catch(() => {})
+          }
+          // the main server's settings apply at once, not at the next 5-minute check, and the clones follow them
+          if (k === 'config:config.json')
+            void reloadConfig()
+              .then(() => import('./setup.ts'))
+              .then((m) => m.ensureClones())
+          // their time on our copy: the other side then sees the same file, and never pulls it back
+          await utimes(abs, new Date(), new Date(mtimeMs)).catch(() => {})
+          const st = await stat(abs).catch(() => undefined)
+          if (st) index.set(k, { size: st.size, mtimeMs: Math.floor(st.mtimeMs), v: ++ver })
+          left--
+          if (left % 50 === 0) progress()
+        } catch (e) {
+          // this one can't be written here (a folder that is a link on this machine, a path it can't have): skipped and
+          // said, so the rest still come over and the machines still count as in step
+          left--
+          failed.push(k)
+          {
+            const t = made.get(k)
+            if (t) await rm(t, { force: true }).catch(() => {})
+          } // a pull that failed leaves nothing half-written behind
+          if (failed.length <= 3) console.warn(`replica: can't take ${k} from ${peer.name}: ${(e as Error).message}`)
         }
-        if (!append) { await rename(tmp, abs); await chmod(abs, privateOf(k)).catch(() => {}) }
-        // the main server's settings apply at once, not at the next 5-minute check, and the clones follow them
-        if (k === 'config:config.json') void reloadConfig().then(() => import('./setup.ts')).then((m) => m.ensureClones())
-        // their time on our copy: the other side then sees the same file, and never pulls it back
-        await utimes(abs, new Date(), new Date(mtimeMs)).catch(() => {})
-        const st = await stat(abs).catch(() => undefined)
-        if (st) index.set(k, { size: st.size, mtimeMs: Math.floor(st.mtimeMs), v: ++ver })
-        left--; if (left % 50 === 0) progress()
-      } catch (e) {
-        // this one can't be written here (a folder that is a link on this machine, a path it can't have): skipped and
-        // said, so the rest still come over and the machines still count as in step
-        left--; failed.push(k)
-        { const t = made.get(k); if (t) await rm(t, { force: true }).catch(() => {}) } // a pull that failed leaves nothing half-written behind
-        if (failed.length <= 3) console.warn(`replica: can't take ${k} from ${peer.name}: ${(e as Error).message}`)
-      }
-      pulled.set(peer.name, { proc: r.proc, ver: r.ver, at: Date.now(), pending: left, ...(failed.length && { skipped: failed.length }) })
+      pulled.set(peer.name, {
+        proc: r.proc,
+        ver: r.ver,
+        at: Date.now(),
+        pending: left,
+        ...(failed.length && { skipped: failed.length }),
+      })
       if (todo.length) console.log(`replica: ${todo.length} file${todo.length === 1 ? '' : 's'} from ${peer.name}`)
-    } catch (e) { pulled.set(peer.name, { ...(was ?? { proc: '', ver: 0, at: 0, pending: 0 }), error: (e as Error).message }) }
+    } catch (e) {
+      pulled.set(peer.name, { ...(was ?? { proc: '', ver: 0, at: 0, pending: 0 }), error: (e as Error).message })
+    }
   }
 }
 
@@ -251,7 +451,8 @@ async function pullFiles() {
 // repository unticked and ticked again elsewhere looked still unticked here, and was taken off. So the settings at the
 // top of the folder (config.json, secrets.json, …) come over at once, compared with the files themselves rather than
 // the index, every few seconds until the full pull has caught up with the machine running Concierge.
-let settingsAt = 0, warnedOld = false // when this machine last had the running machine's settings (0: not since it started)
+let settingsAt = 0,
+  warnedOld = false // when this machine last had the running machine's settings (0: not since it started)
 /** The settings at the top of the folder, as this machine has them now: what another one takes first after its start. */
 async function settingsHere(): Promise<[string, number, number][]> {
   const out: [string, number, number][] = []
@@ -269,8 +470,20 @@ async function pullSettings() {
   const peer = (await peers()).find((p) => p.active)
   if (!peer) return
   // only the few files at the top of the settings, read from disk there (not its whole index, nor its scan)
-  const list = await call<[string, number, number][]>(peer.base, token(), 'POST', '/x/replica-settings', {}, 15_000).catch((e: Error) => {
-    if (!warnedOld) { warnedOld = true; console.warn(`replica: ${peer.name} can't send its settings alone yet (${e.message}): they come with the full pull`) }
+  const list = await call<[string, number, number][]>(
+    peer.base,
+    token(),
+    'POST',
+    '/x/replica-settings',
+    {},
+    15_000,
+  ).catch((e: Error) => {
+    if (!warnedOld) {
+      warnedOld = true
+      console.warn(
+        `replica: ${peer.name} can't send its settings alone yet (${e.message}): they come with the full pull`,
+      )
+    }
     return undefined
   })
   if (!list) return
@@ -286,12 +499,16 @@ async function pullSettings() {
       const p = await call<{ data: string }>(peer.base, token(), 'POST', '/x/replica-file', { key: k, from }, 120_000)
       const buf = Buffer.from(p.data, 'base64')
       if (!buf.length) break
-      await appendFile(tmp, buf); from += buf.length
+      await appendFile(tmp, buf)
+      from += buf.length
     }
     await rename(tmp, abs)
     await chmod(abs, 0o600).catch(() => {})
     await utimes(abs, new Date(), new Date(mtimeMs)).catch(() => {})
-    if (k === 'config:config.json') { await reloadConfig(); void import('./setup.ts').then((m) => m.ensureClones()) }
+    if (k === 'config:config.json') {
+      await reloadConfig()
+      void import('./setup.ts').then((m) => m.ensureClones())
+    }
     console.log(`replica: took the settings' ${k.slice(7)} from ${peer.name} first`)
   }
   settingsAt = Date.now()
@@ -300,10 +517,24 @@ async function pullSettings() {
 // --- where it stands (Settings → Machines, and bin/standby before a hand-over) ----------------------------------------
 export function replicaStatus() {
   const now = Date.now()
-  const files = Object.fromEntries([...pulled].map(([n, p]) => [n, { at: p.at, pending: p.pending, skipped: p.skipped, error: p.error }]))
+  const files = Object.fromEntries(
+    [...pulled].map(([n, p]) => [n, { at: p.at, pending: p.pending, skipped: p.skipped, error: p.error }]),
+  )
   const stateOk = !follow.from || (!follow.error && now - follow.at < 15_000 && follow.applied >= follow.head)
-  const filesOk = !follow.from || (!!pulled.get(follow.from) && now - pulled.get(follow.from)!.at < 90_000 && !pulled.get(follow.from)!.pending)
-  return { me: fleet.machine, head: db.head(), following: follow.from, applied: follow.applied, sourceHead: follow.head, stateAt: follow.at, stateError: follow.error, files, caughtUp: stateOk && filesOk }
+  const filesOk =
+    !follow.from ||
+    (!!pulled.get(follow.from) && now - pulled.get(follow.from)!.at < 90_000 && !pulled.get(follow.from)!.pending)
+  return {
+    me: fleet.machine,
+    head: db.head(),
+    following: follow.from,
+    applied: follow.applied,
+    sourceHead: follow.head,
+    stateAt: follow.at,
+    stateError: follow.error,
+    files,
+    caughtUp: stateOk && filesOk,
+  }
 }
 
 // --- what used to be files in the synced hosts folder: heartbeats, a restart asked, a new machine key -----------------
@@ -312,7 +543,8 @@ async function writeAtomic(file: string, data: string, mode?: number) {
   await mkdir(dirname(file), { recursive: true })
   // a tmp of its own: two writes of one file at once (two beats) must not interleave into one broken file
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
-  await writeFile(tmp, data, mode ? { mode } : undefined); await rename(tmp, file)
+  await writeFile(tmp, data, mode ? { mode } : undefined)
+  await rename(tmp, file)
 }
 
 /** The worker's named calls for the other machines: the change log, the file index, a file's piece, the status, and
@@ -320,19 +552,26 @@ async function writeAtomic(file: string, data: string, mode?: number) {
 export const replicaExtras = {
   // another machine's heartbeat (its bin/standby sends it every 10s): kept where this one's bin/standby reads it
   beat: async (b: { name?: string; beat?: Record<string, unknown> }) => {
-    if (!b.name || !NAME.test(b.name) || b.name === fleet.machine || !b.beat || typeof b.beat !== 'object') throw new Error('bad beat')
+    if (!b.name || !NAME.test(b.name) || b.name === fleet.machine || !b.beat || typeof b.beat !== 'object')
+      throw new Error('bad beat')
     await writeAtomic(join(STATE_DIR, 'hosts', `${b.name}.json`), JSON.stringify(b.beat))
   },
   // Settings → Machines asked this machine to restart its Concierge: a note its bin/standby acts on (only that)
   'ask-restart': async (b: { by?: string }) => {
-    await writeAtomic(join(STATE_DIR, 'hosts', `${fleet.machine}.ask`), JSON.stringify({ restart: Date.now(), by: typeof b.by === 'string' ? b.by.slice(0, 64) : undefined }))
+    await writeAtomic(
+      join(STATE_DIR, 'hosts', `${fleet.machine}.ask`),
+      JSON.stringify({ restart: Date.now(), by: typeof b.by === 'string' ? b.by.slice(0, 64) : undefined }),
+    )
   },
   // a new machine key, sent with the old one before it changes there (the old one still works 10 minutes)
   token: async (b: { token?: string }) => {
     if (!b.token || !/^[0-9a-f]{64}$/.test(b.token)) throw new Error('bad key')
     await writeAtomic(join(STATE_DIR, 'worker-token'), b.token + '\n', 0o600)
   },
-  replica: async (b: { since?: number; epoch?: string }) => ({ ...changesSince(Number(b.since) || 0, b.epoch), term: fleet.term?.() }),
+  replica: async (b: { since?: number; epoch?: string }) => ({
+    ...changesSince(Number(b.since) || 0, b.epoch),
+    term: fleet.term?.(),
+  }),
   'replica-files': async (b: { since?: number; proc?: string }) => filesSince(Number(b.since) || 0, b.proc),
   'replica-file': async (b: { key: string; from?: number }) => readPiece(String(b.key), Number(b.from) || 0),
   'replica-status': async () => replicaStatus(),
@@ -344,36 +583,59 @@ export const replicaExtras = {
  * left them readable by every user and every agent on the machine), and temporary files a failed pull left are removed.
  */
 export async function tidy(config = CONFIG_DIR, state = STATE_DIR) {
-  const priv = async (p: string) => { await chmod(p, 0o600).catch(() => {}) }
+  const priv = async (p: string) => {
+    await chmod(p, 0o600).catch(() => {})
+  }
   await priv(join(config, 'secrets.json'))
-  for (const dir of ['secrets', 'azure']) for (const f of await readdir(join(config, dir)).catch(() => [] as string[])) {
-    const p = join(config, dir, f)
-    if ((await lstat(p).catch(() => undefined))?.isFile()) await priv(p)
-  }
+  for (const dir of ['secrets', 'azure'])
+    for (const f of await readdir(join(config, dir)).catch(() => [] as string[])) {
+      const p = join(config, dir, f)
+      if ((await lstat(p).catch(() => undefined))?.isFile()) await priv(p)
+    }
   const old = Date.now() - 3600_000 // not one a pull is writing now
-  for (const dir of [config, join(state, 'logs')]) for (const f of await readdir(dir).catch(() => [] as string[])) {
-    if (!/\.[0-9a-f]{8}\.tmp$/.test(f)) continue
-    const p = join(dir, f), st = await stat(p).catch(() => undefined)
-    if (st?.isFile() && st.mtimeMs < old) await rm(p, { force: true }).catch(() => {})
-  }
+  for (const dir of [config, join(state, 'logs')])
+    for (const f of await readdir(dir).catch(() => [] as string[])) {
+      if (!/\.[0-9a-f]{8}\.tmp$/.test(f)) continue
+      const p = join(dir, f),
+        st = await stat(p).catch(() => undefined)
+      if (st?.isFile() && st.mtimeMs < old) await rm(p, { force: true }).catch(() => {})
+    }
 }
 void tidy()
 
 if (fleet.machine) {
   // how often: the state every 2s, files every 20s (a test sets them shorter)
-  const stateMs = Number(process.env.DECK_REPLICA_MS) || 2_000, filesEvery = Number(process.env.DECK_REPLICA_FILES_MS) || 20_000
+  const stateMs = Number(process.env.DECK_REPLICA_MS) || 2_000,
+    filesEvery = Number(process.env.DECK_REPLICA_FILES_MS) || 20_000
   every('replica state', pullState, stateMs)
   // what the other machines have that is newer is asked for every tick (a small question). Walking this machine's own
   // files to see what changed here (about fifteen thousand of them) is done every tick only while something is going
   // on (the state changed in the last two minutes: a run, a poll that found something); in a quiet hour, every five minutes
   let walkedAt = 0
   const walkDue = () => Date.now() - changedAt() < 2 * 60_000 || Date.now() - walkedAt > 5 * 60_000
-  every('replica files', () => (walkDue() ? scan().then(() => { walkedAt = Date.now() }) : Promise.resolve()).then(pullFiles), filesEvery)
+  every(
+    'replica files',
+    () =>
+      (walkDue()
+        ? scan().then(() => {
+            walkedAt = Date.now()
+          })
+        : Promise.resolve()
+      ).then(pullFiles),
+    filesEvery,
+  )
   // the settings first, every 5s, until the full pull has caught up from the running machine (then it carries them)
-  const settingsTick = every('replica settings', () => {
-    const from = fleet.elsewhere()
-    if (from && pulled.get(from)?.at && !pulled.get(from)?.pending) { clearInterval(settingsTick); return }
-    return pullSettings().catch((e: Error) => console.warn(`replica: settings: ${e.message}`))
-  }, Number(process.env.DECK_REPLICA_SETTINGS_MS) || 5_000)
+  const settingsTick = every(
+    'replica settings',
+    () => {
+      const from = fleet.elsewhere()
+      if (from && pulled.get(from)?.at && !pulled.get(from)?.pending) {
+        clearInterval(settingsTick)
+        return
+      }
+      return pullSettings().catch((e: Error) => console.warn(`replica: settings: ${e.message}`))
+    },
+    Number(process.env.DECK_REPLICA_SETTINGS_MS) || 5_000,
+  )
   void (scanned ??= scan())
 }

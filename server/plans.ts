@@ -14,7 +14,10 @@ import { slot } from './roles.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 // kept, and every open page showing it reads it again (live.ts)
-const save = () => { persist(); stale('/plans') }
+const save = () => {
+  persist()
+  stale('/plans')
+}
 
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
@@ -33,54 +36,104 @@ export const plans = () => Object.values(all()).sort((a, b) => b.at.localeCompar
 const prdQueue = new Map<string, Promise<unknown>>()
 function queued<T>(id: string, f: () => Promise<T>): Promise<T> {
   const r = (prdQueue.get(id) ?? Promise.resolve()).then(f, f)
-  prdQueue.set(id, r.catch(() => {})); return r
+  prdQueue.set(
+    id,
+    r.catch(() => {}),
+  )
+  return r
 }
 /** An engineering decision, added to the plan's PRD at once (no approval: the developer's part), with where it came from. */
 export function addDecision(id: string, text: string, from?: string) {
   return queued(id, async () => {
-    const p = planOf(id); if (!p) return
+    const p = planOf(id)
+    if (!p) return
     await readPrd(p).catch(() => {})
     const said = text.trim().replace(/\s+/g, ' ').slice(0, 400)
     if (partsOf(p.prd?.text ?? '').eng.includes(said.slice(0, 80))) return // said already
     const line = `- ${new Date().toISOString().slice(0, 10)}: ${said}${from ? ` (${from})` : ''}`
-    await writePrd(p, withDecision(p.prd?.text || compose(p.title, ''), line)); save()
+    await writePrd(p, withDecision(p.prd?.text || compose(p.title, ''), line))
+    save()
   })
 }
 /** The plan's PRD as the page shows it: read fresh from Linear. */
 export async function prdView(id: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
-  await queued(id, () => readPrd(p)).catch(() => {}); save()
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
+  await queued(id, () => readPrd(p)).catch(() => {})
+  save()
   return { url: p.prd?.url, at: p.prd?.at, linear: !!p.project, ...partsOf(p.prd?.text ?? '') }
 }
 /** The plan a ticket in Linear belongs to (its identifier is its id on the map). */
 export const planOfTicket = (ids: string[]) => plans().find((p) => p.nodes.some((n) => n.created && ids.includes(n.id)))
 /** What an agent on these tickets is told of their plan's PRD. */
-export const prdNoteFor = (ids: string[]) => { const p = planOfTicket(ids); return p ? prdNote(p) : '' }
+export const prdNoteFor = (ids: string[]) => {
+  const p = planOfTicket(ids)
+  return p ? prdNote(p) : ''
+}
 /** An agent's DECISION lines, into its tickets' plan's PRD. */
 export function decisionsFrom(ids: string[], text: string, from: string) {
-  const p = planOfTicket(ids); if (!p) return
+  const p = planOfTicket(ids)
+  if (!p) return
   for (const d of decisionsIn(text)) {
     // the PRD lives in Linear: while publishing is off a decision waits here (shown as waiting), written once it is on
-    if (!mayAuto(`prd:${p.id}:${d.slice(0, 80)}`, `a decision for the PRD of "${p.title}"`)) { heldDecisions.push({ id: p.id, d, from }); continue }
+    if (!mayAuto(`prd:${p.id}:${d.slice(0, 80)}`, `a decision for the PRD of "${p.title}"`)) {
+      heldDecisions.push({ id: p.id, d, from })
+      continue
+    }
     void addDecision(p.id, d, from).catch(() => {})
   }
 }
 const heldDecisions: { id: string; d: string; from: string }[] = []
 /** Publishing was turned on: the decisions held meanwhile go into their PRDs now. */
-export const writeHeldDecisions = () => { for (const h of heldDecisions.splice(0)) void addDecision(h.id, h.d, h.from).catch(() => {}) }
+export const writeHeldDecisions = () => {
+  for (const h of heldDecisions.splice(0)) void addDecision(h.id, h.d, h.from).catch(() => {})
+}
 export const planOf = (id: string) => all()[id]
 
-export function newPlan(title: string, brief: string, method: Plan['method'] = 'agile', appetite?: number, org?: string): Plan {
-  const p: Plan = { id: randomUUID().slice(0, 8), title: title || 'New plan', brief, method, nodes: [], links: [], messages: [], costUsd: 0, at: new Date().toISOString(), ...(appetite && appetite > 0 && { appetite: { weeks: Math.min(52, appetite), from: new Date().toISOString() } }), ...(org && /^[\w.-]{1,100}$/.test(org) && { org }) }
-  all()[p.id] = p; save()
+export function newPlan(
+  title: string,
+  brief: string,
+  method: Plan['method'] = 'agile',
+  appetite?: number,
+  org?: string,
+): Plan {
+  const p: Plan = {
+    id: randomUUID().slice(0, 8),
+    title: title || 'New plan',
+    brief,
+    method,
+    nodes: [],
+    links: [],
+    messages: [],
+    costUsd: 0,
+    at: new Date().toISOString(),
+    ...(appetite && appetite > 0 && { appetite: { weeks: Math.min(52, appetite), from: new Date().toISOString() } }),
+    ...(org && /^[\w.-]{1,100}$/.test(org) && { org }),
+  }
+  all()[p.id] = p
+  save()
   return p
 }
-export function setPlan(id: string, v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & { appetite?: number | null }) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+export function setPlan(
+  id: string,
+  v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & {
+    appetite?: number | null
+  },
+) {
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   if (v.org !== undefined && !/^[\w.-]{1,100}$/.test(v.org)) throw new Error('Not an organization')
   // an appetite in weeks, counted from when it is set; none (0 or null) takes it away
-  if (v.appetite !== undefined) { const w = Number(v.appetite); p.appetite = w > 0 ? { weeks: Math.min(52, w), from: p.appetite?.weeks === w ? p.appetite.from : new Date().toISOString() } : undefined; delete v.appetite }
-  Object.assign(p, v, { at: new Date().toISOString() }); save()
+  if (v.appetite !== undefined) {
+    const w = Number(v.appetite)
+    p.appetite =
+      w > 0
+        ? { weeks: Math.min(52, w), from: p.appetite?.weeks === w ? p.appetite.from : new Date().toISOString() }
+        : undefined
+    delete v.appetite
+  }
+  Object.assign(p, v, { at: new Date().toISOString() })
+  save()
   return p
 }
 
@@ -90,17 +143,33 @@ export function setPlan(id: string, v: Partial<Pick<Plan, 'title' | 'brief' | 'm
 type Snap = Pick<Plan, 'nodes' | 'links' | 'scenario'>
 const hist = new Map<string, { past: Snap[]; future: Snap[] }>()
 const snapOf = (p: Plan): Snap => structuredClone({ nodes: p.nodes, links: p.links, scenario: p.scenario })
-const histOf = (id: string) => { let h = hist.get(id); if (!h) hist.set(id, h = { past: [], future: [] }); return h }
-function step(p: Plan) { const h = histOf(p.id); h.past.push(snapOf(p)); if (h.past.length > 50) h.past.shift(); h.future = [] }
+const histOf = (id: string) => {
+  let h = hist.get(id)
+  if (!h) hist.set(id, (h = { past: [], future: [] }))
+  return h
+}
+function step(p: Plan) {
+  const h = histOf(p.id)
+  h.past.push(snapOf(p))
+  if (h.past.length > 50) h.past.shift()
+  h.future = []
+}
 const forget = (id: string) => hist.delete(id)
 /** The plan as the page gets it: with how many steps there are to undo and redo. */
-export const withHistory = <T extends Plan | undefined>(p: T) => p && { ...p, undo: hist.get(p.id)?.past.length ?? 0, redo: hist.get(p.id)?.future.length ?? 0 }
+export const withHistory = <T extends Plan | undefined>(p: T) =>
+  p && { ...p, undo: hist.get(p.id)?.past.length ?? 0, redo: hist.get(p.id)?.future.length ?? 0 }
 export function undoRedo(id: string, back: boolean) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   if (p.busy || p.creating) throw new Error('Wait for it to finish')
-  const h = histOf(id), from = back ? h.past : h.future, to = back ? h.future : h.past
-  const s = from.pop(); if (!s) throw new Error(back ? 'Nothing to undo' : 'Nothing to redo')
-  to.push(snapOf(p)); Object.assign(p, s, { at: new Date().toISOString() }); save()
+  const h = histOf(id),
+    from = back ? h.past : h.future,
+    to = back ? h.future : h.past
+  const s = from.pop()
+  if (!s) throw new Error(back ? 'Nothing to undo' : 'Nothing to redo')
+  to.push(snapOf(p))
+  Object.assign(p, s, { at: new Date().toISOString() })
+  save()
   return p
 }
 
@@ -112,7 +181,8 @@ export function draft(p: Plan, o: Op, turn: string): string | undefined {
   const ops = p.scenario?.ops ?? []
   // yours win: what you moved in the draft, it no longer changes (it sees your change with the map next time)
   const target = 'id' in o ? o.id : undefined
-  if (target && ops.some((x) => !x.turn && 'id' in x && x.id === target)) return `${target}: you changed it in the draft, so it keeps your change`
+  if (target && ops.some((x) => !x.turn && 'id' in x && x.id === target))
+    return `${target}: you changed it in the draft, so it keeps your change`
   // an update that renames or rewrites what is already in Linear is a Linear change (op linear), whatever the planner
   // called it: its words and status go through Apply, its planning fields stay an update
   const node = target ? p.nodes.find((x) => x.id === target) : undefined
@@ -120,9 +190,10 @@ export function draft(p: Plan, o: Op, turn: string): string | undefined {
     const { title, description, ...rest } = o
     const said = draft(p, { op: 'linear', id: o.id, title, description, because: o.because } as Op, turn)
     const more = Object.keys(rest).filter((k) => !['op', 'id', 'turn', 'because'].includes(k))
-    return more.length ? draft(p, rest as Op, turn) ?? said : said
+    return more.length ? (draft(p, rest as Op, turn) ?? said) : said
   }
-  if (!apply(applyAll(p, ops), o, 'agent')) return `${o.op}${target ? ` ${target}` : ''}: ${node?.created && o.op === 'remove' ? 'it is in Linear, so it is not removed from here' : 'it would change nothing on the map as it stands'}`
+  if (!apply(applyAll(p, ops), o, 'agent'))
+    return `${o.op}${target ? ` ${target}` : ''}: ${node?.created && o.op === 'remove' ? 'it is in Linear, so it is not removed from here' : 'it would change nothing on the map as it stands'}`
   const because = becauseOf(o.because)
   p.scenario = { ...p.scenario, ops: [...ops, { ...o, turn, because }].slice(-500), at: new Date().toISOString() }
   return undefined
@@ -130,22 +201,31 @@ export function draft(p: Plan, o: Op, turn: string): string | undefined {
 
 /** Your moves, added to what is being tried (also while the planner drafts: its changes keep coming in beside them). */
 export function addToScenario(id: string, ops: Op[]) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   // the same change twice (Fix pressed again) is kept once
   const had = new Set((p.scenario?.ops ?? []).map(({ turn: _, because: __, ...o }) => JSON.stringify(o)))
-  const mine = ops.filter((o) => BOARD.has(o.op)).map(({ turn: _, ...o }) => o as Op).filter(({ because: _, ...o }) => !had.has(JSON.stringify(o)))
+  const mine = ops
+    .filter((o) => BOARD.has(o.op))
+    .map(({ turn: _, ...o }) => o as Op)
+    .filter(({ because: _, ...o }) => !had.has(JSON.stringify(o)))
   if (!mine.length) return p
   step(p)
   p.scenario = { ...p.scenario, ops: [...(p.scenario?.ops ?? []), ...mine].slice(-500), at: new Date().toISOString() }
-  save(); return p
+  save()
+  return p
 }
 
 /** The moves being tried: replaced as a whole (the page sends every move so far); none clears it. */
 export function setScenario(id: string, ops: Op[]) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   step(p)
-  p.scenario = ops.length ? { ops: ops.filter((o) => BOARD.has(o.op)).slice(0, 500), at: new Date().toISOString() } : undefined
-  save(); return p
+  p.scenario = ops.length
+    ? { ops: ops.filter((o) => BOARD.has(o.op)).slice(0, 500), at: new Date().toISOString() }
+    : undefined
+  save()
+  return p
 }
 
 const ISSUE_TEAM = `query($id: String!) { issue(id: $id) { team { states(filter: { type: { eq: "backlog" } }) { nodes { id } } } } }`
@@ -155,16 +235,40 @@ const ISSUE_UPDATE = `mutation($id: String!, $i: IssueUpdateInput!) { issueUpdat
  * (views, labels, issues and their relations, the project, its milestones and status posts, documents, cycles); never
  * a delete or an archive. A create takes its input; an update takes the id of what it changes (target) too.
  */
-export const LINEAR_WRITES = new Set(['customViewCreate', 'customViewUpdate', 'issueLabelCreate', 'issueLabelUpdate', 'issueCreate', 'issueUpdate',
-  'issueRelationCreate', 'commentCreate', 'projectUpdate', 'projectMilestoneCreate', 'projectMilestoneUpdate', 'projectUpdateCreate', 'documentCreate', 'documentUpdate', 'cycleCreate', 'cycleUpdate'])
+export const LINEAR_WRITES = new Set([
+  'customViewCreate',
+  'customViewUpdate',
+  'issueLabelCreate',
+  'issueLabelUpdate',
+  'issueCreate',
+  'issueUpdate',
+  'issueRelationCreate',
+  'commentCreate',
+  'projectUpdate',
+  'projectMilestoneCreate',
+  'projectMilestoneUpdate',
+  'projectUpdateCreate',
+  'documentCreate',
+  'documentUpdate',
+  'cycleCreate',
+  'cycleUpdate',
+])
 /** One drafted write, made: its input type is the mutation's name and Input (customViewCreate → CustomViewCreateInput). */
 async function linearWrite(o: { mutation: string; input: Record<string, unknown>; target?: string }) {
   if (!LINEAR_WRITES.has(o.mutation)) throw new Error(`${o.mutation} isn't one Concierge makes`)
-  const type = `${o.mutation[0].toUpperCase()}${o.mutation.slice(1)}Input`, update = /Update$/.test(o.mutation) && o.mutation !== 'projectUpdateCreate'
+  const type = `${o.mutation[0].toUpperCase()}${o.mutation.slice(1)}Input`,
+    update = /Update$/.test(o.mutation) && o.mutation !== 'projectUpdateCreate'
   if (update && !o.target) throw new Error(`${o.mutation} needs the id of what it changes`)
-  const q = update ? `mutation($id: String!, $i: ${type}!) { ${o.mutation}(id: $id, input: $i) { success } }` : `mutation($i: ${type}!) { ${o.mutation}(input: $i) { success } }`
+  const q = update
+    ? `mutation($id: String!, $i: ${type}!) { ${o.mutation}(id: $id, input: $i) { success } }`
+    : `mutation($i: ${type}!) { ${o.mutation}(input: $i) { success } }`
   // a comment is posted as Concierge's own, so it says so first, as its tickets do
-  const input = o.mutation === 'commentCreate' && typeof o.input.body === 'string' && !/^\*?_?Generated by Claude Code/i.test(o.input.body) ? { ...o.input, body: `*Generated by Claude Code*\n\n${o.input.body}` } : o.input
+  const input =
+    o.mutation === 'commentCreate' &&
+    typeof o.input.body === 'string' &&
+    !/^\*?_?Generated by Claude Code/i.test(o.input.body)
+      ? { ...o.input, body: `*Generated by Claude Code*\n\n${o.input.body}` }
+      : o.input
   const r = await gql<Record<string, { success: boolean }>>(q, update ? { id: o.target, i: input } : { i: input })
   if (!r[o.mutation]?.success) throw new Error('Linear said no')
 }
@@ -174,12 +278,14 @@ const ISSUE_STATE = `query($id: String!, $t: String!) { issue(id: $id) { team { 
  * as the impact lists them), then every move is made in the plan. One that Linear refuses is said, and the rest go on.
  */
 export async function applyScenario(id: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   if (!p.scenario?.ops.length) throw new Error('No moves to apply')
   const whatIf = applyAll(p, p.scenario.ops)
   const people = p.people ?? Math.max(1, p.project?.members ?? 1)
   // an organization on GitHub: its tickets are GitHub issues, so the moves change the plan alone (no Linear to write)
-  const org = await planOrg(p), onGithub = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)?.tracker === 'github'
+  const org = await planOrg(p),
+    onGithub = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)?.tracker === 'github'
   const writes = onGithub ? [] : impact(p, whatIf, people, p.pace ?? 5).writes
   const results: { identifier?: string; ok: boolean; error?: string }[] = []
   for (const w of writes) {
@@ -196,54 +302,85 @@ export async function applyScenario(id: string) {
       }
       if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: w.issue, i: input })
       results.push({ identifier: w.identifier, ok: true })
-    } catch (e) { results.push({ identifier: w.identifier, ok: false, error: (e as Error).message.slice(0, 200) }) }
+    } catch (e) {
+      results.push({ identifier: w.identifier, ok: false, error: (e as Error).message.slice(0, 200) })
+    }
   }
   // what the planner rewrote on items in Linear (op linear): their words and their status, written there
-  if (!onGithub) for (const o of p.scenario.ops) {
-    if (o.op !== 'linear') continue
-    const n = p.nodes.find((x) => x.id === o.id)
-    if (!n?.created) continue
-    try {
-      const input: Record<string, unknown> = {}
-      if (o.title?.trim()) input.title = o.title.trim().slice(0, 250)
-      if (typeof o.description === 'string') input.description = o.description
-      if (o.state) {
-        const t = await gql<{ issue: { team: { states: { nodes: { id: string }[] } } } }>(ISSUE_STATE, { id: n.created.id, t: o.state })
-        const st = t.issue.team.states.nodes[0]?.id
-        if (st) input.stateId = st; else throw new Error(`its team has no ${o.state} status`)
+  if (!onGithub)
+    for (const o of p.scenario.ops) {
+      if (o.op !== 'linear') continue
+      const n = p.nodes.find((x) => x.id === o.id)
+      if (!n?.created) continue
+      try {
+        const input: Record<string, unknown> = {}
+        if (o.title?.trim()) input.title = o.title.trim().slice(0, 250)
+        if (typeof o.description === 'string') input.description = o.description
+        if (o.state) {
+          const t = await gql<{ issue: { team: { states: { nodes: { id: string }[] } } } }>(ISSUE_STATE, {
+            id: n.created.id,
+            t: o.state,
+          })
+          const st = t.issue.team.states.nodes[0]?.id
+          if (st) input.stateId = st
+          else throw new Error(`its team has no ${o.state} status`)
+        }
+        if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: n.created.id, i: input })
+        results.push({ identifier: n.id, ok: true })
+      } catch (e) {
+        results.push({ identifier: n.id, ok: false, error: (e as Error).message.slice(0, 200) })
       }
-      if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: n.created.id, i: input })
-      results.push({ identifier: n.id, ok: true })
-    } catch (e) { results.push({ identifier: n.id, ok: false, error: (e as Error).message.slice(0, 200) }) }
-  }
+    }
   // everything else it drafted for Linear (op linear-write): views, labels, relations, milestones…
-  if (!onGithub) for (const o of p.scenario.ops) {
-    if (o.op !== 'linear-write') continue
-    try { await linearWrite(o); results.push({ identifier: o.why ? `${o.mutation}: ${o.why}`.slice(0, 120) : o.mutation, ok: true }) }
-    catch (e) { results.push({ identifier: o.mutation, ok: false, error: (e as Error).message.slice(0, 200) }) }
-  }
+  if (!onGithub)
+    for (const o of p.scenario.ops) {
+      if (o.op !== 'linear-write') continue
+      try {
+        await linearWrite(o)
+        results.push({ identifier: o.why ? `${o.mutation}: ${o.why}`.slice(0, 120) : o.mutation, ok: true })
+      } catch (e) {
+        results.push({ identifier: o.mutation, ok: false, error: (e as Error).message.slice(0, 200) })
+      }
+    }
   // Product's part of the PRD, rewritten (the last one drafted)
   const prd = [...p.scenario.ops].reverse().find((o) => o.op === 'prd')
   if (prd?.op === 'prd') {
-    try { await queued(id, async () => { await readPrd(p); await writePrd(p, withProduct(p.title, p.prd?.text ?? '', prd.product)) }); results.push({ identifier: 'PRD: Product\'s part', ok: true }) }
-    catch (e) { results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) }) }
+    try {
+      await queued(id, async () => {
+        await readPrd(p)
+        await writePrd(p, withProduct(p.title, p.prd?.text ?? '', prd.product))
+      })
+      results.push({ identifier: "PRD: Product's part", ok: true })
+    } catch (e) {
+      results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
+    }
   }
   // the plan follows; a rewrite Linear refused stays as Linear has it
   const refused = new Set(results.filter((r) => !r.ok).map((r) => r.identifier))
   for (const o of p.scenario.ops) if (!(o.op === 'linear' && refused.has(o.id))) apply(p, o, o.turn ? 'agent' : 'you')
   // a cut issue now sits in Backlog there too
-  for (const w of writes) if (w.patch.backlog && results.find((x) => x.identifier === w.identifier)?.ok) { const n = p.nodes.find((x) => x.id === w.id); if (n) n.state = { name: 'Backlog', type: 'backlog' } }
-  p.scenario = undefined; p.at = new Date().toISOString(); forget(id); save()
+  for (const w of writes)
+    if (w.patch.backlog && results.find((x) => x.identifier === w.identifier)?.ok) {
+      const n = p.nodes.find((x) => x.id === w.id)
+      if (n) n.state = { name: 'Backlog', type: 'backlog' }
+    }
+  p.scenario = undefined
+  p.at = new Date().toISOString()
+  forget(id)
+  save()
   return { plan: p, results }
 }
 
 /** The plan's tickets in Linear that don't follow its workspace's rules (planRules.ts). */
 export async function rulesCheck(id: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   const rules = rulesFor(await planOrg(p))
   // against the plan as Apply would leave it: what the draft already fixes is no longer off (and Fix won't add it again)
   const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
-  const off = offRules(after, rules), before = new Set(offRules(p, rules).map((o) => o.id)), still = new Set(off.map((o) => o.id))
+  const off = offRules(after, rules),
+    before = new Set(offRules(p, rules).map((o) => o.id)),
+    still = new Set(off.map((o) => o.id))
   return { rules, off, drafted: [...before].filter((x) => !still.has(x)).length }
 }
 /**
@@ -253,7 +390,8 @@ export async function rulesCheck(id: string) {
 export async function rulesFix(id: string) {
   // Linear first: what changed there since the last sync (a rename by hand) isn't fixed twice
   if (planOf(id)?.project) await syncProject(id).catch(() => {})
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   const { rules, off } = await rulesCheck(id)
   const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
   const ops: Op[] = []
@@ -263,16 +401,23 @@ export async function rulesFix(id: string) {
     if (o.why === 'status') ops.push({ op: 'linear', id: n.id, state: statusFor(n, rules) })
   }
   if (ops.length) addToScenario(id, ops)
-  return { plan: planOf(id)!, added: ops.length, titles: off.filter((o) => o.why === 'title').map((o) => ({ id: o.id, title: o.title })), max: rules.titleMax }
+  return {
+    plan: planOf(id)!,
+    added: ops.length,
+    titles: off.filter((o) => o.why === 'title').map((o) => ({ id: o.id, title: o.title })),
+    max: rules.titleMax,
+  }
 }
 
 /** Changes you made on the map. */
 export function edit(id: string, ops: Op[]) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   if (p.creating) throw new Error('It is being created in Linear')
   step(p)
   for (const o of ops) apply(p, o, 'you')
-  p.at = new Date().toISOString(); save()
+  p.at = new Date().toISOString()
+  save()
   return p
 }
 
@@ -283,9 +428,14 @@ export function opOf(line: string): Op | undefined {
   try {
     const o = JSON.parse(m[1]) as Op & Record<string, unknown>
     // the PRD's text under whichever name it chose (it was refused as empty when it said "text" or "content")
-    if (o.op === 'prd' && typeof o.product !== 'string') { const t = [o.text, o.content, o.markdown, o.body, o.prd].find((x) => typeof x === 'string'); if (t) o.product = t as string }
+    if (o.op === 'prd' && typeof o.product !== 'string') {
+      const t = [o.text, o.content, o.markdown, o.body, o.prd].find((x) => typeof x === 'string')
+      if (t) o.product = t as string
+    }
     return o
-  } catch { return undefined }
+  } catch {
+    return undefined
+  }
 }
 
 // how a plan is drawn: fixed, whatever skill breaks the brief down
@@ -309,116 +459,256 @@ const PROTOCOL = [
   '  vision: {"op":"vision","text":"…"} (only when told you may)',
   '  ask:    {"op":"ask","q":"Should a paused member still get product emails?","options":["Yes, all of them","Only billing emails","None"],"pick":1}',
   '  next:   {"op":"next","items":["Fit it to the 6-week appetite","Add acceptance criteria to the billing tickets","Find the riskiest assumption"]}',
-  'Be the product manager\'s planning partner, not a form: every reply moves the plan forward. Keep the prose short (they read it beside the map).',
+  "Be the product manager's planning partner, not a form: every reply moves the plan forward. Keep the prose short (they read it beside the map).",
   'Never ask a question in the prose: each question you need answered is an ask op, with 2 to 4 short options a click can answer and the one you recommend as pick. At most 3 per reply.',
   'End every reply with a next op: the 2 to 4 most useful things to do now, as short imperative phrases the product manager can click (they are sent to you as their message). Think about where the plan stands: no epics yet (shape it), epics without tickets (slice them), no estimates or over the appetite (fit it), ready (check the riskiest assumption, add acceptance criteria, order by value, create in Linear).',
   '  gaps:   {"op":"gaps","items":[{"area":"compliance","title":"GDPR assessment for stored recordings","why":"Recordings hold personal data; storing them needs a lawful basis and a retention rule","under":"e2"}]}',
   'Think like a seasoned product lead about every angle a plan can miss: constraints (deadline, budget, legal, technical), the users and their stories, the clients and integrations it touches (other apps, APIs, partners, mobile/desktop), compliance (GDPR, consent, retention, data residency), security (access, roles, abuse), data and analytics (how success is measured), rollout (flags, migration, beta, comms), support and docs, accessibility, localisation, and what needs investigation first (a spike).',
   'After the next op, end every reply with a gaps op: the 2 to 6 angles this plan has not covered yet and should, most important first, each with its area (one of: constraints, stories, clients, compliance, security, data, rollout, support, accessibility, research), a short title, why it matters for this plan in one sentence, and "under": the epic or goal id it belongs to. An angle already covered by the map is not a gap. When the product manager asks to explore one, add it as an epic or tickets.',
   'A ticket you can\'t write well yet (a decision is open, it needs investigation, the size is unknown) gets "refine": what it still needs, in a few words; clear it with "refine":"" once it is settled.',
-  'ids are short and stable (g, e1, m2, t7). priority: 1 urgent, 2 high, 3 medium, 4 low. A ticket\'s description is markdown.',
+  "ids are short and stable (g, e1, m2, t7). priority: 1 urgent, 2 high, 3 medium, 4 low. A ticket's description is markdown.",
   'The map as it stands comes with every message: the product manager may have changed it by hand. Keep their changes; touch only what the message asks for, and never re-add what is there.',
   'Your changes to the map (add, update, remove, link, unlink, move) are a draft: the product manager sees each one highlighted as you make it, and applies the draft or not. The map you get shows the draft so far, with "draft" listing the ids it changes; build on it, and never apply it yourself.',
   'When a change rests on something you looked up or were told (a metric, a ticket, an incident, a doc, the brief), add evidence to its op: "because":[{"source":"amplitude","text":"Pause clicks 4x since October","url":"https://…"}] (source: the tool or linear:ENG-12, brief, you; text under 15 words). Look things up with your read-only tools when a decision depends on real data; the evidence goes on the change, not in the prose.',
   'Items already in Linear have their identifier as id (e.g. ENG-12) and a state: never remove or rewrite them; add new work under them or beside them instead.',
-  'The PRD is the agreement: its Product part wins over the brief, your ideas and the developer\'s preferences. Plan within it; when a ticket or a request goes against it, say so and propose a change to it (op prd) instead of planning around it.',
+  "The PRD is the agreement: its Product part wins over the brief, your ideas and the developer's preferences. Plan within it; when a ticket or a request goes against it, say so and propose a change to it (op prd) instead of planning around it.",
 ].join('\n')
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
 export async function talk(id: string, text: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
   const first = !p.sessionId
   step(p) // the whole turn is one step back
   p.messages.push({ who: 'you', text, at: new Date().toISOString() })
   // its last questions and suggestions are answered by this message: the reply brings new ones
-  Object.assign(p, { busy: true, live: '', error: undefined, asks: [], suggest: [], gaps: [], at: new Date().toISOString() }); save()
+  Object.assign(p, {
+    busy: true,
+    live: '',
+    error: undefined,
+    asks: [],
+    suggest: [],
+    gaps: [],
+    at: new Date().toISOString(),
+  })
+  save()
   // the method is the planning skill picked for this plan, else the one in Settings → Skills (method.ts)
-  const skill = await skillBody(p.skill || slot('plan')).catch((e: Error) => { Object.assign(p, { busy: false, error: e.message }); save(); throw e })
+  const skill = await skillBody(p.skill || slot('plan')).catch((e: Error) => {
+    Object.assign(p, { busy: false, error: e.message })
+    save()
+    throw e
+  })
   // a big project's map: each item short (its description cut), and Linear's own marked by its state
   // the map as drafted so far, and which items the draft changes
   const seen = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
-  const drafted = [...new Set((p.scenario?.ops ?? []).map((o) => ('id' in o ? o.id : 'to' in o ? o.to : '')).filter(Boolean))]
-  const map = JSON.stringify({ nodes: seen.nodes.map(({ created: _, by: __, description, state, assigneeId: ___, ...n }) => ({ ...n, ...(description && { description: description.slice(0, 200) }), ...(state && { state: state.name }) })), links: seen.links, ...(drafted.length && { draft: drafted }) })
-  const proj = p.project && `This plan contributes to the existing Linear project "${p.project.name}"${p.project.targetDate ? `, due ${p.project.targetDate}` : ''}. Its goal node (g) is the project.\nIts vision:\n${p.project.vision.slice(0, 6000) || '(none written)'}\n`
-    + (p.project.lead ? 'The product manager leads this project: if the vision should change, propose the whole new text with one op line {"op":"vision","text":"…"}; it is applied only when they accept it.' : 'The product manager does not lead this project: never change its vision or goal; only add tickets (and epics or phases for them) to it.')
-  const pace = p.pace ?? 5, people = p.people ?? Math.max(1, p.project?.members ?? 1)
-  const appetite = p.appetite && `The appetite (Shape Up): ${p.appetite.weeks} week${p.appetite.weeks === 1 ? '' : 's'} with ${people} ${people === 1 ? 'person' : 'people'}, about ${p.appetite.weeks * people * pace} points (one person finishes about ${pace} a week). Fit the scope into it: estimate every ticket in points, keep what matters most inside it, and put what does not fit under one epic titled "Later: beyond the appetite" with priority 4, so the cut is visible. Say in a sentence what you cut.`
+  const drafted = [
+    ...new Set((p.scenario?.ops ?? []).map((o) => ('id' in o ? o.id : 'to' in o ? o.to : '')).filter(Boolean)),
+  ]
+  const map = JSON.stringify({
+    nodes: seen.nodes.map(({ created: _, by: __, description, state, assigneeId: ___, ...n }) => ({
+      ...n,
+      ...(description && { description: description.slice(0, 200) }),
+      ...(state && { state: state.name }),
+    })),
+    links: seen.links,
+    ...(drafted.length && { draft: drafted }),
+  })
+  const proj =
+    p.project &&
+    `This plan contributes to the existing Linear project "${p.project.name}"${p.project.targetDate ? `, due ${p.project.targetDate}` : ''}. Its goal node (g) is the project.\nIts vision:\n${p.project.vision.slice(0, 6000) || '(none written)'}\n` +
+      (p.project.lead
+        ? 'The product manager leads this project: if the vision should change, propose the whole new text with one op line {"op":"vision","text":"…"}; it is applied only when they accept it.'
+        : 'The product manager does not lead this project: never change its vision or goal; only add tickets (and epics or phases for them) to it.')
+  const pace = p.pace ?? 5,
+    people = p.people ?? Math.max(1, p.project?.members ?? 1)
+  const appetite =
+    p.appetite &&
+    `The appetite (Shape Up): ${p.appetite.weeks} week${p.appetite.weeks === 1 ? '' : 's'} with ${people} ${people === 1 ? 'person' : 'people'}, about ${p.appetite.weeks * people * pace} points (one person finishes about ${pace} a week). Fit the scope into it: estimate every ticket in points, keep what matters most inside it, and put what does not fit under one epic titled "Later: beyond the appetite" with priority 4, so the cut is visible. Say in a sentence what you cut.`
   // its organization's profile (orgs.ts): checks off, no obligations and nothing about them in the prompt
-  const org = await planOrg(p), company = await complianceFor(org), obs = obligations(company, p), cov = coverage(p, obs)
+  const org = await planOrg(p),
+    company = await complianceFor(org),
+    obs = obligations(company, p),
+    cov = coverage(p, obs)
   const ws = org ? `${org}/` : undefined // its workspace: the connections kept to others stay out (launch.ts)
   const rules = rulesFor(org) // its workspace's planning rules (planRules.ts): told every turn, and its changes kept within them
-  const ready = obs.length ? `Compliance and capacity: ${[company?.regions?.length && `users in ${company.regions.join(', ')}`, company?.certifications?.length && `certified ${company.certifications.join(', ')}`, company?.data?.length && `handles ${company.data.join(', ')}`, company?.reviews?.length && `requires ${company.reviews.join(', ')} reviews`, company?.team?.length && `team ${company.team.map((m) => `${m.name} (${m.role})`).join(', ')}`].filter(Boolean).join('; ') || 'no profile set'}.
+  const ready = obs.length
+    ? `Compliance and capacity: ${[company?.regions?.length && `users in ${company.regions.join(', ')}`, company?.certifications?.length && `certified ${company.certifications.join(', ')}`, company?.data?.length && `handles ${company.data.join(', ')}`, company?.reviews?.length && `requires ${company.reviews.join(', ')} reviews`, company?.team?.length && `team ${company.team.map((m) => `${m.name} (${m.role})`).join(', ')}`].filter(Boolean).join('; ') || 'no profile set'}.
 What this plan must cover for it (id: title, and the ticket covering it):\n${cov.map((x) => `- ${x.ob.id}: ${x.ob.title} (${x.ob.area})${x.by ? ` · covered by ${x.by.id}` : ' · NOT COVERED'}`).join('\n')}
-Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.` : ''
+Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in your gaps op (area compliance, security, rollout or research), most important first; add tickets for them when asked. Set "risk" on tickets that carry a real risk.`
+    : ''
   await queued(id, () => readPrd(p)).catch(() => {})
-  const agreed = p.prd?.text?.trim() ? (() => { const x = partsOf(p.prd!.text); return `The PRD (the agreement; Product's part wins):\n${'## Product: what we agreed'}\n${(x.product || '(nothing agreed yet)').slice(0, 8000)}\n## Engineering decisions\n${(x.eng || '(none yet)').slice(-3000)}` })() : 'There is no PRD yet: once something is agreed, write it down with op prd.'
-  const told = p.refused?.length ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n` : ''
+  const agreed = p.prd?.text?.trim()
+    ? (() => {
+        const x = partsOf(p.prd!.text)
+        return `The PRD (the agreement; Product's part wins):\n${'## Product: what we agreed'}\n${(x.product || '(nothing agreed yet)').slice(0, 8000)}\n## Engineering decisions\n${(x.eng || '(none yet)').slice(-3000)}`
+      })()
+    : 'There is no PRD yet: once something is agreed, write it down with op prd.'
+  const told = p.refused?.length
+    ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
+    : ''
   p.refused = undefined
   const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
-  const child = spawnAgent(provider, [
-    '-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-    '--append-system-prompt', `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
-    // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
-    ...reach({ purpose: 'planner', provider, repo: ws, tools: [], allowed: config.agent.allowedTools.filter((t) => t.startsWith('mcp__')) }), '--disable-slash-commands', '--setting-sources', '',
-    '--model', 'planner', '--max-budget-usd', '3', // the planner's model (Settings → Models)
-    ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
-  ], { cwd: tmpdir(), purpose: 'planner' })
+  const child = spawnAgent(
+    provider,
+    [
+      '-p',
+      prompt,
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--include-partial-messages',
+      '--append-system-prompt',
+      `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}`,
+      // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
+      ...reach({
+        purpose: 'planner',
+        provider,
+        repo: ws,
+        tools: [],
+        allowed: config.agent.allowedTools.filter((t) => t.startsWith('mcp__')),
+      }),
+      '--disable-slash-commands',
+      '--setting-sources',
+      '',
+      '--model',
+      'planner',
+      '--max-budget-usd',
+      '3', // the planner's model (Settings → Models)
+      ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
+    ],
+    { cwd: tmpdir(), purpose: 'planner' },
+  )
   // the text as it streams: each finished line is an op (applied now) or part of the reply
-  let pending = '', reply = '', streamed = false, raw = '', err = '', cost = 0, final = ''
+  let pending = '',
+    reply = '',
+    streamed = false,
+    raw = '',
+    err = '',
+    cost = 0,
+    final = ''
   let saveSoon: NodeJS.Timeout | undefined
-  const flush = () => { saveSoon ??= setTimeout(() => { saveSoon = undefined; save() }, 250) }
+  const flush = () => {
+    saveSoon ??= setTimeout(() => {
+      saveSoon = undefined
+      save()
+    }, 250)
+  }
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
-  const line = (l: string) => { const raw = opOf(l), o = raw && withinRules(raw, rules); if (o && BOARD.has(o.op)) { const no = draft(p, o, turn); if (no) refused.push(no); else drew = true } else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {}); else if (o) apply(p, o, 'agent'); else reply += `${l}\n`; p.live = reply.replace(/\n{3,}/g, '\n\n').trim(); flush() }
-  const text$ = (t: string) => { pending += t; let i; while ((i = pending.indexOf('\n')) >= 0) { line(pending.slice(0, i)); pending = pending.slice(i + 1) } p.live = (reply + (opOf(pending) || pending.trimStart().startsWith('@op') ? '' : pending)).trim() }
+  const line = (l: string) => {
+    const raw = opOf(l),
+      o = raw && withinRules(raw, rules)
+    if (o && BOARD.has(o.op)) {
+      const no = draft(p, o, turn)
+      if (no) refused.push(no)
+      else drew = true
+    } else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {})
+    else if (o) apply(p, o, 'agent')
+    else reply += `${l}\n`
+    p.live = reply.replace(/\n{3,}/g, '\n\n').trim()
+    flush()
+  }
+  const text$ = (t: string) => {
+    pending += t
+    let i
+    while ((i = pending.indexOf('\n')) >= 0) {
+      line(pending.slice(0, i))
+      pending = pending.slice(i + 1)
+    }
+    p.live = (reply + (opOf(pending) || pending.trimStart().startsWith('@op') ? '' : pending)).trim()
+  }
   child.stdout.on('data', (c: Buffer) => {
     raw += c
     let i
     while ((i = raw.indexOf('\n')) >= 0) {
-      const l = raw.slice(0, i); raw = raw.slice(i + 1)
+      const l = raw.slice(0, i)
+      raw = raw.slice(i + 1)
       try {
-        const m = JSON.parse(l) as { type: string; event?: { type: string; delta?: { type: string; text?: string } }; total_cost_usd?: number; result?: string }
-        if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta') { streamed = true; text$(m.event.delta.text ?? '') }
+        const m = JSON.parse(l) as {
+          type: string
+          event?: { type: string; delta?: { type: string; text?: string } }
+          total_cost_usd?: number
+          result?: string
+        }
+        if (
+          m.type === 'stream_event' &&
+          m.event?.type === 'content_block_delta' &&
+          m.event.delta?.type === 'text_delta'
+        ) {
+          streamed = true
+          text$(m.event.delta.text ?? '')
+        }
         // a new message of the agent's: what was pending is a whole line
-        else if (m.type === 'stream_event' && m.event?.type === 'content_block_stop' && pending) { line(pending); pending = '' }
-        else if (m.type === 'result') { cost = m.total_cost_usd ?? 0; final = m.result ?? '' }
-      } catch { /* not a JSON line */ }
+        else if (m.type === 'stream_event' && m.event?.type === 'content_block_stop' && pending) {
+          line(pending)
+          pending = ''
+        } else if (m.type === 'result') {
+          cost = m.total_cost_usd ?? 0
+          final = m.result ?? ''
+        }
+      } catch {
+        /* not a JSON line */
+      }
     }
   })
-  child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-400) })
+  child.stderr.on('data', (c: Buffer) => {
+    err = (err + c).slice(-400)
+  })
   let done = false
   const finish = (fail?: string) => {
-    if (done) return; done = true
+    if (done) return
+    done = true
     clearTimeout(saveSoon)
     // a provider that doesn't stream: its whole answer, read at once
     if (!streamed && final) for (const l of final.split('\n')) line(l)
     else if (pending) line(pending)
     // what didn't go into the draft, said under the reply and told to the planner at its next turn, so it never says
     // a change landed when it didn't
-    const notes = refused.length ? `\n\n_Not in the draft:_\n${[...new Set(refused)].slice(0, 12).map((x) => `- ${x}`).join('\n')}` : ''
+    const notes = refused.length
+      ? `\n\n_Not in the draft:_\n${[...new Set(refused)]
+          .slice(0, 12)
+          .map((x) => `- ${x}`)
+          .join('\n')}`
+      : ''
     p.refused = refused.length ? [...new Set(refused)].slice(0, 20) : undefined
     const said = (reply.replace(/\n{3,}/g, '\n\n').trim() + notes).trim()
     if (said || drew) p.messages.push({ who: 'agent', text: said, at: new Date().toISOString(), ...(drew && { turn }) })
-    Object.assign(p, { busy: false, live: undefined, costUsd: p.costUsd + cost, at: new Date().toISOString(), ...(said && { sessionId }), ...(fail && !said && { error: fail.slice(0, 300) }) })
+    Object.assign(p, {
+      busy: false,
+      live: undefined,
+      costUsd: p.costUsd + cost,
+      at: new Date().toISOString(),
+      ...(said && { sessionId }),
+      ...(fail && !said && { error: fail.slice(0, 300) }),
+    })
     save()
   }
   child.on('error', (e) => finish(e.message))
-  child.on('close', (code) => finish(code ? (err || `it stopped (${code})`) : undefined))
+  child.on('close', (code) => finish(code ? err || `it stopped (${code})` : undefined))
 }
 
 // --- into Linear ---------------------------------------------------------------------------------
 export async function linearTeams() {
-  const r = await gql<{ teams: { nodes: { id: string; key: string; name: string }[] } }>('{ teams(first: 100) { nodes { id key name } } }')
+  const r = await gql<{ teams: { nodes: { id: string; key: string; name: string }[] } }>(
+    '{ teams(first: 100) { nodes { id key name } } }',
+  )
   return r.teams.nodes
 }
 
 /** Parents before children: the order things are made in. */
 export function topDown(nodes: PlanNode[]): PlanNode[] {
-  const out: PlanNode[] = [], seen = new Set<string>()
-  const visit = (n: PlanNode) => { if (seen.has(n.id)) return; seen.add(n.id); const parent = nodes.find((x) => x.id === n.parent); if (parent) visit(parent); out.push(n) }
+  const out: PlanNode[] = [],
+    seen = new Set<string>()
+  const visit = (n: PlanNode) => {
+    if (seen.has(n.id)) return
+    seen.add(n.id)
+    const parent = nodes.find((x) => x.id === n.parent)
+    if (parent) visit(parent)
+    out.push(n)
+  }
   nodes.forEach(visit)
   return out
 }
@@ -429,59 +719,123 @@ export function topDown(nodes: PlanNode[]): PlanNode[] {
  * after a failure it continues where it stopped.
  */
 export async function create(id: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   // where the plan's organization manages its work (orgs.ts): GitHub issues in its repository, or Linear
-  const org = await planOrg(p), o = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)
+  const org = await planOrg(p),
+    o = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)
   if (o?.tracker === 'github') return createOnGithub(p, o)
   if (!p.team) throw new Error('Pick a Linear team first')
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
-  Object.assign(p, { creating: true, error: undefined }); forget(id); save()
+  Object.assign(p, { creating: true, error: undefined })
+  forget(id)
+  save()
   void (async () => {
     try {
       const goal = p.nodes.find((n) => n.kind === 'goal')
       if (goal && !goal.created) {
-        const r = await gql<{ projectCreate: { project: { id: string; url: string } } }>('mutation($i: ProjectCreateInput!) { projectCreate(input: $i) { project { id url } } }',
-          { i: { name: goal.title, teamIds: [p.team], description: [goal.description, p.brief].filter(Boolean).join('\n\n') } })
-        goal.created = r.projectCreate.project; save()
+        const r = await gql<{ projectCreate: { project: { id: string; url: string } } }>(
+          'mutation($i: ProjectCreateInput!) { projectCreate(input: $i) { project { id url } } }',
+          {
+            i: {
+              name: goal.title,
+              teamIds: [p.team],
+              description: [goal.description, p.brief].filter(Boolean).join('\n\n'),
+            },
+          },
+        )
+        goal.created = r.projectCreate.project
+        save()
       }
       const project = goal?.created?.id
-      const milestoneOf = (n: PlanNode): string | undefined => { let x: PlanNode | undefined = n; for (let i = 0; x && i < 50; i++) { x = p.nodes.find((y) => y.id === x!.parent); if (x?.kind === 'milestone') return x.created?.id } return undefined }
-      const parentIssue = (n: PlanNode) => { const x = p.nodes.find((y) => y.id === n.parent); return x && (x.kind === 'epic' || x.kind === 'ticket') ? x.created?.id : undefined }
+      const milestoneOf = (n: PlanNode): string | undefined => {
+        let x: PlanNode | undefined = n
+        for (let i = 0; x && i < 50; i++) {
+          x = p.nodes.find((y) => y.id === x!.parent)
+          if (x?.kind === 'milestone') return x.created?.id
+        }
+        return undefined
+      }
+      const parentIssue = (n: PlanNode) => {
+        const x = p.nodes.find((y) => y.id === n.parent)
+        return x && (x.kind === 'epic' || x.kind === 'ticket') ? x.created?.id : undefined
+      }
       const rules = rulesFor(org) // where each lands, its priority and its estimate, by the workspace's rules
       const states = new Map<string, string>() // the team's state of each type, looked up once per apply
       for (const n of topDown(p.nodes)) {
         if (n.created || n.kind === 'goal') continue
         if (n.kind === 'milestone') {
           if (!project) continue // a milestone needs the project: without a goal, its tickets go without one
-          const r = await gql<{ projectMilestoneCreate: { projectMilestone: { id: string } } }>('mutation($i: ProjectMilestoneCreateInput!) { projectMilestoneCreate(input: $i) { projectMilestone { id } } }',
-            { i: { projectId: project, name: n.title, description: n.description } })
-          n.created = { id: r.projectMilestoneCreate.projectMilestone.id, url: goal!.created!.url }; save(); continue
+          const r = await gql<{ projectMilestoneCreate: { projectMilestone: { id: string } } }>(
+            'mutation($i: ProjectMilestoneCreateInput!) { projectMilestoneCreate(input: $i) { projectMilestone { id } } }',
+            { i: { projectId: project, name: n.title, description: n.description } },
+          )
+          n.created = { id: r.projectMilestoneCreate.projectMilestone.id, url: goal!.created!.url }
+          save()
+          continue
         }
         // its status by the rules (auto: Triage while it needs refinement, Backlog once it is sure). Linear's own default,
         // Triage for everything, is hidden by most project views: a plan's tickets seemed never made
         const type = statusFor(n, rules)
-        if (!states.has(type)) states.set(type, await gql<{ workflowStates: { nodes: { id: string }[] } }>('query($t: ID!, $y: String!) { workflowStates(filter: { team: { id: { eq: $t } }, type: { eq: $y } }, first: 1) { nodes { id } } }', { t: p.team, y: type })
-          .then((x) => x.workflowStates.nodes[0]?.id ?? '', () => ''))
+        if (!states.has(type))
+          states.set(
+            type,
+            await gql<{ workflowStates: { nodes: { id: string }[] } }>(
+              'query($t: ID!, $y: String!) { workflowStates(filter: { team: { id: { eq: $t } }, type: { eq: $y } }, first: 1) { nodes { id } } }',
+              { t: p.team, y: type },
+            ).then(
+              (x) => x.workflowStates.nodes[0]?.id ?? '',
+              () => '',
+            ),
+          )
         const backlog = states.get(type)
-        const r = await gql<{ issueCreate: { issue: { id: string; identifier: string; url: string } } }>('mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { id identifier url } } }', {
-          i: {
-            teamId: p.team, ...(backlog && { stateId: backlog }), title: n.title, description: [n.refine ? `**Needs refinement:** ${n.refine}` : '', n.description, rules.estimates && n.estimate ? `Estimate: ${n.estimate} points` : ''].filter(Boolean).join('\n\n') || undefined,
-            priority: allowedPriority(n.priority, rules), parentId: parentIssue(n), projectId: project, projectMilestoneId: milestoneOf(n),
+        const r = await gql<{ issueCreate: { issue: { id: string; identifier: string; url: string } } }>(
+          'mutation($i: IssueCreateInput!) { issueCreate(input: $i) { issue { id identifier url } } }',
+          {
+            i: {
+              teamId: p.team,
+              ...(backlog && { stateId: backlog }),
+              title: n.title,
+              description:
+                [
+                  n.refine ? `**Needs refinement:** ${n.refine}` : '',
+                  n.description,
+                  rules.estimates && n.estimate ? `Estimate: ${n.estimate} points` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n\n') || undefined,
+              priority: allowedPriority(n.priority, rules),
+              parentId: parentIssue(n),
+              projectId: project,
+              projectMilestoneId: milestoneOf(n),
+            },
           },
-        })
-        n.created = r.issueCreate.issue; save()
+        )
+        n.created = r.issueCreate.issue
+        save()
       }
       // dependencies between issues (one with a milestone or the goal at either end is the order of the phases)
-      const issue = (id: string) => { const n = p.nodes.find((x) => x.id === id); return n && (n.kind === 'epic' || n.kind === 'ticket') ? n.created?.id : undefined }
+      const issue = (id: string) => {
+        const n = p.nodes.find((x) => x.id === id)
+        return n && (n.kind === 'epic' || n.kind === 'ticket') ? n.created?.id : undefined
+      }
       const made = (p.related ??= [])
       for (const l of p.links) {
-        const a = issue(l.from), b = issue(l.to), key = `${l.from}>${l.to}`
+        const a = issue(l.from),
+          b = issue(l.to),
+          key = `${l.from}>${l.to}`
         if (!a || !b || made.includes(key)) continue
-        await gql('mutation($i: IssueRelationCreateInput!) { issueRelationCreate(input: $i) { success } }', { i: { issueId: a, relatedIssueId: b, type: 'blocks' } })
-        made.push(key); save()
+        await gql('mutation($i: IssueRelationCreateInput!) { issueRelationCreate(input: $i) { success } }', {
+          i: { issueId: a, relatedIssueId: b, type: 'blocks' },
+        })
+        made.push(key)
+        save()
       }
-    } catch (e) { p.error = (e as Error).message.slice(0, 300) }
-    p.creating = false; save()
+    } catch (e) {
+      p.error = (e as Error).message.slice(0, 300)
+    }
+    p.creating = false
+    save()
   })()
   return p
 }
@@ -499,34 +853,65 @@ async function intoProject(p: Plan, repo: string, title: string) {
   const [owner, name] = repo.split('/')
   try {
     if (!p.ghProject) {
-      const r = await graphql<{ repository: { id: string; owner: { id: string } } }>('query($o: String!, $n: String!) { repository(owner: $o, name: $n) { id owner { id } } }', { o: owner, n: name })
-      const made = await graphql<{ createProjectV2: { projectV2: { id: string; url: string } } }>('mutation($i: CreateProjectV2Input!) { createProjectV2(input: $i) { projectV2 { id url } } }',
-        { i: { ownerId: r.repository.owner.id, title: title.slice(0, 120), repositoryId: r.repository.id } })
-      p.ghProject = { ...made.createProjectV2.projectV2, added: [] }; save()
+      const r = await graphql<{ repository: { id: string; owner: { id: string } } }>(
+        'query($o: String!, $n: String!) { repository(owner: $o, name: $n) { id owner { id } } }',
+        { o: owner, n: name },
+      )
+      const made = await graphql<{ createProjectV2: { projectV2: { id: string; url: string } } }>(
+        'mutation($i: CreateProjectV2Input!) { createProjectV2(input: $i) { projectV2 { id url } } }',
+        { i: { ownerId: r.repository.owner.id, title: title.slice(0, 120), repositoryId: r.repository.id } },
+      )
+      p.ghProject = { ...made.createProjectV2.projectV2, added: [] }
+      save()
     }
     for (const n of p.nodes) {
-      if ((n.kind !== 'epic' && n.kind !== 'ticket') || !n.created?.identifier?.startsWith('#') || p.ghProject.added.includes(n.id)) continue
+      if (
+        (n.kind !== 'epic' && n.kind !== 'ticket') ||
+        !n.created?.identifier?.startsWith('#') ||
+        p.ghProject.added.includes(n.id)
+      )
+        continue
       // made before its GitHub id was kept: asked for it by its number
-      if (!n.created.node) { n.created.node = (await gh<{ node_id: string }>(`/repos/${repo}/issues/${n.created.identifier.slice(1)}`)).node_id; save() }
-      await graphql('mutation($i: AddProjectV2ItemByIdInput!) { addProjectV2ItemById(input: $i) { item { id } } }', { i: { projectId: p.ghProject.id, contentId: n.created.node } })
-      p.ghProject.added.push(n.id); save()
+      if (!n.created.node) {
+        n.created.node = (
+          await gh<{ node_id: string }>(`/repos/${repo}/issues/${n.created.identifier.slice(1)}`)
+        ).node_id
+        save()
+      }
+      await graphql('mutation($i: AddProjectV2ItemByIdInput!) { addProjectV2ItemById(input: $i) { item { id } } }', {
+        i: { projectId: p.ghProject.id, contentId: n.created.node },
+      })
+      p.ghProject.added.push(n.id)
+      save()
     }
   } catch (e) {
     const m = (e as Error).message
-    throw new Error(/scope|permission|not accessible|resource not accessible/i.test(m)
-      ? `The issues are made, but GitHub didn't let Concierge make the project: its GitHub sign-in needs the "project" permission. Sign in again (the new sign-in asks for it), then Add to a GitHub project`
-      : `The issues are made, but not the project: ${m}`)
+    throw new Error(
+      /scope|permission|not accessible|resource not accessible/i.test(m)
+        ? `The issues are made, but GitHub didn't let Concierge make the project: its GitHub sign-in needs the "project" permission. Sign in again (the new sign-in asks for it), then Add to a GitHub project`
+        : `The issues are made, but not the project: ${m}`,
+    )
   }
 }
 
 /** Issues made before projects (or before the permission): put them in one now. */
 export async function addToProject(id: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
-  const org = await planOrg(p), o = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
+  const org = await planOrg(p),
+    o = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)
   if (o?.tracker !== 'github' || !o.repos[0]) throw new Error('This plan is not on GitHub')
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
-  Object.assign(p, { creating: true, error: undefined }); save()
-  void intoProject(p, o.repos[0], p.nodes.find((n) => n.kind === 'goal')?.title ?? p.title).catch((e: Error) => { p.error = e.message.slice(0, 300) }).finally(() => { p.creating = false; save() })
+  Object.assign(p, { creating: true, error: undefined })
+  save()
+  void intoProject(p, o.repos[0], p.nodes.find((n) => n.kind === 'goal')?.title ?? p.title)
+    .catch((e: Error) => {
+      p.error = e.message.slice(0, 300)
+    })
+    .finally(() => {
+      p.creating = false
+      save()
+    })
   return p
 }
 
@@ -534,50 +919,125 @@ async function createOnGithub(p: Plan, o: Org) {
   const repo = o.repos[0] // ponytail: the organization's first watched repository; a pick per plan when an organization's work spans several
   if (!repo) throw new Error(`${o.owner} has no repository here to put the issues in: add one in Settings → Workspaces`)
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
-  Object.assign(p, { creating: true, error: undefined }); forget(p.id); save()
+  Object.assign(p, { creating: true, error: undefined })
+  forget(p.id)
+  save()
   void (async () => {
     try {
       const milestone = async (n: PlanNode, extra = '') => {
-        const r = await ghSend<{ number: number; html_url: string }>('POST', `/repos/${repo}/milestones`, { title: n.title.slice(0, 250), description: [n.description, extra].filter(Boolean).join('\n\n').slice(0, 2000) || undefined, ...(n.target && { due_on: new Date(n.target).toISOString() }) })
-        n.created = { id: String(r.number), url: r.html_url }; save()
+        const r = await ghSend<{ number: number; html_url: string }>('POST', `/repos/${repo}/milestones`, {
+          title: n.title.slice(0, 250),
+          description: [n.description, extra].filter(Boolean).join('\n\n').slice(0, 2000) || undefined,
+          ...(n.target && { due_on: new Date(n.target).toISOString() }),
+        })
+        n.created = { id: String(r.number), url: r.html_url }
+        save()
       }
       const me = (await getMe().catch(() => undefined))?.login // assigned to you: Ship lists them as your tickets
       const goal = p.nodes.find((n) => n.kind === 'goal')
       if (goal && !goal.created) await milestone(goal, p.brief)
-      const milestoneOf = (n: PlanNode): number | undefined => { let x: PlanNode | undefined = n; for (let i = 0; x && i < 50; i++) { x = p.nodes.find((y) => y.id === x!.parent); if (x?.kind === 'milestone' && x.created) return Number(x.created.id) } return goal?.created ? Number(goal.created.id) : undefined }
+      const milestoneOf = (n: PlanNode): number | undefined => {
+        let x: PlanNode | undefined = n
+        for (let i = 0; x && i < 50; i++) {
+          x = p.nodes.find((y) => y.id === x!.parent)
+          if (x?.kind === 'milestone' && x.created) return Number(x.created.id)
+        }
+        return goal?.created ? Number(goal.created.id) : undefined
+      }
       for (const n of topDown(p.nodes)) {
         if (n.created || n.kind === 'goal') continue
-        if (n.kind === 'milestone') { await milestone(n); continue }
-        const body = [n.refine ? `**Needs refinement:** ${n.refine}` : '', n.description, n.estimate ? `Estimate: ${n.estimate} points` : ''].filter(Boolean).join('\n\n')
-        const r = await ghSend<{ id: number; node_id: string; number: number; html_url: string }>('POST', `/repos/${repo}/issues`, { title: n.title.slice(0, 250), ...(body && { body }), ...(milestoneOf(n) && { milestone: milestoneOf(n) }), ...(me && { assignees: [me] }) })
-        n.created = { id: String(r.id), identifier: `#${r.number}`, url: r.html_url, node: r.node_id }; save()
+        if (n.kind === 'milestone') {
+          await milestone(n)
+          continue
+        }
+        const body = [
+          n.refine ? `**Needs refinement:** ${n.refine}` : '',
+          n.description,
+          n.estimate ? `Estimate: ${n.estimate} points` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        const r = await ghSend<{ id: number; node_id: string; number: number; html_url: string }>(
+          'POST',
+          `/repos/${repo}/issues`,
+          {
+            title: n.title.slice(0, 250),
+            ...(body && { body }),
+            ...(milestoneOf(n) && { milestone: milestoneOf(n) }),
+            ...(me && { assignees: [me] }),
+          },
+        )
+        n.created = { id: String(r.id), identifier: `#${r.number}`, url: r.html_url, node: r.node_id }
+        save()
         // under its epic (or the ticket it splits): GitHub's sub-issues
         const up = p.nodes.find((y) => y.id === n.parent)
         if (up && (up.kind === 'epic' || up.kind === 'ticket') && up.created?.identifier) {
-          await ghSend('POST', `/repos/${repo}/issues/${up.created.identifier.slice(1)}/sub_issues`, { sub_issue_id: r.id }).catch((e: Error) => console.warn(`plan ${p.id}: sub-issue ${r.number} under ${up.created!.identifier}: ${e.message}`))
+          await ghSend('POST', `/repos/${repo}/issues/${up.created.identifier.slice(1)}/sub_issues`, {
+            sub_issue_id: r.id,
+          }).catch((e: Error) =>
+            console.warn(`plan ${p.id}: sub-issue ${r.number} under ${up.created!.identifier}: ${e.message}`),
+          )
         }
       }
       await intoProject(p, repo, goal?.title ?? p.title)
-    } catch (e) { p.error = (e as Error).message.slice(0, 300) }
-    p.creating = false; save()
+    } catch (e) {
+      p.error = (e as Error).message.slice(0, 300)
+    }
+    p.creating = false
+    save()
   })()
   return p
 }
 
 // --- an existing Linear project ------------------------------------------------------------------
 type LProject = {
-  id: string; name: string; url: string; description?: string; content?: string; startDate?: string; targetDate?: string
-  lead?: { id: string; name: string }; members: { nodes: { id: string; name: string }[] }; teams: { nodes: { id: string }[] }
+  id: string
+  name: string
+  url: string
+  description?: string
+  content?: string
+  startDate?: string
+  targetDate?: string
+  lead?: { id: string; name: string }
+  members: { nodes: { id: string; name: string }[] }
+  teams: { nodes: { id: string }[] }
   projectMilestones: { nodes: { id: string; name: string; targetDate?: string; description?: string }[] }
-  issues: { nodes: { id: string; identifier: string; title: string; description?: string; priority?: number; estimate?: number; url: string
-    state: { name: string; type: string }; assignee?: { id: string; name: string }; parent?: { id: string }; projectMilestone?: { id: string }
-    relations: { nodes: { type: string; relatedIssue: { id: string } }[] } }[] }
+  issues: {
+    nodes: {
+      id: string
+      identifier: string
+      title: string
+      description?: string
+      priority?: number
+      estimate?: number
+      url: string
+      state: { name: string; type: string }
+      assignee?: { id: string; name: string }
+      parent?: { id: string }
+      projectMilestone?: { id: string }
+      relations: { nodes: { type: string; relatedIssue: { id: string } }[] }
+    }[]
+  }
 }
 /** Projects to contribute to: the latest first, and whether you lead each. */
 export async function linearProjects() {
-  const r = await gql<{ viewer: { id: string }; projects: { nodes: { id: string; name: string; state: string; targetDate?: string; lead?: { id: string; name: string } }[] } }>(
-    '{ viewer { id } projects(first: 100, orderBy: updatedAt) { nodes { id name state targetDate lead { id name } } } }')
-  return r.projects.nodes.filter((x) => x.state !== 'completed' && x.state !== 'canceled').map((x) => ({ id: x.id, name: x.name, targetDate: x.targetDate, lead: x.lead?.name, mine: x.lead?.id === r.viewer.id }))
+  const r = await gql<{
+    viewer: { id: string }
+    projects: {
+      nodes: { id: string; name: string; state: string; targetDate?: string; lead?: { id: string; name: string } }[]
+    }
+  }>(
+    '{ viewer { id } projects(first: 100, orderBy: updatedAt) { nodes { id name state targetDate lead { id name } } } }',
+  )
+  return r.projects.nodes
+    .filter((x) => x.state !== 'completed' && x.state !== 'canceled')
+    .map((x) => ({
+      id: x.id,
+      name: x.name,
+      targetDate: x.targetDate,
+      lead: x.lead?.name,
+      mine: x.lead?.id === r.viewer.id,
+    }))
 }
 const PROJECT = `query($id: String!) { viewer { id } project(id: $id) {
   id name url description content startDate targetDate lead { id name } members { nodes { id name } } teams { nodes { id } }
@@ -591,7 +1051,9 @@ async function projectOf(id: string): Promise<{ viewer: string; project: LProjec
   const r = await gql<{ viewer: { id: string }; project: Omit<LProject, 'issues'> }>(PROJECT, { id })
   const issues: LProject['issues']['nodes'] = []
   for (let after: string | undefined, i = 0; i < 20; i++) {
-    const q = await gql<{ project: { issues: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: LProject['issues']['nodes'] } } }>(ISSUES, { id, after })
+    const q = await gql<{
+      project: { issues: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: LProject['issues']['nodes'] } }
+    }>(ISSUES, { id, after })
     issues.push(...q.project.issues.nodes)
     if (!q.project.issues.pageInfo.hasNextPage) break
     after = q.project.issues.pageInfo.endCursor
@@ -601,24 +1063,66 @@ async function projectOf(id: string): Promise<{ viewer: string; project: LProjec
 
 /** Bring a project into the plan, or bring the plan up to date with it: what is in Linear is the truth for what is there. */
 export function mergeProject(p: Plan, pr: LProject, viewer: string) {
-  p.project = { id: pr.id, name: pr.name, url: pr.url, lead: pr.lead?.id === viewer, leadName: pr.lead?.name, vision: pr.content || pr.description || '', startDate: pr.startDate, targetDate: pr.targetDate, members: pr.members.nodes.length, syncedAt: new Date().toISOString() }
+  p.project = {
+    id: pr.id,
+    name: pr.name,
+    url: pr.url,
+    lead: pr.lead?.id === viewer,
+    leadName: pr.lead?.name,
+    vision: pr.content || pr.description || '',
+    startDate: pr.startDate,
+    targetDate: pr.targetDate,
+    members: pr.members.nodes.length,
+    syncedAt: new Date().toISOString(),
+  }
   p.team ??= pr.teams.nodes[0]?.id
   p.members = pr.members.nodes.map((m) => ({ id: m.id, name: m.name }))
   const byLinear = new Map(p.nodes.filter((n) => n.created).map((n) => [n.created!.id, n]))
   let goal = p.nodes.find((n) => n.kind === 'goal')
-  if (!goal) { goal = { id: 'g', kind: 'goal', title: pr.name }; p.nodes.unshift(goal) }
+  if (!goal) {
+    goal = { id: 'g', kind: 'goal', title: pr.name }
+    p.nodes.unshift(goal)
+  }
   Object.assign(goal, { title: pr.name, created: { id: pr.id, url: pr.url } })
   const idOf = new Map<string, string>([[pr.id, goal.id]])
   for (const m of pr.projectMilestones.nodes) {
-    const n = byLinear.get(m.id) ?? (() => { const x: PlanNode = { id: `m:${m.id.slice(0, 6)}`, kind: 'milestone', title: m.name }; p.nodes.push(x); return x })()
-    Object.assign(n, { title: m.name, kind: 'milestone', parent: goal.id, target: m.targetDate, description: m.description, created: { id: m.id, url: pr.url } })
+    const n =
+      byLinear.get(m.id) ??
+      (() => {
+        const x: PlanNode = { id: `m:${m.id.slice(0, 6)}`, kind: 'milestone', title: m.name }
+        p.nodes.push(x)
+        return x
+      })()
+    Object.assign(n, {
+      title: m.name,
+      kind: 'milestone',
+      parent: goal.id,
+      target: m.targetDate,
+      description: m.description,
+      created: { id: m.id, url: pr.url },
+    })
     idOf.set(m.id, n.id)
   }
   const hasKids = new Set(pr.issues.nodes.map((i) => i.parent?.id).filter(Boolean))
   for (const i of pr.issues.nodes) {
-    const n = byLinear.get(i.id) ?? (() => { const x: PlanNode = { id: i.identifier, kind: 'ticket', title: i.title }; p.nodes.push(x); return x })()
-    Object.assign(n, { title: i.title, kind: hasKids.has(i.id) ? 'epic' : 'ticket', description: i.description, priority: i.priority || undefined, estimate: i.estimate || undefined,
-      state: i.state, assignee: i.assignee?.name, assigneeId: i.assignee?.id, created: { id: i.id, identifier: i.identifier, url: i.url } })
+    const n =
+      byLinear.get(i.id) ??
+      (() => {
+        const x: PlanNode = { id: i.identifier, kind: 'ticket', title: i.title }
+        p.nodes.push(x)
+        return x
+      })()
+    Object.assign(n, {
+      title: i.title,
+      kind: hasKids.has(i.id) ? 'epic' : 'ticket',
+      description: i.description,
+      priority: i.priority || undefined,
+      estimate: i.estimate || undefined,
+      state: i.state,
+      assignee: i.assignee?.name,
+      assigneeId: i.assignee?.id,
+      created: { id: i.id, identifier: i.identifier, url: i.url },
+    })
     idOf.set(i.id, n.id)
   }
   // parents, once every node has its id: its parent issue, else its milestone, else the project
@@ -627,27 +1131,43 @@ export function mergeProject(p: Plan, pr: LProject, viewer: string) {
     n.parent = (i.parent && idOf.get(i.parent.id)) || (i.projectMilestone && idOf.get(i.projectMilestone.id)) || goal.id
   }
   const made = (p.related ??= [])
-  for (const i of pr.issues.nodes) for (const rel of i.relations.nodes) {
-    const from = idOf.get(i.id), to = idOf.get(rel.relatedIssue.id)
-    if (rel.type !== 'blocks' || !from || !to) continue
-    if (!p.links.some((l) => l.from === from && l.to === to)) p.links.push({ from, to })
-    if (!made.includes(`${from}>${to}`)) made.push(`${from}>${to}`)
-  }
+  for (const i of pr.issues.nodes)
+    for (const rel of i.relations.nodes) {
+      const from = idOf.get(i.id),
+        to = idOf.get(rel.relatedIssue.id)
+      if (rel.type !== 'blocks' || !from || !to) continue
+      if (!p.links.some((l) => l.from === from && l.to === to)) p.links.push({ from, to })
+      if (!made.includes(`${from}>${to}`)) made.push(`${from}>${to}`)
+    }
 }
 export async function linkProject(id: string, projectId: string) {
-  const p = planOf(id); if (!p) throw new Error('No such plan')
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
   const r = await projectOf(projectId)
   mergeProject(p, r.project, r.viewer)
-  forget(id); p.at = new Date().toISOString(); save()
+  forget(id)
+  p.at = new Date().toISOString()
+  save()
   return p
 }
-export const syncProject = (id: string) => { const p = planOf(id); if (!p?.project) throw new Error('Not linked to a Linear project'); return linkProject(id, p.project.id) }
+export const syncProject = (id: string) => {
+  const p = planOf(id)
+  if (!p?.project) throw new Error('Not linked to a Linear project')
+  return linkProject(id, p.project.id)
+}
 
 /** The proposed vision, into the project (only one you lead): its long description in Linear. */
 export async function applyVision(id: string) {
-  const p = planOf(id); if (!p?.project || !p.vision) throw new Error('No new vision to apply')
-  if (!p.project.lead) throw new Error(`Only the project's lead (${p.project.leadName ?? 'someone else'}) changes its vision`)
-  await gql('mutation($id: String!, $i: ProjectUpdateInput!) { projectUpdate(id: $id, input: $i) { success } }', { id: p.project.id, i: { content: p.vision } })
-  p.project.vision = p.vision; p.vision = undefined; save()
+  const p = planOf(id)
+  if (!p?.project || !p.vision) throw new Error('No new vision to apply')
+  if (!p.project.lead)
+    throw new Error(`Only the project's lead (${p.project.leadName ?? 'someone else'}) changes its vision`)
+  await gql('mutation($id: String!, $i: ProjectUpdateInput!) { projectUpdate(id: $id, input: $i) { success } }', {
+    id: p.project.id,
+    i: { content: p.vision },
+  })
+  p.project.vision = p.vision
+  p.vision = undefined
+  save()
   return p
 }

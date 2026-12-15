@@ -9,17 +9,40 @@ const home = mkdtempSync(join(tmpdir(), 'deck-home-'))
 process.env.HOME = home
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'deck-state-'))
 const org = join(home, '.claude', 'skills', 'synced', 'org1')
-for (const n of ['investigate-dev', 'pdf']) { mkdirSync(join(org, n), { recursive: true }); writeFileSync(join(org, n, 'SKILL.md'), `# ${n}`) }
-writeFileSync(join(org, 'manifest.json'), JSON.stringify({ skills: [
-  { name: 'investigate-dev', description: 'Debug the dev environment', source: 'custom', creatorType: 'user', updatedAt: '2026-09-08T00:00:00Z' },
-  { name: 'pdf', description: 'Read PDFs', source: 'anthropic', creatorType: 'anthropic', updatedAt: '2026-07-10T00:00:00Z' },
-] }))
+for (const n of ['investigate-dev', 'pdf']) {
+  mkdirSync(join(org, n), { recursive: true })
+  writeFileSync(join(org, n, 'SKILL.md'), `# ${n}`)
+}
+writeFileSync(
+  join(org, 'manifest.json'),
+  JSON.stringify({
+    skills: [
+      {
+        name: 'investigate-dev',
+        description: 'Debug the dev environment',
+        source: 'custom',
+        creatorType: 'user',
+        updatedAt: '2026-09-08T00:00:00Z',
+      },
+      {
+        name: 'pdf',
+        description: 'Read PDFs',
+        source: 'anthropic',
+        creatorType: 'anthropic',
+        updatedAt: '2026-07-10T00:00:00Z',
+      },
+    ],
+  }),
+)
 
 test('org skills: mirrored, offered by fit, and counted when a run loads one', async () => {
   const { orgSkills, skillsIn, skillsNote, syncOrgSkills, setMode } = await import('./orgSkills.ts')
   const { STATE_DIR } = await import('./store.ts')
   await syncOrgSkills()
-  assert.equal(readFileSync(join(STATE_DIR, 'org-skills', 'skills', 'investigate-dev', 'SKILL.md'), 'utf8'), '# investigate-dev')
+  assert.equal(
+    readFileSync(join(STATE_DIR, 'org-skills', 'skills', 'investigate-dev', 'SKILL.md'), 'utf8'),
+    '# investigate-dev',
+  )
   const dev = orgSkills().find((s) => s.name === 'investigate-dev')!
   assert.equal(dev.mode, 'auto') // the company's own: offered
   assert.equal(orgSkills().find((s) => s.name === 'pdf')!.mode, 'off') // Anthropic's examples: not unless asked
@@ -28,7 +51,10 @@ test('org skills: mirrored, offered by fit, and counted when a run loads one', a
   assert.doesNotMatch(skillsNote(), /pdf/)
   setMode('pdf', 'always')
   assert.match(skillsNote(), /on every run: pdf/)
-  const call = (name: string, input: object) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } })
+  const call = (name: string, input: object) => ({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', name, input }] },
+  })
   assert.deepEqual(skillsIn(call('Skill', { skill: 'anthropic-skills:investigate-dev' })), ['investigate-dev'])
   assert.deepEqual(skillsIn(call('Read', { file_path: `${org}/investigate-dev/SKILL.md` })), ['investigate-dev'])
   assert.deepEqual(skillsIn(call('Skill', { skill: 'revise' })), []) // not an org skill

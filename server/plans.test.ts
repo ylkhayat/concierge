@@ -3,7 +3,17 @@ import { withinRules } from './planRules.ts'
 import { test } from 'node:test'
 import { draft, apply, opOf, topDown, type Plan } from './plans.ts'
 
-const blank = (): Plan => ({ id: 'x', title: 't', brief: '', method: 'agile', nodes: [], links: [], messages: [], costUsd: 0, at: '' })
+const blank = (): Plan => ({
+  id: 'x',
+  title: 't',
+  brief: '',
+  method: 'agile',
+  nodes: [],
+  links: [],
+  messages: [],
+  costUsd: 0,
+  at: '',
+})
 
 test('op lines are read, other lines are not', () => {
   assert.deepEqual(opOf('@op {"op":"link","from":"a","to":"b"}'), { op: 'link', from: 'a', to: 'b' })
@@ -26,23 +36,58 @@ test('the map: adds, parents, links without loops, removal takes children', () =
   assert.equal(p.nodes.filter((n) => n.id === 't1').length, 1)
   assert.equal(p.nodes.find((n) => n.id === 't1')!.title, 'T1 renamed')
   apply(p, { op: 'remove', id: 'e1' }, 'you')
-  assert.deepEqual(p.nodes.map((n) => n.id), ['g', 't2'])
+  assert.deepEqual(
+    p.nodes.map((n) => n.id),
+    ['g', 't2'],
+  )
   assert.equal(p.links.length, 0)
 })
 
 test('parents come before their children', () => {
-  const order = topDown([{ id: 't', kind: 'ticket', title: '', parent: 'e' }, { id: 'e', kind: 'epic', title: '', parent: 'g' }, { id: 'g', kind: 'goal', title: '' }]).map((n) => n.id)
+  const order = topDown([
+    { id: 't', kind: 'ticket', title: '', parent: 'e' },
+    { id: 'e', kind: 'epic', title: '', parent: 'g' },
+    { id: 'g', kind: 'goal', title: '' },
+  ]).map((n) => n.id)
   assert.deepEqual(order, ['g', 'e', 't'])
 })
 
 test('an existing project comes in as the map: milestones, epics, tickets, blocks; Linear items stay as Linear has them', async () => {
   const { mergeProject } = await import('./plans.ts')
   const p = blank()
-  const issue = (id: string, identifier: string, extra: object = {}) => ({ id, identifier, title: identifier, url: `u/${identifier}`, state: { name: 'Todo', type: 'unstarted' }, relations: { nodes: [] }, ...extra })
+  const issue = (id: string, identifier: string, extra: object = {}) => ({
+    id,
+    identifier,
+    title: identifier,
+    url: `u/${identifier}`,
+    state: { name: 'Todo', type: 'unstarted' },
+    relations: { nodes: [] },
+    ...extra,
+  })
   const pr = {
-    id: 'P', name: 'Seats', url: 'u/P', content: 'Vision', lead: { id: 'me', name: 'Me' }, members: { nodes: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Ben' }] }, teams: { nodes: [{ id: 'T' }] },
+    id: 'P',
+    name: 'Seats',
+    url: 'u/P',
+    content: 'Vision',
+    lead: { id: 'me', name: 'Me' },
+    members: {
+      nodes: [
+        { id: 'a', name: 'Ana' },
+        { id: 'b', name: 'Ben' },
+      ],
+    },
+    teams: { nodes: [{ id: 'T' }] },
     projectMilestones: { nodes: [{ id: 'M1xxxxx', name: 'Beta' }] },
-    issues: { nodes: [issue('E', 'ENG-1'), issue('A', 'ENG-2', { parent: { id: 'E' }, relations: { nodes: [{ type: 'blocks', relatedIssue: { id: 'B' } }] } }), issue('B', 'ENG-3', { projectMilestone: { id: 'M1xxxxx' } })] },
+    issues: {
+      nodes: [
+        issue('E', 'ENG-1'),
+        issue('A', 'ENG-2', {
+          parent: { id: 'E' },
+          relations: { nodes: [{ type: 'blocks', relatedIssue: { id: 'B' } }] },
+        }),
+        issue('B', 'ENG-3', { projectMilestone: { id: 'M1xxxxx' } }),
+      ],
+    },
   }
   mergeProject(p, pr, 'me')
   assert.equal(p.project!.lead, true)
@@ -64,9 +109,13 @@ test('an existing project comes in as the map: milestones, epics, tickets, block
 
 test('the agent asks with options and suggests what is next: kept for the page, malformed ones dropped', () => {
   const p = blank()
-  assert.ok(apply(p, { op: 'ask', q: 'Emails while paused?', options: ['All', 'Billing only', 'None'], pick: 1 }, 'agent'))
+  assert.ok(
+    apply(p, { op: 'ask', q: 'Emails while paused?', options: ['All', 'Billing only', 'None'], pick: 1 }, 'agent'),
+  )
   assert.ok(!apply(p, { op: 'ask', q: 'One option only', options: ['Yes'] }, 'agent'))
-  assert.ok(apply(p, { op: 'next', items: ['Fit it to 6 weeks', 'Add acceptance criteria', 'a', 'b', 'too many'] }, 'agent'))
+  assert.ok(
+    apply(p, { op: 'next', items: ['Fit it to 6 weeks', 'Add acceptance criteria', 'a', 'b', 'too many'] }, 'agent'),
+  )
   assert.deepEqual(p.asks, [{ q: 'Emails while paused?', options: ['All', 'Billing only', 'None'], pick: 1 }])
   assert.equal(p.suggest!.length, 4)
 })
@@ -78,8 +127,24 @@ test('the angles not explored yet: the whole list each reply, under a node only 
   assert.equal(p.nodes[1].refine, 'pick the provider')
   apply(p, { op: 'update', id: 't1', refine: '' }, 'you')
   assert.equal(p.nodes[1].refine, undefined)
-  assert.ok(apply(p, { op: 'gaps', items: [{ area: 'Compliance', title: 'GDPR assessment', why: 'personal data', under: 'g' }, { area: 'security', title: 'Roles', why: 'who sees what', under: 'nope' }, { area: 'x', title: '', why: '' }] }, 'agent'))
-  assert.deepEqual(p.gaps, [{ id: 'gap0', area: 'compliance', title: 'GDPR assessment', why: 'personal data', under: 'g' }, { id: 'gap1', area: 'security', title: 'Roles', why: 'who sees what' }])
+  assert.ok(
+    apply(
+      p,
+      {
+        op: 'gaps',
+        items: [
+          { area: 'Compliance', title: 'GDPR assessment', why: 'personal data', under: 'g' },
+          { area: 'security', title: 'Roles', why: 'who sees what', under: 'nope' },
+          { area: 'x', title: '', why: '' },
+        ],
+      },
+      'agent',
+    ),
+  )
+  assert.deepEqual(p.gaps, [
+    { id: 'gap0', area: 'compliance', title: 'GDPR assessment', why: 'personal data', under: 'g' },
+    { id: 'gap1', area: 'security', title: 'Roles', why: 'who sees what' },
+  ])
   apply(p, { op: 'gaps', items: [] }, 'agent')
   assert.deepEqual(p.gaps, [])
 })
@@ -87,8 +152,16 @@ test('the angles not explored yet: the whole list each reply, under a node only 
 test('a scenario is kept until applied; Apply makes its moves in the plan and clears it (nothing in Linear: no writes)', async () => {
   const { newPlan, edit, setScenario, applyScenario, planOf } = await import('./plans.ts')
   const p = newPlan('S', 'brief')
-  edit(p.id, [{ op: 'add', id: 'g', kind: 'goal', title: 'G' }, { op: 'add', id: 'e', kind: 'epic', title: 'E', parent: 'g' }, { op: 'add', id: 'a', kind: 'ticket', title: 'A', parent: 'e', estimate: 3 }])
-  setScenario(p.id, [{ op: 'move', id: 'a', cut: true }, { op: 'update', id: 'a', title: 'A2' }, { op: 'next', items: ['x'] } as never])
+  edit(p.id, [
+    { op: 'add', id: 'g', kind: 'goal', title: 'G' },
+    { op: 'add', id: 'e', kind: 'epic', title: 'E', parent: 'g' },
+    { op: 'add', id: 'a', kind: 'ticket', title: 'A', parent: 'e', estimate: 3 },
+  ])
+  setScenario(p.id, [
+    { op: 'move', id: 'a', cut: true },
+    { op: 'update', id: 'a', title: 'A2' },
+    { op: 'next', items: ['x'] } as never,
+  ])
   assert.equal(planOf(p.id).scenario?.ops.length, 2) // changes to the map are kept, reply ops are not
   assert.equal(planOf(p.id).nodes.find((n) => n.id === 'a')!.parent, 'e') // not applied yet
   const r = await applyScenario(p.id)
@@ -105,9 +178,12 @@ test('undo and redo: each edit and scenario change is a step; Linear ends the hi
   edit(p.id, [{ op: 'update', id: 't1', title: 'Two' }])
   setScenario(p.id, [{ op: 'move', id: 't1', cut: true }])
   assert.equal(withHistory(p)!.undo, 3)
-  undoRedo(p.id, true); assert.equal(p.scenario, undefined)
-  undoRedo(p.id, true); assert.equal(p.nodes[0].title, 'One')
-  undoRedo(p.id, false); assert.equal(p.nodes[0].title, 'Two')
+  undoRedo(p.id, true)
+  assert.equal(p.scenario, undefined)
+  undoRedo(p.id, true)
+  assert.equal(p.nodes[0].title, 'One')
+  undoRedo(p.id, false)
+  assert.equal(p.nodes[0].title, 'Two')
   assert.deepEqual([withHistory(p)!.undo, withHistory(p)!.redo], [2, 1])
   edit(p.id, [{ op: 'update', id: 't1', title: 'Three' }]) // a new change drops the redo
   assert.equal(withHistory(p)!.redo, 0)
@@ -122,28 +198,52 @@ test('a move resizes: the estimate changes in the plan and is a Linear write for
   apply(p, { op: 'add', id: 't1', kind: 'ticket', title: 'T1', estimate: 3 }, 'agent')
   p.nodes[0].created = { id: 'lin1', identifier: 'ENG-1', url: '' }
   const w = applyAll(p, [{ op: 'move', id: 't1', estimate: 8 }])
-  assert.equal(w.nodes[0].estimate, 8); assert.equal(p.nodes[0].estimate, 3)
+  assert.equal(w.nodes[0].estimate, 8)
+  assert.equal(p.nodes[0].estimate, 3)
   assert.deepEqual(impact(p, w, 1, 5).writes[0].patch, { estimate: 8 })
-  assert.equal(sizeFor(3, 30, 60), 5); assert.equal(sizeFor(3, 30, 5), 1)
+  assert.equal(sizeFor(3, 30, 60), 5)
+  assert.equal(sizeFor(3, 30, 5), 1)
 })
 
 test('evidence is kept short, three at most, and a link only when it is a web one', async () => {
   const { becauseOf } = await import('./planOps.ts')
   assert.equal(becauseOf(undefined), undefined)
-  const b = becauseOf([{ source: 'amplitude', text: 'x', url: 'javascript:alert(1)' }, { source: 's', text: 't', url: 'https://a.b' }, { text: 'no source' }, {}, { source: 'a', text: 'b' }, { source: 'c', text: 'd' }])!
-  assert.equal(b.length, 3); assert.equal(b[0].url, undefined); assert.equal(b[1].url, 'https://a.b')
+  const b = becauseOf([
+    { source: 'amplitude', text: 'x', url: 'javascript:alert(1)' },
+    { source: 's', text: 't', url: 'https://a.b' },
+    { text: 'no source' },
+    {},
+    { source: 'a', text: 'b' },
+    { source: 'c', text: 'd' },
+  ])!
+  assert.equal(b.length, 3)
+  assert.equal(b[0].url, undefined)
+  assert.equal(b[1].url, 'https://a.b')
 })
 
 test('a draft: the planner changes come in with their turn; yours, added meanwhile, win over its later ones', async () => {
   const { newPlan, edit, addToScenario, draft, planOf } = await import('./plans.ts')
   const p = newPlan('D', '')
-  edit(p.id, [{ op: 'add', id: 'e', kind: 'epic', title: 'E' }, { op: 'add', id: 'a', kind: 'ticket', title: 'A', parent: 'e' }])
-  draft(p, { op: 'add', id: 'b', kind: 'ticket', title: 'B', parent: 'e', because: [{ source: 'amplitude', text: 'x' }] }, 't1')
+  edit(p.id, [
+    { op: 'add', id: 'e', kind: 'epic', title: 'E' },
+    { op: 'add', id: 'a', kind: 'ticket', title: 'A', parent: 'e' },
+  ])
+  draft(
+    p,
+    { op: 'add', id: 'b', kind: 'ticket', title: 'B', parent: 'e', because: [{ source: 'amplitude', text: 'x' }] },
+    't1',
+  )
   addToScenario(p.id, [{ op: 'move', id: 'a', estimate: 8, turn: 'forged' } as never])
   draft(p, { op: 'move', id: 'a', estimate: 1 }, 't1') // you moved it: dropped
   draft(p, { op: 'remove', id: 'nope' }, 't1') // does nothing: dropped
   const ops = planOf(p.id).scenario!.ops
-  assert.deepEqual(ops.map((o) => [o.op, o.turn]), [['add', 't1'], ['move', undefined]])
+  assert.deepEqual(
+    ops.map((o) => [o.op, o.turn]),
+    [
+      ['add', 't1'],
+      ['move', undefined],
+    ],
+  )
   assert.equal(planOf(p.id).nodes.length, 2) // nothing applied yet
 })
 
@@ -152,34 +252,82 @@ test('the same change added twice (Fix pressed again) is kept once', async () =>
   const p = newPlan('F', '')
   edit(p.id, [{ op: 'add', id: 'a', kind: 'ticket', title: 'A' }])
   addToScenario(p.id, [{ op: 'move', id: 'a', priority: 2 }])
-  addToScenario(p.id, [{ op: 'move', id: 'a', priority: 2 }, { op: 'move', id: 'a', priority: 3 }])
-  assert.deepEqual(planOf(p.id).scenario!.ops.map((o) => (o as { priority: number }).priority), [2, 3])
+  addToScenario(p.id, [
+    { op: 'move', id: 'a', priority: 2 },
+    { op: 'move', id: 'a', priority: 3 },
+  ])
+  assert.deepEqual(
+    planOf(p.id).scenario!.ops.map((o) => (o as { priority: number }).priority),
+    [2, 3],
+  )
 })
 
 test('an update renaming what is in Linear goes into the draft as a Linear change; a refused one is said', () => {
-  const p = { id: 'p', title: 'P', brief: '', method: 'agile', nodes: [
-    { id: 'AI-1640', kind: 'ticket', title: 'Youssef and Mike agree', created: { id: 'u', url: 'x' } }], links: [], messages: [], costUsd: 0, at: '' } as unknown as Parameters<typeof draft>[0]
-  assert.equal(draft(p, { op: 'update', id: 'AI-1640', title: 'Agree the onboarding skeleton', moscow: 'must' } as never, 't1'), undefined)
+  const p = {
+    id: 'p',
+    title: 'P',
+    brief: '',
+    method: 'agile',
+    nodes: [{ id: 'AI-1640', kind: 'ticket', title: 'Youssef and Mike agree', created: { id: 'u', url: 'x' } }],
+    links: [],
+    messages: [],
+    costUsd: 0,
+    at: '',
+  } as unknown as Parameters<typeof draft>[0]
+  assert.equal(
+    draft(p, { op: 'update', id: 'AI-1640', title: 'Agree the onboarding skeleton', moscow: 'must' } as never, 't1'),
+    undefined,
+  )
   const ops = p.scenario!.ops
-  assert.deepEqual(ops.map((o) => o.op), ['linear', 'update'])
+  assert.deepEqual(
+    ops.map((o) => o.op),
+    ['linear', 'update'],
+  )
   assert.equal((ops[0] as { title?: string }).title, 'Agree the onboarding skeleton')
   assert.match(draft(p, { op: 'remove', id: 'AI-1640' } as never, 't1') ?? '', /in Linear/)
 })
 
 test("the planner's changes stay within its workspace's rules: an allowed priority, no estimate where sizing is off", () => {
   const r = { status: 'auto' as const, priorities: [2, 3, 4] as (1 | 2 | 3 | 4)[], titleMax: 70, estimates: false }
-  assert.equal((withinRules(opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","priority":1,"estimate":3}')!, r) as { priority?: number; estimate?: number }).priority, 2)
-  assert.equal((withinRules(opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","estimate":3}')!, r) as { estimate?: number }).estimate, undefined)
-  const p = withinRules(opOf('@op {"op":"propose","ops":[{"op":"move","id":"t1","priority":1}]}')!, r) as unknown as { ops: { priority?: number }[] }
+  assert.equal(
+    (
+      withinRules(opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","priority":1,"estimate":3}')!, r) as {
+        priority?: number
+        estimate?: number
+      }
+    ).priority,
+    2,
+  )
+  assert.equal(
+    (
+      withinRules(opOf('@op {"op":"add","id":"t1","kind":"ticket","title":"x","estimate":3}')!, r) as {
+        estimate?: number
+      }
+    ).estimate,
+    undefined,
+  )
+  const p = withinRules(opOf('@op {"op":"propose","ops":[{"op":"move","id":"t1","priority":1}]}')!, r) as unknown as {
+    ops: { priority?: number }[]
+  }
   assert.equal(p.ops[0].priority, 2)
-  assert.equal((withinRules(opOf('@op {"op":"move","id":"t1","priority":1}')!, { ...r, priorities: [1, 2, 3, 4] }) as { priority?: number }).priority, 1) // Urgent allowed: kept
+  assert.equal(
+    (
+      withinRules(opOf('@op {"op":"move","id":"t1","priority":1}')!, { ...r, priorities: [1, 2, 3, 4] }) as {
+        priority?: number
+      }
+    ).priority,
+    1,
+  ) // Urgent allowed: kept
 })
 
 test("a rewrite of the PRD's Product part waits in the draft; a decision never does", async () => {
   const { newPlan, draft, planOf } = await import('./plans.ts')
   const p = newPlan('P', '')
   assert.equal(draft(p, { op: 'prd', product: 'Users can pause a call.' }, 't1'), undefined)
-  assert.deepEqual(planOf(p.id).scenario!.ops.map((o) => o.op), ['prd'])
+  assert.deepEqual(
+    planOf(p.id).scenario!.ops.map((o) => o.op),
+    ['prd'],
+  )
   const { BOARD } = await import('./planOps.ts')
   assert.equal(BOARD.has('decision'), false)
 })

@@ -29,7 +29,12 @@ export function quiet(key: string, v: unknown, now = Date.now()): boolean {
   if (settled(key, v, now)) return true
   if (!key.startsWith('fixes/') || !v || typeof v !== 'object') return false
   const f = v as { state?: unknown; endedAt?: unknown }
-  return typeof f.state === 'string' && ENDED.has(f.state) && typeof f.endedAt === 'string' && now - Date.parse(f.endedAt) > 15 * 60_000
+  return (
+    typeof f.state === 'string' &&
+    ENDED.has(f.state) &&
+    typeof f.endedAt === 'string' &&
+    now - Date.parse(f.endedAt) > 15 * 60_000
+  )
 }
 
 export class Saver {
@@ -49,32 +54,60 @@ export class Saver {
   /** Entries the safety pass found changed though every save since had named something else. */
   missed: string[] = []
 
-  constructor(state: Record<string, unknown>, last: Map<string, string>) { this.state = state; this.last = last }
+  constructor(state: Record<string, unknown>, last: Map<string, string>) {
+    this.state = state
+    this.last = last
+  }
 
   /** This entry changed ("prs/owner/repo#12", "settings"). */
-  touch(key: string) { this.named.add(key); this.anySince = true }
+  touch(key: string) {
+    this.named.add(key)
+    this.anySince = true
+  }
   /** Something changed, and the caller didn't say what. */
-  unnamed() { this.unsaid = true; this.roundOwed = true; this.anySince = true }
+  unnamed() {
+    this.unsaid = true
+    this.roundOwed = true
+    this.anySince = true
+  }
   /** More passes are owed though nobody saves: a round over the quiet entries is under way or due. */
-  owes(): boolean { return !!this.round?.length || this.roundOwed }
+  owes(): boolean {
+    return !!this.round?.length || this.roundOwed
+  }
 
   private check(key: string, v: unknown, out: Written[]) {
     const j = JSON.stringify(v)
     if (j === undefined) return
-    this.read.entries++; this.read.chars += j.length
-    if (this.last.get(key) !== j) { out.push({ key, value: j }); this.last.set(key, j) }
+    this.read.entries++
+    this.read.chars += j.length
+    if (this.last.get(key) !== j) {
+      out.push({ key, value: j })
+      this.last.set(key, j)
+    }
   }
 
   /** What changed since the last pass, entry by entry; `last` then holds the new JSON. `whole`: every entry is read. */
   changes(now = Date.now(), whole = false): Written[] {
     const out: Written[] = []
     this.read = { entries: 0, chars: 0 }
-    if (this.first) { whole = true; this.first = false }
+    if (this.first) {
+      whole = true
+      this.first = false
+    }
     if (whole) {
       const cur = entriesOf(this.state)
       for (const [k, v] of cur) this.check(k, v, out)
-      for (const k of [...this.last.keys()]) if (!cur.has(k)) { out.push({ key: k, value: null }); this.last.delete(k) }
-      this.named.clear(); this.unsaid = false; this.anySince = false; this.roundOwed = false; this.round = undefined; this.busyAt = now
+      for (const k of [...this.last.keys()])
+        if (!cur.has(k)) {
+          out.push({ key: k, value: null })
+          this.last.delete(k)
+        }
+      this.named.clear()
+      this.unsaid = false
+      this.anySince = false
+      this.roundOwed = false
+      this.round = undefined
+      this.busyAt = now
       return out
     }
     const done = new Set<string>()
@@ -85,12 +118,32 @@ export class Saver {
       // a whole map named by its name ("settings", "spend"): each of its entries, and the ones it no longer has
       if (!k.includes('/')) {
         const map = isMap(v) ? v : undefined
-        if (map) for (const [id, x] of Object.entries(map)) { if (x !== undefined) { this.check(`${k}/${id}`, x, out); done.add(`${k}/${id}`) } }
-        for (const was of [...this.last.keys()]) if (was.startsWith(`${k}/`) && (!map || map[was.slice(k.length + 1)] === undefined)) { out.push({ key: was, value: null }); this.last.delete(was) }
-        if (map) { if (this.last.has(k)) { out.push({ key: k, value: null }); this.last.delete(k) } continue }
+        if (map)
+          for (const [id, x] of Object.entries(map)) {
+            if (x !== undefined) {
+              this.check(`${k}/${id}`, x, out)
+              done.add(`${k}/${id}`)
+            }
+          }
+        for (const was of [...this.last.keys()])
+          if (was.startsWith(`${k}/`) && (!map || map[was.slice(k.length + 1)] === undefined)) {
+            out.push({ key: was, value: null })
+            this.last.delete(was)
+          }
+        if (map) {
+          if (this.last.has(k)) {
+            out.push({ key: k, value: null })
+            this.last.delete(k)
+          }
+          continue
+        }
       }
-      if (v === undefined) { if (this.last.has(k)) { out.push({ key: k, value: null }); this.last.delete(k) } }
-      else this.check(k, v, out)
+      if (v === undefined) {
+        if (this.last.has(k)) {
+          out.push({ key: k, value: null })
+          this.last.delete(k)
+        }
+      } else this.check(k, v, out)
     }
     this.named.clear()
     // busy: every entry that may still be changing, when a save didn't say what it changed, or by the clock
@@ -99,28 +152,44 @@ export class Saver {
     if (this.unsaid || safety) {
       cur = entriesOf(this.state)
       const before = out.length
-      for (const [k, v] of cur) { if (done.has(k) || (this.last.has(k) && quiet(k, v, now))) continue; this.check(k, v, out) }
-      for (const k of [...this.last.keys()]) if (!cur.has(k)) { out.push({ key: k, value: null }); this.last.delete(k) }
+      for (const [k, v] of cur) {
+        if (done.has(k) || (this.last.has(k) && quiet(k, v, now))) continue
+        this.check(k, v, out)
+      }
+      for (const k of [...this.last.keys()])
+        if (!cur.has(k)) {
+          out.push({ key: k, value: null })
+          this.last.delete(k)
+        }
       if (safety && out.length > before) {
         this.missed = out.slice(before).map((c) => c.key)
-        console.warn(`state: ${this.missed.length} entr${this.missed.length === 1 ? 'y' : 'ies'} changed without being named in a save (${this.missed.slice(0, 3).join(', ')}${this.missed.length > 3 ? '…' : ''}): written by the periodic pass`)
+        console.warn(
+          `state: ${this.missed.length} entr${this.missed.length === 1 ? 'y' : 'ies'} changed without being named in a save (${this.missed.slice(0, 3).join(', ')}${this.missed.length > 3 ? '…' : ''}): written by the periodic pass`,
+        )
         this.roundOwed = true // and the quiet ones are looked at too
       }
-      this.unsaid = false; this.anySince = false; this.busyAt = now
+      this.unsaid = false
+      this.anySince = false
+      this.busyAt = now
     }
     // quiet: a slice of the round under way; a new round when one is owed and none is
     if (!this.round?.length && this.roundOwed) {
       cur ??= entriesOf(this.state)
       let chars = 0
       this.round = []
-      for (const [k, v] of cur) if (this.last.has(k) && quiet(k, v, now)) { this.round.push(k); chars += this.last.get(k)!.length }
+      for (const [k, v] of cur)
+        if (this.last.has(k) && quiet(k, v, now)) {
+          this.round.push(k)
+          chars += this.last.get(k)!.length
+        }
       this.quota = Math.ceil(chars / SLICES)
       this.roundOwed = false
     }
     if (this.round?.length) {
       let chars = 0
       while (this.round.length && chars < this.quota) {
-        const k = this.round.pop()!, v = valueOf(this.state, k)
+        const k = this.round.pop()!,
+          v = valueOf(this.state, k)
         if (v === undefined || done.has(k)) continue // gone: the next busy pass writes that
         const was = this.read.chars
         this.check(k, v, out)

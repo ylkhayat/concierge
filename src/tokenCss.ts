@@ -12,7 +12,9 @@ export function draftCss(tokens: Token[], changes: Change[]): string {
   const by = new Map(tokens.map((t) => [t.name, t]))
   const blocks = new Map<string, { sel: string; wrap: string[]; decls: string[]; late: boolean }>()
   const put = (theme: string, name: string, value: string) => {
-    const at = by.get(name)?.at?.[theme] ?? (theme === 'default' ? { sel: ':root', wrap: [] } : { sel: `[data-theme="${theme}"]`, wrap: [] })
+    const at =
+      by.get(name)?.at?.[theme] ??
+      (theme === 'default' ? { sel: ':root', wrap: [] } : { sel: `[data-theme="${theme}"]`, wrap: [] })
     const k = `${at.wrap.join('|')}|${at.sel}`
     const b = blocks.get(k) ?? { ...at, decls: [], late: theme !== 'default' }
     if (!b.decls.some((d) => d.startsWith(`${name}:`))) b.decls.push(`${name}:${value}`)
@@ -22,11 +24,15 @@ export function draftCss(tokens: Token[], changes: Change[]): string {
   for (const c of changes.filter((c) => c.theme === 'default')) put('default', c.name, c.value)
   for (const c of changes.filter((c) => c.theme !== 'default')) put(c.theme, c.name, c.value)
   for (const c of changes.filter((c) => c.theme === 'default')) {
-    for (const [th, v] of Object.entries(by.get(c.name)?.values ?? {})) if (th !== 'default' && !mine(c.name, th)) put(th, c.name, v)
+    for (const [th, v] of Object.entries(by.get(c.name)?.values ?? {}))
+      if (th !== 'default' && !mine(c.name, th)) put(th, c.name, v)
   }
-  return [...blocks.values()].sort((a, b) => Number(a.late) - Number(b.late))
-    .map((b) => b.wrap.reduceRight((inner, w) => `${w}{${inner}}`, `${b.sel}{${b.decls.join(';')}}`)).join('\n')
+  return [...blocks.values()]
+    .sort((a, b) => Number(a.late) - Number(b.late))
+    .map((b) => b.wrap.reduceRight((inner, w) => `${w}{${inner}}`, `${b.sel}{${b.decls.join(';')}}`))
+    .join('\n')
 }
 
 /** A token's value with a draft's changes: what the sheet draws. */
-export const valueWith = (t: Token, theme: string, changes: Change[]) => changes.find((c) => c.name === t.name && c.theme === theme)?.value ?? t.values[theme]
+export const valueWith = (t: Token, theme: string, changes: Change[]) =>
+  changes.find((c) => c.name === t.name && c.theme === theme)?.value ?? t.values[theme]

@@ -3,15 +3,28 @@ import { test } from 'node:test'
 import { arrangementOf, kindOfId, pathOf, routeOf } from './route.ts'
 
 test("today's addresses open where their content lives in the new shell", () => {
-  assert.deepEqual(routeOf('/review', '#acme%2Fapp%2312'), { dest: 'work', selected: 'acme/app#12', kind: 'pr', design: 'map' })
+  assert.deepEqual(routeOf('/review', '#acme%2Fapp%2312'), {
+    dest: 'work',
+    selected: 'acme/app#12',
+    kind: 'pr',
+    design: 'map',
+  })
   assert.deepEqual(routeOf('/ship', '#AC-1'), { dest: 'work', selected: 'AC-1', kind: 'ticket', design: 'map' })
   assert.deepEqual(routeOf('/exec', ''), { dest: 'work', selected: undefined, kind: 'ticket', design: 'map' })
   assert.equal(routeOf('/running', '').dest, 'agents')
   assert.equal(routeOf('/standup', '').dest, 'standup')
   assert.equal(routeOf('/skills', '').dest, 'skills')
   assert.equal(routeOf('/plans', '').dest, 'plans')
-  assert.deepEqual(routeOf('/design/tokens', '#repo%3Aacme%2Fapp'), { dest: 'design', selected: 'repo:acme/app', design: 'tokens' })
-  assert.deepEqual(routeOf('/review', '#codebase%3Aacme%2Fapp'), { dest: 'codebase', selected: 'acme/app', design: 'map' })
+  assert.deepEqual(routeOf('/design/tokens', '#repo%3Aacme%2Fapp'), {
+    dest: 'design',
+    selected: 'repo:acme/app',
+    design: 'tokens',
+  })
+  assert.deepEqual(routeOf('/review', '#codebase%3Aacme%2Fapp'), {
+    dest: 'codebase',
+    selected: 'acme/app',
+    design: 'map',
+  })
   assert.equal(routeOf('/read', '#acme%2Fapp%2312').dest, 'work')
 })
 
@@ -23,7 +36,13 @@ test('the bare address and /inbox are home, with or without something open', () 
 })
 
 test('an address is read back as it was written, and a broken hash is no crash', () => {
-  for (const [dest, sel] of [['inbox', 'acme/app#12'], ['work', 'AC-1'], ['work', 'stack:acme/app#3'], ['codebase', 'acme/app'], ['design', 'repo:acme/app']] as const) {
+  for (const [dest, sel] of [
+    ['inbox', 'acme/app#12'],
+    ['work', 'AC-1'],
+    ['work', 'stack:acme/app#3'],
+    ['codebase', 'acme/app'],
+    ['design', 'repo:acme/app'],
+  ] as const) {
     const [path, hash = ''] = pathOf(dest, sel, 'components').split('#')
     const r = routeOf(path, hash && `#${hash}`)
     assert.deepEqual([r.dest, r.selected], [dest, sel])
@@ -34,7 +53,12 @@ test('an address is read back as it was written, and a broken hash is no crash',
 })
 
 test('an id says whether it is a pull request or a ticket before the lists do', () => {
-  assert.deepEqual(['acme/app#12', 'stack:acme/app#3', 'AC-1', 'stack:ticket:AC-1'].map(kindOfId), ['pr', 'pr', 'ticket', 'ticket'])
+  assert.deepEqual(['acme/app#12', 'stack:acme/app#3', 'AC-1', 'stack:ticket:AC-1'].map(kindOfId), [
+    'pr',
+    'pr',
+    'ticket',
+    'ticket',
+  ])
 })
 
 test('three arrangements, by the width of the app itself', () => {

@@ -5,7 +5,19 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-export type TokenKind = 'color' | 'font' | 'text' | 'weight' | 'leading' | 'tracking' | 'spacing' | 'radius' | 'shadow' | 'size' | 'motion' | 'other'
+export type TokenKind =
+  | 'color'
+  | 'font'
+  | 'text'
+  | 'weight'
+  | 'leading'
+  | 'tracking'
+  | 'spacing'
+  | 'radius'
+  | 'shadow'
+  | 'size'
+  | 'motion'
+  | 'other'
 export type Token = {
   name: string
   kind: TokenKind
@@ -34,7 +46,8 @@ const COLOR_FN = /^(#[0-9a-f]{3,8}|(rgba?|hsla?|oklch|oklab|lab|lch|color|color-
 const RGB = /^\d{1,3}(\.\d+)?\s+\d{1,3}(\.\d+)?\s+\d{1,3}(\.\d+)?(\s*\/\s*[\d.]+%?)?$/
 const HSL = /^\d{1,3}(\.\d+)?(deg)?\s+\d{1,3}(\.\d+)?%\s+\d{1,3}(\.\d+)?%$/
 export function kindOf(name: string, value: string): Pick<Token, 'kind' | 'rgb' | 'hsl'> {
-  const n = name.slice(2), v = value.trim()
+  const n = name.slice(2),
+    v = value.trim()
   if (/^font-weight/.test(n)) return { kind: 'weight' }
   if (/^(font|default-font|default-mono-font)/.test(n)) return { kind: 'font' }
   if (/^text-/.test(n)) return { kind: 'text' }
@@ -57,7 +70,8 @@ export function kindOf(name: string, value: string): Pick<Token, 'kind' | 'rgb' 
  * are not tokens. A theme whose every value is the root's own (":root, [data-theme=light]") is the root, not a column.
  */
 export function tokensOf(css: string): Omit<TokenBook, 'book'> {
-  const byName = new Map<string, Token>(), themes: string[] = []
+  const byName = new Map<string, Token>(),
+    themes: string[] = []
   // each block with what it sits in (@layer, @media), by braces: a rule's selector is the text since the last `;`
   const stack: string[] = []
   let buf = ''
@@ -65,25 +79,51 @@ export function tokensOf(css: string): Omit<TokenBook, 'book'> {
     if (!decls.includes('--')) return
     const dark = stack.some((x) => /^@media\b.*prefers-color-scheme:\s*dark/.test(x))
     const wrap = stack.filter((x) => x.startsWith('@'))
-    const named = sel.split(',').map((s) => ({ sel: s.trim(), th: themeOf(dark && ROOT.test(s.trim()) ? `@media (prefers-color-scheme: dark) ${s.trim()}` : s) })).filter((x): x is { sel: string; th: string } => !!x.th)
+    const named = sel
+      .split(',')
+      .map((s) => ({
+        sel: s.trim(),
+        th: themeOf(dark && ROOT.test(s.trim()) ? `@media (prefers-color-scheme: dark) ${s.trim()}` : s),
+      }))
+      .filter((x): x is { sel: string; th: string } => !!x.th)
     const names = [...new Set(named.map((x) => x.th))]
     for (const d of decls.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) {
-      const name = d[1], value = d[2].trim()
+      const name = d[1],
+        value = d[2].trim()
       if (!names.length || /^--(tw|sb)-/.test(name) || /^--[\w-]+--/.test(name) || !value) continue
       let t = byName.get(name)
-      if (!t) { t = { name, values: {}, uses: 0, ...kindOf(name, value) }; byName.set(name, t) }
-      for (const th of names) { t.values[th] = value; (t.at ??= {})[th] = { sel: named.find((x) => x.th === th)!.sel, wrap }; if (!themes.includes(th)) themes.push(th) }
+      if (!t) {
+        t = { name, values: {}, uses: 0, ...kindOf(name, value) }
+        byName.set(name, t)
+      }
+      for (const th of names) {
+        t.values[th] = value
+        ;(t.at ??= {})[th] = { sel: named.find((x) => x.th === th)!.sel, wrap }
+        if (!themes.includes(th)) themes.push(th)
+      }
     }
   }
   for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
-    if (ch === '{') { stack.push(buf.slice(buf.lastIndexOf(';') + 1).trim()); buf = '' }
-    else if (ch === '}') { const sel = stack.pop(); if (sel !== undefined) take(sel, buf); buf = '' }
-    else buf += ch
+    if (ch === '{') {
+      stack.push(buf.slice(buf.lastIndexOf(';') + 1).trim())
+      buf = ''
+    } else if (ch === '}') {
+      const sel = stack.pop()
+      if (sel !== undefined) take(sel, buf)
+      buf = ''
+    } else buf += ch
   }
   for (const t of byName.values()) t.uses = css.split(`var(${t.name}`).length - 1
   // a theme that only repeats the root is the root
-  const shown = themes.filter((th) => th === 'default' || [...byName.values()].some((t) => th in t.values && t.values[th] !== t.values.default))
-  for (const t of byName.values()) for (const th of Object.keys(t.values)) if (!shown.includes(th)) { delete t.values[th]; delete t.at?.[th] }
+  const shown = themes.filter(
+    (th) => th === 'default' || [...byName.values()].some((t) => th in t.values && t.values[th] !== t.values.default),
+  )
+  for (const t of byName.values())
+    for (const th of Object.keys(t.values))
+      if (!shown.includes(th)) {
+        delete t.values[th]
+        delete t.at?.[th]
+      }
   const order = ['default', 'light', 'dark']
   shown.sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9))
   return { themes: shown, tokens: [...byName.values()].filter((t) => Object.keys(t.values).length) }
@@ -103,7 +143,8 @@ export async function booksIn(root: string): Promise<TokenBook[]> {
     if (!/^[\w.-]+$/.test(book) || book.startsWith('.')) continue
     const dir = join(root, book)
     const css: string[] = []
-    for (const f of await readdir(join(dir, 'assets')).catch(() => [] as string[])) if (f.endsWith('.css')) css.push(await readFile(join(dir, 'assets', f), 'utf8').catch(() => ''))
+    for (const f of await readdir(join(dir, 'assets')).catch(() => [] as string[]))
+      if (f.endsWith('.css')) css.push(await readFile(join(dir, 'assets', f), 'utf8').catch(() => ''))
     const html = await readFile(join(dir, 'iframe.html'), 'utf8').catch(() => '')
     for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) css.push(m[1])
     if (!css.length) continue

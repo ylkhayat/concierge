@@ -2,245 +2,735 @@
    card or label follows. In markup: className="btn-primary", "btn-primary btn-sm", "card", "label text-fg-4". */
 
 /* a small-caps heading over a group: "MODE", "NOT EXPLORED YET" (its colour is the caller's) */
-@utility label { font-size: var(--text-micro); font-weight: 600; text-transform: uppercase; letter-spacing: var(--tracking-label); }
+@utility label {
+  font-size: var(--text-micro);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
 
 /* a raised surface: a card in a list, a box of settings */
-@utility card { border-radius: var(--radius-card); background: var(--surface-1); box-shadow: var(--e1); }
+@utility card {
+  border-radius: var(--radius-card);
+  background: var(--surface-1);
+  box-shadow: var(--e1);
+}
 
 /* buttons: the one thing to do (primary), and the rest (quiet). Sizes: btn-sm, the default, btn-lg */
 @utility btn-primary {
-  border-radius: var(--radius-ctl); padding: 0.375rem 0.75rem; font-size: var(--text-small); font-weight: 600;
-  background: var(--accent); color: var(--on-accent); transition: background-color 150ms, scale 150ms, opacity 150ms;
-  &:hover:not(:disabled) { background: var(--accent-hover); }
-  &:disabled { opacity: 0.4; }
+  border-radius: var(--radius-ctl);
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-small);
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--on-accent);
+  transition:
+    background-color 150ms,
+    scale 150ms,
+    opacity 150ms;
+  &:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  &:disabled {
+    opacity: 0.4;
+  }
 }
 @utility btn-quiet {
-  border-radius: var(--radius-ctl); padding: 0.375rem 0.75rem; font-size: var(--text-small); font-weight: 500;
-  background: var(--fill); color: var(--fg-2); transition: background-color 150ms, color 150ms, scale 150ms, opacity 150ms;
-  &:hover:not(:disabled) { background: var(--fill-strong); color: var(--fg-1); }
-  &:disabled { opacity: 0.4; }
+  border-radius: var(--radius-ctl);
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-small);
+  font-weight: 500;
+  background: var(--fill);
+  color: var(--fg-2);
+  transition:
+    background-color 150ms,
+    color 150ms,
+    scale 150ms,
+    opacity 150ms;
+  &:hover:not(:disabled) {
+    background: var(--fill-strong);
+    color: var(--fg-1);
+  }
+  &:disabled {
+    opacity: 0.4;
+  }
 }
 /* the rest of the family: an outlined one for secondary actions in a row of settings, and a bare one inside dense rows */
 @utility btn-outline {
-  border-radius: var(--radius-ctl); padding: 0.375rem 0.625rem; font-size: var(--text-small); font-weight: 500;
-  color: var(--fg-3); box-shadow: inset 0 0 0 1px var(--line-strong); transition: color 150ms, box-shadow 150ms, scale 150ms, opacity 150ms;
-  &:hover:not(:disabled) { color: var(--fg-1); }
-  &:disabled { opacity: 0.4; pointer-events: none; }
+  border-radius: var(--radius-ctl);
+  padding: 0.375rem 0.625rem;
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--fg-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    color 150ms,
+    box-shadow 150ms,
+    scale 150ms,
+    opacity 150ms;
+  &:hover:not(:disabled) {
+    color: var(--fg-1);
+  }
+  &:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
 }
 @utility btn-ghost {
-  border-radius: var(--radius-ctl); padding: 0.375rem 0.625rem; font-size: var(--text-small); font-weight: 500;
-  color: var(--fg-3); transition: background-color 150ms, color 150ms, opacity 150ms;
-  &:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg-1); }
-  &:disabled { opacity: 0.4; pointer-events: none; }
+  border-radius: var(--radius-ctl);
+  padding: 0.375rem 0.625rem;
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--fg-3);
+  transition:
+    background-color 150ms,
+    color 150ms,
+    opacity 150ms;
+  &:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+  &:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
 }
 /* a text box, one look everywhere */
 @utility field {
-  border-radius: var(--radius-ctl); padding: 0.375rem 0.75rem; font-size: var(--text-body); outline: none;
-  background: color-mix(in oklch, var(--fill) 60%, transparent); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow 150ms, background-color 150ms;
-  &::placeholder { color: var(--fg-3); }
-  &:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
-  &:focus { background: var(--surface-1); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 60%, transparent); }
+  border-radius: var(--radius-ctl);
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-body);
+  outline: none;
+  background: color-mix(in oklch, var(--fill) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    box-shadow 150ms,
+    background-color 150ms;
+  &::placeholder {
+    color: var(--fg-3);
+  }
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  &:focus {
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 60%, transparent);
+  }
 }
-@utility btn-sm { padding: 0.25rem 0.625rem; }
-@utility btn-lg { padding: 0.5rem 1rem; font-size: var(--text-body); }
+@utility btn-sm {
+  padding: 0.25rem 0.625rem;
+}
+@utility btn-lg {
+  padding: 0.5rem 1rem;
+  font-size: var(--text-body);
+}
 /* an icon and no words (Button with `label`): a square as tall as its worded neighbours (a line plus the size's own
    padding), so a row of buttons is one height whatever each holds */
 @utility btn-icon {
-  padding: 0; width: calc(1lh + 0.75rem); height: calc(1lh + 0.75rem);
-  &.btn-sm { width: calc(1lh + 0.5rem); height: calc(1lh + 0.5rem); }
-  &.btn-lg { width: calc(1lh + 1rem); height: calc(1lh + 1rem); }
+  padding: 0;
+  width: calc(1lh + 0.75rem);
+  height: calc(1lh + 0.75rem);
+  &.btn-sm {
+    width: calc(1lh + 0.5rem);
+    height: calc(1lh + 0.5rem);
+  }
+  &.btn-lg {
+    width: calc(1lh + 1rem);
+    height: calc(1lh + 1rem);
+  }
 }
 /* it removes or stops something: the fail tone on any of the four looks */
 @utility btn-danger {
-  &:not(.btn-primary) { color: var(--st-fail-text); }
-  &:not(.btn-primary):hover:not(:disabled) { color: var(--st-fail-text); background: color-mix(in oklch, var(--st-fail) 12%, transparent); }
-  &.btn-outline { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--st-fail) 45%, transparent); }
-  &.btn-primary { background: var(--st-fail-text); color: var(--bg-app); }
-  &.btn-primary:hover:not(:disabled) { background: color-mix(in oklch, var(--st-fail-text) 88%, var(--fg-1)); }
+  &:not(.btn-primary) {
+    color: var(--st-fail-text);
+  }
+  &:not(.btn-primary):hover:not(:disabled) {
+    color: var(--st-fail-text);
+    background: color-mix(in oklch, var(--st-fail) 12%, transparent);
+  }
+  &.btn-outline {
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--st-fail) 45%, transparent);
+  }
+  &.btn-primary {
+    background: var(--st-fail-text);
+    color: var(--bg-app);
+  }
+  &.btn-primary:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--st-fail-text) 88%, var(--fg-1));
+  }
 }
 
 /* a turn of the chat that belongs to Intent or Understanding: a plain message with a thin rail of its lane's colour
    (--lane) and its name over it. It fades in only the first time it is shown (lane-new, given by useOnce): the
    animation used to be on the lane itself and replayed on every mount, so a tab switched back to "arrived" again */
 @utility lane {
-  padding: 0.125rem 0 0.125rem 0.75rem; box-shadow: inset 2px 0 0 color-mix(in oklch, var(--lane) 70%, transparent);
+  padding: 0.125rem 0 0.125rem 0.75rem;
+  box-shadow: inset 2px 0 0 color-mix(in oklch, var(--lane) 70%, transparent);
 }
-@utility lane-new { animation: detail-in 320ms var(--ease-out); }
-@utility lane-ship { --lane: var(--vital-ship); --lane-text: var(--vital-ship-text); }
-@utility lane-intent { --lane: var(--vital-intent); --lane-text: var(--vital-intent-text); }
-@utility lane-understanding { --lane: var(--vital-understanding); --lane-text: var(--vital-understanding-text); }
+@utility lane-new {
+  animation: detail-in 320ms var(--ease-out);
+}
+@utility lane-ship {
+  --lane: var(--vital-ship);
+  --lane-text: var(--vital-ship-text);
+}
+@utility lane-intent {
+  --lane: var(--vital-intent);
+  --lane-text: var(--vital-intent-text);
+}
+@utility lane-understanding {
+  --lane: var(--vital-understanding);
+  --lane-text: var(--vital-understanding-text);
+}
 
 /* a vital: a quiet card in the surface's own colour, its edge a hairline, with a faint tint of its colour (--lane)
    across it: still at rest, drifting only while something works on it (vital-busy: motion means work). One not assessed yet is dimmer
    (vital-idle) until pointed at; the open one (vital-open) has its edge in its colour. It never changes size. */
 @utility vital {
-  position: relative; overflow: hidden; outline: none;
-  border-radius: var(--radius-ctl); padding: 0.5rem 0.625rem 0.5rem;
-  background: linear-gradient(105deg, color-mix(in oklch, var(--lane) 9%, transparent), transparent 40%, color-mix(in oklch, var(--lane) 5%, transparent) 70%, transparent) var(--surface-1);
+  position: relative;
+  overflow: hidden;
+  outline: none;
+  border-radius: var(--radius-ctl);
+  padding: 0.5rem 0.625rem 0.5rem;
+  background: linear-gradient(
+      105deg,
+      color-mix(in oklch, var(--lane) 9%, transparent),
+      transparent 40%,
+      color-mix(in oklch, var(--lane) 5%, transparent) 70%,
+      transparent
+    )
+    var(--surface-1);
   background-size: 260% 100%;
   box-shadow: 0 0 0 1px var(--line);
-  transition: box-shadow 200ms var(--ease-out), opacity 250ms var(--ease-out), filter 250ms var(--ease-out);
-  &:hover, &:focus-visible { box-shadow: 0 0 0 1px color-mix(in oklch, var(--lane) 40%, var(--line)); }
+  transition:
+    box-shadow 200ms var(--ease-out),
+    opacity 250ms var(--ease-out),
+    filter 250ms var(--ease-out);
+  &:hover,
+  &:focus-visible {
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--lane) 40%, var(--line));
+  }
 }
-@utility vital-busy { animation: vital-drift 3s var(--ease-inout) infinite alternate; }
-@utility vital-open { box-shadow: 0 0 0 1px var(--lane) !important; }
+@utility vital-busy {
+  animation: vital-drift 3s var(--ease-inout) infinite alternate;
+}
+@utility vital-open {
+  box-shadow: 0 0 0 1px var(--lane) !important;
+}
 @utility vital-idle {
-  opacity: 0.7; filter: saturate(0.4);
-  &:hover, &:focus-within, &:focus-visible { opacity: 1; filter: none; }
+  opacity: 0.7;
+  filter: saturate(0.4);
+  &:hover,
+  &:focus-within,
+  &:focus-visible {
+    opacity: 1;
+    filter: none;
+  }
 }
-@keyframes vital-drift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes vital-drift {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
 
 /* what is still loading: a quiet fill that breathes where the content will be, at the content's own height
    (Skeleton.tsx), so nothing jumps when it arrives. Still for who asked for less motion */
 @utility skeleton {
-  border-radius: var(--radius-chip); background: var(--fill); animation: skeleton-pulse 1.4s var(--ease-inout) infinite;
-  @media (prefers-reduced-motion: reduce) { animation: none; }
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  animation: skeleton-pulse 1.4s var(--ease-inout) infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
-@keyframes skeleton-pulse { 50% { opacity: 0.45; } }
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
 
 /* the dock (thread/Dock.tsx): one card, the Now line over the Next card's content. now-line is the one sentence of
    who has the move: a dot in its tone (--now), the sentence, what it is at, how long, Stop. next-note is a line of the
    Next card that says where things stand (re-planning, things changed, nothing offered): text, never a control.
    next-locked holds rows that can't be acted on while a new plan is made: there, at their height, dimmed and out of
    reach (the element is inert too) */
-@utility now-line { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; padding: 0.375rem 0.75rem; font-size: var(--text-small); }
-@utility now-dot { width: 0.5rem; height: 0.5rem; flex-shrink: 0; border-radius: 9999px; background: var(--now, var(--fg-4)); }
-@utility now-live { animation: now-pulse 2.4s var(--ease-inout) infinite; @media (prefers-reduced-motion: reduce) { animation: none; } }
-@keyframes now-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--now) 20%, transparent); } }
-@utility next-note { display: flex; align-items: center; gap: 0.375rem; min-height: 1.75rem; font-size: var(--text-small); line-height: 1.35; }
-@utility next-locked { opacity: 0.5; filter: saturate(0.5); pointer-events: none; user-select: none; }
+@utility now-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-small);
+}
+@utility now-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--now, var(--fg-4));
+}
+@utility now-live {
+  animation: now-pulse 2.4s var(--ease-inout) infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes now-pulse {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--now) 20%, transparent);
+  }
+}
+@utility next-note {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+@utility next-locked {
+  opacity: 0.5;
+  filter: saturate(0.5);
+  pointer-events: none;
+  user-select: none;
+}
 
 /* the one spinner (Spinner.tsx): a ring with a gap, turning. Its size is the caller's (size-3.5, size-4…) */
 @utility spinner {
-  display: inline-block; flex-shrink: 0; border-radius: 9999px; border: 1.5px solid currentColor; border-top-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
   animation: busy-spin 0.7s linear infinite;
 }
 /* a button whose click is with the server (lib.ts marks it): the same ring over its label, the label kept for its
    width, so nothing beside it moves; no second click meanwhile */
-[data-busy] { pointer-events: none; -webkit-text-fill-color: transparent; }
-[data-busy='rel'] { position: relative; }
-[data-busy] > * { visibility: hidden; }
-[data-busy]::after {
-  content: ''; position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; border-radius: 9999px;
-  border: 1.5px solid currentColor; border-top-color: transparent; opacity: 0.8; animation: busy-spin 0.7s linear infinite;
+[data-busy] {
+  pointer-events: none;
+  -webkit-text-fill-color: transparent;
 }
-@keyframes busy-spin { to { rotate: 360deg; } }
+[data-busy='rel'] {
+  position: relative;
+}
+[data-busy] > * {
+  visibility: hidden;
+}
+[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  opacity: 0.8;
+  animation: busy-spin 0.7s linear infinite;
+}
+@keyframes busy-spin {
+  to {
+    rotate: 360deg;
+  }
+}
 
 /* --- the kit's floating parts (pop.ts places them; index.css fades every [popover] in and out) -------------------- */
 /* any popover of the kit: no browser frame, a gap from its control */
-@utility pop { margin: 6px; border: 0; padding: 0; overflow: visible; color: var(--fg-2); }
+@utility pop {
+  margin: 6px;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: var(--fg-2);
+}
 /* a tooltip (Tip.tsx): the page's ink as its ground, so it reads as a label and not as one more card */
 @utility tip {
-  max-width: min(280px, 90vw); border-radius: var(--radius-chip); padding: 0.25rem 0.5rem; background: var(--fg-1); color: var(--bg-app);
-  font-size: var(--text-meta); font-weight: 500; line-height: 1.35; text-align: left; white-space: normal;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
+  max-width: min(280px, 90vw);
+  border-radius: var(--radius-chip);
+  padding: 0.25rem 0.5rem;
+  background: var(--fg-1);
+  color: var(--bg-app);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 /* the key chip (Kbd.tsx): a small cap with a hair of depth under it. Chords sit close, the steps of a sequence a little apart */
-.kbd-group { display: inline-flex; align-items: center; gap: 0.375rem; flex: none; white-space: nowrap; }
-.kbd-seq { display: inline-flex; align-items: center; gap: 0.25rem; }
-.kbd-chord { display: inline-flex; align-items: center; gap: 0.125rem; }
-.kbd-or { color: var(--fg-4); font-size: var(--text-micro); }
+.kbd-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: none;
+  white-space: nowrap;
+}
+.kbd-seq {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.kbd-chord {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.kbd-or {
+  color: var(--fg-4);
+  font-size: var(--text-micro);
+}
 .kbd {
-  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 1.25rem; min-width: 1.25rem; padding: 0 0.3125rem;
-  border-radius: var(--radius-chip); border: 1px solid var(--line-strong); border-bottom-width: 2px; background: var(--fill); color: var(--fg-2);
-  font-family: var(--font-mono); font-size: var(--text-micro); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 1.25rem;
+  min-width: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  background: var(--fill);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 /* the new design's tooltip: a raised surface of the theme (reads in dark and in light), not the page's ink. The label at
    the left, its keys at the right; it enters from its side (--tip-from) and, passing from one tip to the next, at once */
 html[data-design='next'] .pop.tip {
-  --tip-from: 0 3px; max-width: min(300px, 90vw); padding: 0.375rem 0.5rem 0.375rem 0.625rem; border-radius: var(--radius-ctl);
-  background: var(--surface-2); color: var(--fg-1); box-shadow: var(--e2); font-size: var(--text-small); font-weight: 450; line-height: 1.4;
-  scale: none; translate: 0 0; opacity: 1;
-  transition: opacity var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete;
+  --tip-from: 0 3px;
+  max-width: min(300px, 90vw);
+  padding: 0.375rem 0.5rem 0.375rem 0.625rem;
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  color: var(--fg-1);
+  box-shadow: var(--e2);
+  font-size: var(--text-small);
+  font-weight: 450;
+  line-height: 1.4;
+  scale: none;
+  translate: 0 0;
+  opacity: 1;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
 }
-html[data-design='next'] .pop.tip[data-side='bottom'] { --tip-from: 0 -3px; }
-html[data-design='next'] .pop.tip[data-side='right'] { --tip-from: -3px 0; }
-html[data-design='next'] .pop.tip[data-side='left'] { --tip-from: 3px 0; }
-html[data-design='next'] .pop.tip:not(:popover-open) { opacity: 0; scale: none; translate: var(--tip-from); transition-timing-function: var(--ease-in); }
-@starting-style { html[data-design='next'] .pop.tip:popover-open { opacity: 0; scale: none; translate: var(--tip-from); } }
-html[data-design='next'] .pop.tip[data-instant] { transition: none; }
-@media (prefers-reduced-motion: reduce) { html[data-design='next'] .pop.tip { transition: none; translate: none; } }
-.tip-row { display: flex; align-items: center; gap: 0.75rem; }
-.tip-text { min-width: 0; flex: 1 1 auto; text-wrap: balance; }
-.tip-row .kbd-group { margin-left: auto; }
+html[data-design='next'] .pop.tip[data-side='bottom'] {
+  --tip-from: 0 -3px;
+}
+html[data-design='next'] .pop.tip[data-side='right'] {
+  --tip-from: -3px 0;
+}
+html[data-design='next'] .pop.tip[data-side='left'] {
+  --tip-from: 3px 0;
+}
+html[data-design='next'] .pop.tip:not(:popover-open) {
+  opacity: 0;
+  scale: none;
+  translate: var(--tip-from);
+  transition-timing-function: var(--ease-in);
+}
+@starting-style {
+  html[data-design='next'] .pop.tip:popover-open {
+    opacity: 0;
+    scale: none;
+    translate: var(--tip-from);
+  }
+}
+html[data-design='next'] .pop.tip[data-instant] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-design='next'] .pop.tip {
+    transition: none;
+    translate: none;
+  }
+}
+.tip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.tip-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  text-wrap: balance;
+}
+.tip-row .kbd-group {
+  margin-left: auto;
+}
 /* the keys shown while ⌘ / Ctrl is held (KeyHints.tsx): one overlay in the top layer, its badges placed by hand */
-html .key-hints[popover] { position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.key-hints > .kbd-group { position: absolute; pointer-events: none; box-shadow: var(--e2); border-radius: var(--radius-chip); background: var(--surface-2); }
-html[data-design='next'] .key-hints[popover] { transition: opacity var(--dur-fast) var(--ease-out), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete; scale: none; opacity: 1; }
-html[data-design='next'] .key-hints[popover]:not(:popover-open) { opacity: 0; scale: none; }
-@starting-style { html[data-design='next'] .key-hints:popover-open { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { html[data-design='next'] .key-hints[popover] { transition: none; } }
+html .key-hints[popover] {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  pointer-events: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.key-hints > .kbd-group {
+  position: absolute;
+  pointer-events: none;
+  box-shadow: var(--e2);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+}
+html[data-design='next'] .key-hints[popover] {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+  scale: none;
+  opacity: 1;
+}
+html[data-design='next'] .key-hints[popover]:not(:popover-open) {
+  opacity: 0;
+  scale: none;
+}
+@starting-style {
+  html[data-design='next'] .key-hints:popover-open {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-design='next'] .key-hints[popover] {
+    transition: none;
+  }
+}
 
 /* a hover card and a menu: a raised panel */
 @utility hover-card {
-  width: 20rem; max-width: 90vw; overflow: hidden; border-radius: var(--radius-ctl); background: var(--surface-2); box-shadow: var(--e3);
-  font-size: var(--text-meta); font-weight: 400; text-align: left; white-space: normal;
+  width: 20rem;
+  max-width: 90vw;
+  overflow: hidden;
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  box-shadow: var(--e3);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
 }
 @utility menu-pop {
-  max-width: min(22rem, 92vw); max-height: min(24rem, 70vh); overflow-y: auto; border-radius: var(--radius-ctl); padding: 0.25rem;
-  background: var(--surface-2); box-shadow: var(--e2);
+  max-width: min(22rem, 92vw);
+  max-height: min(24rem, 70vh);
+  overflow-y: auto;
+  border-radius: var(--radius-ctl);
+  padding: 0.25rem;
+  background: var(--surface-2);
+  box-shadow: var(--e2);
 }
 /* a row of a menu or a list of options: the whole row is the target, the keyboard's place shows as the hover does */
 @utility menu-item {
-  display: flex; width: 100%; align-items: center; gap: 0.5rem; border-radius: var(--radius-chip); padding: 0.375rem 0.5rem;
-  font-size: var(--text-small); color: var(--fg-2); text-align: left; outline: none; cursor: default;
-  &:hover:not([aria-disabled='true']), &:focus-visible { background: var(--surface-hover); color: var(--fg-1); }
-  &:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 55%, transparent); }
-  &[aria-disabled='true'] { opacity: 0.4; }
-  &[aria-selected='true'], &[aria-checked='true'] { color: var(--fg-1); font-weight: 500; }
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-chip);
+  padding: 0.375rem 0.5rem;
+  font-size: var(--text-small);
+  color: var(--fg-2);
+  text-align: left;
+  outline: none;
+  cursor: default;
+  &:hover:not([aria-disabled='true']),
+  &:focus-visible {
+    background: var(--surface-hover);
+    color: var(--fg-1);
+  }
+  &:focus-visible {
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 55%, transparent);
+  }
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+  }
+  &[aria-selected='true'],
+  &[aria-checked='true'] {
+    color: var(--fg-1);
+    font-weight: 500;
+  }
 }
-@utility menu-danger { color: var(--st-fail-text); &:hover:not([aria-disabled='true']), &:focus-visible { color: var(--st-fail-text); background: color-mix(in oklch, var(--st-fail) 10%, transparent); } }
+@utility menu-danger {
+  color: var(--st-fail-text);
+  &:hover:not([aria-disabled='true']),
+  &:focus-visible {
+    color: var(--st-fail-text);
+    background: color-mix(in oklch, var(--st-fail) 10%, transparent);
+  }
+}
 
 /* --- Dialog and Sheet (Dialog.tsx): the browser's modal <dialog>, given a shape, an entrance and an exit ----------- */
 dialog.modal {
-  margin: auto; padding: 0; border: 0; overflow: hidden; color: var(--fg-1); background: var(--surface-1); box-shadow: var(--e3);
-  border-radius: var(--radius-panel); width: min(32rem, calc(100vw - 2rem)); max-width: none; max-height: min(44rem, calc(100dvh - 3rem));
-  flex-direction: column; outline: none;
-  transition: opacity var(--dur) var(--ease-out), translate var(--dur) var(--ease-out), scale var(--dur) var(--ease-out), display var(--dur) allow-discrete, overlay var(--dur) allow-discrete;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--fg-1);
+  background: var(--surface-1);
+  box-shadow: var(--e3);
+  border-radius: var(--radius-panel);
+  width: min(32rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(44rem, calc(100dvh - 3rem));
+  flex-direction: column;
+  outline: none;
+  transition:
+    opacity var(--dur) var(--ease-out),
+    translate var(--dur) var(--ease-out),
+    scale var(--dur) var(--ease-out),
+    display var(--dur) allow-discrete,
+    overlay var(--dur) allow-discrete;
 }
-dialog.modal[open] { display: flex; }
-dialog.modal[data-size='sm'] { width: min(24rem, calc(100vw - 2rem)); }
-dialog.modal[data-size='lg'] { width: min(46rem, calc(100vw - 2rem)); }
-dialog.modal:not([open]) { opacity: 0; translate: 0 6px; scale: 0.98; transition-duration: var(--dur-fast); transition-timing-function: var(--ease-in); }
-@starting-style { dialog.modal[open] { opacity: 0; translate: 0 6px; scale: 0.98; } }
-dialog.modal::backdrop { background: oklch(0.15 0.02 265 / 0.45); transition: opacity var(--dur), display var(--dur) allow-discrete, overlay var(--dur) allow-discrete; }
-dialog.modal:not([open])::backdrop { opacity: 0; }
-@starting-style { dialog.modal[open]::backdrop { opacity: 0; } }
+dialog.modal[open] {
+  display: flex;
+}
+dialog.modal[data-size='sm'] {
+  width: min(24rem, calc(100vw - 2rem));
+}
+dialog.modal[data-size='lg'] {
+  width: min(46rem, calc(100vw - 2rem));
+}
+dialog.modal:not([open]) {
+  opacity: 0;
+  translate: 0 6px;
+  scale: 0.98;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-in);
+}
+@starting-style {
+  dialog.modal[open] {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.98;
+  }
+}
+dialog.modal::backdrop {
+  background: oklch(0.15 0.02 265 / 0.45);
+  transition:
+    opacity var(--dur),
+    display var(--dur) allow-discrete,
+    overlay var(--dur) allow-discrete;
+}
+dialog.modal:not([open])::backdrop {
+  opacity: 0;
+}
+@starting-style {
+  dialog.modal[open]::backdrop {
+    opacity: 0;
+  }
+}
 /* a sheet from the bottom: the page's width on a phone, a column in the middle on anything wider */
 dialog.modal[data-edge='bottom'] {
-  margin: auto auto 0; width: min(40rem, 100vw); max-height: 90dvh; border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-  padding-bottom: env(safe-area-inset-bottom); transition-duration: var(--dur-slow); scale: none;
+  margin: auto auto 0;
+  width: min(40rem, 100vw);
+  max-height: 90dvh;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  transition-duration: var(--dur-slow);
+  scale: none;
 }
-dialog.modal[data-edge='bottom']:not([open]) { opacity: 1; translate: 0 100%; scale: none; transition-duration: var(--dur); }
-@starting-style { dialog.modal[data-edge='bottom'][open] { opacity: 1; translate: 0 100%; scale: none; } }
-dialog.modal[data-edge='bottom'][data-tall] { height: 94dvh; max-height: 94dvh; }
-dialog.modal[data-dragging] { transition: none; }
+dialog.modal[data-edge='bottom']:not([open]) {
+  opacity: 1;
+  translate: 0 100%;
+  scale: none;
+  transition-duration: var(--dur);
+}
+@starting-style {
+  dialog.modal[data-edge='bottom'][open] {
+    opacity: 1;
+    translate: 0 100%;
+    scale: none;
+  }
+}
+dialog.modal[data-edge='bottom'][data-tall] {
+  height: 94dvh;
+  max-height: 94dvh;
+}
+dialog.modal[data-dragging] {
+  transition: none;
+}
 /* a sheet from the right: a panel the height of the window */
 dialog.modal[data-edge='right'] {
-  margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(28rem, calc(100vw - 2.5rem)); border-radius: var(--radius-panel) 0 0 var(--radius-panel); scale: none;
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(28rem, calc(100vw - 2.5rem));
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  scale: none;
 }
-dialog.modal[data-edge='right'][data-size='lg'] { width: min(40rem, calc(100vw - 2.5rem)); }
-dialog.modal[data-edge='right']:not([open]) { opacity: 0; translate: 24px 0; scale: none; }
-@starting-style { dialog.modal[data-edge='right'][open] { opacity: 0; translate: 24px 0; scale: none; } }
+dialog.modal[data-edge='right'][data-size='lg'] {
+  width: min(40rem, calc(100vw - 2.5rem));
+}
+dialog.modal[data-edge='right']:not([open]) {
+  opacity: 0;
+  translate: 24px 0;
+  scale: none;
+}
+@starting-style {
+  dialog.modal[data-edge='right'][open] {
+    opacity: 0;
+    translate: 24px 0;
+    scale: none;
+  }
+}
 
 /* --- Confirm (Confirm.tsx): an armed button's wash, draining for as long as it stays armed (confirm.ts ARM_MS); armed
    from the keyboard it waits, so the wash stands still (arm-held) -------------------------------------------------- */
 @utility arm-drain {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none; transform-origin: right; background: currentColor; opacity: 0.14;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: right;
+  background: currentColor;
+  opacity: 0.14;
   animation: arm 3s linear forwards;
-  @media (prefers-reduced-motion: reduce) { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
-@utility arm-held { animation: none; }
+@utility arm-held {
+  animation: none;
+}
 
 /* --- Reveal: a control that shows only when its row is pointed at ALSO shows when the keyboard is in the row, when it
    has the focus itself, when what it opened is open, and always where there is no pointer to hover with. Put
    `reveal-host` on the row and `reveal` on what appears. It keeps its place while unseen (opacity, never display), so
    nothing moves when it shows, and the keyboard can reach it. ------------------------------------------------------- */
 @utility reveal {
-  opacity: 0; transition: opacity var(--dur-fast);
-  &:focus-visible, &:focus-within, &[aria-expanded='true'], &:has([aria-expanded='true']) { opacity: 1; }
-  @media (hover: none) { opacity: 1; }
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+  &:focus-visible,
+  &:focus-within,
+  &[aria-expanded='true'],
+  &:has([aria-expanded='true']) {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    opacity: 1;
+  }
 }
 @utility reveal-host {
-  &:hover .reveal, &:focus-within .reveal, &:has([aria-expanded='true']) .reveal { opacity: 1; }
+  &:hover .reveal,
+  &:focus-within .reveal,
+  &:has([aria-expanded='true']) .reveal {
+    opacity: 1;
+  }
 }

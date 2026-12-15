@@ -8,14 +8,17 @@ export function brief(cmd: string): string {
     const files = [...new Set(cmd.match(/[\w./$-]+\.(?:log|txt|json|out)\b/g)?.map((f) => f.split('/').at(-1)!) ?? [])]
     if (files.length) return `waits for ${files.join(', ')} to finish`
   }
-  const parts = cmd.split(/\s*(?:&&|\|\||;|\n)\s*/).map((p) => p
-    .replace(/^(?:\w+=(?:"[^"]*"|'[^']*'|\S*)\s+)+/, '') // VAR=value before the command
-    .replace(/\s*(?:\d?>>?|&>|<)\s*\S+/g, '') // redirections
-    .replace(/\s*\|.*$/, '') // what it pipes into
-    .replace(/^(?:(?:nohup|setsid|time|exec)\s+|env(?:\s+-u\s+\S+|\s+\w+=\S*)*\s+)+/, '') // wrappers
-    .replace(/\s*&$/, '')
-    .trim())
-  const work = parts.filter((p) => p && !/^(?:\w+=\S*|cd|export|source|\.|set|echo|sleep|mkdir|rm|true|do|done|then|fi|else)\b/.test(p))
+  const parts = cmd.split(/\s*(?:&&|\|\||;|\n)\s*/).map((p) =>
+    p
+      .replace(/^(?:\w+=(?:"[^"]*"|'[^']*'|\S*)\s+)+/, '') // VAR=value before the command
+      .replace(/\s*(?:\d?>>?|&>|<)\s*\S+/g, '') // redirections
+      .replace(/\s*\|.*$/, '') // what it pipes into
+      .replace(/^(?:(?:nohup|setsid|time|exec)\s+|env(?:\s+-u\s+\S+|\s+\w+=\S*)*\s+)+/, '') // wrappers
+      .replace(/\s*&$/, '')
+      .trim(),
+  )
+  const work = parts.filter(
+    (p) => p && !/^(?:\w+=\S*|cd|export|source|\.|set|echo|sleep|mkdir|rm|true|do|done|then|fi|else)\b/.test(p),
+  )
   return (work.at(-1) ?? parts.findLast(Boolean) ?? cmd).slice(0, 120)
 }
-

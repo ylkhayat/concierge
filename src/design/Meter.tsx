@@ -18,25 +18,70 @@ const SIZE = { sm: 'h-1', md: 'h-1.5' }
 
 /** A bar: `value` of `max`. `part`: a share of the value that is shown apart (the agents' share of what the machine
  *  uses): it takes the tone, and the rest of the value a muted fill. */
-export function Meter({ label, value, max = 100, part, hotAt, tone = 'accent', size = 'md', valueText, className = '' }: Common & { value: number; max?: number; part?: number; hotAt?: number; size?: keyof typeof SIZE }) {
+export function Meter({
+  label,
+  value,
+  max = 100,
+  part,
+  hotAt,
+  tone = 'accent',
+  size = 'md',
+  valueText,
+  className = '',
+}: Common & { value: number; max?: number; part?: number; hotAt?: number; size?: keyof typeof SIZE }) {
   const share = (n: number) => (max > 0 ? Math.min(100, Math.max(0, (n / max) * 100)) : 0)
-  const v = share(value), p = part === undefined ? undefined : Math.min(v, share(part))
+  const v = share(value),
+    p = part === undefined ? undefined : Math.min(v, share(part))
   const hot = hotAt !== undefined && max > 0 && value / max >= hotAt
   const fill = hot ? TONE.fail.solid : fillOf(tone)
   return (
-    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-valuetext={valueText} className={`flex overflow-hidden rounded-full bg-fill ${SIZE[size]} ${className}`}>
-      {p === undefined
-        ? <span className={`rounded-full transition-all duration-500 ${fill}`} style={{ width: `${v}%` }} />
-        : <><span className={`transition-all duration-500 ${fill}`} style={{ width: `${p}%` }} /><span className="bg-fill-strong transition-all duration-500" style={{ width: `${v - p}%` }} /></>}
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      aria-valuetext={valueText}
+      className={`flex overflow-hidden rounded-full bg-fill ${SIZE[size]} ${className}`}
+    >
+      {p === undefined ? (
+        <span className={`rounded-full transition-all duration-500 ${fill}`} style={{ width: `${v}%` }} />
+      ) : (
+        <>
+          <span className={`transition-all duration-500 ${fill}`} style={{ width: `${p}%` }} />
+          <span className="bg-fill-strong transition-all duration-500" style={{ width: `${v - p}%` }} />
+        </>
+      )}
     </div>
   )
 }
 
 /** Segments: `value` of `steps` reached. `busy`: the last one reached breathes (work is going on in it). */
-export function StepMeter({ label, value, steps, busy, tone = 'accent', valueText, className = '' }: Common & { value: number; steps: number; busy?: boolean }) {
+export function StepMeter({
+  label,
+  value,
+  steps,
+  busy,
+  tone = 'accent',
+  valueText,
+  className = '',
+}: Common & { value: number; steps: number; busy?: boolean }) {
   return (
-    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={steps} aria-valuenow={value} aria-valuetext={valueText} className={`flex gap-0.5 ${className}`}>
-      {Array.from({ length: steps }, (_, i) => <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-500 ${i < value ? fillOf(tone) : 'bg-fill-strong'} ${busy && i === value - 1 ? 'animate-pulse' : ''}`} />)}
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={steps}
+      aria-valuenow={value}
+      aria-valuetext={valueText}
+      className={`flex gap-0.5 ${className}`}
+    >
+      {Array.from({ length: steps }, (_, i) => (
+        <span
+          key={i}
+          className={`h-1 flex-1 rounded-full transition-colors duration-500 ${i < value ? fillOf(tone) : 'bg-fill-strong'} ${busy && i === value - 1 ? 'animate-pulse' : ''}`}
+        />
+      ))}
     </div>
   )
 }

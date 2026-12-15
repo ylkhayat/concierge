@@ -5,7 +5,14 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-export function Empty({ icon: Icon, title, hint, action, quiet, className = '' }: {
+export function Empty({
+  icon: Icon,
+  title,
+  hint,
+  action,
+  quiet,
+  className = '',
+}: {
   icon?: LucideIcon
   /** what is not here, as a sentence without a full stop: "Nothing is running" */
   title: string
@@ -16,10 +23,20 @@ export function Empty({ icon: Icon, title, hint, action, quiet, className = '' }
   quiet?: boolean
   className?: string
 }) {
-  if (quiet) return <p className={`flex min-h-7 items-center gap-1.5 px-2.5 text-small text-fg-4 ${className}`}>{Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}{title}</p>
+  if (quiet)
+    return (
+      <p className={`flex min-h-7 items-center gap-1.5 px-2.5 text-small text-fg-4 ${className}`}>
+        {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+        {title}
+      </p>
+    )
   return (
     <div className={`flex flex-col items-center justify-center gap-1 px-6 py-8 text-center ${className}`}>
-      {Icon && <span className="mb-2 grid size-9 place-items-center rounded-ctl bg-fill text-fg-3"><Icon aria-hidden className="size-4" /></span>}
+      {Icon && (
+        <span className="mb-2 grid size-9 place-items-center rounded-ctl bg-fill text-fg-3">
+          <Icon aria-hidden className="size-4" />
+        </span>
+      )}
       <p className="text-body font-medium text-fg-1">{title}</p>
       {hint && <p className="max-w-sm text-small text-fg-3">{hint}</p>}
       {action && <div className="mt-3">{action}</div>}

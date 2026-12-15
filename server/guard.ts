@@ -25,5 +25,9 @@ export function hostOk(host: string | undefined, extra: string[] = []): boolean 
 /** May a request that changes something be taken from the page at this Origin? The same rule: a page of yours. */
 export function originOk(origin: string | undefined, extra: string[] = []): boolean {
   if (!origin || origin === 'null') return !origin // none: a script or another machine. "null": a sandboxed frame, refused
-  try { return hostOk(new URL(origin).host, extra) } catch { return false }
+  try {
+    return hostOk(new URL(origin).host, extra)
+  } catch {
+    return false
+  }
 }

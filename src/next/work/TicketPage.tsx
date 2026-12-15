@@ -1,8 +1,35 @@
 // The ticket page in the next design: everything the current one knows and can do (useTicketThread), said once. One
 // status chip and one sentence in the header, one action chosen by where the ticket stands, the rest behind "more";
 // the conversation in the page's one scroll, the box on the floor.
-import { ArrowUpRight, Bookmark, FileText, FolderGit2, GitPullRequest, Layers, ListChecks, Moon, Play, Reply, RotateCcw, Rows3, Shapes, Split, Square, SquareKanban, SquareTerminal } from 'lucide-react'
-import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  ArrowUpRight,
+  Bookmark,
+  FileText,
+  FolderGit2,
+  GitPullRequest,
+  Layers,
+  ListChecks,
+  Moon,
+  Play,
+  Reply,
+  RotateCcw,
+  Rows3,
+  Shapes,
+  Split,
+  Square,
+  SquareKanban,
+  SquareTerminal,
+} from 'lucide-react'
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import type { Now } from '../../../server/contract.ts'
 import { useAct } from '../../act.ts'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
@@ -29,7 +56,15 @@ import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
 import { useRole } from '../../role.ts'
 import { useArm } from '../../arm.tsx'
-import { sayTo, useDiscussions, useWork, useWorkFeed, withTurns, WorkStrip, type Discussions } from '../../thread/Discussion.tsx'
+import {
+  sayTo,
+  useDiscussions,
+  useWork,
+  useWorkFeed,
+  withTurns,
+  WorkStrip,
+  type Discussions,
+} from '../../thread/Discussion.tsx'
 import { nowOf } from '../../thread/Dock.tsx'
 import { DomainView } from '../../thread/DomainView.tsx'
 import { phaseDoing } from '../../phases.ts'
@@ -65,7 +100,26 @@ export function NextTicketThread(given: TicketThreadProps) {
   const nextQ = useNext(nextUrl)
   const said = nextQ.data?.now?.line ? nextQ.data.now : undefined
   const x = useTicketThread({ ...props, said })
-  const { t, toast, run, siblings, prItems, onOpenLinked, runIt, running, act, missing, chips, openPr, stackNav, panelBody, ticketBody, asking, runAsks, next } = x
+  const {
+    t,
+    toast,
+    run,
+    siblings,
+    prItems,
+    onOpenLinked,
+    runIt,
+    running,
+    act,
+    missing,
+    chips,
+    openPr,
+    stackNav,
+    panelBody,
+    ticketBody,
+    asking,
+    runAsks,
+    next,
+  } = x
   const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(`ticket:${t.id}`)
   const heldRepos = useHeld()
@@ -74,13 +128,22 @@ export function NextTicketThread(given: TicketThreadProps) {
   const [frame, size] = useFrame()
   const narrow = size === 'narrow'
 
-  const [place, setPlaceState] = useState<Place>(() => { const v = param('tpane') ?? param('tab'); return v ? placeOf(v, SHEETS) : last ?? { slide: 'activity' } })
-  const setPlace = (p: Place) => { last = p; setPlaceState(p); setParam('tpane', paramOf(p)); setParam('tab', null) }
+  const [place, setPlaceState] = useState<Place>(() => {
+    const v = param('tpane') ?? param('tab')
+    return v ? placeOf(v, SHEETS) : (last ?? { slide: 'activity' })
+  })
+  const setPlace = (p: Place) => {
+    last = p
+    setPlaceState(p)
+    setParam('tpane', paramOf(p))
+    setParam('tab', null)
+  }
   const setSlide = (s: Slide) => setPlace({ slide: s })
   const setSheet = (s?: Sheet) => setPlace({ slide: place.slide, sheet: s })
   const setOpen = (s: Sheet) => setSheet(s)
   // a sheet this role doesn't have: none
-  const slide = place.slide, sheet = place.sheet === 'domain' && role === 'developer' ? undefined : place.sheet
+  const slide = place.slide,
+    sheet = place.sheet === 'domain' && role === 'developer' ? undefined : place.sheet
 
   // its PRs (and theirs, and their stack) are one Work with it: the same cards on every part
   const work = useWork(`ticket:${t.id}`)
@@ -90,26 +153,77 @@ export function NextTicketThread(given: TicketThreadProps) {
   const count = all.filter((a) => a.kind !== 'section').length
   const intent = talks.d?.intent
   const publishOn = usePublish()
-  const lastWords = () => [...feed].reverse().find((a) => (a.kind === 'result' || a.kind === 'text') && !a.lane)?.text.slice(-1500)
-  const route = { send: sayTo(target, talks.set), context: lastWords,
-    unsettled: intent?.messages.length && intent.stage !== 'concluded' ? `Intent still open: ${intent.status}` : undefined }
+  const lastWords = () =>
+    [...feed]
+      .reverse()
+      .find((a) => (a.kind === 'result' || a.kind === 'text') && !a.lane)
+      ?.text.slice(-1500)
+  const route = {
+    send: sayTo(target, talks.set),
+    context: lastWords,
+    unsettled:
+      intent?.messages.length && intent.stage !== 'concluded' ? `Intent still open: ${intent.status}` : undefined,
+  }
   // what `/` in the box offers: its next steps, the ticket and its PRs, and every tool
   const tools = useToolCommands(`/exec/tickets/${t.id}`, `${t.busy}:${run?.id}:${run?.state}`, toast, 'ticket')
-  const openItem = (p: (typeof prItems)[number]) => onOpenLinked(p.linked ?? { kind: 'pr', id: p.id, label: p.ref, title: p.title, agent: 'none' })
+  const openItem = (p: (typeof prItems)[number]) =>
+    onOpenLinked(p.linked ?? { kind: 'pr', id: p.id, label: p.ref, title: p.title, agent: 'none' })
   const canRun = !!t.repo && !missing.length
   const commands: Command[] = [
-    ...(t.busy ? [{ id: 'cancel', group: 'Next', label: 'Stop the run', run: () => act('cancel', 'Run stopped') }]
-      : canRun ? [{ id: 'run', group: 'Next', label: run ? 'Run it again' : 'Run it', hint: `Starts the exec command on ${t.id}`, run: runIt }] : []),
+    ...(t.busy
+      ? [{ id: 'cancel', group: 'Next', label: 'Stop the run', run: () => act('cancel', 'Run stopped') }]
+      : canRun
+        ? [
+            {
+              id: 'run',
+              group: 'Next',
+              label: run ? 'Run it again' : 'Run it',
+              hint: `Starts the exec command on ${t.id}`,
+              run: runIt,
+            },
+          ]
+        : []),
     { id: 'ticket', group: 'Read', label: `Read ${t.id}`, run: () => setOpen('ticket') },
-    ...prItems.map((p) => ({ id: `pr:${p.id}`, group: 'Open', label: `Open ${p.ref} in Review`, hint: p.title, run: () => openItem(p) })),
-    ...(run ? [{ id: 'resume', group: 'Open', label: 'Resume the session in Terminal', run: () => act('resume-terminal', 'Opened the session in Terminal') }] : []),
-    { id: 'linear', group: 'Open', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', run: () => open_(t.url) },
+    ...prItems.map((p) => ({
+      id: `pr:${p.id}`,
+      group: 'Open',
+      label: `Open ${p.ref} in Review`,
+      hint: p.title,
+      run: () => openItem(p),
+    })),
+    ...(run
+      ? [
+          {
+            id: 'resume',
+            group: 'Open',
+            label: 'Resume the session in Terminal',
+            run: () => act('resume-terminal', 'Opened the session in Terminal'),
+          },
+        ]
+      : []),
+    {
+      id: 'linear',
+      group: 'Open',
+      label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear',
+      run: () => open_(t.url),
+    },
     ...tools,
   ]
   // a ticket that ships as several PRs: a steer for one goes to that PR's own agent
   const send = useSend()
-  const steerPr = (n: number, text: string) => { const p = t.prs.find((y) => y.number === n); return p ? send(`/prs/${encodeURIComponent(`${p.repo}#${p.number}`)}/reply`, { text }) : Promise.reject(new Error(`#${n} isn't one of ${t.id}'s PRs`)) }
-  const steerMain = (text: string) => send(t.busy || !run || !(run.state === 'done' || run.state === 'failed') ? `/exec/tickets/${t.id}/steer` : `/exec/${run.id}/reply`, { text })
+  const steerPr = (n: number, text: string) => {
+    const p = t.prs.find((y) => y.number === n)
+    return p
+      ? send(`/prs/${encodeURIComponent(`${p.repo}#${p.number}`)}/reply`, { text })
+      : Promise.reject(new Error(`#${n} isn't one of ${t.id}'s PRs`))
+  }
+  const steerMain = (text: string) =>
+    send(
+      t.busy || !run || !(run.state === 'done' || run.state === 'failed')
+        ? `/exec/tickets/${t.id}/steer`
+        : `/exec/${run.id}/reply`,
+      { text },
+    )
   const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, toast })
   const handedBack = !!run && !t.busy && (run.state === 'done' || run.state === 'failed')
   // handed over to its PR: new words are routed to the PR's agent or a new PR stacked on it
@@ -118,26 +232,91 @@ export function NextTicketThread(given: TicketThreadProps) {
   const onLinear = !!asking && !runAsks
   // when it asks, the box is the answer box; one link tells the agent something else instead (and back)
   const [tell, setTell] = useState(false)
-  useEffect(() => { if (!asked) setTell(false) }, [asked])
+  useEffect(() => {
+    if (!asked) setTell(false)
+  }, [asked])
   const answering = !!asked && !tell
 
   const [about, setAbout] = useState<string>() // the Board's box you are on: the box asks about it
-  const slideRef = useRef(slide); slideRef.current = slide // (said on the Board: the agent may draw its answer there)
+  const slideRef = useRef(slide)
+  slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
   const box = (
-    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(t.id), ...(nextQ.data.board >= 2 && { tour: true }) } } : undefined)} thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(asking_[0] ?? '') || 'the agent’s question') : undefined} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
-               replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
-               placeholder={handed ? handedPlaceholder(handed) : answering ? 'Your answer…' : onLinear ? 'Or tell the agent what to do instead…' : about && slide === 'board' ? `Ask about ${about}…` : 'Tell the agent…'} />
+    <NextSteps
+      more={() =>
+        slideRef.current === 'board' && nextQ.data?.board
+          ? { board: { keys: boardKeys(t.id), ...(nextQ.data.board >= 2 && { tour: true }) } }
+          : undefined
+      }
+      thread={`ticket:${t.id}`}
+      attach={lane}
+      route={route}
+      commands={commands}
+      stepper
+      answering={answering}
+      asking={asked ? plainAsk(asking_[0] ?? '') || 'the agent’s question' : undefined}
+      handover={handed ? handoverBox(t) : undefined}
+      nextUrl={nextUrl}
+      offered={nextQ.data?.steps?.directions}
+      toast={toast}
+      replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
+      placeholder={
+        handed
+          ? handedPlaceholder(handed)
+          : answering
+            ? 'Your answer…'
+            : onLinear
+              ? 'Or tell the agent what to do instead…'
+              : about && slide === 'board'
+                ? `Ask about ${about}…`
+                : 'Tell the agent…'
+      }
+    />
   )
-  const phase = [run?.phase && (PHASE_LABEL[run.phase] ?? run.phase), t.background ? `${t.background} running in the background` : ''].filter(Boolean).join(' · ') || undefined
+  const phase =
+    [
+      run?.phase && (PHASE_LABEL[run.phase] ?? run.phase),
+      t.background ? `${t.background} running in the background` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || undefined
   // the page's own reading of now, for the moment before /next has said its own (and for a ticket with no run yet)
-  const fallback: Now = t.busy ? { who: 'agent', state: t.queued ? 'queued' : 'working', line: t.queued ? 'Queued' : 'The agent is working', detail: t.queued ? queuedText(t.queued) : phase, since: t.queued ? undefined : run?.startedAt, stop: true, tone: 'run' }
-    : handed ? { who: 'nobody', state: 'waiting', line: `Handed over to #${handed.main}${handed.to.length > 1 ? ' and its stack' : ''}`, tone: 'idle' }
-    : runAsks || asking ? { who: 'you', state: 'asks', line: onLinear ? 'The agent asks you on Linear' : 'The agent asks you', tone: 'wait' }
-    : run?.state === 'failed' && next === 'run' ? { who: 'nobody', state: 'failed', line: `The agent's run failed${run.error ? `: ${run.error}` : ''}`, tone: 'fail' }
-    : next ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
-    : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
-  const now = nowOf(nextQ, fallback), driver = nextQ.data?.driver
+  const fallback: Now = t.busy
+    ? {
+        who: 'agent',
+        state: t.queued ? 'queued' : 'working',
+        line: t.queued ? 'Queued' : 'The agent is working',
+        detail: t.queued ? queuedText(t.queued) : phase,
+        since: t.queued ? undefined : run?.startedAt,
+        stop: true,
+        tone: 'run',
+      }
+    : handed
+      ? {
+          who: 'nobody',
+          state: 'waiting',
+          line: `Handed over to #${handed.main}${handed.to.length > 1 ? ' and its stack' : ''}`,
+          tone: 'idle',
+        }
+      : runAsks || asking
+        ? {
+            who: 'you',
+            state: 'asks',
+            line: onLinear ? 'The agent asks you on Linear' : 'The agent asks you',
+            tone: 'wait',
+          }
+        : run?.state === 'failed' && next === 'run'
+          ? {
+              who: 'nobody',
+              state: 'failed',
+              line: `The agent's run failed${run.error ? `: ${run.error}` : ''}`,
+              tone: 'fail',
+            }
+          : next
+            ? { who: 'you', state: 'ready', line: YOURS[next](t), tone: 'wait' }
+            : { who: 'nobody', state: 'done', line: 'Nothing waits on you', tone: 'ok' }
+  const now = nowOf(nextQ, fallback),
+    driver = nextQ.data?.driver
   const here = run ? [`exec:${run.id}`, run.id, `ticket:${t.id}`] : [`ticket:${t.id}`]
   const sentence = sayOf(now, driver && !here.includes(driver.key) ? driver.label : undefined)
   const chip = chipOf(now)
@@ -149,101 +328,450 @@ export function NextTicketThread(given: TicketThreadProps) {
   const questions = asksOf(nextQ.data)
   const canStop = t.busy && !!now.stop && now.who !== 'concierge'
   const stopping = useVia(() => act('cancel', 'Run stopped'))
-  const tending = t.bucket === 'tend' ? t.prs.find((p) => p.ci === 'failure') ?? t.prs.find((p) => p.openThreads) : undefined
+  const tending =
+    t.bucket === 'tend' ? (t.prs.find((p) => p.ci === 'failure') ?? t.prs.find((p) => p.openThreads)) : undefined
   // the PR it waits on says why in the sentence (what the button names is not repeated, nor the chip's "your move")
-  const tendWhy = tending && (tending.ci === 'failure' ? `#${tending.number}: CI is failing` : `#${tending.number}: ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`)
-  const header = asked ? askOf(asking_, onLinear ? { ...sentence, lead: `${sentence.lead} on Linear` } : sentence)
-    : next === 'tend' && tendWhy && now.who === 'you' ? { ...sentence, lead: tendWhy } : sentence
+  const tendWhy =
+    tending &&
+    (tending.ci === 'failure'
+      ? `#${tending.number}: CI is failing`
+      : `#${tending.number}: ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`)
+  const header = asked
+    ? askOf(asking_, onLinear ? { ...sentence, lead: `${sentence.lead} on Linear` } : sentence)
+    : next === 'tend' && tendWhy && now.who === 'you'
+      ? { ...sentence, lead: tendWhy }
+      : sentence
   const handedPr = handed && [...t.prs, ...t.closedPrs].find((p) => p.number === handed.main)
   const local = localOnly(t)
-  const focusBox = () => { setTell(false); answerBox(frame) }
+  const focusBox = () => {
+    setTell(false)
+    answerBox(frame)
+  }
   // the PR the primary button opens, when it opens one
-  const opens = handed ? handedPr && `${handedPr.repo}#${handedPr.number}` : next === 'tend' && tending ? `${tending.repo}#${tending.number}` : next === 'pr' && t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined
-  const ways = !!nextUrl && !!run && (directions.length > 0 || !!nextQ.data?.go || !!nextQ.data?.gone?.length || !!nextQ.data?.pending || !!nextQ.data?.replan)
+  const opens = handed
+    ? handedPr && `${handedPr.repo}#${handedPr.number}`
+    : next === 'tend' && tending
+      ? `${tending.repo}#${tending.number}`
+      : next === 'pr' && t.pr
+        ? `${t.pr.repo}#${t.pr.number}`
+        : undefined
+  const ways =
+    !!nextUrl &&
+    !!run &&
+    (directions.length > 0 ||
+      !!nextQ.data?.go ||
+      !!nextQ.data?.gone?.length ||
+      !!nextQ.data?.pending ||
+      !!nextQ.data?.replan)
   // Stop stands where Send is (the box, while it is empty), not in the header
-  const stop: ReactNode = canStop ? <Btn variant="outline" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" className="work-send" act={stopping} why="above" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn> : undefined
-  const primary: ReactNode = t.busy ? undefined
-    : handed ? handedPr && <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Its agent has the next steps: ${handedPr.title ?? ''}`} onClick={() => openPr(handedPr)}>Open #{handed.main}</Button>
-    : next === 'dock' && (onLinear || runAsks) ? undefined // the box at the foot shows the question and holds the one Answer button
-    : next === 'tend' && tending ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={tending.ci === 'failure' ? `#${tending.number} has failing CI` : `#${tending.number} has ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`} onClick={() => openPr(tending)}>Open #{tending.number}</Button>
-    : next === 'pr' && t.pr ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={`#${t.pr.number} ${t.pr.title ?? ''}`} onClick={() => openPr(t.pr!)}>{t.prs.length > 1 ? 'Review its PRs' : 'Open the PR'}</Button>
-    : next === 'run' ? <Btn variant="primary" size="sm" icon={run ? RotateCcw : Play} iconClass={run ? '' : 'fill-current'} act={running} why="none" disabled={!canRun}
-                             tip={missing.length ? missingTitle(missing) : t.repo ? 'Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket' : 'No repository mapped for this team'}>{run ? 'Run again' : 'Run'}</Btn>
-    : local && run ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Committed on ${local.branch}, not pushed: nobody can review it yet`} onClick={() => setDlg('step')}>Push it…</Button>
-    : ways && now.who === 'you' ? <Button variant="primary" size="sm" icon={Split} tip="What the agent offers as next moves" onClick={() => setDlg('ways')}>Choose next</Button>
-    : undefined
+  const stop: ReactNode = canStop ? (
+    <Btn
+      variant="outline"
+      size="sm"
+      tone="danger"
+      icon={Square}
+      iconClass="size-3 fill-current"
+      className="work-send"
+      act={stopping}
+      why="above"
+      tip="Ends the agent’s run. What it did so far stays"
+    >
+      {stopping.pending ? 'Stopping…' : 'Stop'}
+    </Btn>
+  ) : undefined
+  const primary: ReactNode = t.busy ? undefined : handed ? (
+    handedPr && (
+      <Button
+        variant="primary"
+        size="sm"
+        icon={GitPullRequest}
+        tip={`Its agent has the next steps: ${handedPr.title ?? ''}`}
+        onClick={() => openPr(handedPr)}
+      >
+        Open #{handed.main}
+      </Button>
+    )
+  ) : next === 'dock' && (onLinear || runAsks) ? undefined : next === 'tend' && tending ? ( // the box at the foot shows the question and holds the one Answer button
+    <Button
+      variant="primary"
+      size="sm"
+      icon={GitPullRequest}
+      tip={
+        tending.ci === 'failure'
+          ? `#${tending.number} has failing CI`
+          : `#${tending.number} has ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`
+      }
+      onClick={() => openPr(tending)}
+    >
+      Open #{tending.number}
+    </Button>
+  ) : next === 'pr' && t.pr ? (
+    <Button
+      variant="primary"
+      size="sm"
+      icon={GitPullRequest}
+      tip={`#${t.pr.number} ${t.pr.title ?? ''}`}
+      onClick={() => openPr(t.pr!)}
+    >
+      {t.prs.length > 1 ? 'Review its PRs' : 'Open the PR'}
+    </Button>
+  ) : next === 'run' ? (
+    <Btn
+      variant="primary"
+      size="sm"
+      icon={run ? RotateCcw : Play}
+      iconClass={run ? '' : 'fill-current'}
+      act={running}
+      why="none"
+      disabled={!canRun}
+      tip={
+        missing.length
+          ? missingTitle(missing)
+          : t.repo
+            ? 'Starts an agent on its own copy of the repository. It opens a pull request and comments on the ticket'
+            : 'No repository mapped for this team'
+      }
+    >
+      {run ? 'Run again' : 'Run'}
+    </Btn>
+  ) : local && run ? (
+    <Button
+      variant="primary"
+      size="sm"
+      icon={GitPullRequest}
+      tip={`Committed on ${local.branch}, not pushed: nobody can review it yet`}
+      onClick={() => setDlg('step')}
+    >
+      Push it…
+    </Button>
+  ) : ways && now.who === 'you' ? (
+    <Button
+      variant="primary"
+      size="sm"
+      icon={Split}
+      tip="What the agent offers as next moves"
+      onClick={() => setDlg('ways')}
+    >
+      Choose next
+    </Button>
+  ) : undefined
 
   // --- everything else that is a button today, one click further ----------------------------------------------------
   const pin = usePin(`ticket:${t.id}`, t.pinned, toast)
-  const undimming = useAct(() => api(`/exec/tickets/${encodeURIComponent(t.id)}/dim`, { on: false }), { onDone: () => toast('Back to normal') })
+  const undimming = useAct(() => api(`/exec/tickets/${encodeURIComponent(t.id)}/dim`, { on: false }), {
+    onDone: () => toast('Back to normal'),
+  })
   const off = held ? { disabled: true, hint: `Off: ${held}` } : {}
-  const copyResume = () => run && navigator.clipboard.writeText(`claude --resume ${run.sessionId}`).then(() => toast('Resume command copied'), () => toast('Could not copy', 'error'))
+  const copyResume = () =>
+    run &&
+    navigator.clipboard.writeText(`claude --resume ${run.sessionId}`).then(
+      () => toast('Resume command copied'),
+      () => toast('Could not copy', 'error'),
+    )
   const more: MenuItem[] = groups(
-    ['This ticket', [
-      { id: 'ways', label: directions.length ? `Next: ${directions.length} way${directions.length === 1 ? '' : 's'} forward` : 'Next: the path to done', icon: Split, onSelect: () => setDlg('ways'), ...off },
-      ...(!t.busy ? [{ id: 'step', label: 'Plan and steps', icon: ListChecks, hint: 'Why this step, what else it could do, the run’s plan', onSelect: () => setDlg('step') }] : []),
-      // (a run is offered where the state makes it right: not beside an answer it waits for, a hand-over, or a PR to tend)
-      ...(!t.busy && next !== 'run' && next !== 'pr' && next !== 'tend' && !asked && !handed && canRun ? [{ id: 'run', label: run ? 'Run again' : 'Run', icon: run ? RotateCcw : Play, hint: `Starts the exec command on ${t.id}`, onSelect: () => void runIt(), ...off }] : []),
-      { id: 'read', label: `Read ${t.id}`, icon: FileText, hint: 'The whole ticket and its last comment', onSelect: () => setOpen('ticket') },
-    ]],
-    ['Pull requests', [
-      ...prItems.flatMap((p) => [
-        // (the one the primary button opens is not offered twice)
-        ...(opens === p.id ? [] : [{ id: `pr:${p.id}`, label: `Open ${p.ref} here`, icon: GitPullRequest, hint: [p.title, p.state].filter(Boolean).join(' · '), onSelect: () => openItem(p) }]),
-        ...(p.url ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }] : []),
-      ]),
-      ...(t.prs.length ? [{ id: 'stack', label: t.prs.length > 1 ? 'Open its PRs as a stack' : 'Open its PR as a stack', icon: Layers, onSelect: () => props.onSelect(`stack:ticket:${t.id}`) }] : []),
-      ...(siblings ?? []).filter((id) => id !== t.id).map((id) => ({ id: `sib:${id}`, label: `Open ${id}`, icon: SquareKanban, hint: 'Worked by the same run', onSelect: () => props.onSelect(id) })),
-    ]],
-    ['Open elsewhere', [
-      { id: 'linear', label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear', icon: ArrowUpRight, onSelect: () => open_(t.url) },
-      ...(run ? [
-        { id: 'resume', label: 'Resume in terminal', icon: SquareTerminal, hint: 'Continue this run’s own agent session by hand', onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'), ...off },
-        { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
-      ] : []),
-    ]],
-    ['Keep', [
-      { id: 'pin', label: pin.on ? 'Remove the bookmark' : 'Bookmark', icon: Bookmark, hint: pin.on ? undefined : 'Keeps it on top of the list; each change of its state is an alert', onSelect: pin.toggle },
-      ...(t.dimmed ? [{ id: 'undim', label: 'Undim: back to normal in the list', icon: Moon, onSelect: () => void undimming.elsewhere(toast)() }] : []),
-      ...(narrow ? [{ id: 'details', label: 'Details', icon: Rows3, hint: 'Its repository, run, state on Linear and pull requests', onSelect: () => setDlg('details') }] : []),
-    ]],
+    [
+      'This ticket',
+      [
+        {
+          id: 'ways',
+          label: directions.length
+            ? `Next: ${directions.length} way${directions.length === 1 ? '' : 's'} forward`
+            : 'Next: the path to done',
+          icon: Split,
+          onSelect: () => setDlg('ways'),
+          ...off,
+        },
+        ...(!t.busy
+          ? [
+              {
+                id: 'step',
+                label: 'Plan and steps',
+                icon: ListChecks,
+                hint: 'Why this step, what else it could do, the run’s plan',
+                onSelect: () => setDlg('step'),
+              },
+            ]
+          : []),
+        // (a run is offered where the state makes it right: not beside an answer it waits for, a hand-over, or a PR to tend)
+        ...(!t.busy && next !== 'run' && next !== 'pr' && next !== 'tend' && !asked && !handed && canRun
+          ? [
+              {
+                id: 'run',
+                label: run ? 'Run again' : 'Run',
+                icon: run ? RotateCcw : Play,
+                hint: `Starts the exec command on ${t.id}`,
+                onSelect: () => void runIt(),
+                ...off,
+              },
+            ]
+          : []),
+        {
+          id: 'read',
+          label: `Read ${t.id}`,
+          icon: FileText,
+          hint: 'The whole ticket and its last comment',
+          onSelect: () => setOpen('ticket'),
+        },
+      ],
+    ],
+    [
+      'Pull requests',
+      [
+        ...prItems.flatMap((p) => [
+          // (the one the primary button opens is not offered twice)
+          ...(opens === p.id
+            ? []
+            : [
+                {
+                  id: `pr:${p.id}`,
+                  label: `Open ${p.ref} here`,
+                  icon: GitPullRequest,
+                  hint: [p.title, p.state].filter(Boolean).join(' · '),
+                  onSelect: () => openItem(p),
+                },
+              ]),
+          ...(p.url
+            ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }]
+            : []),
+        ]),
+        ...(t.prs.length
+          ? [
+              {
+                id: 'stack',
+                label: t.prs.length > 1 ? 'Open its PRs as a stack' : 'Open its PR as a stack',
+                icon: Layers,
+                onSelect: () => props.onSelect(`stack:ticket:${t.id}`),
+              },
+            ]
+          : []),
+        ...(siblings ?? [])
+          .filter((id) => id !== t.id)
+          .map((id) => ({
+            id: `sib:${id}`,
+            label: `Open ${id}`,
+            icon: SquareKanban,
+            hint: 'Worked by the same run',
+            onSelect: () => props.onSelect(id),
+          })),
+      ],
+    ],
+    [
+      'Open elsewhere',
+      [
+        {
+          id: 'linear',
+          label: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear',
+          icon: ArrowUpRight,
+          onSelect: () => open_(t.url),
+        },
+        ...(run
+          ? [
+              {
+                id: 'resume',
+                label: 'Resume in terminal',
+                icon: SquareTerminal,
+                hint: 'Continue this run’s own agent session by hand',
+                onSelect: () => void act('resume-terminal', 'Opened the session in Terminal'),
+                ...off,
+              },
+              { id: 'copy', label: 'Copy the resume command', icon: SquareTerminal, onSelect: () => void copyResume() },
+            ]
+          : []),
+      ],
+    ],
+    [
+      'Keep',
+      [
+        {
+          id: 'pin',
+          label: pin.on ? 'Remove the bookmark' : 'Bookmark',
+          icon: Bookmark,
+          hint: pin.on ? undefined : 'Keeps it on top of the list; each change of its state is an alert',
+          onSelect: pin.toggle,
+        },
+        ...(t.dimmed
+          ? [
+              {
+                id: 'undim',
+                label: 'Undim: back to normal in the list',
+                icon: Moon,
+                onSelect: () => void undimming.elsewhere(toast)(),
+              },
+            ]
+          : []),
+        ...(narrow
+          ? [
+              {
+                id: 'details',
+                label: 'Details',
+                icon: Rows3,
+                hint: 'Its repository, run, state on Linear and pull requests',
+                onSelect: () => setDlg('details'),
+              },
+            ]
+          : []),
+      ],
+    ],
   )
 
   // the header's quiet details, on one line, the most useful first (what doesn't fit waits behind "+N", and a short form
   // comes before that): its state on Linear, where it lives, its run (time and cost), then the rest. Plain words with an
   // icon, never a button's look; what the primary button names (the PR it opens) is not said again here.
-  const chipList = Children.toArray(isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null)
+  const chipList = Children.toArray(
+    isValidElement(chips) ? (chips as ReactElement<{ children?: ReactNode }>).props.children : null,
+  )
   const labelOf = (c: ReactNode) => (isValidElement(c) ? textOf((c.props as { label?: ReactNode }).label) : '')
   // (Linear's state is left out where the chip already says it: Todo for "Not started", In Progress for "Working")
-  const sameAsChip = (w: string) => (chip.label === 'Not started' && /^(to ?do|backlog|triage|unstarted)$/i.test(w)) || (chip.label === 'Working' && /^in progress$/i.test(w))
-  const linearRaw = labelOf(chipList.find((c) => nameOfChip(labelOf(c)) === 'Linear state')).replace(/^Linear · /, '').replace(next === 'tend' && now.who === 'you' ? / · (CI red|\d+ open threads?)/g : /$^/, '')
+  const sameAsChip = (w: string) =>
+    (chip.label === 'Not started' && /^(to ?do|backlog|triage|unstarted)$/i.test(w)) ||
+    (chip.label === 'Working' && /^in progress$/i.test(w))
+  const linearRaw = labelOf(chipList.find((c) => nameOfChip(labelOf(c)) === 'Linear state'))
+    .replace(/^Linear · /, '')
+    .replace(next === 'tend' && now.who === 'you' ? / · (CI red|\d+ open threads?)/g : /$^/, '')
   const linearText = sameAsChip(linearRaw) ? '' : linearRaw
-  const linear: MetaItem[] = linearText ? [{ name: 'Linear', text: linearText, node: <Tip key="linear" text={`On Linear: ${t.state}${t.branch ? ` · branch ${t.branch}` : ''}`}><span className="work-meta-item"><SquareKanban aria-hidden className="size-3.5 shrink-0" />{linearText}</span></Tip> }] : []
+  const linear: MetaItem[] = linearText
+    ? [
+        {
+          name: 'Linear',
+          text: linearText,
+          node: (
+            <Tip key="linear" text={`On Linear: ${t.state}${t.branch ? ` · branch ${t.branch}` : ''}`}>
+              <span className="work-meta-item">
+                <SquareKanban aria-hidden className="size-3.5 shrink-0" />
+                {linearText}
+              </span>
+            </Tip>
+          ),
+        },
+      ]
+    : []
   const repo = t.repo ?? 'No repository mapped'
   const names = !!primary && (handed || next === 'pr' || next === 'tend') // the primary button opens a PR
   const metaItems: MetaItem[] = [
     ...linear,
-    { name: 'Repository', text: repo, node: <span key="repo" className="work-meta-item"><FolderGit2 aria-hidden className="size-3.5 shrink-0" />{repo}</span>, short: <Tip key="repo" text={repo}><span className="work-meta-item"><FolderGit2 aria-hidden className="size-3.5 shrink-0" />{repo.split('/').at(-1)}</span></Tip> },
-    ...chipList.filter((c) => nameOfChip(labelOf(c)) !== 'Linear state').map((c) => ({ name: nameOfChip(labelOf(c)), text: labelOf(c), node: c })),
-    ...(stackNav && (siblings || !names) ? [{ name: siblings ? 'Same run' : 'Pull requests', node: <span key="nav" className="contents">{stackNav}</span> }] : []),
-    ...(siblings && prItems.length > 0 && !names ? [{ name: 'Pull requests', node: <StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} /> }] : []),
-    ...(work && work.members.length > 1 && !names ? [{ name: 'The work', node: <WorkStrip key="work" work={work} here={`ticket:${t.id}`} toast={toast} onOpen={(k) => onOpenLinked(k.startsWith('pr:') ? { kind: 'pr', id: k.slice(3), label: work.members.find((m) => m.key === k)?.label ?? k, title: work.members.find((m) => m.key === k)?.title ?? '', agent: 'none' } : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' })} /> }] : []),
+    {
+      name: 'Repository',
+      text: repo,
+      node: (
+        <span key="repo" className="work-meta-item">
+          <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+          {repo}
+        </span>
+      ),
+      short: (
+        <Tip key="repo" text={repo}>
+          <span className="work-meta-item">
+            <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+            {repo.split('/').at(-1)}
+          </span>
+        </Tip>
+      ),
+    },
+    ...chipList
+      .filter((c) => nameOfChip(labelOf(c)) !== 'Linear state')
+      .map((c) => ({ name: nameOfChip(labelOf(c)), text: labelOf(c), node: c })),
+    ...(stackNav && (siblings || !names)
+      ? [
+          {
+            name: siblings ? 'Same run' : 'Pull requests',
+            node: (
+              <span key="nav" className="contents">
+                {stackNav}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(siblings && prItems.length > 0 && !names
+      ? [
+          {
+            name: 'Pull requests',
+            node: (
+              <StackNav key="prs" items={prItems} onOpen={openItem} me={{ kind: 'ticket', id: t.id }} toast={toast} />
+            ),
+          },
+        ]
+      : []),
+    ...(work && work.members.length > 1 && !names
+      ? [
+          {
+            name: 'The work',
+            node: (
+              <WorkStrip
+                key="work"
+                work={work}
+                here={`ticket:${t.id}`}
+                toast={toast}
+                onOpen={(k) =>
+                  onOpenLinked(
+                    k.startsWith('pr:')
+                      ? {
+                          kind: 'pr',
+                          id: k.slice(3),
+                          label: work.members.find((m) => m.key === k)?.label ?? k,
+                          title: work.members.find((m) => m.key === k)?.title ?? '',
+                          agent: 'none',
+                        }
+                      : { kind: 'ticket', id: k.slice(7), label: k.slice(7), title: '', agent: 'none' },
+                  )
+                }
+              />
+            ),
+          },
+        ]
+      : []),
   ]
 
   // --- the tabs ---------------------------------------------------------------------------------------------------
   const pair = useArm()
-  const write = useAct((fresh?: boolean) => (api('/discussions/refresh', { target, member: `ticket:${t.id}`, fresh: !!fresh }) as Promise<Discussions>).then(talks.set))
-  const card = { target, onChange: talks.set, onSteer: steerMain, onSteerPr: t.prs.length > 1 ? steerPr : undefined, toast, facts: { asks: questions }, prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined, write, pair }
+  const write = useAct((fresh?: boolean) =>
+    (api('/discussions/refresh', { target, member: `ticket:${t.id}`, fresh: !!fresh }) as Promise<Discussions>).then(
+      talks.set,
+    ),
+  )
+  const card = {
+    target,
+    onChange: talks.set,
+    onSteer: steerMain,
+    onSteerPr: t.prs.length > 1 ? steerPr : undefined,
+    toast,
+    facts: { asks: questions },
+    prId: t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined,
+    write,
+    pair,
+  }
   // --- the picture: where it stands, the ticket in a line, and Intent and Understanding side by side ------------------
   const facts = ticketFacts(asked ? { ...t, agentWaiting: false, lastComment: undefined } : t)
-  const first = t.description.replace(/[#*_`>]+/g, '').replace(/\s+/g, ' ').trim()
-  const minute: Minute = { label: 'The ticket', text: first ? (first.match(/^.{1,240}?[.!?](\s|$)/)?.[0] ?? first).trim() : undefined, empty: 'No description', go: { label: 'Read it', run: () => setOpen('ticket') } }
+  const first = t.description
+    .replace(/[#*_`>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const minute: Minute = {
+    label: 'The ticket',
+    text: first ? (first.match(/^.{1,240}?[.!?](\s|$)/)?.[0] ?? first).trim() : undefined,
+    empty: 'No description',
+    go: { label: 'Read it', run: () => setOpen('ticket') },
+  }
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
   const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
-  const pictureMark: Mark | undefined = open ? { dot: 'wait', count: open, word: `${open} question${open === 1 ? '' : 's'} still open`, tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding` }
-    : marks.some((m) => m.dot === 'run') ? { dot: 'run', word: 'being written', tip: 'Intent and Understanding are being written' }
-    : marks.some((m) => m.dot) ? { dot: marks.find((m) => m.dot)!.dot, word: marks.find((m) => m.dot)!.word, tip: marks.find((m) => m.dot)!.tip } : undefined
-  const working = (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
+  const pictureMark: Mark | undefined = open
+    ? {
+        dot: 'wait',
+        count: open,
+        word: `${open} question${open === 1 ? '' : 's'} still open`,
+        tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding`,
+      }
+    : marks.some((m) => m.dot === 'run')
+      ? { dot: 'run', word: 'being written', tip: 'Intent and Understanding are being written' }
+      : marks.some((m) => m.dot)
+        ? {
+            dot: marks.find((m) => m.dot)!.dot,
+            word: marks.find((m) => m.dot)!.word,
+            tip: marks.find((m) => m.dot)!.tip,
+          }
+        : undefined
+  const working =
+    (now.who === 'agent' || now.who === 'concierge') && (now.state === 'working' || now.state === 'running')
   // --- the Board: the ticket at the centre, its pull requests above, where it stands and what is open below --------------
   const since = feed.findLastIndex((a) => a.kind === 'section')
   const todos = feed.slice(since + 1).findLast((a) => a.todos?.length)?.todos
@@ -252,86 +780,342 @@ export function NextTicketThread(given: TicketThreadProps) {
   const prChanges = prEx.data?.overlay?.facts.changes
   // what the agent did last, in words, and when
   const lastDone = feed.findLast((a) => a.kind === 'result' && !a.lane && a.text?.trim())
-  const nodes = useMemo((): WNode[] => [
-    { key: 'ticket', kind: 'component', title: `${t.id} ${t.title}`, sub: [t.state, ...(t.labels ?? []).slice(0, 2), minute.text ?? facts[0]?.text].filter(Boolean).join(' · '), body: minute.text, points: facts.map((f) => `**${f.k}**: ${f.text}`) },
-    ...t.prs.map((p): WNode => ({ key: `pr:${p.number}`, parent: 'ticket', kind: 'item', title: `#${p.number}${p.title ? ` ${p.title}` : ''}`,
-      sub: [p.merged ? 'Merged' : p.state === 'CLOSED' ? 'Closed' : 'Open', p.ci === 'failure' ? 'CI red' : p.ci === 'success' ? 'CI green' : p.ci ? 'CI running' : '', p.openThreads ? `${p.openThreads} open thread${p.openThreads === 1 ? '' : 's'}` : 'no open threads'].filter(Boolean).join(' · '),
-      tone: p.ci === 'failure' ? 'fail' : p.openThreads ? 'wait' : p.ci === 'success' ? 'ok' : 'idle',
-      open: { label: `Open #${p.number}`, go: () => openPr(p) } })),
-    // no pull request yet: a quiet place for it, with the run that opens one
-    ...(t.prs.length ? [] : [{ key: 'pr:none', parent: 'ticket', kind: 'item' as const, title: 'No pull request yet', quiet: true,
-      sub: t.busy ? 'The agent is working on it' : canRun ? 'A run opens one' : t.repo ? 'Set up first: see the ticket' : 'No repository mapped for this team',
-      ...(canRun && !t.busy && { open: { label: run ? 'Run again' : 'Run', go: () => void runIt(), icon: 'run' as const } }) }]),
-    ...(prChanges?.length && t.pr ? changeNodes(prChanges, `pr:${t.pr.number}`).filter((n) => n.parent === `pr:${t.pr!.number}` || n.kind === 'folder') : []),
-    { key: 'agent', kind: 'component', title: 'The agent', sub: lastDone ? `${gist(lastDone.text, 3, [t.id], 22)} · ${ago(lastDone.at)}` : facts[0]?.text, tone: facts[0]?.tone, body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.' },
-    ...(todos ?? []).slice(0, 12).map((x, i): WNode => ({ key: `step:${i}`, parent: 'agent', kind: 'item', title: x.text, tone: x.state === 'completed' ? 'ok' : x.state === 'in_progress' ? 'run' : 'idle', sub: x.state === 'completed' ? 'done' : x.state === 'in_progress' ? 'now' : undefined })),
-    ...questionNodes(talks.d),
-  ], [t.id, t.title, t.state, t.prs, minute.text, facts.map((f) => f.text).join('|'), run?.state, run?.phase, talks.d, todos, prChanges, lastDone?.at, canRun, t.busy, t.labels]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nodes = useMemo(
+    (): WNode[] => [
+      {
+        key: 'ticket',
+        kind: 'component',
+        title: `${t.id} ${t.title}`,
+        sub: [t.state, ...(t.labels ?? []).slice(0, 2), minute.text ?? facts[0]?.text].filter(Boolean).join(' · '),
+        body: minute.text,
+        points: facts.map((f) => `**${f.k}**: ${f.text}`),
+      },
+      ...t.prs.map((p): WNode => ({
+        key: `pr:${p.number}`,
+        parent: 'ticket',
+        kind: 'item',
+        title: `#${p.number}${p.title ? ` ${p.title}` : ''}`,
+        sub: [
+          p.merged ? 'Merged' : p.state === 'CLOSED' ? 'Closed' : 'Open',
+          p.ci === 'failure' ? 'CI red' : p.ci === 'success' ? 'CI green' : p.ci ? 'CI running' : '',
+          p.openThreads ? `${p.openThreads} open thread${p.openThreads === 1 ? '' : 's'}` : 'no open threads',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        tone: p.ci === 'failure' ? 'fail' : p.openThreads ? 'wait' : p.ci === 'success' ? 'ok' : 'idle',
+        open: { label: `Open #${p.number}`, go: () => openPr(p) },
+      })),
+      // no pull request yet: a quiet place for it, with the run that opens one
+      ...(t.prs.length
+        ? []
+        : [
+            {
+              key: 'pr:none',
+              parent: 'ticket',
+              kind: 'item' as const,
+              title: 'No pull request yet',
+              quiet: true,
+              sub: t.busy
+                ? 'The agent is working on it'
+                : canRun
+                  ? 'A run opens one'
+                  : t.repo
+                    ? 'Set up first: see the ticket'
+                    : 'No repository mapped for this team',
+              ...(canRun &&
+                !t.busy && {
+                  open: { label: run ? 'Run again' : 'Run', go: () => void runIt(), icon: 'run' as const },
+                }),
+            },
+          ]),
+      ...(prChanges?.length && t.pr
+        ? changeNodes(prChanges, `pr:${t.pr.number}`).filter(
+            (n) => n.parent === `pr:${t.pr!.number}` || n.kind === 'folder',
+          )
+        : []),
+      {
+        key: 'agent',
+        kind: 'component',
+        title: 'The agent',
+        sub: lastDone ? `${gist(lastDone.text, 3, [t.id], 22)} · ${ago(lastDone.at)}` : facts[0]?.text,
+        tone: facts[0]?.tone,
+        body: run ? `${run.label ?? 'Ship run'}: ${run.state}${run.phase ? `, ${run.phase}` : ''}.` : 'No run yet.',
+      },
+      ...(todos ?? []).slice(0, 12).map((x, i): WNode => ({
+        key: `step:${i}`,
+        parent: 'agent',
+        kind: 'item',
+        title: x.text,
+        tone: x.state === 'completed' ? 'ok' : x.state === 'in_progress' ? 'run' : 'idle',
+        sub: x.state === 'completed' ? 'done' : x.state === 'in_progress' ? 'now' : undefined,
+      })),
+      ...questionNodes(talks.d),
+    ],
+    [
+      t.id,
+      t.title,
+      t.state,
+      t.prs,
+      minute.text,
+      facts.map((f) => f.text).join('|'),
+      run?.state,
+      run?.phase,
+      talks.d,
+      todos,
+      prChanges,
+      lastDone?.at,
+      canRun,
+      t.busy,
+      t.labels,
+    ],
+  ) // eslint-disable-line react-hooks/exhaustive-deps
   const sheets: SheetDef[] = [
-    { id: 'ticket', label: 'Ticket', title: `${t.id} · ${t.title}`, icon: SquareKanban, button: true, tip: 'The whole ticket and its last comment', body: <div className="work-pane work-pane-pad">{ticketBody}</div> },
-    ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),
+    {
+      id: 'ticket',
+      label: 'Ticket',
+      title: `${t.id} · ${t.title}`,
+      icon: SquareKanban,
+      button: true,
+      tip: 'The whole ticket and its last comment',
+      body: <div className="work-pane work-pane-pad">{ticketBody}</div>,
+    },
+    ...(role === 'developer'
+      ? []
+      : [
+          {
+            id: 'domain',
+            label: role === 'design' ? 'Experience' : 'Domain',
+            icon: Shapes,
+            button: true,
+            fill: true,
+            body: (
+              <DomainView
+                path={`/exec/tickets/${encodeURIComponent(t.id)}/domain`}
+                focus={role === 'design' ? 'design' : 'product'}
+              />
+            ),
+          },
+        ]),
   ]
-  const body = <SectionHeadings.Provider value={false}><div className="space-y-3">{panelBody}</div></SectionHeadings.Provider>
+  const body = (
+    <SectionHeadings.Provider value={false}>
+      <div className="space-y-3">{panelBody}</div>
+    </SectionHeadings.Provider>
+  )
 
   return (
     <>
-      <WorkLayout frame={frame} subject={t.id} loading={feedLoading} held={held}
+      <WorkLayout
+        frame={frame}
+        subject={t.id}
+        loading={feedLoading}
+        held={held}
         follow={`${t.id}:${count}:${t.busy}:${next}`}
         back={props.onBack && { label: 'All tickets', go: props.onBack }}
         crumb={{ text: t.id, href: t.url, tip: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear' }}
         name={t.title}
         stop={stop}
-        primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{running.error ?? stopping.error}</Why></>}
+        primary={
+          primary && (
+            <>
+              {held ? (
+                <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">
+                  {primary}
+                </fieldset>
+              ) : (
+                primary
+              )}
+              <Why className="work-why">{running.error ?? stopping.error}</Why>
+            </>
+          )
+        }
         more={more}
-        chip={{ ...chip, hint: asked ? undefined : `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
-        say={header} sayTip={sayText(header)}
-        ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined} canStop={canStop}
+        chip={{
+          ...chip,
+          hint: asked
+            ? undefined
+            : `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}`,
+        }}
+        say={header}
+        sayTip={sayText(header)}
+        ledger={t.busy ? { label: ledgerLabel({ todos, phase: run?.phase, go: nextQ.data?.go }), body } : undefined}
+        canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
-        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={<div className="work-boardcols"><Board nodes={nodes} feed={all} working={working} since={now.since ?? run?.startedAt} subject={t.id} onAbout={setAbout} onGo={(ch) => { setSlide('activity'); goToChapter(frame, ch) }} /><Vitals d={talks.d} card={card} /></div>} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
+        slide={slide}
+        onSlide={setSlide}
+        pictureMark={pictureMark}
+        picture={
+          <div className="work-boardcols">
+            <Board
+              nodes={nodes}
+              feed={all}
+              working={working}
+              since={now.since ?? run?.startedAt}
+              subject={t.id}
+              onAbout={setAbout}
+              onGo={(ch) => {
+                setSlide('activity')
+                goToChapter(frame, ch)
+              }}
+            />
+            <Vitals d={talks.d} card={card} />
+          </div>
+        }
+        picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
         live={{ feed: all, working, since: now.since ?? run?.startedAt, tone: chip.tone, label: chip.label }}
-        sheets={sheets} sheet={sheet} onSheet={(id) => setSheet(id as Sheet | undefined)}
-        ask={asked ? { q: plainAsk(asking_[0] ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}
+        sheets={sheets}
+        sheet={sheet}
+        onSheet={(id) => setSheet(id as Sheet | undefined)}
+        ask={
+          asked
+            ? { q: plainAsk(asking_[0] ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) }
+            : undefined
+        }
         box={box}
         onAsk={(q) => appendDraft(`ticket:${t.id}`, q)}
       >
         <div className="flex h-5 items-center justify-between gap-3">
-          {t.busy && !t.queued ? <span className="flex items-center gap-1.5 text-meta text-run-text"><span className="size-1.5 animate-pulse rounded-full bg-run" />live</span> : <span />}
+          {t.busy && !t.queued ? (
+            <span className="flex items-center gap-1.5 text-meta text-run-text">
+              <span className="size-1.5 animate-pulse rounded-full bg-run" />
+              live
+            </span>
+          ) : (
+            <span />
+          )}
           {count > 0 && <FeedMode />}
         </div>
-        {siblings && <p className="rounded-ctl bg-hover px-3 py-2 text-small text-fg-3">One run works {siblings.join(' → ')} together, so their activity is the same. A reply here goes to that run too.</p>}
-        {run || all.length
-          ? <ActivityFeed after={movesUnder(all)} here={`ticket:${t.id}`} places={work?.members} feed={all} live={t.busy && !t.queued} since={t.busy && !t.queued ? run?.startedAt : undefined} queued={t.queued ? queuedText(t.queued) : undefined} bg={run && { base: `/exec/${run.id}`, count: t.background }} toast={toast} />
-          : feedLoading ? <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3"><Spinner size="md" />Loading the activity…</p>
-          : <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>}
+        {siblings && (
+          <p className="rounded-ctl bg-hover px-3 py-2 text-small text-fg-3">
+            One run works {siblings.join(' → ')} together, so their activity is the same. A reply here goes to that run
+            too.
+          </p>
+        )}
+        {run || all.length ? (
+          <ActivityFeed
+            after={movesUnder(all)}
+            here={`ticket:${t.id}`}
+            places={work?.members}
+            feed={all}
+            live={t.busy && !t.queued}
+            since={t.busy && !t.queued ? run?.startedAt : undefined}
+            queued={t.queued ? queuedText(t.queued) : undefined}
+            bg={run && { base: `/exec/${run.id}`, count: t.background }}
+            toast={toast}
+          />
+        ) : feedLoading ? (
+          <p className="flex items-center justify-center gap-2 py-6 text-body text-fg-3">
+            <Spinner size="md" />
+            Loading the activity…
+          </p>
+        ) : (
+          <p className="py-6 text-center text-body text-fg-3">No run yet. Run starts an agent on {t.id}, unattended.</p>
+        )}
       </WorkLayout>
       <Dialog {...named('Next', sayText(sentence))} open={dlg === 'ways'} onClose={() => setDlg(undefined)}>
-        {dlg === 'ways' && <div className="h-72">
-          <NextPanel next={nextQ} replyUrl={run ? `/exec/${run.id}/reply` : ''} publishOff={publishOn === false} idle={now.line}
-            onDecide={(q) => { setDlg(undefined); appendDraft(`ticket:${t.id}`, q) }}
-            stops={pathOf({ ticket: { started: !!run || t.busy || !!asked || !!intent?.messages.length, planned: intent ? intent.stage === 'concluded' : asked ? false : undefined, built: t.prs.length > 0 ? true : run ? run.state === 'done' : undefined,
-              pr: t.pr ? { ci: t.pr.ci === 'none' || !t.pr.ci ? undefined : t.pr.ci, threads: t.pr.openThreads !== undefined ? { open: t.pr.openThreads, total: t.pr.openThreads } : undefined, merged: t.pr.merged ? true : undefined } : undefined } })} />
-        </div>}
+        {dlg === 'ways' && (
+          <div className="h-72">
+            <NextPanel
+              next={nextQ}
+              replyUrl={run ? `/exec/${run.id}/reply` : ''}
+              publishOff={publishOn === false}
+              idle={now.line}
+              onDecide={(q) => {
+                setDlg(undefined)
+                appendDraft(`ticket:${t.id}`, q)
+              }}
+              stops={pathOf({
+                ticket: {
+                  started: !!run || t.busy || !!asked || !!intent?.messages.length,
+                  planned: intent ? intent.stage === 'concluded' : asked ? false : undefined,
+                  built: t.prs.length > 0 ? true : run ? run.state === 'done' : undefined,
+                  pr: t.pr
+                    ? {
+                        ci: t.pr.ci === 'none' || !t.pr.ci ? undefined : t.pr.ci,
+                        threads:
+                          t.pr.openThreads !== undefined
+                            ? { open: t.pr.openThreads, total: t.pr.openThreads }
+                            : undefined,
+                        merged: t.pr.merged ? true : undefined,
+                      }
+                    : undefined,
+                },
+              })}
+            />
+          </div>
+        )}
       </Dialog>
-      <Dialog {...named(onLinear ? 'Answer the agent' : 'The next step', onLinear ? `It parked ${t.id} with a question on Linear` : sayText(sentence))} open={dlg === 'step'} onClose={() => setDlg(undefined)}>
+      <Dialog
+        {...named(
+          onLinear ? 'Answer the agent' : 'The next step',
+          onLinear ? `It parked ${t.id} with a question on Linear` : sayText(sentence),
+        )}
+        open={dlg === 'step'}
+        onClose={() => setDlg(undefined)}
+      >
         {dlg === 'step' && body}
       </Dialog>
-      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>{dlg === 'details' && metaItems.map((m, i) => <span key={i}>{m.node}</span>)}</Details>
+      <Details open={dlg === 'details'} onClose={() => setDlg(undefined)}>
+        {dlg === 'details' && metaItems.map((m, i) => <span key={i}>{m.node}</span>)}
+      </Details>
     </>
   )
 }
 
-const open_ = (url: string) => { window.open(url, '_blank', 'noreferrer') }
+const open_ = (url: string) => {
+  window.open(url, '_blank', 'noreferrer')
+}
 
 /** Where a ticket stands, in a few words each (what the overview said): its agent, Linear, its pull requests. */
 function ticketFacts(t: TicketThreadProps['t']): Fact[] {
-  const run = t.run, said = t.lastComment
+  const run = t.run,
+    said = t.lastComment
   const done = !!run && !t.busy && !t.queued && run.state !== 'failed'
   return [
-    { k: 'Agent', tone: t.queued ? 'idle' : t.busy ? 'run' : run?.state === 'failed' ? 'fail' : run?.state === 'done' ? 'ok' : 'idle',
-      text: t.queued ? 'Queued' : t.busy ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}` : run?.state === 'failed' ? 'Its run failed' : done ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd ? ` · $${run!.costUsd.toFixed(2)}` : ''}` : 'No run yet' },
+    {
+      k: 'Agent',
+      tone: t.queued
+        ? 'idle'
+        : t.busy
+          ? 'run'
+          : run?.state === 'failed'
+            ? 'fail'
+            : run?.state === 'done'
+              ? 'ok'
+              : 'idle',
+      text: t.queued
+        ? 'Queued'
+        : t.busy
+          ? `Working${run?.phase ? `: ${phaseDoing(run.phase).toLowerCase()}` : ''}`
+          : run?.state === 'failed'
+            ? 'Its run failed'
+            : done
+              ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
+              : 'No run yet',
+    },
     ...(t.waitsOn ? [{ k: 'Stack', tone: 'wait', text: `Waits on ${t.waitsOn}` } as Fact] : []),
-    { k: 'Linear', tone: t.agentWaiting ? 'wait' : 'idle', text: t.agentWaiting ? 'Asked on the ticket' : said ? `${said.by} commented last` : 'No comments' },
-    { k: 'Pull requests', tone: t.prs.some((p) => p.ci === 'failure') ? 'fail' : t.prs.some((p) => p.openThreads) ? 'wait' : t.prs.length ? 'ok' : 'idle',
-      text: t.prs.length ? t.prs.map((p) => `#${p.number}${p.openThreads ? ` · ${p.openThreads} thread${p.openThreads === 1 ? '' : 's'}` : ''}`).join(', ') : 'No PR yet' },
+    {
+      k: 'Linear',
+      tone: t.agentWaiting ? 'wait' : 'idle',
+      text: t.agentWaiting ? 'Asked on the ticket' : said ? `${said.by} commented last` : 'No comments',
+    },
+    {
+      k: 'Pull requests',
+      tone: t.prs.some((p) => p.ci === 'failure')
+        ? 'fail'
+        : t.prs.some((p) => p.openThreads)
+          ? 'wait'
+          : t.prs.length
+            ? 'ok'
+            : 'idle',
+      text: t.prs.length
+        ? t.prs
+            .map(
+              (p) =>
+                `#${p.number}${p.openThreads ? ` · ${p.openThreads} thread${p.openThreads === 1 ? '' : 's'}` : ''}`,
+            )
+            .join(', ')
+        : 'No PR yet',
+    },
   ]
 }

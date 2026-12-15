@@ -6,20 +6,32 @@ import { join, resolve } from 'node:path'
 import { after, test } from 'node:test'
 
 const tmp = mkdtempSync(join(tmpdir(), 'rd-ask-'))
-process.env.XDG_STATE_HOME = join(tmp, 'state'); process.env.XDG_CONFIG_HOME = join(tmp, 'config'); process.env.HOME = join(tmp, 'home')
+process.env.XDG_STATE_HOME = join(tmp, 'state')
+process.env.XDG_CONFIG_HOME = join(tmp, 'config')
+process.env.HOME = join(tmp, 'home')
 process.env.PATH = `${resolve('dev/overhaul/bench')}:${process.env.PATH}`
-process.env.STUB_LOG = join(tmp, 'stub.jsonl'); process.env.STUB_SMALL_MS = '150'
+process.env.STUB_LOG = join(tmp, 'stub.jsonl')
+process.env.STUB_SMALL_MS = '150'
 process.env.DECK_STANDBY_MIN_MB = '0' // a process is started ahead whatever memory this machine has free
-for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'DECK_STANDBY', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']) delete process.env[k]
-mkdirSync(join(tmp, 'home'), { recursive: true }); mkdirSync(join(tmp, 'state'), { recursive: true })
+for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'DECK_STANDBY', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'])
+  delete process.env[k]
+mkdirSync(join(tmp, 'home'), { recursive: true })
+mkdirSync(join(tmp, 'state'), { recursive: true })
 writeFileSync(process.env.STUB_LOG, '')
 
 const { ask, askStats, forgetAnswers, stopStandby } = await import('./ask.ts')
 const { state, addSpend } = await import('./store.ts')
-after(() => { stopStandby(); setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref() })
+after(() => {
+  stopStandby()
+  setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref()
+})
 
 type Line = { t: number; what: string; small: boolean; ahead?: boolean; waited?: number; text?: string }
-const lines = () => readFileSync(process.env.STUB_LOG!, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Line)
+const lines = () =>
+  readFileSync(process.env.STUB_LOG!, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Line)
 /** How many questions reached the model: a process started for one, or one started ahead that was given its question. */
 const started = () => lines().filter((l) => (l.what === 'start' && !l.ahead) || l.what === 'asked ahead').length
 const SCHEMA = { type: 'object', required: ['route'], properties: { route: { type: 'string' } } }
@@ -27,9 +39,13 @@ const q = (prompt: string, more: object = {}) => ({ prompt, schema: SCHEMA, syst
 
 test('the same question is asked once: again within ten minutes it is answered from memory, for nothing', async () => {
   const a = await ask<{ route: string }>(q('one'))
-  assert.deepEqual(a.out, { route: 'edit' }); assert.equal(a.costUsd, 0.001); assert.equal(a.cached, undefined)
+  assert.deepEqual(a.out, { route: 'edit' })
+  assert.equal(a.costUsd, 0.001)
+  assert.equal(a.cached, undefined)
   const b = await ask<{ route: string }>(q('one'))
-  assert.deepEqual(b.out, { route: 'edit' }); assert.equal(b.costUsd, 0); assert.equal(b.cached, true) // a caller that counts spend adds nothing twice
+  assert.deepEqual(b.out, { route: 'edit' })
+  assert.equal(b.costUsd, 0)
+  assert.equal(b.cached, true) // a caller that counts spend adds nothing twice
   assert.equal(started(), 1)
   // another question, other instructions or another schema is another call
   await ask(q('one', { system: 'Sort it otherwise.' }))
@@ -49,17 +65,21 @@ test('two askers of one question at the same moment share one call', async () =>
 
 test('a longer piece written with tools is asked again to get another: never from memory', async () => {
   const before = started()
-  await ask(q('write the card', { model: 'sonnet' })); await ask(q('write the card', { model: 'sonnet' }))
+  await ask(q('write the card', { model: 'sonnet' }))
+  await ask(q('write the card', { model: 'sonnet' }))
   assert.equal(started() - before, 2)
 })
 
 test('a kind of question asked twice gets its next process started ahead: that call only sends its prompt', async () => {
-  forgetAnswers(); stopStandby()
+  forgetAnswers()
+  stopStandby()
   const kind = { system: 'Sort this kind.' }
   await ask(q('first', kind))
   await ask(q('second', kind)) // asked twice in five minutes: the next one's process starts beside this call
   assert.equal(askStats().standingBy, 1)
-  const waiting = lines().filter((l) => l.what === 'start' && l.ahead).at(-1)!
+  const waiting = lines()
+    .filter((l) => l.what === 'start' && l.ahead)
+    .at(-1)!
   await new Promise((r) => setTimeout(r, 120))
   const t = Date.now()
   const third = await ask<{ route: string }>(q('third', kind))
@@ -75,7 +95,8 @@ test('a kind of question asked twice gets its next process started ahead: that c
 
 test("today's budget holds for small calls: reached, a new one is refused, and what is in memory is still answered", async () => {
   await ask(q('kept before the budget ran out'))
-  state.settings.dailyBudgetUsd = 0.5; addSpend(1, 'claude')
+  state.settings.dailyBudgetUsd = 0.5
+  addSpend(1, 'claude')
   await assert.rejects(ask(q('a new question')), /budget is reached/)
   assert.equal((await ask(q('kept before the budget ran out'))).cached, true)
   state.settings.dailyBudgetUsd = undefined as never

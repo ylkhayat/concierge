@@ -19,7 +19,8 @@ export function patched<T extends { id: string }>(list: T[], p: Patch<T>): T[] {
 /** A feed keeps its newest lines: a long run doesn't grow the page without end. */
 export const KEEP = 3000
 /** Lines that came over the stream, after the feed they belong to. */
-export const grown = (feed: Activity[], add: Activity[]): Activity[] => (add.length ? [...feed, ...add].slice(-KEEP) : feed)
+export const grown = (feed: Activity[], add: Activity[]): Activity[] =>
+  add.length ? [...feed, ...add].slice(-KEEP) : feed
 
 const lineKey = (a: Activity) => `${a.at}|${a.kind}|${(a.text ?? '').slice(0, 80)}`
 /**
@@ -36,7 +37,11 @@ export function merged(id: string, got: Activity[], since: Activity[]): Activity
 /** The lines of a burst, by the feed each belongs to, in the order they came. */
 export function byFeed(lines: { id: string; a: Activity }[]): Map<string, Activity[]> {
   const by = new Map<string, Activity[]>()
-  for (const { id, a } of lines) { const had = by.get(id); if (had) had.push(a); else by.set(id, [a]) }
+  for (const { id, a } of lines) {
+    const had = by.get(id)
+    if (had) had.push(a)
+    else by.set(id, [a])
+  }
   return by
 }
 
@@ -49,10 +54,18 @@ export function byFeed(lines: { id: string; a: Activity }[]): Map<string, Activi
 export const names = (said: string, path: string): boolean => {
   if (said.startsWith('=')) return path === said.slice(1) || path.split('?')[0] === said.slice(1)
   if (!path.startsWith(said)) return false
-  return said.includes('?') || said.endsWith('/') || path.length === said.length || path[said.length] === '/' || path[said.length] === '?'
+  return (
+    said.includes('?') ||
+    said.endsWith('/') ||
+    path.length === said.length ||
+    path[said.length] === '/' ||
+    path[said.length] === '?'
+  )
 }
 /** Whether what was said changed touches a reader that follows `mine` (paths it reads, and everything under them). */
-export const touches = (said: string[], mine: string[]): boolean => said.some((s) => {
-  const exact = s.startsWith('='), p = exact ? s.slice(1) : s
-  return mine.some((q) => (exact ? q === p : names(p, q) || q.startsWith(p)) || p.startsWith(q))
-})
+export const touches = (said: string[], mine: string[]): boolean =>
+  said.some((s) => {
+    const exact = s.startsWith('='),
+      p = exact ? s.slice(1) : s
+    return mine.some((q) => (exact ? q === p : names(p, q) || q.startsWith(p)) || p.startsWith(q))
+  })

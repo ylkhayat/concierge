@@ -9,7 +9,11 @@ export function useArm(ms = 3000) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const arm = (key: string, run: () => void) => {
     clearTimeout(timer.current)
-    if (armed === key) { setArmed(undefined); run(); return }
+    if (armed === key) {
+      setArmed(undefined)
+      run()
+      return
+    }
     setArmed(key)
     timer.current = setTimeout(() => setArmed(undefined), ms)
   }
@@ -22,7 +26,14 @@ export function useArm(ms = 3000) {
  */
 export const armedCls = 'relative isolate overflow-hidden'
 export const ArmBar = ({ on = 'color' }: { on?: 'color' | 'plain' }) => (
-  <span aria-hidden className={`pointer-events-none absolute inset-0 -z-10 origin-right animate-[arm_3s_linear_forwards] ${on === 'color' ? 'bg-gradient-to-l from-white/35 to-white/10' : 'bg-current opacity-[0.12]'}`} />
+  <span
+    aria-hidden
+    className={`pointer-events-none absolute inset-0 -z-10 origin-right animate-[arm_3s_linear_forwards] ${on === 'color' ? 'bg-gradient-to-l from-white/35 to-white/10' : 'bg-current opacity-[0.12]'}`}
+  />
 )
 /** The armed label: slides up into place, so the change reads as a step, not a flicker. */
-export const ArmLabel = ({ children }: { children: string }) => <span key={children} className="inline-block animate-[arm-label_220ms_var(--ease-snappy)]">{children}</span>
+export const ArmLabel = ({ children }: { children: string }) => (
+  <span key={children} className="inline-block animate-[arm-label_220ms_var(--ease-snappy)]">
+    {children}
+  </span>
+)

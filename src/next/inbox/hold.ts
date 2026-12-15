@@ -12,13 +12,16 @@ export type Held<T> = {
 /** What to draw while holding `shown` (the keys on screen, in order) against the `live` list. A row still live is
  *  drawn as it is now (its words may change in place); one that left stays where it was, marked gone. */
 export function hold<T extends Keyed>(shown: T[], live: T[]): Held<T> {
-  const now = new Map(live.map((r) => [r.key, r])), on = new Set(shown.map((r) => r.key))
+  const now = new Map(live.map((r) => [r.key, r])),
+    on = new Set(shown.map((r) => r.key))
   const rows = shown.map((r) => now.get(r.key) ?? { ...r, gone: true as const })
   const added = live.filter((r) => !on.has(r.key)).length
-  const kept = rows.filter((r) => !('gone' in r && r.gone)).map((r) => r.key), order = live.filter((r) => on.has(r.key)).map((r) => r.key)
+  const kept = rows.filter((r) => !('gone' in r && r.gone)).map((r) => r.key),
+    order = live.filter((r) => on.has(r.key)).map((r) => r.key)
   const moved = kept.join('\n') !== order.join('\n')
   return { rows, added, moved, pending: added > 0 || moved || rows.length !== kept.length }
 }
 
 /** The pill's words: what pressing it brings. Nothing to say when nothing waits out. */
-export const pillOf = (h: Pick<Held<Keyed>, 'added' | 'moved' | 'pending'>) => (!h.pending ? '' : h.added ? `${h.added} new` : h.moved ? 'New order' : 'Clear done')
+export const pillOf = (h: Pick<Held<Keyed>, 'added' | 'moved' | 'pending'>) =>
+  !h.pending ? '' : h.added ? `${h.added} new` : h.moved ? 'New order' : 'Clear done'

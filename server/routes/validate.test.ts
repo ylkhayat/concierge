@@ -5,23 +5,56 @@ import { bodyOf } from './validate.ts'
 import * as api from '../../shared/api.ts'
 
 // every schema behind a route, answering what it took (or what it refused), the way the routes use it
-const schemas = { '/exec': api.StartRun, '/exec/action': api.TicketAction, '/words': api.Words, '/ticket-words': api.TicketWords, '/settings': api.SettingsBody, '/access': api.AccessBody, '/pins': api.PinBody, '/lane': api.LaneBody, '/auto-start': api.AutoStartBody, '/config': api.ConfigBody }
+const schemas = {
+  '/exec': api.StartRun,
+  '/exec/action': api.TicketAction,
+  '/words': api.Words,
+  '/ticket-words': api.TicketWords,
+  '/settings': api.SettingsBody,
+  '/access': api.AccessBody,
+  '/pins': api.PinBody,
+  '/lane': api.LaneBody,
+  '/auto-start': api.AutoStartBody,
+  '/config': api.ConfigBody,
+}
 const app = new Hono()
-for (const [path, schema] of Object.entries(schemas)) app.post(path, async (c) => { const b = await bodyOf(c, schema); return b.ok ? c.json({ ok: true, body: b.body }) : b.res })
-const post = (path: string, body?: unknown, raw?: string) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) })
+for (const [path, schema] of Object.entries(schemas))
+  app.post(path, async (c) => {
+    const b = await bodyOf(c, schema)
+    return b.ok ? c.json({ ok: true, body: b.body }) : b.res
+  })
+const post = (path: string, body?: unknown, raw?: string) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+  })
 const refused = async (path: string, body?: unknown, raw?: string) => {
   const r = await post(path, body, raw)
   assert.equal(r.status, 400, `${path} ${raw ?? JSON.stringify(body)}`)
-  const j = await r.json() as { error: string; code: string }
+  const j = (await r.json()) as { error: string; code: string }
   assert.equal(j.code, 'invalid')
   assert.ok(j.error.length > 0)
   return j.error
 }
-const took = async (path: string, body?: unknown, raw?: string) => { const r = await post(path, body, raw); assert.equal(r.status, 200, `${path} ${raw ?? JSON.stringify(body)}`); return (await r.json() as { body: Record<string, unknown> }).body }
+const took = async (path: string, body?: unknown, raw?: string) => {
+  const r = await post(path, body, raw)
+  assert.equal(r.status, 200, `${path} ${raw ?? JSON.stringify(body)}`)
+  return ((await r.json()) as { body: Record<string, unknown> }).body
+}
 
 test('what the page sends today is taken, as sent', async () => {
   // (the bodies built in src/: App.tsx, ExecDetail, Settings, Onboarding, PinButton, NextSteps, Standup, Moves, MobileApp)
-  assert.deepEqual(await took('/exec', { ids: ['ENG-1'], stacks: [['ENG-1']], note: 'go', prep: { ids: ['ENG-1'], task: 't' }, mode: 'one-pr' }), { ids: ['ENG-1'], stacks: [['ENG-1']], note: 'go', prep: { ids: ['ENG-1'], task: 't' }, mode: 'one-pr' })
+  assert.deepEqual(
+    await took('/exec', {
+      ids: ['ENG-1'],
+      stacks: [['ENG-1']],
+      note: 'go',
+      prep: { ids: ['ENG-1'], task: 't' },
+      mode: 'one-pr',
+    }),
+    { ids: ['ENG-1'], stacks: [['ENG-1']], note: 'go', prep: { ids: ['ENG-1'], task: 't' }, mode: 'one-pr' },
+  )
   await took('/exec', { ids: ['ENG-1'] })
   await took('/exec/action', { id: 'ENG-1', action: 'review' })
   await took('/exec/action', { id: 'ENG-1', action: 'review', note: null })
@@ -37,7 +70,11 @@ test('what the page sends today is taken, as sent', async () => {
   await took('/config', { reviewIn: 'crit' })
   await took('/config', { skillSources: ['https://example.com/x.git'] })
   await took('/config', { repos: { 'acme/app': '/work/app' } })
-  await took('/config', { exec: { repoByPrefix: { ENG: 'acme/app' } }, explainBudgetUsd: 2, mergeOnGreen: ['acme/app'] })
+  await took('/config', {
+    exec: { repoByPrefix: { ENG: 'acme/app' } },
+    explainBudgetUsd: 2,
+    mergeOnGreen: ['acme/app'],
+  })
 })
 
 test('a field this does not name passes through, and an empty body is an empty one', async () => {

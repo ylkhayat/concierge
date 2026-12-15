@@ -17,7 +17,10 @@ test('the gravest comes first, dropped ones last, and the place is the file and 
     { id: 'c', body: '**MEDIUM — c**', dropped: false },
     { id: 'd', body: '**BLOCKER: d**', dropped: false },
   ])
-  assert.deepEqual(list.map((f) => f.id), ['d', 'c', 'a', 'b'])
+  assert.deepEqual(
+    list.map((f) => f.id),
+    ['d', 'c', 'a', 'b'],
+  )
   assert.equal(list[2].where, 'x.ts:4')
   assert.equal(list[3].where, 'The whole PR')
 })

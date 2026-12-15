@@ -13,7 +13,8 @@ const ops = [
   { op: 'link', from: 'b1', to: 'checks', label: 'breaks' },
   { op: 'remove', id: 'old' },
 ]
-const reply = (block: unknown, after = '') => `The rule now lives in \`server/billing/invoice.ts\`.\n\n\`\`\`board\n${JSON.stringify(block)}\n\`\`\`${after}`
+const reply = (block: unknown, after = '') =>
+  `The rule now lives in \`server/billing/invoice.ts\`.\n\n\`\`\`board\n${JSON.stringify(block)}\n\`\`\`${after}`
 
 test('the board block is read as operations, each checked, and cut from what is shown', () => {
   const text = reply([...ops, { op: 'teleport', at: 'x' }, { op: 'box', id: 'b2', title: 'no parent' }, 'nonsense'])
@@ -38,15 +39,29 @@ test('a board block after the deck-next block still leaves the decisions readabl
 
 test('a feed line carries the operations beside its text (the text and the result alike)', () => {
   const at = '2026-12-14T10:00:00.000Z'
-  const said = parseLine(JSON.stringify({ timestamp: at, type: 'assistant', message: { content: [{ type: 'text', text: reply(ops.slice(0, 2)) }] } }))
+  const said = parseLine(
+    JSON.stringify({
+      timestamp: at,
+      type: 'assistant',
+      message: { content: [{ type: 'text', text: reply(ops.slice(0, 2)) }] },
+    }),
+  )
   assert.equal(said[0].text, 'The rule now lives in `server/billing/invoice.ts`.')
   assert.deepEqual(said[0].board, ops.slice(0, 2))
-  const end = parseLine(JSON.stringify({ timestamp: at, type: 'result', result: reply(ops.slice(2, 3)), total_cost_usd: 0.1 }))
+  const end = parseLine(
+    JSON.stringify({ timestamp: at, type: 'result', result: reply(ops.slice(2, 3)), total_cost_usd: 0.1 }),
+  )
   assert.equal(end[0].kind, 'result')
   assert.ok(!end[0].text.includes('```board'))
   assert.deepEqual(end[0].board, ops.slice(2, 3))
   // a line without a block has no field at all
-  assert.equal('board' in parseLine(JSON.stringify({ timestamp: at, type: 'assistant', message: { content: [{ type: 'text', text: 'Plain.' }] } }))[0], false)
+  assert.equal(
+    'board' in
+      parseLine(
+        JSON.stringify({ timestamp: at, type: 'assistant', message: { content: [{ type: 'text', text: 'Plain.' }] } }),
+      )[0],
+    false,
+  )
 })
 
 test('the routes take an old body and a new one; the Board note goes only to the agent', () => {
@@ -66,24 +81,44 @@ test('the routes take an old body and a new one; the Board note goes only to the
   // the feed shows your words as you wrote them, wherever the note sits among the other notes
   const words = 'Why does the invoice skip it?'
   assert.equal(dropBoardHint(words + hint), words)
-  assert.equal(dropBoardHint(`About #3, from the person: ${words}${hint}\n\n(Said on #3: part of the same work.)`), `About #3, from the person: ${words}\n\n(Said on #3: part of the same work.)`)
+  assert.equal(
+    dropBoardHint(`About #3, from the person: ${words}${hint}\n\n(Said on #3: part of the same work.)`),
+    `About #3, from the person: ${words}\n\n(Said on #3: part of the same work.)`,
+  )
   assert.equal(dropBoardHint(words), words)
 })
 
 const tour = [
   { at: 'work', say: 'Pausing a seat keeps the member and stops the charge.', title: 'The whole change', look: 'out' },
   { at: 'solution', say: 'Two files carry it: the seat and the invoice.', look: 'in' },
-  { at: 'solution/process/2/deeper/still', say: 'Here `asked = left0` is set once per loop.', title: 'The bug', ops: [{ op: 'note', at: 'solution/process/2', text: 'counted twice' }, { op: 'teleport' }] },
+  {
+    at: 'solution/process/2/deeper/still',
+    say: 'Here `asked = left0` is set once per loop.',
+    title: 'The bug',
+    ops: [{ op: 'note', at: 'solution/process/2', text: 'counted twice' }, { op: 'teleport' }],
+  },
   { at: 'thread:8700', say: 'The first review thread says the same.' },
   { at: 'outcome', say: 'A fifth step is one too many.' },
 ]
 const keys = ['work', 'solution', 'solution/process', 'solution/process/2', 'thread:8700', 'outcome']
 
 test('a board block may hold a tour: each step checked, placed on the longest key, at most four', () => {
-  const text = reply({ tour: [...tour.slice(0, 2), { at: 'nowhere', say: 'not a place' }, { at: 'work', say: '' }, { at: 'work', say: 'x'.repeat(321) }, { at: 'work', say: 'ok', title: 'one two three four five six seven' }, ...tour.slice(2)] })
+  const text = reply({
+    tour: [
+      ...tour.slice(0, 2),
+      { at: 'nowhere', say: 'not a place' },
+      { at: 'work', say: '' },
+      { at: 'work', say: 'x'.repeat(321) },
+      { at: 'work', say: 'ok', title: 'one two three four five six seven' },
+      ...tour.slice(2),
+    ],
+  })
   const t = boardTour(text, keys)!
   assert.equal(t.length, 4) // the bad steps dropped, then the fifth good one
-  assert.deepEqual(t.map((s) => s.at), ['work', 'solution', 'solution/process/2', 'thread:8700'])
+  assert.deepEqual(
+    t.map((s) => s.at),
+    ['work', 'solution', 'solution/process/2', 'thread:8700'],
+  )
   assert.deepEqual(t[2].ops, [{ op: 'note', at: 'solution/process/2', text: 'counted twice' }]) // the unknown op dropped
   assert.equal(t[0].look, 'out')
   // no step stands: no tour; none in an op array; without keys the places are kept as written
@@ -99,10 +134,18 @@ test('a board block may hold a tour: each step checked, placed on the longest ke
 
 test('a feed line carries the tour beside its text, and no tour JSON reaches the text', () => {
   const at = '2026-12-14T10:00:00.000Z'
-  const said = parseLine(JSON.stringify({ timestamp: at, type: 'assistant', message: { content: [{ type: 'text', text: reply({ tour }) }] } }))
+  const said = parseLine(
+    JSON.stringify({
+      timestamp: at,
+      type: 'assistant',
+      message: { content: [{ type: 'text', text: reply({ tour }) }] },
+    }),
+  )
   assert.equal(said[0].tour?.length, 4)
   assert.ok(!/tour|"say"|```/.test(said[0].text))
-  const end = parseLine(JSON.stringify({ timestamp: at, type: 'result', result: reply({ tour: tour.slice(0, 1) }), total_cost_usd: 0.1 }))
+  const end = parseLine(
+    JSON.stringify({ timestamp: at, type: 'result', result: reply({ tour: tour.slice(0, 1) }), total_cost_usd: 0.1 }),
+  )
   assert.equal(end[0].tour?.[0].at, 'work')
   assert.ok(!/tour|"say"/.test(end[0].text))
 })

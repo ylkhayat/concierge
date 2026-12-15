@@ -14,9 +14,28 @@ export const PAGE = 'w-full max-w-300'
 /** What a view is for and its keys: two or three quiet lines behind the "?" in its heading. */
 export type Help = { what: ReactNode; keys?: [string, string][] }
 const HelpTip = ({ help }: { help: Help }) => (
-  <Button variant="ghost" size="sm" icon={CircleHelp} label="About this view" tipSide="bottom"
-          tip={<span className="flex w-72 max-w-full flex-col gap-2 whitespace-normal text-left"><span>{help.what}</span>
-            {help.keys && help.keys.length > 0 && <span className="flex flex-col gap-1 border-t border-line pt-2">{help.keys.map(([k, d]) => <span key={k} className="flex items-center justify-between gap-3 text-fg-3"><span className="min-w-0">{d}</span><Kbd keys={k} /></span>)}</span>}</span>} />
+  <Button
+    variant="ghost"
+    size="sm"
+    icon={CircleHelp}
+    label="About this view"
+    tipSide="bottom"
+    tip={
+      <span className="flex w-72 max-w-full flex-col gap-2 whitespace-normal text-left">
+        <span>{help.what}</span>
+        {help.keys && help.keys.length > 0 && (
+          <span className="flex flex-col gap-1 border-t border-line pt-2">
+            {help.keys.map(([k, d]) => (
+              <span key={k} className="flex items-center justify-between gap-3 text-fg-3">
+                <span className="min-w-0">{d}</span>
+                <Kbd keys={k} />
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    }
+  />
 )
 
 /** Keys for a view's rows: j / k walk the elements that say `data-nav` inside the box, Esc (when `back` is given) goes back to the list. Never while typing, under a dialog or a popover. */
@@ -30,14 +49,22 @@ export function useRowKeys(box: { current: HTMLElement | null }, back?: () => vo
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
       if (document.querySelector('dialog[open], :popover-open')) return
-      if (e.key === 'Escape' && latest.current) { latest.current(); return }
-      const down = e.key === 'j', up = e.key === 'k'
+      if (e.key === 'Escape' && latest.current) {
+        latest.current()
+        return
+      }
+      const down = e.key === 'j',
+        up = e.key === 'k'
       if (!down && !up) return
-      const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])].filter((r) => r.offsetParent !== null)
+      const rows = [...(box.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])].filter(
+        (r) => r.offsetParent !== null,
+      )
       if (!rows.length) return
       const at = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement))
-      const to = rows[Math.min(Math.max((at < 0 ? (down ? -1 : rows.length) : at) + (down ? 1 : -1), 0), rows.length - 1)]
-      to.focus(); to.scrollIntoView({ block: 'nearest' })
+      const to =
+        rows[Math.min(Math.max((at < 0 ? (down ? -1 : rows.length) : at) + (down ? 1 : -1), 0), rows.length - 1)]
+      to.focus()
+      to.scrollIntoView({ block: 'nearest' })
       e.preventDefault()
     }
     addEventListener('keydown', f)
@@ -48,7 +75,20 @@ export function useRowKeys(box: { current: HTMLElement | null }, back?: () => vo
 /** The way back to a list that is a pane of its own: a view that has one provides it, and every heading under it starts with it. */
 export const BackLead = createContext<ReactNode>(undefined)
 
-export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot, lead, wrap, stack, fit, help, className = '' }: {
+export function PageHead({
+  name,
+  sub,
+  primary,
+  more,
+  moreLabel = 'More',
+  moreDot,
+  lead,
+  wrap,
+  stack,
+  fit,
+  help,
+  className = '',
+}: {
   /** what the view is for and its real keys, behind a quiet "?" */
   help?: Help
 
@@ -78,17 +118,34 @@ export function PageHead({ name, sub, primary, more, moreLabel = 'More', moreDot
   return (
     <header className={`flex h-14 min-w-0 shrink-0 items-center gap-3 px-5 ${className}`}>
       {lead}
-      {stack ? <div className="flex min-w-0 flex-1 flex-col justify-center">{name}{sub !== undefined && <div className="min-w-0 truncate text-small leading-snug text-fg-3">{sub}</div>}</div> : <>
-      {typeof name === 'string' ? <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1> : <div className={`min-w-0 ${fit ? 'shrink max-w-sm' : `flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}`}>{name}</div>}
-      {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
-      {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
-      </>}
+      {stack ? (
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
+          {name}
+          {sub !== undefined && <div className="min-w-0 truncate text-small leading-snug text-fg-3">{sub}</div>}
+        </div>
+      ) : (
+        <>
+          {typeof name === 'string' ? (
+            <h1 className="shrink-0 text-title font-semibold text-fg-1">{name}</h1>
+          ) : (
+            <div className={`min-w-0 ${fit ? 'shrink max-w-sm' : `flex-1 ${wrap ? 'max-w-lg flex-3' : 'max-w-sm'}`}`}>
+              {name}
+            </div>
+          )}
+          {sub !== undefined && <div className="min-w-0 flex-1 truncate text-small text-fg-3">{sub}</div>}
+          {sub === undefined && typeof name === 'string' && <span className="flex-1" />}
+        </>
+      )}
       {help && <HelpTip help={help} />}
       {primary}
-      {more && more.length > 0 && <span className="relative flex shrink-0">
-        <Menu variant="ghost" icon={Ellipsis} label={moreLabel} items={more} side="bottom" align="end" />
-        {moreDot && <span aria-hidden className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-accent" />}
-      </span>}
+      {more && more.length > 0 && (
+        <span className="relative flex shrink-0">
+          <Menu variant="ghost" icon={Ellipsis} label={moreLabel} items={more} side="bottom" align="end" />
+          {moreDot && (
+            <span aria-hidden className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-accent" />
+          )}
+        </span>
+      )}
     </header>
   )
 }
@@ -101,7 +158,8 @@ export function useBoxWidth(box: { current: HTMLElement | null }, on = true) {
     if (!on || !el) return
     const f = () => setW(el.clientWidth)
     f()
-    const ro = new ResizeObserver(f); ro.observe(el)
+    const ro = new ResizeObserver(f)
+    ro.observe(el)
     return () => ro.disconnect()
   }, [box, on])
   return w

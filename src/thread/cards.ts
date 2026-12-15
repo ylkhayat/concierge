@@ -9,22 +9,36 @@ export type TileState = 'unwritten' | 'writing' | 'ready' | 'stale' | 'failed'
 export type Tile = { state: TileState; text: string; mark?: string; why?: string }
 
 // a card written for an earlier version of the work, in the words of what moved since
-const BEFORE = { push: 'It is from before the last push.', comments: 'It is from before the new comments.', change: 'It is from before the latest change.' }
+const BEFORE = {
+  push: 'It is from before the last push.',
+  comments: 'It is from before the new comments.',
+  change: 'It is from before the latest change.',
+}
 /** What writing costs, said wherever a click starts it. Both cards are written together: one short call each. */
 export const COST = 'a few cents'
 
 export function tileOf(d: CardView | undefined): Tile {
   const b = d?.brief
-  if (d?.busy && d.phase === 'refreshing') return { state: 'writing', text: d.draft?.status || b?.status || 'Writing…', mark: 'writing' }
+  if (d?.busy && d.phase === 'refreshing')
+    return { state: 'writing', text: d.draft?.status || b?.status || 'Writing…', mark: 'writing' }
   // (an error from a machine before `failed` was said is taken as the card's own)
-  if (d?.error && !d.busy && (d.failed ?? 'card') === 'card') return { state: 'failed', text: b?.status ?? 'Couldn’t be written', ...(b && { mark: 'update failed' }), why: d.error }
+  if (d?.error && !d.busy && (d.failed ?? 'card') === 'card')
+    return {
+      state: 'failed',
+      text: b?.status ?? 'Couldn’t be written',
+      ...(b && { mark: 'update failed' }),
+      why: d.error,
+    }
   if (!b) return { state: 'unwritten', text: 'Not written yet' }
   if (d.stale) return { state: 'stale', text: b.status, mark: 'out of date', why: BEFORE[d.staleWhy ?? 'change'] }
   return { state: 'ready', text: b.status }
 }
 
 /** What the card's one button does, for the pair (both cards are written together): nothing while one is being written. */
-export function pairAction(a: CardView | undefined, b: CardView | undefined): 'write' | 'refresh' | 'retry' | 'over' | undefined {
+export function pairAction(
+  a: CardView | undefined,
+  b: CardView | undefined,
+): 'write' | 'refresh' | 'retry' | 'over' | undefined {
   const s = [tileOf(a).state, tileOf(b).state]
   if (s.includes('writing')) return undefined
   if (s.includes('failed')) return 'retry'

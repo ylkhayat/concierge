@@ -4,7 +4,7 @@ import { deckKey, designOn, readPlace, workspaceFor } from './modes.ts'
 
 const isTicket = (id: string) => id.startsWith('ENG-')
 
-test('the feed read is the open item\'s, in each view', () => {
+test("the feed read is the open item's, in each view", () => {
   assert.equal(deckKey('review', 'o/app#1', isTicket), 'o/app#1')
   assert.equal(deckKey('exec', 'ENG-1', isTicket), 'ticket:ENG-1')
   assert.equal(deckKey('exec', 'stack:o/app#1', isTicket), undefined)
@@ -27,7 +27,7 @@ test('a kept place reads back, and anything else is no place', () => {
   assert.deepEqual(readPlace(null), {})
 })
 
-test('Design is on for a repository by its own setting, else its organization\'s', () => {
+test("Design is on for a repository by its own setting, else its organization's", () => {
   const v = { repos: { 'o/web': 'auto', 'o/api': 'off' }, orgs: { o: 'always', p: 'off' } }
   assert.equal(designOn(v, 'o/web'), true)
   assert.equal(designOn(v, 'o/api'), false)
@@ -36,7 +36,8 @@ test('Design is on for a repository by its own setting, else its organization\'s
   assert.equal(designOn(undefined, 'o/web'), false)
 })
 
-const v = { repos: { 'o/web': 'auto' } }, repos = ['o/api', 'o/web', 'o/cli']
+const v = { repos: { 'o/web': 'auto' } },
+  repos = ['o/api', 'o/web', 'o/cli']
 
 test('moving to Design from a workspace where it is off opens one where it is on, and leaving goes back', () => {
   const into = workspaceFor('design', 'review', 'o/api', repos, v)
@@ -49,7 +50,9 @@ test('moving to Design from a workspace where it is off opens one where it is on
 })
 
 test('a workspace you picked in Design stays when you leave', () => {
-  assert.deepEqual(workspaceFor('review', 'design', 'o/cli', repos, v, { was: 'o/api', picked: 'o/web' }), { focus: 'o/cli' })
+  assert.deepEqual(workspaceFor('review', 'design', 'o/cli', repos, v, { was: 'o/api', picked: 'o/web' }), {
+    focus: 'o/cli',
+  })
 })
 
 test('Design keeps the workspace where it is on, every workspace, or when it is on nowhere', () => {

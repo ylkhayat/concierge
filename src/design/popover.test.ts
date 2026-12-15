@@ -6,7 +6,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.tsx$/.test(p) ? [p] : [] })
+const files = (d: string): string[] =>
+  readdirSync(d).flatMap((f) => {
+    const p = join(d, f)
+    return statSync(p).isDirectory() ? files(p) : /\.tsx$/.test(p) ? [p] : []
+  })
 
 test('a popover with a layout class hides itself when closed', () => {
   const bad: string[] = []
@@ -14,7 +18,12 @@ test('a popover with a layout class hides itself when closed', () => {
     const s = readFileSync(f, 'utf8')
     for (const m of s.matchAll(/popover="(?:auto|manual)"[^>]*?className="([^"]*)"/gs)) {
       const c = m[1].split(/\s+/)
-      if (c.some((x) => /^(flex|inline-flex|grid|inline-grid|block|inline-block)$/.test(x)) && !c.includes('hidden') && !c.includes('pointer-events-none')) bad.push(`${f}: ${m[1].slice(0, 60)}`)
+      if (
+        c.some((x) => /^(flex|inline-flex|grid|inline-grid|block|inline-block)$/.test(x)) &&
+        !c.includes('hidden') &&
+        !c.includes('pointer-events-none')
+      )
+        bad.push(`${f}: ${m[1].slice(0, 60)}`)
     }
   }
   assert.deepEqual(bad, [])

@@ -20,20 +20,46 @@ const GAP = 6 // px between the control and what floats beside it (the popover's
 
 /** Where it goes when the browser can't place it: beside the anchor on `side`, flipped when it doesn't fit there, and
  *  pulled back inside the window. Pure (rects in, a corner out), so it is tested without a browser. */
-export function placeByHand(a: { left: number; top: number; width: number; height: number }, size: { width: number; height: number }, win: { width: number; height: number }, { side = 'bottom', align = 'start' }: Place = {}) {
-  const fits = (s: Side) => (s === 'bottom' ? a.top + a.height + GAP + size.height <= win.height : s === 'top' ? a.top - GAP - size.height >= 0 : s === 'right' ? a.left + a.width + GAP + size.width <= win.width : a.left - GAP - size.width >= 0)
+export function placeByHand(
+  a: { left: number; top: number; width: number; height: number },
+  size: { width: number; height: number },
+  win: { width: number; height: number },
+  { side = 'bottom', align = 'start' }: Place = {},
+) {
+  const fits = (s: Side) =>
+    s === 'bottom'
+      ? a.top + a.height + GAP + size.height <= win.height
+      : s === 'top'
+        ? a.top - GAP - size.height >= 0
+        : s === 'right'
+          ? a.left + a.width + GAP + size.width <= win.width
+          : a.left - GAP - size.width >= 0
   const other = { bottom: 'top', top: 'bottom', left: 'right', right: 'left' } as const
   const s = fits(side) || !fits(other[side]) ? side : other[side]
-  const along = (from: number, len: number, mine: number) => (align === 'start' ? from : align === 'end' ? from + len - mine : from + (len - mine) / 2)
+  const along = (from: number, len: number, mine: number) =>
+    align === 'start' ? from : align === 'end' ? from + len - mine : from + (len - mine) / 2
   const vertical = s === 'bottom' || s === 'top'
-  const left = vertical ? along(a.left, a.width, size.width) : s === 'right' ? a.left + a.width + GAP : a.left - GAP - size.width
-  const top = vertical ? (s === 'bottom' ? a.top + a.height + GAP : a.top - GAP - size.height) : along(a.top, a.height, size.height)
+  const left = vertical
+    ? along(a.left, a.width, size.width)
+    : s === 'right'
+      ? a.left + a.width + GAP
+      : a.left - GAP - size.width
+  const top = vertical
+    ? s === 'bottom'
+      ? a.top + a.height + GAP
+      : a.top - GAP - size.height
+    : along(a.top, a.height, size.height)
   const keep = (v: number, max: number) => Math.max(GAP, Math.min(v, max - GAP))
-  return { side: s, left: Math.round(keep(left, win.width - size.width)), top: Math.round(keep(top, win.height - size.height)) }
+  return {
+    side: s,
+    left: Math.round(keep(left, win.width - size.width)),
+    top: Math.round(keep(top, win.height - size.height)),
+  }
 }
 
 let n = 0
-const anchored = () => typeof CSS !== 'undefined' && CSS.supports('position-area: bottom') && CSS.supports('anchor-name: --a')
+const anchored = () =>
+  typeof CSS !== 'undefined' && CSS.supports('position-area: bottom') && CSS.supports('anchor-name: --a')
 
 type Opts = { /** at least as wide as its control (a list of options under its field) */ fit?: boolean }
 
@@ -43,7 +69,11 @@ export function anchorTo(pop: HTMLElement, anchor: HTMLElement, place: Place = {
   if (!anchored()) return
   // the anchor keeps one name for its life; several things may float from it (a button's tooltip and its menu)
   const name = (anchor.dataset.anchor ??= `--pop${++n}`)
-  if (!anchor.style.getPropertyValue('anchor-name').includes(name)) anchor.style.setProperty('anchor-name', [anchor.style.getPropertyValue('anchor-name'), name].filter(Boolean).join(', '))
+  if (!anchor.style.getPropertyValue('anchor-name').includes(name))
+    anchor.style.setProperty(
+      'anchor-name',
+      [anchor.style.getPropertyValue('anchor-name'), name].filter(Boolean).join(', '),
+    )
   pop.style.setProperty('position-anchor', name)
   pop.style.setProperty('position-area', areaOf(place))
   pop.style.setProperty('position-try-fallbacks', 'flip-block, flip-inline, flip-block flip-inline')
@@ -55,15 +85,28 @@ export function placeNow(pop: HTMLElement, anchor: HTMLElement, place: Place = {
   if (anchored()) return
   const r = anchor.getBoundingClientRect()
   if (opts.fit) pop.style.minWidth = `${r.width}px`
-  const at = placeByHand(r, { width: pop.offsetWidth, height: pop.offsetHeight }, { width: innerWidth, height: innerHeight }, place)
+  const at = placeByHand(
+    r,
+    { width: pop.offsetWidth, height: pop.offsetHeight },
+    { width: innerWidth, height: innerHeight },
+    place,
+  )
   Object.assign(pop.style, { inset: 'auto', margin: '0', left: `${at.left}px`, top: `${at.top}px` })
 }
 /** Opens `pop` (an element with the popover attribute) beside `anchor`. */
 export function showAt(pop: HTMLElement, anchor: HTMLElement, place: Place = {}, opts: Opts = {}) {
   anchorTo(pop, anchor, place, opts)
-  try { if (!pop.matches(':popover-open')) pop.showPopover() } catch { return /* gone from the page meanwhile */ }
+  try {
+    if (!pop.matches(':popover-open')) pop.showPopover()
+  } catch {
+    return /* gone from the page meanwhile */
+  }
   placeNow(pop, anchor, place, opts)
 }
 export function hide(pop: HTMLElement | null | undefined) {
-  try { if (pop?.matches(':popover-open')) pop.hidePopover() } catch { /* already closed */ }
+  try {
+    if (pop?.matches(':popover-open')) pop.hidePopover()
+  } catch {
+    /* already closed */
+  }
 }

@@ -9,10 +9,47 @@
 // Every row has its height whatever it holds; going from one slide to the other moves the track and nothing else, and a
 // sheet hangs over the page (Sheet.tsx). It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import {
-  Activity as ActivityIcon, ArrowLeft, ArrowUpRight, BadgeCheck, ChevronDown, CircleCheck, CircleX, CloudOff, Compass, Equal, GitBranch, GitCommitVertical, GitMerge, LayoutDashboard, ListChecks, MessageCircleQuestion,
-  MessagesSquare, MessageSquareText, MoreHorizontal, PenLine, Reply, Target, Upload, UserRound, type LucideIcon,
+  Activity as ActivityIcon,
+  ArrowLeft,
+  ArrowUpRight,
+  BadgeCheck,
+  ChevronDown,
+  CircleCheck,
+  CircleX,
+  CloudOff,
+  Compass,
+  Equal,
+  GitBranch,
+  GitCommitVertical,
+  GitMerge,
+  LayoutDashboard,
+  ListChecks,
+  MessageCircleQuestion,
+  MessagesSquare,
+  MessageSquareText,
+  MoreHorizontal,
+  PenLine,
+  Reply,
+  Target,
+  Upload,
+  UserRound,
+  type LucideIcon,
 } from 'lucide-react'
-import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
+import {
+  Children,
+  cloneElement,
+  Fragment,
+  isValidElement,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { anchorTo, hide, placeNow } from '../../design/pop.ts'
@@ -32,7 +69,8 @@ import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
 
 export type Size = 'narrow' | 'mid' | 'wide'
-const NARROW = 700, WIDE = 1500
+const NARROW = 700,
+  WIDE = 1500
 const sizeOf = (w: number): Size => (w < NARROW ? 'narrow' : w >= WIDE ? 'wide' : 'mid')
 
 /** The page's own width as one of its three arrangements, known before the first paint (so nothing is drawn in one and
@@ -44,7 +82,11 @@ export function useFrame(): [RefObject<HTMLDivElement | null>, Size] {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const read = () => setSize((was) => { const now = sizeOf(el.clientWidth); return was === now ? was : now })
+    const read = () =>
+      setSize((was) => {
+        const now = sizeOf(el.clientWidth)
+        return was === now ? was : now
+      })
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
@@ -65,30 +107,59 @@ export function pulse(el: HTMLElement | null | undefined) {
 
 /** "Answer": brings the answer box into view, puts the cursor in it (with its ring) and pulses its border once. */
 export function answerBox(frame: RefObject<HTMLElement | null>) {
-  const box = frame.current?.querySelector<HTMLElement>('.work-box'), field = frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
-  box?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const box = frame.current?.querySelector<HTMLElement>('.work-box'),
+    field = frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
+  box?.scrollIntoView({
+    block: 'nearest',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  })
   field?.focus({ preventScroll: true })
   pulse(box)
 }
 
 /** The slide a key goes to: 1 2 3 (and e) by name, ← → [ ] to the one beside (Explain is the third, where a page has it). */
 const slideOf = (key: string, at: Slide, has: boolean): Slide | undefined =>
-  key === '1' ? 'activity' : key === '2' ? 'board' : (key === '3' || key === 'e') && has ? 'explain'
-  : key === 'ArrowLeft' || key === '[' ? nextSlide(at, -1, { explain: has }) : key === 'ArrowRight' || key === ']' ? nextSlide(at, 1, { explain: has }) : undefined
+  key === '1'
+    ? 'activity'
+    : key === '2'
+      ? 'board'
+      : (key === '3' || key === 'e') && has
+        ? 'explain'
+        : key === 'ArrowLeft' || key === '['
+          ? nextSlide(at, -1, { explain: has })
+          : key === 'ArrowRight' || key === ']'
+            ? nextSlide(at, 1, { explain: has })
+            : undefined
 /** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 and 2, ← and →, [ and ]
  *  go to a slide (3 and e: Explain, the last); a sheet's key opens it (s Stack); c writes in the box, . opens the "more" menu, Enter presses
  *  the one button of the header (only where nothing has the focus: a focused control keeps its own Enter). Not while
  *  typing, with a modifier, with a sheet or anything else open over the page, or right after "g" (the chord's second key,
  *  "g c", is the codebase's). The slide keys are taken before anything else hears them ([ and ] stepped a stack before). */
 const TOUR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'h', 'l', 'Home', 'End', 'Escape'])
-function usePageKeys(frame: RefObject<HTMLDivElement | null>, slide: Slide, hasExplain: boolean, onSlide: (s: Slide) => void, sheets: { key?: string; id: string }[], onSheet: (id: string) => void) {
+function usePageKeys(
+  frame: RefObject<HTMLDivElement | null>,
+  slide: Slide,
+  hasExplain: boolean,
+  onSlide: (s: Slide) => void,
+  sheets: { key?: string; id: string }[],
+  onSheet: (id: string) => void,
+) {
   const latest = useRef({ slide, hasExplain, onSlide, sheets, onSheet })
   latest.current = { slide, hasExplain, onSlide, sheets, onSheet }
   useEffect(() => {
     let g = 0
     const on = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'g') g = Date.now()
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || isTyping(e) || document.querySelector('dialog[open], :popover-open:not([popover=manual])')) return // (a tooltip is not over the page)
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        e.repeat ||
+        isTyping(e) ||
+        document.querySelector('dialog[open], :popover-open:not([popover=manual])')
+      )
+        return // (a tooltip is not over the page)
       const root = frame.current
       if (!root || !root.isConnected || !root.checkVisibility() || root.querySelector('.work-sheet')) return
       // a tour on the Board, under the pointer or holding the focus, takes its keys (Board.tsx)
@@ -96,24 +167,56 @@ function usePageKeys(frame: RefObject<HTMLDivElement | null>, slide: Slide, hasE
       const target = e.target as HTMLElement | null
       const to = slideOf(e.key, latest.current.slide, latest.current.hasExplain)
       // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list)
-      if (to && !(e.key.startsWith('Arrow') && target?.closest?.('[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider], [data-board-keys]'))) {
-        e.preventDefault(); e.stopImmediatePropagation(); latest.current.onSlide(to); return
+      if (
+        to &&
+        !(
+          e.key.startsWith('Arrow') &&
+          target?.closest?.(
+            '[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider], [data-board-keys]',
+          )
+        )
+      ) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        latest.current.onSlide(to)
+        return
       }
       const sheet = latest.current.sheets.find((s) => s.key === e.key)
-      if (sheet) { e.preventDefault(); e.stopImmediatePropagation(); latest.current.onSheet(sheet.id); return } // (stopped here: the sheet's own listener, added as it opens, would hear this same key and close it)
+      if (sheet) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        latest.current.onSheet(sheet.id)
+        return
+      } // (stopped here: the sheet's own listener, added as it opens, would hear this same key and close it)
       if (e.key === 'c' && Date.now() - g > 1000) {
         const field = root.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
-        if (field) { e.preventDefault(); field.focus() }
+        if (field) {
+          e.preventDefault()
+          field.focus()
+        }
       } else if (e.key === PUBLISH_KEY) {
         // the publishing switch beside Send: off at once; on arms it, and p again turns it on (the kit's Confirm)
         const sw = root.querySelector<HTMLButtonElement>('.work-publish:not(:disabled)')
-        if (sw) { e.preventDefault(); sw.focus(); sw.click() }
+        if (sw) {
+          e.preventDefault()
+          sw.focus()
+          sw.click()
+        }
       } else if (e.key === '.') {
         const more = root.querySelector<HTMLElement>('.work-row1 [aria-label="More actions"]')
-        if (more) { e.preventDefault(); more.click() }
-      } else if (e.key === 'Enter' && !target?.closest?.('a, button, input, textarea, select, summary, [role=tab], [role=menuitem], [role=option]')) {
+        if (more) {
+          e.preventDefault()
+          more.click()
+        }
+      } else if (
+        e.key === 'Enter' &&
+        !target?.closest?.('a, button, input, textarea, select, summary, [role=tab], [role=menuitem], [role=option]')
+      ) {
         const go = root.querySelector<HTMLButtonElement>('.work-primary button:not(:disabled):not(.btn-danger)')
-        if (go) { e.preventDefault(); go.click() }
+        if (go) {
+          e.preventDefault()
+          go.click()
+        }
       }
     }
     window.addEventListener('keydown', on, true)
@@ -126,43 +229,105 @@ function withKey(n: ReactNode): ReactNode {
   if (!isValidElement(n)) return n
   const el = n as ReactElement<{ variant?: string; tone?: string; children?: ReactNode; keys?: string }>
   if (el.props.variant) return el.props.tone === 'danger' ? n : cloneElement(el, { keys: '↵' })
-  if (el.type === Fragment || el.type === 'fieldset') return cloneElement(el, undefined, ...Children.toArray(el.props.children).map(withKey))
+  if (el.type === Fragment || el.type === 'fieldset')
+    return cloneElement(el, undefined, ...Children.toArray(el.props.children).map(withKey))
   return n
 }
 
 /** What a slide's name shows beside it: a dot in its tone, and how many (open questions, new lines). */
 export type Mark = { dot?: StatusTone; count?: number; word?: string; tip?: string }
-const DOT: Record<StatusTone, string> = { idle: 'var(--fg-4)', run: 'var(--st-run)', wait: 'var(--st-wait)', ok: 'var(--st-ok)', fail: 'var(--st-fail)' }
+const DOT: Record<StatusTone, string> = {
+  idle: 'var(--fg-4)',
+  run: 'var(--st-run)',
+  wait: 'var(--st-wait)',
+  ok: 'var(--st-ok)',
+  fail: 'var(--st-fail)',
+}
 const Dot = ({ m, live }: { m?: Mark; live?: boolean }) => (
   // every name keeps the dot's room (a dot, or a dot and a count), so nothing moves when a mark arrives
-  <span className="work-dot" data-live={live ? '' : undefined} style={{ '--dot': DOT[m?.dot ?? 'wait'] } as React.CSSProperties}>
-    {(m?.dot || !!m?.count) && <i aria-hidden />}{!!m?.count && <span aria-hidden>{m.count > 9 ? '9+' : m.count}</span>}{(m?.dot || !!m?.count) && <span className="sr-only"> {m?.word ?? m?.tip ?? 'open'}</span>}
+  <span
+    className="work-dot"
+    data-live={live ? '' : undefined}
+    style={{ '--dot': DOT[m?.dot ?? 'wait'] } as React.CSSProperties}
+  >
+    {(m?.dot || !!m?.count) && <i aria-hidden />}
+    {!!m?.count && <span aria-hidden>{m.count > 9 ? '9+' : m.count}</span>}
+    {(m?.dot || !!m?.count) && <span className="sr-only"> {m?.word ?? m?.tip ?? 'open'}</span>}
   </span>
 )
 
 /** A sheet of the page: what its button says, its key, and what it holds. `button`: it has a button in the row (others
  *  open from the menu or from a link: the description, the ticket). */
-export type SheetDef = { id: string; label: string; title?: string; icon?: LucideIcon; keys?: string; tip?: string; mark?: Mark; button?: boolean; fill?: boolean; body: ReactNode }
+export type SheetDef = {
+  id: string
+  label: string
+  title?: string
+  icon?: LucideIcon
+  keys?: string
+  tip?: string
+  mark?: Mark
+  button?: boolean
+  fill?: boolean
+  body: ReactNode
+}
 
 /** What floats beside a button of the header (the run's steps): the kit's popover, opened by a kit button. */
-export function Pop({ label, icon, tip, children }: { label: string; icon?: typeof ListChecks; tip?: string; children: ReactNode }) {
+export function Pop({
+  label,
+  icon,
+  tip,
+  children,
+}: {
+  label: string
+  icon?: typeof ListChecks
+  tip?: string
+  children: ReactNode
+}) {
   const id = 'wp' + useId().replace(/[^a-zA-Z0-9]/g, '')
-  const button = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null),
+    pop = useRef<HTMLDivElement>(null)
   const place = { side: 'bottom', align: 'start' } as const
   // it hangs from its button, below the row of slides (the stylesheet's margin): it covers the page, never that row
   const anchor = () => button.current
-  useLayoutEffect(() => { const a = anchor(); if (pop.current && a) anchorTo(pop.current, a, place) })
+  useLayoutEffect(() => {
+    const a = anchor()
+    if (pop.current && a) anchorTo(pop.current, a, place)
+  })
   const toggle = () => {
-    const p = pop.current, a = anchor()
+    const p = pop.current,
+      a = anchor()
     if (!p || !a) return
     if (p.matches(':popover-open')) return hide(p)
-    try { p.showPopover() } catch { return }
+    try {
+      p.showPopover()
+    } catch {
+      return
+    }
     placeNow(p, a, place)
   }
   return (
     <>
-      <Button ref={button} variant="outline" size="sm" icon={icon} tip={tip} popoverTarget={id} aria-haspopup="dialog" className="shrink-0 tabular-nums" onClick={(e) => { e.preventDefault(); toggle() }}>{label}{/^\d+ of \d+$/.test(label) && <span className="sr-only"> steps</span>}<ChevronDown aria-hidden className="size-3 shrink-0 text-fg-4" /></Button>
-      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop work-under">{children}</div>
+      <Button
+        ref={button}
+        variant="outline"
+        size="sm"
+        icon={icon}
+        tip={tip}
+        popoverTarget={id}
+        aria-haspopup="dialog"
+        className="shrink-0 tabular-nums"
+        onClick={(e) => {
+          e.preventDefault()
+          toggle()
+        }}
+      >
+        {label}
+        {/^\d+ of \d+$/.test(label) && <span className="sr-only"> steps</span>}
+        <ChevronDown aria-hidden className="size-3 shrink-0 text-fg-4" />
+      </Button>
+      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={label} className="pop work-pop work-under">
+        {children}
+      </div>
     </>
   )
 }
@@ -181,34 +346,82 @@ function StateLine({ live }: { live: Live }) {
 }
 function Clock({ since }: { since: string }) {
   const now = useNow(1000)
-  return <span className="work-clock" data-clock>{clock(now - Date.parse(since))}</span>
+  return (
+    <span className="work-clock" data-clock>
+      {clock(now - Date.parse(since))}
+    </span>
+  )
 }
 
 const CHECK: Record<CheckIcon, LucideIcon> = {
-  done: CircleCheck, failed: CircleX, you: UserRound, asked: MessageCircleQuestion, replied: MessageSquareText, push: GitCommitVertical, rebase: GitBranch, publish: Upload,
-  'ci-red': CircleX, 'ci-green': CircleCheck, comments: MessagesSquare, approved: BadgeCheck, merged: GitMerge, working: ActivityIcon, nothing: Equal, intent: Target, understanding: Compass,
+  done: CircleCheck,
+  failed: CircleX,
+  you: UserRound,
+  asked: MessageCircleQuestion,
+  replied: MessageSquareText,
+  push: GitCommitVertical,
+  rebase: GitBranch,
+  publish: Upload,
+  'ci-red': CircleX,
+  'ci-green': CircleCheck,
+  comments: MessagesSquare,
+  approved: BadgeCheck,
+  merged: GitMerge,
+  working: ActivityIcon,
+  nothing: Equal,
+  intent: Target,
+  understanding: Compass,
 }
-const dayOf = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` }
+const dayOf = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
 const dayLabel = (iso: string) => {
-  const today = new Date().toISOString(), y = new Date(Date.now() - 864e5).toISOString()
-  return dayOf(iso) === dayOf(today) ? 'Today' : dayOf(iso) === dayOf(y) ? 'Yesterday' : new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const today = new Date().toISOString(),
+    y = new Date(Date.now() - 864e5).toISOString()
+  return dayOf(iso) === dayOf(today)
+    ? 'Today'
+    : dayOf(iso) === dayOf(y)
+      ? 'Yesterday'
+      : new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 const ageOf = (iso?: string) => {
   const ms = iso ? Date.now() - Date.parse(iso) : NaN
   if (!(ms > 0)) return ''
-  const h = ms / 36e5, d = Math.round(h / 24)
-  return h < 1 ? `${Math.max(1, Math.round(ms / 6e4))} min` : h < 24 ? `${Math.round(h)} h` : `${d} day${d === 1 ? '' : 's'}`
+  const h = ms / 36e5,
+    d = Math.round(h / 24)
+  return h < 1
+    ? `${Math.max(1, Math.round(ms / 6e4))} min`
+    : h < 24
+      ? `${Math.round(h)} h`
+      : `${d} day${d === 1 ? '' : 's'}`
 }
 
 /** The history beside the Board: one line per thing that happened (a run as its outcome, with a spinner while it works;
  *  your words; what the agent answered or asked; a push, the checks), a few words each, by day, the newest at the foot.
  *  Longer than the column: it scrolls inside it, from the foot; shorter: one calm line of totals stands at the top.
  *  A line opens its exchange on the board (its box lights while you are over it); its arrow goes to the Activity. */
-function Checkpoints({ live, fresh, onBoard, onGo, subject }: { live: Live; fresh: number; onBoard: (exchange: string) => void; onGo: (c: Checkpoint) => void; subject: string }) {
+function Checkpoints({
+  live,
+  fresh,
+  onBoard,
+  onGo,
+  subject,
+}: {
+  live: Live
+  fresh: number
+  onBoard: (exchange: string) => void
+  onGo: (c: Checkpoint) => void
+  subject: string
+}) {
   // the page's own ticket or PR, said in its own lines, says nothing there
-  const own = useMemo(() => { const n = /#(\d+)$/.exec(subject)?.[1]; return n ? [subject, `PR #${n}`, `#${n}`] : [subject] }, [subject])
+  const own = useMemo(() => {
+    const n = /#(\d+)$/.exec(subject)?.[1]
+    return n ? [subject, `PR #${n}`, `#${n}`] : [subject]
+  }, [subject])
   // the room a line has: the column's width (under 230px the time goes to the line's tip), so no line ends in "…"
-  const [w, setW] = useState(0), col = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(0),
+    col = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = col.current
     if (!el) return
@@ -218,37 +431,92 @@ function Checkpoints({ live, fresh, onBoard, onGo, subject }: { live: Live; fres
   }, [])
   const narrow = w > 0 && w < 230
   const chars = w ? Math.max(14, Math.min(40, Math.floor((w - (narrow ? 58 : 96)) / 6.9))) : 30
-  const all = useMemo(() => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own, chars), [live.feed, live.working, live.since, own, chars])
+  const all = useMemo(
+    () => checkpointsOf(live.feed, live.working ? { since: live.since } : undefined, own, chars),
+    [live.feed, live.working, live.since, own, chars],
+  )
   const totals = useMemo(() => totalsOf(live.feed), [live.feed])
   const seen = useRef<Set<string> | undefined>(undefined)
   const prev = seen.current
-  useEffect(() => { seen.current = new Set(all.map((c) => c.key)) })
+  useEffect(() => {
+    seen.current = new Set(all.map((c) => c.key))
+  })
   // it opens at its foot, and stays there as lines arrive (unless you scrolled up to read)
-  const box = useRef<HTMLDivElement>(null), atFoot = useRef(true)
-  useLayoutEffect(() => { const b = box.current; if (b && atFoot.current) b.scrollTop = b.scrollHeight }, [all.length])
-  const said = [ageOf(totals.since), totals.exchanges ? `${totals.exchanges} exchange${totals.exchanges === 1 ? '' : 's'}` : '', totals.cost ? `$${totals.cost.toFixed(2)}` : ''].filter(Boolean).join(' · ')
+  const box = useRef<HTMLDivElement>(null),
+    atFoot = useRef(true)
+  useLayoutEffect(() => {
+    const b = box.current
+    if (b && atFoot.current) b.scrollTop = b.scrollHeight
+  }, [all.length])
+  const said = [
+    ageOf(totals.since),
+    totals.exchanges ? `${totals.exchanges} exchange${totals.exchanges === 1 ? '' : 's'}` : '',
+    totals.cost ? `$${totals.cost.toFixed(2)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div ref={col} className="work-peek-in work-checks-in" data-narrow={narrow ? '' : undefined}>
-      <div className="work-peek-head"><span>Activity</span>{fresh > 0 && <span className="work-new">{fresh} new</span>}</div>
-      <div ref={box} className="work-checks-scroll" onScroll={(e) => { const b = e.currentTarget; atFoot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24 }}>
+      <div className="work-peek-head">
+        <span>Activity</span>
+        {fresh > 0 && <span className="work-new">{fresh} new</span>}
+      </div>
+      <div
+        ref={box}
+        className="work-checks-scroll"
+        onScroll={(e) => {
+          const b = e.currentTarget
+          atFoot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24
+        }}
+      >
         {said && <p className="work-checks-total">{said}</p>}
         <ol className="work-checks">
           {all.map((c, i) => {
-            const I = CHECK[c.icon], day = dayOf(c.at), newDay = i === 0 || dayOf(all[i - 1].at) !== day
+            const I = CHECK[c.icon],
+              day = dayOf(c.at),
+              newDay = i === 0 || dayOf(all[i - 1].at) !== day
             return (
               <li key={c.key} data-new={prev && !prev.has(c.key) ? '' : undefined} data-icon={c.icon}>
                 {newDay && day && <span className="work-check-day">{dayLabel(c.at)}</span>}
-                <span className="work-check-row" onMouseEnter={() => boardHover(c.exchange)} onMouseLeave={() => boardHover()}>
-                  <Tip text={narrow && c.at && !c.live ? `${hhmm(c.at)} · ${c.full}` : c.full} side="right" align="start" className="work-check-tip">
-                    <Btn variant="ghost" size="sm" className="work-check" onClick={() => (c.exchange ? onBoard(c.exchange) : onGo(c))}>
+                <span
+                  className="work-check-row"
+                  onMouseEnter={() => boardHover(c.exchange)}
+                  onMouseLeave={() => boardHover()}
+                >
+                  <Tip
+                    text={narrow && c.at && !c.live ? `${hhmm(c.at)} · ${c.full}` : c.full}
+                    side="right"
+                    align="start"
+                    className="work-check-tip"
+                  >
+                    <Btn
+                      variant="ghost"
+                      size="sm"
+                      className="work-check"
+                      onClick={() => (c.exchange ? onBoard(c.exchange) : onGo(c))}
+                    >
                       {c.live ? <Spinner size="sm" /> : <I aria-hidden className="size-3.5 shrink-0" />}
                       <span>{c.label}</span>
                       {c.byYou && <UserRound aria-label="you asked for it" className="work-check-by size-3 shrink-0" />}
                       {(c.times ?? 1) > 1 && <b className="work-check-times">×{c.times}</b>}
-                      {c.live && live.since ? <Clock since={live.since} /> : <time className="work-check-at">{c.at ? hhmm(c.at) : ''}</time>}
+                      {c.live && live.since ? (
+                        <Clock since={live.since} />
+                      ) : (
+                        <time className="work-check-at">{c.at ? hhmm(c.at) : ''}</time>
+                      )}
                     </Btn>
                   </Tip>
-                  {c.exchange && <Button variant="ghost" size="sm" icon={ArrowUpRight} label="Read it in the Activity" tipSide="right" className="work-check-go" onClick={() => onGo(c)} />}
+                  {c.exchange && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={ArrowUpRight}
+                      label="Read it in the Activity"
+                      tipSide="right"
+                      className="work-check-go"
+                      onClick={() => onGo(c)}
+                    />
+                  )}
                 </span>
               </li>
             )
@@ -265,17 +533,58 @@ export function goToChapter(frame: RefObject<HTMLDivElement | null>, chapter?: s
   setTimeout(() => {
     const box = frame.current?.querySelector<HTMLElement>('.work-slide-act .work-full')
     if (!box) return
-    if (!chapter) { box.querySelector<HTMLElement>('[data-follow], .overflow-y-auto')?.scrollTo({ top: 1e9 }); return }
+    if (!chapter) {
+      box.querySelector<HTMLElement>('[data-follow], .overflow-y-auto')?.scrollTo({ top: 1e9 })
+      return
+    }
     window.dispatchEvent(new CustomEvent('feed-go', { detail: { chapter } }))
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const el = [...box.querySelectorAll<HTMLElement>('[data-chapter]')].find((x) => x.dataset.chapter === chapter)
-      el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-      if (el) pulse(el)
-    }))
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const el = [...box.querySelectorAll<HTMLElement>('[data-chapter]')].find((x) => x.dataset.chapter === chapter)
+        el?.scrollIntoView({
+          block: 'start',
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        })
+        if (el) pulse(el)
+      }),
+    )
   }, 300)
 }
 
-export function WorkLayout({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, stop, meta, slide, onSlide, pictureMark, picture, picturePeek, explain, live, sheets, sheet, onSheet, children, ask, box, held, loading, follow, onAsk }: {
+export function WorkLayout({
+  frame,
+  subject,
+  back,
+  crumb,
+  name,
+  primary,
+  primaryWait,
+  more,
+  chip,
+  say,
+  sayTip,
+  ledger,
+  canStop,
+  stop,
+  meta,
+  slide,
+  onSlide,
+  pictureMark,
+  picture,
+  picturePeek,
+  explain,
+  live,
+  sheets,
+  sheet,
+  onSheet,
+  children,
+  ask,
+  box,
+  held,
+  loading,
+  follow,
+  onAsk,
+}: {
   frame: RefObject<HTMLDivElement | null>
   subject: string // the PR or ticket shown: another one simply appears
   back?: { label: string; go: () => void } // to the list, where the list is not beside the page
@@ -285,30 +594,44 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
   primaryWait?: boolean // who has the move isn't read yet: the slot holds its place
   more: MenuItem[]
   chip: { tone: StatusTone; label: string; hint?: string }
-  say: { lead: string; rest: string; time: string }; sayTip: string // the sentence, and the same in full for the pointer and the keyboard
+  say: { lead: string; rest: string; time: string }
+  sayTip: string // the sentence, and the same in full for the pointer and the keyboard
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
   canStop?: boolean // Stop is already on the page: the ledger doesn't offer a second
   stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
   meta?: ReactNode // quiet details, on one line
-  slide: Slide; onSlide: (s: Slide) => void
+  slide: Slide
+  onSlide: (s: Slide) => void
   pictureMark?: Mark // the picture's open questions, on its name and its peek
   picture: ReactNode // the picture: Intent and Understanding side by side, under where it stands
   picturePeek: ReactNode // the same, in a few words, for its peek
   explain?: { label: string; icon: LucideIcon; tip: string; mark?: Mark; body: ReactNode } // the third slide, the right-most (a page without it has two); its body is drawn from the first time it is opened
   live: Live // the activity, for its peek
-  sheets: SheetDef[]; sheet?: string; onSheet: (id?: string) => void
+  sheets: SheetDef[]
+  sheet?: string
+  onSheet: (id?: string) => void
   children: ReactNode // the activity: the timeline
   ask?: { q: string; on: boolean; set: (on: boolean) => void } // what the agent asked: while `on` the box is its answer box (the question is its label); one link tells the agent something else instead, and back
   box: ReactNode // the composer
   held?: string // why no machine can work on its application now: the box says so instead
-  loading?: boolean; follow?: unknown
+  loading?: boolean
+  follow?: unknown
   onAsk?: (quote: string) => void // a passage selected in the picture or a sheet, quoted into the box
 }) {
   const toggleSheet = (id: string) => onSheet(sheet === id ? undefined : id)
-  usePageKeys(frame, slide, !!explain, onSlide, sheets.map((s) => ({ id: s.id, key: s.keys })), toggleSheet)
+  usePageKeys(
+    frame,
+    slide,
+    !!explain,
+    onSlide,
+    sheets.map((s) => ({ id: s.id, key: s.keys })),
+    toggleSheet,
+  )
   const onExplain = slide === 'explain'
   const [explained, setExplained] = useState(false) // opened once: it stays drawn (where you left it), and what starts when it opens has started
-  useEffect(() => { if (onExplain) setExplained(true) }, [onExplain])
+  useEffect(() => {
+    if (onExplain) setExplained(true)
+  }, [onExplain])
   const ids = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const onPicture = slide === 'board'
   const at = (s: Slide) => (slide === s ? '' : undefined)
@@ -316,92 +639,308 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
   const lines = live.feed.filter((a) => a.kind !== 'section').length
   // (opened on the picture: from when its activity was first read)
   const [left, setLeft] = useState<{ of: string; n: number }>()
-  useEffect(() => { setLeft((l) => (!onPicture || loading ? undefined : l?.of === subject ? l : { of: subject, n: lines })) }, [onPicture, subject, loading]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setLeft((l) => (!onPicture || loading ? undefined : l?.of === subject ? l : { of: subject, n: lines }))
+  }, [onPicture, subject, loading]) // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = left?.of === subject ? newSince(live.feed, left.n) : 0
-  const activityMark: Mark | undefined = fresh ? { dot: 'run', count: fresh, word: `${fresh} new`, tip: `${fresh} new since you left it` } : live.working ? { dot: 'run', word: 'working' } : undefined
+  const activityMark: Mark | undefined = fresh
+    ? { dot: 'run', count: fresh, word: `${fresh} new`, tip: `${fresh} new since you left it` }
+    : live.working
+      ? { dot: 'run', word: 'working' }
+      : undefined
   // a finger: a sideways swipe on the stage goes to the other slide
   const touch = useRef<{ x: number; y: number }>(undefined)
   const open = sheets.find((s) => s.id === sheet)
   const sheetKeys = sheets.filter((s) => s.keys).map((s) => ({ key: s.keys!, id: s.id }))
-  const quoteFromSheet = onAsk && ((q: string) => { onSheet(undefined); onAsk(q) })
+  const quoteFromSheet =
+    onAsk &&
+    ((q: string) => {
+      onSheet(undefined)
+      onAsk(q)
+    })
   return (
     <div ref={frame} className="work" data-work={subject} data-slide={slide}>
       <header className="work-head">
         <div className="work-row1">
-          {back && <Button variant="ghost" size="sm" icon={ArrowLeft} label={back.label} tipSide="bottom" className="work-back" onClick={back.go} />}
-          <Tip text={crumb.tip} side="bottom"><a href={crumb.href} target="_blank" rel="noreferrer" className="work-crumb">{crumb.text}</a></Tip>
-          <Tip focusable text={name} side="bottom" align="start" className="work-name"><h1>{name}</h1></Tip>
-          <div className="work-primary">{primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}</div>
-          <Menu variant="ghost" size="sm" icon={MoreHorizontal} label="More actions" keys="." tipSide="bottom" align="end" items={more} />
+          {back && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={ArrowLeft}
+              label={back.label}
+              tipSide="bottom"
+              className="work-back"
+              onClick={back.go}
+            />
+          )}
+          <Tip text={crumb.tip} side="bottom">
+            <a href={crumb.href} target="_blank" rel="noreferrer" className="work-crumb">
+              {crumb.text}
+            </a>
+          </Tip>
+          <Tip focusable text={name} side="bottom" align="start" className="work-name">
+            <h1>{name}</h1>
+          </Tip>
+          <div className="work-primary">
+            {primaryWait ? <span aria-hidden className="work-skel" /> : withKey(primary)}
+          </div>
+          <Menu
+            variant="ghost"
+            size="sm"
+            icon={MoreHorizontal}
+            label="More actions"
+            keys="."
+            tipSide="bottom"
+            align="end"
+            items={more}
+          />
         </div>
         <div className="work-row2">
           <StateBadge tone={chip.tone} label={chip.label} hint={chip.hint} className="work-chip" />
-          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say"><p role="status"><b>{say.lead}</b>{say.rest && ` · ${say.rest}`}</p></Tip>
-          {ledger && <StopAbove.Provider value={!!canStop}><Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">{ledger.body}</Pop></StopAbove.Provider>}
+          <Tip focusable text={sayTip} side="bottom" align="start" className="work-say">
+            <p role="status">
+              <b>{say.lead}</b>
+              {say.rest && ` · ${say.rest}`}
+            </p>
+          </Tip>
+          {ledger && (
+            <StopAbove.Provider value={!!canStop}>
+              <Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">
+                {ledger.body}
+              </Pop>
+            </StopAbove.Provider>
+          )}
           <div className="work-meta">{meta}</div>
         </div>
       </header>
 
       <div className="work-switch">
-        <div role="tablist" aria-label="Slides" className="work-slides"
-             onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); onSlide(nextSlide(slide, e.key === 'ArrowLeft' ? -1 : 1, { explain: !!explain })); requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>('.work-slides [aria-selected="true"]')?.focus()) } }}>
-          <Button variant="ghost" role="tab" icon={ActivityIcon} id={`${ids}-ta`} aria-selected={slide === 'activity'} aria-controls={`${ids}-a`} tabIndex={slide === 'activity' ? 0 : -1} tip={fresh ? `${fresh} new since you left it` : 'What happened and is happening'} keys="1" tipSide="bottom" className="work-tab" onClick={() => onSlide('activity')}>
-            Activity<Dot m={activityMark} live={live.working && !fresh} />
+        <div
+          role="tablist"
+          aria-label="Slides"
+          className="work-slides"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              onSlide(nextSlide(slide, e.key === 'ArrowLeft' ? -1 : 1, { explain: !!explain }))
+              requestAnimationFrame(() =>
+                frame.current?.querySelector<HTMLElement>('.work-slides [aria-selected="true"]')?.focus(),
+              )
+            }
+          }}
+        >
+          <Button
+            variant="ghost"
+            role="tab"
+            icon={ActivityIcon}
+            id={`${ids}-ta`}
+            aria-selected={slide === 'activity'}
+            aria-controls={`${ids}-a`}
+            tabIndex={slide === 'activity' ? 0 : -1}
+            tip={fresh ? `${fresh} new since you left it` : 'What happened and is happening'}
+            keys="1"
+            tipSide="bottom"
+            className="work-tab"
+            onClick={() => onSlide('activity')}
+          >
+            Activity
+            <Dot m={activityMark} live={live.working && !fresh} />
           </Button>
-          <Button variant="ghost" role="tab" icon={LayoutDashboard} id={`${ids}-tp`} aria-selected={onPicture} aria-controls={`${ids}-p`} tabIndex={onPicture ? 0 : -1} tip={pictureMark?.tip ?? 'Talk with the agent on a board, with Intent and Understanding beside it'} keys="2" tipSide="bottom" className="work-tab" onClick={() => onSlide('board')}>
-            Board<Dot m={pictureMark} />
+          <Button
+            variant="ghost"
+            role="tab"
+            icon={LayoutDashboard}
+            id={`${ids}-tp`}
+            aria-selected={onPicture}
+            aria-controls={`${ids}-p`}
+            tabIndex={onPicture ? 0 : -1}
+            tip={pictureMark?.tip ?? 'Talk with the agent on a board, with Intent and Understanding beside it'}
+            keys="2"
+            tipSide="bottom"
+            className="work-tab"
+            onClick={() => onSlide('board')}
+          >
+            Board
+            <Dot m={pictureMark} />
           </Button>
           {explain && (
-            <Button variant="ghost" role="tab" icon={explain.icon} id={`${ids}-te`} aria-selected={onExplain} aria-controls={`${ids}-e`} tabIndex={onExplain ? 0 : -1} tip={explain.tip} keys="3" tipSide="bottom" className="work-tab" onClick={() => onSlide('explain')}>
-              {explain.label}<Dot m={explain.mark} />
+            <Button
+              variant="ghost"
+              role="tab"
+              icon={explain.icon}
+              id={`${ids}-te`}
+              aria-selected={onExplain}
+              aria-controls={`${ids}-e`}
+              tabIndex={onExplain ? 0 : -1}
+              tip={explain.tip}
+              keys="3"
+              tipSide="bottom"
+              className="work-tab"
+              onClick={() => onSlide('explain')}
+            >
+              {explain.label}
+              <Dot m={explain.mark} />
             </Button>
           )}
         </div>
         {/* (a phone: the two as dots, and a swipe) */}
-        <span aria-hidden className="work-pips"><i data-on={at('activity')} /><i data-on={at('board')} />{explain && <i data-on={at('explain')} />}</span>
+        <span aria-hidden className="work-pips">
+          <i data-on={at('activity')} />
+          <i data-on={at('board')} />
+          {explain && <i data-on={at('explain')} />}
+        </span>
         <div className="work-sheets">
-          {sheets.filter((s) => s.button).map((s) => (
-            <Button key={s.id} variant="ghost" size="sm" icon={s.icon} keys={s.keys} tip={s.tip} tipSide="bottom" data-sheet-button={s.id} aria-expanded={sheet === s.id} aria-haspopup="dialog" className="work-sheet-btn" onClick={() => toggleSheet(s.id)}>
-              {s.label}{s.mark && <Dot m={s.mark} />}
-            </Button>
-          ))}
+          {sheets
+            .filter((s) => s.button)
+            .map((s) => (
+              <Button
+                key={s.id}
+                variant="ghost"
+                size="sm"
+                icon={s.icon}
+                keys={s.keys}
+                tip={s.tip}
+                tipSide="bottom"
+                data-sheet-button={s.id}
+                aria-expanded={sheet === s.id}
+                aria-haspopup="dialog"
+                className="work-sheet-btn"
+                onClick={() => toggleSheet(s.id)}
+              >
+                {s.label}
+                {s.mark && <Dot m={s.mark} />}
+              </Button>
+            ))}
         </div>
       </div>
 
-      <div className="work-stage"
-           onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }}
-           onTouchEnd={(e) => {
-             const t0 = touch.current; touch.current = undefined
-             if (!t0 || (e.target as HTMLElement).closest('pre, input, textarea, [data-noswipe]')) return
-             const dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y
-             if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onSlide(nextSlide(slide, dx < 0 ? 1 : -1, { explain: !!explain }))
-           }}>
+      <div
+        className="work-stage"
+        onTouchStart={(e) => {
+          touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+        }}
+        onTouchEnd={(e) => {
+          const t0 = touch.current
+          touch.current = undefined
+          if (!t0 || (e.target as HTMLElement).closest('pre, input, textarea, [data-noswipe]')) return
+          const dx = e.changedTouches[0].clientX - t0.x,
+            dy = e.changedTouches[0].clientY - t0.y
+          if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy))
+            onSlide(nextSlide(slide, dx < 0 ? 1 : -1, { explain: !!explain }))
+        }}
+      >
         <div className="work-track" data-at={slide}>
           {/* the activity stays drawn while the picture is read, so it is where you left it when you come back */}
-          <section id={`${ids}-a`} role="tabpanel" aria-labelledby={`${ids}-ta`} className="work-slide work-slide-act" data-on={at('activity')}>
-            <div className="work-full" inert={slide !== 'activity'}><Transcript follow={follow} subject={subject} loading={loading}>{children}</Transcript></div>
+          <section
+            id={`${ids}-a`}
+            role="tabpanel"
+            aria-labelledby={`${ids}-ta`}
+            className="work-slide work-slide-act"
+            data-on={at('activity')}
+          >
+            <div className="work-full" inert={slide !== 'activity'}>
+              <Transcript follow={follow} subject={subject} loading={loading}>
+                {children}
+              </Transcript>
+            </div>
             <div className="work-peek work-peek-act" inert={slide !== 'board'}>
-              <Checkpoints subject={subject} live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
-              <span className="work-rail" aria-hidden><ActivityIcon className="size-4" /><Dot m={activityMark} live={live.working && !fresh} /></span>
-              <Button variant="ghost" tip={fresh ? `Back to the activity: ${fresh} new` : 'Back to the activity'} keys="1" tipSide="right" className="work-peek-hit" onClick={() => onSlide('activity')}><span className="sr-only">Activity</span></Button>
+              <Checkpoints
+                subject={subject}
+                live={live}
+                fresh={fresh}
+                onBoard={(x) => boardOpen(x)}
+                onGo={(c) => {
+                  onSlide('activity')
+                  goToChapter(frame, c.chapter)
+                }}
+              />
+              <span className="work-rail" aria-hidden>
+                <ActivityIcon className="size-4" />
+                <Dot m={activityMark} live={live.working && !fresh} />
+              </span>
+              <Button
+                variant="ghost"
+                tip={fresh ? `Back to the activity: ${fresh} new` : 'Back to the activity'}
+                keys="1"
+                tipSide="right"
+                className="work-peek-hit"
+                onClick={() => onSlide('activity')}
+              >
+                <span className="sr-only">Activity</span>
+              </Button>
             </div>
           </section>
-          <section id={`${ids}-p`} role="tabpanel" aria-labelledby={`${ids}-tp`} className="work-slide work-slide-pic" data-on={at('board')}>
-            <div className="work-full" inert={!onPicture}><Quotable onAsk={onAsk} fill once={`${subject}:picture`}>{picture}</Quotable></div>
+          <section
+            id={`${ids}-p`}
+            role="tabpanel"
+            aria-labelledby={`${ids}-tp`}
+            className="work-slide work-slide-pic"
+            data-on={at('board')}
+          >
+            <div className="work-full" inert={!onPicture}>
+              <Quotable onAsk={onAsk} fill once={`${subject}:picture`}>
+                {picture}
+              </Quotable>
+            </div>
             <div className="work-peek work-peek-pic" inert={slide !== 'activity'}>
               <div className="work-peek-in">{picturePeek}</div>
-              <span className="work-rail" aria-hidden><LayoutDashboard className="size-4" /><Dot m={pictureMark} /></span>
-              <Button variant="ghost" tip="The Board: talk with the agent, Intent and Understanding beside it" keys="2" tipSide="left" className="work-peek-hit" onClick={() => onSlide('board')}><span className="sr-only">Board</span></Button>
+              <span className="work-rail" aria-hidden>
+                <LayoutDashboard className="size-4" />
+                <Dot m={pictureMark} />
+              </span>
+              <Button
+                variant="ghost"
+                tip="The Board: talk with the agent, Intent and Understanding beside it"
+                keys="2"
+                tipSide="left"
+                className="work-peek-hit"
+                onClick={() => onSlide('board')}
+              >
+                <span className="sr-only">Board</span>
+              </Button>
             </div>
           </section>
           {explain && (
             // the right-most: what the Activity keeps at its left (its checkpoints) it keeps here too, beside the slide
-            <section id={`${ids}-e`} role="tabpanel" aria-labelledby={`${ids}-te`} className="work-slide work-slide-exp" data-on={at('explain')}>
-              <div className="work-full" inert={!onExplain}>{explained && <Quotable onAsk={onAsk} fill once={`${subject}:explain`}>{explain.body}</Quotable>}</div>
+            <section
+              id={`${ids}-e`}
+              role="tabpanel"
+              aria-labelledby={`${ids}-te`}
+              className="work-slide work-slide-exp"
+              data-on={at('explain')}
+            >
+              <div className="work-full" inert={!onExplain}>
+                {explained && (
+                  <Quotable onAsk={onAsk} fill once={`${subject}:explain`}>
+                    {explain.body}
+                  </Quotable>
+                )}
+              </div>
               <div className="work-peek work-peek-exp" inert={!onExplain}>
-                <Checkpoints subject={subject} live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
-                <span className="work-rail" aria-hidden><ActivityIcon className="size-4" /><Dot m={activityMark} live={live.working && !fresh} /></span>
-                <Button variant="ghost" tip="Back to the activity" keys="1" tipSide="right" className="work-peek-hit" onClick={() => onSlide('activity')}><span className="sr-only">Activity</span></Button>
+                <Checkpoints
+                  subject={subject}
+                  live={live}
+                  fresh={fresh}
+                  onBoard={(x) => boardOpen(x)}
+                  onGo={(c) => {
+                    onSlide('activity')
+                    goToChapter(frame, c.chapter)
+                  }}
+                />
+                <span className="work-rail" aria-hidden>
+                  <ActivityIcon className="size-4" />
+                  <Dot m={activityMark} live={live.working && !fresh} />
+                </span>
+                <Button
+                  variant="ghost"
+                  tip="Back to the activity"
+                  keys="1"
+                  tipSide="right"
+                  className="work-peek-hit"
+                  onClick={() => onSlide('activity')}
+                >
+                  <span className="sr-only">Activity</span>
+                </Button>
               </div>
             </section>
           )}
@@ -409,21 +948,68 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
       </div>
 
       <footer className="work-foot">
-        <InsteadOfSend.Provider value={stop}><BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}><BesideAsk.Provider value={ask ? <Button variant="ghost" size="sm" icon={ask.on ? PenLine : Reply} label={ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'} className="work-ask-switch" onClick={() => { ask.set(!ask.on); requestAnimationFrame(() => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus({ preventScroll: true })) }} /> : null}>
-        <div className="work-foot-in">
-          {held
-            ? <p className="work-held"><CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" /><span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span><Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>Where it’s allowed</Button></p>
-            : (
-              <div className="work-box" data-asking={ask?.on ? '' : undefined} role={ask?.on ? 'group' : undefined} aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}>
-                {box}
+        <InsteadOfSend.Provider value={stop}>
+          <BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
+            <BesideAsk.Provider
+              value={
+                ask ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={ask.on ? PenLine : Reply}
+                    label={ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'}
+                    className="work-ask-switch"
+                    onClick={() => {
+                      ask.set(!ask.on)
+                      requestAnimationFrame(() =>
+                        frame.current
+                          ?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')
+                          ?.focus({ preventScroll: true }),
+                      )
+                    }}
+                  />
+                ) : null
+              }
+            >
+              <div className="work-foot-in">
+                {held ? (
+                  <p className="work-held">
+                    <CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" />
+                    <span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span>
+                    <Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>
+                      Where it’s allowed
+                    </Button>
+                  </p>
+                ) : (
+                  <div
+                    className="work-box"
+                    data-asking={ask?.on ? '' : undefined}
+                    role={ask?.on ? 'group' : undefined}
+                    aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}
+                  >
+                    {box}
+                  </div>
+                )}
               </div>
-            )}
-        </div>
-        </BesideAsk.Provider></BesideSend.Provider></InsteadOfSend.Provider>
+            </BesideAsk.Provider>
+          </BesideSend.Provider>
+        </InsteadOfSend.Provider>
       </footer>
 
-      <HangSheet frame={frame} open={open?.id} title={open?.title ?? open?.label ?? ''} icon={open?.icon} keys={sheetKeys} onOpen={(id) => onSheet(id)} onClose={() => onSheet(undefined)}>
-        {open && <Quotable key={open.id} onAsk={quoteFromSheet} fill={open.fill} once={`${subject}:${open.id}`}>{open.body}</Quotable>}
+      <HangSheet
+        frame={frame}
+        open={open?.id}
+        title={open?.title ?? open?.label ?? ''}
+        icon={open?.icon}
+        keys={sheetKeys}
+        onOpen={(id) => onSheet(id)}
+        onClose={() => onSheet(undefined)}
+      >
+        {open && (
+          <Quotable key={open.id} onAsk={quoteFromSheet} fill={open.fill} once={`${subject}:${open.id}`}>
+            {open.body}
+          </Quotable>
+        )}
       </HangSheet>
     </div>
   )

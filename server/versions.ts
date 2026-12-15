@@ -4,7 +4,10 @@
 // (DECK_REPOS: "owner/app owner/fleet"); the control plane reads the latest commit of each from GitHub.
 
 export type Running = { version?: string; fleet?: string } // version: "<build number>-<short sha>"; fleet: the extension's short sha
-export const runningHere = (): Running => ({ version: process.env.DECK_VERSION || undefined, fleet: process.env.DECK_FLEET || undefined })
+export const runningHere = (): Running => ({
+  version: process.env.DECK_VERSION || undefined,
+  fleet: process.env.DECK_FLEET || undefined,
+})
 
 type Head = { sha: string; at: string; n?: number } // the latest commit on the default branch, when it was committed, its build number
 let latest: { app?: Head; fleet?: Head; readAt?: number } = {}
@@ -13,10 +16,11 @@ export const latestHeads = () => latest
 async function head(repo: string): Promise<Head | undefined> {
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
   const r = await fetch(`https://api.github.com/repos/${repo}/commits/HEAD`, {
-    headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) }, signal: AbortSignal.timeout(10_000),
+    headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) },
+    signal: AbortSignal.timeout(10_000),
   })
   if (!r.ok) throw new Error(`${repo}: GitHub said ${r.status}`)
-  const c = await r.json() as { sha: string; commit: { committer: { date: string } } }
+  const c = (await r.json()) as { sha: string; commit: { committer: { date: string } } }
   return { sha: c.sha, at: c.commit.committer.date }
 }
 /** The build number a newer commit gets (bin/update's DECK_VERSION counts the commits), from how far ahead of this one it is. */
@@ -25,9 +29,12 @@ async function numberOf(repo: string, h: Head): Promise<number | undefined> {
   if (!Number(n) || !run || h.sha.startsWith(run)) return Number(n) || undefined
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
   const r = await fetch(`https://api.github.com/repos/${repo}/compare/${run}...${h.sha}`, {
-    headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) }, signal: AbortSignal.timeout(10_000),
+    headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) },
+    signal: AbortSignal.timeout(10_000),
   }).catch(() => undefined)
-  const c = r?.ok ? await r.json().catch(() => undefined) as { status?: string; ahead_by?: number } | undefined : undefined
+  const c = r?.ok
+    ? ((await r.json().catch(() => undefined)) as { status?: string; ahead_by?: number } | undefined)
+    : undefined
   return c?.status === 'ahead' && c.ahead_by ? Number(n) + c.ahead_by : undefined
 }
 /** Read the latest commits again (the control plane, every few minutes; Check for updates, unless read in the last `fresh` ms). */
@@ -44,10 +51,16 @@ const shaOf = (v?: string) => v?.split('-').pop()
 const same = (short: string | undefined, h: Head | undefined) => !h || (!!short && h.sha.startsWith(short))
 /** What a machine lacks of the latest: [] when it is current (or the latest isn't known). */
 export function behind(r: Running): ('app' | 'fleet')[] {
-  return [...(same(shaOf(r.version), latest.app) ? [] : ['app' as const]), ...(same(r.fleet, latest.fleet) ? [] : ['fleet' as const])]
+  return [
+    ...(same(shaOf(r.version), latest.app) ? [] : ['app' as const]),
+    ...(same(r.fleet, latest.fleet) ? [] : ['fleet' as const]),
+  ]
 }
 /** Behind for longer than an update takes (bin/update runs every few minutes, and waits up to 2h for agents to finish). */
 export function overdue(r: Running, now = Date.now(), grace = 150 * 60_000): boolean {
   const lacks = behind(r)
-  return lacks.some((k) => { const h = latest[k]; return !!h && now - Date.parse(h.at) > grace })
+  return lacks.some((k) => {
+    const h = latest[k]
+    return !!h && now - Date.parse(h.at) > grace
+  })
 }

@@ -14,7 +14,12 @@ export const NEAR = 80
 export function overallOf(p: Parts): { state: Overall; why: string[] } {
   const down = [!p.connected && 'Not connected', p.syncFailed && 'GitHub sync failed'].filter(Boolean) as string[]
   if (down.length) return { state: 'down', why: down }
-  const slow = [p.syncPaused && 'GitHub paused the sync', p.claude === false && 'Claude signed out', p.machinesDown > 0 && `${p.machinesDown} machine${p.machinesDown === 1 ? '' : 's'} down`, p.budgetPct !== undefined && p.budgetPct >= NEAR && (p.budgetPct >= 100 ? 'Budget spent' : 'Budget near the cap')].filter(Boolean) as string[]
+  const slow = [
+    p.syncPaused && 'GitHub paused the sync',
+    p.claude === false && 'Claude signed out',
+    p.machinesDown > 0 && `${p.machinesDown} machine${p.machinesDown === 1 ? '' : 's'} down`,
+    p.budgetPct !== undefined && p.budgetPct >= NEAR && (p.budgetPct >= 100 ? 'Budget spent' : 'Budget near the cap'),
+  ].filter(Boolean) as string[]
   return slow.length ? { state: 'degraded', why: slow } : { state: 'good', why: [] }
 }
 export const WORD: Record<Overall, string> = { good: 'All good', degraded: 'Degraded', down: 'Down' }

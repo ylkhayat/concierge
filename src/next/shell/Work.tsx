@@ -12,22 +12,49 @@ import { Reading, type Line } from '../inbox/Rows.tsx'
 import type { Kind } from './route.ts'
 import { WorkList as List } from './WorkList.tsx'
 
-const KINDS = [{ id: 'pr' as const, label: 'Pull requests', icon: GitPullRequest }, { id: 'ticket' as const, label: 'Tickets', icon: CircleDot }]
+const KINDS = [
+  { id: 'pr' as const, label: 'Pull requests', icon: GitPullRequest },
+  { id: 'ticket' as const, label: 'Tickets', icon: CircleDot },
+]
 
 export type WorkList = { query: string; tab: Tab } // what the keys need to walk the list in view
 
-export function Work({ kind, kinds, onKind, focus, selected, hrefOf, onSelect, exec, openTab, onExecSettings, onList }: {
-  kind: Kind; kinds: Kind[]; onKind: (k: Kind) => void
-  focus?: string; selected?: string; hrefOf: (id: string) => string; onSelect: (id?: string) => void
+export function Work({
+  kind,
+  kinds,
+  onKind,
+  focus,
+  selected,
+  hrefOf,
+  onSelect,
+  exec,
+  openTab,
+  onExecSettings,
+  onList,
+}: {
+  kind: Kind
+  kinds: Kind[]
+  onKind: (k: Kind) => void
+  focus?: string
+  selected?: string
+  hrefOf: (id: string) => string
+  onSelect: (id?: string) => void
   exec?: { configured: boolean; at: boolean; hasKey: boolean }
   openTab?: Tab // the tab the open PR is in: the list follows it until you pick one yourself
   onExecSettings: () => void
   onList: (l: WorkList) => void
 }) {
   const [queries, setQueries] = useState<Record<Kind, string>>({ pr: '', ticket: '' })
-  const [pickedTab, setTabState] = useState<Tab | undefined>(() => { const l = param('list'); return l === 'review' || l === 'mine' ? l : undefined })
-  const setTab = (t?: Tab) => { setTabState(t); setParam('list', t) }
-  const tab = pickedTab ?? openTab ?? 'review', query = queries[kind]
+  const [pickedTab, setTabState] = useState<Tab | undefined>(() => {
+    const l = param('list')
+    return l === 'review' || l === 'mine' ? l : undefined
+  })
+  const setTab = (t?: Tab) => {
+    setTabState(t)
+    setParam('list', t)
+  }
+  const tab = pickedTab ?? openTab ?? 'review',
+    query = queries[kind]
   onList({ query, tab })
   return (
     <section aria-label="Work" className="flex h-full min-h-0 flex-col">
@@ -35,11 +62,30 @@ export function Work({ kind, kinds, onKind, focus, selected, hrefOf, onSelect, e
       <header className="flex h-14 shrink-0 items-center px-5">
         <h1 className="text-title font-semibold text-fg-1">Work</h1>
       </header>
-      {kinds.length > 1 && <div className="shrink-0 px-3 pb-2"><Tabs as="tab" full label="What to list" value={kind} options={KINDS} onChange={onKind} /></div>}
+      {kinds.length > 1 && (
+        <div className="shrink-0 px-3 pb-2">
+          <Tabs as="tab" full label="What to list" value={kind} options={KINDS} onChange={onKind} />
+        </div>
+      )}
       <div className="min-h-0 flex-1">
-        {kind === 'ticket' && exec && !exec.configured ? <ExecSetupHint onOpen={onExecSettings} hasKey={exec.hasKey} />
-          : kind === 'ticket' && !exec?.at ? <Reading label="Reading the tickets" />
-          : <List kind={kind} focus={focus} selected={selected} hrefOf={hrefOf} onSelect={onSelect} query={query} onQuery={(q) => setQueries((x) => ({ ...x, [kind]: q }))} tab={tab} onTab={setTab} onKind={onKind} />}
+        {kind === 'ticket' && exec && !exec.configured ? (
+          <ExecSetupHint onOpen={onExecSettings} hasKey={exec.hasKey} />
+        ) : kind === 'ticket' && !exec?.at ? (
+          <Reading label="Reading the tickets" />
+        ) : (
+          <List
+            kind={kind}
+            focus={focus}
+            selected={selected}
+            hrefOf={hrefOf}
+            onSelect={onSelect}
+            query={query}
+            onQuery={(q) => setQueries((x) => ({ ...x, [kind]: q }))}
+            tab={tab}
+            onTab={setTab}
+            onKind={onKind}
+          />
+        )}
       </div>
     </section>
   )
@@ -50,11 +96,27 @@ export function Work({ kind, kinds, onKind, focus, selected, hrefOf, onSelect, e
 export function WorkHome({ kind }: { kind: Kind; focus?: string }) {
   const rows = useHeldRows<Line & { gone?: boolean }>(`work:${kind}`)
   // an empty list: the pane says what was done about it, in the same card and the same place as "Pick one to open"
-  if (rows && !rows.length) return <div className="flex h-full items-start justify-center px-8 pt-24"><Calm icon={kind === 'pr' ? GitPullRequest : CircleDot} tone="quiet" heading="Nothing to open" line="The list beside this is empty" /></div>
-  const first = rows?.[0]?.section, n = rows?.filter((r) => r.section === first && !r.gone).length
+  if (rows && !rows.length)
+    return (
+      <div className="flex h-full items-start justify-center px-8 pt-24">
+        <Calm
+          icon={kind === 'pr' ? GitPullRequest : CircleDot}
+          tone="quiet"
+          heading="Nothing to open"
+          line="The list beside this is empty"
+        />
+      </div>
+    )
+  const first = rows?.[0]?.section,
+    n = rows?.filter((r) => r.section === first && !r.gone).length
   return (
     <div className="flex h-full items-start justify-center px-8 pt-24">
-      <Calm icon={kind === 'pr' ? GitPullRequest : CircleDot} tone="quiet" heading="Pick one to open" line={n === undefined ? '' : `${n} under “${first}”`} />
+      <Calm
+        icon={kind === 'pr' ? GitPullRequest : CircleDot}
+        tone="quiet"
+        heading="Pick one to open"
+        line={n === undefined ? '' : `${n} under “${first}”`}
+      />
     </div>
   )
 }

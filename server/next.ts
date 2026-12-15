@@ -10,7 +10,8 @@ import { watchesCi, type Step } from './reply.ts'
 import { directionsOf, toChecklist, type Direction } from './moves.ts'
 
 export type Decision = {
-  topic: string; question: string
+  topic: string
+  question: string
   why?: string // what depends on it
   blocking?: boolean // the agent can't go on without it: answered first
   options: { label: string; reply: string; recommended?: boolean }[]
@@ -111,29 +112,65 @@ Leave out the fields that don't apply.`
 export type Point = { text: string; example?: string; file?: string; lines?: string }
 export type UnderstandingCard = { status: string; points: Point[]; changed?: string; edges: string[]; flow?: Picture }
 export type Chosen = { label: string; why: string }
-export type IntentCard = { status: string; problem: string; chosen: Chosen; setAside: Chosen[]; watch: string[]; sources: string[] }
+export type IntentCard = {
+  status: string
+  problem: string
+  chosen: Chosen
+  setAside: Chosen[]
+  watch: string[]
+  sources: string[]
+}
 export type Cards = { understanding?: UnderstandingCard; intent?: IntentCard }
 
 /** The block's cards, as far as they hold: each string cut to its length, each list to its size, and what isn't a
  *  card (no point with a sentence; neither a problem nor an approach) left out, so one bad field never costs both. */
-const flowIn = (raw: unknown, points: number) => { const flow = flowOf(raw, points); return flow ? { flow } : {} }
+const flowIn = (raw: unknown, points: number) => {
+  const flow = flowOf(raw, points)
+  return flow ? { flow } : {}
+}
 export function cardsOf(block: unknown): Cards {
   const c = (block as { cards?: any } | null)?.cards
   if (!c || typeof c !== 'object' || Array.isArray(c)) return {}
   const t = (x: unknown, n: number) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, n) : '')
-  const list = (x: unknown, max: number, n = 300) => (Array.isArray(x) ? x : []).map((y) => t(y, n)).filter(Boolean).slice(0, max)
+  const list = (x: unknown, max: number, n = 300) =>
+    (Array.isArray(x) ? x : [])
+      .map((y) => t(y, n))
+      .filter(Boolean)
+      .slice(0, max)
   const pick = (x: any): Chosen[] => (t(x?.label, 120) ? [{ label: t(x.label, 120), why: t(x.why, 400) }] : [])
   const out: Cards = {}
-  const u = c.understanding, points = (Array.isArray(u?.points) ? u.points : []).flatMap((p: any): Point[] => {
-    const text = t(p?.text, 400), example = t(p?.example, 300), file = t(p?.file, 300), lines = /^\d+(\s*[-–]\s*\d+)?$/.test(t(p?.lines, 30)) ? t(p.lines, 30) : ''
-    return text ? [{ text, ...(example && { example }), ...(file && { file }), ...(file && lines && { lines }) }] : []
-  }).slice(0, 8)
-  if (points.length) out.understanding = { status: t(u.status, 60) || `${points.length} point${points.length === 1 ? '' : 's'}`, points, ...(t(u.changed, 400) && { changed: t(u.changed, 400) }), edges: list(u.edges, 3), ...flowIn(u.flow, points.length) }
-  const i = c.intent, problem = t(i?.problem, 400), chosen = pick(i?.chosen)[0]
-  if (problem || chosen) out.intent = {
-    status: t(i.status, 60) || (chosen ? 'Approach chosen' : 'No approach named'), problem, chosen: chosen ?? { label: '', why: '' },
-    setAside: (Array.isArray(i.setAside) ? i.setAside : []).flatMap(pick).slice(0, 4), watch: list(i.watch, 4), sources: list(i.sources, 6, 120),
-  }
+  const u = c.understanding,
+    points = (Array.isArray(u?.points) ? u.points : [])
+      .flatMap((p: any): Point[] => {
+        const text = t(p?.text, 400),
+          example = t(p?.example, 300),
+          file = t(p?.file, 300),
+          lines = /^\d+(\s*[-–]\s*\d+)?$/.test(t(p?.lines, 30)) ? t(p.lines, 30) : ''
+        return text
+          ? [{ text, ...(example && { example }), ...(file && { file }), ...(file && lines && { lines }) }]
+          : []
+      })
+      .slice(0, 8)
+  if (points.length)
+    out.understanding = {
+      status: t(u.status, 60) || `${points.length} point${points.length === 1 ? '' : 's'}`,
+      points,
+      ...(t(u.changed, 400) && { changed: t(u.changed, 400) }),
+      edges: list(u.edges, 3),
+      ...flowIn(u.flow, points.length),
+    }
+  const i = c.intent,
+    problem = t(i?.problem, 400),
+    chosen = pick(i?.chosen)[0]
+  if (problem || chosen)
+    out.intent = {
+      status: t(i.status, 60) || (chosen ? 'Approach chosen' : 'No approach named'),
+      problem,
+      chosen: chosen ?? { label: '', why: '' },
+      setAside: (Array.isArray(i.setAside) ? i.setAside : []).flatMap(pick).slice(0, 4),
+      watch: list(i.watch, 4),
+      sources: list(i.sources, 6, 120),
+    }
   return out
 }
 /** A final message's cards: undefined when it has no block (nothing was said about them), {} when its block leaves
@@ -141,15 +178,28 @@ export function cardsOf(block: unknown): Cards {
 export function cardsIn(message: string): Cards | undefined {
   const m = message.match(BLOCK)
   if (!m) return undefined
-  try { const r = JSON.parse(m[1]); return r && typeof r === 'object' && !Array.isArray(r) ? cardsOf(r) : undefined } catch { return undefined }
+  try {
+    const r = JSON.parse(m[1])
+    return r && typeof r === 'object' && !Array.isArray(r) ? cardsOf(r) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Without what pushes or posts: on your own PRs that is Smart publish's, one button, never an agent's step (it can't
  *  push; ticked, it found nothing landed and asked again). The rest (fixes, decisions) stays. */
-export const noPublish = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.filter((s) => s.kind !== 'publish'), actions: n.actions.filter((a) => a.kind !== 'publish') })
+export const noPublish = (n: NextSteps): NextSteps => ({
+  ...n,
+  steps: n.steps.filter((s) => s.kind !== 'publish'),
+  actions: n.actions.filter((a) => a.kind !== 'publish'),
+})
 /** Only the decisions: on a PR of a stack, work to do is the stack's pass's (it reads the open steps from the PR), and
  *  orange is kept for what only you can decide. */
-export const decisionsOnly = (n: NextSteps): NextSteps => ({ ...n, steps: n.steps.filter((s) => s.kind === 'decide'), actions: [] })
+export const decisionsOnly = (n: NextSteps): NextSteps => ({
+  ...n,
+  steps: n.steps.filter((s) => s.kind === 'decide'),
+  actions: [],
+})
 
 // (a bare link after it, the PR's, still counts as the end: the block showed raw in the chat)
 const BLOCK = /\n?```deck-next[^\n]*\n([\s\S]*?)\n```(?:\s*<?https?:\/\/\S+>?)*\s*$/
@@ -168,17 +218,37 @@ export function expandResult(message: string, role?: string): string {
   const m = message.match(BLOCK)
   if (!m) return message
   let r: Record<string, any>
-  try { r = JSON.parse(m[1]) } catch { return message }
+  try {
+    r = JSON.parse(m[1])
+  } catch {
+    return message
+  }
   if (!r || typeof r !== 'object' || Array.isArray(r)) return message
-  const one = (x: unknown, n = 600) => s(x, n).replace(/\s*\n\s*/g, ' '), arr = (x: unknown) => (Array.isArray(x) ? x : [])
+  const one = (x: unknown, n = 600) => s(x, n).replace(/\s*\n\s*/g, ' '),
+    arr = (x: unknown) => (Array.isArray(x) ? x : [])
   const lines: string[] = []
   for (const p of arr(r.prs)) {
-    const n = Number(p?.n ?? p?.pr), st = s(p?.state, 20).toLowerCase(), note = one(p?.note ?? p?.why), sha = s(p?.sha, 40)
-    const word = ({ working: 'working', marked: `marked ${sha}`, checked: `checked ${sha}`, 'check-failed': `check failed: ${note}`, failed: `check failed: ${note}`, clean: 'nothing to change', yours: `needs you: ${note}`, 'needs-you': `needs you: ${note}` } as Record<string, string>)[st]
+    const n = Number(p?.n ?? p?.pr),
+      st = s(p?.state, 20).toLowerCase(),
+      note = one(p?.note ?? p?.why),
+      sha = s(p?.sha, 40)
+    const word = (
+      {
+        working: 'working',
+        marked: `marked ${sha}`,
+        checked: `checked ${sha}`,
+        'check-failed': `check failed: ${note}`,
+        failed: `check failed: ${note}`,
+        clean: 'nothing to change',
+        yours: `needs you: ${note}`,
+        'needs-you': `needs you: ${note}`,
+      } as Record<string, string>
+    )[st]
     if (Number.isInteger(n) && word) lines.push(`PR #${n}: ${word.trim()}`)
   }
   for (const t of arr(r.tickets)) {
-    const id = s(t?.id, 40), st = s(t?.state, 20).toLowerCase()
+    const id = s(t?.id, 40),
+      st = s(t?.state, 20).toLowerCase()
     if (!id) continue
     if (st === 'shipped' || st === 'ready') lines.push(`${id} ${s(t.branch, 200)} ${s(t.sha, 40)} ${st}`)
     else if (st === 'refined') lines.push(`${id} refined`)
@@ -191,13 +261,39 @@ export function expandResult(message: string, role?: string): string {
   const fresh = arr(r.handovers).filter((h) => s(h?.to, 40).toLowerCase() === 'new' && s(h?.brief, 4000))
   if (fresh.length) {
     r.handovers = arr(r.handovers).filter((h) => !fresh.includes(h))
-    r.directions = [...arr(r.directions), ...fresh.map((h, i) => ({ title: fresh.length > 1 ? `Hand it to a new ticket (${i + 1})` : 'Hand it to a new ticket', ...(!arr(r.directions).length && !i && { recommended: true }),
-      steps: [{ act: 'handover', need: 'must', to: 'new', text: one(s(h.title, 120) || s(h.brief, 4000).split('\n')[0], 120), brief: s(h.brief, 4000) }] }))]
+    r.directions = [
+      ...arr(r.directions),
+      ...fresh.map((h, i) => ({
+        title: fresh.length > 1 ? `Hand it to a new ticket (${i + 1})` : 'Hand it to a new ticket',
+        ...(!arr(r.directions).length && !i && { recommended: true }),
+        steps: [
+          {
+            act: 'handover',
+            need: 'must',
+            to: 'new',
+            text: one(s(h.title, 120) || s(h.brief, 4000).split('\n')[0], 120),
+            brief: s(h.brief, 4000),
+          },
+        ],
+      })),
+    ]
   }
-  for (const h of arr(r.handovers)) if (s(h?.to, 40) && s(h?.brief, 4000)) lines.push('', `HANDOVER ${s(h.to, 40).toUpperCase()}: ${s(h.brief, 4000).split('\n').map((l) => l.trim()).filter(Boolean).join('\n')}`, '')
-  const st = s(r.state, 20).toLowerCase(), why = one(r.why)
+  for (const h of arr(r.handovers))
+    if (s(h?.to, 40) && s(h?.brief, 4000))
+      lines.push(
+        '',
+        `HANDOVER ${s(h.to, 40).toUpperCase()}: ${s(h.brief, 4000)
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .join('\n')}`,
+        '',
+      )
+  const st = s(r.state, 20).toLowerCase(),
+    why = one(r.why)
   if (role === 'stack' && st) lines.push(st === 'done' ? 'STACK done' : `STACK needs you: ${why || 'see its report'}`)
-  if (role === 'side' && st) lines.push(st === 'done' ? `SIDE done: ${why || 'see its report'}` : `SIDE failed: ${why || 'see its report'}`)
+  if (role === 'side' && st)
+    lines.push(st === 'done' ? `SIDE done: ${why || 'see its report'}` : `SIDE failed: ${why || 'see its report'}`)
   const blocks: string[] = []
   if (arr(r.replies).length) blocks.push('```deck-replies\n' + JSON.stringify(r.replies) + '\n```')
   if (arr(r.watches).length) blocks.push('```deck-watch\n' + JSON.stringify(r.watches) + '\n```')
@@ -209,7 +305,11 @@ export function expandResult(message: string, role?: string): string {
 
 /** A final message without its deck-next block: what the feed and the summary show. */
 // and without its deck-replies block: data for Concierge (replies.ts), shown raw in the chat before
-export const proseOf = (message: string) => withoutWatch(withoutBoard(message)).replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '').replace(BLOCK, '').trimEnd()
+export const proseOf = (message: string) =>
+  withoutWatch(withoutBoard(message))
+    .replace(/\n?```deck-replies[^\n]*\n[\s\S]*?\n```/g, '')
+    .replace(BLOCK, '')
+    .trimEnd()
 
 /**
  * Split a final message into its prose and the decisions block it ends with. steps is undefined when there is no
@@ -224,60 +324,173 @@ export function fromAgent(message: string): { text: string; steps?: Omit<NextSte
     const raw = JSON.parse(m[1]) as { steps?: unknown; decisions?: unknown; actions?: unknown }
     // next moves: the directions, and the first one as a checklist for older readers
     if (Array.isArray((raw as { directions?: unknown }).directions)) {
-      const dropped: string[] = [], directions = directionsOf((raw as { directions: unknown[] }).directions, dropped)
-      return { text, steps: { ...fromSteps(toChecklist(directions)), directions, ...(dropped.length && { dropped }), costUsd: 0, source: 'agent' } }
+      const dropped: string[] = [],
+        directions = directionsOf((raw as { directions: unknown[] }).directions, dropped)
+      return {
+        text,
+        steps: {
+          ...fromSteps(toChecklist(directions)),
+          directions,
+          ...(dropped.length && { dropped }),
+          costUsd: 0,
+          source: 'agent',
+        },
+      }
     }
     if (Array.isArray(raw.steps)) return { text, steps: { ...fromSteps(raw.steps), costUsd: 0, source: 'agent' } }
-    const decisions = (Array.isArray(raw.decisions) ? raw.decisions : []).flatMap((d: any): Decision[] => {
-      const options = (Array.isArray(d?.options) ? d.options : []).flatMap((o: any) => s(o?.label, 200)
-        ? [{ label: s(o.label, 200), reply: s(o.reply, 2000) || s(o.label, 200), ...(o.recommended === true && { recommended: true }) }] : [])
-      return s(d?.question) && options.length
-        ? [{ topic: s(d.topic, 60) || 'Decision', question: s(d.question), ...(s(d.why) && { why: s(d.why) }), ...(d.blocking === true && { blocking: true }), options }] : []
-    }).sort((a, b) => Number(!!b.blocking) - Number(!!a.blocking))
-    const actions = (Array.isArray(raw.actions) ? raw.actions : []).flatMap((a: any) => s(a?.label, 80)
-      ? [{ label: s(a.label, 80), reply: s(a.reply, 2000) || s(a.label, 80), kind: (KINDS.has(a.kind) ? a.kind : 'other') as NextSteps['actions'][number]['kind'] }] : [])
+    const decisions = (Array.isArray(raw.decisions) ? raw.decisions : [])
+      .flatMap((d: any): Decision[] => {
+        const options = (Array.isArray(d?.options) ? d.options : []).flatMap((o: any) =>
+          s(o?.label, 200)
+            ? [
+                {
+                  label: s(o.label, 200),
+                  reply: s(o.reply, 2000) || s(o.label, 200),
+                  ...(o.recommended === true && { recommended: true }),
+                },
+              ]
+            : [],
+        )
+        return s(d?.question) && options.length
+          ? [
+              {
+                topic: s(d.topic, 60) || 'Decision',
+                question: s(d.question),
+                ...(s(d.why) && { why: s(d.why) }),
+                ...(d.blocking === true && { blocking: true }),
+                options,
+              },
+            ]
+          : []
+      })
+      .sort((a, b) => Number(!!b.blocking) - Number(!!a.blocking))
+    const actions = (Array.isArray(raw.actions) ? raw.actions : []).flatMap((a: any) =>
+      s(a?.label, 80)
+        ? [
+            {
+              label: s(a.label, 80),
+              reply: s(a.reply, 2000) || s(a.label, 80),
+              kind: (KINDS.has(a.kind) ? a.kind : 'other') as NextSteps['actions'][number]['kind'],
+            },
+          ]
+        : [],
+    )
     return { text, steps: { steps: toSteps(decisions, actions), decisions, actions, costUsd: 0, source: 'agent' } }
-  } catch { return { text } }
+  } catch {
+    return { text }
+  }
 }
 
 /** A checklist from the agent's (or the reader's) steps, with the older decisions and actions filled from it. */
 export function fromSteps(raw: unknown[]): Pick<NextSteps, 'steps' | 'decisions' | 'actions'> {
-  const steps = raw.flatMap((x: any): Step[] => {
-    const text = s(x?.text, 300), kind = x?.kind === 'publish' || x?.kind === 'decide' ? x.kind : 'do'
-    if (!text) return []
-    if (kind === 'decide') {
-      const options = (Array.isArray(x.options) ? x.options : []).flatMap((o: any) => s(o?.label, 200)
-        ? [{ label: s(o.label, 200), ...(s(o.reply, 2000) && { reply: s(o.reply, 2000) }), ...(o.recommended === true && { recommended: true }) }] : [])
-      return options.length ? [{ text, kind, options, ...(s(x.why) && { why: s(x.why) }), ...(x.blocking === true && { blocking: true }) }] : []
-    }
-    return [{ text, kind, checked: x.checked === true, ...(s(x.why) && { why: s(x.why) }) }]
-  }).sort((a, b) => Number(b.kind === 'decide' && !!b.blocking) - Number(a.kind === 'decide' && !!a.blocking))
+  const steps = raw
+    .flatMap((x: any): Step[] => {
+      const text = s(x?.text, 300),
+        kind = x?.kind === 'publish' || x?.kind === 'decide' ? x.kind : 'do'
+      if (!text) return []
+      if (kind === 'decide') {
+        const options = (Array.isArray(x.options) ? x.options : []).flatMap((o: any) =>
+          s(o?.label, 200)
+            ? [
+                {
+                  label: s(o.label, 200),
+                  ...(s(o.reply, 2000) && { reply: s(o.reply, 2000) }),
+                  ...(o.recommended === true && { recommended: true }),
+                },
+              ]
+            : [],
+        )
+        return options.length
+          ? [
+              {
+                text,
+                kind,
+                options,
+                ...(s(x.why) && { why: s(x.why) }),
+                ...(x.blocking === true && { blocking: true }),
+              },
+            ]
+          : []
+      }
+      return [{ text, kind, checked: x.checked === true, ...(s(x.why) && { why: s(x.why) }) }]
+    })
+    .sort((a, b) => Number(b.kind === 'decide' && !!b.blocking) - Number(a.kind === 'decide' && !!a.blocking))
   return {
     steps,
-    decisions: steps.filter((x) => x.kind === 'decide').map((x) => ({ topic: x.text.slice(0, 60), question: x.text, ...(x.why && { why: x.why }), ...(x.blocking && { blocking: true }), options: x.options!.map((o) => ({ label: o.label, reply: o.reply ?? o.label, ...(o.recommended && { recommended: true }) })) })),
-    actions: steps.filter((x) => x.kind !== 'decide').map((x) => ({ label: x.text.slice(0, 80), reply: x.text, kind: x.kind === 'publish' ? 'publish' as const : 'go' as const })),
+    decisions: steps
+      .filter((x) => x.kind === 'decide')
+      .map((x) => ({
+        topic: x.text.slice(0, 60),
+        question: x.text,
+        ...(x.why && { why: x.why }),
+        ...(x.blocking && { blocking: true }),
+        options: x.options!.map((o) => ({
+          label: o.label,
+          reply: o.reply ?? o.label,
+          ...(o.recommended && { recommended: true }),
+        })),
+      })),
+    actions: steps
+      .filter((x) => x.kind !== 'decide')
+      .map((x) => ({
+        label: x.text.slice(0, 80),
+        reply: x.text,
+        kind: x.kind === 'publish' ? ('publish' as const) : ('go' as const),
+      })),
   }
 }
 /** An older hand-back as a checklist: its moves unticked (they were alternatives), its decisions as they were. */
 export function toSteps(decisions: Decision[], actions: NextSteps['actions']): Step[] {
   return [
-    ...decisions.map((d): Step => ({ text: d.question || d.topic, kind: 'decide', options: d.options, ...(d.why && { why: d.why }), ...(d.blocking && { blocking: true }) })),
-    ...actions.filter((a) => a.kind !== 'stop').map((a): Step => ({ text: a.label, kind: a.kind === 'publish' ? 'publish' : 'do', checked: false })),
+    ...decisions.map((d): Step => ({
+      text: d.question || d.topic,
+      kind: 'decide',
+      options: d.options,
+      ...(d.why && { why: d.why }),
+      ...(d.blocking && { blocking: true }),
+    })),
+    ...actions
+      .filter((a) => a.kind !== 'stop')
+      .map((a): Step => ({ text: a.label, kind: a.kind === 'publish' ? 'publish' : 'do', checked: false })),
   ]
 }
 
 const str = { type: 'string' }
 const SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['steps'],
+  type: 'object',
+  additionalProperties: false,
+  required: ['steps'],
   properties: {
-    steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'kind'], properties: {
-      text: str, kind: { enum: ['do', 'publish', 'decide'] }, checked: { type: 'boolean' }, why: str, blocking: { type: 'boolean' },
-      options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label'], properties: { label: str, reply: str, recommended: { type: 'boolean' } } } },
-    } } },
+    steps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text', 'kind'],
+        properties: {
+          text: str,
+          kind: { enum: ['do', 'publish', 'decide'] },
+          checked: { type: 'boolean' },
+          why: str,
+          blocking: { type: 'boolean' },
+          options: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['label'],
+              properties: { label: str, reply: str, recommended: { type: 'boolean' } },
+            },
+          },
+        },
+      },
+    },
   },
 }
 
-const PROMPT = (msg: string) => `Below is the final message an AI coding agent left for its user. Turn what it is waiting on into a checklist of steps.
+const PROMPT = (
+  msg: string,
+) => `Below is the final message an AI coding agent left for its user. Turn what it is waiting on into a checklist of steps.
 - One step per line, each one thing: split "push and post" or "reply to both" into separate steps.
 - kind: do (work it offers to do next: fix, edit, investigate, run), publish (anything that pushes, posts, comments or submits), decide (a choice only the user can make, with the concrete options it offered as options, its own pick recommended).
 - checked: true when the agent recommends doing that step now.
@@ -290,7 +503,13 @@ ${msg.slice(0, 12000)}
 
 export const hashOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 /** A step's wording as a hash: lower case, punctuation and spacing aside, so the same words match however they're set. */
-export const stepHash = (text: string) => hashOf(text.toLowerCase().replace(/[^\p{L}\p{N}#]+/gu, ' ').trim())
+export const stepHash = (text: string) =>
+  hashOf(
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}#]+/gu, ' ')
+      .trim(),
+  )
 
 const inflight = new Map<string, Promise<NextSteps>>()
 
@@ -298,14 +517,28 @@ const inflight = new Map<string, Promise<NextSteps>>()
 export function nextSteps(message: string): Promise<NextSteps> {
   const h = hashOf(message)
   if (!inflight.has(h)) {
-    inflight.set(h, ask(message).then((r) => ({ ...r, for: h })).finally(() => setTimeout(() => inflight.delete(h), 1000)))
+    inflight.set(
+      h,
+      ask(message)
+        .then((r) => ({ ...r, for: h }))
+        .finally(() => setTimeout(() => inflight.delete(h), 1000)),
+    )
   }
   return inflight.get(h)!
 }
 
 function ask(message: string): Promise<Omit<NextSteps, 'for'>> {
-  return haiku<{ steps: unknown[] }>(PROMPT(message), SCHEMA, 'You turn what a message asks into a checklist. Return only the structured output.')
-    .then(({ out, costUsd, provider, tokens }) => ({ ...fromSteps(out.steps ?? []), costUsd, provider, tokens, source: 'read' as const }))
+  return haiku<{ steps: unknown[] }>(
+    PROMPT(message),
+    SCHEMA,
+    'You turn what a message asks into a checklist. Return only the structured output.',
+  ).then(({ out, costUsd, provider, tokens }) => ({
+    ...fromSteps(out.steps ?? []),
+    costUsd,
+    provider,
+    tokens,
+    source: 'read' as const,
+  }))
 }
 
 // The small-model call itself lives in ask.ts (one gateway: the budget, a cap, a cache by content, a process started

@@ -8,18 +8,38 @@ export type Sync = { at?: string; syncing: boolean; onSync: () => void }
 export function usePhone() {
   const q = '(max-width: 767px)'
   const [n, setN] = useState(() => matchMedia(q).matches)
-  useEffect(() => { const m = matchMedia(q); const f = () => setN(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  useEffect(() => {
+    const m = matchMedia(q)
+    const f = () => setN(m.matches)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
   return n
 }
 
 /** Off inside a card that already says what its section is (the next step's card). */
 export const SectionHeadings = createContext(true)
 
-export function PanelSection({ title, icon: Icon, tone = 'text-fg-3', children }: { title: string; icon: LucideIcon; tone?: string; children: ReactNode }) {
+export function PanelSection({
+  title,
+  icon: Icon,
+  tone = 'text-fg-3',
+  children,
+}: {
+  title: string
+  icon: LucideIcon
+  tone?: string
+  children: ReactNode
+}) {
   const headings = useContext(SectionHeadings)
   return (
     <section className="space-y-2.5">
-      {headings && <h3 className="flex items-center gap-1.5 text-small font-medium text-fg-3"><Icon className={`size-3.5 ${tone}`} />{title}</h3>}
+      {headings && (
+        <h3 className="flex items-center gap-1.5 text-small font-medium text-fg-3">
+          <Icon className={`size-3.5 ${tone}`} />
+          {title}
+        </h3>
+      )}
       {children}
     </section>
   )

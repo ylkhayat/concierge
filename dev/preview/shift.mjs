@@ -7,15 +7,46 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const [url, role = 'developer', w = '1500', h = '900'] = process.argv.slice(2)
-const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--window-size=${w},${h}`, `--remote-debugging-port=${process.env.CDP_PORT ?? 9334}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'shift-'))}`, 'about:blank'], { stdio: 'ignore' })
+const chrome = spawn(
+  process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  [
+    '--headless=new',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    `--window-size=${w},${h}`,
+    `--remote-debugging-port=${process.env.CDP_PORT ?? 9334}`,
+    `--user-data-dir=${mkdtempSync(join(tmpdir(), 'shift-'))}`,
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-let tabs; for (let i = 0; i < 40 && !tabs; i++) { await sleep(250); tabs = await fetch(`http://127.0.0.1:${process.env.CDP_PORT ?? 9334}/json`).then((r) => r.json()).catch(() => undefined) }
+let tabs
+for (let i = 0; i < 40 && !tabs; i++) {
+  await sleep(250)
+  tabs = await fetch(`http://127.0.0.1:${process.env.CDP_PORT ?? 9334}/json`)
+    .then((r) => r.json())
+    .catch(() => undefined)
+}
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl)
 await new Promise((r) => ws.addEventListener('open', r))
-let id = 0; const wait4 = new Map()
-ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && wait4.has(m.id)) { wait4.get(m.id)(m.result); wait4.delete(m.id) } })
-const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait4.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
-await send('Runtime.enable'); await send('Page.enable')
+let id = 0
+const wait4 = new Map()
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data)
+  if (m.id && wait4.has(m.id)) {
+    wait4.get(m.id)(m.result)
+    wait4.delete(m.id)
+  }
+})
+const send = (method, params = {}) =>
+  new Promise((r) => {
+    const i = ++id
+    wait4.set(i, r)
+    ws.send(JSON.stringify({ id: i, method, params }))
+  })
+await send('Runtime.enable')
+await send('Page.enable')
 if (process.env.SHOT_FOCUS) await send('Emulation.setFocusEmulationEnabled', { enabled: true }) // a headless page isn't focused
 const rec = `
 window.__shifts = []; window.__mark = 'load'
@@ -47,23 +78,40 @@ const frame = () => {
 requestAnimationFrame(frame)
 new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__shifts.push({ mark: window.__mark, v: +e.value.toFixed(4), src: e.sources.map((s) => ({ el: say(s.node), from: [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height].map(Math.round).join(','), to: [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height].map(Math.round).join(',') })) }) }).observe({ type: 'layout-shift', buffered: true })
 `
-await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); for (const [k, v] of Object.entries(${process.env.SHOT_LS ?? '{}'})) localStorage.setItem(k, v) } catch {}\n${rec}` })
+await send('Page.addScriptToEvaluateOnNewDocument', {
+  source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); for (const [k, v] of Object.entries(${process.env.SHOT_LS ?? '{}'})) localStorage.setItem(k, v) } catch {}\n${rec}`,
+})
 await send('Page.navigate', { url })
 await sleep(Number(process.env.SHIFT_LOAD) || 5000)
 // SHIFT_HOVER=x,y: a real pointer parked there for the steps (a list holds still while it is read)
-if (process.env.SHIFT_HOVER) { const [x, y] = process.env.SHIFT_HOVER.split(',').map(Number); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }) }
+if (process.env.SHIFT_HOVER) {
+  const [x, y] = process.env.SHIFT_HOVER.split(',').map(Number)
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+}
 for (const [i, step] of (process.env.SHIFT_STEPS ?? '').split(';;').filter(Boolean).entries()) {
-  const r = await send('Runtime.evaluate', { expression: `window.__mark = ${JSON.stringify(`step ${i + 1}`)}; (() => { ${step} })()`, returnByValue: true })
+  const r = await send('Runtime.evaluate', {
+    expression: `window.__mark = ${JSON.stringify(`step ${i + 1}`)}; (() => { ${step} })()`,
+    returnByValue: true,
+  })
   console.log(`step ${i + 1}:`, JSON.stringify(r.result?.value ?? r.exceptionDetails?.text ?? null))
   await sleep(Number(process.env.SHIFT_WAIT) || 2500)
 }
 // SHIFT_POINT="sel1||sel2": a real pointer rests on each element they match (in view; SHIFT_POINT_MAX each, SHIFT_POINT_WAIT ms
 // each, default 700: past a resting line's 280ms), every rest its own mark: a hover that moves anything shows up as its mark
 for (const sel of (process.env.SHIFT_POINT ?? '').split('||').filter(Boolean)) {
-  const at = JSON.parse((await send('Runtime.evaluate', { expression: `JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 120), y: r.y + Math.min(r.height / 2, 12), w: r.width, h: r.height, t: (e.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 30) } }).filter((r) => r.w >= 4 && r.h >= 4 && r.y > 0 && r.y < innerHeight && r.x > 0 && r.x < innerWidth).slice(0, ${Number(process.env.SHIFT_POINT_MAX) || 40}))`, returnByValue: true })).result.value)
+  const at = JSON.parse(
+    (
+      await send('Runtime.evaluate', {
+        expression: `JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 120), y: r.y + Math.min(r.height / 2, 12), w: r.width, h: r.height, t: (e.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 30) } }).filter((r) => r.w >= 4 && r.h >= 4 && r.y > 0 && r.y < innerHeight && r.x > 0 && r.x < innerWidth).slice(0, ${Number(process.env.SHIFT_POINT_MAX) || 40}))`,
+        returnByValue: true,
+      })
+    ).result.value,
+  )
   console.log(`hover ${sel}: ${at.length} elements`)
   for (const [i, p] of at.entries()) {
-    await send('Runtime.evaluate', { expression: `window.__mark = ${JSON.stringify(`hover ${sel} #${i + 1} "${p.t}"`)}` })
+    await send('Runtime.evaluate', {
+      expression: `window.__mark = ${JSON.stringify(`hover ${sel} #${i + 1} "${p.t}"`)}`,
+    })
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y })
     await sleep(Number(process.env.SHIFT_POINT_WAIT) || 700)
   }
@@ -77,9 +125,25 @@ for (const m of [...new Set(all.map((s) => s.mark))]) {
   for (const s of mine) for (const x of s.src) console.log(`  ${s.v}  ${x.from} -> ${x.to}  ${x.el}`)
 }
 if (!all.some((s) => s.mark !== 'load')) console.log('\nno shifts after the steps')
-const mv = JSON.parse((await send('Runtime.evaluate', { expression: 'JSON.stringify(window.__moves)', returnByValue: true })).result.value)
-for (const m of [...new Set(mv.map((s) => s.mark))]) { console.log(`\n-- ${m}: ${mv.filter((s) => s.mark === m).length} elements moved`); for (const x of mv.filter((s) => s.mark === m).slice(0, Number(process.env.SHIFT_MAX) || 8)) console.log(`  +${x.ms}ms  ${x.from} -> ${x.to}  ${x.el}`) }
+const mv = JSON.parse(
+  (await send('Runtime.evaluate', { expression: 'JSON.stringify(window.__moves)', returnByValue: true })).result.value,
+)
+for (const m of [...new Set(mv.map((s) => s.mark))]) {
+  console.log(`\n-- ${m}: ${mv.filter((s) => s.mark === m).length} elements moved`)
+  for (const x of mv.filter((s) => s.mark === m).slice(0, Number(process.env.SHIFT_MAX) || 8))
+    console.log(`  +${x.ms}ms  ${x.from} -> ${x.to}  ${x.el}`)
+}
 if (!mv.length) console.log('nothing moved by a pixel')
-if (process.env.SHIFT_POINT) { const h = (m) => String(m).startsWith('hover '); console.log(all.some((x) => h(x.mark)) || mv.some((x) => h(x.mark)) ? '\nhover: SHIFTS (above)' : '\nhover: no shifts') }
-if (process.env.SHIFT_SHOT) { const { writeFileSync } = await import('node:fs'); const shot = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(process.env.SHIFT_SHOT, Buffer.from(shot.data, 'base64')) }
-chrome.kill(); process.exit(0)
+if (process.env.SHIFT_POINT) {
+  const h = (m) => String(m).startsWith('hover ')
+  console.log(
+    all.some((x) => h(x.mark)) || mv.some((x) => h(x.mark)) ? '\nhover: SHIFTS (above)' : '\nhover: no shifts',
+  )
+}
+if (process.env.SHIFT_SHOT) {
+  const { writeFileSync } = await import('node:fs')
+  const shot = await send('Page.captureScreenshot', { format: 'png' })
+  writeFileSync(process.env.SHIFT_SHOT, Buffer.from(shot.data, 'base64'))
+}
+chrome.kill()
+process.exit(0)

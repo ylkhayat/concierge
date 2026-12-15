@@ -11,10 +11,27 @@ export function Shell({ label, className, children }: { label: string; className
   useEffect(() => {
     const was = document.activeElement as HTMLElement | null
     const me = box.current
-    const set = [...document.body.children].filter((e) => e instanceof HTMLElement && !e.contains(me) && !e.inert && e.tagName !== 'SCRIPT') as HTMLElement[]
+    const set = [...document.body.children].filter(
+      (e) => e instanceof HTMLElement && !e.contains(me) && !e.inert && e.tagName !== 'SCRIPT',
+    ) as HTMLElement[]
     for (const e of set) e.inert = true
     if (!me?.contains(document.activeElement)) me?.focus({ preventScroll: true })
-    return () => { for (const e of set) e.inert = false; if (was?.isConnected) was.focus({ preventScroll: true }) }
+    return () => {
+      for (const e of set) e.inert = false
+      if (was?.isConnected) was.focus({ preventScroll: true })
+    }
   }, [])
-  return createPortal(<div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={`outline-none ${className ?? ''}`}>{children}</div>, document.body)
+  return createPortal(
+    <div
+      ref={box}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      tabIndex={-1}
+      className={`outline-none ${className ?? ''}`}
+    >
+      {children}
+    </div>,
+    document.body,
+  )
 }

@@ -17,71 +17,164 @@ type PrProps = ComponentProps<typeof PrPage>
 type TicketProps = ComponentProps<typeof TicketPage>
 
 /** An open PR's page, with what it reads (as App.tsx's PrPageLive, for the page pages.ts names). */
-function PrLive({ id, selected, refreshing, onSync, ...p }: Omit<PrProps, 'pr' | 'feed' | 'now' | 'prs' | 'sync'> & { id: string; selected?: string; refreshing: boolean; onSync: () => void }) {
+function PrLive({
+  id,
+  selected,
+  refreshing,
+  onSync,
+  ...p
+}: Omit<PrProps, 'pr' | 'feed' | 'now' | 'prs' | 'sync'> & {
+  id: string
+  selected?: string
+  refreshing: boolean
+  onSync: () => void
+}) {
   const { away, prs } = useView(selected)
-  const feed = useFeed(id), now = useNow()
+  const feed = useFeed(id),
+    now = useNow()
   const sync = useHealthOf((h) => ({ at: h.lastPollAt, polling: !!h.polling }))
   const pr = prs?.find((x) => x.id === id)
-  return !pr ? null : away.has(pr.repo) ? <NotHere repo={pr.repo} what="pull request" />
-    : <PrPage pr={pr} feed={feed} now={now} prs={prs ?? NONE} sync={{ at: sync?.at, syncing: !!sync?.polling || refreshing, onSync }} {...p} />
+  return !pr ? null : away.has(pr.repo) ? (
+    <NotHere repo={pr.repo} what="pull request" />
+  ) : (
+    <PrPage
+      pr={pr}
+      feed={feed}
+      now={now}
+      prs={prs ?? NONE}
+      sync={{ at: sync?.at, syncing: !!sync?.polling || refreshing, onSync }}
+      {...p}
+    />
+  )
 }
-function TicketLive({ id, selected, ...p }: Omit<TicketProps, 't' | 'actions' | 'missing' | 'feed' | 'sync'> & { id: string; selected?: string }) {
+function TicketLive({
+  id,
+  selected,
+  ...p
+}: Omit<TicketProps, 't' | 'actions' | 'missing' | 'feed' | 'sync'> & { id: string; selected?: string }) {
   const { away, tickets } = useView(selected)
   const board = useExecOf((e) => ({ actions: e.actions, missing: e.missing, at: e.at, polling: !!e.polling }))
   const feed = useFeed(`ticket:${id}`)
   const poll = useAct(() => api('/exec/poll', {})) // (a failure shows on the page's own sync line: nothing to add here)
   const syncTickets = useStable(() => void poll.run())
   const t = tickets.find((x) => x.id === id)
-  return !t ? null : t.repo && away.has(t.repo) ? <NotHere repo={t.repo} what="ticket" />
-    : <TicketPage t={t} actions={board?.actions ?? NONE} missing={board?.missing} feed={feed} sync={{ at: board?.at, syncing: !!board?.polling, onSync: syncTickets }} {...p} />
+  return !t ? null : t.repo && away.has(t.repo) ? (
+    <NotHere repo={t.repo} what="ticket" />
+  ) : (
+    <TicketPage
+      t={t}
+      actions={board?.actions ?? NONE}
+      missing={board?.missing}
+      feed={feed}
+      sync={{ at: board?.at, syncing: !!board?.polling, onSync: syncTickets }}
+      {...p}
+    />
+  )
 }
 
 /** The last ids opened, the newest first; the one just opened is among them in the same render. */
 function useRecent(id?: string) {
   const [recent, setRecent] = useState<string[]>([])
-  useEffect(() => { if (id) setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 4)) }, [id])
+  useEffect(() => {
+    if (id) setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 4))
+  }, [id])
   return id && !recent.includes(id) ? [id, ...recent].slice(0, 4) : recent
 }
 
 export type Opened = { pr?: string; ticket?: string; stack?: string; opening: boolean; missing: boolean }
 
-export function Open({ selected, open, home, back, backLabel, onBack, onPr, onTicket, toast, refreshing, onSync }: {
-  selected?: string; open: Opened
+export function Open({
+  selected,
+  open,
+  home,
+  back,
+  backLabel,
+  onBack,
+  onPr,
+  onTicket,
+  toast,
+  refreshing,
+  onSync,
+}: {
+  selected?: string
+  open: Opened
   home: ReactNode // what stands here with nothing open (the home pane, beside the list)
   back: boolean // the shell's own way back, when the page shows none
-  backLabel: string; onBack: () => void
-  onPr: (id: string) => void; onTicket: (id: string) => void
-  toast: Say; refreshing: boolean; onSync: () => void
+  backLabel: string
+  onBack: () => void
+  onPr: (id: string) => void
+  onTicket: (id: string) => void
+  toast: Say
+  refreshing: boolean
+  onSync: () => void
 }) {
-  const prs = useRecent(open.pr), tickets = useRecent(open.ticket)
+  const prs = useRecent(open.pr),
+    tickets = useRecent(open.ticket)
   const page = open.stack || open.pr || open.ticket
   return (
     <div className="flex h-full min-h-0 flex-col">
       {back && selected && !open.missing && (
         <div className="flex h-11 shrink-0 items-center border-b border-line px-2">
-          <Button variant="ghost" icon={ArrowLeft} onClick={onBack} className="min-h-9">{backLabel}</Button>
+          <Button variant="ghost" icon={ArrowLeft} onClick={onBack} className="min-h-9">
+            {backLabel}
+          </Button>
         </div>
       )}
       <div className="relative min-h-0 flex-1">
-        {open.stack ? <Detail key={open.stack}><StackLive selected={selected!} onSelect={onPr} onTicket={onTicket} /></Detail>
-          : page ? null
-          : open.opening ? <ThreadSkeleton />
-          : open.missing ? (
-            <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
-              <span className="mb-2 grid size-9 place-items-center rounded-ctl bg-fill text-fg-3"><SearchX aria-hidden className="size-4" /></span>
-              <p className="text-body font-medium text-fg-1">This is not in your lists any more</p>
-              <p className="max-w-sm text-small text-fg-3">It was merged, closed or handed over, or its repository is not on this machine.</p>
-              <div className="mt-3"><Button variant="quiet" icon={ArrowLeft} onClick={onBack}>{backLabel}</Button></div>
+        {open.stack ? (
+          <Detail key={open.stack}>
+            <StackLive selected={selected!} onSelect={onPr} onTicket={onTicket} />
+          </Detail>
+        ) : page ? null : open.opening ? (
+          <ThreadSkeleton />
+        ) : open.missing ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
+            <span className="mb-2 grid size-9 place-items-center rounded-ctl bg-fill text-fg-3">
+              <SearchX aria-hidden className="size-4" />
+            </span>
+            <p className="text-body font-medium text-fg-1">This is not in your lists any more</p>
+            <p className="max-w-sm text-small text-fg-3">
+              It was merged, closed or handed over, or its repository is not on this machine.
+            </p>
+            <div className="mt-3">
+              <Button variant="quiet" icon={ArrowLeft} onClick={onBack}>
+                {backLabel}
+              </Button>
             </div>
-          ) : home}
+          </div>
+        ) : (
+          home
+        )}
         {prs.map((id) => (
           <Activity key={`pr:${id}`} mode={!open.stack && id === open.pr ? 'visible' : 'hidden'}>
-            <Detail><PrLive id={id} selected={selected} onBack={onBack} toast={toast} onSelect={onPr} onOpenLinked={(l) => (l.kind === 'ticket' ? onTicket(l.id) : onPr(l.id))} refreshing={refreshing} onSync={onSync} /></Detail>
+            <Detail>
+              <PrLive
+                id={id}
+                selected={selected}
+                onBack={onBack}
+                toast={toast}
+                onSelect={onPr}
+                onOpenLinked={(l) => (l.kind === 'ticket' ? onTicket(l.id) : onPr(l.id))}
+                refreshing={refreshing}
+                onSync={onSync}
+              />
+            </Detail>
           </Activity>
         ))}
         {tickets.map((id) => (
           <Activity key={`ticket:${id}`} mode={!open.stack && !open.pr && id === open.ticket ? 'visible' : 'hidden'}>
-            <div className="@container h-full"><Detail><TicketLive id={id} selected={selected} onSelect={onTicket} onBack={onBack} toast={toast} onOpenLinked={(l) => (l.kind === 'pr' ? onPr(l.id) : onTicket(l.id))} /></Detail></div>
+            <div className="@container h-full">
+              <Detail>
+                <TicketLive
+                  id={id}
+                  selected={selected}
+                  onSelect={onTicket}
+                  onBack={onBack}
+                  toast={toast}
+                  onOpenLinked={(l) => (l.kind === 'pr' ? onPr(l.id) : onTicket(l.id))}
+                />
+              </Detail>
+            </div>
           </Activity>
         ))}
       </div>

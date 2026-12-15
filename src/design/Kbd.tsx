@@ -17,9 +17,21 @@ export function Kbd({ keys, className = '', style }: { keys: string; className?:
     <span role="img" aria-label={sayKeys(keys, mac)} className={`kbd-group ${className}`} style={style}>
       {alts.map((a, i) => (
         <Fragment key={i}>
-          {i > 0 && <span aria-hidden className="kbd-or">/</span>}
+          {i > 0 && (
+            <span aria-hidden className="kbd-or">
+              /
+            </span>
+          )}
           <span aria-hidden className="kbd-seq">
-            {parseKeys(a, mac).map((c, j) => <span key={j} className="kbd-chord">{c.map((k, n) => <kbd key={n} className="kbd" data-wide={k.label.length > 1 ? '' : undefined}>{k.label}</kbd>)}</span>)}
+            {parseKeys(a, mac).map((c, j) => (
+              <span key={j} className="kbd-chord">
+                {c.map((k, n) => (
+                  <kbd key={n} className="kbd" data-wide={k.label.length > 1 ? '' : undefined}>
+                    {k.label}
+                  </kbd>
+                ))}
+              </span>
+            ))}
           </span>
         </Fragment>
       ))}

@@ -11,8 +11,18 @@ export function StackSheet() {
   return (
     <div className="min-h-[100dvh] bg-bg-app p-6 text-fg-1">
       <div className="w-[380px] rounded-2xl bg-surface-1 p-2.5 shadow-e2">
-        <StackEditor shape={shape} onShape={setShape} planned={planned} picked={picked} repoOf={(id) => (id === 'AC-6' ? 'acme/desktop' : 'acme/app')} oneRepo={false}
-                     why="AC-19 and AC-20 extend the export AC-17 adds; the rest stand alone." prep={{ ids: ['AC-17', 'AC-18', 'AC-19'], task: 'Add the shared ExportState type and its migration.' }} prepOn={prep} onPrep={setPrep} />
+        <StackEditor
+          shape={shape}
+          onShape={setShape}
+          planned={planned}
+          picked={picked}
+          repoOf={(id) => (id === 'AC-6' ? 'acme/desktop' : 'acme/app')}
+          oneRepo={false}
+          why="AC-19 and AC-20 extend the export AC-17 adds; the rest stand alone."
+          prep={{ ids: ['AC-17', 'AC-18', 'AC-19'], task: 'Add the shared ExportState type and its migration.' }}
+          prepOn={prep}
+          onPrep={setPrep}
+        />
       </div>
     </div>
   )

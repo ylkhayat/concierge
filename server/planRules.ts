@@ -19,7 +19,11 @@ export function rulesFor(owner?: string): Rules {
   const set = (owner && config.planRules?.[owner]) || {}
   const r = { ...DEFAULT_RULES, ...set }
   const pr = [...new Set(r.priorities)].filter((x) => [1, 2, 3, 4].includes(x)).sort() as Rules['priorities']
-  return { ...r, priorities: pr.length ? pr : DEFAULT_RULES.priorities, titleMax: Math.min(200, Math.max(30, Number(r.titleMax) || DEFAULT_RULES.titleMax)) }
+  return {
+    ...r,
+    priorities: pr.length ? pr : DEFAULT_RULES.priorities,
+    titleMax: Math.min(200, Math.max(30, Number(r.titleMax) || DEFAULT_RULES.titleMax)),
+  }
 }
 
 /** The allowed priority nearest to one it may not set (a tie goes to the less urgent). */
@@ -29,7 +33,8 @@ export function allowedPriority(p: number | undefined, r: Rules): Rules['priorit
 }
 
 /** Where a new ticket lands: by the rule, or (auto) Triage when it still needs refinement, else Backlog. */
-export const statusFor = (n: Pick<PlanNode, 'refine'>, r: Rules): 'backlog' | 'triage' | 'unstarted' => (r.status === 'auto' ? (n.refine ? 'triage' : 'backlog') : r.status)
+export const statusFor = (n: Pick<PlanNode, 'refine'>, r: Rules): 'backlog' | 'triage' | 'unstarted' =>
+  r.status === 'auto' ? (n.refine ? 'triage' : 'backlog') : r.status
 
 /** What the planner is told about them, every turn. */
 export function rulesNote(r: Rules): string {
@@ -37,7 +42,9 @@ export function rulesNote(r: Rules): string {
   return [
     `Priorities you may set: ${pr}; never another (it would be moved to the nearest of these).`,
     `A ticket's name (its title): plain words saying what is done, at most ${r.titleMax} characters, never a person's name.`,
-    r.estimates ? 'Estimate every ticket in points.' : 'Don\'t estimate: this workspace doesn\'t size tickets (no "estimate" on any op).',
+    r.estimates
+      ? 'Estimate every ticket in points.'
+      : 'Don\'t estimate: this workspace doesn\'t size tickets (no "estimate" on any op).',
     r.status === 'auto'
       ? 'Where a new ticket lands in Linear: Triage when you aren\'t sure of it (set "refine" with what is unclear), Backlog when you are. Set "refine" honestly.'
       : `New tickets land in ${r.status === 'unstarted' ? 'Todo' : r.status === 'triage' ? 'Triage' : 'Backlog'}.`,
@@ -62,13 +69,28 @@ export function offRules(p: Pick<Plan, 'nodes'>, r: Rules): Off[] {
     const done = n.state?.type === 'completed' || n.state?.type === 'canceled'
     if (done) continue
     const pr = allowedPriority(n.priority, r)
-    if (n.priority && pr !== n.priority) out.push({ id: n.id, title: n.title, why: 'priority', now: PRIORITY_NAME[n.priority], want: PRIORITY_NAME[pr!] })
+    if (n.priority && pr !== n.priority)
+      out.push({ id: n.id, title: n.title, why: 'priority', now: PRIORITY_NAME[n.priority], want: PRIORITY_NAME[pr!] })
     // a ticket waiting to be picked up, in a status the rule doesn't put it in (started work is left alone)
     if (n.state && ['triage', 'backlog', 'unstarted'].includes(n.state.type)) {
       const want = statusFor(n, r)
-      if (n.state.type !== want && !(r.status === 'auto' && n.state.type === 'unstarted')) out.push({ id: n.id, title: n.title, why: 'status', now: n.state.name, want: want === 'unstarted' ? 'Todo' : want === 'triage' ? 'Triage' : 'Backlog' })
+      if (n.state.type !== want && !(r.status === 'auto' && n.state.type === 'unstarted'))
+        out.push({
+          id: n.id,
+          title: n.title,
+          why: 'status',
+          now: n.state.name,
+          want: want === 'unstarted' ? 'Todo' : want === 'triage' ? 'Triage' : 'Backlog',
+        })
     }
-    if (n.title.length > r.titleMax) out.push({ id: n.id, title: n.title, why: 'title', now: `${n.title.length} characters`, want: `at most ${r.titleMax}` })
+    if (n.title.length > r.titleMax)
+      out.push({
+        id: n.id,
+        title: n.title,
+        why: 'title',
+        now: `${n.title.length} characters`,
+        want: `at most ${r.titleMax}`,
+      })
   }
   return out
 }
@@ -78,11 +100,37 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
   const r: Rules = { ...DEFAULT_RULES }
   console.assert(allowedPriority(1, r) === 2 && allowedPriority(3, r) === 3, 'priority')
   console.assert(allowedPriority(1, { ...r, priorities: [3, 4] }) === 3, 'nearest')
-  console.assert(statusFor({ refine: 'unclear scope' }, r) === 'triage' && statusFor({}, r) === 'backlog', 'auto status')
-  const off = offRules({ nodes: [
-    { id: 'A-1', kind: 'ticket', title: 'x'.repeat(90), priority: 1, created: { id: 'u', url: '' }, state: { name: 'Triage', type: 'triage' } },
-    { id: 'A-2', kind: 'ticket', title: 'ok', priority: 3, created: { id: 'u', url: '' }, state: { name: 'In Progress', type: 'started' } }] }, r)
+  console.assert(
+    statusFor({ refine: 'unclear scope' }, r) === 'triage' && statusFor({}, r) === 'backlog',
+    'auto status',
+  )
+  const off = offRules(
+    {
+      nodes: [
+        {
+          id: 'A-1',
+          kind: 'ticket',
+          title: 'x'.repeat(90),
+          priority: 1,
+          created: { id: 'u', url: '' },
+          state: { name: 'Triage', type: 'triage' },
+        },
+        {
+          id: 'A-2',
+          kind: 'ticket',
+          title: 'ok',
+          priority: 3,
+          created: { id: 'u', url: '' },
+          state: { name: 'In Progress', type: 'started' },
+        },
+      ],
+    },
+    r,
+  )
   console.assert(off.map((o) => o.why).join() === 'priority,status,title', 'off', off)
-  console.assert(withinRules({ op: 'add', priority: 1, estimate: 3 }, { ...r, estimates: false }).priority === 2, 'within')
+  console.assert(
+    withinRules({ op: 'add', priority: 1, estimate: 3 }, { ...r, estimates: false }).priority === 2,
+    'within',
+  )
   console.log('plan rules ok')
 }

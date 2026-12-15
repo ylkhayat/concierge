@@ -12,8 +12,12 @@ const LOCAL = /^(https?:\/\/)(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?=[:/?#]|$)/i
 
 /** A link an agent printed for "this machine", made to work from the browser it is shown in. */
 export const reachable = (url: string, page: string, reach?: Reach) =>
-  LOCAL.test(url) && page !== 'localhost' && page !== '127.0.0.1' ? url.replace(LOCAL, (_, scheme: string) => scheme + serverHost(page, reach)) : url
+  LOCAL.test(url) && page !== 'localhost' && page !== '127.0.0.1'
+    ? url.replace(LOCAL, (_, scheme: string) => scheme + serverHost(page, reach))
+    : url
 
 /** Every such link in a piece of text, wherever it sits (bare, in **bold**, in `code`), so what you read is where it goes. */
 export const reachableIn = (text: string, page: string, reach?: Reach) =>
-  text.replace(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?=[:/?#\s`*)\]]|$)/gi, (u) => reachable(u, page, reach))
+  text.replace(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?=[:/?#\s`*)\]]|$)/gi, (u) =>
+    reachable(u, page, reach),
+  )

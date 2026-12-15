@@ -32,28 +32,152 @@ const USE_OF: Partial<Record<Purpose, Use>> = { agent: 'agents', discussion: 'di
 // planner reads Linear, and its changes go through the draft (op linear), so the product manager approves them with
 // Apply. Told not to wasn't enough: the planner renamed 27 tickets with these directly.
 // ponytail: a list of today's names; a new write tool Linear adds is open until it is listed here
-const LINEAR_WRITES = ['save_issue', 'save_comment', 'save_project', 'save_document', 'save_milestone', 'save_initiative', 'save_status_update', 'save_issue_label', 'save_project_label', 'save_initiative_label', 'save_release', 'save_release_note', 'save_diff_comment',
-  'create_issue', 'create_comment', 'create_project', 'create_document', 'create_attachment', 'create_attachment_from_upload', 'create_issue_label', 'create_initiative_label', 'update_issue', 'update_project', 'update_document', 'update_diff',
-  'delete_comment', 'delete_attachment', 'delete_status_update', 'delete_diff_comment', 'merge_diff', 'mark_notification', 'resolve_diff_thread', 'restore_issue_label', 'restore_project_label', 'restore_initiative_label',
-  'retire_issue_label', 'retire_project_label', 'retire_initiative_label', 'share_issue', 'unshare_issue', 'submit_diff_review', 'prepare_file_upload', 'prepare_attachment_upload',
-  'delete_home_resource', 'delete_review_criterion', 'save_home_pin', 'save_home_section', 'save_review_criterion', 'request_linear_review', 'share_document', 'unshare_document', 'update_diff_finding', 'delete_issue', 'delete_project', 'delete_document']
+const LINEAR_WRITES = [
+  'save_issue',
+  'save_comment',
+  'save_project',
+  'save_document',
+  'save_milestone',
+  'save_initiative',
+  'save_status_update',
+  'save_issue_label',
+  'save_project_label',
+  'save_initiative_label',
+  'save_release',
+  'save_release_note',
+  'save_diff_comment',
+  'create_issue',
+  'create_comment',
+  'create_project',
+  'create_document',
+  'create_attachment',
+  'create_attachment_from_upload',
+  'create_issue_label',
+  'create_initiative_label',
+  'update_issue',
+  'update_project',
+  'update_document',
+  'update_diff',
+  'delete_comment',
+  'delete_attachment',
+  'delete_status_update',
+  'delete_diff_comment',
+  'merge_diff',
+  'mark_notification',
+  'resolve_diff_thread',
+  'restore_issue_label',
+  'restore_project_label',
+  'restore_initiative_label',
+  'retire_issue_label',
+  'retire_project_label',
+  'retire_initiative_label',
+  'share_issue',
+  'unshare_issue',
+  'submit_diff_review',
+  'prepare_file_upload',
+  'prepare_attachment_upload',
+  'delete_home_resource',
+  'delete_review_criterion',
+  'save_home_pin',
+  'save_home_section',
+  'save_review_criterion',
+  'request_linear_review',
+  'share_document',
+  'unshare_document',
+  'update_diff_finding',
+  'delete_issue',
+  'delete_project',
+  'delete_document',
+]
 // Linear's servers by every name a run may have it under: Concierge's key, claude.ai's connector, the plugins', and any
 // connection whose name says Linear (Settings → Connections, the account's own list as last read)
-const LINEAR_NAMES = ['linear-key', 'claude.ai Linear', 'plugin:productivity:linear', 'plugin:engineering:linear', 'linear']
+const LINEAR_NAMES = [
+  'linear-key',
+  'claude.ai Linear',
+  'plugin:productivity:linear',
+  'plugin:engineering:linear',
+  'linear',
+]
 const SENTRY_NAMES = ['sentry-token', 'claude.ai Sentry', 'plugin:sentry:sentry', 'sentry']
 // Sentry's writes (its MCP server's tool names): the rest of its tools read
-const SENTRY_WRITES = ['update_issue', 'update_project', 'create_team', 'create_project', 'create_dsn', 'analyze_issue_with_seer']
-const named = () => [...new Set([...LINEAR_NAMES, ...SENTRY_NAMES, ...knownConnections(), ...ownServers().map((s) => s.name), ...Object.keys(config.connections?.use ?? {})])]
-export const linearWrites = () => named().filter((n) => /linear/i.test(n)).flatMap((s) => LINEAR_WRITES.map((t) => `${toolsOf(s)}__${t}`))
+const SENTRY_WRITES = [
+  'update_issue',
+  'update_project',
+  'create_team',
+  'create_project',
+  'create_dsn',
+  'analyze_issue_with_seer',
+]
+const named = () => [
+  ...new Set([
+    ...LINEAR_NAMES,
+    ...SENTRY_NAMES,
+    ...knownConnections(),
+    ...ownServers().map((s) => s.name),
+    ...Object.keys(config.connections?.use ?? {}),
+  ]),
+]
+export const linearWrites = () =>
+  named()
+    .filter((n) => /linear/i.test(n))
+    .flatMap((s) => LINEAR_WRITES.map((t) => `${toolsOf(s)}__${t}`))
 
 // what a run that may not publish is refused by name, on top of the gh and git that refuse (gate.ts bin-ro): the shell's
 // publishing commands, and Concierge's own API (a run could ask it to publish for it). Belt and braces
-const BASH_SENDS = ['git push', 'git send-pack', 'gh pr create', 'gh pr edit', 'gh pr ready', 'gh pr merge', 'gh pr close', 'gh pr reopen', 'gh pr review', 'gh pr comment',
-  'gh issue create', 'gh issue edit', 'gh issue comment', 'gh issue close', 'gh issue reopen', 'gh issue delete', 'gh issue transfer', 'gh issue lock', 'gh label create', 'gh label edit', 'gh label delete',
-  'gh release', 'gh repo create', 'gh repo edit', 'gh repo delete', 'gh repo fork', 'gh repo rename', 'gh repo archive', 'gh repo sync', 'gh workflow run', 'gh workflow enable', 'gh workflow disable', 'gh run rerun', 'gh run cancel', 'gh run delete',
-  'gh secret', 'gh variable set', 'gh variable delete', 'gh gist create', 'gh gist edit', 'gh gist delete', 'gh stack link', 'gh stack submit', 'gh auth token', 'gh api -X', 'gh api --method', 'gh api graphql -f query=mutation',
-  'npm publish', 'pnpm publish', 'yarn publish', 'vercel deploy', 'netlify deploy']
-  .map((c) => `Bash(${c}:*)`)
+const BASH_SENDS = [
+  'git push',
+  'git send-pack',
+  'gh pr create',
+  'gh pr edit',
+  'gh pr ready',
+  'gh pr merge',
+  'gh pr close',
+  'gh pr reopen',
+  'gh pr review',
+  'gh pr comment',
+  'gh issue create',
+  'gh issue edit',
+  'gh issue comment',
+  'gh issue close',
+  'gh issue reopen',
+  'gh issue delete',
+  'gh issue transfer',
+  'gh issue lock',
+  'gh label create',
+  'gh label edit',
+  'gh label delete',
+  'gh release',
+  'gh repo create',
+  'gh repo edit',
+  'gh repo delete',
+  'gh repo fork',
+  'gh repo rename',
+  'gh repo archive',
+  'gh repo sync',
+  'gh workflow run',
+  'gh workflow enable',
+  'gh workflow disable',
+  'gh run rerun',
+  'gh run cancel',
+  'gh run delete',
+  'gh secret',
+  'gh variable set',
+  'gh variable delete',
+  'gh gist create',
+  'gh gist edit',
+  'gh gist delete',
+  'gh stack link',
+  'gh stack submit',
+  'gh auth token',
+  'gh api -X',
+  'gh api --method',
+  'gh api graphql -f query=mutation',
+  'npm publish',
+  'pnpm publish',
+  'yarn publish',
+  'vercel deploy',
+  'netlify deploy',
+].map((c) => `Bash(${c}:*)`)
 const OWN_API = ['Bash(*127.0.0.1:4747*)', 'Bash(*localhost:4747*)', 'Bash(*127.0.0.1:4748*)', 'Bash(*localhost:4748*)']
 /**
  * Every tool a run without the right to publish is refused (Claude Code's --disallowedTools): Linear's and Sentry's
@@ -85,12 +209,21 @@ export function uses(name: string, use: Use): boolean {
   return USES[use]
 }
 /** The connections in for a use, by name: the ones Settings names (a default-on use counts every one not turned off). */
-export const usedFor = (use: Use) => [...new Set([...Object.keys(config.connections?.use ?? {}), ...(config.connections?.talk ?? []), ...(use === 'planner' ? PLANNER_DEFAULT : [])])].filter((n) => uses(n, use))
+export const usedFor = (use: Use) =>
+  [
+    ...new Set([
+      ...Object.keys(config.connections?.use ?? {}),
+      ...(config.connections?.talk ?? []),
+      ...(use === 'planner' ? PLANNER_DEFAULT : []),
+    ]),
+  ].filter((n) => uses(n, use))
 
 /** The connections a run in this repository's workspace may not use: kept to other workspaces. */
 function outOfWorkspace(repo?: string): string[] {
   const owner = repo?.split('/')[0]
-  return Object.entries(config.connections?.scope ?? {}).filter(([, owners]) => owners.length && !(owner && owners.includes(owner))).map(([n]) => n)
+  return Object.entries(config.connections?.scope ?? {})
+    .filter(([, owners]) => owners.length && !(owner && owners.includes(owner)))
+    .map(([n]) => n)
 }
 
 export type Reach = {
@@ -108,20 +241,42 @@ export type Reach = {
  * connectors start, their tools deferred, and only the ones in for this purpose (and its workspace) may be used.
  */
 export function reach(r: Reach): string[] {
-  const use = USE_OF[r.purpose], claude = kindOf(r.provider) === 'claude' || kindOf(r.provider) === 'llama'
-  const tools = (t: string[] | undefined, more: string[] = []) => (t ? ['--tools', ...([...t, ...more].length ? [...t, ...more] : [''])] : []) // '': none
+  const use = USE_OF[r.purpose],
+    claude = kindOf(r.provider) === 'claude' || kindOf(r.provider) === 'llama'
+  const tools = (t: string[] | undefined, more: string[] = []) =>
+    t ? ['--tools', ...([...t, ...more].length ? [...t, ...more] : [''])] : [] // '': none
   const allow = (a: string[]) => (a.length ? ['--allowedTools', ...a] : [])
   if (!use) return [...tools(r.tools), ...allow(r.allowed ?? []), '--strict-mcp-config']
   if (use === 'agents') {
     // a run: every connection in for agents, less the ones off for agents or kept to other workspaces (refused by name)
-    const off = [...new Set([...outOfWorkspace(r.repo), ...Object.keys(config.connections?.use ?? {}).filter((n) => !uses(n, 'agents'))])]
-    return [...tools(r.tools), ...allow(r.allowed ?? []), ...(r.bank === false ? [] : bankArgs(r.provider)), ...(claude && off.length ? ['--disallowedTools', ...off.map(toolsOf)] : [])]
+    const off = [
+      ...new Set([
+        ...outOfWorkspace(r.repo),
+        ...Object.keys(config.connections?.use ?? {}).filter((n) => !uses(n, 'agents')),
+      ]),
+    ]
+    return [
+      ...tools(r.tools),
+      ...allow(r.allowed ?? []),
+      ...(r.bank === false ? [] : bankArgs(r.provider)),
+      ...(claude && off.length ? ['--disallowedTools', ...off.map(toolsOf)] : []),
+    ]
   }
   const on = usedFor(use).filter((n) => !outOfWorkspace(r.repo).includes(n))
   if (!on.length) return [...tools(r.tools), ...allow(r.allowed ?? []), '--strict-mcp-config']
   // ToolSearch is how a deferred tool is found: kept even where the caller has no tools of its own
   // the whole bank (each connection let in must really be there), and the account's own connectors beside it
-  return [...tools(r.tools, ['ToolSearch']), ...(kindOf(r.provider) === 'claude' ? wholeBankArgs() : bankArgs(r.provider).filter((a) => a !== '--strict-mcp-config')), '--allowedTools', ...(r.allowed ?? []), 'ToolSearch', ...on.map(toolsOf), ...(claude ? ['--disallowedTools', ...linearWrites()] : [])]
+  return [
+    ...tools(r.tools, ['ToolSearch']),
+    ...(kindOf(r.provider) === 'claude'
+      ? wholeBankArgs()
+      : bankArgs(r.provider).filter((a) => a !== '--strict-mcp-config')),
+    '--allowedTools',
+    ...(r.allowed ?? []),
+    'ToolSearch',
+    ...on.map(toolsOf),
+    ...(claude ? ['--disallowedTools', ...linearWrites()] : []),
+  ]
 }
 
 /** A line for its prompt when a discussion or the planner has connectors: which, and when to use them. */
@@ -129,5 +284,7 @@ export function reachNote(purpose: Purpose, repo?: string): string {
   const use = USE_OF[purpose]
   if (!use || use === 'agents') return ''
   const on = usedFor(use).filter((n) => !outOfWorkspace(repo).includes(n))
-  return on.length ? `\nYou can look things up with these connected tools: ${on.join(', ')} (for example a meeting's notes or transcript, a ticket, an error). Use them when the developer points to something outside the code, or when it would settle a question; say what you looked at.${purpose === 'planner' && on.includes('linear-key') ? ' Linear (linear-key) is for reading what exists: every change to Linear goes through your op lines (op linear for what is already there), so the product manager approves it with Apply. Never write to Linear with its tools.' : ''}` : ''
+  return on.length
+    ? `\nYou can look things up with these connected tools: ${on.join(', ')} (for example a meeting's notes or transcript, a ticket, an error). Use them when the developer points to something outside the code, or when it would settle a question; say what you looked at.${purpose === 'planner' && on.includes('linear-key') ? ' Linear (linear-key) is for reading what exists: every change to Linear goes through your op lines (op linear for what is already there), so the product manager approves it with Apply. Never write to Linear with its tools.' : ''}`
+    : ''
 }

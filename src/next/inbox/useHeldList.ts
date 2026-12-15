@@ -16,13 +16,24 @@ export function useHeldList<T extends Keyed & { section?: string }>(live: T[] | 
     // a row keeps the heading it was shown under until the list is let in: moved headings are a change like any other
     const was = new Map((shown?.rows ?? []).map((r) => [r.key, r.section]))
     let sections = false
-    const rows = h.rows.map((r) => { const s = was.get(r.key); if (s !== r.section && !('gone' in r && r.gone)) { sections = true; return { ...r, section: s } } return r })
+    const rows = h.rows.map((r) => {
+      const s = was.get(r.key)
+      if (s !== r.section && !('gone' in r && r.gone)) {
+        sections = true
+        return { ...r, section: s }
+      }
+      return r
+    })
     return sections ? { ...h, rows, moved: true, pending: true } : h
   }, [shown, live])
-  const latest = useRef(live); latest.current = live
-  const letIn = () => { if (latest.current) setShown({ of, rows: latest.current }) }
+  const latest = useRef(live)
+  latest.current = live
+  const letIn = () => {
+    if (latest.current) setShown({ of, rows: latest.current })
+  }
   // reading: the pointer is over the list or the keyboard is in it
-  const [over, setOver] = useState(false), [within, setWithin] = useState(false)
+  const [over, setOver] = useState(false),
+    [within, setWithin] = useState(false)
   const reading = over || within
   useEffect(() => {
     if (!held.pending || reading) return
@@ -30,11 +41,18 @@ export function useHeldList<T extends Keyed & { section?: string }>(live: T[] | 
     return () => clearTimeout(t)
   }, [held.pending, reading]) // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    held, pill: pillOf(held), letIn,
+    held,
+    pill: pillOf(held),
+    letIn,
     bind: {
-      onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false), // (the keyboard only: a click leaves its focus on the row, and that must not hold the list for good)
-      onFocus: (e: React.FocusEvent<HTMLElement>) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) setWithin(true) },
-      onBlur: (e: React.FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setWithin(false) },
+      onPointerEnter: () => setOver(true),
+      onPointerLeave: () => setOver(false), // (the keyboard only: a click leaves its focus on the row, and that must not hold the list for good)
+      onFocus: (e: React.FocusEvent<HTMLElement>) => {
+        if ((e.target as HTMLElement).matches?.(':focus-visible')) setWithin(true)
+      },
+      onBlur: (e: React.FocusEvent<HTMLElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setWithin(false)
+      },
     },
   }
 }
