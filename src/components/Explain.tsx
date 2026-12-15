@@ -21,7 +21,7 @@ import { useAct } from '../act.ts'
 import { Spinner } from '../design/Spinner.tsx'
 
 type NodeInfo = { summary: string; responsibilities: string[]; businessRole?: string }
-type Data = { task?: PrView['explain']; overlay?: Overlay; skeleton?: Skeleton; nodes: Record<string, NodeInfo>; stale: boolean }
+export type Data = { task?: PrView['explain']; overlay?: Overlay; skeleton?: Skeleton; nodes: Record<string, NodeInfo>; stale: boolean }
 export type Card = {
   id: string
   kind: 'actor' | 'system' | 'dir' | 'file' | 'more'
@@ -120,7 +120,7 @@ export function systemLinks(d: Data, systems: System[]) {
 }
 
 /** Business perspective: people and the parts of the product this PR touches, in business words. */
-function businessGraph(d: Data): { cards: Card[]; links: Link[] } {
+export function businessGraph(d: Data): { cards: Card[]; links: Link[] } {
   const f = d.overlay?.facts
   const systems = systemsOf(d)
   const sysCards: Card[] = systems.map((s) => ({
@@ -928,7 +928,7 @@ function Generating({ step }: { step?: string }) {
 
 const RISK = { low: 'bg-ok/10 text-ok-text', medium: 'bg-wait/10 text-wait-text', high: 'bg-fail/10 text-fail-text' }
 
-function BusinessBrief({ o, systems }: { o: Overlay; systems: Card[] }) {
+export function BusinessBrief({ o, systems }: { o: Overlay; systems: Card[] }) {
   const b = o.business
   const changed = systems.filter((s) => s.mark), impacted = systems.filter((s) => s.impacted)
   const Section = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -1149,7 +1149,7 @@ function BuildsOn({ pr, prs, onSelect, toast }: { pr: PrView; prs: PrView[]; onS
 }
 
 /** The runner's progress line, minus raw shell commands: "Running cd /Users/…" reads as "Reading the code". */
-function readableStep(step?: string) {
+export function readableStep(step?: string) {
   if (!step) return 'Updating the explanation'
   return /^Running\b/.test(step) || /[/~]\w/.test(step) ? 'Reading the code' : step
 }

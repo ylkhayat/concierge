@@ -1,0 +1,83 @@
+/* The explanation as a map (ExplainMap.tsx): the Board's dotted ground and soft boxes, three columns of boxes that have their
+   place from the first moment (a skeleton), the words coming into them. Fills and opacity change; nothing moves. */
+.xs-ground { position: relative; display: grid; min-height: 0; flex: 1 1 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.5rem; padding: 1rem var(--work-pad) 1.25rem; overflow: hidden;
+  background-image: radial-gradient(circle, color-mix(in oklch, var(--fg-4) 28%, transparent) 1px, transparent 1px); background-size: 20px 20px; }
+.xs-col { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 0.5rem; }
+.xs-h { display: flex; height: 1.25rem; flex: none; align-items: center; gap: 0.375rem; font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-4); }
+.xs-boxes { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 0.625rem; }
+.xs-boxes[data-wide] { display: block; }
+.xs-box { position: relative; display: flex; min-width: 0; min-height: 0; flex: 1 1 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0.375rem; padding: 0.75rem; border-radius: var(--radius-card);
+  background: var(--surface-2); box-shadow: var(--e1); text-align: left; overflow: hidden; transition: background 150ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+.xs-box[data-bone] { box-shadow: inset 0 0 0 1px var(--line); background: transparent; gap: 0.5rem; }
+.xs-box.btn-ghost:is(:hover, :active) { background: color-mix(in oklch, var(--fg-1) 6%, var(--surface-2)); color: inherit; }
+.xs-box[data-open] { background: var(--accent-soft); }
+.xs-box:focus-visible { box-shadow: var(--e1), inset 0 0 0 2px color-mix(in oklch, var(--accent) 55%, transparent); }
+.xs-bone { display: block; width: 100%; height: 0.375rem; border-radius: 9999px; background: color-mix(in oklch, var(--fg-1) 8%, transparent); }
+.xs-i { position: absolute; top: 0.625rem; right: 0.625rem; width: 0.875rem; height: 0.875rem; color: var(--fg-4); }
+.xs-body { display: flex; min-width: 0; max-width: 100%; flex-direction: column; align-items: flex-start; gap: 0.25rem; animation: xs-in 280ms var(--ease-out) both; }
+@keyframes xs-in { from { opacity: 0; } }
+.xs-t { font-size: var(--text-small); font-weight: 600; line-height: 1.35; color: var(--fg-1); }
+.xs-k { font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-4); }
+.xs-p { font-size: var(--text-meta); line-height: 1.45; color: var(--fg-2); text-wrap: pretty; }
+.xs-p[data-quiet], .xs-p [data-quiet] { color: var(--fg-3); }
+.xs-t[data-clamp], .xs-p[data-clamp] { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+[data-clamp='1'] { -webkit-line-clamp: 1; } [data-clamp='2'] { -webkit-line-clamp: 2; } [data-clamp='3'] { -webkit-line-clamp: 3; } [data-clamp='4'] { -webkit-line-clamp: 4; }
+.xs-risk { display: inline-flex; align-items: center; gap: 0.375rem; font-size: var(--text-meta); color: var(--fg-3); }
+.xs-risk > i { width: 0.4375rem; height: 0.4375rem; border-radius: 9999px; background: var(--fg-4); }
+.xs-risk[data-risk='low'] > i { background: var(--st-ok); } .xs-risk[data-risk='medium'] > i { background: var(--st-wait); } .xs-risk[data-risk='high'] > i { background: var(--st-fail); }
+.xs-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--fg-1); }
+.xs-steps { display: flex; min-width: 0; max-width: 100%; flex-direction: column; gap: 0.1875rem; }
+.xs-steps > li { display: flex; min-width: 0; align-items: center; gap: 0.4375rem; font-size: var(--text-meta); color: var(--fg-2); }
+.xs-steps > li > i { display: grid; width: 1rem; height: 1rem; flex: none; place-items: center; border-radius: 9999px; background: color-mix(in oklch, var(--vital-understanding) 18%, var(--surface-2)); font-style: normal; font-size: var(--text-micro); font-weight: 700; color: var(--fg-1); }
+.xs-steps > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the code: six places, two columns by three rows; a box fills as much of its place as its share of the change */
+.xs-cells { display: grid; height: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 0.625rem; }
+.xs-cell { position: relative; min-width: 0; min-height: 0; }
+.xs-cell > .xs-box { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.xs-cell > .xs-tile { width: calc(70% + 30% * var(--w, 1)); height: calc(58% + 42% * var(--w, 1)); }
+.xs-tile .xs-body { gap: 0.4375rem; }
+.xs-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1875rem 0.5rem; font-size: var(--text-micro); color: var(--fg-3); }
+.xs-kinds > i { display: inline-flex; align-items: center; gap: 0.1875rem; font-style: normal; font-variant-numeric: tabular-nums; }
+.xs-kinds > i > svg { width: 0.75rem; height: 0.75rem; }
+.xs-kinds > i[data-k='added'] { color: var(--st-ok-text); } .xs-kinds > i[data-k='removed'] { color: var(--st-fail-text); }
+.xs-more { color: var(--fg-4); }
+
+/* a box's detail: over the map from the box that opened it, in the column's width (the middle's and the right's a little more) */
+.xs-detail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; min-height: 0; flex-direction: column; overflow: hidden; border-radius: var(--radius-card); background: var(--surface-1); box-shadow: var(--e3); animation: xs-in 160ms var(--ease-out) both; }
+.xs-col[data-col='turns'] > .xs-detail { left: auto; width: max(100%, 22rem); }
+.xs-col[data-col='users'] > .xs-detail { right: auto; width: max(100%, 24rem); }
+.xs-col[data-col='code'] > .xs-detail { width: 100%; }
+.xs-detail-h { display: flex; height: 2.25rem; flex: none; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0 0.25rem 0 0.75rem; font-size: var(--text-small); font-weight: 600; color: var(--fg-1); }
+.xs-detail-b { min-height: 0; flex: 1 1 0; overflow-y: auto; }
+.xs-files { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.25rem 0.75rem 0.75rem; }
+.xs-files > li { display: flex; flex-direction: column; gap: 0.1875rem; }
+.xs-file { display: flex; min-width: 0; align-items: center; gap: 0.4375rem; font-size: var(--text-small); }
+.xs-file > b { flex: none; font-weight: 600; color: var(--fg-1); }
+.xs-file > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-micro); color: var(--fg-4); }
+.xs-file > i { width: 0.4375rem; height: 0.4375rem; flex: none; border-radius: 9999px; background: var(--fg-3); }
+.xs-file > i[data-k='added'] { background: var(--st-ok); } .xs-file > i[data-k='removed'] { background: var(--st-fail); }
+.xs-file > i[data-n] { display: grid; width: 1rem; height: 1rem; place-items: center; background: color-mix(in oklch, var(--vital-understanding) 18%, var(--surface-2)); font-style: normal; font-size: var(--text-micro); font-weight: 700; color: var(--fg-1); }
+
+/* a narrow slide: the three columns stack, the ground scrolls inside itself */
+@container work (max-width: 819.98px) {
+  .xs-ground { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .xs-col { min-height: 18rem; }
+}
+/* not building (failed, no code here): the boxes wait, they don't pulse */
+.xs-ground:not([data-building]) .xs-bone { animation: none; }
+@media (prefers-reduced-motion: reduce) { .xs-body, .xs-detail { animation: none; } .xs-box { transition: none; } }
+
+/* the slide around the map: a quiet head (what it is doing, the three parts coming in, its actions), the map under it */
+.xs { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
+.xs-head { display: flex; height: 2.25rem; flex: none; align-items: center; gap: 0.5rem; padding: 0 calc(var(--work-pad) - 0.375rem) 0 var(--work-pad); font-size: var(--text-meta); color: var(--fg-3); border-bottom: 1px solid var(--line); }
+.xs-status { flex: none; color: var(--fg-2); }
+.xs-status[data-running]::after { content: ''; display: inline-block; width: 0.4375rem; height: 0.4375rem; margin-left: 0.5rem; border-radius: 9999px; background: var(--st-run); animation: work-breathe 1.6s ease-in-out infinite; }
+.xs-prog { display: flex; gap: 0.25rem; margin-left: 0.25rem; }
+.xs-prog > i { width: 0.3125rem; height: 0.3125rem; border-radius: 9999px; background: var(--fg-4); opacity: 0.4; transition: opacity 200ms var(--ease-out), background 200ms var(--ease-out); }
+.xs-prog > i[data-on] { background: var(--accent); opacity: 1; }
+.xs-why-tip { min-width: 0; flex: 0 1 auto; }
+.xs-why { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xs-sp { flex: 1 1 0; }
+.xs-full { position: relative; min-height: 0; flex: 1 1 0; }
+@media (prefers-reduced-motion: reduce) { .xs-status[data-running]::after { animation: none; } .xs-prog > i { transition: none; } }

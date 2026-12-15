@@ -109,6 +109,10 @@
 .work-slide { position: absolute; top: 0; bottom: 0; display: flex; min-height: 0; flex-direction: column; }
 .work-slide-act { left: 0; width: calc(100cqw - var(--pp)); }
 .work-slide-pic { left: calc(100cqw - var(--pp)); width: calc(100cqw - var(--pa)); container: pic / inline-size; }
+/* Explain, after the Board: it stands where the Board's right edge was, and the track moves once more. Its left strip (the Activity's
+   checkpoints, as beside the Board) lives in the slide, shown only when the slide is the one you are on. */
+.work-track[data-at='explain'] { translate: calc(var(--pp) + 2 * var(--pa) - 200cqw) 0; }
+.work-slide-exp { left: calc(200cqw - var(--pp) - var(--pa)); width: calc(100cqw - var(--pa)); }
 .work-full { position: relative; display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; transition: opacity 260ms var(--ease-out); }
 .work-slide:not([data-on]) .work-full { opacity: 0; }
 /* the leaving slide becomes its minimal form, in the peek (a cross-fade, opacity only) */
@@ -117,6 +121,9 @@
 .work-slide:not([data-on]) .work-peek { opacity: 1; pointer-events: auto; }
 .work-peek-act { right: 0; width: var(--pa); box-shadow: inset -1px 0 0 var(--line); }
 .work-peek-pic { left: 0; width: var(--pp); box-shadow: inset 1px 0 0 var(--line); }
+.work-peek-exp { left: calc(-1 * var(--pa)); width: var(--pa); box-shadow: inset -1px 0 0 var(--line); }
+.work-slide-exp:not([data-on]) .work-peek-exp { opacity: 0; pointer-events: none; }
+.work-slide-exp[data-on] .work-peek-exp { opacity: 1; pointer-events: auto; }
 /* the whole peek is one button (its words are under it, drawn for the eye; the button names it) */
 .work-peek .work-peek-hit { position: absolute; inset: 0; z-index: 1; width: auto; height: auto; padding: 0; border-radius: 0; background: transparent; }
 .work-peek .work-peek-hit:hover { background: color-mix(in oklch, var(--fg-1) 4%, transparent); }
@@ -343,6 +350,7 @@
   .work-vitals[data-open] .work-vitals-in { opacity: 1; translate: 0 0; pointer-events: auto; visibility: visible; transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out); }
 }
 /* the box at the foot sits under the board, between the checkpoints and the vitals */
+.work[data-slide='explain'] .work-foot { padding-left: calc(var(--pa) + var(--work-pad)); padding-right: var(--work-pad); }
 .work[data-slide='board'] .work-foot { padding-left: calc(var(--pa) + var(--work-pad)); padding-right: calc(var(--pv) + var(--work-pad)); }
 @media (prefers-reduced-motion: reduce) { .work-checks > li[data-new], .work-checks > li[data-icon='working'] svg { animation: none; } .work-vitals-in { transition: none !important; } }
 
