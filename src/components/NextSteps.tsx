@@ -92,8 +92,8 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
     el.style.height = 'auto'
     const next = beside != null
     // (empty: one row, whatever the placeholder does when the box is narrow)
-    const h = next && !text ? 60 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
-    el.style.height = `${next ? Math.max(60, h) : h}px`
+    const h = next && !text ? 48 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
+    el.style.height = `${next ? Math.max(48, h) : h}px`
     if (next) { if (h > 64) el.dataset.grown = ''; else delete el.dataset.grown }
   }, [text])
   // the box takes the focus the first time a thread is opened, and never again by itself: it used to on every mount,

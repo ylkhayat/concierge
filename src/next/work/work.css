@@ -394,3 +394,21 @@
 
 /* where the message went, in the keys' line: one line, never wrapping (the box keeps its height after a send) */
 .work-sent > * { flex-wrap: nowrap; white-space: nowrap; }
+
+/* --- the chat box as a composer: your words on top (two lines, growing upward), its tools in one bar under them -------
+   [ text                                   ]
+   [ send-to / the question   ·  ✎  read-only  Send ]
+   The box hangs from the foot's bottom edge and the foot keeps one height, so what you type grows over the page and
+   moves nothing. */
+.work-foot-in { position: relative; height: 6.5rem; }
+.work-box { position: absolute; left: 0; right: 0; bottom: 0; display: grid; height: auto; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: 'ta ta ta ta' 'slot ask pub send'; align-items: center; gap: 0.375rem 0.5rem; padding: 0.75rem 0.625rem 0.5rem 1rem; border-radius: 1rem; }
+.work-ta { grid-area: ta; height: auto; min-width: 0; }
+.work-ta > textarea, .work-ta > textarea[data-grown] { position: static; z-index: auto; display: block; width: 100%; height: 3rem; min-height: 3rem; max-height: 40vh; padding: 0 1.75rem 0 0; border-radius: 0; background: transparent; box-shadow: none; white-space: pre-wrap; }
+.work-ta > textarea:placeholder-shown { white-space: pre-wrap; }
+.work-keys { top: 0; background: transparent; }
+.work-slot { grid-area: slot; justify-self: start; max-width: 100%; flex: none; min-height: 2rem; }
+.work-slot[data-note] { justify-self: stretch; }
+.work-ask-switch { grid-area: ask; }
+.work-publish { grid-area: pub; }
+.work-sendslot { grid-area: send; }
+.work-sendslot .btn-primary, .work-sendslot .btn-quiet { border-radius: 0.75rem; }
