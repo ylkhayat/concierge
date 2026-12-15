@@ -12,6 +12,7 @@ import { useArm } from '../arm.tsx'
 import { ago } from '../time.ts'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
+import { toast } from '../toast.ts'
 import { Meter as Bar } from '../design/Meter.tsx'
 
 type M = {
@@ -243,6 +244,44 @@ export function SharedKeys() {
               </span>}
           </li>
         ))}
+      </ul>
+      <LinearAgent />
+    </div>
+  )
+}
+
+/**
+ * Concierge as an agent in Linear (server/linearAgent.ts), set up in three steps: an OAuth application made in Linear
+ * with the two addresses below, its three keys pasted above, then installed in the workspace from here.
+ */
+function LinearAgent() {
+  const [v, setV] = useState<{ keys: boolean; installed: boolean; callback: string; webhook?: string; door: boolean }>()
+  useEffect(() => { void api('/linear/app').then(setV, () => {}) }, [])
+  if (!v) return null
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('Couldn’t copy it', 'error'))
+  const row = (label: string, value: string | undefined, none: string) => (
+    <li className="flex items-center gap-3 px-3.5 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-small font-medium text-fg-1">{label}</div>
+        <div className="truncate font-mono text-meta text-fg-3">{value ?? none}</div>
+      </div>
+      {value && <Button variant="outline" size="sm" onClick={() => copy(value)} className="shrink-0">Copy</Button>}
+    </li>
+  )
+  return (
+    <div className="space-y-2 pt-3">
+      <header className="px-0.5">
+        <h3 className="text-small font-semibold text-fg-1">Linear agent</h3>
+        <p className="text-meta text-fg-3">Delegate a ticket to Concierge inside Linear and it runs here. In Linear, create an OAuth application with these two addresses and “Agent session events” turned on, paste its three keys above, then install it.</p>
+      </header>
+      <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
+        {row('Callback address', v.callback, '')}
+        {row('Webhook address', v.webhook, 'Turn on GitHub webhooks first (Machines): Linear’s come through the same door')}
+        <li className="flex items-center gap-3 px-3.5 py-2.5">
+          <ShieldCheck className={`size-4 ${v.installed ? 'text-ok-text' : 'text-fg-4'}`} />
+          <div className="min-w-0 flex-1 text-small text-fg-2">{v.installed ? 'Installed in your Linear workspace' : v.keys ? 'Keys are set: install it in your workspace (an admin approves it in Linear)' : 'Paste the three “Linear app” keys above first'}</div>
+          <Button variant="outline" size="sm" disabled={!v.keys} onClick={() => { location.href = '/api/linear/app/install' }} className="shrink-0">{v.installed ? 'Install again' : 'Install in Linear'}</Button>
+        </li>
       </ul>
     </div>
   )

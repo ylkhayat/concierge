@@ -26,7 +26,7 @@ export const callbackOf = (origin: string) => `${origin}/api/linear/app/callback
 /** The address to send you to, to install the app in your workspace (a workspace admin approves it there). */
 export function installUrl(origin: string): string {
   const { id } = env()
-  if (!id) throw new Error('Add the Linear app\'s client id, client secret and webhook secret first (Settings → Machines → Keys)')
+  if (!id) throw new Error('Add the Linear app\'s client id, client secret and webhook secret first (Settings → Connections → Keys)')
   const state = randomBytes(16).toString('hex')
   keep({ state, origin })
   return `${AUTHORIZE}?${new URLSearchParams({ response_type: 'code', client_id: id, redirect_uri: callbackOf(origin), state, actor: 'app', scope: SCOPES, prompt: 'consent' })}`
