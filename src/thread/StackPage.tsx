@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
-import { MovesCard, useNext } from '../components/Moves.tsx'
+import { useNext } from '../components/Moves.tsx'
 import { sayNow, settle, useMineList } from '../mine.ts'
 import type { StackCheck } from '../../server/stackCheck.ts'
 import { ArmBar, ArmLabel, useArm } from '../arm.tsx'

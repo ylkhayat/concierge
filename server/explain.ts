@@ -28,7 +28,7 @@ import {
 import { fill, WT_DIR } from './config.ts'
 import { ticketBrief } from './linear.ts'
 import { config, STATE_DIR, type Pr } from './store.ts'
-import { kindOf, providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
+import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { Lru } from './lru.ts'
 
 // --- shapes ----------------------------------------------------------------------------------

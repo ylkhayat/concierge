@@ -6,7 +6,6 @@ import { join } from 'node:path'
 // its own state folder: what the store opens and writes must never reach the real one
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'rd-github-'))
 const { dropStaleNext, bodyReviews, closedFrom, threadsOf } = await import('./github.ts')
-import type { Pr } from './store.ts'
 
 test('a review that is only text waits on you until you answer or they review again', () => {
   const k = (state: string, at: string, body = 'Why this?') => ({

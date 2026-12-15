@@ -1,4 +1,3 @@
-import { LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../lib.ts'
 import { Spinner } from '../design/Spinner.tsx'

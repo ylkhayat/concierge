@@ -7,7 +7,6 @@
 //                 otherwise none (a repository with nothing to typecheck pushes as before)
 import { execFile } from 'node:child_process'
 import { chmod, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'

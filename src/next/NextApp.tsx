@@ -43,7 +43,6 @@ import {
   ReadAhead,
   RepoListLive,
   SettingsLive,
-  StandupLive,
 } from '../App.tsx'
 import { useAct } from '../act.ts'
 import { setAway, useAway } from '../away.ts'
@@ -64,14 +63,13 @@ import { api, critUrl, isTyping, param, setDesign, setParam, useStable, useTheme
 import { liveExec, livePrs, useLists, useMe, useStream } from '../live.ts'
 import { setMachineNames } from '../machineNames.ts'
 import { appColor } from '../appColor.ts'
-import { designOn, workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
+import { workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
 import { useApi } from '../query.ts'
 import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
 import { scopeDefault } from '../scope.ts'
 import { shortcuts } from '../shortcuts.ts'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
-import { Settled } from '../ui/Settled.tsx'
 import { label, VERSION } from '../version.ts'
 import { VIEWS } from '../views.ts'
 import { useWebMcp } from '../webmcp.ts'

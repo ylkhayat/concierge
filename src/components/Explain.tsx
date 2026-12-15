@@ -32,7 +32,6 @@ import {
   Folder,
   GitCommitVertical,
   Globe,
-  LoaderCircle,
   Maximize2,
   Minimize2,
   Eye,

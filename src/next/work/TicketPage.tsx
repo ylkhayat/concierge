@@ -11,7 +11,6 @@ import {
   ListChecks,
   Moon,
   Play,
-  Reply,
   RotateCcw,
   Rows3,
   Shapes,
