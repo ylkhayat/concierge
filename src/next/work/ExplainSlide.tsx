@@ -11,9 +11,9 @@ import { Tip } from '../../design/Tip.tsx'
 import { useAct } from '../../act.ts'
 import { api, enc, type PrView } from '../../lib.ts'
 import { explainPath, keepSame, useApi } from '../../query.ts'
-import Explain, { BusinessBrief, businessGraph, readableStep, type Data } from '../../components/Explain.tsx'
+import Explain, { readableStep, type Data } from '../../components/Explain.tsx'
 import { Turns } from '../../components/PrDetail.tsx'
-import { ExplainMap } from './ExplainMap.tsx'
+import { ExplainMap, type Pick } from './ExplainMap.tsx'
 import { askedKey, clearAsked, doneOf, markAsked, partsOf, shouldStart, wasAsked } from './explainMap.ts'
 import './explainmap.css'
 
@@ -31,6 +31,7 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
   const loaded = q.data !== undefined || q.isError
   const parts = partsOf(o), complete = parts.users && parts.code && parts.turns
   const [full, setFull] = useState(false)
+  const [pick, setPick] = useState<Pick>()
   // a view the discussion points to opens the whole Explain on it
   const seen = useRef(viewKey)
   useEffect(() => { if (viewKey !== seen.current) { seen.current = viewKey; setFull(true) } }, [viewKey])
@@ -48,8 +49,8 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
   const failed = start.error || (task?.state === 'failed' ? task.error || 'It could not be explained' : undefined)
   const stale = !!o && (q.data?.stale || (!!pr.headSha && o.headSha !== pr.headSha)) && !building
   const again = (fresh = false) => { markAsked(key); tick((n) => n + 1); start.reset(); void start.run({ fresh }) }
-  const status = building ? `${task?.step ? readableStep(task.step) : 'Reading the code'}…` : failed ? 'Not explained' : stale ? 'Out of date for the latest push' : o ? `Explained · version ${o.iteration}` : !pr.repoPath ? `${pr.repo} isn’t on this machine` : 'Opening…'
-  const d: Data | undefined = o ? { overlay: o, skeleton, nodes: q.data?.nodes ?? {}, stale: false } : undefined
+  const status = building ? `${task?.step ? readableStep(task.step) : 'Reading the code'}…` : failed ? 'Not explained' : stale ? 'Out of date for the latest push' : o ? 'Explained' : !pr.repoPath ? `${pr.repo} isn’t on this machine` : 'Opening…'
+  const left = o?.tour?.outOfScope?.length ?? 0
 
   return (
     <div className="xs" aria-label="Explain">
@@ -57,6 +58,13 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
         <BookOpen aria-hidden className="size-3.5 shrink-0 text-fg-3" />
         {failed && <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-wait-text" />}
         <span className="xs-status" data-running={building ? '' : undefined} role="status">{status}</span>
+        {o && !building && !failed && (
+          <span className="xs-facts">
+            {o.iteration > 1 ? <Button variant="ghost" size="sm" className="xs-chip" aria-pressed={pick?.k === 'pushes'} onClick={() => setPick(pick?.k === 'pushes' ? undefined : { k: 'pushes' })}>v{o.iteration}</Button> : <span>v{o.iteration}</span>}
+            <span>{o.asked} files read</span>
+            {left > 0 ? <Button variant="ghost" size="sm" className="xs-chip" aria-pressed={pick?.k === 'left'} onClick={() => setPick(pick?.k === 'left' ? undefined : { k: 'left' })}>{left} left out</Button> : <span>nothing left out</span>}
+          </span>
+        )}
         {building && <span className="xs-prog" aria-hidden>{[parts.users, parts.code, parts.turns].map((p, i) => <i key={i} data-on={p ? '' : undefined} />)}<span className="sr-only">{doneOf(parts)} of 3 parts in</span></span>}
         {failed && !building && <Tip focusable side="bottom" align="start" text={String(failed)} className="xs-why-tip"><span className="xs-why">{String(failed)}</span></Tip>}
         <span className="xs-sp" />
@@ -67,10 +75,7 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
       {full && o ? (
         <div className="xs-full"><Explain key={`${viewKey}:${developer}`} pr={pr} toast={toast} prs={prs} onSelect={onSelect} lean lenses={developer ? undefined : ['tour', 'business']} onTurns={developer ? onTurns : undefined} /></div>
       ) : (
-        <ExplainMap o={o} skeleton={skeleton} building={building} details={d && {
-          users: () => <BusinessBrief o={d.overlay!} systems={businessGraph(d).cards.filter((c) => c.kind === 'system')} />,
-          turns: () => <Turns pr={pr} />,
-        }} />
+        <ExplainMap o={o} skeleton={skeleton} building={building} pick={pick} setPick={setPick} active={active} turns={o ? () => <Turns pr={pr} /> : undefined} />
       )}
     </div>
   )
