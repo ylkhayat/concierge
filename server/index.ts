@@ -1090,11 +1090,6 @@ const ticketTarget = (id: string) => {
 }
 const asks = (n?: NextSteps) => pendingOf(n) > 0
 // what the agent asks, in its own words, so the alert says what to decide instead of "it asks you something"
-const asked = (n?: NextSteps) => {
-  const d = n?.decisions ?? []
-  if (d.length) return `asks: ${d[0].question}${d.length > 1 ? ` (+${d.length - 1} more)` : ''}`
-  return n?.actions.length ? `next: ${n.actions.map((a) => a.label).join(' · ')}` : ''
-}
 // the question, or what is next, in a few words: what an alert says an agent asks
 const askDetail = (n?: NextSteps) => {
   const d = n?.decisions ?? []
@@ -7562,7 +7557,6 @@ const driveOf = (key: string) => {
   }
   return drives.by.get(key)
 }
-const execFileP = promisify(execFile)
 // the stack's page on GitHub (gh stack links a stack there: /<owner>/<repo>/stack/<number>), found by any of its PRs.
 // gh() keeps an ETag, so asking again costs no quota when nothing changed
 app.get('/stacks/github', async (c) => {

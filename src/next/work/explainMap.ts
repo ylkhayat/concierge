@@ -197,7 +197,6 @@ export function layoutExplain(
     if (f.n >= best.n + 2) best = f // (another column only when it gives parts room for two more files)
   }
   const { cols, cw, n, ch } = best
-  const rows = Math.ceil(P / cols)
   const pitch = WORST(n),
     gridTop = PAD + ch
   const x0 = PAD + wA + GA,

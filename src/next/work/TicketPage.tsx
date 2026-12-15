@@ -83,7 +83,7 @@ import { ago } from '../../time.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { askOf, chipOf, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { groups } from './menu.ts'
-import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
+import { goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
 
 // the sheets that hang over the page: the whole ticket, and the domain (not a developer's)
 type Sheet = 'ticket' | 'domain'
@@ -342,10 +342,6 @@ export function NextTicketThread(given: TicketThreadProps) {
       : sentence
   const handedPr = handed && [...t.prs, ...t.closedPrs].find((p) => p.number === handed.main)
   const local = localOnly(t)
-  const focusBox = () => {
-    setTell(false)
-    answerBox(frame)
-  }
   // the PR the primary button opens, when it opens one
   const opens = handed
     ? handedPr && `${handedPr.repo}#${handedPr.number}`

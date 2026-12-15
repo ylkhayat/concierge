@@ -842,7 +842,7 @@ export function MovesCard({
   const [checked, setChecked] = useState<Record<number, boolean>>({})
   const [picks, setPicks] = useState<Record<number, number>>({})
   const [read, setRead] = useState(false) // the folded offer, opened to read while the agent works
-  const { going, mine, start, moved, setMoved } = useGo(next, replyUrl)
+  const { going, mine, start, moved } = useGo(next, replyUrl)
   const { armed, arm } = useArm()
   const reading = useAct(() => api(v?.ask ?? next.url!, {}) as Promise<NextView>, { apply: (r) => next.put(() => r) })
   const replanning = useAct(() => api(replanUrl!, {}), { onDone: () => next.refetch() })

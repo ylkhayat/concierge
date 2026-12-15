@@ -42,13 +42,6 @@ import { Spinner } from '../design/Spinner.tsx'
 
 // what its agent asks you, once it has finished
 // the PRs that wait on you, by what they wait for (CI failing is one reason, whatever its sentence says)
-const groupsOf = (ps: PrView[]) => [
-  ...ps.reduce((m, p) => {
-    const k = p.flow.state === 'ci-failed' ? 'CI fails' : (askOf(p) ?? p.flow.why)
-    m.set(k, [...(m.get(k) ?? []), p])
-    return m
-  }, new Map<string, PrView[]>()),
-]
 const askOf = (p: PrView) =>
   p.job && p.job.state !== 'running' && p.job.state !== 'queued' ? askLine(p.job.next) : undefined
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
@@ -140,14 +133,6 @@ export function StackPage({
       )
       if (drivePath) refresh(drivePath)
     })
-  const drive = (text = '') =>
-    driveTo(text).then(
-      () => true,
-      (e: Error) => {
-        toast(e.message, 'error')
-        return false
-      },
-    )
   const driveEnd = driveRun?.summary?.match(/STACK (done|needs you:.*)$/m)?.[1]
   // the stack agent's one question: answered here with a tap (its choices) or in the composer, which starts the next run
   const asked = !driving && driveEnd?.startsWith('needs you:') ? driveEnd.slice('needs you:'.length).trim() : undefined
@@ -159,10 +144,6 @@ export function StackPage({
   // conflicts between PRs (the Agreement check): only then is one agent for the whole stack worth starting
   const checkPath = anchor ? `/prs/${enc(anchor.id)}/stack-check` : undefined
   const checkSig = members.map((p) => `${p.headSha.slice(0, 5)}${p.job?.endedAt ?? ''}`).join('')
-  const crossIssues =
-    useApi<{ check: StackCheck | null }>(all.length > 1 && checkPath ? `${checkPath}?v=${checkSig}` : undefined, {
-      placeholderData: (prev) => prev,
-    }).data?.check?.issues.length ?? 0
   const failGroups = [
     ...failed
       .reduce((g, p) => g.set(p.flow.why, [...(g.get(p.flow.why) ?? []), p]), new Map<string, PrView[]>())
@@ -201,7 +182,6 @@ export function StackPage({
   const landIds = plan?.land?.ids ?? []
   const askers = [...new Set(members.filter((p) => landIds.includes(p.id)).flatMap((p) => p.reviewers ?? []))]
   // the PRs only you can move on, each with where to answer it
-  const yours = mineHere.filter((p) => p.lane === 'yours')
   // what runs in the stack now, said above every side tab: is it safe to click, or is another PR still being worked
   const work = [
     ...(driving ? ['the stack agent'] : []),
@@ -223,7 +203,6 @@ export function StackPage({
       </span>
     </div>
   )
-  const settled = yours.filter((p) => p.flow.next === 'read' || p.flow.also.includes('read'))
   const publishing = useAct(
     (): Promise<{ landing: number[]; posting: number[] }> => api('/stacks/publish', { pr: anchor.id }),
     {
@@ -366,7 +345,6 @@ export function StackPage({
     if (words.trim() && to.length) void saying.run(words.trim())
   }
   // the stack agent's next moves: the same read and the same card as a PR's or a ticket's
-  const driveNext = useNext(driveRun ? `/exec/${driveRun.id}/next` : undefined)
   // every PR's next moves read together into one offer (server/stackOffer.ts): one card, one Go, as on a single PR
   const stackNext = useNext(anchor ? `/stacks/${encodeURIComponent(anchor.id)}/next` : undefined)
   const MARK = '\n\n(To the whole stack'

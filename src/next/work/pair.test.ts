@@ -147,7 +147,6 @@ test('the layout fits without scroll: a rich pair (12 steps, 5 set aside) at 370
         `${b.id} inside at ${w}×${h}`,
       )
   }
-  const tight = layoutOf(rich, { w: 276, h: 628 })
   const dense = layoutOf(rich, { w: 276, h: 400 })
   assert.equal(dense.mode, 'dense') // the diagram's rows closer
   const small = diagramOf(

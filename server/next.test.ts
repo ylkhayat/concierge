@@ -241,7 +241,7 @@ test('the block with cards still reads as the next moves, and the prose hides it
 })
 
 test('a handover to "new" in the block becomes a direction on the card, not a line nobody reads', async () => {
-  const { expandResult, nextIn } = (await import('./next.ts')) as any
+  const { expandResult } = (await import('./next.ts')) as any
   const out = expandResult(
     'Done.\n\n```deck-next\n{"directions":[],"state":"done","handovers":[{"to":"new","brief":"Build the toggle\\non top of the stack"}]}\n```',
     'stack',

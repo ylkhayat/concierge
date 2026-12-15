@@ -101,7 +101,7 @@ import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
 import { Board, boardFocus, boardKeys, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
 import { type WNode } from './whiteboard.ts'
-import { concernsOf, linesOf, progressOf, settled } from './feedback.ts'
+import { concernsOf, progressOf, settled } from './feedback.ts'
 import { placeOf, type Slide } from './slides.ts'
 import { ExplainMap } from './ExplainMap.tsx'
 import { hasAsked, shouldStart } from './explainMap.ts'
@@ -1100,14 +1100,6 @@ export function NextPrThread(given: PrThreadProps) {
     [pr.threads, pr.waitingRefs, pr.replied, pr.fixWaiting, pr.fixLandedAt, pr.avatars],
   ) // eslint-disable-line react-hooks/exhaustive-deps
   const prog = progressOf(concerns)
-  const linesAt = useMemo(() => {
-    const m = new Map<string, string[]>()
-    for (const c of concerns) {
-      const l = linesOf(c)
-      if (c.path && l && !settled(c.state)) m.set(c.path, [...(m.get(c.path) ?? []), l])
-    }
-    return m
-  }, [concerns])
   // the Board: the work as a map of its terms (mindmap.ts), cut by the lens you chose; each concern pinned to what it criticises
   const [lens, setLens0] = useState<Lens>(() => {
     try {

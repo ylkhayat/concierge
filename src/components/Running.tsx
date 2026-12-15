@@ -59,7 +59,6 @@ type Group = (typeof GROUPS)[number]
 type Toast = (m: string, tone?: 'ok' | 'error') => void
 export type Task = BgTask & { alive: boolean; cpu: number; mb: number; tail?: string }
 const GROUPS = ['Working', 'Side missions', 'Holding a worktree'] as const
-const GROUP_ICON = { Working: Zap, 'Side missions': Layers, 'Holding a worktree': FolderGit2 }
 const colName = (x: Held) => x.path.split('/').pop() ?? x.path
 export const baseOf = (r: Pick<Run, 'kind' | 'id' | 'key'>) =>
   r.kind === 'pr' ? `/prs/${encodeURIComponent(r.id)}` : `/exec/${r.key.slice(5)}`
@@ -579,7 +578,6 @@ export function Running({
   const loose = slots.map((x, c) => (x.busy && !lines.some((l) => cell(l, x)) ? c : -1)).filter((c) => c >= 0)
   const rise = (i: number): CSSProperties | undefined =>
     entered ? undefined : { animation: `rise-in 420ms var(--ease-out) ${Math.min(i, 16) * 28}ms both` }
-  let at = machines.length
   const working = rows.filter((r) => r.group === 'Working').length,
     bg = runs.reduce((n, r) => n + r.tasks, 0),
     inUse = slots.filter((x) => x.busy).length

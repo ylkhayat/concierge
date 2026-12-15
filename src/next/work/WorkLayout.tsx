@@ -335,15 +335,6 @@ export function Pop({
 export type Live = { feed: Activity[]; working: boolean; since?: string; tone: StatusTone; label: string }
 
 /** The activity's state as the peek says it: "Working 1m 20s" while it works (the clock ticks), else the chip's word. */
-function StateLine({ live }: { live: Live }) {
-  return (
-    <p className="work-peek-state" style={{ '--dot': DOT[live.tone] } as React.CSSProperties}>
-      <i aria-hidden data-live={live.working ? '' : undefined} />
-      <span className="min-w-0 truncate">{live.label}</span>
-      {live.working && live.since && <Clock since={live.since} />}
-    </p>
-  )
-}
 function Clock({ since }: { since: string }) {
   const now = useNow(1000)
   return (
