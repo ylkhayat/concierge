@@ -3,7 +3,7 @@
 // Right: the ways forward the agent or Concierge offers, one card each, recommended first, each with ONE Go: the old
 // card's own write (Moves.tsx useGo), its steps' progress while it runs and their outcome when it ended.
 import { Check, CircleDashed, CircleDot, CircleX, GitMerge, GitPullRequest, Hammer, LoaderCircle, Lock, MessageCircleQuestion, MessagesSquare, Play, Rocket, ShieldCheck, Upload, Workflow, GitBranch, ListChecks, X, type LucideIcon } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import type { Offered } from '../../../server/contract.ts'
 import type { Go } from '../../../server/moves.ts'
 import { ArmLabel, useArm } from '../../arm.tsx'
@@ -18,15 +18,21 @@ const STATE_WORD: Record<Stop['state'], string> = { done: 'done', now: 'now', bl
 const MARK: Record<Stop['state'], LucideIcon> = { done: Check, now: CircleDot, blocked: X, later: CircleDashed }
 const STEP_MARK: Partial<Record<Go['steps'][number]['state'], LucideIcon>> = { done: Check, failed: CircleX, running: LoaderCircle, started: LoaderCircle, sent: LoaderCircle }
 
+/** What the Board puts in its lane between the path and the ways (Board.tsx): the review threads as rows, whether one of
+ *  them is under the pointer (the path's threads stop lights), and which threads a way settles (its card says so, and
+ *  lights those rows while it is under the pointer). Absent: the panel is as it always was. */
+export type LaneReviews = { rows: ReactNode; hot: boolean; settles: (steps: { text: string }[]) => { n: number; of: number; keys: string[] } | undefined; light: (keys?: string[]) => void }
+export const LaneReviewsCtx = createContext<LaneReviews | undefined>(undefined)
+
 /** The path to done: each stop an icon, two or three words and its state; the one you are at says the one thing to do. */
 export function Path({ stops }: { stops: Stop[] }) {
-  const here = nowOf(stops)
+  const here = nowOf(stops), lane = useContext(LaneReviewsCtx)
   return (
     <ol className="nx-path" aria-label="The path to done">
       {stops.map((s) => {
         const I = STOP_ICON[s.key], M = MARK[s.state]
         return (
-          <li key={s.key} className="nx-stop" data-state={s.state} aria-current={s === here ? 'step' : undefined}>
+          <li key={s.key} className="nx-stop" data-state={s.state} data-lit={lane?.hot && s.key === 'threads' ? '' : undefined} aria-current={s === here ? 'step' : undefined}>
             <Tip text={`${s.label}${s.count ? ` · ${s.count}` : ''}: ${STATE_WORD[s.state]}`} focusable><I aria-label={s.label} className="size-3.5 shrink-0" /></Tip>
             <span className="nx-stop-name">{s.label}{s.count && <span className="nx-count">{s.count}</span>}</span>
             <M aria-hidden className="nx-mark size-3 shrink-0" />
@@ -45,13 +51,16 @@ function Way({ d, go, live, pending, armed, publishOff, onGo, onDecide }: {
   const mine = go?.dir === d.title ? go : undefined
   const publishes = d.steps.some((m) => m.act === 'publish')
   const ask = d.steps.find((m) => m.act === 'decide' && m.blocking)
+  const lane = useContext(LaneReviewsCtx), settles = lane?.settles(d.steps)
   return (
-    <li className="nx-way" data-rec={d.recommended ? '' : undefined} data-live={mine && live ? '' : undefined}>
+    <li className="nx-way" data-rec={d.recommended ? '' : undefined} data-live={mine && live ? '' : undefined}
+        onPointerEnter={settles ? () => lane!.light(settles.keys) : undefined} onPointerLeave={settles ? () => lane!.light() : undefined}>
       <p className="nx-way-head">
         <span className="nx-way-name">{d.title}</span>
         {d.recommended && <span className="nx-rec">Recommended</span>}
         <span className="nx-by">{d.by === 'concierge' ? 'Concierge' : 'the agent'}</span>
       </p>
+      {settles && <span className="nx-settles">settles {settles.n} of {settles.of}</span>}
       <ol className="nx-steps">
         {d.steps.map((m, i) => {
           const A = ACT[m.act], st = mine?.steps.find((x) => x.i === i)?.state, S = st && STEP_MARK[st]
@@ -89,10 +98,12 @@ export function NextPanel({ stops, next, replyUrl, publishOff, onDecide, idle, a
   const { going, mine, start } = useGo(next, replyUrl)
   const { armed, arm } = useArm()
   const cur = going.pending ? mine : v?.go, live = going.pending || goLive(v?.go)
+  const lane = useContext(LaneReviewsCtx)
   return (
-    <div className="nx" data-live={live ? '' : undefined}>
+    <div className="nx" data-live={live ? '' : undefined} data-reviews={lane ? '' : undefined}>
       <div className="nx-in">
       <Path stops={stops} />
+      {lane?.rows}
       {ways.length ? (
         <ul className="nx-ways" aria-label="Ways forward">
           {ways.map((d) => (

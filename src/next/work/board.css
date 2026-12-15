@@ -357,3 +357,46 @@
 .xb-tour-say .xb-md li { margin: 0; }
 .xb-tour-say .xb-md li > p { margin: 0; }
 .xb-tour-say .xb-md li + li { margin-top: 0.125rem; }
+/* --- the review threads in the lane (Board.tsx, Next.tsx): one line each between the path and the ways --- */
+.xb-dock[data-map]:has(.nx[data-reviews]) { height: clamp(15rem, 46%, 22rem); }
+.nx[data-reviews] .nx-in { grid-template-columns: minmax(10rem, 13rem) minmax(0, 1.25fr) minmax(0, 1fr); }
+.nx-revs { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 0.125rem; }
+.nx-rev-list { display: flex; min-height: 0; flex-direction: column; }
+.nx-rev-hit { display: flex; width: 100%; height: 1.5rem; align-items: center; justify-content: flex-start; gap: 0.5rem; padding: 0 0.375rem; font-size: var(--text-meta); font-weight: 400; color: var(--fg-2); }
+.nx-rev[data-lit] .nx-rev-hit { background: var(--fill); color: var(--fg-1); }
+.nx-rev-dot { flex: none; width: 0.4375rem; height: 0.4375rem; border-radius: 999px; background: var(--fg-4); }
+.nx-rev:is([data-sev='blocker'], [data-sev='high']) .nx-rev-dot { background: var(--st-fail); }
+.nx-rev[data-sev='medium'] .nx-rev-dot { background: var(--st-wait); }
+.nx-rev[data-sev='low'] .nx-rev-dot { background: var(--fg-3); }
+.nx-rev-say { min-width: 0; flex: 1 1 auto; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.nx-rev-rounds { display: inline-flex; flex: none; align-items: center; gap: 0.125rem; font-size: var(--text-micro); color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.nx-rev .xb-faces { flex: none; }
+.nx-rev-state { color: var(--fg-3); }
+.nx-rev-state[data-state='reopened'] { color: var(--st-fail-text); }
+.nx-rev-state[data-state='marked'] { color: var(--st-run-text, var(--fg-2)); }
+.nx-rev-foot { display: flex; align-items: center; gap: 0.75rem; padding: 0 0.375rem; font-size: var(--text-micro); color: var(--fg-4); }
+.nx-rev-foot > span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.nx-settles { font-size: var(--text-micro); color: var(--fg-3); }
+.nx-stop[data-lit] { background: var(--fill); color: var(--fg-1); }
+/* the lane narrower than the three: the path is its icon row (above), the reviews beside the ways; narrower still, the
+   ways one line each under the reviews */
+@container (max-width: 62rem) {
+  .nx[data-reviews] .nx-in { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.5rem 1rem; }
+  .nx[data-reviews] .nx-path { grid-column: 1 / -1; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0.25rem; }
+  .nx[data-reviews] .nx-stop { grid-template-columns: auto auto; padding: 0.1875rem 0.375rem; }
+  .nx[data-reviews] .nx-stop:not([aria-current]) .nx-stop-name { display: none; }
+  .nx[data-reviews] .nx-stop[aria-current] .nx-stop-name, .nx[data-reviews] .nx-stop[aria-current] .nx-mark { display: none; }
+  .nx[data-reviews] .nx-stop[aria-current] .nx-todo { grid-column: auto; white-space: nowrap; font-size: var(--text-meta); font-weight: 500; }
+}
+@container (max-width: 40rem) {
+  .nx[data-reviews] .nx-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  .nx[data-reviews] .nx-ways { grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.25rem 0.5rem; }
+  .nx[data-reviews] .nx-way { flex-direction: row; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; }
+  .nx[data-reviews] .nx-way-head { min-width: 0; flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
+  .nx[data-reviews] .nx-way .nx-rec { display: none; } /* (the recommended one keeps its tint) */
+  .nx[data-reviews] .nx-settles { flex: none; white-space: nowrap; }
+  .nx[data-reviews] .nx-way-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nx[data-reviews] .nx-steps, .nx[data-reviews] .nx-by { display: none; }
+  .nx[data-reviews] .nx-go { flex: none; margin-top: 0; }
+  .nx[data-reviews] .nx-go :is(button, a) { white-space: nowrap; }
+}

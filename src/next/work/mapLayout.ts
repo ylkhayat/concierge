@@ -23,7 +23,7 @@ const CFGS: Cfg[] = [
   ...[6, 5, 4, 3, 2, 1].map((cap) => ({ d: 1, tall: false, cap, cards: 0 })), { d: 0, tall: false, cap: 1, cards: 0 },
 ]
 
-export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): Laid {
+export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o: { lane?: boolean } = {}): Laid {
   const items: Placed[] = [], wires: Wire[] = []
   const W0 = Math.max(0, area.w - 2 * PAD), H0 = Math.max(0, area.h - 2 * PAD - MAP_HEAD)
   const root = t.roots[0]
@@ -35,7 +35,8 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }): 
   walk(root)
   const threads = order.filter((k) => t.nodes.get(k)!.kind === 'thread' && t.nodes.get(k)!.parent !== SETTLED)
   const settledN = (t.kids.get(SETTLED) ?? []).length, showSettled = settledN > 0 && view.open.has(SETTLED)
-  const cardKeys = [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
+  // (o.lane: the threads are rows in the lane below (Next.tsx, Reviews): the map takes the whole width)
+  const cardKeys = o.lane ? [] : [...threads, ...(settledN ? [SETTLED] : []), ...(showSettled ? t.kids.get(SETTLED)! : [])]
   const side = W0 >= SIDE_MIN && cardKeys.length > 0
   const cw = side ? Math.max(168, Math.min(330, W0 * 0.36)) : 0
   const W = side ? W0 - cw - BUS : W0
