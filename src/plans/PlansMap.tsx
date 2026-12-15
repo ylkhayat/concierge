@@ -45,12 +45,15 @@ export function PlansMap({ plans }: { plans: MapPlan[] }) {
                   onClick={() => openPlan(b.id)}
                   style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
                   className="pb-box pb-plan"
+                  data-now={b.now}
                 >
                   <span className="pb-name">{b.title}</span>
                   <span className="pb-count">
                     {out.length
                       ? out.map((w) => `${SAYS[w.kind]} ${laid.boxes.find((x) => x.id === w.to)?.title}`).join(' · ')
-                      : `${b.count ?? 0} items${b.made ? ` · ${b.made} in Linear` : ''}`}
+                      : b.standing && b.standing.state !== 'draft'
+                        ? `${b.standing.done}/${b.standing.total} done${b.now === 'waiting' && b.waits?.length ? ` · waits for ${b.waits.join(', ')}` : ''}`
+                        : `${b.count ?? 0} items · draft${b.now === 'waiting' && b.waits?.length ? ` · waits for ${b.waits.join(', ')}` : ''}`}
                   </span>
                 </Button>
               )

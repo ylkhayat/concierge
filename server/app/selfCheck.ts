@@ -26,6 +26,7 @@ import { cachedStackCheck, checkingStack, checkStack } from '../stackCheck.ts'
 import { directionOf, setDirection } from '../stackDirection.ts'
 import { planStack, type PlanItem } from '../stackPlan.ts'
 import { plansRoutes } from '../routes/plans.ts'
+import { flowTick } from '../plans.ts'
 import { every } from '../every.ts'
 import { publishWhenDone } from '../publish.ts'
 import { endWatch, once, prTarget } from './alertsFeed.ts'
@@ -419,6 +420,9 @@ export function startSelfCheck() {
   })
   // the plans routes: server/routes/plans.ts
   plansRoutes(app)
+  // the plans' tickets, read from their trackers every ten minutes: how far each plan is, which waits for which
+  // (plans.ts flowTick); only where the state is written (one machine of a fleet)
+  every('plan flow', () => (fleet.elsewhere() ? undefined : flowTick().catch(() => {})), 10 * 60_000)
   // the product lens (Product and Design roles): kept per PR, written on request from what is already known
   app.get('/prs/:id/domain', async (c) => {
     const p = pr(c.req.param('id'))

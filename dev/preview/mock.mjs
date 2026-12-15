@@ -3603,9 +3603,17 @@ http
           title: x.title,
           method: x.method,
           count: x.nodes.length,
-          made: 0,
+          made: x.id === 'p3' ? 0 : 8,
           at: x.at,
           busy: x.busy,
+          standing:
+            x.id === 'p1'
+              ? { total: 8, done: 3, started: 2, state: 'doing', from: 'linear' }
+              : x.id === 'p2'
+                ? { total: 14, done: 0, started: 0, state: 'todo', from: 'linear' }
+                : { total: 0, done: 0, started: 0, state: 'draft' },
+          now: x.id === 'p1' ? 'waiting' : x.id === 'p2' ? 'waiting' : 'draft',
+          waits: x.id === 'p1' ? ['Identity and sign-in'] : x.id === 'p2' ? [plan.title] : [],
           ties:
             x.id === 'p1'
               ? [
@@ -3617,15 +3625,46 @@ http
                 : undefined,
         })),
       })
+    if (/^\/plans\/p\d\/tracker$/.test(p)) return json(res, { ...plan })
     if (p === '/plans/p2') return json(res, big)
     if (p === '/plans/p1')
       return json(res, {
         ...plan,
         ties: [{ to: 'p2', kind: 'feeds' }],
         tied: [
-          { id: 'p2', title: 'Acme for Desktop: Administration', says: 'feeds into', kind: 'feeds', mine: true },
-          { id: 'p3', title: 'Identity and sign-in', says: 'depends on', kind: 'needs', mine: true },
+          {
+            id: 'p2',
+            title: 'Acme for Desktop: Administration',
+            says: 'feeds into',
+            kind: 'feeds',
+            mine: true,
+            standing: { total: 14, done: 0, started: 0, state: 'todo', from: 'linear' },
+          },
+          {
+            id: 'p3',
+            title: 'Identity and sign-in',
+            says: 'depends on',
+            kind: 'needs',
+            mine: true,
+            own: false,
+            from: 'linear',
+            why: 'ID-12 blocks WA-431',
+            standing: { total: 6, done: 4, started: 1, state: 'doing', from: 'linear' },
+          },
         ],
+        flow: {
+          standing: { total: 8, done: 3, started: 2, state: 'doing', from: 'linear' },
+          waits: [
+            {
+              id: 'p3',
+              title: 'Identity and sign-in',
+              standing: { total: 6, done: 4, started: 1, state: 'doing', from: 'linear' },
+            },
+          ],
+          opens: [],
+          step: 1,
+          now: 'waiting',
+        },
       })
     if (p === '/plans/projects')
       return json(res, {

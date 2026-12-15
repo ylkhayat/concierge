@@ -1,6 +1,7 @@
 // The plans routes, out of server/index.ts: mounted on the API there.
 import { saveConfig, userConfig } from '../config.ts'
-import { prdView, rulesCheck, rulesFix } from '../plans.ts'
+import { announceFlow, prdView, refreshTracker, rulesCheck, rulesFix, tiedView } from '../plans.ts'
+import { flowOf, tiesOf } from '../planFlow.ts'
 import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
 import {
@@ -51,17 +52,25 @@ export function plansRoutes(app: App) {
   const planErr = (c: Context, e: unknown) => c.json({ error: (e as Error).message }, 400)
   app.get('/plans', (c) =>
     c.json({
-      plans: allPlans().map(({ id, title, method, nodes, busy, creating, at, ties }) => ({
-        ties,
-        id,
-        title,
-        method,
-        count: nodes.length,
-        made: nodes.filter((n) => n.created).length,
-        busy,
-        creating,
-        at,
-      })),
+      plans: allPlans().map((p) => {
+        const { id, title, method, nodes, busy, creating, at } = p
+        const flow = flowOf(p, allPlans())
+        return {
+          // every tie that counts: the ones said on it, and the ones its tracker holds (planFlow.ts)
+          ties: tiesOf(p, allPlans()),
+          standing: flow.standing,
+          now: flow.now,
+          waits: flow.waits.map((w) => w.title),
+          id,
+          title,
+          method,
+          count: nodes.length,
+          made: nodes.filter((n) => n.created).length,
+          busy,
+          creating,
+          at,
+        }
+      }),
     }),
   )
   app.post('/plans', async (c) => {
@@ -146,6 +155,20 @@ export function plansRoutes(app: App) {
       const { project } = a.body
       if (!project) return c.json({ error: 'Which project?' }, 400)
       return c.json(withHistory(await linkProject(c.req.param('id'), project)))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // its tickets' states and blocks, read from the tracker now (it is read by itself every ten minutes): the plan, and
+  // the plans tied to it, since its standing among them is theirs too
+  app.post('/plans/:id/tracker', async (c) => {
+    const p = planOf(c.req.param('id'))
+    if (!p) return c.json({ error: 'No such plan' }, 404)
+    try {
+      await refreshTracker(p.id)
+      for (const t of tiedView(p).slice(0, 8)) await refreshTracker(t.id).catch(() => {})
+      announceFlow()
+      return c.json(withHistory(planOf(p.id)))
     } catch (e) {
       return planErr(c, e)
     }
