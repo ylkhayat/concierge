@@ -351,7 +351,7 @@
 .xb-tour-dot[aria-current] > i { background: var(--accent); }
 .xb-tourline { display: flex; height: 2.5rem; flex: none; margin-top: auto; align-items: center; gap: 0.5rem; padding: 0 0.5rem 0 1rem; font-size: var(--text-meta); color: var(--fg-3); }
 .xb-tourline-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); }
-.xb-tourline-n { flex: none; margin-right: auto; font-variant-numeric: tabular-nums; }
+.xb-tourline-n { flex: none; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .xb-stage[data-glide] .xb-tourcard { transition: none !important; } .xb-tour-say { animation: none; } }
 .xb-tour-say .xb-md :is(ul, ol) { margin-top: 0.25rem; padding-left: 1.1rem; list-style: disc; }
 .xb-tour-say .xb-md li { margin: 0; }
@@ -400,3 +400,4 @@
   .nx[data-reviews] .nx-go { flex: none; margin-top: 0; }
   .nx[data-reviews] .nx-go :is(button, a) { white-space: nowrap; }
 }
+.xb-tourline-keys { display: inline-flex; flex: none; gap: 0.125rem; margin-right: auto; }
