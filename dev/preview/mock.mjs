@@ -493,6 +493,13 @@ let publishOn = process.env.MOCK_PUBLISH === 'on'
 const PUBLISH = () => ({ publish: publishOn, publishGate: true, publishWaiting: process.env.MOCK_PUBLISH === 'on' ? [] : [{ what: 'aligning the stack', at: new Date().toISOString() }] })
 const stale = (...paths) => { for (const r of pages) r.write(`event: stale\ndata: ${JSON.stringify(paths)}\n\n`) }
 const bodyOf = (req) => new Promise((done) => { let b = ''; req.on('data', (c) => { b += c }); req.on('end', () => { try { done(JSON.parse(b || '{}')) } catch { done({}) } }) })
+const FOUND = [
+  { id: 'f1', path: 'server/billing/invoice.ts', line: 42, body: '**LOW — The proration helper rounds twice**\n\nIt rounds per seat and again on the total, so a team of 7 is a cent off.', dropped: false },
+  { id: 'f2', path: 'server/seats.ts', line: 18, end: 30, body: '**HIGH — A paused seat is still counted when the plan is downgraded**\n\n`countSeats` reads `seats.length`, not the live ones, so a downgrade is refused for a team that fits.', dropped: false },
+  { id: 'f3', body: '**MEDIUM — Nothing tests a seat paused and resumed in one cycle**\n\nThe unit test pauses and never resumes.', dropped: false },
+  { id: 'f4', path: 'src/Members.tsx', line: 77, body: '**MEDIUM — The Pause button has no pending state**\n\nA slow answer lets it be pressed twice.', dropped: false },
+  { id: 'f5', path: 'server/seats.ts', line: 61, body: 'Rename `p` to `pausedAt` here.', dropped: true },
+]
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/api/, '')
   // MOCK_UPDATE=behind|building|draining: the update chip with a newer version to take, or an update under way (a click on it then is "now")
@@ -563,6 +570,9 @@ http.createServer(async (req, res) => {
   // (and measured: layout shifts only show when the answers are not instant)
   if (process.env.MOCK_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_MS)))
   // the Intent and Understanding cards of every PR (MOCK_CARDS=bare: written, no explanation behind them yet)
+  // a review's findings (the Check sheet): #104 has five, the rest none; Keep / Drop flips one
+  if (/^\/prs\/[^/]+\/findings$/.test(p)) return json(res, decodeURIComponent(p).includes('#104/') ? { own: true, findings: FOUND } : { own: false, findings: [] })
+  if (/^\/prs\/[^/]+\/findings\/[^/]+$/.test(p) && req.method === 'POST') { const b = await bodyOf(req), f = FOUND.find((x) => x.id === p.split('/').pop()); if (f) f.dropped = !!b.dropped; return json(res, { ok: true }) }
   if (LIST && p === '/discussions') return json(res, cardsView(new URL(req.url, 'http://x').searchParams.get('target') ?? ''))
   if (LIST && p.startsWith('/discussions/') && req.method === 'POST') {
     const b = await bodyOf(req), target = String(b.target ?? ''), all = cardsOf(target), said = () => stale(`/discussions?target=${encodeURIComponent(target)}`)

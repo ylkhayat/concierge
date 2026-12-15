@@ -7,6 +7,10 @@
 import { reach, reachNote } from './launch.ts'
 import { keptBody, missing } from './method.ts'
 import { randomUUID } from 'node:crypto'
+import { appendFile } from 'node:fs'
+import { join } from 'node:path'
+import { mine } from './perMachine.ts'
+import { STATE_DIR } from './paths.ts'
 import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent } from './providers.ts'
 import { haiku, QUIET, type Cards, type IntentCard, type UnderstandingCard } from './next.ts'
@@ -370,8 +374,11 @@ export function say(target: string, topic: Topic, text: string, context: string,
   let out = '', err = ''
   child.stdout.on('data', (c: Buffer) => { out += c })
   child.stderr.on('data', (c: Buffer) => { err = (err + c).slice(-400) })
+  const began = Date.now()
   const finish = (fail?: string) => {
     d.busy = false; d.phase = undefined; working.delete(k)
+    // how long an answer took, kept on this machine with what is used (usage.jsonl): the number to bring down
+    appendFile(mine(join(STATE_DIR, 'usage.jsonl')), JSON.stringify({ at: new Date().toISOString(), what: `answer:${topic}${fail ? ':failed' : ''}`, id: target, s: Math.round((Date.now() - began) / 1000) }) + '\n', () => {})
     if (fail) { d.error = fail; d.failed = 'answer'; save(target); return }
     try {
       const m = JSON.parse(out.trim().split('\n').pop()!) as { structured_output?: { reply: string; stage: Stage; status: string; summary: string; steer?: string | null; actions?: Action[]; adr?: Adr; perPr?: PerPr[] }; total_cost_usd?: number; result?: string }

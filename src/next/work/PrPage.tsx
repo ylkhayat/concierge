@@ -1,13 +1,14 @@
 // The PR page in the next design: everything the current one knows and can do (usePrThread), said once. One status
 // chip and one sentence in the header, one action chosen by the flow's next step, the rest behind "more"; the
 // conversation in the page's one scroll, the box on the floor.
-import { ArrowUpRight, BookOpen, Bookmark, Check, ChevronLeft, ChevronRight, EyeOff, FileText, FileDiff, GitPullRequest, History, Layers, MessagesSquare, Play, Reply, RotateCcw, Rows3, Send, Shapes, Split, SquareKanban, SquareTerminal, Upload, Wand, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Bookmark, Check, ChevronLeft, ChevronRight, EyeOff, FileText, FileDiff, GitPullRequest, History, Layers, ListChecks, MessagesSquare, Play, Reply, RotateCcw, Rows3, Send, Shapes, Split, SquareKanban, SquareTerminal, Upload, Wand, type LucideIcon } from 'lucide-react'
 import { Children, cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { Overlay } from '../../../server/explain.ts'
 import type { Now, OfferedStep } from '../../../server/contract.ts'
 import type { FlowAction } from '../../../server/flow.ts'
 import type { Act } from '../../act.ts'
 import { useAct } from '../../act.ts'
+import { Check as CheckSheet, useCheck } from './Check.tsx'
 import { useArm } from '../../arm.tsx'
 import { ActivityFeed, FeedMode } from '../../components/ActivityFeed.tsx'
 import { LinkedPills } from '../../components/Linked.tsx'
@@ -49,7 +50,7 @@ import { groups } from './menu.ts'
 import { Tabs } from '../../components/Tabs.tsx'
 import { cardMark, Details, named, questionNodes, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
-import { Board, boardFocus, boardKeys } from './Board.tsx'
+import { Board, boardFocus, boardKeys, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
 import { changeNodes, type WNode } from './whiteboard.ts'
 import { concernsOf, feedbackNodes, linesOf, progressOf, settled } from './feedback.ts'
@@ -65,8 +66,8 @@ const ExplainSlide = lazy(() => import('./ExplainSlide.tsx')) // (the map, the t
 
 // the sheets that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
 // the picture with a way back (the description, the ticket it ships; from Explain: how it changed direction)
-type Sheet = 'stack' | 'domain' | 'description' | 'ticket' | 'turns'
-const SHEETS: Sheet[] = ['stack', 'domain', 'description', 'ticket', 'turns']
+type Sheet = 'stack' | 'check' | 'domain' | 'description' | 'ticket' | 'turns'
+const SHEETS: Sheet[] = ['stack', 'check', 'domain', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; sheet?: Sheet }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: Partial<Record<Role, Place>> = {}
@@ -418,7 +419,11 @@ export function NextPrThread(given: PrThreadProps) {
   )
 
   // --- the sheets ---------------------------------------------------------------------------------------------------
+  const checks = useCheck(pr.mine ? undefined : pr.id), toPost = checks.filter((f) => !f.dropped).length
   const sheets: SheetDef[] = [
+    ...(checks.length ? [{ id: 'check', label: 'Check', title: `What to check, ${checks.length} ${checks.length === 1 ? 'finding' : 'findings'}`, icon: ListChecks, keys: 'k', button: true, tip: 'The review’s findings, the gravest first',
+      ...(toPost ? { mark: { dot: (checks.some((f) => !f.dropped && (f.sev === 'blocker' || f.sev === 'high')) ? 'fail' : 'wait') as 'fail' | 'wait', count: toPost, tip: `${toPost} to post`, word: `${toPost} findings to post` } } : {}),
+      body: <CheckSheet id={pr.id} list={checks} onBoard={(path) => { setPlace({ slide: 'board' }); setTimeout(() => boardShow(path), 0) }} /> }] : []),
     ...(stack ? [{ id: 'stack', label: 'Stack', title: `The stack, ${items.length} PRs`, icon: Layers, keys: 's', button: true, tip: 'Its PRs, bottom to top',
       ...(stackNext ? { mark: { dot: 'wait' as const, count: covers.length, tip: `${covers.length} PRs of the stack wait on you`, word: `${covers.length} PRs waiting on you` } } : {}),
       body: <div className="work-pane work-pane-pad space-y-3">{stackNext}<StackList items={items} current={pr.id} onOpen={openItem} /></div> }] : []),
