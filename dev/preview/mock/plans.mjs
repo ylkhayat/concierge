@@ -130,6 +130,11 @@ export const epics = [
 ]
 export const big = {
   id: 'p2',
+  // planned here since it was last written: what Linear does not have yet (server/planSync.ts)
+  pending: [
+    { kind: 'update', id: 'AC-1400', title: 'Edited here', what: ['title', 'estimate 2 → 5'], patch: {} },
+    { kind: 'link', id: 'a>b', title: 'One before the other', what: ['dependency'], from: 'a', to: 'b' },
+  ],
   title: 'Acme for Desktop: Administration',
   method: 'agile',
   members: [

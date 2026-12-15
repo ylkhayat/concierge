@@ -1856,6 +1856,12 @@ http
     if (p === '/plans/p1')
       return json(res, {
         ...plan,
+        // what Linear does not have yet (server/planSync.ts): the header's Write says how many
+        pending: [
+          { kind: 'create', id: 't9', title: 'Pause and resume show in the activity log', what: ['new'] },
+          { kind: 'update', id: 't1', title: 'Admin pauses a member', what: ['priority medium → high'], patch: {} },
+          { kind: 'link', id: 't1>t2', title: 'Pause before resume', what: ['dependency'], from: 't1', to: 't2' },
+        ],
         ties: [{ to: 'p2', kind: 'feeds' }],
         tied: [
           {

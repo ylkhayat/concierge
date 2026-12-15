@@ -35,11 +35,8 @@ test('a move ranks, re-parents, re-prioritises and assigns, Linear items too, on
   const n = q.nodes.find((x) => x.id === 'L-1')!
   assert.deepEqual([n.rank, n.parent, n.priority, n.assignee, n.assigneeId], [-1, 'e2', 1, 'Mira', 'u1'])
   assert.equal(p.nodes.find((x) => x.id === 'L-1')!.parent, 'e1') // the plan itself is untouched
-  // update still leaves Linear items alone
-  assert.equal(
-    applyAll(p, [{ op: 'update', id: 'L-1', title: 'x' }]).nodes.find((x) => x.id === 'L-1')!.title,
-    'In Linear',
-  )
+  // an item in Linear is changed here like any other (the change is written there at the next Write, planSync.ts)
+  assert.equal(applyAll(p, [{ op: 'update', id: 'L-1', title: 'x' }]).nodes.find((x) => x.id === 'L-1')!.title, 'x')
 })
 
 test('cut puts it under one Later epic at the lowest priority, and back where it was', () => {

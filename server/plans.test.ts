@@ -1,3 +1,4 @@
+import { pendingOf } from './planSync.ts'
 import assert from 'node:assert/strict'
 import { withinRules } from './planRules.ts'
 import { test } from 'node:test'
@@ -98,7 +99,12 @@ test('an existing project comes in as the map: milestones, epics, tickets, block
   assert.equal(get('ENG-3').parent, 'm:M1xxxx')
   assert.equal(get('ENG-1').parent, 'g')
   assert.deepEqual(p.links, [{ from: 'ENG-2', to: 'ENG-3' }])
-  assert.ok(!apply(p, { op: 'update', id: 'ENG-2', title: 'x' }, 'you')) // in Linear: changed there
+  // in Linear: changed here all the same, pending until it is written; and a later read of Linear keeps the change
+  assert.ok(apply(p, { op: 'update', id: 'ENG-2', title: 'Renamed here' }, 'you'))
+  assert.deepEqual(
+    pendingOf(p).map((x) => [x.id, x.what.join()]),
+    [['ENG-2', 'title']],
+  )
   assert.ok(!apply(p, { op: 'remove', id: 'ENG-2' }, 'agent'))
   mergeProject(p, pr, 'me') // again: nothing doubles
   assert.equal(p.nodes.length, 5)

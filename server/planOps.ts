@@ -19,6 +19,7 @@ export type PlanNode = {
   rank?: number // its place in the order of work (lower first); unset: by priority, then where it sits
   assigneeId?: string // in Linear: who it is assigned to (assignee: their name)
   cutFrom?: string // cut to Later: the node it sat under, to put it back
+  synced?: import('./planSync.ts').Synced // as its tracker last had it (planSync.ts): what differs since is pending
   // the planning best practices the planner fills: how much it is worth (RICE, effort being the estimate), what kind of
   // must it is (MoSCoW), and when it belongs (now, next, later)
   rice?: { reach: number; impact: number; confidence: number }
@@ -39,6 +40,7 @@ export type Plan = {
   redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
   tied?: import('./planTies.ts').Tied[] // the plans tied to it from either end, as the page gets it; never kept
   flow?: import('./planFlow.ts').Flow // where it stands among the others, as the page gets it; never kept
+  pending?: import('./planSync.ts').Pending[] // what its tracker does not have yet, as the page gets it; never kept
   id: string
   title: string
   brief: string
@@ -61,6 +63,9 @@ export type Plan = {
   // the tracker's blocks that reach out of the plan (planFlow.ts): "node>trackerId" (its node blocks that issue) and
   // "trackerId>node" (that issue blocks its node); kept at each read of the tracker
   outside?: string[]
+  tiesWritten?: string[] // the ties written to Linear as project dependencies ("kind>plan")
+  unwritable?: string[] // dependencies and ties the tracker refused: not asked again at every Write
+  toWrite?: Op[] // the planner's other Linear writes (op linear-write) from applied drafts: made at the next Write
   // in Linear: the project its tickets are in, and the projects Linear says come before it (project dependencies)
   linearProject?: string
   projectBefore?: string[]
@@ -315,16 +320,13 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
     case 'update': {
       const n = p.nodes.find((x) => x.id === o.id)
       if (!n) return false
-      // in Linear: its words change there (and sync back); only the planning fields, which live here, change here
-      // its name too stays Linear's: no short label of the planner's (the board shows its title there)
-      if (n.created) {
-        const { short: _s, ...b } = best(o)
-        if (!Object.keys(b).length) return false
-        Object.assign(n, b)
-        return true
-      }
+      // in its tracker already: it changes here all the same, and the change is written there at the next Write
+      // (planSync.ts). Only its short label stays out: its name is its title, as its tracker shows it
       const { op: _, id: __, parent, short: _s, rice: _r, moscow: _m, horizon: _h, covers: _c, risk: _k, ...rest } = o
-      Object.assign(n, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)), best(o), { by })
+      const mine = n.created ? (({ short: _x, ...b }) => b)(best(o)) : best(o)
+      const fields = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+      if (n.created && !Object.keys(mine).length && !Object.keys(fields).length && parent === undefined) return false
+      Object.assign(n, fields, mine, { by })
       if (n.refine === '') delete n.refine
       if (parent !== undefined) {
         if (!parent) delete n.parent
