@@ -25,6 +25,8 @@ import {
   SwatchBook,
   Undo2,
   type LucideIcon,
+  AlertTriangle,
+  Server,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
@@ -66,7 +68,7 @@ import { appColor } from '../appColor.ts'
 import { workspaceFor, type DesignFrom, type DesignView, type Visuals } from '../modes.ts'
 import { useApi } from '../query.ts'
 import { currentRole, ready, ROLES, setRole, useRole, type Role, type RolesView } from '../role.ts'
-import { scopeDefault } from '../scope.ts'
+import { scopeDefault, setScope, useScope } from '../scope.ts'
 import { shortcuts } from '../shortcuts.ts'
 import { toast, TOASTER } from '../toast.ts'
 import { Caught } from '../ui/Caught.tsx'
@@ -82,7 +84,7 @@ import { Open, type Opened } from './shell/Open.tsx'
 import { BottomBar, Rail, type Place } from './shell/Rail.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { AlertsButton, AlertsPopover } from './shell/Alerts.tsx'
-import { StatusButton, StatusPopover, toggleStatus } from './shell/Status.tsx'
+import { fixOf, TroubleButton, useTroubles } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
 import './shell/shell.css'
@@ -453,8 +455,7 @@ export function NextApp() {
 
   // ── keys: the old shell's, with the new places (g i, g w) and a list that is walked before it is opened ─────────
   const workList = useRef<WorkList>({ query: '', tab: 'review' })
-  const statusPop = useRef<HTMLDivElement>(null),
-    alertsPop = useRef<HTMLDivElement>(null),
+  const alertsPop = useRef<HTMLDivElement>(null),
     bar = useRef<HTMLElement>(null)
   const chord = useRef(0)
   const onKey = useStable((e: KeyboardEvent) => {
@@ -643,6 +644,8 @@ export function NextApp() {
       onSelect: () => pickRepo(r),
     })),
   ]
+  const troubles = useTroubles()
+  const { scope, several } = useScope()
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
     ...(joined.length > 1
@@ -684,6 +687,17 @@ export function NextApp() {
     },
     ...(theme !== 'system'
       ? [{ id: 'theme:system', label: 'Match the system theme', icon: Monitor, onSelect: () => setTheme('system') }]
+      : []),
+    // several machines: which repositories the lists show (this machine's, or every machine's)
+    ...(several
+      ? [
+          {
+            id: 'scope',
+            label: scope === 'fleet' ? 'Show this machine only' : 'Show every machine',
+            icon: Server,
+            onSelect: () => setScope(scope === 'fleet' ? 'here' : 'fleet'),
+          },
+        ]
       : []),
     { id: 'settings', label: 'Settings', icon: Settings2, onSelect: openSettings },
     { separator: true },
@@ -819,7 +833,7 @@ export function NextApp() {
           foot={
             <>
               <AlertsButton pop={alertsPop} labelled={labelled} />
-              <StatusButton pop={statusPop} labelled={labelled} />
+              <TroubleButton labelled={labelled} onSettings={setSettingsOpen} />
               <Menu
                 variant="ghost"
                 label="You"
@@ -1026,24 +1040,16 @@ export function NextApp() {
             ...own.map((p) => ({ id: p.key, label: p.label, icon: p.icon, keys: p.keys, onSelect: p.go })),
             ...moreItems,
             { separator: true },
-            {
-              id: 'status',
-              label: 'Status',
-              icon: Pulse,
-              hint: 'The sync, this machine, spend and load',
-              onSelect: () => toggleStatus(statusPop.current, bar.current, { side: 'top', align: 'end' }),
-            },
+            ...troubles.map((t) => ({
+              id: `trouble:${t.id}`,
+              label: t.says,
+              icon: AlertTriangle,
+              onSelect: fixOf(t, setSettingsOpen) ?? (() => {}),
+            })),
             ...youItems.slice(1),
           ])}
         />
       )}
-      <StatusPopover
-        pop={statusPop}
-        me={me}
-        refresh={refresh}
-        onSettings={setSettingsOpen}
-        onAgents={() => go('agents')}
-      />
       <AlertsPopover
         pop={alertsPop}
         onOpen={openAlert}

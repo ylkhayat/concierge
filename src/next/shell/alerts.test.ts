@@ -149,27 +149,30 @@ test('notify: the words and the icon', () => {
   assert.ok(iconOf('warn').startsWith('data:image/svg+xml'))
 })
 
-import { overallOf, publishOf } from './statusState.ts'
-test('status: one word from the parts', () => {
+import { troublesOf } from './statusState.ts'
+test('health: nothing is said while all is well; what is wrong comes worst first, each with its fix', () => {
   const ok = { connected: true, syncFailed: false, syncPaused: false, claude: true, machinesDown: 0, budgetPct: 40 }
-  assert.deepEqual(overallOf(ok), { state: 'good', why: [] })
-  assert.deepEqual(overallOf({ ...ok, machinesDown: 1, budgetPct: 91 }), {
-    state: 'degraded',
-    why: ['1 machine down', 'Budget near the cap'],
-  })
-  assert.equal(overallOf({ ...ok, syncPaused: true }).state, 'degraded')
-  assert.equal(overallOf({ ...ok, claude: false }).state, 'degraded') // agents can still run on the token
-  assert.equal(overallOf({ ...ok, syncFailed: true }).state, 'down')
-  assert.equal(overallOf({ ...ok, connected: false, machinesDown: 2 }).state, 'down') // down outranks degraded
-  assert.equal(overallOf({ ...ok, claude: undefined, budgetPct: undefined }).state, 'good') // not read yet is not a problem
+  assert.deepEqual(troublesOf(ok), [])
+  assert.deepEqual(troublesOf({ ...ok, claude: undefined, budgetPct: undefined }), []) // not read yet is not a problem
   assert.deepEqual(
+    troublesOf({ ...ok, machinesDown: 1, budgetPct: 91, syncPaused: true }).map((t) => [t.id, t.fix]),
     [
-      publishOf(undefined),
-      publishOf({}),
-      publishOf({ publish: false }),
-      publishOf({ publish: 'on' }),
-      publishOf({ publish: { readOnly: true } }),
+      ['machines', 'machines'],
+      ['budget', 'usage'],
+      ['paused', undefined],
     ],
-    [undefined, undefined, 'Read-only', 'On', 'Read-only'],
+  )
+  assert.equal(troublesOf({ ...ok, connected: false, syncFailed: true, machinesDown: 2 })[0].id, 'offline')
+  assert.equal(troublesOf({ ...ok, connected: false, syncFailed: true }).length, 1) // offline: the sync is not known
+  assert.equal(troublesOf({ ...ok, claude: false, budgetPct: 100 })[0].id, 'claude')
+  assert.equal(troublesOf({ ...ok, budgetPct: 100 })[0].tone, 'fail')
+  // a tab older than its server reloads; only when it is current is a newer release offered
+  assert.deepEqual(
+    troublesOf({ ...ok, stale: true, behind: true }).map((t) => t.id),
+    ['reload'],
+  )
+  assert.deepEqual(
+    troublesOf({ ...ok, behind: true }).map((t) => t.id),
+    ['update'],
   )
 })
