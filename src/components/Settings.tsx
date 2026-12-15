@@ -21,10 +21,10 @@ import { ReviewIn } from './ReviewIn.tsx'
 import { usePhone } from './NextPanel.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api, type Health, type Theme, smooth } from '../lib.ts'
-import { LoadFail } from './Connections.tsx'
+import { api, designNow, type Health, type Theme, smooth } from '../lib.ts'
+import { Connections, LoadFail } from './Connections.tsx'
 import { ROW, RowFail } from '../ui/settings.tsx'
-import { MachinesSettings } from './MachinesSettings.tsx'
+import { LinearAgent, MachinesSettings, SharedKeys } from './MachinesSettings.tsx'
 import { Integrations } from '../settings/Integrations.tsx'
 import { LiveUpdates } from './LiveUpdates.tsx'
 import { SETTINGS } from '../copy.ts'
@@ -122,7 +122,10 @@ const NAV: { group: string; pages: Page[] }[] = [
       {
         id: 'connections',
         label: SETTINGS.connections,
-        hint: 'GitHub, Linear and the tools the agents can reach',
+        hint:
+          designNow() === 'next'
+            ? 'GitHub, Linear and the tools the agents can reach'
+            : 'Databases and services the agents can reach',
         icon: PlugZap,
       },
       {
@@ -484,9 +487,16 @@ export function SettingsDialog({
                           )}
                         </p>
                       ))}
-                    {tab === 'connections' && (
-                      <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
-                    )}
+                    {tab === 'connections' &&
+                      (designNow() === 'next' ? (
+                        <Integrations setup={setup} saveConfig={saveConfig} go={go} toast={toast} />
+                      ) : (
+                        <>
+                          <SharedKeys />
+                          <LinearAgent />
+                          <Connections toast={toast} />
+                        </>
+                      ))}
                     {tab === 'machines' && (
                       <>
                         <Access toast={toast} />

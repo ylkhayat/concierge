@@ -466,7 +466,10 @@ export function SharedKeys({
       <header className="px-0.5">
         <h3 className="text-small font-semibold text-fg-1">{heading}</h3>
         <p className="text-meta text-fg-3">
-          {hint ?? 'Kept once for every machine. Never shown, and removed from logs.'}
+          {hint ??
+            (only
+              ? 'Kept once for every machine. Never shown, and removed from logs.'
+              : 'GitHub’s and Linear’s, kept once for every machine. Never shown, and removed from logs.')}
         </p>
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
