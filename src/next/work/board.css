@@ -358,7 +358,8 @@
 .xb-tour-say .xb-md li > p { margin: 0; }
 .xb-tour-say .xb-md li + li { margin-top: 0.125rem; }
 /* --- the review threads in the lane (Board.tsx, Next.tsx): one line each between the path and the ways --- */
-.xb-dock[data-map]:has(.nx[data-reviews]) { height: clamp(15rem, 46%, 22rem); }
+/* (by what the work has, not by what the lane shows now: a tour's line or a picked thread keeps the lane's height) */
+.xb-dock[data-map][data-reviews] { height: clamp(15rem, 46%, 22rem); }
 .nx[data-reviews] .nx-in { grid-template-columns: minmax(10rem, 13rem) minmax(0, 1.25fr) minmax(0, 1fr); }
 .nx-revs { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 0.125rem; }
 .nx-rev-list { display: flex; min-height: 0; flex-direction: column; }
