@@ -179,14 +179,33 @@ const keyOf = (r: Run) => (r.entity === 'exec' ? `exec:${r.run}` : r.id)
 
 async function withSkills(list: Run[]): Promise<Run[]> {
   const out: Run[] = []
+  const old = (r: Run) => !(r.skills || !ENDED.has(r.to) || (r.entity !== 'job' && r.entity !== 'exec') || !r.startedAt)
+  // an item's log holds all its runs: read once for the span of those not read yet, not once per run
+  const span = new Map<string, { from: string; to: string }>()
   for (const r of list) {
-    if (r.skills || !ENDED.has(r.to) || (r.entity !== 'job' && r.entity !== 'exec') || !r.startedAt) {
+    if (!old(r) || backfilled.has(`${keyOf(r)}|${r.run}`)) continue
+    const s = span.get(keyOf(r))
+    span.set(keyOf(r), {
+      from: s && s.from < r.startedAt! ? s.from : r.startedAt!,
+      to: s && s.to > r.at ? s.to : r.at,
+    })
+  }
+  const logs = new Map<string, Awaited<ReturnType<typeof activityBetween>>>()
+  const ids = [...span.keys()]
+  for (let i = 0; i < ids.length; i += 8)
+    await Promise.all(
+      ids
+        .slice(i, i + 8)
+        .map(async (id) => logs.set(id, await activityBetween(id, span.get(id)!.from, span.get(id)!.to))),
+    )
+  for (const r of list) {
+    if (!old(r)) {
       out.push(r)
       continue
     }
     const k = `${keyOf(r)}|${r.run}`
     if (!backfilled.has(k)) {
-      const acts = await activityBetween(keyOf(r), r.startedAt, r.at)
+      const acts = (logs.get(keyOf(r)) ?? []).filter((a) => a.at >= r.startedAt! && a.at <= r.at)
       const s = new Set<string>()
       let steers = 0
       for (const a of acts) {
@@ -233,7 +252,30 @@ async function installed(): Promise<Installed[]> {
 }
 
 /** Everything the Skills workspace shows, for the last `days`, with the same span before it for the trend. */
-export async function skillsView(days: number) {
+export function skillsView(days: number): Promise<Awaited<ReturnType<typeof readView>>> {
+  // reading every run's log takes seconds: one read at a time per period, kept two minutes, and after that the last
+  // answer is given at once while the next is read
+  const c = views.get(days)
+  if (c?.value && Date.now() - c.at < 2 * 60_000) return Promise.resolve(c.value)
+  const reading =
+    c?.reading ??
+    readView(days)
+      .then((value) => (views.set(days, { value, at: Date.now() }), value))
+      .catch((e) => {
+        views.set(days, { value: c?.value, at: c?.at ?? 0 })
+        throw e
+      })
+  views.set(days, { value: c?.value, at: c?.at ?? 0, reading })
+  if (c?.value) reading.catch(() => {})
+  return c?.value ? Promise.resolve(c.value) : reading
+}
+const views = new Map<
+  number,
+  { value?: Awaited<ReturnType<typeof readView>>; at: number; reading?: Promise<Awaited<ReturnType<typeof readView>>> }
+>()
+/** Forget what was read (a skill was removed or changed): the next ask reads again. */
+export const forgetViews = () => views.clear()
+async function readView(days: number) {
   const both = await withSkills((await runs(days * 2)).filter((r) => r.entity === 'job' || r.entity === 'exec'))
   const since = new Date(Date.now() - days * DAY).toISOString()
   const list = both.filter((r) => r.at >= since),

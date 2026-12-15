@@ -1,10 +1,14 @@
 // The skillsAdvice routes, out of server/index.ts: mounted on the API there.
-import { improveSkill, removeSkill, skillsView, suggestSkills } from '../skills.ts'
+import { forgetViews, improveSkill, removeSkill, skillsView, suggestSkills } from '../skills.ts'
 import { mustChange } from '../roles.ts'
 import { save, state } from '../store.ts'
 import type { Hono as App } from 'hono'
 
 export function skillsAdviceRoutes(app: App) {
+  // read once shortly after the start and kept fresh, so the Skills page opens at once instead of after the read
+  const warm = () => void skillsView(30).catch(() => {})
+  setTimeout(warm, 20_000).unref()
+  setInterval(warm, 5 * 60_000).unref()
   // the skills: how they are used and how well they work (skills.ts); proposals, written on demand by the small model
   app.get('/skills/view', async (c) => c.json(await skillsView(Math.min(90, Number(c.req.query('days')) || 30))))
   // proposals take a minute or two: written in the background and kept (state.skillAdvice), so leaving the page loses
@@ -44,7 +48,9 @@ export function skillsAdviceRoutes(app: App) {
     const { name } = await c.req.json<{ name: string }>()
     try {
       mustChange(String(name))
-      return c.json({ said: await removeSkill(String(name)) })
+      const said = await removeSkill(String(name))
+      forgetViews() // the list no longer has it
+      return c.json({ said })
     } catch (e) {
       return c.json({ error: (e as Error).message }, 400)
     }

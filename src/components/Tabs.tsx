@@ -41,8 +41,19 @@ export function Tabs<T extends string>({
   const [pill, setPill] = useState<{ left: number; width: number }>()
   const at = options.findIndex((o) => o.id === value)
   useLayoutEffect(() => {
-    const el = box.current?.querySelectorAll<HTMLButtonElement>('[data-tab]')[at]
-    setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : undefined)
+    const measure = () => {
+      const el = box.current?.querySelectorAll<HTMLButtonElement>('[data-tab]')[at]
+      setPill((was) => {
+        const now = el ? { left: el.offsetLeft, width: el.offsetWidth } : undefined
+        return was?.left === now?.left && was?.width === now?.width ? was : now
+      })
+    }
+    measure()
+    // a full-width row follows its column: when that is resized (a list that goes beside its item), the pill follows
+    if (!box.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(box.current)
+    return () => ro.disconnect()
   }, [at, options.length, ...options.map((o) => o.id)])
   const pad = size === 'sm' ? 'px-2 py-0.5 text-meta' : 'px-3 py-1 text-small'
   return (
