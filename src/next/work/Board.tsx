@@ -389,11 +389,34 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const [marked, setMarked] = useState<string>()
   useEffect(() => {
     const mark = (e: Event) => setMarked((e as CustomEvent<string | undefined>).detail)
-    const show = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (treeNow.current.nodes.has(k)) { setCur(k); setPick({ at: 'node', key: k, q: 'what' }) } }
+    const show = (e: Event) => { const path = (e as CustomEvent<string>).detail; if (!goFile.current(path) && mapNow.current && mapNow.current.lens !== 'technical') { pendingFile.current = path; mapNow.current.setLens('technical') } }
     bus.addEventListener('mark', mark); bus.addEventListener('show', show)
     return () => { bus.removeEventListener('mark', mark); bus.removeEventListener('show', show) }
   }, [])
-  const markNode = useMemo(() => !marked ? undefined : laid.items.filter((i) => i.node && (i.node === marked || marked.startsWith(`${i.node}/`))).sort((a, b) => b.node!.length - a.node!.length)[0]?.node, [marked, laid])
+  // "On the board" from a step beside: the box that holds its file (by key, or by the files a box stands for), its
+  // ancestors opened so it is in sight, picked. Under the other lens (files live in Technical): the lens turns first.
+  const mapNow = useRef(map); mapNow.current = map
+  const pendingFile = useRef<string | undefined>(undefined)
+  const goFile = useRef<(path: string) => boolean>(() => false)
+  goFile.current = (path) => {
+    const base = path.split('/').pop()!
+    let best: string | undefined, score = 0
+    for (const n of tree.nodes.values()) {
+      if (n.kind === 'thread') continue
+      const files = n.key === path ? [path] : n.paths ?? n.term?.proof?.map((x) => x.file) ?? []
+      const hit = files.some((f) => f === path) ? 3 : files.some((f) => f.endsWith(`/${path}`) || path.endsWith(`/${f}`)) ? 2 : files.some((f) => f.split('/').pop() === base) ? 1 : 0
+      const sc = hit * 1000 + (hit ? 500 - Math.min(499, files.length * 10) + n.key.length / 100 : 0) // (the box that stands for the fewest files: the most exact)
+      if (sc > score) { score = sc; best = n.key }
+    }
+    if (!best) return false
+    const up: string[] = []; for (let k = tree.nodes.get(best)?.parent; k; k = tree.nodes.get(k)?.parent) up.push(k)
+    const key = best
+    setHand((h) => ({ ...h, focus: h.focus && key.startsWith(`${h.focus}/`) ? h.focus : null, open: new Set([...h.open, ...up]), closed: new Set([...h.closed].filter((k) => !up.includes(k))) }))
+    setCur(key); setPick({ at: 'node', key, q: 'what' }); root.current?.focus({ preventScroll: true })
+    return true
+  }
+  useEffect(() => { const p = pendingFile.current; if (p && map?.lens === 'technical') { pendingFile.current = undefined; goFile.current(p) } }, [map?.lens, tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  const markNode = useMemo(() => !marked ? undefined : laid.items.filter((i) => i.node && (i.node === marked || marked.startsWith(`${i.node}/`) || (tree.nodes.get(i.node)?.paths ?? tree.nodes.get(i.node)?.term?.proof?.map((x) => x.file))?.some((f) => f === marked || f.endsWith(`/${marked}`) || marked.endsWith(`/${f}`)))).sort((a, b) => b.node!.length - a.node!.length)[0]?.node, [marked, laid])
 
   const [revHot, setRevHot] = useState<string>() // a review row under the pointer or the focus (the lane): the pointer goes to its box
   const on = (map && revHot) || view.at || view.focus || tree.roots[0]
