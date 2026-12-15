@@ -838,7 +838,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           </section>
           </div>
         )}
-      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && !tour && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}
+      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} data-reviews={map && laneRevs ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && !tour && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}
         {map && tour ? (
           <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span><span className="xb-tourline-keys" aria-hidden><Kbd keys="←" /><Kbd keys="→" /></span>
             {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
