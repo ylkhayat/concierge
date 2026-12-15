@@ -127,7 +127,7 @@ export function Flow(p: FlowProps) {
       <div className="pf-actors" data-narrow={geo.narrow ? '' : undefined} style={{ top: geo.top - geo.chip - 4, height: geo.chip }}>
         {geo.actors.map((a) => {
           const chip = <span className="pf-actor" style={{ left: a.x - a.w / 2, width: a.w }}><span>{a.text}</span></span>
-          return a.short ? <Tip key={a.name} focusable side="bottom" text={a.name} className="pf-actor-tip">{chip}</Tip> : <span key={a.name} className="contents">{chip}</span>
+          return a.short || a.cut ? <Tip key={a.name} focusable side="bottom" text={a.name} className="pf-actor-tip">{chip}</Tip> : <span key={a.name} className="contents">{chip}</span>
         })}
       </div>
       <svg className="pf-lines" width={w} height={geo.h} aria-hidden>
