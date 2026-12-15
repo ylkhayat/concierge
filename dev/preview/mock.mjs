@@ -3626,6 +3626,22 @@ http
         })),
       })
     if (/^\/plans\/p\d\/tracker$/.test(p)) return json(res, { ...plan })
+    if (/^\/plans\/p\d\/ask$/.test(p)) {
+      const at = new Date().toISOString()
+      return json(res, {
+        ...plan,
+        messages: [
+          ...plan.messages,
+          { who: 'you', text: (await bodyOf(req))?.text ?? 'What does it deliver?', at, quick: true },
+          {
+            who: 'agent',
+            text: 'It delivers pause and resume for a member seat. Order: pause first, then resume, then the filter. Still open: what a paused member sees when they try to sign in.',
+            at,
+            quick: true,
+          },
+        ],
+      })
+    }
     if (p === '/plans/p2') return json(res, big)
     if (p === '/plans/p1')
       return json(res, {

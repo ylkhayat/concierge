@@ -32,12 +32,15 @@ export function PlanBoard({
   selected,
   onSelect,
   onAsk,
+  asking,
 }: {
   p: Plan
   /** the stream cut work sits under: left off the board */ later?: string
   selected?: string
   onSelect: (id: string) => void
-  /** one question about a stream, put to the planner; none while it can't be asked */ onAsk?: (text: string) => void
+  /** one quick question about a stream (answered at once, the planner not started); none where it can't be asked */
+  onAsk?: (text: string, about: string) => void
+  /** the stream whose question is being answered */ asking?: string
 }) {
   const ground = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ w: 0, h: 0 })
@@ -108,11 +111,11 @@ export function PlanBoard({
                     variant="ghost"
                     size="sm"
                     icon={MessageCircleQuestion}
-                    label={`Ask the planner about ${s.name}`}
+                    label={`A quick answer about ${s.name}`}
+                    busy={asking === s.id}
+                    disabled={!!asking && asking !== s.id}
                     onClick={() =>
-                      onAsk(
-                        `Walk me through the stream "${s.name}": what it delivers, the order of its tickets, and what is still open or risky. Don't change the plan.`,
-                      )
+                      onAsk(`What does "${s.name}" deliver, in what order, and what is still open or risky?`, s.id)
                     }
                   />
                 )}

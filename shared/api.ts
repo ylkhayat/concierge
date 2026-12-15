@@ -64,6 +64,8 @@ export const PlanFields = v.looseObject({
 /** POST /plans/:id/project: the Linear project (or GitHub Project) a plan contributes to. */
 export const PlanProject = v.looseObject({ project: text })
 /** POST /plans/:id/scenario, /scenario/add, /edit: moves on the board (each op is checked by the plan, not here). */
+/** POST /plans/:id/ask: a quick question about the plan, or about one stream or ticket of it (about: its id). */
+export const PlanAsk = v.looseObject({ text, about: v.optional(v.string()) })
 export const PlanOps = v.looseObject({ ops: v.optional(v.array(v.looseObject({}))) })
 /** POST /plan-rules: a workspace's planning rules; only those sent change. */
 export const PlanRulesBody = v.looseObject({ owner: text, rules: some })

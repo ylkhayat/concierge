@@ -133,6 +133,11 @@ export function Chat({
   }
   const asks = p.busy ? [] : (p.asks ?? [])
   const gaps = p.busy ? [] : (p.gaps ?? [])
+  // a quick answer (server/plans.ts quickAsk) says what it is: the small model, the planner not started
+  const quickAt = new Set(p.messages.filter((m) => m.quick && m.who === 'agent').map((m) => m.at))
+  const quickNote = (a: Activity) =>
+    a.kind === 'text' &&
+    quickAt.has(a.at) && <p className="px-4 pb-1 text-micro text-fg-4">Quick answer · the draft is untouched</p>
   const feed: Activity[] = [
     ...p.messages.map((m): Activity =>
       m.who === 'you'
@@ -303,8 +308,10 @@ export function Chat({
                     toast={toast}
                     pin={false}
                     after={(a) =>
-                      a.turn && (
+                      a.turn ? (
                         <TurnChanges id={p.id} turn={a.turn} onSelect={onSelect} onReplay={onReplay} narrow={narrow} />
+                      ) : (
+                        quickNote(a)
                       )
                     }
                   />
@@ -396,7 +403,11 @@ export function Chat({
                   toast={toast}
                   pin={false}
                   after={(a) =>
-                    a.turn && <TurnChanges id={p.id} turn={a.turn} onSelect={onSelect} onReplay={onReplay} />
+                    a.turn ? (
+                      <TurnChanges id={p.id} turn={a.turn} onSelect={onSelect} onReplay={onReplay} />
+                    ) : (
+                      quickNote(a)
+                    )
                   }
                 />
               )}
