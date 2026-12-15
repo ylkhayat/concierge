@@ -401,3 +401,16 @@
   .nx[data-reviews] .nx-go :is(button, a) { white-space: nowrap; }
 }
 .xb-tourline-keys { display: inline-flex; flex: none; gap: 0.125rem; margin-right: auto; }
+/* the bubble: the agent talking from its pointer (one layer with it), a tail toward the tip in the bubble's own surface */
+.xb-tourfollow { position: absolute; top: 0; left: 0; z-index: 7; width: 0; height: 0; will-change: transform; }
+.xb-tourfollow > .xb-tourcard { z-index: auto; }
+.xb-tourcard::before { content: ''; position: absolute; width: 0.75rem; height: 0.75rem; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+.xb-tourcard[data-side='br']::before { top: -3px; left: -3px; }
+.xb-tourcard[data-side='bl']::before { top: -3px; right: -3px; }
+.xb-tourcard[data-side='tr']::before { bottom: -3px; left: -3px; }
+.xb-tourcard[data-side='tl']::before { bottom: -3px; right: -3px; }
+.xb-tourcard[data-travel] { min-width: 0; padding: 0.25rem 0.625rem; }
+.xb-tour-dots-travel { font-size: var(--text-meta); line-height: 1; color: var(--fg-3); letter-spacing: 0.1em; }
+.xb-tour-head { align-items: center; gap: 0.5rem; }
+.xb[data-touring] .xb-tag, .xb[data-touring] .xb-pill { opacity: 0; pointer-events: none; transition: opacity 160ms; }
+@media (prefers-reduced-motion: reduce) { .xb[data-touring] .xb-tag, .xb[data-touring] .xb-pill { transition: none; } }

@@ -75,3 +75,19 @@ test('depth: the question says how many steps at most; the answer is merged down
   assert.equal(tourFrom(owner, places, 'work', 2).length, 2)
   assert.equal(tourFrom('Yes: it is green.', places, 'work', 4).length, 1)
 })
+
+test('the bubble hangs from the pointer: its corner ~12px from the tip, off the target, inside the board', async () => {
+  const { bubbleAt } = await import('./tour.ts')
+  const board = { x: 0, y: 0, w: 800, h: 500 }, size = { w: 300, h: 120 }
+  const corner = (b: { x: number; y: number; side: string }) => Math.hypot(b.side.includes('r') ? b.x : b.x + size.w, b.side.startsWith('b') ? b.y : b.y + size.h)
+  // room below and right: there
+  const a = bubbleAt({ x: 100, y: 100 }, size, { x: 40, y: 70, w: 200, h: 34 }, board)
+  assert.equal(a.side, 'br'); assert.ok(corner(a) <= 14)
+  // at the board's foot: above; at its right edge: to the left
+  assert.equal(bubbleAt({ x: 100, y: 450 }, size, undefined, board).side, 'tr')
+  assert.equal(bubbleAt({ x: 700, y: 100 }, size, undefined, board).side, 'bl')
+  // the target under the tip, below it: never over it, even if that leaves the board's room
+  const t = bubbleAt({ x: 100, y: 100 }, size, { x: 0, y: 105, w: 800, h: 300 }, board)
+  assert.ok(t.side.startsWith('t'))
+  for (const b of [a, t]) assert.ok(corner(b) <= 14)
+})

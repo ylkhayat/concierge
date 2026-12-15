@@ -94,3 +94,21 @@ export function tourFrom(md: string, places: Place[], root: string, cap = MAX_TO
   }
   return steps
 }
+
+type Box = { x: number; y: number; w: number; h: number }
+export type Side = 'br' | 'bl' | 'tr' | 'tl'
+const GAP = { x: 10, y: 8 } // the bubble's nearest corner from the pointer's tip: about 12.8px
+const cut = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+/** Where the tour's bubble goes, as its top-left corner from the pointer's tip, and on which side: its nearest corner ~12px
+ *  from the tip, never over the target (the step's box title), inside the board when a side allows; past that, on the side
+ *  that covers least of the board's edge, then of what else to keep clear (`avoid`: the next step's box). */
+export function bubbleAt(tip: { x: number; y: number }, size: { w: number; h: number }, target: Box | undefined, board: Box, avoid: Box[] = []): { x: number; y: number; side: Side } {
+  const at: Record<Side, { x: number; y: number }> = { br: { x: GAP.x, y: GAP.y }, tr: { x: GAP.x, y: -GAP.y - size.h }, bl: { x: -GAP.x - size.w, y: GAP.y }, tl: { x: -GAP.x - size.w, y: -GAP.y - size.h } }
+  const score = (s: Side) => {
+    const b = { x: tip.x + at[s].x, y: tip.y + at[s].y, ...size }
+    const out = size.w * size.h - cut(b, board)
+    return (target ? cut(b, target) : 0) * 1e6 + out * 1e3 + avoid.reduce((n, a) => n + cut(b, a), 0)
+  }
+  const side = (['br', 'tr', 'bl', 'tl'] as Side[]).reduce((best, s) => (score(s) < score(best) ? s : best), 'br' as Side)
+  return { ...at[side], side }
+}
