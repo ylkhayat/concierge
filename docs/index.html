@@ -3,8 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concierge</title>
-<meta name="description" content="One place for your working day: your code, your tickets and your agents together. Concierge runs AI coding agents on your own machine through the work around a change (reviews, feedback on your PRs, tickets, plans) and stops wherever a decision is yours. It runs the tools you already use; nothing reaches your repositories or tickets until you click.">
+<title>Concierge: free, open-source AI code review and coding agent orchestrator</title>
+<meta name="description" content="Concierge is a free, open-source AI code review and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as PRs and explain each change with a guided walkthrough, using Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click.">
+<link rel="canonical" href="https://ylkhayat.github.io/concierge/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Concierge: free, open-source AI code review and coding agent orchestrator">
+<meta property="og:description" content="Concierge is a free, open-source AI code review and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as PRs and explain each change with a guided walkthrough, using Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click.">
+<meta property="og:url" content="https://ylkhayat.github.io/concierge/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Concierge", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux, Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/licenses/MIT", "url": "https://ylkhayat.github.io/concierge/", "codeRepository": "https://github.com/ylkhayat/concierge", "description": "Concierge is a free, open-source AI code review and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as PRs and explain each change with a guided walkthrough, using Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click."}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Concierge a free AI code review tool?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is MIT-licensed and runs on your own machine. An agent reviews each pull request you are asked to look at, ranks its findings so you see what to check first, and you decide what is posted. There is no per-review price: it uses the Claude, ChatGPT or Copilot plan you already have, or a local model."}}, {"@type": "Question", "name": "Which coding agents does it run?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex, GitHub Copilot's CLI and local models through Ollama. Add several accounts and it spreads the work across them, in parallel, each run in its own git worktree."}}, {"@type": "Question", "name": "Is it an agent orchestrator?", "acceptedAnswer": {"@type": "Answer", "text": "Yes: it queues work, runs agents in parallel on one or several machines, and brings every run back to one inbox. The difference is where it stops: each decision (post, approve, push, merge) waits for your click."}}, {"@type": "Question", "name": "Does it give a guided walkthrough of a pull request?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each PR is explained from two angles (what changes for users, which parts of the code it touches), drawn as a map you can ask questions on; the agent answers by walking you through the change step by step."}}, {"@type": "Question", "name": "Does it integrate with Linear and GitHub?", "acceptedAnswer": {"@type": "Answer", "text": "Both. GitHub pull requests, reviews, checks and webhooks are read live. Linear tickets appear as a board, a ticket's status follows the work (In Progress, In Review, Done), and you can delegate a ticket to Concierge from inside Linear: it runs on your machine and reports back in Linear's agent panel."}}, {"@type": "Question", "name": "Where does my code go?", "acceptedAnswer": {"@type": "Answer", "text": "It stays on your machine. Only what an agent run needs is sent to the provider account that runs it, the same as when you use that agent yourself."}}]}</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b5cf6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='18' cy='18' r='3'/><circle cx='6' cy='6' r='3'/><path d='M13 6h3a2 2 0 0 1 2 2v7'/><path d='M6 9v12'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -587,7 +595,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <div class="feat reveal" style="--h:293">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg></span>
         <h3>Reviews</h3>
-        <p>When someone requests your review, an agent prepares it. You read the findings, then post or approve with one click.</p>
+        <p>AI code review on your own machine: when someone requests your review, an agent prepares it. The findings come ranked, with what to check first on top; you keep or drop each one, then post or approve with one click.</p>
       </div>
       <div class="feat reveal" style="--h:268">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
@@ -660,6 +668,19 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     </div>
   </section>
 
+  <section id="integrations" class="wrap">
+    <div class="reveal">
+      <p class="kicker">Integrations</p>
+      <h2>Fits the workflow you already have.</h2>
+      <p class="sub">Concierge replaces none of your tools. GitHub and Linear stay the source of truth; it reads them live and writes back only what you approve.</p>
+    </div>
+    <div class="grid" style="margin-top:28px">
+      <div class="feat reveal" style="--h:268"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span><h3>Linear status sync</h3><p>A ticket's status follows the work: In Progress when an agent starts on it, In Review when its pull request opens, Done when everything is merged. Forward only, and a status you set by hand stays.</p></div>
+      <div class="feat reveal" style="--h:293"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span><h3>Delegate from Linear</h3><p>Install Concierge as an agent in your Linear workspace and delegate a ticket to it there. The run happens on your machine; its result and its questions show in Linear, and your answer there reaches the agent.</p></div>
+      <div class="feat reveal" style="--h:150"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span><h3>GitHub, live</h3><p>Pull requests, review threads and checks arrive by webhook the moment they change. Stacked PRs are kept aligned, and replies are posted to their threads when you say so.</p></div>
+    </div>
+  </section>
+
   <section id="fleet" class="wrap">
     <div class="reveal">
       <p class="kicker">Fleet</p>
@@ -704,6 +725,21 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <div class="step reveal"><h3>Keys are plain text</h3><p>In <code>~/.config/concierge/secrets.json</code> and your own <code>mcp.env</code>, scrubbed from logs but readable by the agents. Use the narrowest keys that work, keep disk encryption on, and rotate a key the moment it shows up where it shouldn't.</p></div>
       <div class="step reveal"><h3>Runs go to their provider</h3><p>Code, tickets, PR discussions and whatever a connection returns are sent to the account that runs the agent. Use accounts your organisation has approved, and be careful with production data.</p></div>
       <div class="step reveal"><h3>Agents act as you</h3><p>They push, comment and update tickets with your access, and their sessions keep what was said in <code>~/.local/state/concierge</code>. Nothing goes public without your click.</p></div>
+    </div>
+  </section>
+
+  <section id="faq" class="wrap">
+    <div class="reveal">
+      <p class="kicker">Questions</p>
+      <h2>Common questions.</h2>
+    </div>
+    <div class="grid" style="margin-top:28px">
+      <div class="feat reveal" style="--h:268"><h3>Is Concierge a free AI code review tool?</h3><p>Yes. It is MIT-licensed and runs on your own machine. An agent reviews each pull request you are asked to look at, ranks its findings so you see what to check first, and you decide what is posted. There is no per-review price: it uses the Claude, ChatGPT or Copilot plan you already have, or a local model.</p></div>
+      <div class="feat reveal" style="--h:268"><h3>Which coding agents does it run?</h3><p>Claude Code, Codex, GitHub Copilot's CLI and local models through Ollama. Add several accounts and it spreads the work across them, in parallel, each run in its own git worktree.</p></div>
+      <div class="feat reveal" style="--h:268"><h3>Is it an agent orchestrator?</h3><p>Yes: it queues work, runs agents in parallel on one or several machines, and brings every run back to one inbox. The difference is where it stops: each decision (post, approve, push, merge) waits for your click.</p></div>
+      <div class="feat reveal" style="--h:268"><h3>Does it give a guided walkthrough of a pull request?</h3><p>Yes. Each PR is explained from two angles (what changes for users, which parts of the code it touches), drawn as a map you can ask questions on; the agent answers by walking you through the change step by step.</p></div>
+      <div class="feat reveal" style="--h:268"><h3>Does it integrate with Linear and GitHub?</h3><p>Both. GitHub pull requests, reviews, checks and webhooks are read live. Linear tickets appear as a board, a ticket's status follows the work (In Progress, In Review, Done), and you can delegate a ticket to Concierge from inside Linear: it runs on your machine and reports back in Linear's agent panel.</p></div>
+      <div class="feat reveal" style="--h:268"><h3>Where does my code go?</h3><p>It stays on your machine. Only what an agent run needs is sent to the provider account that runs it, the same as when you use that agent yourself.</p></div>
     </div>
   </section>
 

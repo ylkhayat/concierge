@@ -4,7 +4,7 @@
 
 **[See what it does →](https://ylkhayat.github.io/concierge/)**
 
-A dashboard on your own machine for AI coding agents. They review the PRs you're asked to look at, work through
+A free, open-source AI code review and coding agent orchestrator that runs on your own machine. They review the PRs you're asked to look at, work through
 feedback on your PRs, and ship your Linear tickets. You read and decide: nothing reaches GitHub or Linear until you
 click.
 
@@ -32,10 +32,11 @@ Without Docker, run `./install.sh` instead.
 
 ## What it does
 
-- **Reviews.** When someone requests your review, an agent prepares it. You read the findings, then post or approve.
+- **Reviews.** AI code review on your own machine: when someone requests your review, an agent prepares it. The findings come ranked, with what to check first on top; you keep or drop each, then post or approve.
 - **Your PRs.** One click works through the review comments. Another pushes and replies.
 - **Explain.** Each PR is explained from two angles: what changes for users, and which parts of the code it touches. It builds on a map of the whole repo.
 - **Ship.** A board of your Linear tickets. Pick tickets and agents ship them as PRs.
+- **Linear, both ways.** A ticket's status follows the work (In Progress, In Review, Done), and Concierge can be installed as an agent in your Linear workspace: delegate a ticket to it there, the run happens on your machine, and its result and questions show in Linear.
 - **Plans, for product managers.** A brief broken down with an agent into epics and user stories (MoSCoW, RICE,
   acceptance criteria), drawn as one roadmap. Drag tickets earlier, onto another epic or into Later: every move is a
   scenario first, with when it lands, the appetite, the critical path and what finishes later, until Apply writes it,
