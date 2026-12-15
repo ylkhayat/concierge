@@ -96,8 +96,14 @@ export function layoutBoard(m: BoardModel, area: { w: number; h: number }): Laid
   const band = Math.max(GOAL_H, stackH(bs.length), stackH(as.length))
   const full = Math.max(200, area.w - 2 * PAD)
   const gw = Math.min(440, full - left - right)
-  // the goal is centred on the board; the tied plans sit against it
-  const goal = { x: Math.round(PAD + (full - gw) / 2), y: PAD + Math.round((band - GOAL_H) / 2), w: gw, h: GOAL_H }
+  // the goal is centred in the room the tied plans leave (centred on the whole board, a side with plans on it ran
+  // past the edge when the other side had none); the tied plans sit against it
+  const goal = {
+    x: PAD + left + Math.round((full - left - right - gw) / 2),
+    y: PAD + Math.round((band - GOAL_H) / 2),
+    w: gw,
+    h: GOAL_H,
+  }
   const stack = (list: Tied[], x: number) =>
     list.map((t, i) => ({
       ...t,

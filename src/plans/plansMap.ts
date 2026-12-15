@@ -4,7 +4,16 @@
 import type { Tie } from '../../server/planTies.ts'
 import type { Rect } from './planBoard.ts'
 
-export type MapPlan = { id: string; title: string; count?: number; made?: number; ties?: Tie[] }
+export type MapPlan = {
+  id: string
+  title: string
+  count?: number
+  made?: number
+  ties?: Tie[]
+  standing?: { total: number; done: number; state: string; from?: string }
+  now?: string
+  waits?: string[]
+}
 export type Edge = { from: string; to: string; kind: Tie['kind'] }
 
 /** The ties as edges. An ordering tie runs from the plan that comes first to the one that waits for it. */

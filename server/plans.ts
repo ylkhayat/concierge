@@ -8,7 +8,7 @@ import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules 
 import { skillBody } from './method.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { gql } from './linear.ts'
+import { gql, hasKey } from './linear.ts'
 import { providerFor, spawnAgent } from './providers.ts'
 import { slot } from './roles.ts'
 import { save as persist, state } from './store.ts'
@@ -19,7 +19,9 @@ const save = () => {
   stale('/plans')
 }
 
-import { cleanTies, tiedTo, tiesText } from './planTies.ts'
+import { cleanTies, tiedTo, tiesText, type Tied } from './planTies.ts'
+import { flowOf, flowText, loopWith, seenTies, standingOf, tiesOf, unblocked } from './planFlow.ts'
+import { alert } from './alerts.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
 import { compose, decisionsIn, partsOf, prdNote, readPrd, withDecision, withProduct, writePrd } from './prd.ts'
@@ -69,7 +71,10 @@ export const planOfTicket = (ids: string[]) => plans().find((p) => p.nodes.some(
 /** What an agent on these tickets is told of their plan's PRD. */
 export const prdNoteFor = (ids: string[]) => {
   const p = planOfTicket(ids)
-  return p ? prdNote(p) : ''
+  if (!p) return ''
+  // and where its plan stands among the others: what it waits for, what waits for it (planFlow.ts)
+  const flow = flowText(p, plans())
+  return [prdNote(p), flow].filter(Boolean).join('\n\n')
 }
 /** An agent's DECISION lines, into its tickets' plan's PRD. */
 export function decisionsFrom(ids: string[], text: string, from: string) {
@@ -135,7 +140,11 @@ export function setPlan(
     delete v.appetite
   }
   if (v.ties !== undefined) {
-    p.ties = cleanTies(id, v.ties, (x) => !!planOf(x))
+    const ties = cleanTies(id, v.ties, (x) => !!planOf(x))
+    // an order that closes on itself would leave every plan in it waiting for good
+    const loop = loopWith(id, ties, plans())
+    if (loop) throw new Error(`That would make a loop: “${loop}” already comes after this plan`)
+    p.ties = ties
     delete v.ties
   }
   Object.assign(p, v, { at: new Date().toISOString() })
@@ -167,8 +176,27 @@ export const withHistory = <T extends Plan | undefined>(p: T) =>
     ...p,
     undo: hist.get(p.id)?.past.length ?? 0,
     redo: hist.get(p.id)?.future.length ?? 0,
-    tied: tiedTo(p, plans()),
+    tied: tiedView(p),
+    flow: flowOf(p, plans()),
   }
+/** The plans tied to this one, from either end and from its tracker, each with how far it is. */
+export function tiedView(p: Plan): Tied[] {
+  const all = plans()
+  const eff = all.map((x) => ({ ...x, ties: tiesOf(x, all) }))
+  const own = new Set((p.ties ?? []).map((t) => t.to))
+  const seenHere = seenTies(p, all)
+  return tiedTo(eff.find((x) => x.id === p.id) ?? p, eff).map((t) => {
+    const other = all.find((x) => x.id === t.id)
+    // the evidence, whichever end the tracker says it on
+    const seen = seenHere.find((s) => s.to === t.id) ?? (other && seenTies(other, all).find((s) => s.to === p.id))
+    return {
+      ...t,
+      own: t.mine && own.has(t.id),
+      ...(seen && t.kind === 'needs' && { from: seen.from, why: seen.why }),
+      ...(other && { standing: standingOf(other) }),
+    }
+  })
+}
 export function undoRedo(id: string, back: boolean) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
@@ -558,7 +586,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(
@@ -732,6 +760,9 @@ export function topDown(nodes: PlanNode[]): PlanNode[] {
 export async function create(id: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
+  // a replaced plan's tickets are not made: the plan that replaced it carries the work (untie it to make them anyway)
+  const by = flowOf(p, plans()).replacedBy
+  if (by) throw new Error(`“${by.title}” supersedes this plan: its tickets are made there`)
   // where the plan's organization manages its work (orgs.ts): GitHub issues in its repository, or Linear
   const org = await planOrg(p),
     o = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)
@@ -1150,6 +1181,102 @@ export function mergeProject(p: Plan, pr: LProject, viewer: string) {
       if (!p.links.some((l) => l.from === from && l.to === to)) p.links.push({ from, to })
       if (!made.includes(`${from}>${to}`)) made.push(`${from}>${to}`)
     }
+  p.outside = outsideOf(pr, idOf)
+  p.trackedAt = new Date().toISOString()
+}
+/** The project's blocks that reach an issue outside it: another plan's ticket, if a plan has it (planFlow.ts seenTies). */
+const outsideOf = (pr: LProject, idOf: Map<string, string>) =>
+  pr.issues.nodes.flatMap((i) =>
+    i.relations.nodes
+      .filter((rel) => rel.type === 'blocks' && idOf.has(i.id) && !idOf.has(rel.relatedIssue.id))
+      .map((rel) => `${idOf.get(i.id)}>${rel.relatedIssue.id}`),
+  )
+
+/**
+ * A plan's tickets as its tracker has them now: their states and who has them, and the blocks that reach other plans.
+ * Lighter than a sync: nothing of the plan's own (titles, parents, order) is touched, so it runs by itself.
+ */
+export async function refreshTracker(id: string) {
+  const p = planOf(id)
+  if (!p || p.busy || p.creating) return
+  const onGithub = p.nodes.filter((n) => n.created?.node)
+  if (onGithub.length) {
+    const ids = onGithub.map((n) => n.created!.node!).slice(0, 100)
+    const r = await graphql<{ nodes: ({ id?: string; state?: string; stateReason?: string } | null)[] }>(
+      'query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id state stateReason } } }',
+      { ids },
+    )
+    for (const i of r.nodes) {
+      const n = i?.id && onGithub.find((x) => x.created!.node === i.id)
+      if (!n || !i?.state) continue
+      n.state =
+        i.state !== 'CLOSED'
+          ? { name: 'Open', type: n.assignee ? 'started' : 'unstarted' }
+          : i.stateReason === 'NOT_PLANNED' || i.stateReason === 'DUPLICATE'
+            ? { name: 'Not planned', type: 'canceled' }
+            : { name: 'Closed', type: 'completed' }
+    }
+    // GitHub's own "blocked by" between issues, where the repository has it: a query of its own, so a GitHub without
+    // it (an older Enterprise) still gives the states
+    const dep = await graphql<{ nodes: ({ id?: string; blockedBy?: { nodes: { id: string }[] } } | null)[] }>(
+      'query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id blockedBy(first: 20) { nodes { id } } } } }',
+      { ids },
+    ).catch(() => undefined)
+    if (dep) {
+      const mine = new Map(onGithub.map((n) => [n.created!.node!, n.id]))
+      p.outside = dep.nodes.flatMap((i) =>
+        i?.id && mine.has(i.id)
+          ? (i.blockedBy?.nodes ?? []).filter((b) => !mine.has(b.id)).map((b) => `${b.id}>${mine.get(i.id!)}`)
+          : [],
+      )
+    }
+  }
+  // in Linear: the project the plan is linked to, or the one made for its goal
+  const goal = p.nodes.find((n) => n.kind === 'goal')
+  const project =
+    p.project?.id ?? (goal?.created && !goal.created.node && !onGithub.length ? goal.created.id : undefined)
+  if (project && hasKey()) {
+    const { project: pr } = await projectOf(project)
+    const byLinear = new Map(p.nodes.filter((n) => n.created).map((n) => [n.created!.id, n]))
+    for (const i of pr.issues.nodes) {
+      const n = byLinear.get(i.id)
+      if (n) Object.assign(n, { state: i.state, assignee: i.assignee?.name, assigneeId: i.assignee?.id })
+    }
+    p.outside = outsideOf(pr, new Map([...byLinear].map(([lin, n]) => [lin, n.id])))
+  }
+  p.trackedAt = new Date().toISOString()
+  save()
+}
+/**
+ * Every plan that has tickets in a tracker, kept in step with it (the ones read longest ago first, a few at a time),
+ * then what follows: a plan whose wait is over is told once.
+ */
+export async function flowTick(now = Date.now()) {
+  const due = plans()
+    .filter((p) => p.nodes.some((n) => n.created) && now - Date.parse(p.trackedAt ?? '1970-01-01') > 10 * 60_000)
+    .sort((a, b) => (a.trackedAt ?? '').localeCompare(b.trackedAt ?? ''))
+    .slice(0, 6)
+  for (const p of due) await refreshTracker(p.id).catch(() => {})
+  announceFlow()
+}
+/** Said once per plan and wait: what it waited for is done, it can start. */
+export function announceFlow() {
+  const all = plans()
+  let changed = false
+  for (const p of all) {
+    const { keep, freed } = unblocked(p.waited, flowOf(p, all), all)
+    if (freed.length)
+      alert(
+        { kind: 'system', id: `plan:${p.id}`, label: 'Plans', title: p.title },
+        `${freed.map((t) => `“${t}”`).join(' and ')} ${freed.length > 1 ? 'are' : 'is'} done: “${p.title}” ${keep.length ? 'waits for less now' : 'can start'}`,
+        'ok',
+      )
+    if (keep.join() !== (p.waited ?? []).join()) {
+      p.waited = keep.length ? keep : undefined
+      changed = true
+    }
+  }
+  if (changed) save()
 }
 export async function linkProject(id: string, projectId: string) {
   const p = planOf(id)

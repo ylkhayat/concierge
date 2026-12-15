@@ -37,6 +37,7 @@ export type Plan = {
   undo?: number
   redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
   tied?: import('./planTies.ts').Tied[] // the plans tied to it from either end, as the page gets it; never kept
+  flow?: import('./planFlow.ts').Flow // where it stands among the others, as the page gets it; never kept
   id: string
   title: string
   brief: string
@@ -56,6 +57,11 @@ export type Plan = {
   at: string
   ties?: import('./planTies.ts').Tie[] // the other plans this one feeds, needs, runs beside or replaces (planTies.ts)
   related?: string[] // the links made in Linear ("from>to")
+  // the tracker's blocks that reach out of the plan (planFlow.ts): "node>trackerId" (its node blocks that issue) and
+  // "trackerId>node" (that issue blocks its node); kept at each read of the tracker
+  outside?: string[]
+  trackedAt?: string // when its tickets' states were last read from the tracker
+  waited?: string[] // the plans it was last seen waiting for: one that is done since is announced once
   ghProject?: { id: string; url: string; added: string[] } // on GitHub: the project its issues are in, and which nodes are added
   // an existing Linear project the plan contributes to: its vision and timeline, and whether you lead it (then the
   // plan may rewrite its vision; otherwise it only adds tickets)

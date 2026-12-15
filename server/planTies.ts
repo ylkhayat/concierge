@@ -28,7 +28,17 @@ export function cleanTies(id: string, ties: unknown, known: (id: string) => bool
   return [...by.values()].slice(0, 20)
 }
 
-export type Tied = { id: string; title: string; says: string; kind: TieKind; mine: boolean }
+export type Tied = {
+  id: string
+  title: string
+  says: string
+  kind: TieKind
+  /** read from this plan's end ("depends on"); else from the other's ("is needed by") */ mine: boolean
+  /** said on this plan by you: it is untied here (not one the other plan said, nor one only the tracker holds) */ own?: boolean
+  /** the tracker holds it too, or alone: where, and which tickets */ from?: 'linear' | 'github'
+  why?: string
+  standing?: import('./planFlow.ts').Standing
+}
 
 /** Every plan tied to this one, from either end: its own ties first, then the ones other plans say about it. */
 export function tiedTo(

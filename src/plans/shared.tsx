@@ -18,7 +18,12 @@ export type Summary = {
   busy?: boolean
   creating?: boolean
   at: string
-  ties?: import('../../server/planTies.ts').Tie[]
+  /** every tie that counts: said on it, or held by its tracker (server/planFlow.ts) */
+  ties?: (import('../../server/planTies.ts').Tie & { from?: 'linear' | 'github'; why?: string })[]
+  /** how far it is in its tracker, what it can do now, and the plans it waits for (an older server sends none) */
+  standing?: import('../../server/planFlow.ts').Standing
+  now?: import('../../server/planFlow.ts').Flow['now']
+  waits?: string[]
 }
 
 export const KIND: Record<Kind, { label: string; cls: string; w: number; h: number }> = {
