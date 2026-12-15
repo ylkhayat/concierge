@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { layoutMap } from './mapLayout.ts'
 import { attach, holdsOf, lensOf, mapNodes, mapOf, resolveKey, rollUp, termOf, tileOf, type Term } from './mindmap.ts'
-import { treeOf } from './whiteboard.ts'
+import { tagPlace, treeOf } from './whiteboard.ts'
 
 const intent = { status: 's', problem: 'Admins removed members on leave to stop paying, and lost their history.', chosen: { label: 'A paused state on the seat', why: 'It keeps everything.' },
   setAside: [{ label: 'A cheaper read-only seat', why: 'Needs finance.' }], watch: ['Invoices may differ by a cent.'], sources: [], open: ['Does a paused seat count toward the minimum?'] }
@@ -261,4 +261,36 @@ test('cards never overlap, and the box the view is on is never folded into "+N m
   // (a crowded Solution at rest: Events is the last of five, so it would be "+N more"; the agent is on it: it is drawn)
   const crowded = laidBiz({ open: ['solution'], at: 'solution/events' }, { w: 560, h: 330 })
   assert.ok(crowded.items.some((i) => i.node === 'solution/events'), 'the box the view is on is there')
+})
+
+test('connectors collide with nothing: the root fans out of its bottom centre along the gutters, and no line runs through a box or its words', () => {
+  // (the board's width and height with the lane folded, at 1440x900, 1920x1080 and 2560x1300; a box open or focused)
+  for (const area of [{ w: 760, h: 640 }, { w: 1100, h: 760 }, { w: 1380, h: 990 }]) for (const v of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }, { focus: 'solution', open: ['solution/journey'] }]) for (const lens of ['technical', 'business'] as const) {
+    const l = lens === 'technical' ? laidOf(tech, v, area) : laidBiz(v, area), where = `${lens} ${JSON.stringify(v)} @${area.w}x${area.h}`
+    const solid = l.items.filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more').map((i) => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h }))
+    const heads = l.items.filter((i) => i.type === 'region').map((i) => ({ id: `${i.id} head`, x: i.x, y: i.y, w: i.w, h: 20 }))
+    const words = l.items.filter((i) => i.type === 'text').map((i) => ({ id: i.id, x: i.x - 8, y: i.y - 8, w: i.w + 16, h: i.h + 16 })) // (8px of room round the words)
+    const root = l.items.find((i) => i.node === 'work')
+    for (const w of l.wires.filter((x) => x.kind !== 'red')) {
+      const pts: number[][] = []; let p = [0, 0]
+      for (const m of w.d.matchAll(/([MHVL])([^MHVL]*)/g)) { const n = m[2].trim().split(/[ ,]+/).map(Number); p = m[1] === 'H' ? [n[0], p[1]] : m[1] === 'V' ? [p[0], n[0]] : [n[0], n[1]]; pts.push(p) }
+      assert.ok(!/C/.test(w.d), `${where}: ${w.id} is not right-angled`)
+      if (root && (w.id === 'trunk:work' || (w.id.startsWith('fan:') && !l.wires.some((x) => x.id === 'trunk:work')))) assert.deepEqual(pts[0], [root.x + root.w / 2, root.y + root.h], `${where}: ${w.id} leaves the root's bottom centre`)
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = [pts[i - 1], pts[i]], x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]), y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1])
+        for (const r of [...solid, ...heads, ...words]) assert.ok(!(x2 > r.x + 1 && x1 < r.x + r.w - 1 && y2 > r.y + 1 && y1 < r.y + r.h - 1), `${where}: ${w.id} runs through ${r.id}`)
+      }
+    }
+  }
+})
+
+test("the agent's tag keeps off the connectors when a place beside the tip is free of them (the words first)", () => {
+  const tip = { x: 100, y: 100 }, tag = { w: 50, h: 18 }, board = { x: 0, y: 0, w: 400, h: 300 }
+  // a line runs along where the tag would sit by default (right and below the tip): it goes to the other side of the tip
+  const line = [{ x: 118, y: 100, w: 90, h: 6 }]
+  const at = tagPlace(tip, tag, undefined, [], board, line), r = { x: tip.x + at.x, y: tip.y + at.y, w: tag.w, h: tag.h }
+  assert.ok(!(r.x < 208 && r.x + r.w > 118 && r.y < 106 && r.y + r.h > 100), 'not on the line')
+  // words and a line both in the way: the words win (it sits on the line rather than the words)
+  const words = [{ x: 0, y: 0, w: 400, h: 90 }], none = tagPlace(tip, tag, undefined, words, board, [{ x: 0, y: 112, w: 400, h: 6 }]), q = { y: tip.y + none.y }
+  assert.ok(q.y >= 90, 'below the words')
 })

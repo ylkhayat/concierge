@@ -7,9 +7,13 @@
 // name (whiteboard.ts autoOps). Every exchange is a pin on its box; many on one box are one pill with a count.
 // Keys on the board: a click opens or closes a box, a double click or f focuses it, Esc steps back out, 0 fits all,
 // the arrows move between boxes and Enter opens the exchange on the one you are on.
+// Under the map (a PR) is its lane: ONE line folded (the default: what is picked, or where the work stands and the one next
+// action), open on `d` or its chevron to what the map does not already say (a picked box open on the map with its Given /
+// Does / Gives: its threads, proof, links, iterations; with none of those the toggle is off). The choice is remembered per
+// kind; the map takes the lane's height at once and only the lane's own edge slides.
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
-  ArrowUpRight, Bot, ChevronDown, Code, Repeat2, Shield, ThumbsUp, X, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
+  ArrowUpRight, Bot, ChevronDown, ChevronUp, Code, Repeat2, Shield, ThumbsUp, X, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
   Box, Boxes, CircleAlert, CircleDot, Clock, Flag, Footprints, Map as MapIcon, Scale, Split, UserRound, Zap, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
   MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
 } from 'lucide-react'
@@ -29,13 +33,13 @@ import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './ma
 import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
 import { beatsOf, bubbleAt, depthOf, seenBeats, travelMs, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
-import { LaneReviewsCtx, type LaneReviews } from './Next.tsx'
+import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import './board.css'
 
-const BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
+const FOLD_H = 36 /* the lane folded: 2.25rem */, BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
 const LENS = 'lens:switch' // where the tour's pointer goes to change the lens (not a box)
 type MapStep = TourStep // (a step's key may be one only the other lens draws: the pointer then switches the lens first, whichever way the tour goes)
 /** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
@@ -455,6 +459,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     else if (e.key === 'Escape' && map && pick) { e.preventDefault(); e.stopPropagation(); setPick(undefined) }
     else if (e.key === 'Escape' && laid.zoom) { e.preventDefault(); e.stopPropagation(); back() }
     else if (e.key === '0') { e.preventDefault(); fitAll() }
+    else if (e.key === 'd' && laneMode && canOpen) { e.preventDefault(); setLane(!laneOpen) }
     else if (map && (e.key === 'b' || e.key === 't')) { e.preventDefault(); map.setLens(e.key === 'b' ? 'business' : 'technical') }
     else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) { e.preventDefault(); openTalk(cur) }
   }
@@ -569,6 +574,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     return { all, settled: (tree.kids.get(SETTLED) ?? []).length, ...foldOf(all, REVIEW_ROWS) }
   }, [tree, !!map, !!rest]) // eslint-disable-line react-hooks/exhaustive-deps
   const laneRevs: LaneReviews | undefined = revs && (revs.all.length || revs.settled) ? {
+    count: revs.all.length,
     hot: !!revHot,
     light: (keys) => setLitRows(keys ? new Set(keys) : undefined),
     settles: (steps) => { const k = settlesOf(steps, revs.all.map((n) => ({ key: n.key, path: n.paths?.[0] }))); return k && { n: k.length, of: revs.all.length, keys: k } },
@@ -607,13 +613,42 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const o = new ResizeObserver(() => setBoxH(el.offsetHeight)); o.observe(el); setBoxH(el.offsetHeight)
     return () => o.disconnect()
   }, [docked])
+  // --- the lane under the map: folded to one line (default), or open; remembered per kind (a PR, a ticket) ---------------
+  const kind = /#\d+$/.test(subject) ? 'pr' : 'ticket'
+  const [laneOpen, setLaneOpen] = useState(() => { try { return localStorage.getItem(`board:lane:${kind}`) === 'open' } catch { return false } })
+  const setLane = (v: boolean) => { setLaneOpen(v); try { localStorage.setItem(`board:lane:${kind}`, v ? 'open' : 'folded') } catch { /* private window */ } }
+  const laneMode = !!map && docked
+  // (what the lane would say more than the map already does: when the picked box is open with its Given / Does / Gives,
+  // its threads, proof, links and iterations; none of those: nothing to open)
+  const mapSays = !!picked && picked.kind !== 'thread' && laid.items.some((i) => i.type === 'text' && i.id.startsWith(`${picked.key}:`))
+  const extras = useMemo(() => {
+    if (!picked || !mapSays) return undefined
+    const threads = [...tree.nodes.values()].filter((n) => n.kind === 'thread' && n.parent !== SETTLED && (n.parent === picked.key || !!n.parent?.startsWith(`${picked.key}/`)))
+    const proof = picked.term?.proof ?? [], links = picked.term?.links ?? [], log = picked.log ?? []
+    return { threads, proof, links, log, any: threads.length + proof.length + links.length + log.length > 0 }
+  }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  const canOpen = laneMode && !tour && (!extras || extras.any)
+  const open = canOpen && laneOpen
+  const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)
+  const [dim, setDim] = useState({ total: 0, content: FOLD_H })
+  useLayoutEffect(() => {
+    const a = outer.current, b = inner.current
+    if (!a || !b || !laneMode) return
+    const read = () => setDim((d) => (d.total === a.clientHeight && d.content === b.offsetHeight ? d : { total: a.clientHeight, content: b.offsetHeight }))
+    read()
+    const o = new ResizeObserver(read); o.observe(a); o.observe(b)
+    return () => o.disconnect()
+  }, [laneMode, area.w > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the lane's height is decided at once (the map takes the rest in one move); only the lane's own edge slides
+  const dockH = !laneMode ? undefined : !open ? FOLD_H : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
   // (on the map: short of the box's right end, where its badges and faces are)
   // (on a tour the pointer rests at the foot of the box's title, so the bubble hanging from it leaves the title clear)
   const restT = map && tour && r ? tree.nodes.get(on)?.title ?? '' : undefined
-  const tip0 = r && restT !== undefined ? { x: r.x + Math.min(r.w - 24, 30 + restT.length * 6.5), y: r.y + Math.min(r.h, 34) - 5 } : r ? { x: map ? r.x + Math.min(r.w * 0.5, Math.max(24, r.w - 72)) : r.x + r.w - Math.min(28, r.w / 4), y: r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
+  // (on the map the pointer rests on the box's head row, just after its name, on the head's upper half: not on its sentences below)
+  const tip0 = r && restT !== undefined ? { x: r.x + Math.min(r.w - 24, 30 + restT.length * 6.5), y: r.y + Math.min(r.h, 34) - 5 } : r ? { x: map ? r.x + Math.max(24, Math.min(r.w - 96, 44 + (tree.nodes.get(on)?.title.length ?? 8) * 7)) : r.x + r.w - Math.min(28, r.w / 4), y: map ? r.y + 4 : r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
   const tip = { x: Math.max(4, Math.min(fieldW - 24, tip0.x)), y: Math.max(4, Math.min(boardH - 30, tip0.y)) }
   // its tag: on the side with room, over no text (tagPlace), inside the board and short of the answer's lane
   const tagRef = useRef<HTMLSpanElement>(null), [tagSize, setTagSize] = useState({ w: 56, h: 18 })
@@ -630,11 +665,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     ...laid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
     ...(map ? [{ x: 0, y: 0, w: fieldW, h: PAD + MAP_HEAD }] : []), // the map's head: the way back and the lens
     ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
-    ...laid.wires.flatMap((w) => wireRects(w.d)), // the structure lines: the tag never sits on one
     ...routed.flatMap(({ l, r }) => r.label && l.label ? [{ x: r.label.x - (l.label.length * 6.5 + 16) / 2, y: r.label.y - 9, w: l.label.length * 6.5 + 16, h: 18 }] : []), // the links' words
   ], [laid, zr0, routed])
   const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
-  const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD }) // (inside the board's padding, never on its frame)
+  const lineRects = useMemo(() => laid.wires.flatMap((w) => wireRects(w.d)), [laid]) // the structure lines: the tag keeps off them, once it has kept off the text
+  const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD }, lineRects) // (inside the board's padding, never on its frame)
   // the tour's card: beside the pointer, on the side that covers neither its box nor the next step's (tagPlace)
   const cardRef = useRef<HTMLElement>(null), [cardSize, setCardSize] = useState({ w: 340, h: 150 })
   useLayoutEffect(() => {
@@ -768,7 +803,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     )
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-tile={p.tile ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}${th ? ' xb-thread' : ''}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-press={tv?.click === n.key ? '' : undefined} data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={at(p)}
+           data-press={tv?.click === n.key ? '' : undefined} data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={{ ...at(p), '--b': (n.red && p.type !== 'card' ? 1 : 0) + ((p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile ? 1 : 0) + (n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' ? 0.4 : 0) } as CSSProperties}
            onPointerEnter={map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
              tip={th ? [n.who?.login, n.sub].filter(Boolean).join(' · ') || undefined : undefined}
@@ -807,8 +842,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
   const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined, zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
-    <div className="xb xb-talk" data-docked={docked ? '' : undefined} data-touring={tour ? '' : undefined}>
-      <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} style={glide ? { '--glide-ms': `${glide}ms` } as CSSProperties : undefined} data-board-keys onKeyDown={onKey}>
+    <div ref={outer} className="xb xb-talk" data-docked={docked ? '' : undefined} data-touring={tour ? '' : undefined}>
+      <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} style={{ ...(glide ? { '--glide-ms': `${glide}ms` } as CSSProperties : {}), ...(laneMode && dim.total > 0 && dockH !== undefined ? { flex: 'none', height: dim.total - dockH } : {}) }} data-board-keys onKeyDown={onKey}>
         {area.w > 0 && (
           <>
             <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => !cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
@@ -876,12 +911,38 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           </section>
           </div>
         )}
-      {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} data-reviews={map && laneRevs ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && !tour && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}
-        {map && tour ? (
-          <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span><span className="xb-tourline-keys" aria-hidden><Kbd keys="←" /><Kbd keys="→" /></span>
-            {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
-            <Button variant="ghost" size="sm" label="Leave the tour" keys="Esc" icon={X} onClick={() => setTour(undefined)} /></p>
-        ) : map && !pick && rest ? (laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest) : box}</section>}
+      {docked && !map && <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">{box}</section>}
+      {laneMode && (
+        <section ref={boxRef} className="xb-dock" data-lane data-open={open ? '' : undefined} data-map data-reviews={laneRevs ? '' : undefined} aria-label="The agent" aria-live="polite" style={{ height: dockH }}>
+          <div ref={inner} className="xb-dock-in">
+            {tour ? (
+              <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span><span className="xb-tourline-keys" aria-hidden><Kbd keys="←" /><Kbd keys="→" /></span>
+                {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
+                <Button variant="ghost" size="sm" label="Leave the tour" keys="Esc" icon={X} onClick={() => setTour(undefined)} /></p>
+            ) : !pick && rest ? (
+              <LaneFoldCtx.Provider value={!open}>{laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest}</LaneFoldCtx.Provider>
+            ) : !open ? (
+              <p className="xb-lane-line">{pick?.at === 'talk' && talk
+                ? <><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-lane-path">{talk.kind === 'you' ? 'You asked' : 'Run'} · {talk.n}</span><b className="xb-lane-title">{plain(talk.ask)}</b></>
+                : picked ? <>{(() => { const I = iconOf(picked, true); return <I aria-hidden className="size-3.5 shrink-0" /> })()}<span className="xb-lane-path">{pathTo(tree, picked.key).slice(1, -1).map((k) => tree.nodes.get(k)?.title).join(' › ')}{pathTo(tree, picked.key).length > 2 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}</span><b className="xb-lane-title">{picked.title}</b>{!!extras?.threads.length && <span className="nx-fold-n"><MessagesSquare aria-hidden className="size-3" />{extras.threads.length}</span>}</>
+                : <span className="xb-lane-path">{onNode?.title ?? 'This work'}</span>}</p>
+            ) : extras ? (
+              <div className="xb-extras" key={picked!.key}>
+                {extras.threads.length > 0 && <section><h4><MessagesSquare aria-hidden className="size-3.5" />Threads on it</h4><ul>{extras.threads.slice(0, 6).map((n) => <li key={n.key}><Button variant="ghost" size="sm" className="nx-rev-hit" onClick={() => setPick({ at: 'node', key: n.key, q: 'what' })}><i className="nx-rev-dot" data-sev={n.sev} aria-hidden /><span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span></Button></li>)}</ul></section>}
+                {extras.proof.length > 0 && <section><h4><FileCode aria-hidden className="size-3.5" />Proof</h4><ul>{extras.proof.slice(0, 6).map((p, i) => <li key={i}><code className="xb-file">{p.file}{p.lines ? ` ${p.lines}` : ''}</code></li>)}</ul></section>}
+                {extras.links.length > 0 && <section><h4><ArrowUpRight aria-hidden className="size-3.5" />Links</h4><ul>{extras.links.slice(0, 6).map((l, i) => <li key={i}>{tree.nodes.get(l.to)?.title ?? l.to}{l.label ? ` · ${l.label}` : ''}</li>)}</ul></section>}
+                {extras.log.length > 0 && <section><h4><Repeat2 aria-hidden className="size-3.5" />What happened</h4><span className="xb-iters">{extras.log.slice(-6).map((u, i) => { const U = UPD_ICON[u.kind]; return <span key={i} className="xb-iter" data-kind={u.kind}>{i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}<U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}</span> })}</span></section>}
+              </div>
+            ) : box}
+          </div>
+          {!tour && (
+            <span className="xb-dock-acts">
+              {pick && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} onClick={() => setPick(undefined)} />}
+              <Button variant="ghost" size="sm" icon={open ? ChevronDown : ChevronUp} label={open ? 'Hide details' : 'Show details'} keys="d" tip={canOpen ? undefined : 'Nothing here the map does not already show'} disabled={!canOpen} aria-expanded={open} onClick={() => setLane(!laneOpen)} />
+            </span>
+          )}
+        </section>
+      )}
     </div>
   )
 }

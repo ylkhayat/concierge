@@ -1,4 +1,4 @@
-import { ChevronDown, GitPullRequest, Layers, Send, Split } from 'lucide-react'
+import { ChevronDown, CircleHelp, GitPullRequest, Layers, Reply, Send, Split } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
@@ -34,6 +34,8 @@ const HOW: Record<string, string> = { now: 'the agent reads it between steps', a
 export const BesideSend = createContext<ReactNode>(null)
 /** What stands where Send is while the box is empty (the next design: Stop, while the agent runs; your words bring Send back). */
 export const InsteadOfSend = createContext<ReactNode>(null)
+/** What stands beside the question the box answers (the next design: the icon that says something else instead). */
+export const BesideAsk = createContext<ReactNode>(null)
 
 export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder, commands, stepper, route, attach, handover, offered, nextUrl, answering, asking }: {
   thread: string // the PR or ticket ("pr:<id>", "ticket:<id>"): whose draft the box keeps, and whose conversation shows your words at once
@@ -58,7 +60,9 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
   nextUrl?: string // the thread's /next: read again when a send took steps away (a handover)
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
+  const beside = useContext(BesideSend)
   const [text, setText] = useDraft(thread)
+  const [focused, setFocused] = useState(false) // the next design's box: the agent's long question shows in full while you are in it
   const typed = useRef(text)
   typed.current = text
   const box = useRef<HTMLTextAreaElement>(null)
@@ -81,7 +85,17 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
   useEffect(() => { if (!routed) return; const t = setTimeout(() => go(routed.d.to), ROUTE_MS); return () => clearTimeout(t) }, [routed]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!sentTo) return; const t = setTimeout(() => setSentTo(undefined), 30_000); return () => clearTimeout(t) }, [sentTo])
   // the box grows with what you write (up to 240px, then it scrolls), and shrinks back once it is sent
-  useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px` }, [text])
+  // (the next design's box is one row that grows upward over the board, to 40% of the window: nothing under it moves)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = 'auto'
+    const next = beside != null
+    // (empty: one row, whatever the placeholder does when the box is narrow)
+    const h = next && !text ? 40 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
+    el.style.height = `${next ? Math.max(40, h) : h}px`
+    if (next) { if (h > 44) el.dataset.grown = ''; else delete el.dataset.grown }
+  }, [text])
   // the box takes the focus the first time a thread is opened, and never again by itself: it used to on every mount,
   // and it was mounted again at every run start and end
   useEffect(() => { if (opened.has(thread)) return; opened.add(thread); box.current?.focus({ preventScroll: true }) }, [thread])
@@ -133,7 +147,6 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
   // sent to the wrong place: the same words, to another lane
   const moving = useAct((l: Lane, t: string) => deliver(l, t).then(() => setSentTo({ lane: l, text: t })))
   const blocked = send.pending || !!routed || (!text.trim() && !extra)
-  const beside = useContext(BesideSend)
   const instead = useContext(InsteadOfSend)
   // the next design's work page: where a message went is said in the keys' line (the box keeps its height after a send)
   const inLine = beside != null // (the next design's page puts the publishing switch beside Send: its mark here)
@@ -151,6 +164,39 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
     void send.run(text.trim())
   }
 
+  if (inLine) {
+    const hint = `${answering !== undefined ? 'c to write here · ' : ''}${commands ? '/ for actions · @ to link a ticket or PR · ' : ''}↵ to send`
+    const note = placing && !routed ? <span className="work-note"><Split className="size-3 shrink-0 animate-pulse text-accent" /><span className="truncate">Finding where “{placing.slice(0, 40)}{placing.length > 40 ? '…' : ''}” fits best…</span></span>
+      : routed ? <RouteBar compact d={routed.d} open={!!handover?.open} onGo={go} onKeep={keep} />
+      : sentTo && !send.pending ? <SentTo compact to={sentTo} unsettled={route?.unsettled} busy={moving.pending} onMove={route ? (l) => void moving.run(l, sentTo.text) : undefined} /> : null
+    const longAsk = !!answering && !!asking && (asking.length > 150 || asking.includes('\n'))
+    const err = send.error ?? routing.error ?? moving.error
+    return (
+      <div className="work-row" style={{ display: 'contents' }}>
+        {attach?.chips && <div className="work-chips">{attach.chips}</div>}
+        <div className="work-slot" data-note={note ? '' : undefined}>
+          {note ? <div className="work-sent">{note}</div>
+            : answering && asking !== undefined ? <><Reply aria-hidden className="size-3.5 shrink-0 text-wait-text" /><Tip focusable text={asking} side="top" align="start" className="work-q"><p>{asking}</p></Tip></>
+            : route && !route.force && <LanePicker pin={pin} onPin={setPin} />}
+        </div>
+        {longAsk && focused && !text && <div className="work-qpop" role="note">{asking}</div>}
+        <BesideAskSlot />
+        <div className="work-ta" data-note={note ? '' : undefined} style={mention.open ? mention.anchor : slash.anchor}>
+          {slash.menu}{mention.menu}
+          <textarea ref={box} data-composer value={text} onChange={(e) => setText(e.target.value)} rows={1} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                    onKeyDown={(e) => {
+                      if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
+                      if (sendKey(e)) { e.preventDefault(); fire() } }} maxLength={6000}
+                    placeholder={placeholder ?? 'Tell the agent what to do next…'} />
+          {!text && <Tip focusable text={hint} side="top" align="end" className="work-keys"><CircleHelp aria-label="Keys" className="size-3.5" /></Tip>}
+        </div>
+        {beside}
+        <span className="work-sendslot">{instead && !text.trim() && !extra && !send.pending ? instead :
+        <Btn variant={blocked && !send.pending ? 'quiet' : 'primary'} icon={Send} className="work-send" act={send} why="none" disabled={blocked && !send.pending} onClick={fire}>{extra ? `Send · ${extra} picked${text.trim() ? ' + your words' : ''}` : answering ? 'Answer' : 'Send'}</Btn>}</span>
+        {err && <div className="work-why"><Why>{err}</Why></div>}
+      </div>
+    )
+  }
   return (
     <div className="space-y-2">
       {attach?.chips}
@@ -183,16 +229,33 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
   )
 }
 
+function BesideAskSlot() { return <>{useContext(BesideAsk)}</> }
+
 /**
  * Where a handed ticket's words go, shown a moment before they do: its PR's agent, or a new PR stacked on it, with why
  * (a rule, or the small model). The button that sends now drains as the moment passes; the other way is one click.
  */
-function RouteBar({ d, open, onGo, onKeep }: { d: Routed; open: boolean; onGo: (to: RouteTo) => void; onKeep: () => void }) {
+function RouteBar({ d, open, onGo, onKeep, compact }: { d: Routed; open: boolean; onGo: (to: RouteTo) => void; onKeep: () => void; compact?: boolean }) {
   const other: RouteTo = d.to === 'pr' ? 'stack' : 'pr'
   // the moment left, as a number too: the draining bar is motion, which some people have turned off
   const [left, setLeft] = useState(5)
   useEffect(() => { const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000); return () => clearInterval(t) }, [])
   const say = (to: RouteTo) => (to === 'pr' ? `#${d.pr}’s agent` : open ? `a new PR stacked on #${d.pr}` : 'a new PR')
+  const sendNow = (
+    <button type="button" onClick={() => onGo(d.to)} className={`${armedCls} ${compact ? 'shrink-0 ' : ''}rounded-chip px-1.5 py-0.5 font-medium text-fg-1 ring-1 ring-line`}>
+      Send now<span className="ml-1 tabular-nums text-fg-3">{left}s</span><span aria-hidden className="pointer-events-none absolute inset-0 -z-10 origin-right animate-[arm_5s_linear_forwards] bg-current opacity-[0.12]" />
+    </button>
+  )
+  // (in the next design's row: where it goes in one line, Send now, and the rest one menu away; the row never changes its widths)
+  if (compact) {
+    return (
+      <div role="status" className="flex min-w-0 items-center gap-1.5 text-micro text-fg-3">
+        <Tip text={`${d.to === 'pr' ? `Goes to #${d.pr}’s agent` : open ? `Starts a new PR stacked on #${d.pr}` : 'Starts a new PR'}: ${d.why}`} focusable><span className="inline-flex min-w-0 items-center gap-1 rounded-chip bg-run/12 px-1.5 py-0.5 font-semibold text-run-text">{d.to === 'pr' ? <GitPullRequest className="size-3 shrink-0" /> : <Layers className="size-3 shrink-0" />}<span className="truncate">{d.to === 'pr' ? `#${d.pr}’s agent` : 'New PR'}</span></span></Tip>
+        {sendNow}
+        <Menu variant="ghost" size="sm" side="top" align="end" label="Other ways" items={[...(!(other === 'pr' && d.fixed) ? [{ id: 'other', label: `To ${say(other)} instead`, onSelect: () => onGo(other) }] : []), { id: 'keep', label: 'Keep editing', onSelect: onKeep }]}><ChevronDown className="size-3" /></Menu>
+      </div>
+    )
+  }
   return (
     <div role="status" className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]">
       <span className="inline-flex items-center gap-1 rounded-chip bg-run/12 px-1.5 py-0.5 font-semibold text-run-text">
@@ -200,9 +263,7 @@ function RouteBar({ d, open, onGo, onKeep }: { d: Routed; open: boolean; onGo: (
       </span>
       <span className="min-w-0 truncate">{d.why}{d.by === 'model' ? ' · read by a small model' : ''}</span>
       <span className="flex-1" />
-      <button type="button" onClick={() => onGo(d.to)} className={`${armedCls} rounded-chip px-1.5 py-0.5 font-medium text-fg-1 ring-1 ring-line`}>
-        Send now<span className="ml-1 tabular-nums text-fg-3">{left}s</span><span aria-hidden className="pointer-events-none absolute inset-0 -z-10 origin-right animate-[arm_5s_linear_forwards] bg-current opacity-[0.12]" />
-      </button>
+      {sendNow}
       {!(other === 'pr' && d.fixed) && <button type="button" onClick={() => onGo(other)} className="rounded-chip px-1.5 py-0.5 font-medium text-fg-2 ring-1 ring-line transition-colors hover:text-fg-1">To {say(other)} instead</button>}
       <button type="button" onClick={onKeep} className="rounded-chip px-1.5 py-0.5 font-medium text-fg-3 transition-colors hover:text-fg-1">Keep editing</button>
     </div>
@@ -220,7 +281,16 @@ const WHERE: Record<Lane, string> = { ship: 'the agent', intent: 'Intent', under
 
 /** Where your last words went, once sent: the lane in its colour, how the agent gets them, and the other two lanes a
  *  click away if that was wrong (only where words are routed). */
-function SentTo({ to, unsettled, busy, onMove }: { to: { lane: Lane; text: string; how?: string }; unsettled?: string; busy?: boolean; onMove?: (l: Lane) => void }) {
+function SentTo({ to, unsettled, busy, onMove, compact }: { to: { lane: Lane; text: string; how?: string }; unsettled?: string; busy?: boolean; onMove?: (l: Lane) => void; compact?: boolean }) {
+  // (in the next design's row: the lane's chip, and the other two lanes one menu away; how the agent gets it is the chip's tip)
+  if (compact) {
+    return (
+      <div role="status" className="flex min-w-0 items-center gap-1 text-micro text-fg-3">
+        <Tip text={[to.how, to.lane === 'ship' && unsettled].filter(Boolean).join(' · ') || `Sent to ${WHERE[to.lane]}`} focusable><span className={`min-w-0 truncate rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}>Sent to {WHERE[to.lane]}</span></Tip>
+        {onMove && <Menu variant="ghost" size="sm" side="top" align="start" label="Not right? Send it elsewhere" busy={busy} className="shrink-0" items={LANES.filter((l) => l !== to.lane).map((l) => ({ id: l, label: `Send to ${WHERE[l]}`, hint: LANE[l].hint, onSelect: () => onMove(l) }))}><ChevronDown className="size-3" /></Menu>}
+      </div>
+    )
+  }
   return (
     <div role="status" className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-3 animate-[detail-in_200ms_var(--ease-snappy)]">
       <span className={`rounded-chip px-1.5 py-0.5 font-semibold ${LANE[to.lane].cls}`}>Sent to {WHERE[to.lane]}</span>
@@ -249,7 +319,7 @@ function LanePicker({ pin, onPin }: { pin: Lane | 'auto'; onPin: (l: Lane | 'aut
           items={[{ id: 'auto', label: 'Pick for me', icon: Split, hint: 'Found from what you write; it says where it went', onSelect: () => onPin('auto') },
                   // (named as the answer names them: "Sent to the agent"; "Ship" was also the view's name and a card's)
                   ...LANES.map((l) => ({ id: l, label: name(l), hint: LANE[l].hint, onSelect: () => onPin(l) }))]}>
-      Send to: <span className="font-medium text-fg-2">{name(pin)}</span><ChevronDown className="size-3" />
+      <span className="lane-prefix">Send to:</span> <span className="font-medium text-fg-2">{name(pin)}</span><ChevronDown className="size-3" />
     </Menu>
   )
 }
