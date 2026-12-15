@@ -4269,10 +4269,10 @@ http
       if (p === '/update')
         return json(res, {
           deployed: 'aaaaaaa',
-          version: 'aaaaaaa',
+          version: 'preview', // the preview's own build (vite.config.mjs), current: MOCK_UPDATE shows an update
           asked: false,
           log: [],
-          latest: { sha: 'bbbbbbb1111', at: new Date(Date.now() - 36e5).toISOString(), n: 812 },
+          latest: { sha: 'preview', at: new Date(Date.now() - 36e5).toISOString(), n: 812 },
           status: { phase: 'building', text: 'Building v812', busy: true },
         })
       if (p === '/access')

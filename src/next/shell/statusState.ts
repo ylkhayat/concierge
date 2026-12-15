@@ -1,37 +1,61 @@
-// The Status panel's one word, from its parts: can everything work, and is anything near a limit. Pure.
-export type Overall = 'good' | 'degraded' | 'down'
+// What the rail says about the app's health, from its parts: can everything work, and is anything near a limit. Pure.
 export type Parts = {
   connected: boolean
   /** the GitHub sync failed */ syncFailed: boolean
   /** GitHub asked us to slow down */ syncPaused: boolean
-  /** the claude.ai sign-in: false is signed out (agents may still run on the token: degraded), undefined not read yet */ claude?: boolean
+  /** the claude.ai sign-in: false is signed out, undefined not read yet */ claude?: boolean
   machinesDown: number
   /** today's spend as a share of the cap, none without a cap */ budgetPct?: number
+  /** this tab is older than the server it talks to */ stale?: boolean
+  /** a newer version is out than the one running */ behind?: boolean
 }
 /** Budget share from which it is said to be near the cap. */
 export const NEAR = 80
 
-export function overallOf(p: Parts): { state: Overall; why: string[] } {
-  const down = [!p.connected && 'Not connected', p.syncFailed && 'GitHub sync failed'].filter(Boolean) as string[]
-  if (down.length) return { state: 'down', why: down }
-  const slow = [
-    p.syncPaused && 'GitHub paused the sync',
-    p.claude === false && 'Claude signed out',
-    p.machinesDown > 0 && `${p.machinesDown} machine${p.machinesDown === 1 ? '' : 's'} down`,
-    p.budgetPct !== undefined && p.budgetPct >= NEAR && (p.budgetPct >= 100 ? 'Budget spent' : 'Budget near the cap'),
-  ].filter(Boolean) as string[]
-  return slow.length ? { state: 'degraded', why: slow } : { state: 'good', why: [] }
+/**
+ * What is wrong, worst first, each with the one word the rail shows and where its fix is. Nothing wrong is an empty
+ * list, and the rail then shows nothing: a healthy app says nothing about its health.
+ */
+export type Trouble = {
+  id: 'offline' | 'sync' | 'paused' | 'claude' | 'machines' | 'budget' | 'reload' | 'update'
+  word: string
+  says: string
+  tone: 'fail' | 'wait' | 'accent'
+  /** the Settings page that fixes it; none where only waiting or one press does */
+  fix?: 'connections' | 'accounts' | 'machines' | 'usage'
 }
-export const WORD: Record<Overall, string> = { good: 'All good', degraded: 'Degraded', down: 'Down' }
-
-/** The publish setting as /health serves it when it does (another builder adds it): "Read-only" or "On"; none when not served. */
-export function publishOf(health: object | undefined): 'Read-only' | 'On' | undefined {
-  const v = (health as { publish?: unknown } | undefined)?.publish
-  if (v === undefined || v === null) return undefined
-  if (typeof v === 'boolean') return v ? 'On' : 'Read-only'
-  if (typeof v === 'string') return /^(on|enabled|live|allow)/i.test(v) ? 'On' : 'Read-only'
-  const o = v as { on?: boolean; readOnly?: boolean; enabled?: boolean }
-  if (o.readOnly !== undefined) return o.readOnly ? 'Read-only' : 'On'
-  if (o.on !== undefined || o.enabled !== undefined) return (o.on ?? o.enabled) ? 'On' : 'Read-only'
-  return undefined
+export function troublesOf(p: Parts): Trouble[] {
+  const pct = p.budgetPct
+  const all: (Trouble | false | undefined)[] = [
+    !p.connected && { id: 'offline', word: 'Offline', says: 'Not connected to Concierge: trying again', tone: 'fail' },
+    p.connected &&
+      p.syncFailed && { id: 'sync', word: 'Sync', says: 'The GitHub sync failed', tone: 'fail', fix: 'connections' },
+    p.claude === false && {
+      id: 'claude',
+      word: 'Sign in',
+      says: 'Claude is signed out',
+      tone: 'fail',
+      fix: 'accounts',
+    },
+    p.machinesDown > 0 && {
+      id: 'machines',
+      word: 'Machine',
+      says: `${p.machinesDown} machine${p.machinesDown === 1 ? ' is' : 's are'} down`,
+      tone: 'wait',
+      fix: 'machines',
+    },
+    pct !== undefined &&
+      pct >= NEAR && {
+        id: 'budget',
+        word: 'Budget',
+        says: pct >= 100 ? 'Today’s budget is spent' : 'Today’s budget is nearly spent',
+        tone: pct >= 100 ? 'fail' : 'wait',
+        fix: 'usage',
+      },
+    p.syncPaused && { id: 'paused', word: 'Paused', says: 'GitHub paused the sync for a while', tone: 'wait' },
+    p.stale && { id: 'reload', word: 'Reload', says: 'A newer version is running: reload to use it', tone: 'accent' },
+    !p.stale &&
+      p.behind && { id: 'update', word: 'Update', says: 'A newer version is out', tone: 'accent', fix: 'machines' },
+  ]
+  return all.filter((t): t is Trouble => !!t)
 }
