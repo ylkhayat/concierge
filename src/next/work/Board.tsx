@@ -28,6 +28,8 @@ import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest,
 import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
 import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
 import { depthOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import { foldOf, settlesOf, summaryOf } from './reviews.ts'
+import { LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
 import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
@@ -247,7 +249,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       // (a part alone in its parent, as a step's file is: its parent's parent, so the part shows among its neighbours)
       let z = t.parent
       while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top) z = tree.nodes.get(z)?.parent
-      return { focus: look === 'in' && z && z !== top ? z : undefined, at: stepOn.at, open: new Set([...up, ...(look !== 'out' && kids && t.kind !== 'thread' ? [stepOn.at] : [])]), closed: new Set() }
+      // (a thread that is a row in the lane: the box it is about, its row lit)
+      return { focus: look === 'in' && z && z !== top ? z : undefined, at: t.kind === 'thread' && rest && t.parent ? t.parent : stepOn.at, open: new Set([...up, ...(look !== 'out' && kids && t.kind !== 'thread' ? [stepOn.at] : [])]), closed: new Set() }
     }
     // (on the map: the term the exchange is about, opened inside its parent)
     const mapAuto = map && step?.focus && tree.nodes.has(step.focus) && tree.nodes.get(step.focus)!.parent ? step.focus : undefined
@@ -260,7 +263,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       closed: new Set([...(step?.closed ?? []).filter((k) => !hand.open.has(k)), ...hand.closed]),
     }
   }, [step, hand, pick, tree, !!map, stepOn]) // eslint-disable-line react-hooks/exhaustive-deps
-  const laid = useMemo(() => (map ? layoutMap(tree, view, { w: fieldW, h: boardH }) : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH })), [tree, folded.notes, view, fieldW, boardH, !!map])
+  const laid = useMemo(() => (map ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest }) : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH })), [tree, folded.notes, view, fieldW, boardH, !!map, !!rest])
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
   const concernLinks = useMemo(() => [...new Set([view.at, over])].flatMap((k) => {
@@ -313,7 +316,8 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   }, [])
   const markNode = useMemo(() => !marked ? undefined : laid.items.filter((i) => i.node && (i.node === marked || marked.startsWith(`${i.node}/`))).sort((a, b) => b.node!.length - a.node!.length)[0]?.node, [marked, laid])
 
-  const on = view.at ?? view.focus ?? tree.roots[0]
+  const [revHot, setRevHot] = useState<string>() // a review row under the pointer or the focus (the lane): the pointer goes to its box
+  const on = (map && revHot) || view.at || view.focus || tree.roots[0]
   const onFile = (() => { const k = cur ?? (pick?.at === 'node' ? pick.key : undefined), n = k ? tree.nodes.get(k) : undefined; return n && (n.kind === 'file' || n.kind === 'folder') ? n.key : undefined })()
   useEffect(() => { bus.dispatchEvent(new CustomEvent('file', { detail: onFile })) }, [onFile])
   useEffect(() => () => { bus.dispatchEvent(new CustomEvent('file', { detail: undefined })) }, [])
@@ -477,7 +481,45 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   )
 
   // --- where the pointer and the box go ---------------------------------------------------------------------------------
-  const r = on ? laid.rectOf(on) : undefined
+  // --- the review threads as rows in the lane (Next.tsx, between the path and the ways): the most urgent that fit, the rest
+  // folded beside the settled count; a row under the pointer or the focus sends the pointer to the box it is about
+  const [litRows, setLitRows] = useState<Set<string>>()
+  const revs = useMemo(() => {
+    if (!map || !rest) return undefined
+    const all = [...tree.nodes.values()].filter((n) => n.kind === 'thread' && n.parent !== SETTLED)
+    return { all, settled: (tree.kids.get(SETTLED) ?? []).length, ...foldOf(all, REVIEW_ROWS) }
+  }, [tree, !!map, !!rest]) // eslint-disable-line react-hooks/exhaustive-deps
+  const laneRevs: LaneReviews | undefined = revs && (revs.all.length || revs.settled) ? {
+    hot: !!revHot,
+    light: (keys) => setLitRows(keys ? new Set(keys) : undefined),
+    settles: (steps) => { const k = settlesOf(steps, revs.all.map((n) => ({ key: n.key, path: n.paths?.[0] }))); return k && { n: k.length, of: revs.all.length, keys: k } },
+    rows: (
+      <section className="nx-revs" aria-label="Reviews">
+        <ul className="nx-rev-list">
+          {revs.shown.map((n) => {
+            const S = n.state ? STATE_ICON[n.state as ConcernState] : MessageSquare, rounds = n.rounds ?? 1
+            return (
+              <li key={n.key} className="nx-rev" data-sev={n.sev} data-lit={litRows?.has(n.key) || stepOn?.at === n.key ? '' : undefined}>
+                <Button variant="ghost" size="sm" className="nx-rev-hit" aria-label={`${n.sev ? `${n.sev}: ` : ''}${summaryOf(n.said ?? n.title)}${n.state ? `, ${WORD[n.state]}` : ''}, ${rounds} round${rounds === 1 ? '' : 's'}`}
+                        onPointerEnter={() => setRevHot(n.key)} onPointerLeave={() => setRevHot((h) => (h === n.key ? undefined : h))} onFocus={() => setRevHot(n.key)} onBlur={() => setRevHot((h) => (h === n.key ? undefined : h))}
+                        onClick={() => { setRevHot(undefined); setPick({ at: 'node', key: n.key, q: 'what' }); root.current?.focus({ preventScroll: true }) /* (Esc on the board brings the rows back) */ }}>
+                  <i className="nx-rev-dot" aria-hidden />
+                  <span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span>
+                  {rounds > 1 && <span className="nx-rev-rounds" aria-hidden><Repeat2 className="size-3" />{rounds}</span>}
+                  {n.endorse && <span className="xb-faces" aria-hidden>{n.endorse.slice(0, 2).map((w) => <Face key={w.login} who={w} />)}</span>}
+                  <S aria-hidden className="nx-rev-state size-3.5 shrink-0" data-state={n.state} />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+        {(revs.folded > 0 || revs.settled > 0) && <p className="nx-rev-foot">{revs.folded > 0 && <span>+{revs.folded}</span>}{revs.settled > 0 && <span><CircleCheck aria-hidden className="size-3" />{revs.settled} settled</span>}</p>}
+      </section>
+    ),
+  } : undefined
+  // (a thread that is a row in the lane, not a card on the map: the box it is about)
+  const boxOf = (k: string) => { for (let p: string | undefined = k; p; p = tree.nodes.get(p)?.parent) { const x = laid.rectOf(p); if (x) return x } }
+  const r = on ? boxOf(on) : undefined
   const bw = lane - 16, [boxH, setBoxH] = useState(200)
   const boxRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -522,7 +564,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const o = new ResizeObserver(read); o.observe(el)
     return () => o.disconnect()
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
-  const nextRect = tour?.steps[tour.i + 1] ? laid.rectOf(tour.steps[tour.i + 1].at) : undefined
+  const nextRect = tour?.steps[tour.i + 1] ? boxOf(tour.steps[tour.i + 1].at) : undefined
   const cardAt = tagPlace(tip, cardSize, onRect, [...texts, ...(onRect ? [onRect, onRect, onRect] : []), ...(nextRect ? [nextRect, nextRect] : [])], { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD + (map && docked ? Math.max(0, boxH - 48) : 0) }) // (it may reach over the lane: its one line stays at the lane's foot)
   const [glide, setGlide] = useState(0)
   const was = useRef(on), wasTip = useRef(tip)
@@ -743,11 +785,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span>
             {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
             <Button variant="ghost" size="sm" label="Leave the tour" keys="Esc" icon={X} onClick={() => setTour(undefined)} /></p>
-        ) : map && !pick && rest ? rest : box}</section>}
+        ) : map && !pick && rest ? (laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest) : box}</section>}
     </div>
   )
 }
 
+const REVIEW_ROWS = 6 // the rows the lane holds at 900px high (the least urgent fold into +N)
 const plain = (s: string) => s.replace(/[*_`>#]+/g, '').replace(/\s+/g, ' ').trim()
 function Ticking({ since }: { since: string }) {
   const now = useNow(1000)
