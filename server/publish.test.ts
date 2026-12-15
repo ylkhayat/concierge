@@ -484,12 +484,13 @@ test('every server spawn of a git push or a gh write asks the switch first', () 
     { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' },
   )
   const lines = out.split('\n').filter((l) => l && !l.includes('.test.ts'))
-  // each file here runs them through a sender that asks first (assertCommand in actions.ts sh, land.ts run, index.ts
-  // forcePush and rerequestReviews, setup.ts takeOff, issues.ts run); explain.ts and facts.ts only name the word
+  // each file here runs them through a sender that asks first (assertCommand in actions.ts sh, land.ts run, app/alertsFeed.ts
+  // forcePush and app/logins.ts rerequestReviews, setup.ts takeOff, issues.ts run); explain.ts and facts.ts only name the word
   const guarded = [
     'server/actions.ts',
     'server/land.ts',
-    'server/index.ts',
+    'server/app/logins.ts',
+    'server/app/alertsFeed.ts',
     'server/setup.ts',
     'server/issues.ts',
     'server/publish.ts',
