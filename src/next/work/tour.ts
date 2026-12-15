@@ -4,10 +4,9 @@
 // bold leads and lists, each part placed where it names (a file and line, a thread, a term), merged into at most
 // MAX_TOUR steps. The whole answer is in the steps: nothing is cut or faded. Pure and tested (tour.test.ts).
 
-export const MAX_TOUR = 4
-export const SAY_MAX = 320
+import { depthOf, MAX_TOUR, SAY_MAX, type TourStep } from '../../../shared/board.ts'
+export { depthOf, MAX_TOUR, SAY_MAX, type TourStep }
 export type Look = 'in' | 'out' | 'stay'
-export type TourStep = { at: string; say: string; title?: string; look?: Look; ops?: import('../../../shared/board.ts').BoardOp[] }
 
 /** What the tour can point at: a box of the map (its key, its name, the files it is about) or a thread card. */
 export type Place = { key: string; name: string; files?: string[]; line?: number; start?: number; thread?: boolean }
@@ -64,17 +63,6 @@ export function partsOf(md: string): Part[] {
 /** The tour of a plain answer: its parts placed, the first with no place at the root, the others where the one before was;
  *  neighbours on the same place merged first, then the shortest neighbours, until at most MAX_TOUR; a part over SAY_MAX
  *  split at a sentence end while there is room. */
-/** How many steps a question deserves: a yes/no or a short one 1, "where / what is X" 2, "why / how / explain / walk me
- *  through" (or what is wrong) 4, anything else 3. A cap, never a target: an answer with one point is one step. */
-export function depthOf(question: string): number {
-  const q = question.trim().toLowerCase()
-  if (/\b(why|how|explain|walk me through|walk through|describe|what'?s wrong|problem|broken|in depth|deep dive)\b/.test(q)) return 4
-  if (/^(is|are|does|do|did|can|could|should|will|would|has|have|was|were|any)\b/.test(q)) return 1
-  if (/\b(where|what is|what's|what are|which|who)\b/.test(q)) return 2
-  if (q.split(/\s+/).length <= 4) return 1
-  return 3
-}
-
 export function tourFrom(md: string, places: Place[], root: string, cap = MAX_TOUR): TourStep[] {
   cap = Math.max(1, Math.min(MAX_TOUR, cap))
   let parts = partsOf(md)

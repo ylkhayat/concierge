@@ -125,7 +125,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const slideRef = useRef(slide); slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const asking_ = onLinear ? (t.lastComment ? [t.lastComment.body] : []) : asked ? asksOf(nextQ.data) : []
   const box = (
-    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(t.id) } } : undefined)} thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(asking_[0] ?? '') || 'the agent’s question') : undefined} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(t.id), ...(nextQ.data.board >= 2 && { tour: true }) } } : undefined)} thread={`ticket:${t.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(asking_[0] ?? '') || 'the agent’s question') : undefined} handover={handed ? handoverBox(t) : undefined} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                replyUrl={!handed && handedBack ? `/exec/${run.id}/reply` : `/exec/tickets/${t.id}/steer`}
                placeholder={handed ? handedPlaceholder(handed) : answering ? 'Your answer…' : onLinear ? 'Or tell the agent what to do instead…' : about && slide === 'board' ? `Ask about ${about}…` : 'Tell the agent…'} />
   )

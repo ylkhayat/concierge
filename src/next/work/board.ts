@@ -2,7 +2,7 @@
 // a block, what a block answers from what is already loaded, which paths an answer names, and the tour's stops. Pure:
 // no React, no DOM, so each is tested on its own (board.test.ts).
 
-import type { BoardOp } from '../../../shared/board.ts'
+import type { BoardOp, TourStep } from '../../../shared/board.ts'
 export type Block = { id: string; paths: string[] } // a block on the board and the paths it stands for
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Side = 'right' | 'left' | 'below' | 'above' | 'centre'
@@ -160,7 +160,7 @@ export function stopsOf(t: TourIn | undefined): Stop[] {
 
 // --- the Board slide's history: the exchanges drawn on the board, the checkpoints of the strip beside it ----------------
 
-type Item = { at: string; kind: string; text: string; lane?: string; who?: string; costUsd?: number; board?: BoardOp[] }
+type Item = { at: string; kind: string; text: string; lane?: string; who?: string; costUsd?: number; board?: BoardOp[]; tour?: TourStep[] }
 const plain = (s: string) => s.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`>#|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
 /** The chapter a feed line opens (the Activity's own key for it: src/chapters.ts chaptersOf), so a checkpoint goes to it. */
 export const chapterKey = (a: Item) => `${a.at}|${a.text}`
@@ -266,7 +266,7 @@ const nothing = (t: string) => /^(nothing (?:has )?changed|no changes?\b|nothing
 export type Exchange = {
   key: string; n: number; kind: 'you' | 'run'; ask: string; at: string; reply?: string; index: number
   chapter?: string // the Activity's chapter it is in
-  failed?: boolean; ops?: BoardOp[]
+  failed?: boolean; ops?: BoardOp[]; tour?: TourStep[]
 }
 export function exchangesOf(feed: Item[]): Exchange[] {
   const out: Exchange[] = []
@@ -285,6 +285,7 @@ export function exchangesOf(feed: Item[]): Exchange[] {
     if (!cur) return
     if (a.kind === 'error') cur.failed = true
     else if (a.kind === 'text' || !cur.reply) cur.reply = a.text
+    if (a.tour?.length) cur.tour = a.tour // (the agent's own tour: Board.tsx shows it as it is)
     if (a.board?.length) cur.ops = a.board // (the result repeats the last message's block: the last one stands)
   })
   return out

@@ -3531,12 +3531,13 @@ async function nextOf(c: Context, self: string | undefined, ask: string, none: (
   const d = self ? driverFor(self) : undefined
   try {
     const o = await (d ? driverOffer(d, pay) : none())
-    // board: this server takes `board` on words and serves what the agent drew (shared/board.ts): the page sends it only then
-    if (o === ASK) return c.json({ pending: true, ask, board: 1 })
+    // board: this server takes `board` on words and serves what the agent drew (shared/board.ts): the page sends it only then;
+    // 2: it also takes `tour: true` there and serves the answer as a tour
+    if (o === ASK) return c.json({ pending: true, ask, board: 2 })
     const key = d && driverKey(d), j = d && holderOf(d)
     if (key) await settleGo(key, o.steps?.directions, j?.state === 'done' ? j.endedAt : undefined)
     // publish: the switch, and whether this item's last run could publish (publish.ts), so the page can say so
-    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), board: 1, ...(d && { driver: driverTag(d, self) }), publish: { on: publishOn(), enforced: gateOn(), ...(key && runRight(key) !== undefined && { run: runRight(key) }) } })
+    return c.json({ steps: o.steps, turn: o.turn, gone: o.gone, now: o.now, replan: o.replan, go: key && liveGo(key), board: 2, ...(d && { driver: driverTag(d, self) }), publish: { on: publishOn(), enforced: gateOn(), ...(key && runRight(key) !== undefined && { run: runRight(key) }) } })
   } catch (e) { return c.json({ error: (e as Error).message }, 502) }
 }
 const prNext = (pay: boolean) => (c: Context) => {
@@ -3744,7 +3745,7 @@ app.post('/prs/:id/reply', async (c) => {
   rememberSaid(`pr:${p.id}`, msg) // on the member you typed them on, whoever drives
   if (state.driven?.[p.id]) state.driven[p.id].runs = 0 // your words: a driven PR may go on again as far as before
   // said on the Board: the agent may draw its answer there (shared/board.ts); the feed shows your words without the note
-  const linked = linkMentions(`pr:${p.id}`, msg, p.repo) + boardHint(b.body.board)
+  const linked = linkMentions(`pr:${p.id}`, msg, p.repo) + boardHint(b.body.board, msg)
   // one place for words: its Work's driver (itself, mostly). Another PR's agent, or the ticket's or the stack's run
   const d = driverFor(p.id) ?? { kind: 'pr' as const, p }
   if (driverKey(d) === p.id) return c.json({ ...replyPr(p, msg, linked), driver: driverTag(d, p.id) })
@@ -4154,7 +4155,7 @@ app.post('/exec/:run/reply', async (c) => {
   // over", a 409): its words go to that agent, and an older run's to the ticket's newest
   const self = `exec:${run.id}`, d = driverFor(self) ?? { kind: 'run' as const, run }
   if (driverKey(d) !== self) sentOn(self, msg, d)
-  const hint = boardHint(b.body.board) // said on the Board (shared/board.ts)
+  const hint = boardHint(b.body.board, msg) // said on the Board (shared/board.ts)
   if (d.kind === 'pr') return c.json({ ...replyPr(d.p, msg, `\n\n(Said on ${run.ids.join(', ')}, the ticket this pull request is for: one piece of work, which you drive.)${hint}`), driver: driverTag(d, self) })
   const r = replyRun(d.run, msg + hint, msg)
   return c.json({ ...r.body, driver: driverTag(d, self) }, r.status)
@@ -4230,7 +4231,7 @@ app.post('/exec/tickets/:id/steer', async (c) => {
   if (!t) return c.json({ error: 'Unknown ticket' }, 404)
   if (!msg) return c.json({ error: 'Write your direction first' }, 400)
   if (!t.repo) return c.json({ error: `No repository mapped for ${t.team}` }, 400)
-  const asked = msg + boardHint(b.body.board) // what the agent reads: with the Board's note when said there (shared/board.ts)
+  const asked = msg + boardHint(b.body.board, msg) // what the agent reads: with the Board's note when said there (shared/board.ts)
   // handed over to its PR: the words go to that PR's agent, or to a new PR stacked on it (handover.ts)
   if (t.handed && !ticketBusy(t.id)) {
     const r = to === 'pr' || to === 'stack' ? { to, pr: t.handed.main, why: 'you picked it', by: 'rule' as const } : await routeFor(t, msg)
