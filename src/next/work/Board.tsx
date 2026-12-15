@@ -888,7 +888,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {!docked && (
               <section ref={boxRef} className="xb-box" aria-label="The agent" aria-live="polite" style={{ width: bw, maxHeight: Math.min(BOX_MAX, boardH - 24), transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)` }}>{box}</section>
             )}
-            <div className="xb-pointer" data-click={tv?.click ? '' : undefined} data-mode={ptr.mode} data-thinking={thinking ? '' : undefined} data-near={tip.x > fieldW - 280 ? '' : undefined} style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden>
+            <div className="xb-pointer" data-away={ptr.mode === 'idle' && !tour ? '' : undefined} data-click={tv?.click ? '' : undefined} data-mode={ptr.mode} data-thinking={thinking ? '' : undefined} data-near={tip.x > fieldW - 280 ? '' : undefined} style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden>
               <svg viewBox="0 0 20 22" className="xb-cursor"><path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" /></svg>
               <i className="xb-ring" aria-hidden />
               <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>

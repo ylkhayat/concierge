@@ -488,3 +488,7 @@
 .xb-dock[data-lane] .nx, .xb-dock[data-lane] .nx-in { height: auto; }
 .xb-dock[data-lane] .nx-in, .xb-dock[data-lane] .nx[data-reviews] .nx-in { grid-template-rows: none; }
 .xb-dock[data-lane] .nx-ways { overflow: visible; }
+
+/* the agent's pointer is on the board only while it works on what you sent, or while a tour shows: at rest it is away */
+.xb-pointer { transition: opacity 200ms var(--ease-out); }
+.xb-pointer[data-away] { opacity: 0; visibility: hidden; transition: opacity 200ms var(--ease-out), visibility 0s 200ms; }
