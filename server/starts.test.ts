@@ -16,6 +16,9 @@ process.env.STUB_LOG = join(tmp, 'stub.jsonl')
 process.env.STUB_SMALL_MS = '700'
 process.env.STUB_FIRST_MS = '20'
 process.env.STUB_WORK_MS = '200'
+// no small-model process started ahead (ask.ts starts one only where memory is free, so on some machines and not
+// others; and one started in an earlier test answers with that test's STUB_ROUTE). ask.test.ts covers those.
+process.env.DECK_STANDBY = '0'
 for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'DECK_SLOTS', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'])
   delete process.env[k]
 mkdirSync(join(tmp, 'home', '.claude', 'skills', 'bench-skill'), { recursive: true })

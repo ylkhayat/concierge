@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { POOL_SCRIPT } from './gate.ts'
+
+// A run holds its worktree while it is alive. On Linux the pool knows that by a process carrying the run's id in its
+// environment (gate.ts alive); elsewhere by the lease's age. So each run these tests name has a process of its own.
+const held: ChildProcess[] = []
+const running = (...runs: string[]) => {
+  for (const run of runs)
+    held.push(spawn('sleep', ['120'], { env: { ...process.env, CONCIERGE_RUN: run }, stdio: 'ignore' }))
+}
+after(() => held.forEach((c) => c.kill()))
 
 const git = (cwd: string, ...a: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
@@ -31,6 +40,7 @@ test('concierge-wt hands out a worktree per run, reuses a given-back one, and ke
   chmodSync(tool, 0o755)
   const take = (ref: string, run: string) =>
     execFileSync(tool, [ref], { cwd: work, encoding: 'utf8', env: { ...process.env, CONCIERGE_RUN: run } }).trim()
+  running('r1')
   const one = take('origin/a', 'r1'),
     two = take('origin/b', 'r1')
   assert.notEqual(one, two) // both still leased
@@ -67,6 +77,7 @@ test('concierge-wt takes the free worktree closest to the ref, and waits for one
   chmodSync(tool, 0o755)
   const take = (ref: string, run: string) =>
     execFileSync(tool, [ref], { cwd: work, encoding: 'utf8', env: { ...process.env, CONCIERGE_RUN: run } }).trim()
+  running('r1', 'r2', 'r3')
   const far = take(other, 'r1'),
     near = take('origin/a', 'r1')
   execFileSync(tool, ['done', far], { cwd: work })
@@ -102,6 +113,7 @@ test('concierge-wt shrink removes free worktrees past the warm ones, never a lea
       encoding: 'utf8',
       env: { ...process.env, CONCIERGE_RUN: run },
     }).trim()
+  running('r1')
   const ws = [take('r1'), take('r1'), take('r1'), take('r1')]
   for (const w of ws.slice(0, 3)) execFileSync(tool, ['done', w], { cwd: work })
   execFileSync(tool, ['shrink', '1', '0'], { cwd: work }) // keep 1, idle 0 minutes
