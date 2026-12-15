@@ -250,8 +250,19 @@ let drew = 0
 // the owner's answer shape (r28): a lead naming a thread by file and line, three bold-led paragraphs, a lead-in and a list,
 // and no drawing: the page derives its tour (src/next/work/tour.ts)
 const PLAIN_TOUR = "The core problem is that the proration reads `asked = left0` once and reuses it for the whole cycle. It's in the first review thread (`invoice.ts:48`).\n\n**What the PR is for.** Admins can pause a seat instead of removing the member, so the team keeps its data and stops paying for it.\n\n**How it's meant to work.** `server/seats.ts` marks the seat paused; the proration in `server/billing/invoice.ts` then skips it from the next cycle on.\n\n**What's broken.** `asked = left0` is set once at the top of the loop, so a pause that ends mid-cycle is counted twice.\n\nAs a result:\n- the invoice total drifts by a cent on long invoices\n- `test (unit)` in `invoice.test.ts` still expects the old rounding"
-const boardReply = (keys, text = '') => {
+// the server's Board version: 2 takes `tour: true` and answers with a tour; MOCK_BOARD=1 plays an older server (the page
+// then sends only its keys, and tours the plain answer itself)
+const BOARD_V = Number(process.env.MOCK_BOARD ?? 2)
+// the agent's own tour (board 2), crossing depth: the whole work, a rule two levels down, a review thread, the outcome
+const AGENT_TOUR = (keys) => [
+  { at: 'work', title: 'The whole change', look: 'out', say: 'Pausing a seat keeps the member and their data, and stops the charge from the next cycle.' },
+  { at: keys.find((k) => /^solution\/process\/\d+$/.test(k)) ?? 'solution', title: 'Where it counts twice', look: 'in', say: 'Here the proration reads `asked = left0` once per loop, so a pause that ends mid-cycle is billed twice.' },
+  { at: keys.find((k) => k.startsWith('thread:')) ?? 'work', title: 'The review says so too', say: 'The first review thread asks for the same fix: read the seat state per line, not once.' },
+  { at: keys.find((k) => /^outcome$/.test(k)) ?? keys.find((k) => k.startsWith('outcome')) ?? 'work', title: 'What it gives', look: 'out', say: 'Fixed, an admin can pause and resume a seat without a cent of drift.' },
+]
+const boardReply = (keys, text = '', tour = false) => {
   const has = (k) => keys.includes(k)
+  if (tour && /how|why|explain|walk/i.test(text)) return { text: 'Pausing a seat keeps the member and stops the charge; the proration reads `asked = left0` once per loop, so a pause ending mid-cycle is billed twice. The first review thread asks for the same fix.', tour: AGENT_TOUR(keys) }
   if (/problem|wrong|broken/i.test(text)) return { text: PLAIN_TOUR }
   drew++
   if (drew % 2 === 1) return { text: 'The paused seat is skipped in `server/billing/invoice.ts`: the proration rule reads the pause date first, and `test (unit)` checks it.',
@@ -458,8 +469,8 @@ http.createServer(async (req, res) => {
     if (text && Array.isArray(body.board?.keys)) {
       // said on the Board: answered as the server serves it, the drawing beside the words (never in them)
       sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })
-      const r = boardReply(body.board.keys, text)
-      setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: r.text, board: r.board }), Number(process.env.MOCK_REPLY_MS ?? 2200))
+      const r = boardReply(body.board.keys, text, BOARD_V >= 2 && body.board.tour === true)
+      setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: r.text, board: r.board, ...(r.tour && { tour: r.tour }) }), Number(process.env.MOCK_REPLY_MS ?? 2200))
     } else if (text) {
       sayTo_(key, { at: new Date().toISOString(), kind: 'you', text })
       setTimeout(() => sayTo_(key, { at: new Date().toISOString(), kind: 'text', text: /\?\s*$/.test(text)
@@ -554,7 +565,7 @@ http.createServer(async (req, res) => {
   // the next design's work page: a PR whose agent asks (#102: two ways, one with a decision), and one whose review is at work (#110)
   // #107: the agent asks, two ways forward (one recommended that publishes and watches, one with a decision); its Go runs
   if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/go` && req.method === 'POST') { longGo = { id: 'g1', dir: 'Fix the threads, then publish', at: new Date().toISOString(), results: [], steps: [{ i: 0, act: 'agent', text: 'Fix the four open threads', state: 'done' }, { i: 1, act: 'publish', text: 'Publish the fixes and replies', state: 'running' }, { i: 2, act: 'watch', text: 'Watch CI until green', state: 'held' }] }; return json(res, { go: longGo }) }
-  if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/next`) return json(res, { board: 1, turn: 't7', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'round per line or after summing?', tone: 'wait' }, ...(longGo && { go: longGo }), steps: { source: 'agent', directions: [
+  if (LIST && LONG_ON && decodeURIComponent(p) === `/prs/${LONG_PR}/next`) return json(res, { board: BOARD_V, turn: 't7', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'round per line or after summing?', tone: 'wait' }, ...(longGo && { go: longGo }), steps: { source: 'agent', directions: [
     { title: 'Fix the threads, then publish', by: 'agent', recommended: true, why: 'Four threads ask for small changes; CI is red on the same lines', steps: [{ id: 'a', act: 'agent', text: 'Fix the four open threads', need: 'must' }, { id: 'b', act: 'publish', text: 'Publish the fixes and replies', need: 'must' }, { id: 'c', act: 'watch', text: 'Watch CI until green', need: 'should' }] },
     { title: 'Settle rounding first', by: 'concierge', steps: [{ id: 'd', act: 'decide', text: 'Round per line, or after summing?', need: 'must', blocking: true, options: [{ label: 'After summing', recommended: true }, { label: 'Per line' }] }, { id: 'e', act: 'agent', text: 'Apply it in invoice.ts and its test', need: 'must' }] }] } })
   if (LIST && decodeURIComponent(p) === '/prs/acme/app#102/next') return json(res, { turn: 't1', now: { who: 'you', state: 'asks', line: 'The agent asks you', detail: 'keep the seats flag?', tone: 'wait' }, steps: { source: 'agent', directions: [

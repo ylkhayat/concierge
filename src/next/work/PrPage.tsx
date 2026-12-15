@@ -178,7 +178,7 @@ export function NextPrThread(given: PrThreadProps) {
   const [about, setAbout] = useState<string>() // the Board's box you are on: the box asks about it
   const slideRef = useRef(slide); slideRef.current = slide // (said on the Board: the agent may draw its answer there)
   const box = (
-    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(pr.id) } } : undefined)} thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question') : undefined} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
+    <NextSteps more={() => (slideRef.current === 'board' && nextQ.data?.board ? { board: { keys: boardKeys(pr.id), ...(nextQ.data.board >= 2 && { tour: true }) } } : undefined)} thread={`pr:${pr.id}`} attach={lane} route={route} commands={commands} stepper answering={answering} asking={asked ? (plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question') : undefined} replyUrl={`/prs/${enc(pr.id)}/reply`} nextUrl={nextUrl} offered={nextQ.data?.steps?.directions} toast={toast}
                placeholder={answering ? 'Your answer…' : pr.closed ? `It is ${pr.merged ? 'merged' : 'closed'}: what you ask here starts new work after it, on a new branch and a new PR` : about && slide === 'board' ? `Ask about ${about}…` : 'Tell the agent…'} />
   )
   // the page's own reading of now, for the moment before /next has said its own (and when it can't be read)

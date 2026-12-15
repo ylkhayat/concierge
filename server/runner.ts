@@ -46,7 +46,7 @@ import { didNote } from './ledger.ts'
 import { STOP_AT, limitHit, refusedForLimit, spentText, spentWindow, windowsOf } from './usage.ts'
 import { sharedNow } from './sharedEnv.ts'
 import { keptMethod, skillBody, skillFor } from './method.ts'
-import { boardOps, dropBoardHint, type BoardOp } from '../shared/board.ts'
+import { boardOps, boardTour, dropBoardHint, type BoardOp, type TourStep } from '../shared/board.ts'
 import { cardsIn, DECIDE_NOTE, expandResult, fromAgent, hashOf, proseOf, type Cards, type NextSteps } from './next.ts'
 import { fromChecklist } from './moves.ts'
 import { stackNote } from './side.ts'
@@ -99,6 +99,7 @@ export type Activity = {
   feedId?: string // on that line, in the page: which feed it is of (the page's own note, never stored)
   turn?: string // a planner's reply: the draft changes it made (plans), shown under it
   partKey?: string // in a work's feed, the page: which part this line is of ("pr:<id>", "ticket:<id>"); never stored
+  tour?: TourStep[] // the answer as a tour over the Board (its ```board block's {"tour"}, cut from the text: shared/board.ts)
   board?: BoardOp[] // what the agent drew on the Board with these words (its ```board block, cut from the text: shared/board.ts)
 }
 
@@ -168,7 +169,7 @@ export function parseLine(line: string): Activity[] {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     return (m.message?.content ?? []).flatMap((c: any): Activity[] => {
       // what it says keeps its lines: it is markdown, which the feed renders
-      if (c.type === 'text' && proseOf(c.text).trim()) { const board = boardOps(c.text); return [{ at, kind: 'text', text: proseOf(c.text).trim().replace(/\n{3,}/g, '\n\n').slice(0, 6000), ...(board && { board }) }] }
+      if (c.type === 'text' && proseOf(c.text).trim()) { const board = boardOps(c.text), tour = boardTour(c.text); return [{ at, kind: 'text', text: proseOf(c.text).trim().replace(/\n{3,}/g, '\n\n').slice(0, 6000), ...(board && { board }), ...(tour && { tour }) }] }
       if (c.type === 'tool_use') return [{ at, kind: 'tool', tool: c.name.replace(/^mcp__\w+?__/, ''), text: (c.input?.run_in_background ? 'in the background: ' : '') + toolLabel(c.name, c.input ?? {}),
         ...(c.name === 'TodoWrite' && Array.isArray(c.input?.todos) && { todos: c.input.todos.slice(0, 30).map((t: any) => ({ text: String(t.content ?? t.activeForm ?? '').slice(0, 160), state: ['in_progress', 'completed'].includes(t.status) ? t.status : 'pending' })) }) }]
       return []
@@ -193,8 +194,8 @@ export function parseLine(line: string): Activity[] {
     const text = proseOf(String(m.result ?? '')).trim()
     if (!text && !m.is_error) return [] // an empty 0-turn result (stale task notification): nothing to show
     const n = m.is_error ? undefined : fromAgent(withoutWatch(String(m.result ?? ''))).steps, moves = n && (n.directions?.length ? n.directions : fromChecklist(n.steps))
-    const board = m.is_error ? undefined : boardOps(String(m.result ?? ''))
-    return [{ at, kind: m.is_error ? 'error' : 'result', text: text || m.subtype, ...(moves?.length && { moves }), ...(board && { board }),
+    const board = m.is_error ? undefined : boardOps(String(m.result ?? '')), tour = m.is_error ? undefined : boardTour(String(m.result ?? ''))
+    return [{ at, kind: m.is_error ? 'error' : 'result', text: text || m.subtype, ...(moves?.length && { moves }), ...(board && { board }), ...(tour && { tour }),
       ...(typeof m.total_cost_usd === 'number' && { costUsd: m.total_cost_usd }), ...(typeof m.duration_ms === 'number' && { ms: m.duration_ms }) }]
   }
   return []

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as v from 'valibot'
-import { boardHint, boardOps, dropBoardHint, withoutBoard } from '../shared/board.ts'
+import { boardHint, boardOps, boardTour, depthOf, dropBoardHint, withoutBoard } from '../shared/board.ts'
 import { TicketWords, Words } from '../shared/api.ts'
 import { fromAgent, proseOf } from './next.ts'
 import { parseLine } from './runner.ts'
@@ -68,4 +68,57 @@ test('the routes take an old body and a new one; the Board note goes only to the
   assert.equal(dropBoardHint(words + hint), words)
   assert.equal(dropBoardHint(`About #3, from the person: ${words}${hint}\n\n(Said on #3: part of the same work.)`), `About #3, from the person: ${words}\n\n(Said on #3: part of the same work.)`)
   assert.equal(dropBoardHint(words), words)
+})
+
+const tour = [
+  { at: 'work', say: 'Pausing a seat keeps the member and stops the charge.', title: 'The whole change', look: 'out' },
+  { at: 'solution', say: 'Two files carry it: the seat and the invoice.', look: 'in' },
+  { at: 'solution/process/2/deeper/still', say: 'Here `asked = left0` is set once per loop.', title: 'The bug', ops: [{ op: 'note', at: 'solution/process/2', text: 'counted twice' }, { op: 'teleport' }] },
+  { at: 'thread:8700', say: 'The first review thread says the same.' },
+  { at: 'outcome', say: 'A fifth step is one too many.' },
+]
+const keys = ['work', 'solution', 'solution/process', 'solution/process/2', 'thread:8700', 'outcome']
+
+test('a board block may hold a tour: each step checked, placed on the longest key, at most four', () => {
+  const text = reply({ tour: [...tour.slice(0, 2), { at: 'nowhere', say: 'not a place' }, { at: 'work', say: '' }, { at: 'work', say: 'x'.repeat(321) }, { at: 'work', say: 'ok', title: 'one two three four five six seven' }, ...tour.slice(2)] })
+  const t = boardTour(text, keys)!
+  assert.equal(t.length, 4) // the bad steps dropped, then the fifth good one
+  assert.deepEqual(t.map((s) => s.at), ['work', 'solution', 'solution/process/2', 'thread:8700'])
+  assert.deepEqual(t[2].ops, [{ op: 'note', at: 'solution/process/2', text: 'counted twice' }]) // the unknown op dropped
+  assert.equal(t[0].look, 'out')
+  // no step stands: no tour; none in an op array; without keys the places are kept as written
+  assert.equal(boardTour(reply({ tour: [{ at: 'nowhere', say: 'x' }] }), keys), undefined)
+  assert.equal(boardTour(reply(ops)), undefined)
+  assert.equal(boardTour(reply({ tour }))!.length, 4)
+  // the steps' ops still reach a page that only reads operations
+  assert.deepEqual(boardOps(text), [{ op: 'note', at: 'solution/process/2', text: 'counted twice' }])
+  // and the tour is cut from what everyone reads
+  assert.equal(proseOf(text), 'The rule now lives in `server/billing/invoice.ts`.')
+  assert.ok(!withoutBoard(text).includes('tour'))
+})
+
+test('a feed line carries the tour beside its text, and no tour JSON reaches the text', () => {
+  const at = '2026-12-14T10:00:00.000Z'
+  const said = parseLine(JSON.stringify({ timestamp: at, type: 'assistant', message: { content: [{ type: 'text', text: reply({ tour }) }] } }))
+  assert.equal(said[0].tour?.length, 4)
+  assert.ok(!/tour|"say"|```/.test(said[0].text))
+  const end = parseLine(JSON.stringify({ timestamp: at, type: 'result', result: reply({ tour: tour.slice(0, 1) }), total_cost_usd: 0.1 }))
+  assert.equal(end[0].tour?.[0].at, 'work')
+  assert.ok(!/tour|"say"/.test(end[0].text))
+})
+
+test('the tour note goes only to a page that asks for it, sized to the question', () => {
+  // an old page's { keys }: the old note, no tour
+  assert.doesNotMatch(boardHint({ keys }), /tour/)
+  const deep = boardHint({ keys, tour: true }, 'Why does the invoice skip it?')
+  assert.match(deep, /\{"tour":/)
+  assert.match(deep, /2 to 4 steps/)
+  assert.match(boardHint({ keys, tour: true }, 'Is CI green?'), /in 1 step/)
+  assert.match(boardHint({ keys, tour: true }, 'Where is the proration?'), /1 or 2 steps/)
+  assert.equal(dropBoardHint('Why?' + deep), 'Why?')
+  // the depth of a question
+  assert.equal(depthOf('Is it green?'), 1)
+  assert.equal(depthOf('Where is the bug?'), 2)
+  assert.equal(depthOf('Walk me through the change'), 4)
+  assert.equal(depthOf('Summarise the seat pause for the release notes'), 3)
 })

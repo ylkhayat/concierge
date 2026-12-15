@@ -199,7 +199,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const startTour = (x: Exchange) => {
     if (!x.reply || !map) return
     const keys = new Set(tree.nodes.keys()), top = tree.roots[0]
-    const steps = tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({ ...s, at: resolveKey(s.at, keys) ?? top }))
+    // the agent's own tour (a board-2 server) as it is, each place the nearest box there is; an old answer that only drew
+    // (its ops) one step at what it drew on; else the tour is derived from the words (tour.ts)
+    const drawnAt = x.ops?.map((o) => ('at' in o ? o.at : 'in' in o ? o.in : 'from' in o ? o.from : undefined)).find((k) => k && resolveKey(k, keys))
+    const steps = x.tour?.length ? x.tour.flatMap((s) => { const at = resolveKey(s.at, keys); return at ? [{ ...s, at }] : [] }).slice(0, MAX_TOUR)
+      : drawnAt ? [{ at: resolveKey(drawnAt, keys)!, say: x.reply }]
+      : tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({ ...s, at: resolveKey(s.at, keys) ?? top }))
     if (!steps.length) return
     setTour({ key: x.key, i: 0, steps, ask: x.ask, chapter: x.chapter }); setPick(undefined)
   }
