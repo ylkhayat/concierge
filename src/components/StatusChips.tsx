@@ -1,6 +1,6 @@
 // The status bar's own controls: the update chip and the theme button. On every page from the first paint, so they live
 // apart from Settings (which loads when it is opened).
-import { Check, LoaderCircle, Moon, CircleArrowUp, Download, RefreshCw, Sun } from 'lucide-react'
+import { Check, Moon, CircleArrowUp, Download, RefreshCw, Sun } from 'lucide-react'
 import { label, sha, VERSION } from '../version.ts'
 import { useEffect, useState } from 'react'
 import { api, designNow, type Theme } from '../lib.ts'

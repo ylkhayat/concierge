@@ -18,7 +18,6 @@ import {
   Check,
   Cpu,
   Folder,
-  LoaderCircle,
   Map as MapIcon,
   Minimize2,
   RefreshCw,

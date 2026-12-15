@@ -13,7 +13,6 @@ import {
   FolderGit2,
   Layers,
   LoaderCircle,
-  CircleHelp,
   Search,
   Server,
   TerminalSquare,
@@ -24,8 +23,6 @@ import type { BgTask } from '../../server/background.ts'
 import { useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { api, designNow } from '../lib.ts'
-import { Button } from '../design/Button.tsx'
-import { Tip } from '../design/Tip.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
 import { PageHead, PAGE, useRowKeys } from '../next/kit/PageHead.tsx'
 import { StopBtn } from './Background.tsx'

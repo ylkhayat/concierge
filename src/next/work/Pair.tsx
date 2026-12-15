@@ -38,7 +38,7 @@ import type { Discussions } from '../../thread/Discussion.tsx'
 import { Noted, Remarks } from '../../thread/Remarks.tsx'
 import type { TopicCard } from '../../thread/Vitals.tsx'
 import { boardMark, boardShow, onBoardFile } from './Board.tsx'
-import { Flow, type Cover } from './Flow.tsx'
+import { Flow } from './Flow.tsx'
 import {
   diagramOf,
   layoutOf,

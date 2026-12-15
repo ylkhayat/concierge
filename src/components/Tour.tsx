@@ -15,7 +15,6 @@ import {
   Flag,
   Layers,
   ListChecks,
-  LoaderCircle,
   Lock,
   Map as MapIcon,
   MessageCircleQuestion,
