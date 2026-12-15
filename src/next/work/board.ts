@@ -405,5 +405,6 @@ export function totalsOf(feed: Item[]): { since?: string; exchanges: number; cos
  *  what they hold. */
 export function nodeAnswer(n: { title: string; sub?: string; body?: string; points?: string[]; paths?: string[]; kind: string }, q: Question, k?: Known): Answer {
   if ((n.kind === 'folder' || n.kind === 'file') && n.paths?.length && k) return answerFor(q, { name: n.title, paths: n.paths }, k)
-  return { title: n.sub ? `${n.title}: ${n.sub}` : n.title, ...(n.body ? { body: n.body } : {}), ...(n.points?.length ? { points: n.points } : {}) }
+  // (each thing once: a sentence the body says already is not said again in the title)
+  return { title: n.sub && !(n.body ?? '').includes(n.sub) ? `${n.title}: ${n.sub}` : n.title, ...(n.body ? { body: n.body } : {}), ...(n.points?.length ? { points: n.points } : {}) }
 }

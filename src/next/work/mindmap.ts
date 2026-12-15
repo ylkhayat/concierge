@@ -32,9 +32,17 @@ const T = (key: string, term: string, kind: TermKind, o: Partial<Term> = {}): Te
 const line = (s?: string) => s?.replace(/[*_`>#]+/g, '').replace(/\s+/g, ' ').trim() || undefined
 /** A sentence as a term: its first clause, at most four words, never ending on a little word. */
 export function termOf(s: string | undefined, most = 4): string {
-  const c = (line(s) ?? '').split(/[.:;,?!(]|\s[-–—]\s/)[0].trim()
-  const w = c.split(/\s+/).filter(Boolean).slice(0, most)
+  // (a quoted "x / y" keeps its first choice, quoted: "A 'can't prepare / nothing to add' answer" is "A 'can't prepare' answer")
+  const q = (line(s) ?? '').replace(/(^|\s)(['"‘“])(.+?)\s*\/\s*.+?(['"’”])(?=[\s.,;:!?]|$)/g, '$1$2$3$4')
+  const c = q.split(/[.:;,?!(]|\s[-–—/]\s/)[0].trim()
+  // whole words only: no lone slash or dash, none ending on one
+  const w = c.split(/\s+/).map((x) => x.replace(/[/\\]+$/, '')).filter((x) => x && !/^[^\p{L}\p{N}]+$/u.test(x)).slice(0, most)
   while (w.length > 1 && /^(on|in|at|for|to|of|with|and|or|but|by|from|the|a|an|is|are|was|were|its|their|this|that|when|it|so|not)$/i.test(w.at(-1)!)) w.pop()
+  // a quote opened and not closed in what is kept: closed on its last word
+  const open = (x: string) => /(^|\s)['"‘“]\S/.test(` ${x}`)
+  const t = w.join(' ')
+  const i = w.findIndex((x) => /^['"‘“]/.test(x))
+  if (i >= 0 && open(t) && !w.slice(i).some((x, j) => (j > 0 || x.length > 1) && /\S['"’”]$/.test(x) && !/'[a-z]$/i.test(x))) w[w.length - 1] = w[w.length - 1].replace(/[,;:]$/, '') + w[i][0]
   return w.join(' ')
 }
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'x'

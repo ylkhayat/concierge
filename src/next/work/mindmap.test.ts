@@ -40,6 +40,11 @@ test('anything missing: fewer parts, one quiet "not written yet" with its action
   assert.deepEqual(none.parts[0].parts, []); assert.deepEqual(none.parts[2].parts, [])
   assert.equal(mapOf({ lens: 'technical', title: '' }).parts[1].parts[0].key, 'solution/missing')
   assert.equal(termOf('Round after summing, not per line'), 'Round after summing')
+  // whole words, never cut at punctuation; a quoted "x / y" keeps its first choice
+  assert.equal(termOf("A 'can't prepare / nothing to add' answer is accepted"), "A 'can't prepare' answer")
+  assert.equal(termOf('Exports / imports run nightly'), 'Exports')
+  assert.equal(termOf("The 'paused until' date shows"), "The 'paused until' date")
+  assert.equal(termOf("A 'very long quoted phrase here' wins"), "A 'very long quoted'")
 })
 
 test('a concern goes to the most specific term that owns it, and up when unsure', () => {
@@ -134,7 +139,8 @@ test("a card's pointer goes to the longest visible prefix of what owns it", () =
 })
 
 test('no thread pointer crosses a box: right angles along the gap, then into its own box', () => {
-  for (const area of [{ w: 1400, h: 900 }, { w: 640, h: 560 }]) for (const v of [{}, { open: ['solution'] }, { focus: 'solution/process', open: ['solution/process/1'] }]) {
+  // (the board's width at 2560, 1920 and 1440, and small; at rest, Solution open, a step opened among its siblings at two depths)
+  for (const area of [{ w: 1400, h: 900 }, { w: 1330, h: 760 }, { w: 810, h: 440 }, { w: 484, h: 320 }, { w: 640, h: 560 }]) for (const v of [{}, { open: ['solution'] }, { focus: 'solution/process', open: ['solution/process/1'] }, { open: ['solution', 'solution/process', 'solution/process/1'] }]) {
     const l = laidOf(tech, v, area)
     const boxes = l.items.filter((i) => i.type === 'line' || i.type === 'card' || i.type === 'more')
     for (const w of l.wires.filter((x) => x.kind === 'red')) {
@@ -172,4 +178,12 @@ test('the ways forward hang under the Outcome, the stack as a chain under the ro
   const one = mapOf({ lens: 'technical', title: 'fix: x', forwardPanel: true, forward: [{ title: 'Keep the flag', steps: ['a'] }, { title: 'Ship', steps: ['b'] }] }).parts[2].parts.find((p) => p.key === 'outcome/next')!
   assert.deepEqual([one.term, one.parts.length], ['2 ways forward', 0])
   assert.equal(mapOf({ lens: 'technical', title: 'x', stack: [{ number: 1, title: 'a', here: true }] }).parts.length, 3) // alone: no stack
+})
+
+test('an opened box among its siblings: none squeezed below its icon and two whole words; its lines whole, wrapped', () => {
+  for (const area of [{ w: 1330, h: 760 }, { w: 810, h: 440 }, { w: 484, h: 320 }]) for (const v of [{ focus: 'solution/process', open: ['solution/process/1'] }, { open: ['solution', 'solution/process', 'solution/process/1'] }]) {
+    const l = laidOf(tech, v, area)
+    for (const i of l.items.filter((x) => x.type === 'line' && x.node?.startsWith('solution/process/'))) assert.ok(i.w >= 110, `${JSON.stringify(v)} @${area.w}: ${i.node} is ${Math.round(i.w)}px`)
+    for (const e of l.items.filter((x) => x.type === 'text')) assert.ok(e.h >= 18 && e.h % 18 === 0 && e.h <= 54)
+  }
 })
