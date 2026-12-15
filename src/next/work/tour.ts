@@ -97,21 +97,36 @@ export function tourFrom(md: string, places: Place[], root: string, cap = MAX_TO
 
 type Box = { x: number; y: number; w: number; h: number }
 export type Side = 'br' | 'bl' | 'tr' | 'tl'
-const GAP = { x: 10, y: 8 } // the bubble's nearest corner from the pointer's tip: about 12.8px
+const GAP = { x: 12, y: 12 } // the bubble sits off the pointer's tip like a cursor's name tag: 12px right and 12px down
 const cut = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
-/** Where the tour's bubble goes, as its top-left corner from the pointer's tip, and on which side: its nearest corner ~12px
- *  from the tip, never over the target (the step's box title), inside the board when a side allows; past that, on the side
- *  that covers least of the board's edge, then of what else to keep clear (`avoid`: the next step's box). */
-export function bubbleAt(tip: { x: number; y: number }, size: { w: number; h: number }, target: Box | undefined, board: Box, avoid: Box[] = []): { x: number; y: number; side: Side } {
-  const at: Record<Side, { x: number; y: number }> = { br: { x: GAP.x, y: GAP.y }, tr: { x: GAP.x, y: -GAP.y - size.h }, bl: { x: -GAP.x - size.w, y: GAP.y }, tl: { x: -GAP.x - size.w, y: -GAP.y - size.h } }
+/** Where the tour's bubble goes, as its top-left corner from the pointer's tip, and on which side: down-right of the tip
+ *  by default; never over the target (the step's box) nor what must stay clear (`avoid` with no weight: the next step's
+ *  box); inside the board when a side allows; then on the freest dotted ground: what it covers counts by its `weight`
+ *  (the target's own parts more than closed siblings). */
+export function bubbleAt(tip: { x: number; y: number }, size: { w: number; h: number }, target: Box | undefined, board: Box, avoid: (Box & { weight?: number })[] = []): { x: number; y: number; side: Side } {
+  const at: Record<Side, { x: number; y: number }> = { br: { x: GAP.x, y: GAP.y }, bl: { x: -GAP.x - size.w, y: GAP.y }, tr: { x: GAP.x, y: -GAP.y - size.h }, tl: { x: -GAP.x - size.w, y: -GAP.y - size.h } }
+  // (slid along the board's edge rather than off it: above or below the tip it still clears the pointer)
+  for (const k of Object.keys(at) as Side[]) at[k].x = Math.max(board.x - tip.x, Math.min(board.x + board.w - tip.x - size.w, at[k].x))
   const score = (s: Side) => {
     const b = { x: tip.x + at[s].x, y: tip.y + at[s].y, ...size }
     const out = size.w * size.h - cut(b, board)
-    return (target ? cut(b, target) : 0) * 1e6 + out * 1e3 + avoid.reduce((n, a) => n + cut(b, a), 0)
+    const hard = (target ? cut(b, target) : 0) + avoid.filter((a) => a.weight == null).reduce((n, a) => n + cut(b, a), 0)
+    return (hard + out) * 1e7 + avoid.filter((a) => a.weight != null).reduce((n, a) => n + cut(b, a) * a.weight!, 0)
   }
-  const side = (['br', 'tr', 'bl', 'tl'] as Side[]).reduce((best, s) => (score(s) < score(best) ? s : best), 'br' as Side)
+  const side = (['br', 'bl', 'tr', 'tl'] as Side[]).reduce((best, s) => (score(s) < score(best) ? s : best), 'br' as Side)
   return { ...at[side], side }
 }
+
+/** The step's words as the agent writes them: its first few (up to the first pause, at most four) lead in medium weight;
+ *  `code` kept as code. Each a word the writing shows one after another. */
+export function wordsOf(say: string): { text: string; code?: boolean; lead?: boolean }[] {
+  const out: { text: string; code?: boolean; lead?: boolean }[] = []
+  for (const m of say.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/[*_>#]+/g, '').matchAll(/`([^`]+)`|\S+/g)) out.push(m[1] ? { text: m[1], code: true } : { text: m[0] })
+  for (let i = 0; i < Math.min(4, out.length); i++) { out[i].lead = true; if (/[.,:;!?]$/.test(out[i].text)) break }
+  return out
+}
+/** How long each word takes to appear: fast, 25–40ms a word, the whole under 600ms. */
+export const wordMs = (n: number) => Math.max(8, Math.min(40, Math.floor(600 / Math.max(1, n))))
 
 /** A step change as the agent's clicks on the map: from what is open to what the next step needs. Back: each open section
  *  that must close, deepest first, clicked on its title (it closes with all inside it); forward: each box to open, the

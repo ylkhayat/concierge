@@ -27,7 +27,7 @@ import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
 import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
-import { beatsOf, bubbleAt, depthOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import { beatsOf, bubbleAt, depthOf, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -236,6 +236,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     return () => window.removeEventListener('keydown', on, true)
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
   const tourNow = useRef(tour); tourNow.current = tour
+  // the step written out as the agent does, word by word, fast (wordMs); a step already read shows at once
+  const [shown, setShown] = useState(0)
+  const seen = useRef<{ key?: string; at: Set<number> }>({ at: new Set() })
   // --- a step change is the agent using the map (beatsOf): it travels to a box, clicks it (a press and a ring), the box
   // opens or the section closes (the board's FLIP), and on, until the step's box shows; then it rests there and talks.
   // A key pressed during a change ends it at once (its end state) and starts the next: never queued, never out of step.
@@ -609,7 +612,10 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
   const nextRect = tour?.steps[tour.i + 1] ? boxOf(tour.steps[tour.i + 1].at) : undefined
   const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, 34) }
-  const cardAt = bubbleAt(tip, cardSize, titleRect, { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) }, nextRect ? [nextRect] : []) // (it may reach over the lane: its one line stays at the lane's foot)
+  // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
+  // next step's box when nothing else is left; never the step's title nor off the board)
+  const covers = tour ? laid.items.filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: on && i.node!.startsWith(`${on}/`) ? 10 : 1 })) : []
+  const cardAt = bubbleAt(tip, cardSize, titleRect, { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) }, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers]) // (it may reach over the lane: its one line stays at the lane's foot)
   const [glide, setGlide] = useState(0)
   const was = useRef(on), wasTip = useRef(tip)
   useLayoutEffect(() => {
@@ -624,6 +630,18 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const t = setTimeout(() => setGlide(0), ms + 60)
     return () => clearTimeout(t)
   }, [on, tip.x, tip.y]) // eslint-disable-line react-hooks/exhaustive-deps
+  const travel = !!(glide || tv?.busy)
+  const words = useMemo(() => (stepOn ? wordsOf(stepOn.say) : []), [stepOn])
+  useEffect(() => {
+    if (!tour || travel) return
+    if (seen.current.key !== tour.key) seen.current = { key: tour.key, at: new Set() }
+    if (calm() || seen.current.at.has(tour.i)) { setShown(words.length); return }
+    let n = 0, t: ReturnType<typeof setTimeout> | undefined
+    setShown(0)
+    const ms = wordMs(words.length), tick = () => { n++; setShown(n); if (n >= words.length) seen.current.at.add(tour.i); else t = setTimeout(tick, ms) }
+    t = setTimeout(tick, ms)
+    return () => clearTimeout(t)
+  }, [tour?.key, tour?.i, travel, words]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- every box moves to its new place (transform only); what is new fades in, what the agent drew in the order drawn ---
   const prev = useRef(new Map<string, Placed>())
@@ -812,19 +830,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
         {area.w > 0 && tour && stepOn && (
           // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
           // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
-          <div className="xb-tourfollow" data-step={tour.i + 1} data-steps={tour.steps.length} style={{ transform: `translate(${tip.x}px, ${tip.y}px)`, ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}) }}>
-          <section ref={cardRef} className="xb-tourcard" data-side={cardAt.side} data-travel={glide || tv?.busy ? '' : undefined} aria-label={`The answer, step ${tour.i + 1} of ${tour.steps.length}`} aria-live="polite" style={{ maxWidth: Math.round(Math.max(220, Math.min(360, Math.max(tip.x, fieldW - tip.x) - 16))), transform: glide || tv?.busy ? `translate(${cardAt.side.includes('r') ? 10 : -50}px, ${cardAt.side.startsWith('b') ? 8 : -36}px)` : `translate(${cardAt.x}px, ${cardAt.y}px)` }}>
-            {glide || tv?.busy ? <span className="xb-tour-dots-travel" aria-hidden>…</span> : <>
-            <header className="xb-tour-head"><Bot aria-label="The agent" className="size-3.5 shrink-0 text-accent-text" /><b>{stepOn.title ?? tree.nodes.get(stepOn.at)?.title ?? 'This work'}</b><span className="xb-tour-n">{tour.i + 1} / {tour.steps.length}</span></header>
-            <div className="xb-tour-say" key={tour.i}><Md text={stepOn.say} className="xb-md" /></div>
-            {tour.steps.length > 1 && (
-              <footer className="xb-tour-foot">
-                <Button variant="ghost" size="sm" className="xb-tour-key" aria-label="Back" disabled={tour.i === 0} onClick={() => goStep(tour.i - 1)}><Kbd keys="←" /></Button>
-                <span className="xb-tour-dots">{tour.steps.map((_, i) => <Button key={i} variant="ghost" size="sm" className="xb-tour-dot" aria-label={`Step ${i + 1}`} aria-current={i === tour.i ? 'step' : undefined} onClick={() => goStep(i)}><i /></Button>)}</span>
-                <Button variant="ghost" size="sm" className="xb-tour-key" aria-label="Next" disabled={tour.i === tour.steps.length - 1} onClick={() => goStep(tour.i + 1)}><Kbd keys="→" /></Button>
-                <Button variant="ghost" size="sm" className="xb-tour-key xb-tour-esc" aria-label="Leave the tour" onClick={() => setTour(undefined)}><Kbd keys="Esc" /></Button>
-              </footer>
-            )}
+          <div className="xb-tourfollow" data-shown={shown} data-words={words.length} data-step={tour.i + 1} data-steps={tour.steps.length} style={{ transform: `translate(${tip.x}px, ${tip.y}px)`, ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}) }}>
+          <section ref={cardRef} className="xb-say" data-side={cardAt.side} data-travel={travel ? '' : undefined} aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`} aria-live="polite" style={{ maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(tip.x, fieldW - tip.x) - 20))), transform: travel ? 'translate(12px, 12px)' : `translate(${cardAt.x}px, ${cardAt.y}px)` }}>
+            {travel ? <span className="xb-say-wait" aria-hidden>…</span> : <>
+            {/* (every word is there from the first frame, those not written yet unseen: the bubble has its final size at once) */}
+            <p className="xb-say-text">{words.map((w, i) => <span key={i} className={w.lead ? 'xb-say-lead' : undefined} data-unseen={i >= shown ? '' : undefined} data-caret={i === shown - 1 && shown < words.length ? '' : undefined}>{i > 0 && ' '}{w.code ? <code>{w.text}</code> : w.text}</span>)}{' '}<span className="xb-say-n" data-unseen={shown < words.length ? '' : undefined}>{tour.i + 1}/{tour.steps.length}</span></p>
+            {tour.steps.length > 1 && <span className="xb-say-steps">{tour.steps.map((_, i) => <Button key={i} variant="ghost" size="sm" className="xb-say-step" aria-label={`Step ${i + 1}`} aria-current={i === tour.i ? 'step' : undefined} onClick={() => goStep(i)}><i /></Button>)}</span>}
             </>}
           </section>
           </div>

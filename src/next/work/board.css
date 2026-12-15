@@ -423,3 +423,23 @@
 .xb-edge { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 /* a box open: only the pointers of the threads about it; the others show when their card or box is under the pointer */
 .xb-wires path[data-k='red'][data-dim]:not([data-on]) { opacity: 0; }
+/* --- the agent speaking (r31): its pointer's name tag grown into a few lines, in the agent's own tint, no border --- */
+.xb-say { position: absolute; top: 0; left: 0; display: flex; width: max-content; flex-direction: column; gap: 0.25rem; padding: 0.375rem 0.625rem 0.3125rem;
+  border-radius: 0.375rem 0.875rem 0.875rem 0.875rem; background: color-mix(in oklch, var(--accent) 16%, var(--surface-1)); box-shadow: 0 1px 2px oklch(0 0 0 / 0.12); color: var(--accent-text); }
+.dark .xb-say { background: color-mix(in oklch, var(--accent) 26%, var(--surface-1)); }
+.xb-say[data-side='bl'] { border-radius: 0.875rem 0.375rem 0.875rem 0.875rem; }
+.xb-say[data-side='tr'] { border-radius: 0.875rem 0.875rem 0.875rem 0.375rem; }
+.xb-say[data-side='tl'] { border-radius: 0.875rem 0.875rem 0.375rem 0.875rem; }
+.xb-say[data-travel] { padding: 0.0625rem 0.5rem; border-radius: 9999px; }
+.xb-say-wait { font-size: var(--text-micro); line-height: 1rem; letter-spacing: 0.12em; }
+.xb-say-text { margin: 0; font-family: var(--font-mono); font-size: var(--text-micro); line-height: 1.5; color: color-mix(in oklch, var(--accent-text) 70%, var(--fg-1)); overflow-wrap: anywhere; }
+.xb-say-lead { font-weight: 500; color: var(--accent-text); }
+.xb-say-text code { font-family: inherit; color: var(--fg-1); }
+.xb-say-text [data-unseen] { visibility: hidden; }
+.xb-say-text [data-caret] { position: relative; }
+.xb-say-text [data-caret]::after { content: ''; position: absolute; top: 0.2em; right: -0.6em; width: 0.45em; height: 1.05em; background: var(--accent-text); opacity: 0.8; }
+.xb-say-n { font-size: 0.625rem; color: color-mix(in oklch, var(--accent-text) 55%, transparent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xb-say-steps { display: flex; gap: 0; margin: -0.125rem 0 -0.1875rem -0.3125rem; }
+.xb-say-step { width: 0.875rem; height: 0.75rem; min-height: 0; padding: 0; }
+.xb-say-step > i { display: block; width: 4px; height: 4px; margin: auto; border-radius: 999px; background: color-mix(in oklch, var(--accent-text) 30%, transparent); }
+.xb-say-step[aria-current] > i { background: var(--accent-text); }

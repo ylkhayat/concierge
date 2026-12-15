@@ -37,13 +37,13 @@ await sleep(Number(process.env.REPLY_MS ?? 4500))
 // the pointer rests over the board (its keys work there), away from the card
 const stage = await ev(`(() => { const r = document.querySelector('.xb-stage').getBoundingClientRect(); return [r.x + 30, r.y + r.height - 30] })()`)
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: stage[0], y: stage[1] })
-const where = `(() => { const p = document.querySelector('.xb-pointer'), c = document.querySelector('.xb-tourcard'), lit = document.querySelector('[data-lit]'), m = (e) => e ? new DOMMatrix(getComputedStyle(e).transform) : undefined
+const where = `(() => { const p = document.querySelector('.xb-pointer'), c = document.querySelector('.xb-say'), lit = document.querySelector('[data-lit]'), m = (e) => e ? new DOMMatrix(getComputedStyle(e).transform) : undefined
   const pm = m(p), lm = m(lit), st = document.querySelector('.xb-stage').getBoundingClientRect()
   // the bubble's nearest corner from the pointer's tip (in the page), and what is open on the map (its signature)
   const tx = st.x + (pm?.m41 ?? 0), ty = st.y + (pm?.m42 ?? 0), r = c?.getBoundingClientRect()
-  const gap = r ? Math.round(Math.min(...[[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(([x, y]) => Math.hypot(x - tx, y - ty)))) : null
+  const gap = r ? Math.round(Math.hypot(Math.max(r.left - tx, 0, tx - r.right), Math.max(r.top - ty, 0, ty - r.bottom))) : null // (from the tip to the bubble's nearest edge)
   const open = [...document.querySelectorAll('.xb-stage [data-node]')].filter((e) => e.matches('.xb-region, [data-rows]') || e.querySelector('[aria-expanded=true]')).map((e) => e.dataset.node).sort().join(',')
-  const f = document.querySelector('.xb-tourfollow'); return { step: f ? f.dataset.step + ' / ' + f.dataset.steps : '-', ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, gap, travel: !!c?.hasAttribute('data-travel'), open } })()`
+  const f = document.querySelector('.xb-tourfollow'); return { step: f ? f.dataset.step + ' / ' + f.dataset.steps : '-', ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, gap, travel: !!c?.hasAttribute('data-travel'), open, size: r ? Math.round(r.width) + 'x' + Math.round(r.height) : null, wrote: f ? f.dataset.shown + '/' + f.dataset.words : null } })()`
 const lines = [], settled = []
 const n = Number(await ev(`document.querySelector('.xb-tourfollow')?.dataset.steps ?? 0`))
 settled.push(await ev(where)); await shot('step1')
@@ -54,12 +54,13 @@ for (let s = 2; s <= n; s++) {
   for (let f = 0; f < 60; f++) {
     frames.push({ t: Date.now() - t0, ...(await ev(where)) })
     if (f % 4 === 1 && f < 40) await shot(`move${s}-${String(f).padStart(2, '0')}`)
-    if (f > 3 && !frames.at(-1).travel && !frames.at(-2)?.travel) break
+    if (f > 3 && !frames.at(-1).travel && frames.at(-1).wrote?.split('/')[0] === frames.at(-1).wrote?.split('/')[1] && frames.at(-1).wrote !== '0/0') break
+    if (!frames.at(-1).travel && frames.filter((x) => !x.travel).length <= 4) await shot(`write${s}-${frames.filter((x) => !x.travel).length}`)
     await sleep(40)
   }
   await sleep(200)
   settled.push(await ev(where)); await shot(`step${s}`)
-  lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')}${x.travel ? ' …' : ` gap ${x.gap}`} open[${x.open}]`).join(' | ')}`)
+  lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')}${x.travel ? ' …' : ` gap ${x.gap} ${x.size} wrote ${x.wrote}`} open[${x.open}]`).join(' | ')}`)
   lines.push(`step ${s} settled: ${JSON.stringify(settled.at(-1))}`)
 }
 // back: each step's place again, the same as going forward
