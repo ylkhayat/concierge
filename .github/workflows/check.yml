@@ -19,7 +19,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid && git config --global init.defaultBranch main
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
