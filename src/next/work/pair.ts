@@ -5,7 +5,7 @@
 // sentence, and the layout from the counts and the column's size, so it fits with no scroll.
 import type { Intent, Understanding } from '../../../server/card.ts'
 
-export type Kind = 'why' | 'chosen' | 'aside' | 'asides' | 'open' | 'opens' | 'before' | 'step' | 'after' | 'check' | 'edge' | 'edges' | 'within' | 'watch' | 'watches' | 'gap' | 'stepdots'
+export type Kind = 'why' | 'chosen' | 'aside' | 'asides' | 'open' | 'opens' | 'before' | 'step' | 'after' | 'check' | 'edge' | 'edges' | 'within' | 'watch' | 'watches' | 'gap' | 'stepdots' | 'case'
 export type Topic = 'intent' | 'understanding'
 /** One node: `id` is also its line's id in the card (server/card.ts linesOf), so a remark on it lands on that line. */
 export type DNode = {
@@ -14,6 +14,8 @@ export type DNode = {
   short?: string // fewer still, for a narrow foot (a limit: "Within", "2 to watch")
   text: string // the whole of it
   why?: string; example?: string; file?: string; lines?: string; n?: number; changed?: boolean
+  value?: string // what the case is after this step: its example, in a few characters ("count = 5,001" -> "5,001")
+  cover?: 'tested' | 'open' // the check names this step, or the card says it is not covered
   of?: DNode[] // a node standing for several (the ways set aside, folded to "✕ 5")
 }
 export type Diagram = {
@@ -21,6 +23,9 @@ export type Diagram = {
   before?: DNode; steps: DNode[]; after?: DNode; check?: DNode; edges: DNode[]
   limits: DNode[]; sources: string[]
   has: Record<Topic, boolean>
+  /** The one case drawn through the steps: what enters (`subject`), the step where Before and Now part (`fork`, an index
+   *  into `steps`), and what the check and the not-covered say that no step is named by (they go to the foot). */
+  trail: { subject?: string; fork?: number; loose: DNode[] }
 }
 
 const SMALL = /^(the|a|an|of|on|in|into|to|for|with|and|or|but|at|by|from|as|is|are|was|were|be|its|their|his|her|that|which|whose|who|when|if|than|then|so|not|no|it|this|these|those|can|will|would|should|has|have|had|every|each|whether)$/i
@@ -59,9 +64,37 @@ export function termsOf(s: string): Map<string, number> {
 const shared = (a: Map<string, number>, b: Map<string, number>) => [...a].reduce((n, [k, w]) => n + (b.has(k) ? Math.min(w, b.get(k)!) : 0), 0)
 const clean = (s?: string) => s?.replace(/\s+/g, ' ').trim() || undefined
 
+const VALUE = 11 // the characters a value chip has
+/** What an example leaves the case at, in a few characters: what follows the last "=", "→", "becomes", "makes it" or colon
+ *  of its first sentence ("Adding Mira makes it 5,001" -> "5,001", "Paused on day 3: counted. …" -> "counted"), else its
+ *  first words; cut at a word to fit. */
+export function valueOf(example: string, most = VALUE): string {
+  const t = example.replace(/[`*_]+/g, '').replace(/\s+/g, ' ').trim()
+  const sentence = t.split(/(?<=[.!?])\s+/)[0].replace(/[.!?]+$/, '')
+  const parts = sentence.split(/\s*(?:=>|->|→|=|\bmakes it\b|\bbecomes\b|\bis now\b|:)\s*/i).map((x) => x.trim()).filter(Boolean)
+  const v = parts.length > 1 ? parts.at(-1)! : sentence
+  const w = words(v.replace(/^(?:the|a|an)\s+/i, ''))
+  let out = w.slice(0, 3).join(' ')
+  while (out.length > most && out.includes(' ')) out = out.slice(0, out.lastIndexOf(' '))
+  if (out.length > most) out = `${out.slice(0, most - 1)}…`
+  return out.replace(/[,;:]+$/, '')
+}
+/** The case as it enters: the example's words before its colon ("Mira goes on leave on the 3rd: she is billed…" -> "Mira goes on leave"). */
+export const subjectOf = (example: string) => gist(example.split(/:\s|\s[—–-]\s/)[0], 4)
+
+/** The step where the old way and the new part: the one whose words (and example) share the most with the card's "before"
+ *  (two terms at least); with a "before" and no such step, the first. Without a "before" there is one track and no fork. */
+function forkOf(d: Diagram): number | undefined {
+  if (!d.before || !d.steps.length) return undefined
+  const bt = termsOf(d.before.text)
+  let best = -1, top = 1
+  d.steps.forEach((s, k) => { const n = shared(termsOf(`${s.text} ${s.example ?? ''}`), bt); if (n > top) { top = n; best = k } })
+  return best >= 0 ? best : 0
+}
+
 /** The picture from the two cards, either of which may be missing (or old: a field it lacks is not drawn). */
 export function diagramOf(i?: Intent, u?: Understanding): Diagram {
-  const d: Diagram = { aside: [], open: [], steps: [], edges: [], limits: [], sources: [], has: { intent: !!i, understanding: !!u } }
+  const d: Diagram = { aside: [], open: [], steps: [], edges: [], limits: [], sources: [], has: { intent: !!i, understanding: !!u }, trail: { loose: [] } }
   if (i) {
     const problem = clean(i.problem)
     if (problem) d.why = { id: 'problem', kind: 'why', topic: 'intent', label: gist(problem, 6), text: problem }
@@ -83,7 +116,7 @@ export function diagramOf(i?: Intent, u?: Understanding): Diagram {
     const head = pts[0] && !clean(pts[0].p.label) && pts.length > 1 ? pts[0] : undefined
     const node = ({ p, n }: (typeof pts)[number], kind: 'step' | 'after', k?: number): DNode => {
       const text = (clean(p.text) ?? clean(p.label))!, label = clean(p.label)
-      return { id: `point:${n}`, kind, topic: 'understanding', label: gist(label ?? text, kind === 'after' ? 6 : 5), text: label && clean(p.text) ? `${label}. ${text}` : text,
+      return { id: `point:${n}`, kind, topic: 'understanding', label: gist(label ?? text, kind === 'after' ? 6 : 4), text: label && clean(p.text) ? `${label}. ${text}` : text,
         ...(k && { n: k }), ...(clean(p.example) && { example: clean(p.example) }), ...(clean(p.file) && { file: clean(p.file) }), ...(clean(p.lines) && { lines: clean(p.lines) }) }
     }
     const before = clean(u.before)
@@ -96,9 +129,20 @@ export function diagramOf(i?: Intent, u?: Understanding): Diagram {
       const ct = termsOf(changed)
       for (const s of d.steps) if ((s.file && changed.includes(s.file.split('/').pop()!)) || shared(termsOf(`${s.text} ${s.file ?? ''}`), ct) >= 2) s.changed = true
     }
+    for (const s of d.steps) if (s.example) s.value = valueOf(s.example)
+    const first = d.steps.find((s) => s.example)
+    d.trail.subject = first ? subjectOf(first.example!) : d.why ? gist(d.why.text, 4) : undefined
+    d.trail.fork = forkOf(d)
     const check = clean(u.check)
     if (check) d.check = { id: 'check', kind: 'check', topic: 'understanding', label: gist(check, 5), text: check }
     ;(u.edges ?? []).forEach((x, n) => { const e = clean(x); if (e) d.edges.push({ id: `edge:${n}`, kind: 'edge', topic: 'understanding', label: gist(e, 4), text: e }) })
+    const cover = coverOf(d)
+    for (const s of d.steps) if (cover[s.id]) s.cover = cover[s.id]
+    // what no step is named by stays at the foot: the check, and the not-covered gathered in one chip
+    if (d.check && !d.steps.some((s) => s.cover === 'tested')) d.trail.loose.push({ ...d.check, short: 'Check' })
+    const loose = d.edges.filter((e) => !d.steps.some((s) => s.cover === 'open' && namesStep(e.text, s)))
+    if (loose.length === 1) d.trail.loose.push({ ...loose[0], short: 'Not covered' })
+    else if (loose.length) d.trail.loose.push({ id: 'edge:all', kind: 'edges', topic: 'understanding', label: `${loose.length} not covered`, short: `${loose.length} not covered`, text: loose.map((x) => x.text).join(' '), of: loose })
   }
   return d
 }
@@ -107,9 +151,10 @@ export function diagramOf(i?: Intent, u?: Understanding): Diagram {
 
 export type Mode = 'comfortable' | 'compact' | 'dense'
 /** `wrap`: its words on two lines; `short`: its few words cut to one or two (a narrow foot) */
-export type Box = { id: string; kind: Kind; x: number; y: number; w: number; h: number; node?: DNode; wrap?: boolean; short?: boolean }
+export type Box = { id: string; kind: Kind; x: number; y: number; w: number; h: number; node?: DNode; wrap?: boolean; short?: boolean; bare?: boolean /* a step without its value chip: no room */; two?: boolean /* its value under its name: there is height to spare */ }
 export type Wire = { id: string; d: string; strong?: boolean; faint?: boolean }
-export type Layout = { mode: Mode; folded: boolean; boxes: Box[]; wires: Wire[]; height: number; order: string[] }
+/** `spineX`: where the Now track runs (shifted right of the Before track's lane when the two fork) */
+export type Layout = { mode: Mode; folded: boolean; boxes: Box[]; wires: Wire[]; height: number; order: string[]; spineX: number }
 
 const SIZE: Record<Mode, { node: number; step: number; small: number; gap: number; row: number }> = {
   comfortable: { node: 34, step: 40, small: 24, gap: 12, row: 4 },
@@ -120,6 +165,9 @@ export const SPINE = 11 // the spine's x: the middle of the badges
 export const IN = 28 // where a node's words start, right of its badge
 export const DOT = 22
 const DOT_GAP = 5, FOOT = 22, GAP_H = 64, DOTS_LINE = 18, TIGHT = 22
+export const LANE = 16 // the Before track's lane, left of the Now track, when the two part
+const CHIP = 26, BROKE = 20 // the case's chip row; the row where the old way stops
+const CHV = 5.9 // an average character of the value chip (mono, small)
 const CH = 6.7 // an average character of the small text, in px: whether a few words fit on one line (an estimate)
 const SIDE_MIN = 124 // narrower than this, the ways set aside go under the way chosen instead of beside it
 
@@ -145,11 +193,13 @@ export function layoutOf(d: Diagram, size: { w: number; h: number }): Layout {
   return out
 }
 
+const one = (mode: Mode, S: { node: number; step: number }) => (mode === 'comfortable' ? S.node : S.step)
+
 function place(d: Diagram, w: number, { mode, fold, tight, extra, squeeze }: Opts): Layout {
   const S = squeeze ? { ...SIZE.compact, node: 26, gap: 4, row: 2 } : SIZE[mode], gap = S.gap + extra
   const boxes: Box[] = [], wires: Wire[] = []
   // the spine's stops (a badge's middle), each saying how the segment into it is drawn
-  const stops: { y: number; look?: 'strong' | 'faint' }[] = []
+  const stops: { y: number; x?: number; look?: 'strong' | 'faint' }[] = []
   let y = 0
   const two = (n: DNode, bw: number) => mode !== 'dense' && !squeeze && n.label.length * CH > bw - 22
   const onSpine = (n: DNode, h: number, look?: 'strong' | 'faint', after = gap) => {
@@ -196,49 +246,63 @@ function place(d: Diagram, w: number, { mode, fold, tight, extra, squeeze }: Opt
     }
   }
 
-  // the path, hanging from the way chosen
+  // the path, hanging from the way chosen: the case's chip (with Play), the steps on the Now track, where the old way stops (a
+  // fork off to the left, in its own lane), the end
   const into: 'strong' | undefined = d.chosen ? 'strong' : undefined
   const first = stops.length
   const look = () => (stops.length === first ? into : undefined)
-  const one = mode === 'comfortable' ? S.node : S.step
+  const forked = d.trail.fork !== undefined && d.steps.length > 0
+  const gx = forked ? LANE : 0, nowX = SPINE + gx, pw = w - gx
+  const stepH = mode === 'comfortable' ? 32 : S.step
+  const values = mode !== 'dense' && !tight && !squeeze // the values go first when the room does
+  const row = (n: DNode, h: number, after = gap, extra: Partial<Box> = {}) => {
+    boxes.push({ id: n.id, kind: n.kind, x: gx, y, w: pw, h, node: n, ...extra }); stops.push({ y: y + h / 2, x: nowX, look: look() }); y += h + after
+  }
+  let forkY: number | undefined, brokeY: number | undefined
   if (!d.has.understanding) { boxes.push({ id: 'gap:understanding', kind: 'gap', x: 0, y, w, h: GAP_H }); stops.push({ y: y + GAP_H / 2, look: 'faint' }); y += GAP_H + gap }
   else {
-    if (d.before && !(mode === 'dense' && tight)) onSpine(d.before, one, look())
+    const broke = () => {
+      if (!forked || !d.before || (mode === 'dense' && tight)) return
+      boxes.push({ id: d.before.id, kind: 'before', x: 0, y, w, h: BROKE, node: d.before }); brokeY = y + BROKE / 2; y += BROKE + gap
+    }
     if (d.steps.length) {
+      boxes.push({ id: 'case', kind: 'case', x: gx, y, w: pw, h: CHIP }); stops.push({ y: y + CHIP / 2, x: nowX, look: look() }); y += CHIP + gap
       if (mode === 'dense') {
         // as many rows as it takes, balanced (12 on two rows: 6 and 6, never 11 and 1), the dots evenly spaced
-        const most = Math.max(1, Math.floor((w - IN + DOT_GAP) / (DOT + DOT_GAP))), rows = Math.ceil(d.steps.length / most), per = Math.ceil(d.steps.length / rows)
-        const step = per > 1 ? Math.min(DOT + 12, (w - IN - DOT) / (per - 1)) : 0
-        const l = look()
-        d.steps.forEach((s, k) => boxes.push({ id: s.id, kind: 'step', x: Math.round(IN + (k % per) * step), y: y + Math.floor(k / per) * (DOT + DOT_GAP), w: DOT, h: DOT, node: s }))
-        stops.push({ y: y + DOT / 2, look: l })
+        const x0 = IN + gx, most = Math.max(1, Math.floor((w - x0 + DOT_GAP) / (DOT + DOT_GAP))), rows = Math.ceil(d.steps.length / most), per = Math.ceil(d.steps.length / rows)
+        const step = per > 1 ? Math.min(DOT + 12, (w - x0 - DOT) / (per - 1)) : 0
+        d.steps.forEach((s, k) => boxes.push({ id: s.id, kind: 'step', x: Math.round(x0 + (k % per) * step), y: y + Math.floor(k / per) * (DOT + DOT_GAP), w: DOT, h: DOT, node: s }))
+        stops.push({ y: y + DOT / 2, x: nowX })
+        forkY = y + DOT / 2
         y += rows * DOT + (rows - 1) * DOT_GAP + 3
-        boxes.push({ id: 'dots:line', kind: 'stepdots', x: IN, y, w: w - IN, h: DOTS_LINE })
+        boxes.push({ id: 'dots:line', kind: 'stepdots', x: x0, y, w: w - x0, h: DOTS_LINE })
         y += DOTS_LINE + gap
-      } else d.steps.forEach((s, k) => onSpine(s, tight ? TIGHT : S.step, look(), tight && k < d.steps.length - 1 ? 2 : gap))
+        broke()
+      } else d.steps.forEach((s, k) => {
+        const room = pw - IN - 22 - (s.cover ? 16 : 0) - 8, fits = !!s.value && Math.min(s.label.length, 16) * CH + s.value.length * CHV + 6 <= room
+        const stack = values && !fits && mode === 'comfortable' && !!s.value // (a value that does not fit beside its name goes under it, where there is height)
+        row(s, stack ? 44 : tight ? TIGHT : stepH, tight && k < d.steps.length - 1 ? 2 : gap, values && fits ? {} : stack ? { two: true } : { bare: true })
+        if (k === d.trail.fork) { forkY = y - (tight && k < d.steps.length - 1 ? 2 : gap) - (stack ? 44 : tight ? TIGHT : stepH) / 2; broke() }
+      })
     }
-    if (d.after) onSpine(d.after, one, look())
-    if (d.check) onSpine(d.check, one, look())
-    if (d.edges.length) {
-      const row = (w - IN - (d.edges.length - 1) * 6) / d.edges.length
-      const lines = !tight && mode !== 'dense' && (mode === 'comfortable' || row < 100)
-      const edges: DNode[] = !lines && row < 110 && d.edges.length > 1 ? [{ id: 'edge:all', kind: 'edges', topic: 'understanding', label: `${d.edges.length} not covered`, text: d.edges.map((x) => x.text).join(' '), of: d.edges }] : d.edges
-      const ew = lines ? w - IN : (w - IN - (edges.length - 1) * 6) / edges.length
-      edges.forEach((e, k) => boxes.push({ id: e.id, kind: e.kind, x: Math.round(lines ? IN : IN + k * (ew + 6)), y: lines ? y + k * (S.small + S.row) : y, w: Math.floor(ew), h: S.small, node: e }))
-      y += (lines ? edges.length * (S.small + S.row) - S.row : S.small) + gap
-    }
+    if (d.after) row(d.after, one(mode, S))
   }
+  // the foot: what no step is named by (the check, the not-covered), with the limits, quietly
+  const foot = [...d.limits, ...[...d.trail.loose].reverse()].slice(0, 3) // (the not-covered before the check, when there is no room for both)
   for (let k = 1; k < stops.length; k++) {
-    const l = stops[k].look
-    wires.push({ id: `spine:${k}`, d: `M${SPINE} ${stops[k - 1].y} V${stops[k].y}`, ...(l === 'strong' && { strong: true }), ...(l === 'faint' && { faint: true }) })
+    const l = stops[k].look, a = stops[k - 1], z = stops[k], ax = a.x ?? SPINE, zx = z.x ?? SPINE
+    const dd = ax === zx ? `M${ax} ${a.y} V${z.y}` : `M${ax} ${a.y} V${z.y - 6} Q${ax} ${z.y} ${ax + 6} ${z.y} H${zx}` // (into the path's lane: an elbow)
+    wires.push({ id: `spine:${k}`, d: dd, ...(l === 'strong' && { strong: true }), ...(l === 'faint' && { faint: true }) })
   }
-  // the limits, quietly at the foot: a row of chips, cut to a word or a count when the row is narrow
-  if (d.limits.length && !(mode === 'dense' && tight)) {
-    const lw = (w - (d.limits.length - 1) * 6) / d.limits.length, short = lw < 130
-    d.limits.forEach((l, k) => boxes.push({ id: l.id, kind: l.kind, x: Math.round(k * (lw + 6)), y: y + 4, w: Math.floor(lw), h: FOOT, node: l, ...(short && { short }) }))
+  // where the old way parts from the new: a dashed branch off the Now track into the Before lane, down to its ✕
+  if (forkY !== undefined && brokeY !== undefined) wires.push({ id: 'before', faint: true, d: `M${nowX} ${forkY} H${SPINE + 5} Q${SPINE} ${forkY} ${SPINE} ${forkY + 5} V${brokeY - 11}` })
+  // the foot, a row of chips, cut to a word or a count when the row is narrow
+  if (foot.length && !(mode === 'dense' && tight)) {
+    const lw = (w - (foot.length - 1) * 6) / foot.length, short = lw < 130
+    foot.forEach((l, k) => boxes.push({ id: l.id, kind: l.kind, x: Math.round(k * (lw + 6)), y: y + 4, w: Math.floor(lw), h: FOOT, node: l, ...(short && { short }) }))
     y += 4 + FOOT + gap
   }
-  return { mode, folded: fold, boxes, wires, height: Math.max(0, y - gap), order: boxes.filter((b) => b.node || b.kind === 'gap').map((b) => b.id) }
+  return { mode, folded: fold, boxes, wires, height: Math.max(0, y - gap), spineX: nowX, order: boxes.filter((b) => b.node || b.kind === 'gap').map((b) => b.id) }
 }
 
 /** The next node in reading order (top to bottom, left to right), for the arrows. */
@@ -255,65 +319,29 @@ export function stepsAt(d: Diagram, path?: string): string[] {
   return [...d.steps, ...(d.after ? [d.after] : [])].filter((s) => s.file === path || s.file?.startsWith(`${path}/`)).map((s) => s.id)
 }
 
-// --- play it: one concrete case travelling through the picture ---------------------------------------------------------
-// Built only from what the cards carry: the steps' examples (what happens to the case at that step now), the problem (where
-// it starts), the "before" (what it used to do: it is the break, drawn only at the step it shares words with), the "after"
-// (where it ends). A part the cards do not say is not drawn.
-
-/** What happens to the case at one step. `before` and `breaks`: the old behaviour stopped here (named by the card's "before"). */
-export type Frame = { step: number; id: string; before?: string; after: string; breaks?: boolean }
-export type Case = { subject: string; frames: Frame[]; start?: string; end?: string; endWords?: string }
-
-/** The few words that name the case itself ("a 600-token result is sent as two appends" -> "600-token result"). */
-const named = (s: string, most = 3) => gist(s.replace(/^(?:a|an|the|one|each|every)\s+/i, ''), most)
-
-/** The case from the picture, or nothing when no step has an example. */
-export function caseOf(d: Diagram): Case | undefined {
-  const withEx = d.steps.filter((s) => s.example)
-  if (!withEx.length) return undefined
-  const before = d.before?.text
-  const bt = before ? termsOf(before) : undefined
-  // the step the old behaviour broke at: the one whose words and example share the most with the card's "before" (two at least)
-  let best = -1, top = 1
-  if (bt) withEx.forEach((s, k) => { const n = shared(termsOf(`${s.text} ${s.example}`), bt); if (n > top) { top = n; best = k } })
-  const frames = withEx.map((s, k): Frame => ({ step: s.n!, id: s.id, after: named(s.example!, 3), ...(k === best && before && { before: gist(before, 3), breaks: true }) }))
-  const subject = named(withEx[0].example!, 3) || (d.why ? named(d.why.text, 3) : '')
-  if (!subject) return undefined
-  const end = d.after ?? d.steps.at(-1)
-  return { subject, frames, ...(d.why && { start: d.why.id }), ...(end && { end: end.id, endWords: gist(end.text, 4) }) }
+// --- play it: one case riding the Now track ----------------------------------------------------------------------------
+/** A stop of the walk: `at` is the id of the case's chip ('case'), a step, or the end; `words` what the case is there. */
+export type Beat = { at: string; mark: 'start' | 'pass' | 'end'; words: string }
+export function beatsOf(d: Diagram): Beat[] {
+  if (!d.steps.length) return []
+  return [
+    { at: 'case', mark: 'start', words: d.trail.subject ?? '' },
+    ...d.steps.map((s): Beat => ({ at: s.id, mark: 'pass', words: s.value ?? s.label })),
+    ...(d.after ? [{ at: d.after.id, mark: 'end' as const, words: d.after.label }] : []),
+  ]
 }
 
-/** A stop of the case's walk: where the token rests and what it says there (`ghost`: the old behaviour, stopped for good). */
-export type Beat = { at: string; mark: 'start' | 'pass' | 'end'; words: string; ghost?: { at: string; words: string } }
-export function beatsOf(c: Case): Beat[] {
-  const out: Beat[] = []
-  out.push({ at: c.start ?? c.frames[0].id, mark: 'start', words: c.subject })
-  for (const f of c.frames) out.push({ at: f.id, mark: 'pass', words: f.after, ...(f.breaks && f.before && { ghost: { at: f.id, words: f.before } }) })
-  if (c.end && c.endWords && c.end !== out.at(-1)!.at) out.push({ at: c.end, mark: 'end', words: c.endWords })
-  return out
+const namesStep = (text: string, s: DNode) => {
+  const t = text.toLowerCase(), f = s.file?.split('/').pop()?.toLowerCase()
+  return (!!f && t.includes(f)) || (s.label.length >= 10 && t.includes(s.label.toLowerCase()))
 }
-/** The old behaviour's ghost as of beat `i` (it stays where it stopped): undefined at rest means the whole walk. */
-export const ghostAt = (beats: Beat[], i?: number) => beats.slice(0, i === undefined ? beats.length : i + 1).find((b) => b.ghost)?.ghost
-/** What the picture keeps at rest: ✕ where the old behaviour broke, ✓ where the case ends. */
-export function proofOf(beats: Beat[]): Record<string, 'fail' | 'ok'> {
-  const out: Record<string, 'fail' | 'ok'> = {}
-  const g = ghostAt(beats), e = beats.find((b) => b.mark === 'end')
-  if (e) out[e.at] = 'ok'
-  if (g) out[g.at] = 'fail'
-  return out
-}
-
 /** Which steps the check covers and which the card says it does not: only where the text names the step's file or its words. */
 export function coverOf(d: Diagram): Record<string, 'tested' | 'open'> {
   const out: Record<string, 'tested' | 'open'> = {}
-  const names = (text: string, s: DNode) => {
-    const t = text.toLowerCase(), f = s.file?.split('/').pop()?.toLowerCase()
-    return (!!f && t.includes(f)) || (s.label.length >= 10 && t.includes(s.label.toLowerCase()))
-  }
   const check = d.check?.text ?? '', edges = d.edges.map((e) => e.text)
   for (const s of d.steps) {
-    if (edges.some((e) => names(e, s))) out[s.id] = 'open'
-    else if (check && names(check, s)) out[s.id] = 'tested'
+    if (edges.some((e) => namesStep(e, s))) out[s.id] = 'open'
+    else if (check && namesStep(check, s)) out[s.id] = 'tested'
   }
   return out
 }
