@@ -1,15 +1,46 @@
 import {
-  Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node,
+  Background,
+  BackgroundVariant,
+  Controls,
+  MarkerType,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Edge,
+  type Node,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  ArrowLeft, ArrowUpRight, Boxes, Briefcase, Check, Cpu, Folder, LoaderCircle, Map as MapIcon, Minimize2, RefreshCw, Search, UserRound, X, ZoomIn,
+  ArrowLeft,
+  ArrowUpRight,
+  Boxes,
+  Briefcase,
+  Check,
+  Cpu,
+  Folder,
+  LoaderCircle,
+  Map as MapIcon,
+  Minimize2,
+  RefreshCw,
+  Search,
+  UserRound,
+  X,
+  ZoomIn,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Codebase as Data } from '../../server/explain.ts'
 import { api, designNow, flowControls, useIsDark, type Health, calm } from '../lib.ts'
 import { PageHead, useRowKeys } from '../next/kit/PageHead.tsx'
-import { edgeTypes, layoutTree, nodeTypes, SYSTEM_ICON, viewportFor, type Card, type Link, type TNode } from './Explain.tsx'
+import {
+  edgeTypes,
+  layoutTree,
+  nodeTypes,
+  SYSTEM_ICON,
+  viewportFor,
+  type Card,
+  type Link,
+  type TNode,
+} from './Explain.tsx'
 import { ago } from '../time.ts'
 import { Spinner } from '../design/Spinner.tsx'
 import { Btn } from '../design/Btn.tsx'
@@ -17,7 +48,15 @@ import { Button } from '../design/Button.tsx'
 import { RepoList } from './RepoList.tsx'
 import { useAct } from '../act.ts'
 
-type Plan = { folders: number; known: number; toMap: number; systems?: boolean; estimateUsd: number; complete: boolean; mapped: boolean }
+type Plan = {
+  folders: number
+  known: number
+  toMap: number
+  systems?: boolean
+  estimateUsd: number
+  complete: boolean
+  mapped: boolean
+}
 
 const MAX_KIDS = 12 // folders shown per open box, busiest first; the rest fold into "+N more"
 const MAX_EDGES = 12
@@ -36,10 +75,21 @@ function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[];
     if (all.length > shown.length) {
       const id = `${path}#more`
       parent.set(id, owner)
-      kids.push({ card: { id, kind: 'more', icon: Boxes, name: `${all.length - shown.length} more`, summary: 'Smaller folders', more: all.length - shown.length } })
+      kids.push({
+        card: {
+          id,
+          kind: 'more',
+          icon: Boxes,
+          name: `${all.length - shown.length} more`,
+          summary: 'Smaller folders',
+          more: all.length - shown.length,
+        },
+      })
     }
     const ids = new Set(shown)
-    const links = (d.edges[path] ?? []).filter((e) => ids.has(e.from) && ids.has(e.to)).slice(0, MAX_EDGES)
+    const links = (d.edges[path] ?? [])
+      .filter((e) => ids.has(e.from) && ids.has(e.to))
+      .slice(0, MAX_EDGES)
       .map((e) => ({ from: e.from, to: e.to, label: e.count > 1 ? String(e.count) : undefined, weight: e.count }))
     return { kids, links }
   }
@@ -49,9 +99,24 @@ function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[];
     const canOpen = f.children.length > 0
     const isOpen = canOpen && open.has(p)
     const card: Card = {
-      id: p, kind: 'dir', icon: Folder, name: p.slice(within ? within.length + 1 : 0), sub: `${f.files} files`, summary: f.summary ?? 'No summary', plain: true, path: p, unmapped: !f.summary,
-      expandPath: canOpen ? p : undefined, expanded: isOpen,
-      ...(!isOpen && canOpen && { inner: [...f.children].sort((a, b) => d.folders[b].files - d.folders[a].files).slice(0, 3).map((c) => ({ name: c.slice(p.length + 1), count: d.folders[c].files, mark: 'contains' as const })) }),
+      id: p,
+      kind: 'dir',
+      icon: Folder,
+      name: p.slice(within ? within.length + 1 : 0),
+      sub: `${f.files} files`,
+      summary: f.summary ?? 'No summary',
+      plain: true,
+      path: p,
+      unmapped: !f.summary,
+      expandPath: canOpen ? p : undefined,
+      expanded: isOpen,
+      ...(!isOpen &&
+        canOpen && {
+          inner: [...f.children]
+            .sort((a, b) => d.folders[b].files - d.folders[a].files)
+            .slice(0, 3)
+            .map((c) => ({ name: c.slice(p.length + 1), count: d.folders[c].files, mark: 'contains' as const })),
+        }),
     }
     return isOpen ? { card, ...kidsOf(p, p) } : { card }
   }
@@ -62,9 +127,24 @@ function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[];
     const isOpen = !!entry && open.has(s.id)
     const files = s.paths.reduce((n, p) => n + (d.folders[p]?.files ?? 0), 0)
     const card: Card = {
-      id: s.id, kind: 'system', icon: SYSTEM_ICON[s.kind] ?? Boxes, name: s.name, sub: s.paths.join(' · '), summary: s.summary, plain: true,
-      path: entry, expandPath: entry && d.folders[entry].children.length ? entry : undefined, expanded: isOpen, files,
-      ...(!isOpen && entry && { inner: [...d.folders[entry].children].sort((a, b) => d.folders[b].files - d.folders[a].files).slice(0, 3).map((c) => ({ name: c.slice(entry.length + 1), count: d.folders[c].files, mark: 'contains' as const })) }),
+      id: s.id,
+      kind: 'system',
+      icon: SYSTEM_ICON[s.kind] ?? Boxes,
+      name: s.name,
+      sub: s.paths.join(' · '),
+      summary: s.summary,
+      plain: true,
+      path: entry,
+      expandPath: entry && d.folders[entry].children.length ? entry : undefined,
+      expanded: isOpen,
+      files,
+      ...(!isOpen &&
+        entry && {
+          inner: [...d.folders[entry].children]
+            .sort((a, b) => d.folders[b].files - d.folders[a].files)
+            .slice(0, 3)
+            .map((c) => ({ name: c.slice(entry.length + 1), count: d.folders[c].files, mark: 'contains' as const })),
+        }),
     }
     return isOpen ? { card, ...kidsOf(s.id, entry!) } : { card }
   })
@@ -78,12 +158,20 @@ function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[];
   // system wiring: the skeleton's runtime links, plus import counts between systems
   const sysOf = (p: string) => systems.find((s) => s.paths.some((sp) => under(p, sp)))?.id
   const links = new Map<string, Link>()
-  for (const e of d.skeleton?.edges ?? []) if (systems.some((s) => s.id === e.from) && systems.some((s) => s.id === e.to)) links.set(`${e.from}>${e.to}`, { from: e.from, to: e.to, label: e.label, weight: 2 })
+  for (const e of d.skeleton?.edges ?? [])
+    if (systems.some((s) => s.id === e.from) && systems.some((s) => s.id === e.to))
+      links.set(`${e.from}>${e.to}`, { from: e.from, to: e.to, label: e.label, weight: 2 })
   for (const e of d.systemEdges) {
-    const a = sysOf(e.from), b = sysOf(e.to)
+    const a = sysOf(e.from),
+      b = sysOf(e.to)
     if (!a || !b || a === b) continue
     const k = `${a}>${b}`
-    links.set(k, { from: a, to: b, label: links.get(k)?.label ?? `${e.count} imports`, weight: (links.get(k)?.weight ?? 0) + e.count })
+    links.set(k, {
+      from: a,
+      to: b,
+      label: links.get(k)?.label ?? `${e.count} imports`,
+      weight: (links.get(k)?.weight ?? 0) + e.count,
+    })
   }
   return { roots, links: [...links.values()], parent }
 }
@@ -91,24 +179,66 @@ function buildTree(d: Data, open: Set<string>): { roots: TNode[]; links: Link[];
 function businessTree(d: Data): { roots: TNode[]; links: Link[] } {
   const systems = d.skeleton?.systems ?? []
   const roots: TNode[] = [
-    ...(d.skeleton?.actors ?? []).map((a) => ({ card: { id: a.id, kind: 'actor' as const, icon: UserRound, name: a.name, summary: a.description, plain: true } })),
-    ...systems.map((s) => ({ card: { id: s.id, kind: 'system' as const, icon: SYSTEM_ICON[s.kind] ?? Boxes, name: s.name, summary: s.businessRole || s.summary, plain: true, path: s.paths[0] } })),
+    ...(d.skeleton?.actors ?? []).map((a) => ({
+      card: { id: a.id, kind: 'actor' as const, icon: UserRound, name: a.name, summary: a.description, plain: true },
+    })),
+    ...systems.map((s) => ({
+      card: {
+        id: s.id,
+        kind: 'system' as const,
+        icon: SYSTEM_ICON[s.kind] ?? Boxes,
+        name: s.name,
+        summary: s.businessRole || s.summary,
+        plain: true,
+        path: s.paths[0],
+      },
+    })),
   ]
   const ids = new Set(roots.map((r) => r.card.id))
-  return { roots, links: (d.skeleton?.edges ?? []).filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => ({ from: e.from, to: e.to, label: e.label, weight: 1 })) }
+  return {
+    roots,
+    links: (d.skeleton?.edges ?? [])
+      .filter((e) => ids.has(e.from) && ids.has(e.to))
+      .map((e) => ({ from: e.from, to: e.to, label: e.label, weight: 1 })),
+  }
 }
 
-const CODEBASE_HELP = { what: 'A map of what each folder of a repository does, in business terms or technical ones. Open a box to go deeper.', keys: [['/', 'find a folder'], ['↵', 'reveal the first match'], ['Esc', 'clears the search']] as [string, string][] }
+const CODEBASE_HELP = {
+  what: 'A map of what each folder of a repository does, in business terms or technical ones. Open a box to go deeper.',
+  keys: [
+    ['/', 'find a folder'],
+    ['↵', 'reveal the first match'],
+    ['Esc', 'clears the search'],
+  ] as [string, string][],
+}
 
-function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
+function Map_({
+  repo,
+  repos,
+  onRepo,
+  health,
+  toast,
+  pane,
+  setPane,
+}: {
   /** the new design, where the shell shows no list beside the map: the list is a pane of its own (kept above, since each repository is its own map) */
-  pane: 'list' | 'map'; setPane: (p: 'list' | 'map') => void
-  repo: string; repos: string[]; onRepo: (r: string) => void; health?: Health; toast: (m: string, tone?: 'ok' | 'error') => void
+  pane: 'list' | 'map'
+  setPane: (p: 'list' | 'map') => void
+  repo: string
+  repos: string[]
+  onRepo: (r: string) => void
+  health?: Health
+  toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const [d, setD] = useState<Data | null | undefined>(() => cache.get(repo))
   const [business, setBusiness] = useState(false)
   const [open, setOpenState] = useState<Set<string>>(() => openCache.get(repo) ?? new Set())
-  const setOpen = (fn: (p: Set<string>) => Set<string>) => setOpenState((p) => { const n = fn(p); openCache.set(repo, n); return n })
+  const setOpen = (fn: (p: Set<string>) => Set<string>) =>
+    setOpenState((p) => {
+      const n = fn(p)
+      openCache.set(repo, n)
+      return n
+    })
   const [selected, setSelected] = useState<string>()
   const [query, setQuery] = useState('')
   const [nodes, setNodes] = useState<Node<Card>[]>([])
@@ -128,21 +258,41 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
   const [lost, setLost] = useState(false) // the read failed (not the same as "not mapped yet", which the server answers with a 404)
   const [again, setAgain] = useState(0)
   useEffect(() => {
-    api(`/codebase?repo=${encodeURIComponent(repo)}`).then((x: Data) => { cache.set(repo, x); setD(x); setLost(false) }, (e: Error) => {
-      if (/not mapped yet/.test(e.message)) { setD(null); setLost(false) } else { setLost(true); setD((p) => p ?? null) }
-    })
+    api(`/codebase?repo=${encodeURIComponent(repo)}`).then(
+      (x: Data) => {
+        cache.set(repo, x)
+        setD(x)
+        setLost(false)
+      },
+      (e: Error) => {
+        if (/not mapped yet/.test(e.message)) {
+          setD(null)
+          setLost(false)
+        } else {
+          setLost(true)
+          setD((p) => p ?? null)
+        }
+      },
+    )
   }, [repo, batch, task?.endedAt, again])
   const [plan, setPlan] = useState<Plan>()
   useEffect(() => {
-    if (!mapping) api(`/base/plan?repo=${encodeURIComponent(repo)}`).then(setPlan).catch(() => {})
+    if (!mapping)
+      api(`/base/plan?repo=${encodeURIComponent(repo)}`)
+        .then(setPlan)
+        .catch(() => {})
   }, [repo, mapping, task?.endedAt])
   // one start at a time: a second click on Map was a second start while the first was still being answered
   const mapAct = useAct((under?: string) => api('/base', { repo, action: 'start', ...(under && { under }) }))
-  const startMap = (under?: string) => void mapAct.elsewhere(toast, under ? `Mapping deeper into ${under}` : `Mapping ${repo}`)(under)
+  const startMap = (under?: string) =>
+    void mapAct.elsewhere(toast, under ? `Mapping deeper into ${under}` : `Mapping ${repo}`)(under)
   const stopAct = useAct(() => api('/base', { repo, action: 'cancel' }))
   const stopMap = () => void stopAct.elsewhere(toast, 'Mapping stopped; finished folders are kept')()
 
-  const tree = useMemo(() => (d ? (business ? { ...businessTree(d), parent: new Map<string, string>() } : buildTree(d, open)) : undefined), [d, open, business])
+  const tree = useMemo(
+    () => (d ? (business ? { ...businessTree(d), parent: new Map<string, string>() } : buildTree(d, open)) : undefined),
+    [d, open, business],
+  )
 
   useEffect(() => {
     if (!tree) return
@@ -151,33 +301,69 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
       if (!live) return
       setNodes(nodes)
       const ids = new Set(nodes.map((n) => n.id))
-      setEdges(links.filter((l) => ids.has(l.from) && ids.has(l.to)).map((l) => {
-        const route = routes.get(`${l.from}>${l.to}`)
-        return {
-          id: `${l.from}>${l.to}`, source: l.from, target: l.to, label: l.label, zIndex: 5,
-          ...(route ? { type: 'elk', data: { points: route.points, label: route.label } } : { type: 'smoothstep' }),
-          style: { stroke: 'color-mix(in oklch, var(--accent) 55%, transparent)', strokeWidth: Math.min(1 + Math.log2(l.weight + 1) / 2, 2.5) },
-          markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: 'color-mix(in oklch, var(--accent) 70%, transparent)' },
-        }
-      }))
+      setEdges(
+        links
+          .filter((l) => ids.has(l.from) && ids.has(l.to))
+          .map((l) => {
+            const route = routes.get(`${l.from}>${l.to}`)
+            return {
+              id: `${l.from}>${l.to}`,
+              source: l.from,
+              target: l.to,
+              label: l.label,
+              zIndex: 5,
+              ...(route ? { type: 'elk', data: { points: route.points, label: route.label } } : { type: 'smoothstep' }),
+              style: {
+                stroke: 'color-mix(in oklch, var(--accent) 55%, transparent)',
+                strokeWidth: Math.min(1 + Math.log2(l.weight + 1) / 2, 2.5),
+              },
+              markerEnd: {
+                type: MarkerType.ArrowClosed,
+                width: 14,
+                height: 14,
+                color: 'color-mix(in oklch, var(--accent) 70%, transparent)',
+              },
+            }
+          }),
+      )
       requestAnimationFrame(() => {
         if (!canvas.current || !nodes.length) return
-        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current }), { duration: first.current || calm() ? 0 : 420 })
+        rf.setViewport(viewportFor(nodes, canvas.current, { focus: focus.current }), {
+          duration: first.current || calm() ? 0 : 420,
+        })
         focus.current = undefined
-        if (first.current) { first.current = false; requestAnimationFrame(() => setReady(true)) }
+        if (first.current) {
+          first.current = false
+          requestAnimationFrame(() => setReady(true))
+        }
       })
     })
-    return () => { live = false }
+    return () => {
+      live = false
+    }
   }, [tree, rf])
 
-  const toggle = useCallback((id: string) => {
-    setOpen((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) { next.delete(id); for (const k of [...next]) for (let p = tree?.parent.get(k); p; p = tree?.parent.get(p)) if (p === id) { next.delete(k); break } }
-      else { next.add(id); focus.current = id }
-      return next
-    })
-  }, [tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = useCallback(
+    (id: string) => {
+      setOpen((prev) => {
+        const next = new Set(prev)
+        if (next.has(id)) {
+          next.delete(id)
+          for (const k of [...next])
+            for (let p = tree?.parent.get(k); p; p = tree?.parent.get(p))
+              if (p === id) {
+                next.delete(k)
+                break
+              }
+        } else {
+          next.add(id)
+          focus.current = id
+        }
+        return next
+      })
+    },
+    [tree],
+  ) // eslint-disable-line react-hooks/exhaustive-deps
 
   // jump to a folder: open every box on the way down, then select it
   const reveal = (path: string) => {
@@ -185,7 +371,12 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
     const sys = d.skeleton?.systems.find((s) => s.paths.some((p) => under(path, p)))
     const entry = sys?.paths.find((p) => d.folders[p])
     const chain: string[] = []
-    for (let p = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''; p && (!entry || p.length > entry.length); p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') if (d.folders[p]) chain.push(p)
+    for (
+      let p = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      p && (!entry || p.length > entry.length);
+      p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''
+    )
+      if (d.folders[p]) chain.push(p)
     setBusiness(false)
     setOpen((prev) => new Set([...prev, ...(sys && entry && path !== entry ? [sys.id] : []), ...chain]))
     focus.current = path === entry && sys ? sys.id : path
@@ -196,8 +387,13 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!d || q.length < 2) return []
-    return Object.entries(d.folders).filter(([p, f]) => p && (p.toLowerCase().includes(q) || f.summary?.toLowerCase().includes(q)))
-      .sort((a, b) => Number(b[0].toLowerCase().includes(q)) - Number(a[0].toLowerCase().includes(q)) || a[0].length - b[0].length).slice(0, 8)
+    return Object.entries(d.folders)
+      .filter(([p, f]) => p && (p.toLowerCase().includes(q) || f.summary?.toLowerCase().includes(q)))
+      .sort(
+        (a, b) =>
+          Number(b[0].toLowerCase().includes(q)) - Number(a[0].toLowerCase().includes(q)) || a[0].length - b[0].length,
+      )
+      .slice(0, 8)
   }, [d, query])
 
   const clickTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -208,7 +404,8 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
 
   const nx = designNow() === 'next'
   // the shell shows the repositories in a column beside the map when there is room; where it doesn't (and there is more than one) this view lists them itself
-  const root = useRef<HTMLDivElement>(null), shell = useRef<HTMLElement | null>(null)
+  const root = useRef<HTMLDivElement>(null),
+    shell = useRef<HTMLElement | null>(null)
   const [shellList, setShellList] = useState(true)
   const single = repos.length < 2
   useLayoutEffect(() => {
@@ -222,221 +419,568 @@ function Map_({ repo, repos, onRepo, health, toast, pane, setPane }: {
     f()
     const ro = new ResizeObserver(f)
     if (m.parentElement) ro.observe(m.parentElement)
-    return () => { ro.disconnect(); if (side) side.style.display = '' }
+    return () => {
+      ro.disconnect()
+      if (side) side.style.display = ''
+    }
   }, [nx, single])
   const own = nx && !shellList && repos.length > 1
   useRowKeys(shell, own && pane === 'map' ? () => setPane('list') : undefined, nx)
   const [now] = useState(Date.now)
-  if (own && pane === 'list') return (
-    <div ref={root} className="flex h-full min-h-0 flex-col">
-      <PageHead name="Codebase" sub={`${repos.length} repositories`} help={CODEBASE_HELP} />
-      <div className="min-h-0 flex-1 border-t border-line"><RepoList selected={repo} onSelect={(r) => { setPane('map'); onRepo(r) }} now={now} /></div>
-    </div>
-  )
+  if (own && pane === 'list')
+    return (
+      <div ref={root} className="flex h-full min-h-0 flex-col">
+        <PageHead name="Codebase" sub={`${repos.length} repositories`} help={CODEBASE_HELP} />
+        <div className="min-h-0 flex-1 border-t border-line">
+          <RepoList
+            selected={repo}
+            onSelect={(r) => {
+              setPane('map')
+              onRepo(r)
+            }}
+            now={now}
+          />
+        </div>
+      </div>
+    )
   return (
-    <div ref={root} className={nx ? 'flex h-full min-h-0 flex-col' : 'flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8'}>
-      {nx && <PageHead name="Codebase" lead={own ? <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All repositories</Button> : undefined}
-                       help={CODEBASE_HELP} sub={<><span className="font-mono text-fg-2">{repo}</span>{d ? <> · {d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</> : null}</>}
-                       more={repos.length > 1 ? [{ heading: 'Codebase of' }, ...repos.map((r) => ({ id: `repo:${r}`, label: r, icon: r === repo ? Check : undefined, onSelect: () => onRepo(r) }))] : undefined} moreLabel="Other repositories" />}
+    <div
+      ref={root}
+      className={
+        nx
+          ? 'flex h-full min-h-0 flex-col'
+          : 'flex h-full min-h-0 flex-col gap-4 px-5 pb-5 pt-5 lg:px-7 lg:pb-6 lg:pt-6 2xl:px-10 2xl:pb-8 2xl:pt-8'
+      }
+    >
+      {nx && (
+        <PageHead
+          name="Codebase"
+          lead={
+            own ? (
+              <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>
+                All repositories
+              </Button>
+            ) : undefined
+          }
+          help={CODEBASE_HELP}
+          sub={
+            <>
+              <span className="font-mono text-fg-2">{repo}</span>
+              {d ? (
+                <>
+                  {' '}
+                  · {d.meta.branch} @ {d.meta.sha.slice(0, 7)} · {d.meta.folders} folders
+                  {banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}
+                </>
+              ) : null}
+            </>
+          }
+          more={
+            repos.length > 1
+              ? [
+                  { heading: 'Codebase of' },
+                  ...repos.map((r) => ({
+                    id: `repo:${r}`,
+                    label: r,
+                    icon: r === repo ? Check : undefined,
+                    onSelect: () => onRepo(r),
+                  })),
+                ]
+              : undefined
+          }
+          moreLabel="Other repositories"
+        />
+      )}
       {/* heading, like a PR's: what you are looking at, and at which commit */}
-      {!nx && <header className="shrink-0 space-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-body text-fg-3">
-          <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-inset ring-accent/20"><MapIcon className="size-3" />Codebase map</span>
-          {d && <span className="font-mono text-small">{d.meta.branch} @ {d.meta.sha.slice(0, 7)}</span>}
-          {d && <span className="text-small">· {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}</span>}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-mono text-title font-semibold tracking-tight text-fg-1 2xl:text-display ">{repo}</h1>
-        </div>
-      </header>}
+      {!nx && (
+        <header className="shrink-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-body text-fg-3">
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-meta font-medium text-accent-text ring-1 ring-inset ring-accent/20">
+              <MapIcon className="size-3" />
+              Codebase map
+            </span>
+            {d && (
+              <span className="font-mono text-small">
+                {d.meta.branch} @ {d.meta.sha.slice(0, 7)}
+              </span>
+            )}
+            {d && (
+              <span className="text-small">
+                · {d.meta.folders} folders{banner ? '' : ` · mapped ${ago(d.meta.mappedAt)}`}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-title font-semibold tracking-tight text-fg-1 2xl:text-display ">{repo}</h1>
+          </div>
+        </header>
+      )}
 
       {/* the map lives in a card, like a PR's tabs */}
-      <section className={nx ? 'flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line' : 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-surface-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-line '}>
+      <section
+        className={
+          nx
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line'
+            : 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-card bg-surface-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-line '
+        }
+      >
         <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-line px-3 py-2 ">
-        {d && (
-          <div className="relative grid grid-cols-2 rounded-ctl bg-fill p-1">
-            <span className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-ctl bg-surface-1 shadow-sm transition-transform duration-300 ease-[var(--ease-snappy)]" style={{ transform: business ? undefined : 'translateX(100%)' }} />
-            {([[true, Briefcase, 'Business'], [false, Cpu, 'Technical']] as const).map(([b, Icon, label]) => (
-              <button key={label} onClick={() => { setBusiness(b); setSelected(undefined) }}
-                      className={`relative z-10 flex items-center justify-center gap-1.5 rounded-ctl px-3 py-1 text-small font-semibold transition-colors ${business === b ? 'text-fg-1 ' : 'text-fg-3 hover:text-fg-1'}`}>
-                <Icon className={`size-3.5 ${business === b ? 'text-accent' : ''}`} />{label}
-              </button>
-            ))}
-          </div>
-        )}
-        {d && !business && open.size > 0 && (
-          <Btn variant="bare" icon={Minimize2} iconClass="size-4" label="Close every box" onClick={() => setOpen(() => new Set())} className="rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-1" />
-        )}
-        <span className="flex-1" />
-        {d && (
-          <div className="relative">
-            <label className={`flex w-72 max-w-full items-center gap-2 rounded-ctl px-3 py-1.5 text-body transition-all focus-within:ring-2 focus-within:ring-accent/60 ${nx ? 'bg-fill' : 'bg-fill/60 ring-1 ring-line hover:ring-line-strong'}`}>
-              <Search className="size-3.5 text-fg-3" />
-              <input data-filter value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a folder or what it does" className="w-full bg-transparent outline-none placeholder:text-fg-3"
-                     onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) reveal(results[0][0]); if (e.key === 'Escape') setQuery('') }} />
-            </label>
-            {results.length > 0 && (
-              <div className="absolute right-0 top-full z-30 mt-1.5 w-96 overflow-hidden rounded-ctl bg-surface-1 shadow-xl ring-1 ring-line ">
-                {results.map(([p, f]) => (
-                  <button key={p} onClick={() => reveal(p)} className="block w-full px-3 py-2 text-left transition-colors hover:bg-hover">
-                    <div className="truncate font-mono text-small">{p}</div>
-                    {f.summary && <div className="truncate text-meta text-fg-3">{f.summary}</div>}
-                  </button>
-                ))}
-              </div>
+          {d && (
+            <div className="relative grid grid-cols-2 rounded-ctl bg-fill p-1">
+              <span
+                className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-ctl bg-surface-1 shadow-sm transition-transform duration-300 ease-[var(--ease-snappy)]"
+                style={{ transform: business ? undefined : 'translateX(100%)' }}
+              />
+              {(
+                [
+                  [true, Briefcase, 'Business'],
+                  [false, Cpu, 'Technical'],
+                ] as const
+              ).map(([b, Icon, label]) => (
+                <button
+                  key={label}
+                  onClick={() => {
+                    setBusiness(b)
+                    setSelected(undefined)
+                  }}
+                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-ctl px-3 py-1 text-small font-semibold transition-colors ${business === b ? 'text-fg-1 ' : 'text-fg-3 hover:text-fg-1'}`}
+                >
+                  <Icon className={`size-3.5 ${business === b ? 'text-accent' : ''}`} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {d && !business && open.size > 0 && (
+            <Btn
+              variant="bare"
+              icon={Minimize2}
+              iconClass="size-4"
+              label="Close every box"
+              onClick={() => setOpen(() => new Set())}
+              className="rounded-ctl p-1.5 text-fg-3 transition-colors hov hover:text-fg-1"
+            />
+          )}
+          <span className="flex-1" />
+          {d && (
+            <div className="relative">
+              <label
+                className={`flex w-72 max-w-full items-center gap-2 rounded-ctl px-3 py-1.5 text-body transition-all focus-within:ring-2 focus-within:ring-accent/60 ${nx ? 'bg-fill' : 'bg-fill/60 ring-1 ring-line hover:ring-line-strong'}`}
+              >
+                <Search className="size-3.5 text-fg-3" />
+                <input
+                  data-filter
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Find a folder or what it does"
+                  className="w-full bg-transparent outline-none placeholder:text-fg-3"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && results[0]) reveal(results[0][0])
+                    if (e.key === 'Escape') setQuery('')
+                  }}
+                />
+              </label>
+              {results.length > 0 && (
+                <div className="absolute right-0 top-full z-30 mt-1.5 w-96 overflow-hidden rounded-ctl bg-surface-1 shadow-xl ring-1 ring-line ">
+                  {results.map(([p, f]) => (
+                    <button
+                      key={p}
+                      onClick={() => reveal(p)}
+                      className="block w-full px-3 py-2 text-left transition-colors hover:bg-hover"
+                    >
+                      <div className="truncate font-mono text-small">{p}</div>
+                      {f.summary && <div className="truncate text-meta text-fg-3">{f.summary}</div>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        {banner && (
+          <div
+            className={`flex shrink-0 items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 text-small text-fg-2 ${nx ? 'h-11 flex-nowrap overflow-hidden' : 'flex-wrap py-2'}`}
+          >
+            <MapIcon className="size-3.5 shrink-0 text-accent" />
+            {mapping ? (
+              <>
+                <span className="shrink-0 font-medium">
+                  {task?.under ? `Mapping deeper into ${task.under}` : 'Mapping the codebase'}
+                </span>
+                <span className="min-w-0 truncate text-fg-3">{task?.step}</span>
+                <span className="flex min-w-28 max-w-64 flex-1 items-center gap-2">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill-strong">
+                    <span
+                      className="block h-full rounded-full bg-accent transition-all duration-700 ease-[var(--ease-snappy)]"
+                      style={{
+                        width: `${task?.total ? Math.max(3, Math.round(((task.done ?? 0) / task.total) * 100)) : 3}%`,
+                      }}
+                    />
+                  </span>
+                  <span className="shrink-0 font-mono text-micro tabular-nums text-fg-3">
+                    {task?.total ? `${task.done}/${task.total}` : task?.done ? `${task.done} folders` : ''}
+                  </span>
+                </span>
+                {!!task?.costUsd && <span className="font-mono text-micro text-fg-3">${task.costUsd.toFixed(2)}</span>}
+                <Btn
+                  variant="outline"
+                  size="sm"
+                  tone="danger"
+                  act={stopAct}
+                  why="none"
+                  onClick={stopMap}
+                  className="ml-auto"
+                >
+                  Stop
+                </Btn>
+              </>
+            ) : failed ? (
+              <>
+                <span className="text-wait-text">
+                  <span className="font-medium">The last mapping didn’t finish:</span> {task?.error ?? 'it failed'}
+                </span>
+                <Btn
+                  variant="primary"
+                  size="sm"
+                  act={mapAct}
+                  why="none"
+                  onClick={() => startMap(task?.under)}
+                  className="ml-auto"
+                >
+                  Try again
+                </Btn>
+              </>
+            ) : (
+              plan && (
+                <>
+                  <span className={nx ? 'min-w-0 flex-1 truncate' : undefined}>
+                    {!plan.toMap ? (
+                      <>
+                        <span className="font-medium">The system map needs redrawing:</span> it groups this repo's apps
+                        and libraries too coarsely.
+                      </>
+                    ) : plan.complete ? (
+                      <>
+                        <span className="font-medium">
+                          {plan.toMap} folder{plan.toMap === 1 ? '' : 's'} changed
+                        </span>{' '}
+                        on {d.meta.branch} since this map.
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-medium">Partly mapped:</span> {plan.known} of {plan.folders} folders,{' '}
+                        {plan.toMap} to go.
+                      </>
+                    )}
+                  </span>
+                  {(() => {
+                    const say = `${!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~$${plan.estimateUsd.toFixed(2)}`
+                    return nx ? (
+                      <Btn
+                        variant={plan.toMap ? 'primary' : 'outline'}
+                        size="sm"
+                        icon={RefreshCw}
+                        act={mapAct}
+                        why="none"
+                        onClick={() => startMap()}
+                        className="ml-auto"
+                      >
+                        {!plan.toMap ? 'Redraw' : plan.complete ? 'Update' : 'Finish mapping'} · ~$
+                        {plan.estimateUsd.toFixed(2)}
+                      </Btn>
+                    ) : (
+                      <Btn
+                        variant={plan.toMap ? 'primary' : 'outline'}
+                        size="sm"
+                        act={mapAct}
+                        why="none"
+                        onClick={() => startMap()}
+                        className="ml-auto"
+                      >
+                        {say}
+                      </Btn>
+                    )
+                  })()}
+                </>
+              )
             )}
           </div>
         )}
-        </div>
-      {banner && (
-        <div className={`flex shrink-0 items-center gap-x-3 gap-y-1.5 border-b border-line bg-accent/4 px-4 text-small text-fg-2 ${nx ? 'h-11 flex-nowrap overflow-hidden' : 'flex-wrap py-2'}`}>
-          <MapIcon className="size-3.5 shrink-0 text-accent" />
-          {mapping ? (
-            <>
-              <span className="shrink-0 font-medium">{task?.under ? `Mapping deeper into ${task.under}` : 'Mapping the codebase'}</span>
-              <span className="min-w-0 truncate text-fg-3">{task?.step}</span>
-              <span className="flex min-w-28 max-w-64 flex-1 items-center gap-2">
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill-strong">
-                  <span className="block h-full rounded-full bg-accent transition-all duration-700 ease-[var(--ease-snappy)]" style={{ width: `${task?.total ? Math.max(3, Math.round(((task.done ?? 0) / task.total) * 100)) : 3}%` }} />
+
+        <div className="relative flex min-h-0 flex-1">
+          <div ref={canvas} className="relative min-w-0 flex-1">
+            {d === undefined ? (
+              <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3">
+                <Spinner size="md" className="text-accent" />
+                Loading the map…
+              </div>
+            ) : d === null ? (
+              <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+                <span className="flex size-14 items-center justify-center rounded-card bg-fill text-accent-text ring-1 ring-line">
+                  <MapIcon className="size-7" />
                 </span>
-                <span className="shrink-0 font-mono text-micro tabular-nums text-fg-3">{task?.total ? `${task.done}/${task.total}` : task?.done ? `${task.done} folders` : ''}</span>
-              </span>
-              {!!task?.costUsd && <span className="font-mono text-micro text-fg-3">${task.costUsd.toFixed(2)}</span>}
-              <Btn variant="outline" size="sm" tone="danger" act={stopAct} why="none" onClick={stopMap} className="ml-auto">Stop</Btn>
-            </>
-          ) : failed ? (
-            <>
-              <span className="text-wait-text"><span className="font-medium">The last mapping didn’t finish:</span> {task?.error ?? 'it failed'}</span>
-              <Btn variant="primary" size="sm" act={mapAct} why="none" onClick={() => startMap(task?.under)} className="ml-auto">Try again</Btn>
-            </>
-          ) : plan && (
-            <>
-              <span className={nx ? 'min-w-0 flex-1 truncate' : undefined}>{!plan.toMap
-                ? <><span className="font-medium">The system map needs redrawing:</span> it groups this repo's apps and libraries too coarsely.</>
-                : plan.complete
-                ? <><span className="font-medium">{plan.toMap} folder{plan.toMap === 1 ? '' : 's'} changed</span> on {d.meta.branch} since this map.</>
-                : <><span className="font-medium">Partly mapped:</span> {plan.known} of {plan.folders} folders, {plan.toMap} to go.</>}</span>
-              {(() => { const say = `${!plan.toMap ? 'Redraw systems' : plan.complete ? 'Update' : 'Finish mapping'} · ~$${plan.estimateUsd.toFixed(2)}`; return nx
-                ? <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" icon={RefreshCw} act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">{!plan.toMap ? 'Redraw' : plan.complete ? 'Update' : 'Finish mapping'} · ~${plan.estimateUsd.toFixed(2)}</Btn>
-                : <Btn variant={plan.toMap ? 'primary' : 'outline'} size="sm" act={mapAct} why="none" onClick={() => startMap()} className="ml-auto">{say}</Btn> })()}
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="relative flex min-h-0 flex-1">
-        <div ref={canvas} className="relative min-w-0 flex-1">
-          {d === undefined ? (
-            <div className="flex h-full items-center justify-center gap-2 text-body text-fg-3"><Spinner size="md" className="text-accent" />Loading the map…</div>
-          ) : d === null ? (
-            <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-              <span className="flex size-14 items-center justify-center rounded-card bg-fill text-accent-text ring-1 ring-line"><MapIcon className="size-7" /></span>
-              <div>
-                <p className="font-semibold">{mapping ? 'Mapping this codebase' : lost ? `Couldn’t read the map of ${repo}` : `${repo} isn’t mapped yet`}</p>
-                {failed && <p className="mt-1 max-w-sm text-body text-wait-text">The last try didn’t finish: {task?.error ?? 'it failed'}</p>}
-                {lost && !mapping ? <p className="mt-1 max-w-sm text-body text-fg-3">Nothing was lost. Try reading it again.</p> : <p className="mt-1 max-w-sm text-body text-fg-3">{mapping ? (task?.step ?? 'Getting started') + (task?.total ? ` · ${task.done}/${task.total} folders` : '') : 'Map its default branch once to browse every system and folder, and to explain PRs against the whole picture.'}</p>}
+                <div>
+                  <p className="font-semibold">
+                    {mapping
+                      ? 'Mapping this codebase'
+                      : lost
+                        ? `Couldn’t read the map of ${repo}`
+                        : `${repo} isn’t mapped yet`}
+                  </p>
+                  {failed && (
+                    <p className="mt-1 max-w-sm text-body text-wait-text">
+                      The last try didn’t finish: {task?.error ?? 'it failed'}
+                    </p>
+                  )}
+                  {lost && !mapping ? (
+                    <p className="mt-1 max-w-sm text-body text-fg-3">Nothing was lost. Try reading it again.</p>
+                  ) : (
+                    <p className="mt-1 max-w-sm text-body text-fg-3">
+                      {mapping
+                        ? (task?.step ?? 'Getting started') +
+                          (task?.total ? ` · ${task.done}/${task.total} folders` : '')
+                        : 'Map its default branch once to browse every system and folder, and to explain PRs against the whole picture.'}
+                    </p>
+                  )}
+                </div>
+                {lost && !mapping && (
+                  <Btn
+                    variant="primary"
+                    size="lg"
+                    onClick={() => {
+                      setLost(false)
+                      setAgain((n) => n + 1)
+                    }}
+                  >
+                    Try again
+                  </Btn>
+                )}
+                {!mapping && !lost && (
+                  <Btn
+                    variant="primary"
+                    size="lg"
+                    act={mapAct}
+                    why="none"
+                    icon={MapIcon}
+                    iconClass="size-4"
+                    onClick={() => startMap()}
+                  >
+                    {failed ? 'Try again' : 'Map the codebase'}
+                  </Btn>
+                )}
               </div>
-              {lost && !mapping && <Btn variant="primary" size="lg" onClick={() => { setLost(false); setAgain((n) => n + 1) }}>Try again</Btn>}
-              {!mapping && !lost && (
-                <Btn variant="primary" size="lg" act={mapAct} why="none" icon={MapIcon} iconClass="size-4" onClick={() => startMap()}>{failed ? 'Try again' : 'Map the codebase'}</Btn>
-              )}
-            </div>
-          ) : (
-            <ReactFlow
-              style={{ opacity: ready ? 1 : 0, transition: 'opacity 220ms ease-out' }}
-              nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
-              onNodeClick={(_, n) => { clearTimeout(clickTimer.current); clickTimer.current = setTimeout(() => setSelected(n.id), 220) }}
-              onNodeDoubleClick={(e, n) => { e.stopPropagation(); clearTimeout(clickTimer.current); if (!business && n.data.expandPath) toggle(n.id) }}
-              onPaneClick={() => { clearTimeout(clickTimer.current); setSelected(undefined) }}
-              zoomOnDoubleClick={false} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false}
-              colorMode={dark ? 'dark' : 'light'}
-              minZoom={0.6} maxZoom={1.5} proOptions={{ hideAttribution: true }} className="!bg-transparent">
-              <Background variant={BackgroundVariant.Dots} gap={18} size={1} className="!bg-transparent opacity-60" />
-              <Controls showInteractive={false} className={flowControls} />
-            </ReactFlow>
-          )}
-          {d && (
-            <div className={nx ? 'pointer-events-none absolute bottom-3 left-16 right-4 truncate whitespace-nowrap text-right text-micro text-fg-4' : 'pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-micro text-fg-3 shadow-sm ring-1 ring-line backdrop-blur dark:bg-zinc-900/90 '}>
-              {business ? 'who uses what · click a box for its role' : 'double-click a box to open it in place · search to jump to any folder'}
-            </div>
-          )}
-        </div>
-
-        {card && card.kind !== 'more' && (
-          <aside className="flex w-[min(320px,85vw)] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
-            <header className="flex items-start gap-2 border-b border-line p-4 ">
-              <card.icon className="mt-0.5 size-4 shrink-0 text-accent" />
-              <div className="min-w-0 flex-1">
-                <h3 className="truncate text-reading font-semibold">{card.name}</h3>
-                <p className="truncate font-mono text-micro text-fg-3">{card.kind === 'system' ? card.sub : card.path}</p>
+            ) : (
+              <ReactFlow
+                style={{ opacity: ready ? 1 : 0, transition: 'opacity 220ms ease-out' }}
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onNodeClick={(_, n) => {
+                  clearTimeout(clickTimer.current)
+                  clickTimer.current = setTimeout(() => setSelected(n.id), 220)
+                }}
+                onNodeDoubleClick={(e, n) => {
+                  e.stopPropagation()
+                  clearTimeout(clickTimer.current)
+                  if (!business && n.data.expandPath) toggle(n.id)
+                }}
+                onPaneClick={() => {
+                  clearTimeout(clickTimer.current)
+                  setSelected(undefined)
+                }}
+                zoomOnDoubleClick={false}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                edgesFocusable={false}
+                colorMode={dark ? 'dark' : 'light'}
+                minZoom={0.6}
+                maxZoom={1.5}
+                proOptions={{ hideAttribution: true }}
+                className="!bg-transparent"
+              >
+                <Background variant={BackgroundVariant.Dots} gap={18} size={1} className="!bg-transparent opacity-60" />
+                <Controls showInteractive={false} className={flowControls} />
+              </ReactFlow>
+            )}
+            {d && (
+              <div
+                className={
+                  nx
+                    ? 'pointer-events-none absolute bottom-3 left-16 right-4 truncate whitespace-nowrap text-right text-micro text-fg-4'
+                    : 'pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-micro text-fg-3 shadow-sm ring-1 ring-line backdrop-blur dark:bg-zinc-900/90 '
+                }
+              >
+                {business
+                  ? 'who uses what · click a box for its role'
+                  : 'double-click a box to open it in place · search to jump to any folder'}
               </div>
-              <button onClick={() => setSelected(undefined)} className="rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 " aria-label="Close"><X className="size-3.5" /></button>
-            </header>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-body leading-relaxed">
-              <p className="text-fg-2 ">{card.summary ?? <span className="italic text-fg-3">No summary yet</span>}</p>
-              {(info?.businessRole || (card.kind === 'system' && d?.skeleton?.systems.find((s) => s.id === card.id)?.businessRole)) && (
-                <p className="flex gap-1.5 text-fg-3"><Briefcase className="mt-0.5 size-3.5 shrink-0" />{info?.businessRole ?? d?.skeleton?.systems.find((s) => s.id === card.id)?.businessRole}</p>
-              )}
-              {!!info?.responsibilities?.length && (
-                <section className="space-y-1.5">
-                  <h4 className="label text-fg-3">Responsibilities</h4>
-                  <ul className="list-disc space-y-0.5 pl-4 text-fg-2">{info.responsibilities.map((r) => <li key={r}>{r}</li>)}</ul>
-                </section>
-              )}
-              {info && info.deeper > 0 && !business && (
-                <DeeperCard repo={repo} path={card.path!} count={info.deeper} busy={mapping} active={mapping && task?.under === card.path} onMap={() => startMap(card.path)} />
-              )}
-              {info && (
-                <dl className="grid grid-cols-2 gap-2 text-small">
-                  <div className={nx ? 'py-1' : 'rounded-ctl bg-fill/60 p-2.5'}><dt className="text-fg-3">Files</dt><dd className="text-reading font-semibold tabular-nums">{info.files}</dd></div>
-                  <div className={nx ? 'py-1' : 'rounded-ctl bg-fill/60 p-2.5'}><dt className="text-fg-3">Folders</dt><dd className="text-reading font-semibold tabular-nums">{info.children.length}</dd></div>
-                </dl>
-              )}
-            </div>
-            <footer className="flex gap-2 border-t border-line p-3 ">
-              {!business && card.expandPath && (
-                <button onClick={() => toggle(card.id)} className="flex flex-1 items-center justify-center gap-1.5 btn-primary">
-                  {card.expanded ? <><Minimize2 className="size-3.5" />Close box</> : <><ZoomIn className="size-3.5" />Open box</>}
+            )}
+          </div>
+
+          {card && card.kind !== 'more' && (
+            <aside className="flex w-[min(320px,85vw)] shrink-0 animate-[toast-in_200ms_var(--ease-snappy)] flex-col overflow-hidden border-l border-line bg-white/90 backdrop-blur dark:bg-zinc-900/80">
+              <header className="flex items-start gap-2 border-b border-line p-4 ">
+                <card.icon className="mt-0.5 size-4 shrink-0 text-accent" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-reading font-semibold">{card.name}</h3>
+                  <p className="truncate font-mono text-micro text-fg-3">
+                    {card.kind === 'system' ? card.sub : card.path}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelected(undefined)}
+                  className="rounded-chip p-1 text-fg-3 transition-colors hov hover:text-fg-2 "
+                  aria-label="Close"
+                >
+                  <X className="size-3.5" />
                 </button>
-              )}
-              {card.path && sha && (
-                <a href={`https://github.com/${repo}/tree/${sha}/${card.path}`} target="_blank" rel="noreferrer"
-                   className="flex items-center gap-1 rounded-ctl px-3 py-1.5 text-small font-medium text-fg-2 ring-1 ring-line-strong transition-all hover:text-fg-1">GitHub<ArrowUpRight className="size-3.5" /></a>
-              )}
-            </footer>
-          </aside>
-        )}
-      </div>
+              </header>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-body leading-relaxed">
+                <p className="text-fg-2 ">{card.summary ?? <span className="italic text-fg-3">No summary yet</span>}</p>
+                {(info?.businessRole ||
+                  (card.kind === 'system' && d?.skeleton?.systems.find((s) => s.id === card.id)?.businessRole)) && (
+                  <p className="flex gap-1.5 text-fg-3">
+                    <Briefcase className="mt-0.5 size-3.5 shrink-0" />
+                    {info?.businessRole ?? d?.skeleton?.systems.find((s) => s.id === card.id)?.businessRole}
+                  </p>
+                )}
+                {!!info?.responsibilities?.length && (
+                  <section className="space-y-1.5">
+                    <h4 className="label text-fg-3">Responsibilities</h4>
+                    <ul className="list-disc space-y-0.5 pl-4 text-fg-2">
+                      {info.responsibilities.map((r) => (
+                        <li key={r}>{r}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {info && info.deeper > 0 && !business && (
+                  <DeeperCard
+                    repo={repo}
+                    path={card.path!}
+                    count={info.deeper}
+                    busy={mapping}
+                    active={mapping && task?.under === card.path}
+                    onMap={() => startMap(card.path)}
+                  />
+                )}
+                {info && (
+                  <dl className="grid grid-cols-2 gap-2 text-small">
+                    <div className={nx ? 'py-1' : 'rounded-ctl bg-fill/60 p-2.5'}>
+                      <dt className="text-fg-3">Files</dt>
+                      <dd className="text-reading font-semibold tabular-nums">{info.files}</dd>
+                    </div>
+                    <div className={nx ? 'py-1' : 'rounded-ctl bg-fill/60 p-2.5'}>
+                      <dt className="text-fg-3">Folders</dt>
+                      <dd className="text-reading font-semibold tabular-nums">{info.children.length}</dd>
+                    </div>
+                  </dl>
+                )}
+              </div>
+              <footer className="flex gap-2 border-t border-line p-3 ">
+                {!business && card.expandPath && (
+                  <button
+                    onClick={() => toggle(card.id)}
+                    className="flex flex-1 items-center justify-center gap-1.5 btn-primary"
+                  >
+                    {card.expanded ? (
+                      <>
+                        <Minimize2 className="size-3.5" />
+                        Close box
+                      </>
+                    ) : (
+                      <>
+                        <ZoomIn className="size-3.5" />
+                        Open box
+                      </>
+                    )}
+                  </button>
+                )}
+                {card.path && sha && (
+                  <a
+                    href={`https://github.com/${repo}/tree/${sha}/${card.path}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1 rounded-ctl px-3 py-1.5 text-small font-medium text-fg-2 ring-1 ring-line-strong transition-all hover:text-fg-1"
+                  >
+                    GitHub
+                    <ArrowUpRight className="size-3.5" />
+                  </a>
+                )}
+              </footer>
+            </aside>
+          )}
+        </div>
       </section>
     </div>
   )
 }
 
 /** Folders below this one that the map doesn't cover yet, and what mapping them would cost. */
-function DeeperCard({ repo, path, count, busy, active, onMap }: { repo: string; path: string; count: number; busy: boolean; active: boolean; onMap: () => void }) {
+function DeeperCard({
+  repo,
+  path,
+  count,
+  busy,
+  active,
+  onMap,
+}: {
+  repo: string
+  path: string
+  count: number
+  busy: boolean
+  active: boolean
+  onMap: () => void
+}) {
   const [est, setEst] = useState<number>()
   useEffect(() => {
-    api(`/base/plan?repo=${encodeURIComponent(repo)}&under=${encodeURIComponent(path)}`).then((p: Plan) => setEst(p.estimateUsd)).catch(() => {})
+    api(`/base/plan?repo=${encodeURIComponent(repo)}&under=${encodeURIComponent(path)}`)
+      .then((p: Plan) => setEst(p.estimateUsd))
+      .catch(() => {})
   }, [repo, path])
   return (
-    <section className={`space-y-2 ${designNow() === 'next' ? 'border-t border-line pt-3' : 'rounded-ctl border border-dashed border-accent/40 bg-accent/4 p-3'}`}>
+    <section
+      className={`space-y-2 ${designNow() === 'next' ? 'border-t border-line pt-3' : 'rounded-ctl border border-dashed border-accent/40 bg-accent/4 p-3'}`}
+    >
       <p className="text-small text-fg-2 ">
-        <span className="font-semibold text-fg-1 ">{count} subfolder{count === 1 ? '' : 's'}</span> below this one aren’t mapped yet.
+        <span className="font-semibold text-fg-1 ">
+          {count} subfolder{count === 1 ? '' : 's'}
+        </span>{' '}
+        below this one aren’t mapped yet.
       </p>
       {active ? (
-        <p className="flex items-center gap-1.5 text-small text-accent-text"><Spinner size="sm" />Mapping them now…</p>
+        <p className="flex items-center gap-1.5 text-small text-accent-text">
+          <Spinner size="sm" />
+          Mapping them now…
+        </p>
       ) : (
-        <button onClick={onMap} disabled={busy} title={busy ? 'Another map is running; this one can start after it' : undefined}
-                className="inline-flex items-center gap-1.5 btn-primary btn-sm disabled:pointer-events-none disabled:opacity-40">
-          <MapIcon className="size-3.5" />Map deeper{est != null && ` · ~$${est.toFixed(2)}`}
+        <button
+          onClick={onMap}
+          disabled={busy}
+          title={busy ? 'Another map is running; this one can start after it' : undefined}
+          className="inline-flex items-center gap-1.5 btn-primary btn-sm disabled:pointer-events-none disabled:opacity-40"
+        >
+          <MapIcon className="size-3.5" />
+          Map deeper{est != null && ` · ~$${est.toFixed(2)}`}
         </button>
       )}
     </section>
   )
 }
 
-export default function CodebaseView(props: { repo: string; repos: string[]; onRepo: (r: string) => void; health?: Health; toast: (m: string, tone?: 'ok' | 'error') => void }) {
+export default function CodebaseView(props: {
+  repo: string
+  repos: string[]
+  onRepo: (r: string) => void
+  health?: Health
+  toast: (m: string, tone?: 'ok' | 'error') => void
+}) {
   // the new design: with no list beside the map, the list comes first and the map has a way back to it (the map is keyed by repository, so the choice is kept here)
   const [pane, setPane] = useState<'list' | 'map'>('list')
-  return <ReactFlowProvider><Map_ key={props.repo} {...props} pane={pane} setPane={setPane} /></ReactFlowProvider>
+  return (
+    <ReactFlowProvider>
+      <Map_ key={props.repo} {...props} pane={pane} setPane={setPane} />
+    </ReactFlowProvider>
+  )
 }

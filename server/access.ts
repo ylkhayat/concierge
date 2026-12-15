@@ -15,7 +15,15 @@ export const whoFrom = (h: (name: string) => string | undefined): Who => {
   const login = h('tailscale-user-login')?.trim() || undefined
   return { proxied: !!(login || h('x-forwarded-for') || h('tailscale-headers-info')), login }
 }
-export const allowed = () => [...new Set([...(config.access?.logins ?? []), ...(setting('ALLOW') ?? '').split(',').map((x) => x.trim()).filter(Boolean)])]
+export const allowed = () => [
+  ...new Set([
+    ...(config.access?.logins ?? []),
+    ...(setting('ALLOW') ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
+  ]),
+]
 
 /** May this request open it? Undefined: yes; else why not. The first person through the link becomes the owner. */
 export function refuse(w: Who): string | undefined {
@@ -24,13 +32,26 @@ export function refuse(w: Who): string | undefined {
   // through a link that doesn't say who is calling (a tagged device, a proxy of your own): nobody vouches for it, so
   // only a password lets it in. Without one it is refused: it was let in before, which opened the dashboard (and the
   // agents it starts) to anything on the tailnet that carries no login
-  if (!w.login) return setting('PASSWORD') || setting('ALLOW_UNNAMED') === '1' ? undefined
-    : 'This link doesn’t say who is opening Concierge, and no password is set. Open it on its own machine, through your tailnet as yourself, or set CONCIERGE_PASSWORD.'
+  if (!w.login)
+    return setting('PASSWORD') || setting('ALLOW_UNNAMED') === '1'
+      ? undefined
+      : 'This link doesn’t say who is opening Concierge, and no password is set. Open it on its own machine, through your tailnet as yourself, or set CONCIERGE_PASSWORD.'
   const list = allowed()
   if (!list.length) {
     saveConfig({ access: { logins: [w.login] } })
-    alertAs({ kind: 'system', id: 'access', label: 'Access', title: 'Access' }, { action: 'access-changed', tone: 'info', source: { kind: 'concierge', name: 'Access' }, detail: `only ${w.login} now`, text: `Only ${w.login} can open Concierge through your tailnet now: add others in Settings → Machines.` })
+    alertAs(
+      { kind: 'system', id: 'access', label: 'Access', title: 'Access' },
+      {
+        action: 'access-changed',
+        tone: 'info',
+        source: { kind: 'concierge', name: 'Access' },
+        detail: `only ${w.login} now`,
+        text: `Only ${w.login} can open Concierge through your tailnet now: add others in Settings → Machines.`,
+      },
+    )
     return undefined
   }
-  return list.includes(w.login) ? undefined : `${w.login} may not open this Concierge: its owner adds people in Settings → Machines.`
+  return list.includes(w.login)
+    ? undefined
+    : `${w.login} may not open this Concierge: its owner adds people in Settings → Machines.`
 }

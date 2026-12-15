@@ -4,7 +4,15 @@ import { appendFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 import { config } from './config.ts'
-import { atBoot, lastWords, runEventKey, transition, useEventsTable, type LastWord, type RunState } from './lifecycle.ts'
+import {
+  atBoot,
+  lastWords,
+  runEventKey,
+  transition,
+  useEventsTable,
+  type LastWord,
+  type RunState,
+} from './lifecycle.ts'
 import { fleet } from './fleet.ts'
 import { mine } from './perMachine.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
@@ -122,7 +130,16 @@ export type BaseTask = {
 }
 
 /** One PR in a stack, which may or may not be one we track. */
-export type StackRef = { repo: string; number: number; title: string; url: string; head: string; base: string; author: string; draft: boolean }
+export type StackRef = {
+  repo: string
+  number: number
+  title: string
+  url: string
+  head: string
+  base: string
+  author: string
+  draft: boolean
+}
 
 /** One exec run: one or more tickets, worked (and stacked) in order by the exec command. */
 export type ExecRun = {
@@ -142,7 +159,8 @@ export type ExecRun = {
   shown?: boolean // its heading and your words are in the feed already: written the moment you sent them, not when it started
   heldWords?: string[] // your words sent while it waited in the queue: told to it the moment it starts
   batch?: string // the batch it works for (state.batches): picked together, built in parallel, submitted per stack
-  parent?: string; group?: string // a side quest: whom it wakes when it ends (a PR id or exec:<run>), and the go it is part of
+  parent?: string
+  group?: string // a side quest: whom it wakes when it ends (a PR id or exec:<run>), and the go it is part of
   role?: 'prep' | 'submit' | 'stack' | 'side' // a batch's shared prep, the run that stacks and submits a ready stack, or one that drives a whole stack of PRs (drive-stack); absent: a ticket's own work
   brief?: string // added to the exec command: the batch's prep brief and, in a stack, how to end at the submit gate
   repo: string
@@ -220,7 +238,21 @@ export type Pr = {
   // every review thread, resolved ones too (github.ts threadsOf; older servers: none): the board's feedback, one box each.
   // thread: its first comment's number (what a drafted reply names), start–line: the lines it is about, hunk: their last
   // lines, talk: who spoke when (the last 8), said: its first words, plus: who agreed with a 👍 (or ♥) on it
-  threads?: { thread?: number; url?: string; path?: string; line?: number; start?: number; resolved: boolean; outdated?: boolean; by?: string; at?: string; said?: string; hunk?: string; plus?: string[]; talk: { by: string; at: string; mine?: true }[] }[]
+  threads?: {
+    thread?: number
+    url?: string
+    path?: string
+    line?: number
+    start?: number
+    resolved: boolean
+    outdated?: boolean
+    by?: string
+    at?: string
+    said?: string
+    hunk?: string
+    plus?: string[]
+    talk: { by: string; at: string; mine?: true }[]
+  }[]
   avatars?: Record<string, string> // the reviewers' pictures, by login
   settledIds?: string[] // the waiting comments a run saw and found nothing to do about: Fix isn't offered again for them alone
   reviewers?: string[] // who opened the open threads (or asked for changes): who to ask for a re-review
@@ -246,15 +278,33 @@ export type Pr = {
   job?: Job
   // what the stack's agent did on this PR (its "PR #N: …" lines, runner.ts): the PR's own state while it is newer than
   // the PR's own last run. The stack's view is these, combined
-  byStack?: { run: string; at: string; state: 'working' | 'marked' | 'checked' | 'check-failed' | 'clean' | 'yours'; sha?: string; note?: string; head?: string } // head: the PR's head then (a push or a land since makes it history)
+  byStack?: {
+    run: string
+    at: string
+    state: 'working' | 'marked' | 'checked' | 'check-failed' | 'clean' | 'yours'
+    sha?: string
+    note?: string
+    head?: string
+  } // head: the PR's head then (a push or a land since makes it history)
 }
 
 /** A written standup: the model's wording of the facts, and a fingerprint of the facts it was written from. */
-export type Written = { day: string; teams: string[]; since: string; key: string; text: string; at: string; costUsd: number; tickets: number }
+export type Written = {
+  day: string
+  teams: string[]
+  since: string
+  key: string
+  text: string
+  at: string
+  costUsd: number
+  tickets: number
+}
 export type Verdict = 'comment' | 'approve' | 'approve-quiet' // post as comments; approve with the findings; approve without them
 export type Settings = {
   replanCapUsd?: number // what Concierge may spend a day, per PR, on running the agent again when things change (none: 3; 0: never by itself)
-  maxJobs: number; dailyBudgetUsd: number | null; timezone?: string // timezone: your browser's, for the standup's 07:00
+  maxJobs: number
+  dailyBudgetUsd: number | null
+  timezone?: string // timezone: your browser's, for the standup's 07:00
   workMachine?: string // the machine you work on (several machines): it takes at most workSlots agents, so it stays quick
   workSlots?: number // 0: it takes none
   jobMachine?: string // where jobs run (watch.ts): the machine on your VPN; none: the one that runs Concierge
@@ -291,7 +341,10 @@ type State = {
   effects?: Record<string, string> // acts that left the machine, by key, and when: one is not done twice (index.ts once)
   outbox?: import('./outbox.ts').Outbox // what Concierge owes an agent (a watch's or a job's result), until a session takes it (outbox.ts)
   goes?: Record<string, import('./moves.ts').Go> // the direction you chose last, per PR or run, step by step (moves.ts)
-  replans?: Record<string, import('./replan.ts').ReplanState & { facts?: import('./contract.ts').Facts; runAt?: string }> // per PR: the facts its offer was last read against, and the day's re-planning (replan.ts)
+  replans?: Record<
+    string,
+    import('./replan.ts').ReplanState & { facts?: import('./contract.ts').Facts; runAt?: string }
+  > // per PR: the facts its offer was last read against, and the day's re-planning (replan.ts)
   watches?: Record<string, import('./watch.ts').Watch> // what agents left to check later, and what to do then (watch.ts)
   replies?: Record<string, import('./replies.ts').Reply> // drafted replies Concierge posts after Publish (replies.ts)
   fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)
@@ -312,7 +365,10 @@ type State = {
   alerts?: Record<string, import('./alerts.ts').Alert> // in-app alerts, one per PR or ticket (alerts.ts)
   connected?: string[] // connector fixes applied (e.g. Linear by API key), re-applied when the container is rebuilt
   usage?: import('./usage.ts').Usage // the Claude plan's windows, as the agents last reported them
-  skillAdvice?: { improve: Record<string, import('./skills.ts').Improvement>; suggest?: { suggestions: unknown[]; costUsd: number; from: number; at: string; days: number } } // the last proposals, kept until asked again
+  skillAdvice?: {
+    improve: Record<string, import('./skills.ts').Improvement>
+    suggest?: { suggestions: unknown[]; costUsd: number; from: number; at: string; days: number }
+  } // the last proposals, kept until asked again
   briefs?: Record<string, { key: string; text: string; at: string }> // the Desk's written brief per topic, with the facts it was written from
   judged?: Record<string, boolean> // per comment id: does it ask anything of the PR's author (judge.ts), judged once
   notWaiting?: string[] // comment ids you marked as needing no answer
@@ -329,7 +385,11 @@ type State = {
   handed?: Record<string, import('./handover.ts').TicketHandover> // tickets handed over to their PRs: the PRs' agents own their next steps (handover.ts)
   // GitHub webhooks (hooks.ts, hookSetup.ts): the public address the funnel opened, the hooks Concierge made (removed by
   // Turn off), and why a repository has none (no admin, the token's scope)
-  hooks?: { url?: string; repos: Record<string, { id: number; at: string }>; problems?: Record<string, { problem: 'no-admin' | 'scope' | 'error'; text: string; at: string }> }
+  hooks?: {
+    url?: string
+    repos: Record<string, { id: number; at: string }>
+    problems?: Record<string, { problem: 'no-admin' | 'scope' | 'error'; text: string; at: string }>
+  }
   aside?: string[] // set aside, out of the way until you bring them back: "pr:<id>", "stack:<repo>#<bottom>", "ticket:<id>"
   pinned?: Record<string, string> // bookmarked PRs and tickets ("pr:<id>", "ticket:<id>") → their state when last seen (pins.ts)
 }
@@ -341,41 +401,77 @@ const meta: Meta = emptyMeta()
 export const DB_FILE = mine(join(STATE_DIR, 'state.db'))
 // Kept copies of the state (snapshots.ts makes one a day): what a start falls back to when the file can't be opened
 export const SNAPSHOTS = join(STATE_DIR, 'snapshots')
-const snapshots = (): string[] => { try { return readdirSync(SNAPSHOTS).filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db')).sort().reverse() } catch { return [] } }
+const snapshots = (): string[] => {
+  try {
+    return readdirSync(SNAPSHOTS)
+      .filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db'))
+      .sort()
+      .reverse()
+  } catch {
+    return []
+  }
+}
 let keptCopy = false // a copy was kept at this start: what follows it at once needs no second one
 function keepCopy(d: StateDb, what: string): string {
   keptCopy = true
   mkdirSync(SNAPSHOTS, { recursive: true })
-  const prefix = `${what}.${basename(DB_FILE)}.`, dest = join(SNAPSHOTS, `${prefix}${Date.now()}.db`)
+  const prefix = `${what}.${basename(DB_FILE)}.`,
+    dest = join(SNAPSHOTS, `${prefix}${Date.now()}.db`)
   d.snapshot(dest)
-  for (const f of readdirSync(SNAPSHOTS).filter((x) => x.startsWith(prefix)).sort().slice(0, -3)) rmSync(join(SNAPSHOTS, f), { force: true })
+  for (const f of readdirSync(SNAPSHOTS)
+    .filter((x) => x.startsWith(prefix))
+    .sort()
+    .slice(0, -3))
+    rmSync(join(SNAPSHOTS, f), { force: true })
   return dest
 }
 // before the database's shape changes (migrations/index.ts): a copy of it as it was, to go back to by hand
 // and the file is checked first (db.ts check): one SQLite finds damaged is not opened
-const open = () => new StateDb(DB_FILE, undefined, { check: true, before: (d, from, to) => console.log(`state: kept a copy before the database's shape goes from step ${from} to ${to} (${keepCopy(d, 'before-migration')})`) })
-const setAside = (to: string) => { for (const ext of ['', '-wal', '-shm']) try { renameSync(DB_FILE + ext, to + ext) } catch { /* not there */ } }
+const open = () =>
+  new StateDb(DB_FILE, undefined, {
+    check: true,
+    before: (d, from, to) =>
+      console.log(
+        `state: kept a copy before the database's shape goes from step ${from} to ${to} (${keepCopy(d, 'before-migration')})`,
+      ),
+  })
+const setAside = (to: string) => {
+  for (const ext of ['', '-wal', '-shm'])
+    try {
+      renameSync(DB_FILE + ext, to + ext)
+    } catch {
+      /* not there */
+    }
+}
 /**
  * Open the state. A file that can't be opened, or that SQLite finds damaged, is set aside (kept, for looking at and for
  * what changed since the copy) and the newest daily copy that is sound takes its place: a day of changes lost at most,
  * not the server. With several machines, one that follows another then takes what it missed from it (replica.ts).
  */
 function openDb(): StateDb {
-  try { return open() } catch (e) {
+  try {
+    return open()
+  } catch (e) {
     const aside = `${DB_FILE}.unreadable-${Date.now()}`
     setAside(aside)
     for (const snap of snapshots()) {
       try {
         copyFileSync(join(SNAPSHOTS, snap), DB_FILE)
         const d = open()
-        console.error(`state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and the state starts from the copy ${snap}: what changed after that copy was made is not in it.`)
+        console.error(
+          `state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and the state starts from the copy ${snap}: what changed after that copy was made is not in it.`,
+        )
         return d
       } catch (e2) {
-        console.error(`state: the copy ${snap} can't be used either (${(e2 as Error).message}): trying the one before it`)
+        console.error(
+          `state: the copy ${snap} can't be used either (${(e2 as Error).message}): trying the one before it`,
+        )
         for (const ext of ['', '-wal', '-shm']) rmSync(DB_FILE + ext, { force: true }) // the copy of the copy, never the copy itself
       }
     }
-    console.error(`state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and no copy of it was kept yet: the state starts empty.`)
+    console.error(
+      `state: ${DB_FILE} can't be used (${(e as Error).message}). It is set aside as ${aside}, and no copy of it was kept yet: the state starts empty.`,
+    )
     return open()
   }
 }
@@ -386,19 +482,33 @@ export const db = openDb()
 // belongs here: a machine that takes over starts without it. (Judged comments, written standups, briefs, turns and the
 // like cost a model call each: they stay in the state.) Per kind (the state's top-level name): how long a row counts.
 const DAY = 86_400_000
-const CACHED: Record<string, number> = db.cacheReady ? {
-  ticketRefs: 30 * DAY, // tickets off your Linear list that something still names: read again from Linear every ten minutes (index.ts offList)
-} : {}
-const kindOf = (key: string) => { const i = key.indexOf('/'); return i < 0 ? key : key.slice(0, i) }
+const CACHED: Record<string, number> = db.cacheReady
+  ? {
+      ticketRefs: 30 * DAY, // tickets off your Linear list that something still names: read again from Linear every ten minutes (index.ts offList)
+    }
+  : {}
+const kindOf = (key: string) => {
+  const i = key.indexOf('/')
+  return i < 0 ? key : key.slice(0, i)
+}
 const isCached = (key: string) => Object.hasOwn(CACHED, kindOf(key))
 const ttlOf = (key: string): number | undefined => CACHED[kindOf(key)]
 // a database the version before left: its entries of those kinds move to the cache (copied, then taken out, in one
 // transaction; a copy of the database is kept first). If it can't be done they stay where they are and are read from there
 try {
   db.cachePurge()
-  const moved = db.moveToCache(Object.keys(CACHED), ttlOf, () => { if (!keptCopy) keepCopy(db, 'before-cache-move') })
-  if (moved) console.log(`state: moved ${moved} entries that can be read again (${Object.keys(CACHED).join(', ')}) out of the state into the cache`)
-} catch (e) { console.error(`state: couldn't move what can be read again into the cache (${(e as Error).message}): left in the state as it was`) }
+  const moved = db.moveToCache(Object.keys(CACHED), ttlOf, () => {
+    if (!keptCopy) keepCopy(db, 'before-cache-move')
+  })
+  if (moved)
+    console.log(
+      `state: moved ${moved} entries that can be read again (${Object.keys(CACHED).join(', ')}) out of the state into the cache`,
+    )
+} catch (e) {
+  console.error(
+    `state: couldn't move what can be read again into the cache (${(e as Error).message}): left in the state as it was`,
+  )
+}
 // the event log is read from this database from here on (lifecycle.ts): the files stay what is written and what travels
 useEventsTable(db)
 /** Write changes where each belongs: the entries (and the change log the other machines follow), or the cache. */
@@ -411,16 +521,20 @@ function write(changes: { key: string; value: string | null }[]) {
 /** Today's copy of the state, if there isn't one yet; the last seven are kept. Returns the file it made. */
 export function snapshotNow(keep = 7): string | undefined {
   mkdirSync(SNAPSHOTS, { recursive: true })
-  const name = `${basename(DB_FILE)}.${new Date().toISOString().slice(0, 10)}.db`, dest = join(SNAPSHOTS, name)
+  const name = `${basename(DB_FILE)}.${new Date().toISOString().slice(0, 10)}.db`,
+    dest = join(SNAPSHOTS, name)
   if (existsSync(dest)) return undefined
   db.snapshot(dest)
-  const mine = readdirSync(SNAPSHOTS).filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db')).sort()
+  const mine = readdirSync(SNAPSHOTS)
+    .filter((f) => f.startsWith(`${basename(DB_FILE)}.`) && f.endsWith('.db'))
+    .sort()
   for (const f of mine.slice(0, -keep)) rmSync(join(SNAPSHOTS, f), { force: true })
   return dest
 }
 const readSnapshot = (file: string): { s: Record<string, unknown>; meta: Meta; mtime: string } => {
   const s = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown> & { _meta?: Meta }
-  const m = s._meta ?? emptyMeta(); delete s._meta
+  const m = s._meta ?? emptyMeta()
+  delete s._meta
   return { s, meta: m, mtime: statSync(file).mtime.toISOString() }
 }
 function loadState(): State | null {
@@ -428,25 +542,52 @@ function loadState(): State | null {
     const into: Record<string, unknown> = {}
     let bad = 0
     // one entry that can't be read is left out and said, not the reason the server doesn't start
-    for (const [k, j] of db.all()) try { put(into, k, JSON.parse(j)) } catch { if (++bad <= 3) console.error(`state: the entry ${k} can't be read: left out`) }
+    for (const [k, j] of db.all())
+      try {
+        put(into, k, JSON.parse(j))
+      } catch {
+        if (++bad <= 3) console.error(`state: the entry ${k} can't be read: left out`)
+      }
     if (bad > 3) console.error(`state: ${bad} entries couldn't be read`)
     // and what the cache holds of the state (a kind found in both places: the cache's is the one written since)
-    for (const [k, j] of db.cacheAll()) if (isCached(k)) try { put(into, k, JSON.parse(j)) } catch { /* read again when it is needed */ }
+    for (const [k, j] of db.cacheAll())
+      if (isCached(k))
+        try {
+          put(into, k, JSON.parse(j))
+        } catch {
+          /* read again when it is needed */
+        }
     return into as unknown as State
   }
   if (!fleet.machine) return existsSync(LEGACY_FILE) ? JSON.parse(readFileSync(LEGACY_FILE, 'utf8')) : null
-  const files = readdirSync(STATE_DIR).filter((f) => SNAPSHOT.test(f)).map((f) => join(STATE_DIR, f))
+  const files = readdirSync(STATE_DIR)
+    .filter((f) => SNAPSHOT.test(f))
+    .map((f) => join(STATE_DIR, f))
   if (!files.length && existsSync(LEGACY_FILE)) files.push(LEGACY_FILE) // the first start since snapshots per machine
   if (!files.length) return null
   const into: Record<string, unknown> = {}
   for (const f of files) {
-    try { const x = readSnapshot(f); merge(into, meta, x.s, x.meta, x.mtime) } catch (e) { console.error(`state: can't read ${f}: ${(e as Error).message}`) }
+    try {
+      const x = readSnapshot(f)
+      merge(into, meta, x.s, x.meta, x.mtime)
+    } catch (e) {
+      console.error(`state: can't read ${f}: ${(e as Error).message}`)
+    }
   }
   return into as unknown as State
 }
 const loaded = loadState()
 export const state: State = {
-  prs: {}, seeded: false, autoStart: config.autoStart, spend: {}, base: {}, execs: {}, batches: {}, envs: {}, sessions: {}, autoClean: true,
+  prs: {},
+  seeded: false,
+  autoStart: config.autoStart,
+  spend: {},
+  base: {},
+  execs: {},
+  batches: {},
+  envs: {},
+  sessions: {},
+  autoClean: true,
   ...loaded,
   settings: { maxJobs: config.maxJobs, dailyBudgetUsd: 20, ...loaded?.settings }, // a fresh install starts capped at $20 a day
 }
@@ -462,19 +603,29 @@ for (const pr of Object.values(state.prs)) {
  * logs and the event log keep the story. Runs still queued or going are never touched. Returns how many went.
  */
 export function prune(now = Date.now()) {
-  const DAY = 86400_000, busy = (s?: string) => s === 'queued' || s === 'running'
+  const DAY = 86400_000,
+    busy = (s?: string) => s === 'queued' || s === 'running'
   let gone = 0
   for (const [id, p] of Object.entries(state.prs)) {
     if (!p.closed || busy(p.job?.state) || busy(p.explain?.state)) continue
     const age = now - Date.parse(p.updatedAt || p.firstSeenAt || '')
     if (!(age >= 0)) continue
-    if (age > 60 * DAY) { delete state.prs[id]; delete state.sessions[id]; gone++ }
-    else if (age > 3 * DAY && (p.body || p.bodyHtml)) { p.body = ''; p.bodyHtml = '' }
+    if (age > 60 * DAY) {
+      delete state.prs[id]
+      delete state.sessions[id]
+      gone++
+    } else if (age > 3 * DAY && (p.body || p.bodyHtml)) {
+      p.body = ''
+      p.bodyHtml = ''
+    }
   }
   for (const [id, r] of Object.entries(state.execs)) {
     // one cancelled in the queue, or stopped by restarts, has no end: its last known time stands in
     const last = r.endedAt ?? r.startedAt ?? (r.state === 'cancelled' ? r.queuedAt : undefined) // (one that never started and wasn't cancelled goes back in the queue below)
-    if (!busy(r.state) && last && now - Date.parse(last) > 90 * DAY) { delete state.execs[id]; gone++ }
+    if (!busy(r.state) && last && now - Date.parse(last) > 90 * DAY) {
+      delete state.execs[id]
+      gone++
+    }
   }
   const year = new Date(now - 366 * DAY).toLocaleDateString('en-CA')
   for (const day of Object.keys(state.spend)) if (day < year) delete state.spend[day]
@@ -486,7 +637,10 @@ prune()
 const last = new Map<string, string>()
 for (const [k, v] of entriesOf(state as unknown as Record<string, unknown>)) last.set(k, JSON.stringify(v))
 // a new database: filled from what the JSON snapshots held (once)
-if (db.empty && last.size) { write([...last].map(([key, value]) => ({ key, value }))); console.log(`state: moved ${last.size} entries into ${mine('state.db')}`) }
+if (db.empty && last.size) {
+  write([...last].map(([key, value]) => ({ key, value })))
+  console.log(`state: moved ${last.size} entries into ${mine('state.db')}`)
+}
 
 // What a save writes (saves.ts): the entries writers named, those that may still be changing when one didn't say, and
 // the quiet ones a slice at a time.
@@ -499,7 +653,9 @@ export const changedAt = () => changed
  * runs here, never counted as a change of ours. `full`: every entry it has (this one was too far behind).
  */
 /** A copy of the state as it is, kept before it is replaced whole by another machine's (the last three are kept). */
-export function keepBeforeReplace() { keepCopy(db, 'before-replace') }
+export function keepBeforeReplace() {
+  keepCopy(db, 'before-replace')
+}
 export function applyRemote(got: { key: string; value: string | null }[], full?: Map<string, string>) {
   // What this machine keeps in its cache (CACHED) still comes in the state of a machine on the version before: taken
   // into the cache here, never into the entries. That such an entry went there is not followed (a newer machine moved
@@ -507,7 +663,9 @@ export function applyRemote(got: { key: string; value: string | null }[], full?:
   let cached: { key: string; value: string | null }[] = []
   if (full) {
     const rest = new Map<string, string>()
-    for (const [k, v] of full) if (isCached(k)) cached.push({ key: k, value: v }); else rest.set(k, v)
+    for (const [k, v] of full)
+      if (isCached(k)) cached.push({ key: k, value: v })
+      else rest.set(k, v)
     full = rest
   } else if (got.some((c) => isCached(c.key))) {
     cached = got.filter((c) => isCached(c.key) && c.value !== null)
@@ -515,33 +673,55 @@ export function applyRemote(got: { key: string; value: string | null }[], full?:
   }
   cached = cached.filter((c) => last.get(c.key) !== c.value)
   const applied = full ? db.replace(full) : (db.write(got), got)
-  if (cached.length) { db.cacheWrite(cached, ttlOf); applied.push(...cached) }
-  for (const c of applied) {
-    if (c.value === null) { drop(state as unknown as Record<string, unknown>, c.key); last.delete(c.key) }
-    else { put(state as unknown as Record<string, unknown>, c.key, JSON.parse(c.value)); last.set(c.key, c.value) }
+  if (cached.length) {
+    db.cacheWrite(cached, ttlOf)
+    applied.push(...cached)
   }
-  if (applied.length) { changed = Date.now(); onMerged(applied.map((c) => c.key)) }
+  for (const c of applied) {
+    if (c.value === null) {
+      drop(state as unknown as Record<string, unknown>, c.key)
+      last.delete(c.key)
+    } else {
+      put(state as unknown as Record<string, unknown>, c.key, JSON.parse(c.value))
+      last.set(c.key, c.value)
+    }
+  }
+  if (applied.length) {
+    changed = Date.now()
+    onMerged(applied.map((c) => c.key))
+  }
   return applied.length
 }
 
 export const today = () => new Date().toLocaleDateString('en-CA') // local YYYY-MM-DD
 export const spentToday = () => state.spend[today()] ?? 0
 /** Count what a run cost: today's total, and per provider its dollars and tokens (Usage and the spend meter). */
-export function addSpend(usd: number, provider: import('./providers.ts').ProviderId = 'claude', tokens?: { input?: number; output?: number }) {
+export function addSpend(
+  usd: number,
+  provider: import('./providers.ts').ProviderId = 'claude',
+  tokens?: { input?: number; output?: number },
+) {
   const d = today()
   state.spend[d] = spentToday() + usd
-  const s = ((state.spendBy ??= {})[d] ??= {})[provider] ??= { usd: 0, input: 0, output: 0, runs: 0 }
-  s.usd += usd; s.input += tokens?.input ?? 0; s.output += tokens?.output ?? 0; s.runs++
+  const s = (((state.spendBy ??= {})[d] ??= {})[provider] ??= { usd: 0, input: 0, output: 0, runs: 0 })
+  s.usd += usd
+  s.input += tokens?.input ?? 0
+  s.output += tokens?.output ?? 0
+  s.runs++
 }
 export const overBudget = () => state.settings.dailyBudgetUsd != null && spentToday() >= state.settings.dailyBudgetUsd
 /** What is left of today's budget, in dollars (undefined: no budget is set). */
-export const budgetLeft = (): number | undefined => (state.settings.dailyBudgetUsd == null ? undefined : Math.max(0, state.settings.dailyBudgetUsd - spentToday()))
+export const budgetLeft = (): number | undefined =>
+  state.settings.dailyBudgetUsd == null ? undefined : Math.max(0, state.settings.dailyBudgetUsd - spentToday())
 /**
  * The most one run started now may spend: what is left of the day, and never less than $2 (a run that starts must be
  * able to do something; the day goes over by that at most, where a started run was never stopped at all before).
  * For a run on a conversation of its own (the tools count a conversation's whole cost). No budget: no cap.
  */
-export const runCap = (): string[] => { const left = budgetLeft(); return left === undefined ? [] : ['--max-budget-usd', String(Math.round(Math.max(left, 2) * 100) / 100)] }
+export const runCap = (): string[] => {
+  const left = budgetLeft()
+  return left === undefined ? [] : ['--max-budget-usd', String(Math.round(Math.max(left, 2) * 100) / 100)]
+}
 
 // A run that was going when the server stopped (a deploy, a crash) picks up where it left off: its agent session is on
 // disk (~/.claude), so it goes back in the queue to continue that session, ahead of newer work (it keeps its queuedAt).
@@ -551,16 +731,28 @@ export const MAX_CONTINUES = 3 // restarts in a row before a run waits for you i
 export function pickUp(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
   const deploy = run.deployStop
   delete run.deployStop
-  if (deploy) return transition(entity, id, runId, run, 'queued', 'restart (deploy)', { continuing: true, error: undefined } as Partial<Job & ExecRun>)
+  if (deploy)
+    return transition(entity, id, runId, run, 'queued', 'restart (deploy)', {
+      continuing: true,
+      error: undefined,
+    } as Partial<Job & ExecRun>)
   if ((run.continued ?? 0) >= MAX_CONTINUES) {
     run.error = `Stopped by ${MAX_CONTINUES} restarts in a row. Run it again to continue.`
-    return transition(entity, id, runId, run, 'interrupted', 'restart limit', { continuing: false } as Partial<Job & ExecRun>)
+    return transition(entity, id, runId, run, 'interrupted', 'restart limit', { continuing: false } as Partial<
+      Job & ExecRun
+    >)
   }
-  return transition(entity, id, runId, run, 'queued', 'restart', { continuing: true, continued: (run.continued ?? 0) + 1, error: undefined } as Partial<Job & ExecRun>)
+  return transition(entity, id, runId, run, 'queued', 'restart', {
+    continuing: true,
+    continued: (run.continued ?? 0) + 1,
+    error: undefined,
+  } as Partial<Job & ExecRun>)
 }
 // only a run that is really still open is picked up: the event log is asked first (lifecycle.ts atBoot), since this
 // machine's copy of the state may be behind what another machine, or this one just before it stopped, already said
-const anyRunning = Object.values(state.prs).some((p) => p.job?.state === 'running') || Object.values(state.execs).some((r) => r.state === 'running')
+const anyRunning =
+  Object.values(state.prs).some((p) => p.job?.state === 'running') ||
+  Object.values(state.execs).some((r) => r.state === 'running')
 const said = anyRunning ? lastWords() : new Map<string, LastWord>()
 function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
   const b = atBoot(run, said.get(runEventKey(entity, id, runId)))
@@ -568,24 +760,40 @@ function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | E
   if (b.how === 'elsewhere') return // left as loaded: the entry another machine wrote since replaces it (replica.ts), and a change here would win over that
   // ended, and the log has it (said from this machine): the state is set to it, no second event
   if (b.logged) Object.assign(run, { state: b.to, endedAt: run.endedAt ?? b.at, continuing: false })
-  else transition(entity, id, runId, run, b.to, 'ended before the restart', { continuing: false, ...(b.to === 'failed' && !run.error && { error: 'It ended just before a restart and its result was not saved. Run it again.' }) } as Partial<Job & ExecRun>)
+  else
+    transition(entity, id, runId, run, b.to, 'ended before the restart', {
+      continuing: false,
+      ...(b.to === 'failed' &&
+        !run.error && { error: 'It ended just before a restart and its result was not saved. Run it again.' }),
+    } as Partial<Job & ExecRun>)
 }
 for (const pr of Object.values(state.prs)) {
   if (pr.job?.state === 'running') restore('job', pr.id, pr.job.queuedAt, pr.job)
-  if (pr.explain?.state === 'running') transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'queued', 'restart')
+  if (pr.explain?.state === 'running')
+    transition('explain', pr.id, pr.explain.queuedAt, pr.explain, 'queued', 'restart')
 }
 for (const r of Object.values(state.execs)) {
   delete r.planning // its plan was being made by the server that stopped: nothing would ever say it is in, so it starts without one
   if (r.state === 'running') restore('exec', r.ids.join(' → '), r.id, r)
-  else if (r.state === 'interrupted' && !r.startedAt) transition('exec', r.ids.join(' → '), r.id, r, 'queued', 'never started')
+  else if (r.state === 'interrupted' && !r.startedAt)
+    transition('exec', r.ids.join(' → '), r.id, r, 'queued', 'never started')
 }
 for (const [repo, t] of Object.entries(state.base)) {
   if (t.state === 'running') transition('base', repo, t.queuedAt, t, 'queued', 'restart')
 }
 // Design's runs (a PR's capture, a repository's Storybook and map) don't outlive this process: one caught mid-run by
 // a restart says so, so its page offers it again instead of showing it running forever. A queued one starts as usual
-for (const t of [...Object.values(state.prs).map((p) => p.visuals), ...Object.values(state.visualsSetup ?? {}), ...Object.values(state.designChats ?? {})]) {
-  if (t?.state === 'running') Object.assign(t, { state: 'failed', error: 'A restart interrupted it: start it again (it goes on where it was)', endedAt: new Date().toISOString() })
+for (const t of [
+  ...Object.values(state.prs).map((p) => p.visuals),
+  ...Object.values(state.visualsSetup ?? {}),
+  ...Object.values(state.designChats ?? {}),
+]) {
+  if (t?.state === 'running')
+    Object.assign(t, {
+      state: 'failed',
+      error: 'A restart interrupted it: start it again (it goes on where it was)',
+      endedAt: new Date().toISOString(),
+    })
 }
 for (const d of Object.values(state.tokenDrafts ?? {})) delete d.busy // a quick answer a restart cut off
 
@@ -598,7 +806,8 @@ let writing: Promise<void> = Promise.resolve()
 let fenced = false
 const fence = () => {
   const ok = fleet.mayWrite()
-  if (!ok && !fenced) console.warn(`state: not saved here while ${fleet.elsewhere() ?? 'another machine'} may be running it`)
+  if (!ok && !fenced)
+    console.warn(`state: not saved here while ${fleet.elsewhere() ?? 'another machine'} may be running it`)
   fenced = !ok
   return !ok
 }
@@ -606,29 +815,37 @@ const fence = () => {
  * Say an entry changed, by its key ("prs/owner/repo#12", "execs/ab12cd34", "fixes/<id>", or a whole map or value by
  * its name: "settings", "autoStart"), without asking for a save: the next one writes it.
  */
-export function touch(...keys: string[]) { for (const k of keys) saver.touch(k) }
+export function touch(...keys: string[]) {
+  for (const k of keys) saver.touch(k)
+}
 /**
  * Save what changed, within a second. With the keys of what the caller changed, only those entries are read (and a
  * late change to an entry that has gone quiet is written at once, not within thirty seconds); with none, every entry
  * that may still be changing is.
  */
 export function save(...keys: string[]) {
-  if (keys.length) touch(...keys); else saver.unnamed()
+  if (keys.length) touch(...keys)
+  else saver.unnamed()
   schedule()
 }
 function schedule(again = false) {
   if (pending) return
   pending = true
   const timer = setTimeout(() => {
-    writing = writing.then(async () => {
-      pending = false
-      if (fence()) return
-      const t = performance.now()
-      const c = saver.changes()
-      if (c.length) { write(c); changed = Date.now() }
-      slow('save state', t)
-      if (saver.owes()) schedule(true) // the quiet entries, a slice a second until the round is done
-    }).catch((e) => console.error('save state:', (e as Error).message))
+    writing = writing
+      .then(async () => {
+        pending = false
+        if (fence()) return
+        const t = performance.now()
+        const c = saver.changes()
+        if (c.length) {
+          write(c)
+          changed = Date.now()
+        }
+        slow('save state', t)
+        if (saver.owes()) schedule(true) // the quiet entries, a slice a second until the round is done
+      })
+      .catch((e) => console.error('save state:', (e as Error).message))
   }, 1000) // a busy run saves many times a second: once a second is plenty
   if (again) timer.unref() // nobody asked for this one: it never keeps the process from ending (saveNow reads everything)
 }
@@ -638,19 +855,31 @@ export function saveNow() {
   if (c.length) write(c)
 }
 /** Logs work that held the (single) server thread long enough to be felt. */
-export const slow = (what: string, t: number) => { const ms = performance.now() - t; if (ms > 150) logSlow(`${what} took ${Math.round(ms)}ms`) }
+export const slow = (what: string, t: number) => {
+  const ms = performance.now() - t
+  if (ms > 150) logSlow(`${what} took ${Math.round(ms)}ms`)
+}
 // also kept in a file that outlives the container (docker logs go with it), written off the thread
 const SLOW_LOG = mine(join(STATE_DIR, 'slow.log')) // this machine's own (perMachine.ts)
-const logSlow = (line: string) => { console.warn(`slow: ${line}`); void appendFile(SLOW_LOG, `${new Date().toISOString()} ${line}\n`).catch(() => {}) }
+const logSlow = (line: string) => {
+  console.warn(`slow: ${line}`)
+  void appendFile(SLOW_LOG, `${new Date().toISOString()} ${line}\n`).catch(() => {})
+}
 // the thread frozen for over half a second: everything waits behind it, the page included
 let tick = performance.now()
-setInterval(() => { const lag = performance.now() - tick - 1000; if (lag > 500) logSlow(`server thread blocked ~${Math.round(lag)}ms`); tick = performance.now() }, 1000).unref()
+setInterval(() => {
+  const lag = performance.now() - tick - 1000
+  if (lag > 500) logSlow(`server thread blocked ~${Math.round(lag)}ms`)
+  tick = performance.now()
+}, 1000).unref()
 save()
 
 // what another machine changed, as replica.ts applies it: the server refreshes what it shows
 let onMerged: (keys: string[]) => void = () => {}
-export const afterMerge = (f: (keys: string[]) => void) => { onMerged = f }
-
+export const afterMerge = (f: (keys: string[]) => void) => {
+  onMerged = f
+}
 
 /** A rebase of this PR made here and held for Publish: only while GitHub's head is still the one it was made from. */
-export const heldRebase = (p: Pick<Pr, 'rebased' | 'headSha'>) => (p.rebased && p.rebased.from === p.headSha ? p.rebased : undefined)
+export const heldRebase = (p: Pick<Pr, 'rebased' | 'headSha'>) =>
+  p.rebased && p.rebased.from === p.headSha ? p.rebased : undefined

@@ -5,18 +5,35 @@ import { test } from 'node:test'
 import { reach, reachNote, uses } from './launch.ts'
 import { config } from './store.ts'
 
-const set = (c: NonNullable<typeof config.connections>) => { config.connections = c }
+const set = (c: NonNullable<typeof config.connections>) => {
+  config.connections = c
+}
 
 test('explain, small and chore reach no connector: they start none at all', () => {
   set({})
-  assert.deepEqual(reach({ purpose: 'explain', provider: 'claude', tools: ['Read'], allowed: ['Read'] }), ['--tools', 'Read', '--allowedTools', 'Read', '--strict-mcp-config'])
+  assert.deepEqual(reach({ purpose: 'explain', provider: 'claude', tools: ['Read'], allowed: ['Read'] }), [
+    '--tools',
+    'Read',
+    '--allowedTools',
+    'Read',
+    '--strict-mcp-config',
+  ])
   assert.deepEqual(reach({ purpose: 'small', provider: 'claude', tools: [] }), ['--tools', '', '--strict-mcp-config'])
-  assert.deepEqual(reach({ purpose: 'chore', provider: 'claude', allowed: ['Edit'] }), ['--allowedTools', 'Edit', '--strict-mcp-config'])
+  assert.deepEqual(reach({ purpose: 'chore', provider: 'claude', allowed: ['Edit'] }), [
+    '--allowedTools',
+    'Edit',
+    '--strict-mcp-config',
+  ])
 })
 
 test('a discussion or the planner with nothing let in starts no connector', () => {
-  set({}); delete process.env.LINEAR_API_KEY // no tracker key: nothing in for the planner by default
-  assert.deepEqual(reach({ purpose: 'discussion', provider: 'claude', allowed: ['Read'] }), ['--allowedTools', 'Read', '--strict-mcp-config'])
+  set({})
+  delete process.env.LINEAR_API_KEY // no tracker key: nothing in for the planner by default
+  assert.deepEqual(reach({ purpose: 'discussion', provider: 'claude', allowed: ['Read'] }), [
+    '--allowedTools',
+    'Read',
+    '--strict-mcp-config',
+  ])
   assert.deepEqual(reach({ purpose: 'planner', provider: 'claude', tools: [] }), ['--tools', '', '--strict-mcp-config'])
   assert.equal(reachNote('planner'), '')
 })
@@ -25,7 +42,12 @@ test('with one let in: connectors start, deferred (ToolSearch), and only that on
   set({ use: { 'claude.ai Bliro Dev': { discussions: true, planner: true } } })
   const d = reach({ purpose: 'discussion', provider: 'claude', allowed: ['Read'] })
   assert.ok(!d.includes('--strict-mcp-config'))
-  assert.deepEqual(d.slice(d.indexOf('--allowedTools'), d.indexOf('--disallowedTools')), ['--allowedTools', 'Read', 'ToolSearch', 'mcp__claude_ai_Bliro_Dev'])
+  assert.deepEqual(d.slice(d.indexOf('--allowedTools'), d.indexOf('--disallowedTools')), [
+    '--allowedTools',
+    'Read',
+    'ToolSearch',
+    'mcp__claude_ai_Bliro_Dev',
+  ])
   // the planner has no built-in tools of its own: ToolSearch alone, so a deferred tool can be found
   const p = reach({ purpose: 'planner', provider: 'claude', tools: [] })
   assert.deepEqual(p.slice(0, 2), ['--tools', 'ToolSearch'])
@@ -39,7 +61,7 @@ test('the switch before it (talk) still counts for discussions and the planner, 
   assert.equal(uses('claude.ai Bliro Dev', 'agents'), true) // agents: on by default, whatever talk says
 })
 
-test("an agent run: every connection, less the ones off for agents or kept to another workspace", () => {
+test('an agent run: every connection, less the ones off for agents or kept to another workspace', () => {
   set({ scope: { twilio: ['bliroio'] }, use: { 'claude.ai Gmail': { agents: false } } })
   const own = reach({ purpose: 'agent', provider: 'claude', repo: 'bliroio/bliro' })
   assert.deepEqual(own, ['--disallowedTools', 'mcp__claude_ai_Gmail'])
@@ -50,8 +72,12 @@ test("an agent run: every connection, less the ones off for agents or kept to an
 
 test('a discussion in another workspace never gets a connection kept to bliroio', () => {
   set({ scope: { 'claude.ai Bliro Dev': ['bliroio'] }, use: { 'claude.ai Bliro Dev': { discussions: true } } })
-  assert.ok(reach({ purpose: 'discussion', provider: 'claude', repo: 'ylkhayat/elbuffeh' }).includes('--strict-mcp-config'))
-  assert.ok(!reach({ purpose: 'discussion', provider: 'claude', repo: 'bliroio/bliro' }).includes('--strict-mcp-config'))
+  assert.ok(
+    reach({ purpose: 'discussion', provider: 'claude', repo: 'ylkhayat/elbuffeh' }).includes('--strict-mcp-config'),
+  )
+  assert.ok(
+    !reach({ purpose: 'discussion', provider: 'claude', repo: 'bliroio/bliro' }).includes('--strict-mcp-config'),
+  )
 })
 
 test('the planner reads Linear by default when there is a Linear key; turned off, it does not', () => {
@@ -67,7 +93,8 @@ test('the planner reads Linear by default when there is a Linear key; turned off
 test("a discussion or the planner reads Linear but can't write to it: its changes go through the draft", () => {
   process.env.LINEAR_API_KEY = 'lin_test'
   set({})
-  const p = reach({ purpose: 'planner', provider: 'claude', tools: [] }), off = p.slice(p.indexOf('--disallowedTools') + 1)
+  const p = reach({ purpose: 'planner', provider: 'claude', tools: [] }),
+    off = p.slice(p.indexOf('--disallowedTools') + 1)
   assert.ok(off.includes('mcp__linear-key__save_issue') && off.includes('mcp__claude_ai_Linear__save_issue'))
   assert.ok(!off.includes('mcp__linear-key__get_issue'))
   delete process.env.LINEAR_API_KEY

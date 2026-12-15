@@ -28,6 +28,13 @@ test('order within a lane moves one place at a time and stops at the ends', () =
 
 test('every ticket stays exactly once, whatever moves', () => {
   let s = shapeOf([['A', 'B', 'C'], ['D'], ['E']])
-  for (const [id, to] of [['A', 'alone'], ['D', 0], ['E', 'new'], ['B', 1], ['C', 'alone']] as const) s = move(s, id, to)
+  for (const [id, to] of [
+    ['A', 'alone'],
+    ['D', 0],
+    ['E', 'new'],
+    ['B', 1],
+    ['C', 'alone'],
+  ] as const)
+    s = move(s, id, to)
   assert.deepEqual(stacksOf(s).flat().sort(), ['A', 'B', 'C', 'D', 'E'])
 })

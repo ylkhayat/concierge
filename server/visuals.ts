@@ -35,7 +35,8 @@ export function modeOf(repo: string): VisualsMode {
 // config don't. A ticket it ships marked design (a label) counts too, whatever its files.
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|styl|html|mdx)$/i
 const UI_DIR = /(^|\/)(components?|pages|app|views|screens|ui|styles|layouts|routes|widgets|design-system|theme)\//i
-const NOT_UI = /(^|\/)(__tests__|tests?|e2e|cypress|playwright|server|api|supabase|migrations?|scripts|\.github)\/|\.(test|spec)\.[jt]sx?$|\.d\.ts$|(^|\/)(vite|next|tailwind|postcss|webpack|tsconfig)[^/]*$/i
+const NOT_UI =
+  /(^|\/)(__tests__|tests?|e2e|cypress|playwright|server|api|supabase|migrations?|scripts|\.github)\/|\.(test|spec)\.[jt]sx?$|\.d\.ts$|(^|\/)(vite|next|tailwind|postcss|webpack|tsconfig)[^/]*$/i
 export const DESIGN_LABEL = /^(design|ui|ux|visual|frontend|front-end)$/i
 
 export type UiCheck = { is: boolean; why: string; files: string[]; head: string; at: string }
@@ -44,8 +45,13 @@ export function uiChange(paths: string[], labels: string[], head: string, now = 
   const files = paths.filter((p) => !NOT_UI.test(p) && (UI_FILE.test(p) || (UI_DIR.test(p) && /\.(ts|js)$/i.test(p))))
   const marked = labels.find((l) => DESIGN_LABEL.test(l.trim()))
   const is = files.length > 0 || !!marked
-  const why = files.length ? `${files.length} file${files.length === 1 ? '' : 's'} people see: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}`
-    : marked ? `its ticket is marked ${marked}` : paths.length ? 'no file that people see' : 'no changed files yet'
+  const why = files.length
+    ? `${files.length} file${files.length === 1 ? '' : 's'} people see: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}`
+    : marked
+      ? `its ticket is marked ${marked}`
+      : paths.length
+        ? 'no file that people see'
+        : 'no changed files yet'
   return { is, why, files: files.slice(0, 50), head, at: now }
 }
 
@@ -68,8 +74,10 @@ export type Kind = 'component' | 'layout' | 'screen'
 /** What a file is, by where it lives and how it is named: a route's page is a screen, a layout or shell a layout. */
 export function kindOf(file: string): Kind {
   const f = file.replace(/\\/g, '/')
-  if (/(^|\/)(layout|template)\.[jt]sx?$|(^|\/)(layouts?|shells?)\/|(Layout|Shell|Frame|Scaffold)\.[jt]sx?$/.test(f)) return 'layout'
-  if (/(^|\/)page\.[jt]sx?$|(^|\/)(pages|screens|views|routes)\/|Screen\.[jt]sx?$|Page\.[jt]sx?$/.test(f)) return 'screen'
+  if (/(^|\/)(layout|template)\.[jt]sx?$|(^|\/)(layouts?|shells?)\/|(Layout|Shell|Frame|Scaffold)\.[jt]sx?$/.test(f))
+    return 'layout'
+  if (/(^|\/)page\.[jt]sx?$|(^|\/)(pages|screens|views|routes)\/|Screen\.[jt]sx?$|Page\.[jt]sx?$/.test(f))
+    return 'screen'
   return 'component'
 }
 /** A changed component: its name and file. An affected one also names the changed ones that reach it, and how far. */
@@ -82,27 +90,74 @@ export type Impact = { changed: Part[]; affected: Affected[] }
  * about it, and its before and after images (file names in its folder).
  */
 // a mark: where a changed component sits on the image, in percent of its width and height, for the numbered outline
-export type Mark = { x: number; y: number; w: number; h: number; part?: string; label?: string; side?: 'before' | 'after' }
+export type Mark = {
+  x: number
+  y: number
+  w: number
+  h: number
+  part?: string
+  label?: string
+  side?: 'before' | 'after'
+}
 // domain, screen, variant: a whole screen's place on the baseline's board (the blueprint): its row (an area of the app),
 // its column (the page a person is on there) and which state of that page this is (in the order shot); its marks then
 // say where every component sits. A map drawn before captures named the screen has none: board.ts screenOf reads it
-export type Shot = { name: string; note?: string; before?: string; after?: string; width?: number; lens?: 'changed' | 'affected'; part?: string; viewport?: string; marks?: Mark[]; domain?: string; screen?: string; variant?: string; thumb?: string
+export type Shot = {
+  name: string
+  note?: string
+  before?: string
+  after?: string
+  width?: number
+  lens?: 'changed' | 'affected'
+  part?: string
+  viewport?: string
+  marks?: Mark[]
+  domain?: string
+  screen?: string
+  variant?: string
+  thumb?: string
   // a screen of the baseline's board, live: its story in the Storybook built beside the capture (storybook/<book>/),
   // and the page's height at its width, so the small render keeps the screenshot's shape and its marks stay in place
-  book?: string; story?: string; height?: number }
-export type Manifest = { head: string; base?: string; at: string; source: 'storybook' | 'app'; summary?: string; impact?: Impact; shots: Shot[] }
+  book?: string
+  story?: string
+  height?: number
+}
+export type Manifest = {
+  head: string
+  base?: string
+  at: string
+  source: 'storybook' | 'app'
+  summary?: string
+  impact?: Impact
+  shots: Shot[]
+}
 export type VisualSet = Manifest & { sha: string }
 
 const pct = (n: unknown) => Math.min(100, Math.max(0, Number(n) || 0))
 /** A shot's marks, kept to boxes inside the image (they come from an agent). */
 export function marksOf(raw: unknown, max = 12): Mark[] | undefined {
   if (!Array.isArray(raw)) return undefined
-  const out = raw.flatMap((m) => {
-    const o = m as Partial<Mark>
-    const x = pct(o.x), y = pct(o.y), w = Math.min(pct(o.w), 100 - x), h = Math.min(pct(o.h), 100 - y)
-    if (w < 0.5 || h < 0.5) return []
-    return [{ x, y, w, h, ...(o.part && { part: String(o.part).slice(0, 80) }), ...(o.label && { label: String(o.label).slice(0, 160) }), ...((o.side === 'before' || o.side === 'after') && { side: o.side }) }]
-  }).slice(0, max)
+  const out = raw
+    .flatMap((m) => {
+      const o = m as Partial<Mark>
+      const x = pct(o.x),
+        y = pct(o.y),
+        w = Math.min(pct(o.w), 100 - x),
+        h = Math.min(pct(o.h), 100 - y)
+      if (w < 0.5 || h < 0.5) return []
+      return [
+        {
+          x,
+          y,
+          w,
+          h,
+          ...(o.part && { part: String(o.part).slice(0, 80) }),
+          ...(o.label && { label: String(o.label).slice(0, 160) }),
+          ...((o.side === 'before' || o.side === 'after') && { side: o.side }),
+        },
+      ]
+    })
+    .slice(0, max)
   return out.length ? out : undefined
 }
 
@@ -111,20 +166,36 @@ const part = (x: unknown): Part | undefined => {
   const o = x as Partial<Part>
   if (!o || typeof o.file !== 'string' || !PATH.test(o.file) || o.file.includes('..')) return undefined
   const kind = o.kind === 'layout' || o.kind === 'screen' || o.kind === 'component' ? o.kind : kindOf(o.file)
-  return { name: String(o.name ?? o.file.split('/').pop()!.replace(/\.[jt]sx?$/, '')).slice(0, 80), file: o.file, kind }
+  return {
+    name: String(
+      o.name ??
+        o.file
+          .split('/')
+          .pop()!
+          .replace(/\.[jt]sx?$/, ''),
+    ).slice(0, 80),
+    file: o.file,
+    kind,
+  }
 }
 /** A manifest's impact, kept to plain names and paths inside the repository (it comes from an agent). */
 export function impactOf(raw: unknown): Impact | undefined {
   const r = raw as { changed?: unknown[]; affected?: unknown[] } | undefined
   if (!r || !Array.isArray(r.changed)) return undefined
-  const changed = r.changed.map(part).filter((x): x is Part => !!x).slice(0, 60)
+  const changed = r.changed
+    .map(part)
+    .filter((x): x is Part => !!x)
+    .slice(0, 60)
   const names = new Set(changed.map((c) => c.name))
-  const affected = (Array.isArray(r.affected) ? r.affected : []).flatMap((x) => {
-    const p = part(x), o = x as { via?: unknown; depth?: unknown }
-    if (!p) return []
-    const via = (Array.isArray(o.via) ? o.via : []).map(String).filter((v) => names.has(v))
-    return via.length ? [{ ...p, via, depth: Math.min(3, Math.max(1, Number(o.depth) || 1)) }] : []
-  }).slice(0, 120)
+  const affected = (Array.isArray(r.affected) ? r.affected : [])
+    .flatMap((x) => {
+      const p = part(x),
+        o = x as { via?: unknown; depth?: unknown }
+      if (!p) return []
+      const via = (Array.isArray(o.via) ? o.via : []).map(String).filter((v) => names.has(v))
+      return via.length ? [{ ...p, via, depth: Math.min(3, Math.max(1, Number(o.depth) || 1)) }] : []
+    })
+    .slice(0, 120)
   return { changed, affected }
 }
 
@@ -138,16 +209,42 @@ export async function setsOf(prId: string): Promise<VisualSet[]> {
   const out: VisualSet[] = []
   for (const sha of await readdir(dir).catch(() => [] as string[])) {
     if (!/^[0-9a-f]{7,40}$/.test(sha)) continue
-    const m = await readFile(join(dir, sha, 'manifest.json'), 'utf8').then((t) => JSON.parse(t) as Manifest, () => undefined)
+    const m = await readFile(join(dir, sha, 'manifest.json'), 'utf8').then(
+      (t) => JSON.parse(t) as Manifest,
+      () => undefined,
+    )
     if (!m || !Array.isArray(m.shots)) continue
-    const shots: Shot[] = m.shots.filter((s) => s && typeof s.name === 'string').slice(0, 200).map((s) => ({
-      name: String(s.name).slice(0, 120), note: s.note ? String(s.note).slice(0, 400) : undefined, before: safeFile(s.before), after: safeFile(s.after), width: Number(s.width) || undefined,
-      lens: s.lens === 'changed' || s.lens === 'affected' ? s.lens : undefined, part: s.part ? String(s.part).slice(0, 80) : undefined, viewport: s.viewport ? String(s.viewport).slice(0, 20) : undefined,
-      // a screen on the board names every component on it: more marks than a capture's few
-      marks: marksOf(s.marks, s.domain ? 60 : 12), domain: s.domain ? String(s.domain).slice(0, 40) : undefined, screen: s.screen ? String(s.screen).slice(0, 60) : undefined, variant: s.variant ? String(s.variant).slice(0, 60) : undefined, thumb: safeFile(s.thumb),
-      book: typeof s.book === 'string' && /^[\w.-]{1,60}$/.test(s.book) && !s.book.includes('..') ? s.book : undefined, story: typeof s.story === 'string' && /^[\w-]{1,200}$/.test(s.story) ? s.story : undefined, height: Number(s.height) > 0 ? Math.min(20000, Number(s.height)) : undefined,
-    }))
-    out.push({ ...m, sha, source: m.source === 'storybook' ? 'storybook' : 'app', summary: m.summary ? String(m.summary).slice(0, 2000) : undefined, impact: impactOf(m.impact), shots })
+    const shots: Shot[] = m.shots
+      .filter((s) => s && typeof s.name === 'string')
+      .slice(0, 200)
+      .map((s) => ({
+        name: String(s.name).slice(0, 120),
+        note: s.note ? String(s.note).slice(0, 400) : undefined,
+        before: safeFile(s.before),
+        after: safeFile(s.after),
+        width: Number(s.width) || undefined,
+        lens: s.lens === 'changed' || s.lens === 'affected' ? s.lens : undefined,
+        part: s.part ? String(s.part).slice(0, 80) : undefined,
+        viewport: s.viewport ? String(s.viewport).slice(0, 20) : undefined,
+        // a screen on the board names every component on it: more marks than a capture's few
+        marks: marksOf(s.marks, s.domain ? 60 : 12),
+        domain: s.domain ? String(s.domain).slice(0, 40) : undefined,
+        screen: s.screen ? String(s.screen).slice(0, 60) : undefined,
+        variant: s.variant ? String(s.variant).slice(0, 60) : undefined,
+        thumb: safeFile(s.thumb),
+        book:
+          typeof s.book === 'string' && /^[\w.-]{1,60}$/.test(s.book) && !s.book.includes('..') ? s.book : undefined,
+        story: typeof s.story === 'string' && /^[\w-]{1,200}$/.test(s.story) ? s.story : undefined,
+        height: Number(s.height) > 0 ? Math.min(20000, Number(s.height)) : undefined,
+      }))
+    out.push({
+      ...m,
+      sha,
+      source: m.source === 'storybook' ? 'storybook' : 'app',
+      summary: m.summary ? String(m.summary).slice(0, 2000) : undefined,
+      impact: impactOf(m.impact),
+      shots,
+    })
   }
   return out.sort((a, b) => b.at.localeCompare(a.at))
 }
@@ -156,7 +253,12 @@ export async function setsOf(prId: string): Promise<VisualSet[]> {
 export async function imagePath(prId: string, sha: string, file: string): Promise<string | undefined> {
   if (!/^[0-9a-f]{7,40}$/.test(sha) || !safeFile(file)) return undefined
   const p = join(shotsDir(prId, sha), file)
-  return (await stat(p).then((s) => s.isFile(), () => false)) ? p : undefined
+  return (await stat(p).then(
+    (s) => s.isFile(),
+    () => false,
+  ))
+    ? p
+    : undefined
 }
 /**
  * A file of the Storybook built beside a baseline (visuals/repo-<owner>-<repo>/<sha>/storybook/…), for the board's live
@@ -166,10 +268,20 @@ export async function imagePath(prId: string, sha: string, file: string): Promis
 export async function storybookFile(slug: string, sha: string, rest: string): Promise<string | undefined> {
   if (!/^repo-[\w.-]+$/.test(slug) || !/^[0-9a-f]{7,40}$/.test(sha)) return undefined
   const parts = rest.split('/').filter(Boolean)
-  if (!parts.length || parts.some((x) => x === '..' || x.startsWith('.') && x !== '.storybook' || !/^[\w@.+~-]+$/.test(x))) return undefined
-  const root = join(VISUALS_DIR, slug, sha, 'storybook'), p = join(root, ...parts)
+  if (
+    !parts.length ||
+    parts.some((x) => x === '..' || (x.startsWith('.') && x !== '.storybook') || !/^[\w@.+~-]+$/.test(x))
+  )
+    return undefined
+  const root = join(VISUALS_DIR, slug, sha, 'storybook'),
+    p = join(root, ...parts)
   if (!p.startsWith(root + '/')) return undefined
-  return (await stat(p).then((s) => s.isFile(), () => false)) ? p : undefined
+  return (await stat(p).then(
+    (s) => s.isFile(),
+    () => false,
+  ))
+    ? p
+    : undefined
 }
 export const hasSet = (prId: string, sha: string) => existsSync(join(shotsDir(prId, sha), 'manifest.json'))
 
@@ -263,8 +375,16 @@ End with one short paragraph: the domains and how many screens each has.`
 }
 
 /** Show what a PR changes visually. `how`: your capture-visuals skill's words, when this machine has it. */
-export function capturePrompt(p: { pr: { id: string; number: number; title: string; base: string; head: string; headSha: string }; out: string; files: string[]; said?: string; again?: boolean; how?: string }): string {
-  if (p.again) return `${p.said ?? 'Capture again.'}
+export function capturePrompt(p: {
+  pr: { id: string; number: number; title: string; base: string; head: string; headSha: string }
+  out: string
+  files: string[]
+  said?: string
+  again?: boolean
+  how?: string
+}): string {
+  if (p.again)
+    return `${p.said ?? 'Capture again.'}
 
 Capture again with that in mind, the same way as before, into ${p.out} (a new folder for the PR's current commit ${p.pr.headSha.slice(0, 7)}: write all of it there, the manifest included). End with one short paragraph on what changed visually.`
   return `Show what pull request #${p.pr.number} ("${p.pr.title}") changes visually, so a designer can judge it from screenshots alone, without opening it. The PR's branch \`${p.pr.head}\` (commit ${p.pr.headSha.slice(0, 7)}) is the after; its base \`${p.pr.base}\` is the before.
@@ -280,7 +400,10 @@ End with the summary in one short paragraph.`
 }
 
 /** Design's views that each have a conversation of their own besides the map's (the setup's): what each is about. */
-export const CHAT_VIEWS = { components: 'its components: what each is, its states and stories, where it is used', tokens: 'its design tokens: the colours, type, spacing, radii, shadows and motion each app defines, and their themes' } as const
+export const CHAT_VIEWS = {
+  components: 'its components: what each is, its states and stories, where it is used',
+  tokens: 'its design tokens: the colours, type, spacing, radii, shadows and motion each app defines, and their themes',
+} as const
 export type ChatView = keyof typeof CHAT_VIEWS
 /**
  * A designer talking with an agent about one side of a repository's design (`view`), in its own session: answers from

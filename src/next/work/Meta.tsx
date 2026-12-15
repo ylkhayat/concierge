@@ -16,8 +16,12 @@ const place = { side: 'bottom', align: 'end' } as const
 type Level = 0 | 1
 
 export function Meta({ items }: { items: MetaItem[] }) {
-  const wrap = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
-  const clicked = useRef(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const wrap = useRef<HTMLDivElement>(null),
+    row = useRef<HTMLDivElement>(null),
+    button = useRef<HTMLButtonElement>(null),
+    pop = useRef<HTMLDivElement>(null)
+  const clicked = useRef(false),
+    timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const id = 'wm' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const [fit, setFit] = useState(items.length)
   const [level, setLevel] = useState<Level>(0)
@@ -28,10 +32,12 @@ export function Meta({ items }: { items: MetaItem[] }) {
   // does not fit leaves the row's flow (it keeps its width, so it can come back), so the row is as wide as what shows
   // and "+N" sits right after the last of it
   useLayoutEffect(() => {
-    const room = wrap.current, el = row.current
+    const room = wrap.current,
+      el = row.current
     if (!room || !el) return
     const measure = () => {
-      const kids = [...el.children] as HTMLElement[], gap = parseFloat(getComputedStyle(el).columnGap) || 0
+      const kids = [...el.children] as HTMLElement[],
+        gap = parseFloat(getComputedStyle(el).columnGap) || 0
       let used = 0
       const ends = kids.map((k, i) => (used += k.offsetWidth + (i ? gap : 0)))
       // (in its short form the row keeps the room of "+N": what the short form drops is said there)
@@ -43,7 +49,10 @@ export function Meta({ items }: { items: MetaItem[] }) {
     measure()
     const o = new ResizeObserver(() => {
       // a new width is a new question: start again from the whole items
-      if (width.current !== room.clientWidth) { width.current = room.clientWidth; if (level !== 0) return setLevel(0) }
+      if (width.current !== room.clientWidth) {
+        width.current = room.clientWidth
+        if (level !== 0) return setLevel(0)
+      }
       measure()
     })
     width.current = room.clientWidth
@@ -51,33 +60,97 @@ export function Meta({ items }: { items: MetaItem[] }) {
     for (const k of el.children) o.observe(k)
     return () => o.disconnect()
   }, [items.length, level, hasShort])
-  useLayoutEffect(() => { if (pop.current && button.current) anchorTo(pop.current, button.current, place) })
+  useLayoutEffect(() => {
+    if (pop.current && button.current) anchorTo(pop.current, button.current, place)
+  })
   // what waits behind "+N": the items that did not fit, and the ones that show in their short form (it says less than they do)
   const rest = items.filter((c, i) => i >= fit || (level === 1 && !!c.short))
   const open = () => {
     const p = pop.current
     if (!p || !button.current || p.matches(':popover-open')) return
-    try { p.showPopover() } catch { return }
+    try {
+      p.showPopover()
+    } catch {
+      return
+    }
     placeNow(p, button.current, place)
   }
-  const close = () => { clearTimeout(timer.current); clicked.current = false; hide(pop.current) }
+  const close = () => {
+    clearTimeout(timer.current)
+    clicked.current = false
+    hide(pop.current)
+  }
   const names = rest.map((r) => r.name).join(', ')
-  const leave = () => { clearTimeout(timer.current); if (!clicked.current) timer.current = setTimeout(close, 250) }
+  const leave = () => {
+    clearTimeout(timer.current)
+    if (!clicked.current) timer.current = setTimeout(close, 250)
+  }
   return (
     <div ref={wrap} className="work-meta-in">
       {/* (out of the flow it keeps its own width, w-max: squeezed to the row's it would measure narrower, "fit", come back and not fit, for ever) */}
       {/* every item stays in the row so its width is known; one that doesn't fit is unseen, out of reach and out of the flow */}
       <div ref={row} className="work-meta-row">
-        {items.map((c, i) => <span key={i} inert={i >= fit} className={`work-meta-cell ${i >= fit ? 'invisible absolute left-0 top-0 w-max' : ''}`}>{level === 1 && c.short ? c.short : c.node}</span>)}
+        {items.map((c, i) => (
+          <span
+            key={i}
+            inert={i >= fit}
+            className={`work-meta-cell ${i >= fit ? 'invisible absolute left-0 top-0 w-max' : ''}`}
+          >
+            {level === 1 && c.short ? c.short : c.node}
+          </span>
+        ))}
       </div>
       {rest.length > 0 && (
-        <span className="contents" onPointerEnter={(e) => { if (e.pointerType === 'mouse') { clearTimeout(timer.current); timer.current = setTimeout(open, REST) } }}
-              onPointerLeave={(e) => { if (e.pointerType === 'mouse') leave() }}>
-          <Button ref={button} variant="ghost" size="sm" popoverTarget={id} aria-haspopup="dialog" aria-label={`${rest.length} more: ${names}`} className="shrink-0 px-1.5 tabular-nums"
-                  onClick={(e) => { e.preventDefault(); if (pop.current?.matches(':popover-open') && clicked.current) return close(); clicked.current = true; open() }}>+{rest.length}</Button>
-          <div ref={pop} id={id} popover="auto" role="dialog" aria-label="More details" className="pop work-meta-pop work-under" onToggle={(e) => { if (e.newState === 'closed') clicked.current = false }}
-               onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={leave}>
-            <dl>{rest.map((r, i) => <div key={i}><dt>{r.name}</dt><dd>{r.text ?? r.node}</dd></div>)}</dl>
+        <span
+          className="contents"
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') {
+              clearTimeout(timer.current)
+              timer.current = setTimeout(open, REST)
+            }
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === 'mouse') leave()
+          }}
+        >
+          <Button
+            ref={button}
+            variant="ghost"
+            size="sm"
+            popoverTarget={id}
+            aria-haspopup="dialog"
+            aria-label={`${rest.length} more: ${names}`}
+            className="shrink-0 px-1.5 tabular-nums"
+            onClick={(e) => {
+              e.preventDefault()
+              if (pop.current?.matches(':popover-open') && clicked.current) return close()
+              clicked.current = true
+              open()
+            }}
+          >
+            +{rest.length}
+          </Button>
+          <div
+            ref={pop}
+            id={id}
+            popover="auto"
+            role="dialog"
+            aria-label="More details"
+            className="pop work-meta-pop work-under"
+            onToggle={(e) => {
+              if (e.newState === 'closed') clicked.current = false
+            }}
+            onPointerEnter={() => clearTimeout(timer.current)}
+            onPointerLeave={leave}
+          >
+            <dl>
+              {rest.map((r, i) => (
+                <div key={i}>
+                  <dt>{r.name}</dt>
+                  <dd>{r.text ?? r.node}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </span>
       )}

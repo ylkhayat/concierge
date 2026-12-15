@@ -7,37 +7,98 @@ import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { plainClick } from '../inbox/Inbox.tsx'
 
-export type Place = { key: string; label: string; icon: LucideIcon; href: string; on: boolean; go: () => void; keys?: string; badge?: number }
+export type Place = {
+  key: string
+  label: string
+  icon: LucideIcon
+  href: string
+  on: boolean
+  go: () => void
+  keys?: string
+  badge?: number
+}
 
 /** One shape for everything on the rail, a link or a menu's button: the icon, and its name under it when there is room. */
-const item = (labelled: boolean, on?: boolean) => `relative flex w-full flex-col items-center justify-center gap-0.5 rounded-ctl px-0 ${labelled ? 'h-14' : 'h-11'} ${on ? 'sel text-accent-text' : 'text-fg-3 hov hover:text-fg-1'}`
-const Name = ({ children }: { children: string }) => <span className="max-w-full truncate px-1 text-micro font-medium">{children}</span>
+const item = (labelled: boolean, on?: boolean) =>
+  `relative flex w-full flex-col items-center justify-center gap-0.5 rounded-ctl px-0 ${labelled ? 'h-14' : 'h-11'} ${on ? 'sel text-accent-text' : 'text-fg-3 hov hover:text-fg-1'}`
+const Name = ({ children }: { children: string }) => (
+  <span className="max-w-full truncate px-1 text-micro font-medium">{children}</span>
+)
 
 function Badge({ n }: { n?: number }) {
   // the place is kept by position, not by flow: a count arriving moves nothing
-  return n ? <span className="absolute left-3.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">{n > 99 ? '99+' : n}</span> : null
+  return n ? (
+    <span className="absolute left-3.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-micro font-semibold tabular-nums leading-4 text-on-accent">
+      {n > 99 ? '99+' : n}
+    </span>
+  ) : null
 }
 
 function PlaceLink({ p, labelled, side = 'right' }: { p: Place; labelled: boolean; side?: 'right' | 'top' }) {
   const link = (
-    <a href={p.href} aria-current={p.on ? 'page' : undefined} aria-label={p.badge ? `${p.label}, ${p.badge} need you` : p.label} onClick={plainClick(p.go)} className={item(labelled, p.on)}>
-      <span className="relative"><p.icon aria-hidden className="size-5" /><Badge n={p.badge} /></span>
+    <a
+      href={p.href}
+      aria-current={p.on ? 'page' : undefined}
+      aria-label={p.badge ? `${p.label}, ${p.badge} need you` : p.label}
+      onClick={plainClick(p.go)}
+      className={item(labelled, p.on)}
+    >
+      <span className="relative">
+        <p.icon aria-hidden className="size-5" />
+        <Badge n={p.badge} />
+      </span>
       {labelled && <Name>{p.label}</Name>}
     </a>
   )
   // with its name under it, the name is said already: the tip is there for the shortcut (and the badge while ⌘ / Ctrl is held)
-  return <Tip text={labelled && !p.keys ? undefined : p.label} keys={p.keys} side={side} labels>{link}</Tip>
+  return (
+    <Tip text={labelled && !p.keys ? undefined : p.label} keys={p.keys} side={side} labels>
+      {link}
+    </Tip>
+  )
 }
 
 /** The rail, from 700 up. `foot`: the Status control and you. */
-export function Rail({ places, more, moreOn, moreName, moreIcon: MoreIcon = Ellipsis, labelled, head, foot }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; moreIcon?: LucideIcon; labelled: boolean; head?: ReactNode; foot: ReactNode }) {
+export function Rail({
+  places,
+  more,
+  moreOn,
+  moreName,
+  moreIcon: MoreIcon = Ellipsis,
+  labelled,
+  head,
+  foot,
+}: {
+  places: Place[]
+  more: MenuItem[]
+  moreOn: boolean
+  moreName?: string
+  moreIcon?: LucideIcon
+  labelled: boolean
+  head?: ReactNode
+  foot: ReactNode
+}) {
   return (
-    <nav aria-label="Places" className={`rail flex shrink-0 flex-col gap-1 border-r border-line bg-bg-rail px-2 py-3 ${labelled ? 'w-20' : 'w-16'}`}>
+    <nav
+      aria-label="Places"
+      className={`rail flex shrink-0 flex-col gap-1 border-r border-line bg-bg-rail px-2 py-3 ${labelled ? 'w-20' : 'w-16'}`}
+    >
       {/* which repository everything below is about: first on the rail, one click from anywhere */}
       {head}
-      {places.map((p) => <PlaceLink key={p.key} p={p} labelled={labelled} />)}
+      {places.map((p) => (
+        <PlaceLink key={p.key} p={p} labelled={labelled} />
+      ))}
       {/* while one of its views is open, it names it (same icon, same width): the rail says where you are */}
-      <Menu variant="ghost" label={moreName ? `${moreName}, in More` : 'More'} tip={labelled ? undefined : moreName ?? 'More'} tipSide="right" side="right" align="start" items={more} className={item(labelled, moreOn)}>
+      <Menu
+        variant="ghost"
+        label={moreName ? `${moreName}, in More` : 'More'}
+        tip={labelled ? undefined : (moreName ?? 'More')}
+        tipSide="right"
+        side="right"
+        align="start"
+        items={more}
+        className={item(labelled, moreOn)}
+      >
         <MoreIcon aria-hidden className="size-5" />
         {labelled && <Name>{moreName ?? 'More'}</Name>}
       </Menu>
@@ -48,12 +109,42 @@ export function Rail({ places, more, moreOn, moreName, moreIcon: MoreIcon = Elli
 }
 
 /** Under 700: four along the bottom, each a full 56px target. */
-export function BottomBar({ places, more, moreOn, moreName, moreIcon: MoreIcon = Ellipsis, anchor }: { places: Place[]; more: MenuItem[]; moreOn: boolean; moreName?: string; moreIcon?: LucideIcon; anchor: Ref<HTMLElement> }) {
+export function BottomBar({
+  places,
+  more,
+  moreOn,
+  moreName,
+  moreIcon: MoreIcon = Ellipsis,
+  anchor,
+}: {
+  places: Place[]
+  more: MenuItem[]
+  moreOn: boolean
+  moreName?: string
+  moreIcon?: LucideIcon
+  anchor: Ref<HTMLElement>
+}) {
   return (
-    <nav ref={anchor} aria-label="Places" className="flex shrink-0 gap-1 border-t border-line bg-bg-rail px-2 py-1" style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}>
-      {places.map((p) => <span key={p.key} className="min-w-0 flex-1"><PlaceLink p={p} labelled side="top" /></span>)}
+    <nav
+      ref={anchor}
+      aria-label="Places"
+      className="flex shrink-0 gap-1 border-t border-line bg-bg-rail px-2 py-1"
+      style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}
+    >
+      {places.map((p) => (
+        <span key={p.key} className="min-w-0 flex-1">
+          <PlaceLink p={p} labelled side="top" />
+        </span>
+      ))}
       <span className="min-w-0 flex-1">
-        <Menu variant="ghost" label={moreName ? `${moreName}, in More` : 'More'} side="top" align="end" items={more} className={item(true, moreOn)}>
+        <Menu
+          variant="ghost"
+          label={moreName ? `${moreName}, in More` : 'More'}
+          side="top"
+          align="end"
+          items={more}
+          className={item(true, moreOn)}
+        >
           <MoreIcon aria-hidden className="size-5" />
           <Name>{moreName ?? 'More'}</Name>
         </Menu>

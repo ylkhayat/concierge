@@ -13,14 +13,40 @@ import { refresh, remember } from '../query.ts'
  * waited (the ops of two moves go one after the other; two changes to the plan's fields are one object). A failure is
  * told to `onError` and the plan is read again, so the board shows what the server holds, not the change it refused.
  */
-export function useQueued<T>(plan: string, tail: string, wrap: (v: T) => object, merge: (queued: T, next: T) => T, onError: (e: Error) => void, onDone?: (r: Plan) => void) {
+export function useQueued<T>(
+  plan: string,
+  tail: string,
+  wrap: (v: T) => object,
+  merge: (queued: T, next: T) => T,
+  onError: (e: Error) => void,
+  onDone?: (r: Plan) => void,
+) {
   const waiting = useRef<{ v: T } | undefined>(undefined)
   const flying = useRef(false)
   const again = useRef<(v: T) => void>(undefined)
-  const settle = () => { flying.current = false; const w = waiting.current; waiting.current = undefined; if (w) again.current?.(w.v) }
-  const act = useAct((v: T) => api(`/plans/${plan}${tail}`, wrap(v)) as Promise<Plan>, { apply: (r) => { remember(`/plans/${plan}`, r); onDone?.(r) }, onDone: settle, onError: (e) => { refresh(`/plans/${plan}`); onError(e); settle() } })
+  const settle = () => {
+    flying.current = false
+    const w = waiting.current
+    waiting.current = undefined
+    if (w) again.current?.(w.v)
+  }
+  const act = useAct((v: T) => api(`/plans/${plan}${tail}`, wrap(v)) as Promise<Plan>, {
+    apply: (r) => {
+      remember(`/plans/${plan}`, r)
+      onDone?.(r)
+    },
+    onDone: settle,
+    onError: (e) => {
+      refresh(`/plans/${plan}`)
+      onError(e)
+      settle()
+    },
+  })
   const send = (v: T) => {
-    if (flying.current) { waiting.current = { v: waiting.current ? merge(waiting.current.v, v) : v }; return }
+    if (flying.current) {
+      waiting.current = { v: waiting.current ? merge(waiting.current.v, v) : v }
+      return
+    }
     flying.current = true
     void act.run(v)
   }

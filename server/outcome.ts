@@ -5,13 +5,14 @@ import { authFailed, cantPay } from './claudeLogin.ts'
 import { NO_ROOM } from './worker.ts'
 
 export type Why =
-  | 'no-room'      // the machine it was sent to had filled up: it never started
-  | 'network'      // the connection to the AI or to the machine dropped, or the agent hung with nothing running
-  | 'shut-out'     // its account couldn't sign in or couldn't be paid
+  | 'no-room' // the machine it was sent to had filled up: it never started
+  | 'network' // the connection to the AI or to the machine dropped, or the agent hung with nothing running
+  | 'shut-out' // its account couldn't sign in or couldn't be paid
   | 'session-gone' // the conversation it was to continue is no longer there
-  | 'other'        // it failed for a reason of its own (the error says)
+  | 'other' // it failed for a reason of its own (the error says)
 
-const NETWORK = /agent hung|lost the connection to|Can't reach the API server|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|socket hang up/i
+const NETWORK =
+  /agent hung|lost the connection to|Can't reach the API server|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|socket hang up/i
 const SESSION_GONE = /No conversation found|session .* not found|No session, task, or name matched/i // Claude Code's words, then Copilot's
 
 /**
@@ -34,4 +35,5 @@ export function whyEnded(error?: string, stderr = '', code?: string): Why | unde
  * blip is over by then), three times longer each time in a row, two minutes at most, and never the same wait for two
  * runs (a quarter either way), so several that dropped together don't come back together. It was a fixed minute.
  */
-export const retryDelay = (attempt: number, rand = Math.random()) => Math.round(Math.min(120_000, 5_000 * 3 ** Math.max(0, attempt)) * (0.75 + rand * 0.5))
+export const retryDelay = (attempt: number, rand = Math.random()) =>
+  Math.round(Math.min(120_000, 5_000 * 3 ** Math.max(0, attempt)) * (0.75 + rand * 0.5))

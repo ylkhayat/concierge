@@ -12,15 +12,28 @@ export function measure(purpose: string, line: string) {
     const r = JSON.parse(line) as { type?: string; num_turns?: number; usage?: Record<string, number> }
     if (r.type !== 'result' || !r.usage) return
     const turns = Math.max(1, r.num_turns ?? 1)
-    const input = (r.usage.input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0) + (r.usage.cache_read_input_tokens ?? 0)
-    kept.set(purpose, [...(kept.get(purpose) ?? []), { at: new Date().toISOString(), perTurn: Math.round(input / turns), turns }].slice(-20))
-  } catch { /* not a whole line: skipped */ }
+    const input =
+      (r.usage.input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0) + (r.usage.cache_read_input_tokens ?? 0)
+    kept.set(
+      purpose,
+      [...(kept.get(purpose) ?? []), { at: new Date().toISOString(), perTurn: Math.round(input / turns), turns }].slice(
+        -20,
+      ),
+    )
+  } catch {
+    /* not a whole line: skipped */
+  }
 }
 
 /** Per purpose: its last launch's context per turn, and the typical one (median of the last few). */
 export function contextView(): Record<string, { last: number; typical: number; launches: number; at: string }> {
-  return Object.fromEntries([...kept].map(([p, m]) => {
-    const s = m.map((x) => x.perTurn).sort((a, b) => a - b)
-    return [p, { last: m.at(-1)!.perTurn, typical: s[Math.floor(s.length / 2)], launches: m.length, at: m.at(-1)!.at }]
-  }))
+  return Object.fromEntries(
+    [...kept].map(([p, m]) => {
+      const s = m.map((x) => x.perTurn).sort((a, b) => a - b)
+      return [
+        p,
+        { last: m.at(-1)!.perTurn, typical: s[Math.floor(s.length / 2)], launches: m.length, at: m.at(-1)!.at },
+      ]
+    }),
+  )
 }

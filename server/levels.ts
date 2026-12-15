@@ -13,10 +13,25 @@ import type { Overlay } from './explain.ts'
 
 export const DIMS = ['behaviour', 'data', 'contract', 'logic', 'wiring', 'security', 'safety'] as const
 export type Dim = (typeof DIMS)[number]
-export type LevelNode = { id: string; parent?: string; level: 1 | 2 | 3 | 4 | 5; dim: Dim; title: string; before?: string; after: string; why?: string; path?: string; story?: string; who?: string; when?: string } // who, when: a card's story in plain terms
+export type LevelNode = {
+  id: string
+  parent?: string
+  level: 1 | 2 | 3 | 4 | 5
+  dim: Dim
+  title: string
+  before?: string
+  after: string
+  why?: string
+  path?: string
+  story?: string
+  who?: string
+  when?: string
+} // who, when: a card's story in plain terms
 /** What a reviewer checks: what the PR claims, why this way, what must be true for it to be right and where to see it, and its risks. */
 export type Review = {
-  claim: string; approach: string; why: string
+  claim: string
+  approach: string
+  why: string
   alternatives: { label: string; why: string }[]
   assumptions: { id: string; text: string; path: string; lines?: string; look: string }[]
   risks: { text: string; level: 'low' | 'medium' | 'high' }[]
@@ -24,25 +39,101 @@ export type Review = {
 export type Term = { term: string; means: string }
 
 /** A card's "In context": a real example of it, written with the card. */
-export const STORY_RULE = 'ONE concrete example of this card, at most 35 words: a real case from the change (an input, a test case, a request, a value) and what happens to it now, and before if that changed. E.g. "streichen" (delete or cancel?): before, it failed the run; now it is a known limit and never fails it. Use only what you know of the change; never invent a person or a scenario it does not contain.'
+export const STORY_RULE =
+  'ONE concrete example of this card, at most 35 words: a real case from the change (an input, a test case, a request, a value) and what happens to it now, and before if that changed. E.g. "streichen" (delete or cancel?): before, it failed the run; now it is a known limit and never fails it. Use only what you know of the change; never invent a person or a scenario it does not contain.'
 export type Levels = { v?: number; nodes: LevelNode[]; links: [string, string][]; glossary?: Term[]; review?: Review } // links: cause → effect, across dimensions
 
 const str = { type: 'string' }
 export const LEVELS_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['nodes', 'links', 'files', 'glossary', 'review'],
+  type: 'object',
+  additionalProperties: false,
+  required: ['nodes', 'links', 'files', 'glossary', 'review'],
   properties: {
-    nodes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'level', 'dim', 'title', 'after', 'story'], properties: {
-      id: str, parent: str, level: { type: 'integer', minimum: 1, maximum: 4 }, dim: { type: 'string', enum: [...DIMS] },
-      title: str, before: str, after: str, why: str, story: str, who: str, when: str } } },
-    links: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: str, to: str } } },
-    files: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['path', 'parent', 'title', 'story'], properties: { path: str, parent: str, title: str, story: str } } },
-    glossary: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['term', 'means'], properties: { term: str, means: str } } },
-    review: { type: 'object', additionalProperties: false, required: ['claim', 'approach', 'why', 'alternatives', 'assumptions', 'risks'], properties: {
-      claim: str, approach: str, why: str,
-      alternatives: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'why'], properties: { label: str, why: str } } },
-      assumptions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'text', 'path', 'look'], properties: { id: str, text: str, path: str, lines: str, look: str } } },
-      risks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'level'], properties: { text: str, level: { type: 'string', enum: ['low', 'medium', 'high'] } } } },
-    } },
+    nodes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'level', 'dim', 'title', 'after', 'story'],
+        properties: {
+          id: str,
+          parent: str,
+          level: { type: 'integer', minimum: 1, maximum: 4 },
+          dim: { type: 'string', enum: [...DIMS] },
+          title: str,
+          before: str,
+          after: str,
+          why: str,
+          story: str,
+          who: str,
+          when: str,
+        },
+      },
+    },
+    links: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['from', 'to'],
+        properties: { from: str, to: str },
+      },
+    },
+    files: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['path', 'parent', 'title', 'story'],
+        properties: { path: str, parent: str, title: str, story: str },
+      },
+    },
+    glossary: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['term', 'means'],
+        properties: { term: str, means: str },
+      },
+    },
+    review: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['claim', 'approach', 'why', 'alternatives', 'assumptions', 'risks'],
+      properties: {
+        claim: str,
+        approach: str,
+        why: str,
+        alternatives: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['label', 'why'],
+            properties: { label: str, why: str },
+          },
+        },
+        assumptions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'text', 'path', 'look'],
+            properties: { id: str, text: str, path: str, lines: str, look: str },
+          },
+        },
+        risks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['text', 'level'],
+            properties: { text: str, level: { type: 'string', enum: ['low', 'medium', 'high'] } },
+          },
+        },
+      },
+    },
   },
 }
 
@@ -63,55 +154,132 @@ who and when, on every node of levels 2 and 3 (its story in plain terms, read as
 Ids: short, unique (e.g. c1, p1, w1, h1, a1).`
 
 /** The prompt: the explanation, without what the levels don't need. */
-export const levelsPrompt = (o: Overlay) => JSON.stringify({
-  business: o.business, story: o.tour?.story && { push: o.tour.story.push, solution: o.tour.story.solution, before: o.tour.story.before.caption, after: o.tour.story.after.caption },
-  steps: o.tour?.steps.map((s) => ({ title: s.title, what: s.what ?? s.narrative, why: s.why, paths: s.paths })),
-  flows: o.flows, files: o.touched.map((t) => ({ path: t.path, change: t.change, before: t.before, after: t.after, why: t.why })),
-})
+export const levelsPrompt = (o: Overlay) =>
+  JSON.stringify({
+    business: o.business,
+    story: o.tour?.story && {
+      push: o.tour.story.push,
+      solution: o.tour.story.solution,
+      before: o.tour.story.before.caption,
+      after: o.tour.story.after.caption,
+    },
+    steps: o.tour?.steps.map((s) => ({ title: s.title, what: s.what ?? s.narrative, why: s.why, paths: s.paths })),
+    flows: o.flows,
+    files: o.touched.map((t) => ({ path: t.path, change: t.change, before: t.before, after: t.after, why: t.why })),
+  })
 
 /** The model's answer made whole: level 5 from the files, every parent real, every file under a level 4 node. */
-export function levelsOf(r: { nodes: LevelNode[]; links: { from: string; to: string }[]; files: { path: string; parent: string; title?: string; story?: string }[]; glossary?: Term[]; review?: Review }, o: Overlay): Levels {
+export function levelsOf(
+  r: {
+    nodes: LevelNode[]
+    links: { from: string; to: string }[]
+    files: { path: string; parent: string; title?: string; story?: string }[]
+    glossary?: Term[]
+    review?: Review
+  },
+  o: Overlay,
+): Levels {
   const ids = new Set(r.nodes.map((n) => n.id))
-  const nodes: LevelNode[] = r.nodes.map((n) => ({ ...n, parent: n.parent && ids.has(n.parent) && n.parent !== n.id ? n.parent : undefined }))
+  const nodes: LevelNode[] = r.nodes.map((n) => ({
+    ...n,
+    parent: n.parent && ids.has(n.parent) && n.parent !== n.id ? n.parent : undefined,
+  }))
   const fours = nodes.filter((n) => n.level === 4)
   for (const t of o.touched) {
-    const f = r.files.find((x) => x.path === t.path), under = f?.parent
+    const f = r.files.find((x) => x.path === t.path),
+      under = f?.parent
     const parent = under && ids.has(under) ? under : fours[0]?.id
     const p = nodes.find((n) => n.id === parent)
-    nodes.push({ id: `f:${t.path}`, parent, level: 5, dim: p?.dim ?? 'logic', title: f?.title ?? '', before: t.before, after: t.after, why: t.why, path: t.path, story: f?.story })
+    nodes.push({
+      id: `f:${t.path}`,
+      parent,
+      level: 5,
+      dim: p?.dim ?? 'logic',
+      title: f?.title ?? '',
+      before: t.before,
+      after: t.after,
+      why: t.why,
+      path: t.path,
+      story: f?.story,
+    })
   }
-  return { v: 3, nodes, links: r.links.filter((l) => ids.has(l.from) && ids.has(l.to) && l.from !== l.to).map((l) => [l.from, l.to]), glossary: r.glossary ?? [], review: r.review }
+  return {
+    v: 3,
+    nodes,
+    links: r.links.filter((l) => ids.has(l.from) && ids.has(l.to) && l.from !== l.to).map((l) => [l.from, l.to]),
+    glossary: r.glossary ?? [],
+    review: r.review,
+  }
 }
 
 /** What shows at a level: that level's cards; on the board (3 and down) also its shallower ones that don't go deeper. Context and the problem stay on their own levels. */
 export function visibleAt(lv: Levels, level: number): LevelNode[] {
-  const hasKids = new Set(lv.nodes.map((n) => n.parent).filter(Boolean)), board = (lv.v ?? 1) >= 2 ? 3 : 1
-  return lv.nodes.filter((n) => n.level === level || (level >= board && n.level >= board && n.level < level && !hasKids.has(n.id)))
+  const hasKids = new Set(lv.nodes.map((n) => n.parent).filter(Boolean)),
+    board = (lv.v ?? 1) >= 2 ? 3 : 1
+  return lv.nodes.filter(
+    (n) => n.level === level || (level >= board && n.level >= board && n.level < level && !hasKids.has(n.id)),
+  )
 }
 /** A link drawn at a level: each end lifted to the box that shows it (a deeper node: its ancestor on the board). */
 export function linksAt(lv: Levels, level: number): [string, string][] {
-  const shown = new Set(visibleAt(lv, level).map((n) => n.id)), by = new Map(lv.nodes.map((n) => [n.id, n]))
-  const up = (id?: string): string | undefined => { let n = id ? by.get(id) : undefined; while (n && !shown.has(n.id)) n = n.parent ? by.get(n.parent) : undefined; return n?.id }
+  const shown = new Set(visibleAt(lv, level).map((n) => n.id)),
+    by = new Map(lv.nodes.map((n) => [n.id, n]))
+  const up = (id?: string): string | undefined => {
+    let n = id ? by.get(id) : undefined
+    while (n && !shown.has(n.id)) n = n.parent ? by.get(n.parent) : undefined
+    return n?.id
+  }
   const out = new Map<string, [string, string]>()
-  for (const [a, b] of lv.links) { const x = up(a), y = up(b); if (x && y && x !== y) out.set(`${x}>${y}`, [x, y]) }
+  for (const [a, b] of lv.links) {
+    const x = up(a),
+      y = up(b)
+    if (x && y && x !== y) out.set(`${x}>${y}`, [x, y])
+  }
   return [...out.values()]
 }
 
 // ponytail: the one check, run with `node --experimental-strip-types server/levels.ts`
-if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv[1]}`) { // never in the browser, which reads this file too
-  const lv: Levels = { nodes: [
-    { id: 'p', level: 1, dim: 'behaviour', title: 'P', after: '' }, { id: 'c', parent: 'p', level: 2, dim: 'behaviour', title: 'C', after: '' },
-    { id: 'a', parent: 'c', level: 3, dim: 'contract', title: 'A', after: '' }, { id: 'b', parent: 'c', level: 3, dim: 'behaviour', title: 'B', after: '' },
-    { id: 'a1', parent: 'a', level: 4, dim: 'contract', title: 'A1', after: '' }], links: [['a1', 'b']] }
-  const ids = (l: number) => visibleAt(lv, l).map((n) => n.id).join()
+if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv[1]}`) {
+  // never in the browser, which reads this file too
+  const lv: Levels = {
+    nodes: [
+      { id: 'p', level: 1, dim: 'behaviour', title: 'P', after: '' },
+      { id: 'c', parent: 'p', level: 2, dim: 'behaviour', title: 'C', after: '' },
+      { id: 'a', parent: 'c', level: 3, dim: 'contract', title: 'A', after: '' },
+      { id: 'b', parent: 'c', level: 3, dim: 'behaviour', title: 'B', after: '' },
+      { id: 'a1', parent: 'a', level: 4, dim: 'contract', title: 'A1', after: '' },
+    ],
+    links: [['a1', 'b']],
+  }
+  const ids = (l: number) =>
+    visibleAt(lv, l)
+      .map((n) => n.id)
+      .join()
   console.assert(ids(1) === 'p' && ids(3) === 'a,b' && ids(4) === 'b,a1', 'visible', ids(4))
   console.assert(JSON.stringify(linksAt(lv, 3)) === '[["a","b"]]' && linksAt(lv, 2).length === 0, 'links')
   // v2: context and the problem stay on their own levels; the board starts at 3
-  const v2: Levels = { v: 2, nodes: [
-    { id: 'c', level: 1, dim: 'behaviour', title: 'C', after: '' }, { id: 'p', level: 2, dim: 'behaviour', title: 'P', after: '' },
-    { id: 'w', parent: 'p', level: 3, dim: 'logic', title: 'W', after: '' }, { id: 'x', parent: 'p', level: 3, dim: 'data', title: 'X', after: '' },
-    { id: 'h', parent: 'w', level: 4, dim: 'logic', title: 'H', after: '' }], links: [] }
-  const at = (l: number) => visibleAt(v2, l).map((n) => n.id).join()
-  console.assert(at(1) === 'c' && at(2) === 'p' && at(3) === 'w,x' && at(4) === 'x,h', 'v2 visible', at(1), at(2), at(3), at(4))
+  const v2: Levels = {
+    v: 2,
+    nodes: [
+      { id: 'c', level: 1, dim: 'behaviour', title: 'C', after: '' },
+      { id: 'p', level: 2, dim: 'behaviour', title: 'P', after: '' },
+      { id: 'w', parent: 'p', level: 3, dim: 'logic', title: 'W', after: '' },
+      { id: 'x', parent: 'p', level: 3, dim: 'data', title: 'X', after: '' },
+      { id: 'h', parent: 'w', level: 4, dim: 'logic', title: 'H', after: '' },
+    ],
+    links: [],
+  }
+  const at = (l: number) =>
+    visibleAt(v2, l)
+      .map((n) => n.id)
+      .join()
+  console.assert(
+    at(1) === 'c' && at(2) === 'p' && at(3) === 'w,x' && at(4) === 'x,h',
+    'v2 visible',
+    at(1),
+    at(2),
+    at(3),
+    at(4),
+  )
   console.log('levels ok')
 }

@@ -16,7 +16,11 @@ export function useFlip(box: RefObject<HTMLElement | null>, shape: string, ids: 
   const known = useRef<Set<string>>(undefined)
   const later = useRef(0)
   // where every row sits now, for the next move to start from
-  const measure = (el: HTMLElement) => { const now = new Map<string, number>(); for (const row of el.querySelectorAll<HTMLElement>('[data-flip]')) now.set(row.dataset.flip!, topIn(row, el)); last.current = now }
+  const measure = (el: HTMLElement) => {
+    const now = new Map<string, number>()
+    for (const row of el.querySelectorAll<HTMLElement>('[data-flip]')) now.set(row.dataset.flip!, topIn(row, el))
+    last.current = now
+  }
   useEffect(() => () => cancelAnimationFrame(later.current), [])
   useLayoutEffect(() => {
     const el = box.current
@@ -29,14 +33,25 @@ export function useFlip(box: RefObject<HTMLElement | null>, shape: string, ids: 
     for (const id of ids) known.current.add(id)
     cancelAnimationFrame(later.current)
     // nothing moved or arrived: measured once this frame has painted (a frame later, the layout is clean)
-    if (first || (!moved && !born.size)) { later.current = requestAnimationFrame(() => { later.current = requestAnimationFrame(() => { if (box.current) measure(box.current) }) }); return }
+    if (first || (!moved && !born.size)) {
+      later.current = requestAnimationFrame(() => {
+        later.current = requestAnimationFrame(() => {
+          if (box.current) measure(box.current)
+        })
+      })
+      return
+    }
     const now = new Map<string, number>()
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const row of el.querySelectorAll<HTMLElement>('[data-flip]')) {
-      const key = row.dataset.flip!, top = topIn(row, el)
+      const key = row.dataset.flip!,
+        top = topIn(row, el)
       now.set(key, top)
       if (calm) continue
-      if (born.has(key)) { row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }); continue }
+      if (born.has(key)) {
+        row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
+        continue
+      }
       const from = last.current.get(key)
       if (!moved || from === undefined) continue
       // still gliding from an earlier move: carry on from where it is on screen
@@ -45,7 +60,12 @@ export function useFlip(box: RefObject<HTMLElement | null>, shape: string, ids: 
       const off = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0
       gliding.forEach((a) => a.cancel())
       const dy = from + off - top
-      if (Math.abs(dy) > 1) row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { id: 'flip', duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+      if (Math.abs(dy) > 1)
+        row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], {
+          id: 'flip',
+          duration: 320,
+          easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        })
     }
     last.current = now
   })

@@ -9,10 +9,40 @@ import { Sheet as Kit } from '../design/Dialog.tsx'
 // clear of the home bar: the kit's sheet ends at the screen's edge
 const home = { paddingBottom: 'env(safe-area-inset-bottom)' }
 
-export function Sheet({ onClose, title, children, tall, footer }: {
-  onClose: () => void; title?: ReactNode; children: ReactNode; tall?: boolean; footer?: ReactNode
+export function Sheet({
+  onClose,
+  title,
+  children,
+  tall,
+  footer,
+}: {
+  onClose: () => void
+  title?: ReactNode
+  children: ReactNode
+  tall?: boolean
+  footer?: ReactNode
 }) {
   const [open, setOpen] = useState(true)
-  return <Kit open={open} back tall={tall} title={title ?? ''} onClose={() => { setOpen(false); setTimeout(onClose, 220) }}
-    footer={footer ? <div className="w-full" style={home}>{footer}</div> : undefined}>{children}{!footer && <div style={home} />}</Kit>
+  return (
+    <Kit
+      open={open}
+      back
+      tall={tall}
+      title={title ?? ''}
+      onClose={() => {
+        setOpen(false)
+        setTimeout(onClose, 220)
+      }}
+      footer={
+        footer ? (
+          <div className="w-full" style={home}>
+            {footer}
+          </div>
+        ) : undefined
+      }
+    >
+      {children}
+      {!footer && <div style={home} />}
+    </Kit>
+  )
 }

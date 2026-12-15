@@ -30,7 +30,13 @@ const scope = new AsyncLocalStorage<Grant>()
  *  enforcement itself goes wrong. False: everything may publish, as before the switch. */
 export const gateOn = (): boolean => (state?.settings as { publishGate?: unknown } | undefined)?.publishGate !== false
 /** The switch: true only when it is set to true. Missing, unknown or unreadable: off. */
-export const publishOn = (): boolean => { try { return (state?.settings as { publish?: unknown } | undefined)?.publish === true } catch { return false } }
+export const publishOn = (): boolean => {
+  try {
+    return (state?.settings as { publish?: unknown } | undefined)?.publish === true
+  } catch {
+    return false
+  }
+}
 /** The grant of the click this call chain belongs to, if any. */
 export const currentGrant = (): Grant | undefined => scope.getStore()
 
@@ -45,9 +51,13 @@ export function mayPublish(grant: Grant | undefined = currentGrant(), repo?: str
 export class PublishOff extends Error {
   readonly code = 'publish-off'
   readonly what: string
-  constructor(what: string) { super(`Publishing is off: ${what} was not sent.`); this.what = what }
+  constructor(what: string) {
+    super(`Publishing is off: ${what} was not sent.`)
+    this.what = what
+  }
 }
-export const isPublishOff = (e: unknown): e is PublishOff => e instanceof PublishOff || (e as { code?: string })?.code === 'publish-off'
+export const isPublishOff = (e: unknown): e is PublishOff =>
+  e instanceof PublishOff || (e as { code?: string })?.code === 'publish-off'
 
 /** Throws PublishOff unless this may go out: the guard every outward sender calls. */
 export function assertMayPublish(what: string, grant: Grant | undefined = currentGrant(), repo?: string) {
@@ -69,21 +79,31 @@ const logged = new Set<string>()
  * once per key, never an error toast), and the caller skips quietly. Returns whether it may go on.
  */
 export function mayAuto(key: string, what: string): boolean {
-  if (mayPublish(undefined)) { owed.delete(key); return true }
+  if (mayPublish(undefined)) {
+    owed.delete(key)
+    return true
+  }
   if (!owed.has(key)) owed.set(key, { what, at: new Date().toISOString() })
-  if (!logged.has(key)) { logged.add(key); console.log(`publishing is off: ${what} waits`) }
+  if (!logged.has(key)) {
+    logged.add(key)
+    console.log(`publishing is off: ${what} waits`)
+  }
   return false
 }
 /** What waits for publishing to be turned on (newest last). */
 export const waitingForPublish = () => [...owed.values()].slice(-20)
 /** For tests. */
-export const forgetOwed = () => { owed.clear(); logged.clear() }
+export const forgetOwed = () => {
+  owed.clear()
+  logged.clear()
+}
 
 // --- the commands the server runs itself: which of them leave the machine
 /** A git command that sends to a remote (push and its plumbing), ignoring git's own options in front. */
 export function gitSends(args: string[]): boolean {
   let i = 0
-  while (i < args.length && args[i].startsWith('-')) i += ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'].includes(args[i]) ? 2 : 1
+  while (i < args.length && args[i].startsWith('-'))
+    i += ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'].includes(args[i]) ? 2 : 1
   return ['push', 'send-pack', 'http-push'].includes(args[i] ?? '')
 }
 /** A gh command that writes to GitHub (read ones say no): the same rules the agents' gh wrapper follows (gate.ts GH_GATE). */
@@ -100,10 +120,24 @@ export function ghWrites(args: string[]): boolean {
   }
   if (a === 'auth') return b === 'token' || args.includes('--show-token') // a token handed out is a write waiting to happen
   const reads: Record<string, string[]> = {
-    pr: ['view', 'list', 'diff', 'checks', 'status', 'checkout'], issue: ['view', 'list', 'status'], run: ['view', 'list', 'watch', 'download'],
-    repo: ['view', 'list', 'clone'], release: ['view', 'list', 'download'], workflow: ['view', 'list'], label: ['list'],
-    search: ['*'], browse: ['*'], status: ['*'], stack: ['view', 'list', 'status'], cache: ['list'], ruleset: ['view', 'list', 'check'],
-    project: ['view', 'list', 'field-list', 'item-list'], gist: ['view', 'list'], secret: ['list'], variable: ['list', 'get'], org: ['list'],
+    pr: ['view', 'list', 'diff', 'checks', 'status', 'checkout'],
+    issue: ['view', 'list', 'status'],
+    run: ['view', 'list', 'watch', 'download'],
+    repo: ['view', 'list', 'clone'],
+    release: ['view', 'list', 'download'],
+    workflow: ['view', 'list'],
+    label: ['list'],
+    search: ['*'],
+    browse: ['*'],
+    status: ['*'],
+    stack: ['view', 'list', 'status'],
+    cache: ['list'],
+    ruleset: ['view', 'list', 'check'],
+    project: ['view', 'list', 'field-list', 'item-list'],
+    gist: ['view', 'list'],
+    secret: ['list'],
+    variable: ['list', 'get'],
+    org: ['list'],
   }
   const ok = reads[a]
   if (!ok) return !['help', 'version', '--version', 'completion', 'config', 'extension', 'alias'].includes(a)
@@ -112,7 +146,15 @@ export function ghWrites(args: string[]): boolean {
 /** Before the server runs `cmd args`: refused (PublishOff) when it would send and may not now. */
 export function assertCommand(cmd: string, args: string[], repo?: string) {
   const name = cmd.split('/').pop()
-  if (name === 'git' && gitSends(args)) assertMayPublish(`git ${args.filter((x) => !x.startsWith('-')).slice(0, 2).join(' ')}`, currentGrant(), repo)
+  if (name === 'git' && gitSends(args))
+    assertMayPublish(
+      `git ${args
+        .filter((x) => !x.startsWith('-'))
+        .slice(0, 2)
+        .join(' ')}`,
+      currentGrant(),
+      repo,
+    )
   else if (name === 'gh' && ghWrites(args)) assertMayPublish(`gh ${args.slice(0, 2).join(' ')}`, currentGrant(), repo)
 }
 
@@ -120,8 +162,10 @@ export function assertCommand(cmd: string, args: string[], repo?: string) {
 // services, deploy hosts), the connection bank's bearer keys, Concierge's password. GitHub's stays (gh reads with it,
 // and its writes are refused by the gh wrapper), as do the provider's sign-in and what builds and tests need (a package
 // registry's token installs private packages). ponytail: by name; a key under a name not listed here is still handed on
-const WRITE_KEYS = /^(LINEAR_|SENTRY_|SLACK_|NOTION_|JIRA_|ATLASSIAN_|CONFLUENCE_|DISCORD_|TEAMS_|VERCEL_|NETLIFY_|SENDGRID_|TWILIO_|POSTMARK_|MAILGUN_|RESEND_|CONCIERGE_BANK_|CONCIERGE_PASSWORD$)|WEBHOOK|SMTP/i
-export const offEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => !WRITE_KEYS.test(k)))
+const WRITE_KEYS =
+  /^(LINEAR_|SENTRY_|SLACK_|NOTION_|JIRA_|ATLASSIAN_|CONFLUENCE_|DISCORD_|TEAMS_|VERCEL_|NETLIFY_|SENDGRID_|TWILIO_|POSTMARK_|MAILGUN_|RESEND_|CONCIERGE_BANK_|CONCIERGE_PASSWORD$)|WEBHOOK|SMTP/i
+export const offEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => !WRITE_KEYS.test(k)))
 
 // --- on: what you started by talking is published when it ends
 export const AUTO_TRIES = [5_000, 30_000, 120_000]
@@ -131,15 +175,31 @@ export const AUTO_TRIES = [5_000, 30_000, 120_000]
  * per run (`once`, the effects ledger). What it left is collected as its process closes, on the machine it ran on, so
  * it looks a few times (`ready`). Returns whether it will look.
  */
-export function publishWhenDone(run: { mine: boolean; done: boolean; byYou: boolean; clicked?: boolean }, key: string, d: { ready: () => boolean; publish: () => Promise<unknown>; once: (key: string) => boolean; tries?: number[]; repo?: string }): boolean {
+export function publishWhenDone(
+  run: { mine: boolean; done: boolean; byYou: boolean; clicked?: boolean },
+  key: string,
+  d: {
+    ready: () => boolean
+    publish: () => Promise<unknown>
+    once: (key: string) => boolean
+    tries?: number[]
+    repo?: string
+  },
+): boolean {
   if (!gateOn() || !publishOn() || !run.mine || !run.done || !run.byYou || run.clicked) return false
   const tries = d.tries ?? AUTO_TRIES
-  const at = (i: number) => setTimeout(() => {
-    if (!publishOn()) return // turned off meanwhile: it stays ready for your click
-    if (!d.ready()) { if (i + 1 < tries.length) at(i + 1); return }
-    if (!d.once(`autopub:${key}`)) return
-    void noGrant(() => withGrant('Publish, because publishing is on', d.publish, { by: 'switch', ...(d.repo && { repo: d.repo }) })).catch(() => {})
-  }, tries[i]).unref()
+  const at = (i: number) =>
+    setTimeout(() => {
+      if (!publishOn()) return // turned off meanwhile: it stays ready for your click
+      if (!d.ready()) {
+        if (i + 1 < tries.length) at(i + 1)
+        return
+      }
+      if (!d.once(`autopub:${key}`)) return
+      void noGrant(() =>
+        withGrant('Publish, because publishing is on', d.publish, { by: 'switch', ...(d.repo && { repo: d.repo }) }),
+      ).catch(() => {})
+    }, tries[i]).unref()
   at(0)
   return true
 }
@@ -160,13 +220,17 @@ export const CLICKS: [RegExp, string][] = [
 ]
 export function clickGrants(app: Hono<any, any, any>) {
   app.use('*', async (c, next) => {
-    const hit = c.req.method === 'POST' && c.req.header('sec-fetch-mode') ? CLICKS.find(([re]) => re.test(c.req.path)) : undefined
+    const hit =
+      c.req.method === 'POST' && c.req.header('sec-fetch-mode') ? CLICKS.find(([re]) => re.test(c.req.path)) : undefined
     if (!hit) return next()
-    const id = /^\/api\/prs\/([^/]+)\//.exec(c.req.path)?.[1], repo = id ? decodeURIComponent(id).split('#')[0] : undefined
+    const id = /^\/api\/prs\/([^/]+)\//.exec(c.req.path)?.[1],
+      repo = id ? decodeURIComponent(id).split('#')[0] : undefined
     return withGrant(hit[1], () => next(), { ...(repo?.includes('/') && { repo }) })
   })
 }
 
 // --- what a run is told
-export const OFF_NOTE = '\n\nPublishing is off: nothing leaves this machine in this run. Commit locally, mark fixes, draft replies; do not push, post, open or edit anything on GitHub or Linear. Tell the person what is ready to publish.'
-export const ON_NOTE = 'Publishing is on: Concierge publishes what you mark and draft when you finish; you need not ask.'
+export const OFF_NOTE =
+  '\n\nPublishing is off: nothing leaves this machine in this run. Commit locally, mark fixes, draft replies; do not push, post, open or edit anything on GitHub or Linear. Tell the person what is ready to publish.'
+export const ON_NOTE =
+  'Publishing is on: Concierge publishes what you mark and draft when you finish; you need not ask.'

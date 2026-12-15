@@ -16,13 +16,25 @@
 
 /** The Settings pages by id, as their nav names them: the one place a page's name is written. */
 export const SETTINGS = {
-  overview: 'How it works', roles: 'Roles', workflows: 'Workflows', skills: 'Skills', limits: 'Limits', accounts: 'Accounts', spend: 'Spend', compliance: 'Planning',
-  repos: 'Workspaces', connections: 'Connections', machines: 'Machines', appearance: 'Preferences', about: 'About',
+  overview: 'How it works',
+  roles: 'Roles',
+  workflows: 'Workflows',
+  skills: 'Skills',
+  limits: 'Limits',
+  accounts: 'Accounts',
+  spend: 'Spend',
+  compliance: 'Planning',
+  repos: 'Workspaces',
+  connections: 'Connections',
+  machines: 'Machines',
+  appearance: 'Preferences',
+  about: 'About',
 } as const
 export type SettingsPage = keyof typeof SETTINGS
 
 /** "Settings → Workspaces": how the app points at a page of Settings, so a renamed page can't leave old words behind. */
-export const inSettings = (page: SettingsPage, ...within: string[]) => ['Settings', SETTINGS[page], ...within].join(' → ')
+export const inSettings = (page: SettingsPage, ...within: string[]) =>
+  ['Settings', SETTINGS[page], ...within].join(' → ')
 
 /** What the same action is called wherever it is offered. */
 export const SAY = { stop: 'Stop', stopped: 'Run stopped', refresh: 'Refresh' } as const

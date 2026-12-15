@@ -7,6 +7,9 @@ const seen = new Set<string>()
 /** True on the first render of the first component to show `id`, false ever after (also for a later mount). */
 export function useOnce(id: string | undefined): boolean {
   const first = useRef<boolean>(undefined)
-  if (first.current === undefined) { first.current = !!id && !seen.has(id); if (id) seen.add(id) }
+  if (first.current === undefined) {
+    first.current = !!id && !seen.has(id)
+    if (id) seen.add(id)
+  }
   return first.current
 }

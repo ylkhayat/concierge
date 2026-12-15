@@ -16,4 +16,3 @@ export function chainsOf<P extends { base?: string; head?: string }>(prs: P[]): 
   }
   return out
 }
-

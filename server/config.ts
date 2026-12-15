@@ -9,7 +9,14 @@ import { fleet } from './fleet.ts'
 
 /** A skill a ticket run loads by rule (Config.exec.rules). `match`/`unless`: regular expressions over the ticket's
  *  title and description (case-insensitive). `bug`: only for a bug report, `env`: only about that environment. */
-export type SkillRule = { skill: string; why: string; match?: string; unless?: string; bug?: boolean; env?: 'prod' | 'dev' }
+export type SkillRule = {
+  skill: string
+  why: string
+  match?: string
+  unless?: string
+  bug?: boolean
+  env?: 'prod' | 'dev'
+}
 
 export type Config = {
   repos: Record<string, string> // "owner/repo" → its checkout: a folder name in this machine's working directory (WORK_DIR), or an absolute path
@@ -31,18 +38,29 @@ export type Config = {
   ciGate?: Record<string, string> // "owner/repo" → the check that decides its CI ("CI passed"): other checks, an autofix that fails by design, never turn a PR red (ci.ts)
   mergeOnGreen?: string[] // repositories whose Ship as one PR runs merge their PR themselves once its checks pass (your own projects)
   // Design's visuals (visuals.ts): per workspace (organization) and per repository, a repository's own first; none: off
-  visuals?: { orgs?: Record<string, import('./visuals.ts').VisualsMode>; repos?: Record<string, import('./visuals.ts').VisualsMode> }
+  visuals?: {
+    orgs?: Record<string, import('./visuals.ts').VisualsMode>
+    repos?: Record<string, import('./visuals.ts').VisualsMode>
+  }
   replyCaps?: Partial<Record<'answer' | 'edit' | 'change', number>> // most one reply run may spend, per route (replyRoute.ts)
   terminal: 'Terminal' | 'iTerm'
   // who does the work: a provider per kind of work, the order to fall back in when one is over its budget or limit,
   // a daily budget each, and the models OpenAI and Llama run (providers.ts)
   planRules?: Record<string, Partial<import('./planRules.ts').Rules>> // a workspace's planning rules, by its GitHub owner (planRules.ts)
-  connections?: { bankOnly?: boolean; scope?: Record<string, string[]>; talk?: string[]; use?: Record<string, Partial<Record<'agents' | 'discussions' | 'planner', boolean>>> } // use: what each connection is in for (launch.ts); talk: the switch before it, read as discussions and planner // scope: a connection's name → the workspaces (GitHub owners) whose runs may use it; none listed, every one (launch.ts reach). bankOnly: every run gets exactly the connection bank, nothing of the account's own (bank.ts)
+  connections?: {
+    bankOnly?: boolean
+    scope?: Record<string, string[]>
+    talk?: string[]
+    use?: Record<string, Partial<Record<'agents' | 'discussions' | 'planner', boolean>>>
+  } // use: what each connection is in for (launch.ts); talk: the switch before it, read as discussions and planner // scope: a connection's name → the workspaces (GitHub owners) whose runs may use it; none listed, every one (launch.ts reach). bankOnly: every run gets exactly the connection bank, nothing of the account's own (bank.ts)
   providers?: {
     use?: Partial<Record<import('./providers.ts').Work, string>>
     fallback?: string[]
     budgets?: Record<string, number>
-    models?: Record<string, { large?: string; small?: string; reading?: string; planner?: string; advisor?: string; subagents?: string }> // per account: agents (large), quick calls (small), and for Claude the deeper reads and plans; unset: inherit
+    models?: Record<
+      string,
+      { large?: string; small?: string; reading?: string; planner?: string; advisor?: string; subagents?: string }
+    > // per account: agents (large), quick calls (small), and for Claude the deeper reads and plans; unset: inherit
     stopAt?: number // how full (percent) a Claude plan window may get before its agents pause; 100: until Claude refuses
   }
   // accounts beyond the built-in Claude, OpenAI and Llama (or settings for those): each with its own sign-in (providers.ts)
@@ -60,7 +78,10 @@ export type Config = {
   // where each organization manages its work (orgs.ts), and what its plans are checked against (its own compliance
   // profile, readiness.ts profileFor; none: the shared one, or off for your personal one)
   // workspace: added as a workspace in Settings → Workspaces (one with watched repositories is one anyway)
-  orgs?: Record<string, { tracker?: 'linear' | 'github'; compliance?: import('./readiness.ts').Compliance; workspace?: boolean }>
+  orgs?: Record<
+    string,
+    { tracker?: 'linear' | 'github'; compliance?: import('./readiness.ts').Compliance; workspace?: boolean }
+  >
   skillSources?: string[] // git repositories of skills you added (onboarding, Settings → Skills): their skills reach the agents (setup.ts)
   // Exec mode: ship your Linear tickets with a command such as /my-exec
   exec: {
@@ -105,8 +126,31 @@ export type ExecAction = {
 
 // Reading from the shell: what agents glue their commands with (cd …; grep … | head). Claude Code checks each part of
 // a compound command, so one missing part denies it all. Nothing here writes, deletes or publishes.
-export const SHELL_READS = ['cd', 'ls', 'cat', 'head', 'tail', 'grep', 'rg', 'wc', 'sort', 'uniq', 'cut', 'diff', 'echo', 'printf', 'sed -n', 'basename', 'dirname', 'realpath', 'pwd', 'true',
-  'ps', 'date', 'stat'] // ps: is my test run still going; date/stat: how old is this file
+export const SHELL_READS = [
+  'cd',
+  'ls',
+  'cat',
+  'head',
+  'tail',
+  'grep',
+  'rg',
+  'wc',
+  'sort',
+  'uniq',
+  'cut',
+  'diff',
+  'echo',
+  'printf',
+  'sed -n',
+  'basename',
+  'dirname',
+  'realpath',
+  'pwd',
+  'true',
+  'ps',
+  'date',
+  'stat',
+] // ps: is my test run still going; date/stat: how old is this file
   .map((c) => `Bash(${c}:*)`)
 
 export const DEFAULTS: Config = {
@@ -122,52 +166,107 @@ export const DEFAULTS: Config = {
     teams: [],
     repoByPrefix: {},
     allowedTools: [
-      'Read', 'Grep', 'Glob', 'Edit', 'Write', 'Agent', 'Skill', 'ToolSearch', 'TodoWrite',
-      'Bash(git:*)', 'Bash(gh:*)', 'Bash(pnpm:*)', 'Bash(npx:*)', 'Bash(uv:*)', 'Bash(make:*)', 'Bash(curl:*)', 'Bash(claude:*)',
-      ...SHELL_READS, 'Bash(jq:*)', 'Bash(python3:*)', 'Bash(mkdir:*)', 'Bash(rm -rf /tmp:*)',
-      'mcp__plugin_productivity_linear', 'mcp__claude_ai_Linear', 'mcp__claude_ai_Sentry',
+      'Read',
+      'Grep',
+      'Glob',
+      'Edit',
+      'Write',
+      'Agent',
+      'Skill',
+      'ToolSearch',
+      'TodoWrite',
+      'Bash(git:*)',
+      'Bash(gh:*)',
+      'Bash(pnpm:*)',
+      'Bash(npx:*)',
+      'Bash(uv:*)',
+      'Bash(make:*)',
+      'Bash(curl:*)',
+      'Bash(claude:*)',
+      ...SHELL_READS,
+      'Bash(jq:*)',
+      'Bash(python3:*)',
+      'Bash(mkdir:*)',
+      'Bash(rm -rf /tmp:*)',
+      'mcp__plugin_productivity_linear',
+      'mcp__claude_ai_Linear',
+      'mcp__claude_ai_Sentry',
     ],
     actions: [
       {
-        id: 'proceed', label: 'Proceed with implementation', icon: 'play',
+        id: 'proceed',
+        label: 'Proceed with implementation',
+        icon: 'play',
         hint: 'Re-run with your decision to build now instead of refining further.',
-        prompt: '{command}\n\nDecision from the ticket owner, made in Concierge: proceed with the implementation of {id} now. '
-          + 'Treat the decisions in the latest human comments on {id} as settled and do not route it back to refinement; '
-          + 'put anything still open in the PR description instead. Remove the "Refinement" label.{note}',
+        prompt:
+          '{command}\n\nDecision from the ticket owner, made in Concierge: proceed with the implementation of {id} now. ' +
+          'Treat the decisions in the latest human comments on {id} as settled and do not route it back to refinement; ' +
+          'put anything still open in the PR description instead. Remove the "Refinement" label.{note}',
       },
     ],
   },
   agent: {
     review: {
       command: '/review-pr {number}',
-      instructions: 'Launched headless by Concierge. Prepare the review: start crit, print the line "crit is at http://localhost:<port>", '
-        + 'and author your findings as crit comments. Then end your turn with a short summary. Do not wait for Finish Review '
-        + 'and post nothing to GitHub unless the prompt says the reviewer asked. The reviewer will resume this session to finalize.',
+      instructions:
+        'Launched headless by Concierge. Prepare the review: start crit, print the line "crit is at http://localhost:<port>", ' +
+        'and author your findings as crit comments. Then end your turn with a short summary. Do not wait for Finish Review ' +
+        'and post nothing to GitHub unless the prompt says the reviewer asked. The reviewer will resume this session to finalize.',
     },
     revise: {
       command: '/revise {repo}#{number}',
-      instructions: 'Launched headless by Concierge for the PR author. Bring the reviewers\' open threads into crit, print the line '
-        + '"crit is at http://localhost:<port>", then end your turn with a short summary. Do not edit code, push, or post to GitHub '
-        + 'unless the prompt says the author asked to publish. The author will resume this session to fix and finalize.',
+      instructions:
+        "Launched headless by Concierge for the PR author. Bring the reviewers' open threads into crit, print the line " +
+        '"crit is at http://localhost:<port>", then end your turn with a short summary. Do not edit code, push, or post to GitHub ' +
+        'unless the prompt says the author asked to publish. The author will resume this session to fix and finalize.',
     },
-    post: 'The reviewer clicked "{event}" in Concierge: submit this review to GitHub now as event {event}.\n'
-      + 'Reviewer note: {note}\nGIF: {gif}\n'
-      + 'Both answers are here, so do not ask for them. You are headless and nobody can answer questions. '
-      + 'If something blocks submission, stop and explain it instead of asking. End with the review URL.',
-    publish: 'The author clicked "Push & reply" in Concierge. That is the explicit instruction to publish: push the fix commits. '
-      + 'The drafted replies are posted by Concierge, not by you: list them in your final message. Never rewrite published history. If nothing is fixed or drafted yet, say so and publish nothing. '
-      + 'You are headless and nobody can answer questions. If something blocks publishing, stop and explain it instead of asking. End with the PR URL.',
+    post:
+      'The reviewer clicked "{event}" in Concierge: submit this review to GitHub now as event {event}.\n' +
+      'Reviewer note: {note}\nGIF: {gif}\n' +
+      'Both answers are here, so do not ask for them. You are headless and nobody can answer questions. ' +
+      'If something blocks submission, stop and explain it instead of asking. End with the review URL.',
+    publish:
+      'The author clicked "Push & reply" in Concierge. That is the explicit instruction to publish: push the fix commits. ' +
+      'The drafted replies are posted by Concierge, not by you: list them in your final message. Never rewrite published history. If nothing is fixed or drafted yet, say so and publish nothing. ' +
+      'You are headless and nobody can answer questions. If something blocks publishing, stop and explain it instead of asking. End with the PR URL.',
     allowedTools: [
-      'Read', 'Grep', 'Glob', 'Agent', 'Write', 'Edit', 'Skill', 'ToolSearch', 'TodoWrite',
-      'Bash(gh:*)', 'Bash(git:*)', 'Bash(crit:*)', 'Bash(nohup crit:*)', 'Bash(jq:*)', 'Bash(python3:*)',
+      'Read',
+      'Grep',
+      'Glob',
+      'Agent',
+      'Write',
+      'Edit',
+      'Skill',
+      'ToolSearch',
+      'TodoWrite',
+      'Bash(gh:*)',
+      'Bash(git:*)',
+      'Bash(crit:*)',
+      'Bash(nohup crit:*)',
+      'Bash(jq:*)',
+      'Bash(python3:*)',
       // shell glue the review skills use; nothing here can delete or publish
-      'Bash(mkdir:*)', 'Bash(export:*)', 'Bash(curl -s:*)', 'Bash(sleep:*)', 'Bash(seq:*)', 'Bash(tr:*)', ...SHELL_READS,
-      'Bash(npm:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)', 'Bash(bun:*)',
+      'Bash(mkdir:*)',
+      'Bash(export:*)',
+      'Bash(curl -s:*)',
+      'Bash(sleep:*)',
+      'Bash(seq:*)',
+      'Bash(tr:*)',
+      ...SHELL_READS,
+      'Bash(npm:*)',
+      'Bash(pnpm:*)',
+      'Bash(yarn:*)',
+      'Bash(bun:*)',
     ],
   },
 }
 
-type UserConfig = Partial<Omit<Config, 'agent' | 'exec'>> & { exec?: Partial<Config['exec']> } & { agent?: Partial<Omit<Config['agent'], 'review' | 'revise'>> & { review?: Partial<Config['agent']['review']>; revise?: Partial<Config['agent']['revise']> } }
+type UserConfig = Partial<Omit<Config, 'agent' | 'exec'>> & { exec?: Partial<Config['exec']> } & {
+  agent?: Partial<Omit<Config['agent'], 'review' | 'revise'>> & {
+    review?: Partial<Config['agent']['review']>
+    revise?: Partial<Config['agent']['revise']>
+  }
+}
 
 // Saved by the onboarding / Settings in the app; nobody needs to edit it by hand.
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json')
@@ -194,9 +293,16 @@ export const CODE_DIR_SET = !!(process.env.DECK_CODE || process.env.CODE_DIR)
 /** This machine's working directory: where its repositories live, and where a missing one is cloned (each machine's
  *  CODE_DIR, mounted in the container at DECK_CODE). Neither: ~/code on a native install that has one, else
  *  Concierge's own codebases folder in its state (docker-compose.yml mounts the same one). */
-export const WORK_DIR = expand(process.env.DECK_CODE || process.env.CODE_DIR || (!process.env.CLAUDE_CONFIG_DIR && existsSync(join(homedir(), 'code')) ? '~/code' : join(STATE_DIR, 'codebases')))
+export const WORK_DIR = expand(
+  process.env.DECK_CODE ||
+    process.env.CODE_DIR ||
+    (!process.env.CLAUDE_CONFIG_DIR && existsSync(join(homedir(), 'code')) ? '~/code' : join(STATE_DIR, 'codebases')),
+)
 /** A repository's checkout on this machine: a bare folder name sits in the working directory. */
-export const repoPath = (v: string) => { const p = expand(v); return isAbsolute(p) ? p : join(WORK_DIR, p) }
+export const repoPath = (v: string) => {
+  const p = expand(v)
+  return isAbsolute(p) ? p : join(WORK_DIR, p)
+}
 /** Concierge's own clones, on every machine: agents never work in the person's clones, and in Docker they sit on a volume
  *  of the container's own (git through the macOS bind mount took minutes per worktree, there seconds). A native install
  *  keeps them in its state. DECK_CLONES= (empty) works in the configured clones instead. */
@@ -213,14 +319,31 @@ export async function makeClones() {
   const { promisify } = await import('node:util')
   const { rm, access, rename } = await import('node:fs/promises')
   const run = promisify(execFile)
-  const git = (...a: string[]) => run('git', a, { timeout: 3 * 3600_000, maxBuffer: 1 << 24, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).then((r) => r.stdout.trim())
+  const git = (...a: string[]) =>
+    run('git', a, {
+      timeout: 3 * 3600_000,
+      maxBuffer: 1 << 24,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    }).then((r) => r.stdout.trim())
   for (const [k, v] of Object.entries(user.repos ?? {})) {
-    const src = repoPath(v), dest = ownClone(k)
+    const src = repoPath(v),
+      dest = ownClone(k)
     if (ready.has(k)) continue
     // a repo this machine has no clone of (one allowed only elsewhere): nothing to copy, nothing to say
-    if (!(await access(src).then(() => true, () => false))) continue
+    if (
+      !(await access(src).then(
+        () => true,
+        () => false,
+      ))
+    )
+      continue
     try {
-      if (!(await access(join(dest, '.git')).then(() => true, () => false))) {
+      if (
+        !(await access(join(dest, '.git')).then(
+          () => true,
+          () => false,
+        ))
+      ) {
         const url = await git('-C', src, 'remote', 'get-url', 'origin')
         await rm(dest + '.part', { recursive: true, force: true })
         // its objects from the clone on disk, only what that lacks from GitHub (a fresh download is minutes and gigabytes)
@@ -232,13 +355,32 @@ export async function makeClones() {
       // its packages, before anything works in it: the repo's own commit hooks (husky: oxfmt, lint-staged) run from
       // them, and every worktree inside the clone finds them by walking up. Scripts off: the hooks need the tools, not
       // their native builds
-      if (!(await access(join(dest, 'node_modules')).then(() => true, () => false))) {
-        const has = (f: string) => access(join(dest, f)).then(() => true, () => false)
-        const inst = await has('pnpm-lock.yaml') ? ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--ignore-scripts']
-          : await has('yarn.lock') ? ['yarn', 'install', '--frozen-lockfile', '--ignore-scripts'] : await has('package-lock.json') ? ['npm', 'ci', '--ignore-scripts'] : undefined
+      if (
+        !(await access(join(dest, 'node_modules')).then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        const has = (f: string) =>
+          access(join(dest, f)).then(
+            () => true,
+            () => false,
+          )
+        const inst = (await has('pnpm-lock.yaml'))
+          ? ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--ignore-scripts']
+          : (await has('yarn.lock'))
+            ? ['yarn', 'install', '--frozen-lockfile', '--ignore-scripts']
+            : (await has('package-lock.json'))
+              ? ['npm', 'ci', '--ignore-scripts']
+              : undefined
         if (inst) {
           console.log(`own clone ${k}: installing its packages (${inst.join(' ')})`)
-          await run(inst[0], inst.slice(1), { cwd: dest, timeout: 3600_000, maxBuffer: 1 << 26, env: { ...process.env, CI: '1' } })
+          await run(inst[0], inst.slice(1), {
+            cwd: dest,
+            timeout: 3600_000,
+            maxBuffer: 1 << 26,
+            env: { ...process.env, CI: '1' },
+          })
         }
       }
       // marks made in the old clone since: copied every start until nothing is left there to copy
@@ -247,31 +389,53 @@ export async function makeClones() {
       // the PR finds a commit still waiting to be pushed. Only ever moved forward (no +): never over what this clone has
       // since. Your own branches stay in your clone
       const trees = await git('-C', src, 'worktree', 'list', '--porcelain').catch(() => '')
-      const agents = new Set(trees.split('\n\n').filter((b) => b.match(/^worktree (.+)$/m)?.[1]?.startsWith(STATE_DIR + '/'))
-        .map((b) => b.match(/^branch refs\/heads\/(.+)$/m)?.[1]).filter((b): b is string => !!b))
-      for (const b of (await git('-C', src, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/revise-*').catch(() => '')).split('\n')) if (b) agents.add(b)
-      if (agents.size) await git('-C', dest, 'fetch', '-q', src, ...[...agents].map((b) => `refs/heads/${b}:refs/heads/${b}`)).catch(() => '')
+      const agents = new Set(
+        trees
+          .split('\n\n')
+          .filter((b) => b.match(/^worktree (.+)$/m)?.[1]?.startsWith(STATE_DIR + '/'))
+          .map((b) => b.match(/^branch refs\/heads\/(.+)$/m)?.[1])
+          .filter((b): b is string => !!b),
+      )
+      for (const b of (
+        await git('-C', src, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/revise-*').catch(() => '')
+      ).split('\n'))
+        if (b) agents.add(b)
+      if (agents.size)
+        await git('-C', dest, 'fetch', '-q', src, ...[...agents].map((b) => `refs/heads/${b}:refs/heads/${b}`)).catch(
+          () => '',
+        )
       ready.add(k)
       Object.assign(config, resolve(user))
       console.log(`own clone ready: ${k} at ${dest}`)
-    } catch (e) { console.error(`own clone of ${k} failed (it keeps using ${src}):`, (e as Error).message) }
+    } catch (e) {
+      console.error(`own clone of ${k} failed (it keeps using ${src}):`, (e as Error).message)
+    }
   }
 }
 /** The clones repos used before their own one: the worktrees made there (and runs still in them) belong to those. */
 export const formerRepos = (): Record<string, string> =>
-  Object.fromEntries(Object.entries(user.repos ?? {}).filter(([k]) => ready.has(k)).map(([k, v]) => [k, repoPath(v)]).filter(([k, p]) => p !== ownClone(k)))
+  Object.fromEntries(
+    Object.entries(user.repos ?? {})
+      .filter(([k]) => ready.has(k))
+      .map(([k, v]) => [k, repoPath(v)])
+      .filter(([k, p]) => p !== ownClone(k)),
+  )
 function resolve(u: UserConfig): Config {
   return {
-    ...DEFAULTS, ...u,
+    ...DEFAULTS,
+    ...u,
     // was `company` before it was the compliance profile: read from there until the next save moves it
     compliance: u.compliance ?? (u as { company?: Config['compliance'] }).company,
     exec: { ...DEFAULTS.exec, ...u.exec },
     agent: {
-      ...DEFAULTS.agent, ...u.agent,
+      ...DEFAULTS.agent,
+      ...u.agent,
       review: { ...DEFAULTS.agent.review, ...u.agent?.review },
       revise: { ...DEFAULTS.agent.revise, ...u.agent?.revise },
     },
-    repos: Object.fromEntries(Object.entries(u.repos ?? {}).map(([k, v]) => [k, ready.has(k) ? ownClone(k) : repoPath(v)])),
+    repos: Object.fromEntries(
+      Object.entries(u.repos ?? {}).map(([k, v]) => [k, ready.has(k) ? ownClone(k) : repoPath(v)]),
+    ),
     ...(setting('PORT') && { port: Number(setting('PORT')) }),
   }
 }
@@ -286,14 +450,31 @@ const withReads = (l: string[]) => [...new Set([...l, ...SHELL_READS])]
 // a settings file written before SHELL_READS existed has its own review list, which replaces the defaults: add them
 if (user.agent?.allowedTools && SHELL_READS.some((t) => !user.agent!.allowedTools!.includes(t)))
   queueMicrotask(() => saveConfig({ agent: { allowedTools: withReads(user.agent!.allowedTools!) } }))
-if ([user.exec?.allowedTools, ...(user.exec?.actions ?? []).map((a) => a.allowedTools)].some((l) => l && SHELL_READS.some((t) => !l.includes(t))))
-  queueMicrotask(() => saveConfig({ exec: {
-    ...(user.exec?.allowedTools && { allowedTools: withReads(user.exec.allowedTools) }),
-    ...(user.exec?.actions && { actions: user.exec.actions.map((a) => (a.allowedTools ? { ...a, allowedTools: withReads(a.allowedTools) } : a)) }),
-  } }))
+if (
+  [user.exec?.allowedTools, ...(user.exec?.actions ?? []).map((a) => a.allowedTools)].some(
+    (l) => l && SHELL_READS.some((t) => !l.includes(t)),
+  )
+)
+  queueMicrotask(() =>
+    saveConfig({
+      exec: {
+        ...(user.exec?.allowedTools && { allowedTools: withReads(user.exec.allowedTools) }),
+        ...(user.exec?.actions && {
+          actions: user.exec.actions.map((a) =>
+            a.allowedTools ? { ...a, allowedTools: withReads(a.allowedTools) } : a,
+          ),
+        }),
+      },
+    }),
+  )
 
 export function saveConfig(patch: UserConfig) {
-  user = { ...user, ...patch, ...(patch.agent && { agent: { ...user.agent, ...patch.agent } }), ...(patch.exec && { exec: { ...user.exec, ...patch.exec } }) }
+  user = {
+    ...user,
+    ...patch,
+    ...(patch.agent && { agent: { ...user.agent, ...patch.agent } }),
+    ...(patch.exec && { exec: { ...user.exec, ...patch.exec } }),
+  }
   // a worker (another machine is the control plane) keeps it in memory only: config.json syncs, and two machines
   // writing it at once would leave conflict copies. The control plane writes the same change
   if (!fleet.elsewhere()) write(user)
@@ -301,15 +482,25 @@ export function saveConfig(patch: UserConfig) {
 }
 
 /** Fill {placeholders}; unknown ones are left as-is. */
-export const fill = (t: string, vars: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
+export const fill = (t: string, vars: Record<string, string | number>) =>
+  t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
 
-export const workspaces = (): Workspace[] => config.workspaces?.length ? config.workspaces : config.exec.command ? ['review', 'exec'] : ['review']
+export const workspaces = (): Workspace[] =>
+  config.workspaces?.length ? config.workspaces : config.exec.command ? ['review', 'exec'] : ['review']
 
 let readAt = 0
 /** config.json as another machine saved it (the file syncs): read again when it changed. */
 export async function reloadConfig() {
-  const m = await stat(CONFIG_FILE).then((s) => s.mtimeMs, () => 0)
+  const m = await stat(CONFIG_FILE).then(
+    (s) => s.mtimeMs,
+    () => 0,
+  )
   if (!m || m === readAt) return
   readAt = m
-  try { user = JSON.parse(await readFile(CONFIG_FILE, 'utf8')); Object.assign(config, resolve(user)) } catch { /* mid-sync: next time */ }
+  try {
+    user = JSON.parse(await readFile(CONFIG_FILE, 'utf8'))
+    Object.assign(config, resolve(user))
+  } catch {
+    /* mid-sync: next time */
+  }
 }

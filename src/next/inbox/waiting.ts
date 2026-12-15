@@ -40,14 +40,30 @@ const short = (repo: string) => repo.split('/')[1] ?? repo
 export function prRow(p: PrView, rules: Rules): { rank: Rank; why: string; tone: Tone } | undefined {
   if (p.closed || p.aside || busy(p)) return undefined // done, put aside, or an agent has it: nothing for you yet
   if (p.flow.state === 'asks') return { rank: 'asks', why: 'Asked you a question', tone: 'wait' }
-  if (p.flow.state === 'failed' || p.status === 'failed' || p.status === 'interrupted') return { rank: 'failed', why: p.status === 'interrupted' ? 'Its run was interrupted' : 'Its run failed', tone: 'fail' }
+  if (p.flow.state === 'failed' || p.status === 'failed' || p.status === 'interrupted')
+    return {
+      rank: 'failed',
+      why: p.status === 'interrupted' ? 'Its run was interrupted' : 'Its run failed',
+      tone: 'fail',
+    }
   if (p.flow.state === 'tool-failed') return { rank: 'failed', why: 'A tool run on it failed', tone: 'fail' }
   if (p.mine && p.flow.state === 'ci-failed') return { rank: 'yours', why: 'CI is red', tone: 'fail' }
   if (p.mine && rules.waiting(p)) {
     const threads = p.awaiting || p.unresolved || 0
-    return { rank: 'yours', why: threads ? `${n(threads, 'review thread')} to answer` : p.status === 'approved' ? 'Approved: yours to merge' : 'New feedback to read', tone: 'wait' }
+    return {
+      rank: 'yours',
+      why: threads
+        ? `${n(threads, 'review thread')} to answer`
+        : p.status === 'approved'
+          ? 'Approved: yours to merge'
+          : 'New feedback to read',
+      tone: 'wait',
+    }
   }
-  if (!p.mine && rules.waiting(p)) return p.status === 'in-review' ? { rank: 'partway', why: 'You are partway through this review', tone: 'idle' } : { rank: 'review', why: 'Waits for your review', tone: 'run' }
+  if (!p.mine && rules.waiting(p))
+    return p.status === 'in-review'
+      ? { rank: 'partway', why: 'You are partway through this review', tone: 'idle' }
+      : { rank: 'review', why: 'Waits for your review', tone: 'run' }
   return undefined
 }
 
@@ -55,28 +71,73 @@ export function ticketRow(t: TicketView, rules: Rules): { rank: Rank; why: strin
   if (t.dimmed || t.aside || t.busy) return undefined
   const g = rules.ticketGroup(t)
   if (g === 'needs-you') return { rank: 'asks', why: 'Asked you a question', tone: 'wait' }
-  if (g === 'failed') return { rank: 'failed', why: `Its run failed${t.run?.phase && t.run.phase !== 'done' ? ` while ${phaseDoing(t.run.phase).toLowerCase()}` : ''}`, tone: 'fail' }
+  if (g === 'failed')
+    return {
+      rank: 'failed',
+      why: `Its run failed${t.run?.phase && t.run.phase !== 'done' ? ` while ${phaseDoing(t.run.phase).toLowerCase()}` : ''}`,
+      tone: 'fail',
+    }
   if (g === 'tend') {
-    const red = t.pr?.ci === 'failure', threads = t.pr?.openThreads ?? 0
-    return { rank: 'yours', why: red ? `CI is red on its PR${threads ? `, ${n(threads, 'thread')} to answer` : ''}` : threads ? `${n(threads, 'review thread')} to answer` : 'Its PR needs fixing', tone: red ? 'fail' : 'wait' }
+    const red = t.pr?.ci === 'failure',
+      threads = t.pr?.openThreads ?? 0
+    return {
+      rank: 'yours',
+      why: red
+        ? `CI is red on its PR${threads ? `, ${n(threads, 'thread')} to answer` : ''}`
+        : threads
+          ? `${n(threads, 'review thread')} to answer`
+          : 'Its PR needs fixing',
+      tone: red ? 'fail' : 'wait',
+    }
   }
   // ready to pick and nothing has touched it: no run, queued nowhere, no PR open
-  if (g === 'todo' && !t.queued && !t.run && !t.prs.length) return { rank: 'start', why: 'Yours to start', tone: 'idle' }
+  if (g === 'todo' && !t.queued && !t.run && !t.prs.length)
+    return { rank: 'start', why: 'Yours to start', tone: 'idle' }
   return undefined
 }
 
 /** Everything that waits on you, the one to take first first. Newest first within a rank. */
 export function inboxOf(prs: PrView[], tickets: TicketView[], rules: Rules): Item[] {
   const out: Item[] = []
-  for (const p of prs) { const r = prRow(p, rules); if (r) out.push({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, ...r }) }
-  for (const t of tickets) { const r = ticketRow(t, rules); if (r) out.push({ key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.lastComment && r.rank === 'asks' ? t.lastComment.at : t.updatedAt, ref: t.id, ...r }) }
-  return out.sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key))
+  for (const p of prs) {
+    const r = prRow(p, rules)
+    if (r)
+      out.push({
+        key: `pr:${p.id}`,
+        kind: 'pr',
+        id: p.id,
+        title: p.title,
+        at: p.updatedAt,
+        ref: `${short(p.repo)}#${p.number}`,
+        ...r,
+      })
+  }
+  for (const t of tickets) {
+    const r = ticketRow(t, rules)
+    if (r)
+      out.push({
+        key: `ticket:${t.id}`,
+        kind: 'ticket',
+        id: t.id,
+        title: t.title,
+        at: t.lastComment && r.rank === 'asks' ? t.lastComment.at : t.updatedAt,
+        ref: t.id,
+        ...r,
+      })
+  }
+  return out.sort(
+    (a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key),
+  )
 }
 
 /** What shipped today (local day of `now`): PRs of yours merged, and tickets done. */
 export function shippedToday(prs: PrView[], tickets: TicketView[], now: number) {
-  const day = new Date(now).toDateString(), today = (iso?: string) => !!iso && new Date(iso).toDateString() === day
-  return prs.filter((p) => p.mine && p.merged && today(p.closedAt)).length + tickets.filter((t) => t.closed && t.stateType !== 'canceled' && today(t.doneAt)).length
+  const day = new Date(now).toDateString(),
+    today = (iso?: string) => !!iso && new Date(iso).toDateString() === day
+  return (
+    prs.filter((p) => p.mine && p.merged && today(p.closedAt)).length +
+    tickets.filter((t) => t.closed && t.stateType !== 'canceled' && today(t.doneAt)).length
+  )
 }
 
 /** What kind a row is, in the words the rows use (without the numbers, the phase and the ticket's PR): "2 review threads
@@ -93,7 +154,12 @@ export type Summary = { title: string; n: number; kinds: Kind[] }
 export function summaryOf(items: Item[]): Summary[] {
   const group = (title: string, of: Item[]): Summary => {
     const by = new Map<string, Kind>()
-    for (const i of of) { const label = kindWords(i.why), k = by.get(label); if (k) k.n++; else by.set(label, { label, tone: i.tone, n: 1, first: i }) }
+    for (const i of of) {
+      const label = kindWords(i.why),
+        k = by.get(label)
+      if (k) k.n++
+      else by.set(label, { label, tone: i.tone, n: 1, first: i })
+    }
     return { title, n: of.length, kinds: [...by.values()] }
   }
   return [group('Needs you', needsYou(items)), group('To review', toReview(items))].filter((g) => g.n)
@@ -103,9 +169,15 @@ export function summaryOf(items: Item[]): Summary[] {
  *  feedback". Empty when nothing is left. Counts what is "next" too, in its own words, so it says everything the list does. */
 export function thenOf(rest: Pick<Item, 'rank'>[]): string {
   const WORDS: Record<Rank, [string, string]> = {
-    asks: ['question', 'questions'], failed: ['failed run', 'failed runs'], yours: ['PR with feedback', 'PRs with feedback'],
-    review: ['PR to review', 'PRs to review'], partway: ['review in progress', 'reviews in progress'], start: ['ticket to start', 'tickets to start'],
+    asks: ['question', 'questions'],
+    failed: ['failed run', 'failed runs'],
+    yours: ['PR with feedback', 'PRs with feedback'],
+    review: ['PR to review', 'PRs to review'],
+    partway: ['review in progress', 'reviews in progress'],
+    start: ['ticket to start', 'tickets to start'],
   }
-  const parts = RANKS.map((r) => ({ r, k: rest.filter((i) => i.rank === r).length })).filter((x) => x.k).map(({ r, k }, i) => `${k}${i === 0 ? ' more' : ''} ${WORDS[r][k === 1 ? 0 : 1]}`)
+  const parts = RANKS.map((r) => ({ r, k: rest.filter((i) => i.rank === r).length }))
+    .filter((x) => x.k)
+    .map(({ r, k }, i) => `${k}${i === 0 ? ' more' : ''} ${WORDS[r][k === 1 ? 0 : 1]}`)
   return parts.length ? `then ${parts.join(', ')}` : ''
 }

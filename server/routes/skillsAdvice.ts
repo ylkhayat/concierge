@@ -14,28 +14,54 @@ export function skillsAdviceRoutes(app: App) {
   app.get('/skills/advice', (c) => {
     const name = c.req.query('name')
     const k = name ? `improve:${name}` : 'suggest'
-    return c.json({ result: name ? advice().improve[name] : advice().suggest, busy: advising.has(k) && advising.get(k) === undefined, error: advising.get(k) })
+    return c.json({
+      result: name ? advice().improve[name] : advice().suggest,
+      busy: advising.has(k) && advising.get(k) === undefined,
+      error: advising.get(k),
+    })
   })
   app.post('/skills/improve', async (c) => {
     const { name, days } = await c.req.json<{ name: string; days?: number }>()
-    try { mustChange(String(name)) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
+    try {
+      mustChange(String(name))
+    } catch (e) {
+      return c.json({ error: (e as Error).message }, 400)
+    }
     const k = `improve:${name}`
     if (advising.has(k) && advising.get(k) === undefined) return c.json({ busy: true })
     advising.set(k, undefined)
-    improveSkill(String(name), Math.min(90, Number(days) || 30))
-      .then((r) => { advice().improve[String(name)] = r; save(); advising.delete(k) }, (e: Error) => advising.set(k, e.message))
+    improveSkill(String(name), Math.min(90, Number(days) || 30)).then(
+      (r) => {
+        advice().improve[String(name)] = r
+        save()
+        advising.delete(k)
+      },
+      (e: Error) => advising.set(k, e.message),
+    )
     return c.json({ busy: true })
   })
   app.post('/skills/remove', async (c) => {
     const { name } = await c.req.json<{ name: string }>()
-    try { mustChange(String(name)); return c.json({ said: await removeSkill(String(name)) }) } catch (e) { return c.json({ error: (e as Error).message }, 400) }
+    try {
+      mustChange(String(name))
+      return c.json({ said: await removeSkill(String(name)) })
+    } catch (e) {
+      return c.json({ error: (e as Error).message }, 400)
+    }
   })
   app.post('/skills/suggest', async (c) => {
     const { days } = await c.req.json<{ days?: number }>().catch(() => ({ days: 30 }))
     if (advising.has('suggest') && advising.get('suggest') === undefined) return c.json({ busy: true })
     advising.set('suggest', undefined)
     const d = Math.min(90, Number(days) || 30)
-    suggestSkills(d).then((r) => { advice().suggest = { ...r, at: new Date().toISOString(), days: d }; save(); advising.delete('suggest') }, (e: Error) => advising.set('suggest', e.message))
+    suggestSkills(d).then(
+      (r) => {
+        advice().suggest = { ...r, at: new Date().toISOString(), days: d }
+        save()
+        advising.delete('suggest')
+      },
+      (e: Error) => advising.set('suggest', e.message),
+    )
     return c.json({ busy: true })
   })
 }

@@ -1,160 +1,543 @@
-@import "tailwindcss";
-@import "./design/tokens.css"; /* every colour, size, corner and curve: the one file to change */
-@import "./design/recipes.css"; /* buttons, cards, labels: each shape once */
+@import 'tailwindcss';
+@import './design/tokens.css'; /* every colour, size, corner and curve: the one file to change */
+@import './design/recipes.css'; /* buttons, cards, labels: each shape once */
 
 /* theme is a class on <html>, set before paint by index.html and toggled in Settings */
 @custom-variant dark (&:where(.dark, .dark *));
 
-html { font-feature-settings: "cv11", "ss01"; font-optical-sizing: auto; }
+html {
+  font-feature-settings: 'cv11', 'ss01';
+  font-optical-sizing: auto;
+}
 
-:root { color-scheme: light; --z: 1; }
-:root.dark { color-scheme: dark; }
+:root {
+  color-scheme: light;
+  --z: 1;
+}
+:root.dark {
+  color-scheme: dark;
+}
 /* theme switch: every color eases instead of snapping */
-:root.theming, :root.theming * { transition: background-color 250ms, border-color 250ms, color 250ms, fill 250ms !important; }
-::selection { background: color-mix(in oklch, var(--accent) 25%, transparent); }
-
+:root.theming,
+:root.theming * {
+  transition:
+    background-color 250ms,
+    border-color 250ms,
+    color 250ms,
+    fill 250ms !important;
+}
+::selection {
+  background: color-mix(in oklch, var(--accent) 25%, transparent);
+}
 
 /* thin, quiet scrollbars that show on hover */
-* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-*:hover { scrollbar-color: rgb(161 161 170 / 0.4) transparent; }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover {
+  scrollbar-color: rgb(161 161 170 / 0.4) transparent;
+}
 
-@keyframes fade-out { to { opacity: 0; } }
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
 /* a page just opened (Detail, App.tsx): its parts arrive with it, not in a second wave of their own. Their entrance is
    made instant, not removed: removed, it started the moment .fresh came off (an animation given back is a new one),
    so a second after a PR opened its panel and cards dipped 3px and flashed. One that ran in no time stays over */
-.fresh :is(.lane-new, [class*='detail-in'], [class*='pop-in'], [class*='toast-in']) { animation-duration: 0s; animation-delay: 0s; }
-@keyframes fade-in { from { opacity: 0; } }
-@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
-@keyframes drawer-in-left { from { transform: translateX(-24px); opacity: 0; } }
+.fresh :is(.lane-new, [class*='detail-in'], [class*='pop-in'], [class*='toast-in']) {
+  animation-duration: 0s;
+  animation-delay: 0s;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes drawer-in-left {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
 /* iOS zooms into any field under 16px when you tap it: on a phone fields are 16px */
-@media (max-width: 767px) { input, textarea, select { font-size: 16px !important; } }
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
 /* taps act at once on touch screens, without the grey flash */
-html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+html {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
 /* a phone: the app is one fixed frame whose panes scroll, so a pull past an end never drags the whole app (rubber band,
    pull-to-refresh), nothing ever scrolls the page sideways, and iOS doesn't enlarge text on a turn to landscape */
-html, body { overscroll-behavior: none; overflow-x: clip; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html,
+body {
+  overscroll-behavior: none;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 @media (max-width: 767px) {
   /* a pane that scrolls keeps its pull to itself and glides on (momentum) */
-  .overflow-y-auto, .overflow-auto { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+  .overflow-y-auto,
+  .overflow-auto {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
 }
-@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
-@keyframes detail-in { from { opacity: 0.35; transform: translateY(3px); } }
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes detail-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+}
 /* the open ticket landed in another group: a brief glow where it is now */
-@keyframes moved { 0%, 40% { background: color-mix(in oklch, var(--accent) 30%, transparent); } }
+@keyframes moved {
+  0%,
+  40% {
+    background: color-mix(in oklch, var(--accent) 30%, transparent);
+  }
+}
 /* Explain map: boxes that appear pop in; boxes that move glide to their new place */
-@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
 /* Plans: a box the agent just added grows in, and the tree slides to make room for it */
 /* a thread just opened on another PR or ticket (ThreadLayout): it appears, nothing in it animates in */
 /* …except what says "working": a spinner, a busy button's (its ::after), a skeleton. This rule froze them for the
    half second a PR was opening, exactly while its parts were loading, so the page looked stuck */
-[data-still] *:not(.animate-spin, .spinner, .skeleton), [data-still] *::before, [data-still] *:not([data-busy])::after { animation: none !important; transition: none !important; }
+[data-still] *:not(.animate-spin, .spinner, .skeleton),
+[data-still] *::before,
+[data-still] *:not([data-busy])::after {
+  animation: none !important;
+  transition: none !important;
+}
 /* Plans' stream: a stream draws itself in, its pebbles drop in after */
-@keyframes stream-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes pebble-in { from { opacity: 0; transform: scale(0.4); transform-box: fill-box; transform-origin: center; } }
-.react-flow__node { transition: transform 360ms var(--ease-snappy), width 360ms var(--ease-snappy), height 360ms var(--ease-snappy); }
-.react-flow__viewport.dragging .react-flow__node { transition: none; }
-@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@keyframes stream-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pebble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+.react-flow__node {
+  transition:
+    transform 360ms var(--ease-snappy),
+    width 360ms var(--ease-snappy),
+    height 360ms var(--ease-snappy);
+}
+.react-flow__viewport.dragging .react-flow__node {
+  transition: none;
+}
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
 /* a button armed for a second click: its wash drains away, its label slides up */
-@keyframes arm { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-@keyframes arm-label { from { opacity: 0; transform: translateY(6px); } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes arm {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes arm-label {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
 /* Design's lenses: the next one slides in from the side it sits on (--lens-from: -1 left, 1 right), out of a soft blur */
-@keyframes lens-in { from { opacity: 0; transform: translateX(calc(var(--lens-from, 1) * 14px)); filter: blur(3px); } }
+@keyframes lens-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--lens-from, 1) * 14px));
+    filter: blur(3px);
+  }
+}
 /* an annotation lands: its outline draws in, its number pops */
-@keyframes mark-in { from { opacity: 0; transform: scale(1.06); } }
+@keyframes mark-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; }
+  *,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+    transition: none !important;
+  }
   /* a spinner is the one sign that something is working: stopped, the page looks stuck. It keeps turning, slowly */
-  .animate-spin { animation: spin 1.6s linear infinite !important; }
-  .spinner, [data-busy]::after { animation: busy-spin 1.6s linear infinite !important; }
+  .animate-spin {
+    animation: spin 1.6s linear infinite !important;
+  }
+  .spinner,
+  [data-busy]::after {
+    animation: busy-spin 1.6s linear infinite !important;
+  }
 }
 /* No hover (a tablet, a phone): what a row shows on hover is simply shown, and what it hides on hover (the time the
    actions take the place of) is hidden, so no control is out of reach of a finger. */
 @media (hover: none) {
-  [class*="group-hover:visible"], [class*="group-hover/"][class*=":visible"] { visibility: visible; }
-  [class*="group-hover:invisible"] { visibility: hidden; }
-  [class*="group-hover:opacity-100"], [class*="group-hover/"][class*=":opacity-100"] { opacity: 1; }
+  [class*='group-hover:visible'],
+  [class*='group-hover/'][class*=':visible'] {
+    visibility: visible;
+  }
+  [class*='group-hover:invisible'] {
+    visibility: hidden;
+  }
+  [class*='group-hover:opacity-100'],
+  [class*='group-hover/'][class*=':opacity-100'] {
+    opacity: 1;
+  }
 }
 
 /* GitHub-rendered PR body */
-.prose { font-size: var(--text-body); line-height: 1.65; color: var(--color-zinc-700); overflow-wrap: anywhere; }
-.prose > :first-child { margin-top: 0; }
-.prose :where(p, ul, ol, pre, blockquote, table, details) { margin: 0.75em 0; }
-.prose :where(h1, h2, h3, h4) { margin: 1.4em 0 0.5em; font-weight: 600; color: var(--color-zinc-900); letter-spacing: -0.01em; }
-.prose h1 { font-size: 1.25em; } .prose h2 { font-size: 1.12em; } .prose :where(h3, h4) { font-size: 1em; }
-.prose :where(ul, ol) { padding-left: 1.4em; } .prose ul { list-style: disc; } .prose ol { list-style: decimal; }
-.prose li + li { margin-top: 0.25em; }
-.prose a { color: var(--accent-text); text-decoration: underline; text-decoration-color: color-mix(in oklch, currentColor 30%, transparent); text-underline-offset: 2px; transition: text-decoration-color 150ms; }
-.prose a:hover { text-decoration-color: currentColor; }
-.prose code { font-family: var(--font-mono); font-size: 0.86em; padding: 0.1em 0.35em; border-radius: 5px; background: var(--color-zinc-100); }
-.prose pre { padding: 0.9em 1em; border-radius: 10px; background: var(--color-zinc-100); overflow-x: auto; }
-.prose pre code { padding: 0; background: none; }
-.prose blockquote { padding-left: 1em; border-left: 3px solid var(--color-zinc-200); color: var(--color-zinc-500); }
-.prose table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
-.prose :where(th, td) { padding: 0.4em 0.7em; border: 1px solid var(--color-zinc-200); text-align: left; }
-.prose img { max-width: 100%; border-radius: 8px; }
-.prose hr { margin: 1.5em 0; border-color: var(--color-zinc-200); }
-.prose input[type="checkbox"] { margin-right: 0.4em; accent-color: var(--color-violet-600); }
-.prose .task-list-item { list-style: none; margin-left: -1.2em; }
-.prose summary { cursor: pointer; font-weight: 500; }
-.dark .prose { color: var(--fg-2); }
-.dark .prose :where(h1, h2, h3, h4) { color: var(--fg-1); }
-.dark .prose a { color: var(--accent-text); }
-.dark .prose :where(code, pre) { background: var(--fill); }
-.dark .prose blockquote { border-color: var(--color-zinc-700); color: var(--color-zinc-400); }
-.dark .prose :where(th, td), .dark .prose hr { border-color: var(--color-zinc-800); }
+.prose {
+  font-size: var(--text-body);
+  line-height: 1.65;
+  color: var(--color-zinc-700);
+  overflow-wrap: anywhere;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose :where(p, ul, ol, pre, blockquote, table, details) {
+  margin: 0.75em 0;
+}
+.prose :where(h1, h2, h3, h4) {
+  margin: 1.4em 0 0.5em;
+  font-weight: 600;
+  color: var(--color-zinc-900);
+  letter-spacing: -0.01em;
+}
+.prose h1 {
+  font-size: 1.25em;
+}
+.prose h2 {
+  font-size: 1.12em;
+}
+.prose :where(h3, h4) {
+  font-size: 1em;
+}
+.prose :where(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 0.25em;
+}
+.prose a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, currentColor 30%, transparent);
+  text-underline-offset: 2px;
+  transition: text-decoration-color 150ms;
+}
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--color-zinc-100);
+}
+.prose pre {
+  padding: 0.9em 1em;
+  border-radius: 10px;
+  background: var(--color-zinc-100);
+  overflow-x: auto;
+}
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+.prose blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--color-zinc-200);
+  color: var(--color-zinc-500);
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.prose :where(th, td) {
+  padding: 0.4em 0.7em;
+  border: 1px solid var(--color-zinc-200);
+  text-align: left;
+}
+.prose img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+.prose hr {
+  margin: 1.5em 0;
+  border-color: var(--color-zinc-200);
+}
+.prose input[type='checkbox'] {
+  margin-right: 0.4em;
+  accent-color: var(--color-violet-600);
+}
+.prose .task-list-item {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.prose summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.dark .prose {
+  color: var(--fg-2);
+}
+.dark .prose :where(h1, h2, h3, h4) {
+  color: var(--fg-1);
+}
+.dark .prose a {
+  color: var(--accent-text);
+}
+.dark .prose :where(code, pre) {
+  background: var(--fill);
+}
+.dark .prose blockquote {
+  border-color: var(--color-zinc-700);
+  color: var(--color-zinc-400);
+}
+.dark .prose :where(th, td),
+.dark .prose hr {
+  border-color: var(--color-zinc-800);
+}
 /* a verb that is happening now: a light sweeps across it */
-.text-shimmer { background: linear-gradient(90deg, currentColor 0%, var(--accent) 50%, currentColor 100%) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; background-color: var(--fg-3); animation: text-shimmer 2s linear infinite; }
-@keyframes text-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .text-shimmer { animation: none; color: var(--fg-3); background: none; } }
+.text-shimmer {
+  background: linear-gradient(90deg, currentColor 0%, var(--accent) 50%, currentColor 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  background-color: var(--fg-3);
+  animation: text-shimmer 2s linear infinite;
+}
+@keyframes text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-shimmer {
+    animation: none;
+    color: var(--fg-3);
+    background: none;
+  }
+}
 /* every popover (chips, alerts, spend, skill previews) grows in from its anchor and fades out */
-[popover] { transition: opacity 160ms var(--ease-out), scale 160ms var(--ease-out), display 160ms allow-discrete, overlay 160ms allow-discrete; }
-[popover]:not(:popover-open) { opacity: 0; scale: 0.97; transition-duration: 120ms; transition-timing-function: var(--ease-in); }
-@starting-style { [popover]:popover-open { opacity: 0; scale: 0.97; } }
-@media (prefers-reduced-motion: reduce) { [popover] { scale: none !important; } }
+[popover] {
+  transition:
+    opacity 160ms var(--ease-out),
+    scale 160ms var(--ease-out),
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+}
+[popover]:not(:popover-open) {
+  opacity: 0;
+  scale: 0.97;
+  transition-duration: 120ms;
+  transition-timing-function: var(--ease-in);
+}
+@starting-style {
+  [popover]:popover-open {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [popover] {
+    scale: none !important;
+  }
+}
 /* a workspace switch: the page crossfades, the rail does not move */
-::view-transition-old(root) { animation: 120ms var(--ease-in) both fade-out; }
-::view-transition-new(root) { animation: 180ms var(--ease-out) both fade-in; }
-::view-transition-group(rail), ::view-transition-old(rail), ::view-transition-new(rail) { animation: none; }
+::view-transition-old(root) {
+  animation: 120ms var(--ease-in) both fade-out;
+}
+::view-transition-new(root) {
+  animation: 180ms var(--ease-out) both fade-in;
+}
+::view-transition-group(rail),
+::view-transition-old(rail),
+::view-transition-new(rail) {
+  animation: none;
+}
 /* nothing shrinks when pressed (by your choice): a press shows by its colour, never by a size change */
 /* the palette rises in from just above, its backdrop fading; it leaves quicker than it came */
-dialog.palette { transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out), scale 200ms var(--ease-out), display 200ms allow-discrete, overlay 200ms allow-discrete; }
-dialog.palette:not([open]) { opacity: 0; translate: 0 -8px; scale: 0.98; transition-duration: 120ms; }
-@starting-style { dialog.palette[open] { opacity: 0; translate: 0 -8px; scale: 0.98; } }
-dialog.palette::backdrop { transition: opacity 150ms, display 150ms allow-discrete, overlay 150ms allow-discrete; }
-@starting-style { dialog.palette[open]::backdrop { opacity: 0; } }
+dialog.palette {
+  transition:
+    opacity 200ms var(--ease-out),
+    translate 200ms var(--ease-out),
+    scale 200ms var(--ease-out),
+    display 200ms allow-discrete,
+    overlay 200ms allow-discrete;
+}
+dialog.palette:not([open]) {
+  opacity: 0;
+  translate: 0 -8px;
+  scale: 0.98;
+  transition-duration: 120ms;
+}
+@starting-style {
+  dialog.palette[open] {
+    opacity: 0;
+    translate: 0 -8px;
+    scale: 0.98;
+  }
+}
+dialog.palette::backdrop {
+  transition:
+    opacity 150ms,
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+}
+@starting-style {
+  dialog.palette[open]::backdrop {
+    opacity: 0;
+  }
+}
 /* dark mode's material: a faint grain on the app background (not on cards, so text stays clean), no banding */
-.grain { background-color: var(--bg-app); background-attachment: fixed; background-image:
-  radial-gradient(55% 45% at 12% -5%, oklch(0.62 0.2 var(--accent-h) / var(--aurora)), transparent 70%),
-  radial-gradient(45% 40% at 95% 0%, oklch(0.65 0.16 calc(var(--accent-h) + 50) / calc(var(--aurora) * 0.7)), transparent 70%),
-  radial-gradient(60% 50% at 70% 110%, oklch(0.6 0.14 calc(var(--accent-h) - 40) / calc(var(--aurora) * 0.5)), transparent 70%); }
-:root.dark .grain { background-image:
-  radial-gradient(55% 45% at 12% -5%, oklch(0.62 0.2 var(--accent-h) / var(--aurora)), transparent 70%),
-  radial-gradient(45% 40% at 95% 0%, oklch(0.65 0.16 calc(var(--accent-h) + 50) / calc(var(--aurora) * 0.7)), transparent 70%),
-  radial-gradient(60% 50% at 70% 110%, oklch(0.6 0.14 calc(var(--accent-h) - 40) / calc(var(--aurora) * 0.5)), transparent 70%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.grain {
+  background-color: var(--bg-app);
+  background-attachment: fixed;
+  background-image:
+    radial-gradient(55% 45% at 12% -5%, oklch(0.62 0.2 var(--accent-h) / var(--aurora)), transparent 70%),
+    radial-gradient(
+      45% 40% at 95% 0%,
+      oklch(0.65 0.16 calc(var(--accent-h) + 50) / calc(var(--aurora) * 0.7)),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 50% at 70% 110%,
+      oklch(0.6 0.14 calc(var(--accent-h) - 40) / calc(var(--aurora) * 0.5)),
+      transparent 70%
+    );
+}
+:root.dark .grain {
+  background-image:
+    radial-gradient(55% 45% at 12% -5%, oklch(0.62 0.2 var(--accent-h) / var(--aurora)), transparent 70%),
+    radial-gradient(
+      45% 40% at 95% 0%,
+      oklch(0.65 0.16 calc(var(--accent-h) + 50) / calc(var(--aurora) * 0.7)),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 50% at 70% 110%,
+      oklch(0.6 0.14 calc(var(--accent-h) - 40) / calc(var(--aurora) * 0.5)),
+      transparent 70%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 
 /* the one selected look: the chosen row lifts off the page as a card (the landing page's look), its text full strength */
-.sel { background: var(--surface-1); box-shadow: var(--e1); color: var(--fg-1); }
+.sel {
+  background: var(--surface-1);
+  box-shadow: var(--e1);
+  color: var(--fg-1);
+}
 /* the open item of a list (PRs, tickets, repos): it has to read at a glance, from across the room, not only as a slight
    lift: an accent wash, an accent bar on its leading edge and an accent hairline, over the card's lift */
 /* (mixed in oklab: in oklch the hue is mixed too, and going from the surface's faint blue to Ship's orange it passed
    through pink, so the open ticket looked like a failed one) */
-.sel-row { background: color-mix(in oklab, var(--sel-tint, var(--accent)) 13%, var(--surface-1)); color: var(--fg-1);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--sel-tint, var(--accent)) 40%, transparent), var(--e1); }
+.sel-row {
+  background: color-mix(in oklab, var(--sel-tint, var(--accent)) 13%, var(--surface-1));
+  color: var(--fg-1);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--sel-tint, var(--accent)) 40%, transparent),
+    var(--e1);
+}
 /* a click lights its row at once, in the click's frame (the row it leaves still fades back) */
-.sel-row, .sel-row .transition-colors { transition-duration: 0s; }
+.sel-row,
+.sel-row .transition-colors {
+  transition-duration: 0s;
+}
 /* every card is the same material: a surface with a hairline, a soft drop and a lit top edge, not a bare outline */
-.bg-surface-1.ring-1.ring-line:not(:focus-within), .bg-white.ring-1.ring-line:not(:focus-within) { box-shadow: var(--e1); }
-:root.dark .bg-white.ring-1.ring-line { background: var(--surface-1); }
-.hov:hover { background: var(--surface-hover); }
-:where(button, a, [tabindex]:not(input, textarea), select):focus-visible { outline: 2px solid color-mix(in oklch, var(--accent) 65%, transparent); outline-offset: 2px; }
+.bg-surface-1.ring-1.ring-line:not(:focus-within),
+.bg-white.ring-1.ring-line:not(:focus-within) {
+  box-shadow: var(--e1);
+}
+:root.dark .bg-white.ring-1.ring-line {
+  background: var(--surface-1);
+}
+.hov:hover {
+  background: var(--surface-hover);
+}
+:where(button, a, [tabindex]:not(input, textarea), select):focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--accent) 65%, transparent);
+  outline-offset: 2px;
+}
 /* floating things are frosted glass: what is behind them blurs and keeps its colour */
-[popover], dialog { backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); }
+[popover],
+dialog {
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+}
 /* the feed's runs off screen are neither laid out nor painted until they scroll near (the browser's own
    virtualization); each remembers its last height, so the scrollbar doesn't jump. Not the lists' rows: until a row was
    drawn once it stood in at a guessed height (88px, when a row is 53 or 71), so a list opened was laid out with the
    guess and again with the truth: its sections jumped up, and the rows' glide (flip.ts) measured the guess */
-.cv { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+.cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
 
 /* Textures (Settings → Appearance): a grain over the whole app, the tactile touch of 2026's interfaces. One fixed
    layer that takes no clicks, at very low opacity and with no blend mode, so it costs nothing to draw. Grain is fine
@@ -163,32 +546,121 @@ dialog.palette::backdrop { transition: opacity 150ms, display 150ms allow-discre
   --tex-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --tex-film: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.45' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .28 0 0 0 0 .18 0 0 0 0 .08 0 0 0 1.1 -.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
 }
-:root[data-texture] body::after, .tex-tile::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
-.tex-tile { position: relative; overflow: hidden; }
-.tex-tile::after { position: absolute; z-index: 1; }
-:root[data-texture='grain'] body::after, .tex-tile[data-t='grain']::after { background-image: var(--tex-grain); opacity: 0.09; }
-:root.dark[data-texture='grain'] body::after, .dark .tex-tile[data-t='grain']::after { opacity: 0.16; filter: invert(1); }
-:root[data-texture='film'] body::after, .tex-tile[data-t='film']::after { background-image: var(--tex-film); opacity: 0.12; }
-:root.dark[data-texture='film'] body::after, .dark .tex-tile[data-t='film']::after { opacity: 0.18; filter: invert(1) hue-rotate(180deg); }
-@media (prefers-reduced-transparency: reduce) { :root[data-texture] body::after { display: none; } }
-@media print { :root[data-texture] body::after { display: none; } }
+:root[data-texture] body::after,
+.tex-tile::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483000;
+}
+.tex-tile {
+  position: relative;
+  overflow: hidden;
+}
+.tex-tile::after {
+  position: absolute;
+  z-index: 1;
+}
+:root[data-texture='grain'] body::after,
+.tex-tile[data-t='grain']::after {
+  background-image: var(--tex-grain);
+  opacity: 0.09;
+}
+:root.dark[data-texture='grain'] body::after,
+.dark .tex-tile[data-t='grain']::after {
+  opacity: 0.16;
+  filter: invert(1);
+}
+:root[data-texture='film'] body::after,
+.tex-tile[data-t='film']::after {
+  background-image: var(--tex-film);
+  opacity: 0.12;
+}
+:root.dark[data-texture='film'] body::after,
+.dark .tex-tile[data-t='film']::after {
+  opacity: 0.18;
+  filter: invert(1) hue-rotate(180deg);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-texture] body::after {
+    display: none;
+  }
+}
+@media print {
+  :root[data-texture] body::after {
+    display: none;
+  }
+}
 
 /* a change the planner just made on the plan board: a ring that swells and fades */
-@keyframes fresh-glow { 0% { opacity: 0; stroke-width: 6px } 25% { opacity: 1 } 100% { opacity: 0; stroke-width: 1px } }
+@keyframes fresh-glow {
+  0% {
+    opacity: 0;
+    stroke-width: 6px;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-width: 1px;
+  }
+}
 
 /* a PR or ticket of a repository not on this machine (Settings → Repositories): seen in the list, not opened */
-[data-away] { opacity: 0.45; cursor: not-allowed; }
+[data-away] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 /* a PR or ticket no machine can work on now (held.ts): dimmed, still opened to read; its actions are off */
-[data-held] { opacity: 0.5; }
-[data-held]:hover, [data-held][aria-current='true'] { opacity: 0.75; }
+[data-held] {
+  opacity: 0.5;
+}
+[data-held]:hover,
+[data-held][aria-current='true'] {
+  opacity: 0.75;
+}
 /* Running: a worktree in use breathes, its halo swelling and settling */
-@keyframes heat { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--st-run) 18%, transparent); } }
+@keyframes heat {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--st-run) 18%, transparent);
+  }
+}
 
 /* Toasts in the app's own surfaces (sonner's were pure black or white, with the close button hung on the corner). */
-html [data-sonner-toaster][data-sonner-theme] { --normal-bg: var(--surface-2); --normal-border: transparent; --normal-text: var(--fg-1); --border-radius: var(--radius-card); }
-html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] { box-shadow: var(--e2); padding: 12px 36px 12px 14px; font-size: 12.5px; line-height: 1.45; align-items: flex-start; }
-html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-icon] { margin-top: 1px; }
-html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='success'] [data-icon] { color: var(--st-ok-text); }
-html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='error'] [data-icon] { color: var(--st-fail-text); }
-html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] { left: auto; right: 8px; top: 9px; transform: none; border: 0; background: transparent; color: var(--fg-3); }
-html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button]:hover { background: var(--fill); color: var(--fg-1); }
+html [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--surface-2);
+  --normal-border: transparent;
+  --normal-text: var(--fg-1);
+  --border-radius: var(--radius-card);
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] {
+  box-shadow: var(--e2);
+  padding: 12px 36px 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  align-items: flex-start;
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-icon] {
+  margin-top: 1px;
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='success'] [data-icon] {
+  color: var(--st-ok-text);
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='error'] [data-icon] {
+  color: var(--st-fail-text);
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] {
+  left: auto;
+  right: 8px;
+  top: 9px;
+  transform: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button]:hover {
+  background: var(--fill);
+  color: var(--fg-1);
+}

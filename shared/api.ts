@@ -12,7 +12,13 @@ const some = v.optional(v.looseObject({}))
 
 /** POST /exec: start work on tickets (ids), as stacks the plan makes or one PR. */
 // (ids, stacks and note are checked by the route, which says what is wrong with them in its own words)
-export const StartRun = v.looseObject({ ids: v.optional(v.unknown()), stacks: v.optional(v.unknown()), note: v.optional(v.unknown()), prep: v.optional(v.unknown()), mode: v.optional(v.unknown()) })
+export const StartRun = v.looseObject({
+  ids: v.optional(v.unknown()),
+  stacks: v.optional(v.unknown()),
+  note: v.optional(v.unknown()),
+  prep: v.optional(v.unknown()),
+  mode: v.optional(v.unknown()),
+})
 /** POST /exec/action: do one thing with a ticket (note: what you added). */
 export const TicketAction = v.looseObject({ id: text, action: text, note: v.nullish(v.string()) })
 /** POST /exec/:run/steer, /exec/:run/reply, /prs/:id/reply: your words to the agent. */
@@ -22,15 +28,36 @@ export const Words = v.looseObject({ text, board: v.optional(v.unknown()) })
 export const TicketWords = v.looseObject({ text, to: text, board: v.optional(v.unknown()) })
 /** POST /settings: what Settings keeps (null for no daily budget). */
 // publish: the switch "the agent may publish" (server/publish.ts); an older page never sends it, and it stays as it is
-export const SettingsBody = v.looseObject({ timezone: text, jobMachine: text, maxJobs: v.optional(v.number()), replanCapUsd: v.optional(v.number()), dailyBudgetUsd: v.nullish(v.number()), publish: v.optional(v.boolean()) })
+export const SettingsBody = v.looseObject({
+  timezone: text,
+  jobMachine: text,
+  maxJobs: v.optional(v.number()),
+  replanCapUsd: v.optional(v.number()),
+  dailyBudgetUsd: v.nullish(v.number()),
+  publish: v.optional(v.boolean()),
+})
 /** POST /access: who may open it through the tailnet link. */
 export const AccessBody = v.looseObject({ logins: v.array(v.string()) })
 /** POST /plans: a new plan (appetite in weeks; 0 or none: no appetite). */
-export const NewPlanBody = v.looseObject({ title: v.nullish(v.string()), brief: v.nullish(v.string()), method: v.nullish(v.picklist(['agile', 'waterfall'])), appetite: v.nullish(v.number()), org: v.nullish(v.string()) })
+export const NewPlanBody = v.looseObject({
+  title: v.nullish(v.string()),
+  brief: v.nullish(v.string()),
+  method: v.nullish(v.picklist(['agile', 'waterfall'])),
+  appetite: v.nullish(v.number()),
+  org: v.nullish(v.string()),
+})
 /** POST /plans/:id: a change to a plan's own fields (appetite: weeks, or null for none). Only these are kept. */
 export const PlanFields = v.looseObject({
-  title: text, brief: text, method: v.optional(v.picklist(['agile', 'waterfall'])), skill: text, team: text, vision: text, org: text,
-  people: v.optional(v.number()), pace: v.optional(v.number()), appetite: v.nullish(v.number()),
+  title: text,
+  brief: text,
+  method: v.optional(v.picklist(['agile', 'waterfall'])),
+  skill: text,
+  team: text,
+  vision: text,
+  org: text,
+  people: v.optional(v.number()),
+  pace: v.optional(v.number()),
+  appetite: v.nullish(v.number()),
 })
 /** POST /plans/:id/project: the Linear project (or GitHub Project) a plan contributes to. */
 export const PlanProject = v.looseObject({ project: text })
@@ -50,21 +77,42 @@ export const LaneBody = v.looseObject({ text: v.string(), asked: text })
 export const AutoStartBody = v.looseObject({ on: flag })
 /** POST /config: the settings that live in the config file; every part is optional, only those sent change. */
 export const ConfigBody = v.looseObject({
-  visuals: v.optional(v.looseObject({ orgs: names, repos: names })), mergeOnGreen: list, reviewIn: v.optional(v.picklist(['crit', 'concierge'])),
-  repos: names, repoAccounts: names, review: text, revise: text, stack: text, workspaces: v.optional(v.array(v.looseObject({}))), linearDesktop: flag,
-  terminal: text, explainBudgetUsd: v.optional(v.number()), exec: some, compliance: some,
-  orgCompliance: v.optional(v.looseObject({ owner: v.string(), compliance: v.nullable(v.looseObject({})) })), skills: names, skillSource: text, skillSources: list,
+  visuals: v.optional(v.looseObject({ orgs: names, repos: names })),
+  mergeOnGreen: list,
+  reviewIn: v.optional(v.picklist(['crit', 'concierge'])),
+  repos: names,
+  repoAccounts: names,
+  review: text,
+  revise: text,
+  stack: text,
+  workspaces: v.optional(v.array(v.looseObject({}))),
+  linearDesktop: flag,
+  terminal: text,
+  explainBudgetUsd: v.optional(v.number()),
+  exec: some,
+  compliance: some,
+  orgCompliance: v.optional(v.looseObject({ owner: v.string(), compliance: v.nullable(v.looseObject({})) })),
+  skills: names,
+  skillSource: text,
+  skillSources: list,
 })
 
 /** POST /prs/:id/visuals: capture now, say something about the screens, stop it, or turn this PR on or off (override: null follows its repository). */
-export const VisualsBody = v.looseObject({ say: text, capture: flag, cancel: flag, override: v.optional(v.nullable(v.picklist(['on', 'off']))) })
+export const VisualsBody = v.looseObject({
+  say: text,
+  capture: flag,
+  cancel: flag,
+  override: v.optional(v.nullable(v.picklist(['on', 'off']))),
+})
 /** POST /visuals/repos/:owner/:name: set the Storybook up, draw its map (board), say something, or stop. */
 export const VisualsRepoBody = v.looseObject({ setup: flag, board: flag, say: text, cancel: flag })
 /** POST /visuals/chat/:view/:owner/:name: a message in the Components or Tokens conversation, or stop it. */
 export const ChatBody = v.looseObject({ say: text, cancel: flag })
 /** POST /visuals/tokens/:owner/:name/draft: one change (set), drop one or all, say what to change, or make the PR (confirm). */
 export const DraftBody = v.looseObject({
-  say: text, discard: flag, confirm: flag,
+  say: text,
+  discard: flag,
+  confirm: flag,
   set: v.optional(v.looseObject({ book: text, name: text, theme: text, value: text, was: text })),
   drop: v.optional(v.looseObject({ book: text, name: text, theme: text })),
 })
@@ -74,4 +122,16 @@ export const SnapBody = v.looseObject({ book: text, story: text, html: text })
 export type StartRunBody = v.InferOutput<typeof StartRun>
 export type WordsBody = v.InferOutput<typeof Words>
 /** POST /usage: what was used on a page (src/next/kit/usage.ts), kept on this machine. */
-export const Usage = v.looseObject({ events: v.pipe(v.array(v.looseObject({ at: v.string(), what: v.pipe(v.string(), v.maxLength(120)), id: v.optional(v.pipe(v.string(), v.maxLength(200))), s: v.optional(v.number()) })), v.maxLength(200)) })
+export const Usage = v.looseObject({
+  events: v.pipe(
+    v.array(
+      v.looseObject({
+        at: v.string(),
+        what: v.pipe(v.string(), v.maxLength(120)),
+        id: v.optional(v.pipe(v.string(), v.maxLength(200))),
+        s: v.optional(v.number()),
+      }),
+    ),
+    v.maxLength(200),
+  ),
+})

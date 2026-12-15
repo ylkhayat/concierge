@@ -13,13 +13,27 @@ test("a review written without crit counts its findings, and a dropped one isn't
   assert.equal(key, 'cc-o-r-7')
   const file = ownReviewFile(key)
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, JSON.stringify({
-    files: { 'a.ts': { comments: [
-      { id: 'c_1', start_line: '3', end_line: '3', body: '![blocking](x) null deref', author: 'Claude Code', resolved: false },
-      { id: 'c_2', start_line: '9', end_line: '9', body: 'nit', author: 'Claude Code', resolved: true },
-    ] } },
-    review_comments: [{ id: 'c_3', body: 'overall', author: 'Claude Code', resolved: false }],
-  }))
+  writeFileSync(
+    file,
+    JSON.stringify({
+      files: {
+        'a.ts': {
+          comments: [
+            {
+              id: 'c_1',
+              start_line: '3',
+              end_line: '3',
+              body: '![blocking](x) null deref',
+              author: 'Claude Code',
+              resolved: false,
+            },
+            { id: 'c_2', start_line: '9', end_line: '9', body: 'nit', author: 'Claude Code', resolved: true },
+          ],
+        },
+      },
+      review_comments: [{ id: 'c_3', body: 'overall', author: 'Claude Code', resolved: false }],
+    }),
+  )
   critFor({ key }) // asks for it: the next read includes it
   await refreshCrit()
   const c = critFor({ key })

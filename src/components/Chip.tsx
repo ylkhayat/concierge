@@ -17,21 +17,47 @@ type ChipTone = keyof typeof LOOK | 'zinc' | 'emerald' | 'amber' | 'rose' // the
  * One line of status that opens its details on click. Native popover + CSS anchor positioning:
  * click outside or Esc closes it, and it renders in the top layer so nothing clips it.
  */
-export function Chip({ icon: Icon, label, tone = 'zinc', pulse, children }: {
-  icon: LucideIcon; label: ReactNode; tone?: ChipTone; pulse?: boolean; children: ReactNode
+export function Chip({
+  icon: Icon,
+  label,
+  tone = 'zinc',
+  pulse,
+  children,
+}: {
+  icon: LucideIcon
+  label: ReactNode
+  tone?: ChipTone
+  pulse?: boolean
+  children: ReactNode
 }) {
   const id = 'chip' + useId().replace(/[^a-zA-Z0-9]/g, '')
   return (
     <>
-      <button popoverTarget={id} style={{ anchorName: `--${id}` } as CSSProperties}
-              className={`group/chip inline-flex items-center gap-1.5 rounded-chip px-1.5 py-0.5 text-small transition-colors duration-150 ${LOOK[toneOf(tone) as keyof typeof LOOK]}`}>
+      <button
+        popoverTarget={id}
+        style={{ anchorName: `--${id}` } as CSSProperties}
+        className={`group/chip inline-flex items-center gap-1.5 rounded-chip px-1.5 py-0.5 text-small transition-colors duration-150 ${LOOK[toneOf(tone) as keyof typeof LOOK]}`}
+      >
         <Icon className={`size-3.5 shrink-0 ${pulse ? 'animate-pulse' : ''}`} />
         <span className="tabular-nums">{label}</span>
-        <ChevronDown aria-hidden className="size-3 opacity-0 transition-opacity group-hover/chip:opacity-60 group-focus-visible/chip:opacity-60 group-aria-expanded/chip:opacity-60" />
+        <ChevronDown
+          aria-hidden
+          className="size-3 opacity-0 transition-opacity group-hover/chip:opacity-60 group-focus-visible/chip:opacity-60 group-aria-expanded/chip:opacity-60"
+        />
       </button>
-      <div id={id} popover="auto"
-           style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-right', positionTryFallbacks: 'flip-inline, flip-block', inset: 'auto' } as CSSProperties}
-           className="m-0 mt-1.5 w-80 rounded-card border-0 bg-surface-2 p-4 text-fg-2 shadow-e2 ">
+      <div
+        id={id}
+        popover="auto"
+        style={
+          {
+            positionAnchor: `--${id}`,
+            positionArea: 'bottom span-right',
+            positionTryFallbacks: 'flip-inline, flip-block',
+            inset: 'auto',
+          } as CSSProperties
+        }
+        className="m-0 mt-1.5 w-80 rounded-card border-0 bg-surface-2 p-4 text-fg-2 shadow-e2 "
+      >
         {children}
       </div>
     </>

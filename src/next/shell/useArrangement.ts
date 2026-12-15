@@ -8,10 +8,16 @@ import { arrangementOf, type Arrangement } from './route.ts'
  */
 export function useArrangement(root: HTMLElement | null): Arrangement {
   // before the root is there: the window's width in layout pixels (the page may be zoomed, main.tsx)
-  const [arr, setArr] = useState<Arrangement>(() => arrangementOf(innerWidth / (Number(document.documentElement.style.zoom) || 1)))
+  const [arr, setArr] = useState<Arrangement>(() =>
+    arrangementOf(innerWidth / (Number(document.documentElement.style.zoom) || 1)),
+  )
   useLayoutEffect(() => {
     if (!root) return
-    const read = () => setArr((was) => { const now = arrangementOf(root.clientWidth); return now === was ? was : now })
+    const read = () =>
+      setArr((was) => {
+        const now = arrangementOf(root.clientWidth)
+        return now === was ? was : now
+      })
     read()
     const o = new ResizeObserver(read)
     o.observe(root)
@@ -23,6 +29,12 @@ export function useArrangement(root: HTMLElement | null): Arrangement {
 /** Whether a media query holds, kept as it changes. */
 export function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => matchMedia(query).matches)
-  useLayoutEffect(() => { const m = matchMedia(query), f = () => setOn(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [query])
+  useLayoutEffect(() => {
+    const m = matchMedia(query),
+      f = () => setOn(m.matches)
+    f()
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [query])
   return on
 }

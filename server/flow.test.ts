@@ -2,9 +2,30 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ciRed, flowOf, viewFlow, type FlowIn } from './flow.ts'
 
-const base: FlowIn = { mine: true, closed: false, hasCheckout: true, headSha: 'h1', awaiting: 0, unresolved: 0, reviewers: 1, reviewed: false }
-const job = (kind: string, extra: object = {}) => ({ kind, state: 'done', headSha: 'h1', reviewDone: true, roundAt: '2026-10-19T10:00:00Z', asks: false, ...extra }) as FlowIn['job']
-const at = (f: Partial<FlowIn>) => { const r = flowOf({ ...base, ...f }); return `${r.state}:${r.next ?? '-'}` }
+const base: FlowIn = {
+  mine: true,
+  closed: false,
+  hasCheckout: true,
+  headSha: 'h1',
+  awaiting: 0,
+  unresolved: 0,
+  reviewers: 1,
+  reviewed: false,
+}
+const job = (kind: string, extra: object = {}) =>
+  ({
+    kind,
+    state: 'done',
+    headSha: 'h1',
+    reviewDone: true,
+    roundAt: '2026-10-19T10:00:00Z',
+    asks: false,
+    ...extra,
+  }) as FlowIn['job']
+const at = (f: Partial<FlowIn>) => {
+  const r = flowOf({ ...base, ...f })
+  return `${r.state}:${r.next ?? '-'}`
+}
 
 test('your PR: one state per situation, first rule wins', () => {
   const table: [string, Partial<FlowIn>, string][] = [
@@ -20,26 +41,93 @@ test('your PR: one state per situation, first rule wins', () => {
     ['approved, nothing open', { reviewDecision: 'APPROVED' }, 'ready-to-merge:merge'],
     ['all answered, reviewer to resolve', { unresolved: 2 }, 'answered:rerequest'],
     ['changes asked in the review itself, no thread', { reviewDecision: 'CHANGES_REQUESTED' }, 'feedback:run'],
-    ['changes requested, every thread answered', { reviewDecision: 'CHANGES_REQUESTED', unresolved: 2 }, 'answered:rerequest'],
+    [
+      'changes requested, every thread answered',
+      { reviewDecision: 'CHANGES_REQUESTED', unresolved: 2 },
+      'answered:rerequest',
+    ],
     ['nothing at all', { reviewers: 0 }, 'waiting:-'],
     ['a review with comments in its body, answered: ask them again', {}, 'answered:rerequest'],
     ['new feedback, never revised', { awaiting: 2, feedbackAt: '2026-10-19T11:00:00Z' }, 'feedback:run'],
-    ['approved but threads wait', { awaiting: 2, reviewDecision: 'APPROVED', feedbackAt: '2026-10-19T11:00:00Z' }, 'feedback:finalize'],
-    ['feedback newer than the round', { awaiting: 2, feedbackAt: '2026-10-19T11:00:00Z', job: job('revise') }, 'feedback:run'],
-    ['prepared, crit up', { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('revise'), crit: { live: true, finishes: 0, known: true } }, 'in-crit:crit'],
-    ['prepared, crit down', { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('revise'), crit: { live: false, finishes: 0, known: true } }, 'needs-fix:fix'],
-    ['a run already saw every waiting comment and found nothing to do: no Fix again', { awaiting: 3, feedbackAt: '2026-10-19T09:00:00Z', job: job('publish'), settled: true }, 'answered:read'],
-    ['…until a new comment arrives', { awaiting: 3, feedbackAt: '2026-10-19T09:00:00Z', job: job('publish'), settled: false }, 'needs-fix:fix'],
-    ['a push that sent nothing', { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('publish') }, 'needs-fix:fix'],
+    [
+      'approved but threads wait',
+      { awaiting: 2, reviewDecision: 'APPROVED', feedbackAt: '2026-10-19T11:00:00Z' },
+      'feedback:finalize',
+    ],
+    [
+      'feedback newer than the round',
+      { awaiting: 2, feedbackAt: '2026-10-19T11:00:00Z', job: job('revise') },
+      'feedback:run',
+    ],
+    [
+      'prepared, crit up',
+      {
+        awaiting: 2,
+        feedbackAt: '2026-10-19T09:00:00Z',
+        job: job('revise'),
+        crit: { live: true, finishes: 0, known: true },
+      },
+      'in-crit:crit',
+    ],
+    [
+      'prepared, crit down',
+      {
+        awaiting: 2,
+        feedbackAt: '2026-10-19T09:00:00Z',
+        job: job('revise'),
+        crit: { live: false, finishes: 0, known: true },
+      },
+      'needs-fix:fix',
+    ],
+    [
+      'a run already saw every waiting comment and found nothing to do: no Fix again',
+      { awaiting: 3, feedbackAt: '2026-10-19T09:00:00Z', job: job('publish'), settled: true },
+      'answered:read',
+    ],
+    [
+      '…until a new comment arrives',
+      { awaiting: 3, feedbackAt: '2026-10-19T09:00:00Z', job: job('publish'), settled: false },
+      'needs-fix:fix',
+    ],
+    [
+      'a push that sent nothing',
+      { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('publish') },
+      'needs-fix:fix',
+    ],
     ['fix round done', { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('reply') }, 'fixed:publish'],
-    ['finished in crit', { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('revise'), crit: { live: true, finishes: 1, known: true } }, 'fixed:publish'],
+    [
+      'finished in crit',
+      {
+        awaiting: 2,
+        feedbackAt: '2026-10-19T09:00:00Z',
+        job: job('revise'),
+        crit: { live: true, finishes: 1, known: true },
+      },
+      'fixed:publish',
+    ],
     // a reply you cancelled fixed nothing: it must not read as fixes committed and ready to publish
-    ['a reply that was cancelled', { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('reply', { state: 'cancelled' }) }, 'needs-fix:fix'],
+    [
+      'a reply that was cancelled',
+      { awaiting: 2, feedbackAt: '2026-10-19T09:00:00Z', job: job('reply', { state: 'cancelled' }) },
+      'needs-fix:fix',
+    ],
     // #4317: the agent pushed and replied (head moved), GitHub now shows nothing waiting on you
-    ['pushed and replied, approved', { reviewDecision: 'APPROVED', headSha: 'h2', job: job('reply') }, 'ready-to-merge:merge'],
+    [
+      'pushed and replied, approved',
+      { reviewDecision: 'APPROVED', headSha: 'h2', job: job('reply') },
+      'ready-to-merge:merge',
+    ],
     ['a smart rebase is running', { op: { label: 'Smart rebase', state: 'running' } }, 'tool-running:-'],
-    ['a smart rebase failed', { op: { label: 'Smart rebase', state: 'failed', result: 'nothing was pushed' } }, 'tool-failed:retry-op'],
-    ['a tool run that worked changes nothing', { op: { label: 'Smart rebase', state: 'done' }, reviewDecision: 'APPROVED' }, 'ready-to-merge:merge'],
+    [
+      'a smart rebase failed',
+      { op: { label: 'Smart rebase', state: 'failed', result: 'nothing was pushed' } },
+      'tool-failed:retry-op',
+    ],
+    [
+      'a tool run that worked changes nothing',
+      { op: { label: 'Smart rebase', state: 'done' }, reviewDecision: 'APPROVED' },
+      'ready-to-merge:merge',
+    ],
   ]
   for (const [name, f, want] of table) assert.equal(at(f), want, name)
 })
@@ -52,24 +140,40 @@ test('a PR you review', () => {
   assert.equal(t({ job: job('review'), crit: { live: true, finishes: 0, known: true } }), 'ready-to-post:post')
   const why = (f: Partial<FlowIn>) => flowOf({ ...base, mine: false, job: job('review'), ...f }).why
   // the findings and the three ways to post them; which one is yours (or the review skill's next steps), never Concierge's
-  assert.match(why({ crit: { live: true, finishes: 0, known: true, findings: 2, open: 3, blocking: 1 } }), /left 2 findings, 1 blocking \(3 unresolved\)\. Post them as comments, approve, or approve without them\./)
+  assert.match(
+    why({ crit: { live: true, finishes: 0, known: true, findings: 2, open: 3, blocking: 1 } }),
+    /left 2 findings, 1 blocking \(3 unresolved\)\. Post them as comments, approve, or approve without them\./,
+  )
   assert.match(why({ crit: { live: true, finishes: 0, known: true, findings: 0 } }), /found nothing to flag\./)
-  assert.equal('suggest' in flowOf({ ...base, mine: false, job: job('review'), crit: { live: true, finishes: 0, known: true, findings: 3, open: 3, blocking: 1 } }), false)
-  assert.deepEqual(flowOf({ ...base, mine: false, job: job('review'), crit: { live: true, finishes: 0, known: true } }).also, ['crit'])
+  assert.equal(
+    'suggest' in
+      flowOf({
+        ...base,
+        mine: false,
+        job: job('review'),
+        crit: { live: true, finishes: 0, known: true, findings: 3, open: 3, blocking: 1 },
+      }),
+    false,
+  )
+  assert.deepEqual(
+    flowOf({ ...base, mine: false, job: job('review'), crit: { live: true, finishes: 0, known: true } }).also,
+    ['crit'],
+  )
   assert.equal(t({ job: job('review') }), 'ready-to-post:post')
   assert.equal(t({ job: job('review'), reviewed: true }), 'reviewed:-')
   assert.equal(t({ job: job('review', { asks: true }), reviewed: true }), 'reviewed:-') // its question is moot once you reviewed
   assert.equal(t({ job: job('review', { asks: true }) }), 'asks:answer')
 })
 
-test('a failed tool run keeps the PR\'s own step and next move one click away', () => {
+test("a failed tool run keeps the PR's own step and next move one click away", () => {
   const f = flowOf({ ...base, reviewDecision: 'APPROVED', op: { label: 'Smart rebase', state: 'failed', result: 'x' } })
   assert.equal(f.step, 4)
   assert.deepEqual(f.also, ['dismiss-op', 'merge'])
 })
 
 test('red CI, every step of its life', () => {
-  const T = Date.parse('2026-12-07T20:00:00Z'), min = (m: number) => new Date(T + m * 60_000).toISOString()
+  const T = Date.parse('2026-12-07T20:00:00Z'),
+    min = (m: number) => new Date(T + m * 60_000).toISOString()
   const red = { ci: { sha: 'h1', state: 'failure' as const, sig: 'h1|test@t1' }, headSha: 'h1' }
   const taken = { ...red, ciFixedFor: 'h1|test@t1', ciFixAt: min(0) }
   // fresh red: yours
@@ -86,7 +190,10 @@ test('red CI, every step of its life', () => {
   // a re-run that failed again: another red, offered at once
   assert.equal(ciRed({ ...taken, ci: { ...red.ci, sig: 'h1|test@t2' } }, T + 60_000), true)
   // a new head (the publish landed): the old mark takes nothing
-  assert.equal(ciRed({ ...taken, headSha: 'h2', ci: { sha: 'h2', state: 'failure' as const, sig: 'h2|test@t3' } }, T + 60_000), true)
+  assert.equal(
+    ciRed({ ...taken, headSha: 'h2', ci: { sha: 'h2', state: 'failure' as const, sig: 'h2|test@t3' } }, T + 60_000),
+    true,
+  )
   // checks of an older head, or still running: never red
   assert.equal(ciRed({ ...red, headSha: 'h2' }, T), false)
   assert.equal(ciRed({ ...red, ci: { sha: 'h1', state: 'pending' as const } }, T), false)
@@ -94,10 +201,14 @@ test('red CI, every step of its life', () => {
   assert.equal(ciRed({ ...red, ciFixedFor: 'h1' }, T), true)
 })
 
-test('your PR in the list: purple beats red, a question beats red, red beats the stack\'s quiet word', () => {
-  const S = (state: string, status = 'in-review') => ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
+test("your PR in the list: purple beats red, a question beats red, red beats the stack's quiet word", () => {
+  const S = (state: string, status = 'in-review') =>
+    ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
   const own = () => S('own', 'clear')
-  const at = (o: Partial<Parameters<typeof viewFlow>[0]>) => { const r = viewFlow({ red: false, approved: false, own, ...o }); return `${r.status}:${r.flow.state}` }
+  const at = (o: Partial<Parameters<typeof viewFlow>[0]>) => {
+    const r = viewFlow({ red: false, approved: false, own, ...o })
+    return `${r.status}:${r.flow.state}`
+  }
   // a fix or a draft waits for Publish: purple, red or not, approved or not
   assert.equal(at({ said: S('fixed'), red: true }), 'in-review:fixed')
   assert.equal(at({ said: S('fixed'), approved: true }), 'in-review:fixed')
@@ -118,8 +229,13 @@ test('your PR in the list: purple beats red, a question beats red, red beats the
 
 // the live case: #5844 merged, the list still said 'Approved · ready to merge' and offered Merge (the stack's last word won)
 test('a merged PR shows merged, whatever was said of it before', () => {
-  const S = (state: string, status = 'in-review') => ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
-  const closed = () => S('closed', 'closed'), at = (o: Partial<Parameters<typeof viewFlow>[0]>) => { const r = viewFlow({ red: false, approved: false, own: closed, closed: true, ...o }); return r.flow.state }
+  const S = (state: string, status = 'in-review') =>
+    ({ status, flow: { state, step: 3, why: state, also: [] } }) as never
+  const closed = () => S('closed', 'closed'),
+    at = (o: Partial<Parameters<typeof viewFlow>[0]>) => {
+      const r = viewFlow({ red: false, approved: false, own: closed, closed: true, ...o })
+      return r.flow.state
+    }
   assert.equal(at({ said: S('waiting'), approved: true }), 'closed')
   assert.equal(at({ said: S('fixed') }), 'closed')
   assert.equal(at({ said: S('asks', 'ready'), red: true }), 'closed')
@@ -128,7 +244,13 @@ test('a merged PR shows merged, whatever was said of it before', () => {
   // a follow-up running on a merged PR still shows (its own flow says working, not closed)
   assert.equal(at({ own: () => S('working'), said: S('waiting'), approved: true }), 'ready-to-merge')
   // the real flowOf: closed and idle is closed, closed with a run is working
-  const base = { mine: true, closed: true, hasCheckout: true, headSha: 'h', reviewDecision: 'APPROVED' } as unknown as FlowIn
+  const base = {
+    mine: true,
+    closed: true,
+    hasCheckout: true,
+    headSha: 'h',
+    reviewDecision: 'APPROVED',
+  } as unknown as FlowIn
   assert.equal(flowOf(base).state, 'closed')
   assert.equal(flowOf({ ...base, job: { state: 'running', kind: 'revise' } } as FlowIn).state, 'working')
 })
@@ -141,7 +263,7 @@ test('feedback newer than what is held for Publish wins over it', async () => {
   assert.equal(feedbackIsNewer('5', [{ at: '1' }], '7'), false) // the stack's agent spoke after it
 })
 
-test('what is said about your PR: newer feedback, then what is held, then the stack agent\'s word', async () => {
+test("what is said about your PR: newer feedback, then what is held, then the stack agent's word", async () => {
   const { saidOf } = await import('./flow.ts')
   const by = (state: string, at = '3') => ({ run: 'r', at, state }) as any
   // held for Publish
@@ -150,11 +272,17 @@ test('what is said about your PR: newer feedback, then what is held, then the st
   assert.equal(saidOf({ mine: true, held: [{ at: '1' }], feedbackAt: '5', wordHolds: false }).said, undefined)
   // the stack still works on it, or asks you: that stands over what is held
   assert.equal(saidOf({ mine: true, held: [{ at: '1' }], byStack: by('working'), wordHolds: true }).said, undefined)
-  assert.equal(saidOf({ mine: true, held: [{ at: '1' }], byStack: by('yours'), wordHolds: true }).said?.flow.state, 'asks')
+  assert.equal(
+    saidOf({ mine: true, held: [{ at: '1' }], byStack: by('yours'), wordHolds: true }).said?.flow.state,
+    'asks',
+  )
   // nothing held: the agent's word; clean means the reviewers have it
   assert.equal(saidOf({ mine: true, held: [], byStack: by('clean'), wordHolds: true }).said?.flow.state, 'waiting')
   // its word is older than new feedback: not said
-  assert.equal(saidOf({ mine: true, held: [], byStack: by('clean', '3'), feedbackAt: '5', wordHolds: true }).said, undefined)
+  assert.equal(
+    saidOf({ mine: true, held: [], byStack: by('clean', '3'), feedbackAt: '5', wordHolds: true }).said,
+    undefined,
+  )
   // not yours: never
   assert.equal(saidOf({ mine: false, held: [{ at: '1' }], wordHolds: false }).said, undefined)
 })
@@ -163,6 +291,15 @@ test('crit turned off: a session left from before is neither up nor one to resta
   const { flowInOf } = await import('./flow.ts')
   const left = { live: true, finishes: 0, port: 4100, sessionKey: 'k' }
   const pr = { mine: true, job: undefined } as any
-  assert.deepEqual({ live: flowInOf(pr, left, true).crit?.live, known: flowInOf(pr, left, true).crit?.known }, { live: true, known: true })
-  assert.deepEqual({ live: flowInOf(pr, left, true, undefined, true).crit?.live, known: flowInOf(pr, left, true, undefined, true).crit?.known }, { live: false, known: false })
+  assert.deepEqual(
+    { live: flowInOf(pr, left, true).crit?.live, known: flowInOf(pr, left, true).crit?.known },
+    { live: true, known: true },
+  )
+  assert.deepEqual(
+    {
+      live: flowInOf(pr, left, true, undefined, true).crit?.live,
+      known: flowInOf(pr, left, true, undefined, true).crit?.known,
+    },
+    { live: false, known: false },
+  )
 })

@@ -12,7 +12,14 @@ const keep = v.optional(v.boolean())
 
 export const BoardOp = v.variant('op', [
   v.object({ op: v.picklist(['focus', 'expand', 'collapse']), at: key }),
-  v.object({ op: v.literal('box'), id: key, in: key, title: v.pipe(words(80), v.minLength(1)), text: v.optional(words(240)), keep }),
+  v.object({
+    op: v.literal('box'),
+    id: key,
+    in: key,
+    title: v.pipe(words(80), v.minLength(1)),
+    text: v.optional(words(240)),
+    keep,
+  }),
   v.object({ op: v.literal('note'), at: key, text: v.pipe(words(200), v.minLength(1)), keep }),
   v.object({ op: v.literal('link'), from: key, to: key, label: v.optional(words(60)), keep }),
   v.object({ op: v.literal('remove'), id: key }),
@@ -23,11 +30,17 @@ export const MAX_OPS = 8
 /** A tour (board 2): the answer told in steps, each a place on the map and what to say there. At most MAX_TOUR steps, each
  *  `say` at most SAY_MAX characters (minimal markdown), a `title` of a few words; `look` says whether the map zooms in to the
  *  place, out to the whole, or stays; `ops` draw on the board when the step shows. */
-export const MAX_TOUR = 4, SAY_MAX = 320
+export const MAX_TOUR = 4,
+  SAY_MAX = 320
 export const TourStep = v.object({
   at: key,
   say: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(SAY_MAX)),
-  title: v.optional(v.pipe(words(60), v.check((t) => t.split(/\s+/).length <= 6))),
+  title: v.optional(
+    v.pipe(
+      words(60),
+      v.check((t) => t.split(/\s+/).length <= 6),
+    ),
+  ),
   look: v.optional(v.picklist(['in', 'out', 'stay'])),
   ops: v.optional(v.array(v.unknown())),
 })
@@ -38,7 +51,12 @@ export type TourStep = { at: string; say: string; title?: string; look?: 'in' | 
  *  it tours itself: src/next/work/tour.ts.) */
 export function depthOf(question: string): number {
   const q = question.toLowerCase().replace(/[`*_]/g, '').trim()
-  if (/\b(why|how|explain|walk me through|walk through|describe|what'?s wrong|problem|broken|in depth|deep dive)\b/.test(q)) return 4
+  if (
+    /\b(why|how|explain|walk me through|walk through|describe|what'?s wrong|problem|broken|in depth|deep dive)\b/.test(
+      q,
+    )
+  )
+    return 4
   if (/^(is|are|does|do|did|can|could|should|will|would|has|have|was|were|any)\b/.test(q)) return 1
   if (/\b(where|what is|what's|what are|which|who)\b/.test(q)) return 2
   return q.split(/\s+/).filter(Boolean).length <= 4 ? 1 : 3
@@ -47,7 +65,10 @@ export function depthOf(question: string): number {
 /** What the page sends beside its words when they are said on the Board: the keys of what is drawn now, and `tour: true`
  *  from a page that shows tours (it sends it only to a server that says `board: 2`). Anything else there is ignored (never
  *  refused: a page newer than this server must still be heard, and an older page's `{ keys }` still is). */
-const Ask = v.object({ keys: v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(400)), tour: v.optional(v.boolean()) })
+const Ask = v.object({
+  keys: v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(400)),
+  tour: v.optional(v.boolean()),
+})
 
 // the block: a fence named board, anywhere in the message (before or after the deck-next block)
 const BLOCK = /\n?```board[ \t]*\n([\s\S]*?)\n```[ \t]*(?=\n|$)/g
@@ -62,8 +83,16 @@ export function boardOps(text: string): BoardOp[] | undefined {
   const out: BoardOp[] = []
   for (const m of text.matchAll(BLOCK)) {
     let raw: unknown
-    try { raw = JSON.parse(m[1]) } catch { continue }
-    const xs = Array.isArray(raw) ? raw : Array.isArray((raw as { tour?: unknown })?.tour) ? (raw as { tour: { ops?: unknown }[] }).tour.flatMap((t) => (Array.isArray(t?.ops) ? t.ops : [])) : []
+    try {
+      raw = JSON.parse(m[1])
+    } catch {
+      continue
+    }
+    const xs = Array.isArray(raw)
+      ? raw
+      : Array.isArray((raw as { tour?: unknown })?.tour)
+        ? (raw as { tour: { ops?: unknown }[] }).tour.flatMap((t) => (Array.isArray(t?.ops) ? t.ops : []))
+        : []
     for (const x of xs) {
       const r = v.safeParse(BoardOp, x)
       if (r.success && out.length < MAX_OPS) out.push(r.output)
@@ -80,27 +109,46 @@ export function boardTour(text: string, keys?: readonly string[]): TourStep[] | 
   const known = keys && new Set(keys)
   const place = (k: string) => {
     if (!known || known.has(k)) return k
-    for (let p = k; p.includes('/'); ) { p = p.slice(0, p.lastIndexOf('/')); if (known.has(p)) return p }
+    for (let p = k; p.includes('/');) {
+      p = p.slice(0, p.lastIndexOf('/'))
+      if (known.has(p)) return p
+    }
     return undefined
   }
   const out: TourStep[] = []
   for (const m of text.matchAll(BLOCK)) {
     let raw: unknown
-    try { raw = JSON.parse(m[1]) } catch { continue }
+    try {
+      raw = JSON.parse(m[1])
+    } catch {
+      continue
+    }
     const steps = (raw as { tour?: unknown })?.tour
     for (const x of Array.isArray(steps) ? steps : []) {
       const r = v.safeParse(TourStep, x)
       const at = r.success ? place(r.output.at) : undefined
       if (!r.success || !at || out.length >= MAX_TOUR) continue
-      const ops = (r.output.ops ?? []).flatMap((o) => { const q = v.safeParse(BoardOp, o); return q.success ? [q.output] : [] }).slice(0, MAX_OPS)
-      out.push({ at, say: r.output.say, ...(r.output.title && { title: r.output.title }), ...(r.output.look && { look: r.output.look }), ...(ops.length && { ops }) })
+      const ops = (r.output.ops ?? [])
+        .flatMap((o) => {
+          const q = v.safeParse(BoardOp, o)
+          return q.success ? [q.output] : []
+        })
+        .slice(0, MAX_OPS)
+      out.push({
+        at,
+        say: r.output.say,
+        ...(r.output.title && { title: r.output.title }),
+        ...(r.output.look && { look: r.output.look }),
+        ...(ops.length && { ops }),
+      })
     }
   }
   return out.length ? out : undefined
 }
 
 // the note's first and last words, so a reader of your words (the feed) can take it off again (dropBoardHint)
-const HEAD = '(Asked from Concierge\'s Board.', TAIL = 'End of the Board note.)'
+const HEAD = "(Asked from Concierge's Board.",
+  TAIL = 'End of the Board note.)'
 /** The note added to your words when they are said on the Board: how the agent may draw, and with which keys. Empty
  *  when the body carries no (valid) board field: the words go as they always did. */
 export function boardHint(board: unknown, words = ''): string {
@@ -109,19 +157,29 @@ export function boardHint(board: unknown, words = ''): string {
   const keys = [...new Set(r.output.keys.map((k) => k.trim()).filter(Boolean))].slice(0, 120)
   if (r.output.tour) {
     const n = depthOf(words)
-    return `\n\n${HEAD} Answer as you would anyway, in full. Then add one fenced block \`\`\`board holding {"tour":[…]}: your answer told again as a tour over the board, from the big picture to the exact spot, `
-      + (n === 1 ? 'in 1 step (the question is short: one place, one short text). ' : `in ${n === 2 ? '1 or 2' : `2 to ${n}`} steps (at most ${n}: fewer when the answer has fewer points; never pad). `)
-      + `Each step is {"at":K,"say":TEXT,"title":TITLE,"look":"in"|"out"|"stay"}: K the place it is about, TEXT what to say there (at most ${SAY_MAX} characters, plain words, \`code\` and **bold** only), TITLE at most 6 words, look "in" to zoom to the place, "out" to show the whole map. `
-      + `A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…}. `
-      + 'K is one of these keys: ' + (keys.length ? keys.join(', ') : '(none)') + '. '
-      + 'Put the block before any deck-next block. '
-      + TAIL
+    return (
+      `\n\n${HEAD} Answer as you would anyway, in full. Then add one fenced block \`\`\`board holding {"tour":[…]}: your answer told again as a tour over the board, from the big picture to the exact spot, ` +
+      (n === 1
+        ? 'in 1 step (the question is short: one place, one short text). '
+        : `in ${n === 2 ? '1 or 2' : `2 to ${n}`} steps (at most ${n}: fewer when the answer has fewer points; never pad). `) +
+      `Each step is {"at":K,"say":TEXT,"title":TITLE,"look":"in"|"out"|"stay"}: K the place it is about, TEXT what to say there (at most ${SAY_MAX} characters, plain words, \`code\` and **bold** only), TITLE at most 6 words, look "in" to zoom to the place, "out" to show the whole map. ` +
+      `A step may add "ops", the drawing operations: {"op":"note","at":K,"text":…} {"op":"box","id":NEW,"in":K,"title":…} {"op":"link","from":K,"to":K,"label":…}. ` +
+      'K is one of these keys: ' +
+      (keys.length ? keys.join(', ') : '(none)') +
+      '. ' +
+      'Put the block before any deck-next block. ' +
+      TAIL
+    )
   }
-  return `\n\n${HEAD} Answer as you would anyway. After your answer you may add one fenced block \`\`\`board holding a JSON array of at most ${MAX_OPS} operations that show on the board what your answer is about: `
-    + '{"op":"focus","at":K} {"op":"expand","at":K} {"op":"collapse","at":K} {"op":"box","id":NEW,"in":K,"title":…,"text":…,"keep":bool} {"op":"note","at":K,"text":…,"keep":bool} {"op":"link","from":K,"to":K,"label":…,"keep":bool} {"op":"remove","id":ID}. '
-    + 'K is one of these keys (or an id you made earlier): ' + (keys.length ? keys.join(', ') : '(none)') + '. '
-    + 'Draw a box or a link only where it explains the answer, inside the part it belongs to; keep:true only for what stays true. Put the block before any deck-next block. '
-    + TAIL
+  return (
+    `\n\n${HEAD} Answer as you would anyway. After your answer you may add one fenced block \`\`\`board holding a JSON array of at most ${MAX_OPS} operations that show on the board what your answer is about: ` +
+    '{"op":"focus","at":K} {"op":"expand","at":K} {"op":"collapse","at":K} {"op":"box","id":NEW,"in":K,"title":…,"text":…,"keep":bool} {"op":"note","at":K,"text":…,"keep":bool} {"op":"link","from":K,"to":K,"label":…,"keep":bool} {"op":"remove","id":ID}. ' +
+    'K is one of these keys (or an id you made earlier): ' +
+    (keys.length ? keys.join(', ') : '(none)') +
+    '. ' +
+    'Draw a box or a link only where it explains the answer, inside the part it belongs to; keep:true only for what stays true. Put the block before any deck-next block. ' +
+    TAIL
+  )
 }
 /** Your words as you wrote them: without the Board note (it is for the agent, not for the feed). */
 export const dropBoardHint = (text: string) => {

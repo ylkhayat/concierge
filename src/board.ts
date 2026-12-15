@@ -7,7 +7,9 @@ import type { Mark, Part, Shot } from '../server/visuals.ts'
  */
 export function partAt(marks: Mark[], x: number, y: number): string | undefined {
   let best: Mark | undefined
-  for (const m of marks) if (m.part && x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h && (!best || m.w * m.h < best.w * best.h)) best = m
+  for (const m of marks)
+    if (m.part && x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h && (!best || m.w * m.h < best.w * best.h))
+      best = m
   return best?.part
 }
 
@@ -29,7 +31,10 @@ export function appOfPart(name: string, file?: string): string | undefined {
 export function appOfScreen(sh: Shot, partApp: (name: string) => string | undefined): string | undefined {
   if (sh.book) return cap(sh.book)
   const count = new Map<string, number>()
-  for (const m of sh.marks ?? []) { const a = m.part && partApp(m.part); if (a) count.set(a, (count.get(a) ?? 0) + 1) }
+  for (const m of sh.marks ?? []) {
+    const a = m.part && partApp(m.part)
+    if (a) count.set(a, (count.get(a) ?? 0) + 1)
+  }
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0]
 }
 
@@ -47,36 +52,57 @@ export function screenOf(sh: Shot, app?: string): { key: string; name: string } 
   const title = sh.story?.includes('--') ? sh.story.split('--')[0] : undefined
   if (!title) return { key: `\0${sh.name}`, name: sh.variant ?? sh.name }
   // (the app's name and the folder words every screen story has say nothing; the domain's own words are kept: "Inbox" is the Inbox screen)
-  const said = new Set([...words(app ?? ''), ...words(sh.book ?? ''), 'screens', 'screen', 'pages', 'page', 'views', 'view'].map((w) => w.toLowerCase()))
+  const said = new Set(
+    [...words(app ?? ''), ...words(sh.book ?? ''), 'screens', 'screen', 'pages', 'page', 'views', 'view'].map((w) =>
+      w.toLowerCase(),
+    ),
+  )
   const own = words(title).filter((w) => !said.has(w.toLowerCase()))
-  return { key: title, name: own.length ? cap(own.join(' ')) : sh.domain ?? title }
+  return { key: title, name: own.length ? cap(own.join(' ')) : (sh.domain ?? title) }
 }
 /** The board's rows, grouped by application in the order the capture gave them: each application, its domains, each domain's screens (a column each), each screen's states. */
 export function layout(screens: Shot[], parts: Part[]): { app?: string; domains: Row[] }[] {
   const file = new Map(parts.map((p) => [p.name, p.file]))
   const partApp = (n: string) => appOfPart(n, file.get(n))
-  const groups: { app?: string; domains: Row[] }[] = [], keys = new Map<Row, string[]>()
+  const groups: { app?: string; domains: Row[] }[] = [],
+    keys = new Map<Row, string[]>()
   for (const sh of screens) {
     const app = appOfScreen(sh, partApp)
     // "Buffehgi · Inbox" under Buffehgi reads "Inbox"
-    const name = app && sh.domain!.toLowerCase().startsWith(app.toLowerCase()) ? sh.domain!.slice(app.length).replace(/^\s*[·:—-]\s*/, '') || sh.domain! : sh.domain!
+    const name =
+      app && sh.domain!.toLowerCase().startsWith(app.toLowerCase())
+        ? sh.domain!.slice(app.length).replace(/^\s*[·:—-]\s*/, '') || sh.domain!
+        : sh.domain!
     let g = groups.find((x) => x.app === app)
     if (!g) groups.push((g = { app, domains: [] }))
     let d = g.domains.find((x) => x.name === name)
     if (!d) g.domains.push((d = { name, screens: [], cols: [] }))
     d.screens.push(sh)
-    const sc = screenOf(sh, app), ks = keys.get(d) ?? [], i = ks.indexOf(sc.key)
-    if (i < 0) { keys.set(d, [...ks, sc.key]); d.cols.push({ name: sc.name, variants: [sh] }) } else d.cols[i].variants.push(sh)
+    const sc = screenOf(sh, app),
+      ks = keys.get(d) ?? [],
+      i = ks.indexOf(sc.key)
+    if (i < 0) {
+      keys.set(d, [...ks, sc.key])
+      d.cols.push({ name: sc.name, variants: [sh] })
+    } else d.cols[i].variants.push(sh)
   }
   return groups
 }
 
 /** The components grouped by application, each group most used first; components of no application last. */
-export function byApp(names: string[], parts: Part[], uses: (n: string) => number): { app?: string; names: string[] }[] {
+export function byApp(
+  names: string[],
+  parts: Part[],
+  uses: (n: string) => number,
+): { app?: string; names: string[] }[] {
   const file = new Map(parts.map((p) => [p.name, p.file]))
   const out = new Map<string | undefined, string[]>()
-  for (const n of names) { const a = appOfPart(n, file.get(n)); out.set(a, [...(out.get(a) ?? []), n]) }
-  return [...out].sort((a, b) => (a[0] === undefined ? 1 : b[0] === undefined ? -1 : a[0].localeCompare(b[0])))
+  for (const n of names) {
+    const a = appOfPart(n, file.get(n))
+    out.set(a, [...(out.get(a) ?? []), n])
+  }
+  return [...out]
+    .sort((a, b) => (a[0] === undefined ? 1 : b[0] === undefined ? -1 : a[0].localeCompare(b[0])))
     .map(([app, ns]) => ({ app, names: ns.sort((x, y) => uses(y) - uses(x) || bare(x).localeCompare(bare(y))) }))
 }
 

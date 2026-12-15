@@ -17,13 +17,17 @@ const OUTWARD = [
 /** The outward commands of the run's last part (after its last section line), each once, shortened; the newest last. */
 export function alreadyDid(feed: Line[], max = 12): string[] {
   const from = feed.findLastIndex((a) => a.kind === 'section')
-  const seen = new Set<string>(), out: string[] = []
+  const seen = new Set<string>(),
+    out: string[] = []
   for (const a of feed.slice(from + 1)) {
     if (a.kind !== 'tool' || a.tool !== 'Bash') continue
     const cmd = a.text.replace(/\s+/g, ' ').trim()
     if (!OUTWARD.some((r) => r.test(cmd))) continue
     const short = cmd.length > 160 ? `${cmd.slice(0, 157)}…` : cmd
-    if (!seen.has(short)) { seen.add(short); out.push(short) }
+    if (!seen.has(short)) {
+      seen.add(short)
+      out.push(short)
+    }
   }
   return out.slice(-max)
 }
@@ -31,5 +35,7 @@ export function alreadyDid(feed: Line[], max = 12): string[] {
 /** The same, as a paragraph for the run's prompt ('' when it did nothing outward). */
 export const didNote = (feed: Line[]) => {
   const did = alreadyDid(feed)
-  return did.length ? `\nFrom your own log, these already ran before the stop. Each reached GitHub, Linear or the remote, so check its effect and do not run it again:\n${did.map((c) => `- ${c}`).join('\n')}\n` : ''
+  return did.length
+    ? `\nFrom your own log, these already ran before the stop. Each reached GitHub, Linear or the remote, so check its effect and do not run it again:\n${did.map((c) => `- ${c}`).join('\n')}\n`
+    : ''
 }

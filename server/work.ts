@@ -17,8 +17,14 @@ export type WorkStore = { works: Record<string, WorkMemory>; workOf: Record<stri
 
 /** Every member linked to `start`, itself first. */
 export function component(start: string, edges: (k: string) => string[]): string[] {
-  const seen = new Set([start]), todo = [start]
-  while (todo.length) for (const n of edges(todo.pop()!)) if (!seen.has(n)) { seen.add(n); todo.push(n) }
+  const seen = new Set([start]),
+    todo = [start]
+  while (todo.length)
+    for (const n of edges(todo.pop()!))
+      if (!seen.has(n)) {
+        seen.add(n)
+        todo.push(n)
+      }
   return [...seen]
 }
 
@@ -27,7 +33,10 @@ export function workFor(s: WorkStore, members: string[], now = new Date().toISOS
   const ids = [...new Set(members.map((m) => s.workOf[m]).filter((x): x is string => !!x && !!s.works[x]))]
   const all = ids.map((id) => s.works[id]).sort((a, b) => a.at.localeCompare(b.at))
   let w = all[0]
-  if (!w) { const id = randomUUID().slice(0, 8); w = s.works[id] = { id, at: now, said: [], links: [] } }
+  if (!w) {
+    const id = randomUUID().slice(0, 8)
+    w = s.works[id] = { id, at: now, said: [], links: [] }
+  }
   for (const o of all.slice(1)) {
     w.said = [...w.said, ...o.said].sort((a, b) => a.at.localeCompare(b.at)).slice(-200)
     w.links = [...w.links, ...o.links]
@@ -39,8 +48,14 @@ export function workFor(s: WorkStore, members: string[], now = new Date().toISOS
   // (a desktop PR's Understanding came out about fifty monorepo PRs). Several groups among them split again when read.
   const gone = Object.keys(s.workOf).filter((k) => s.workOf[k] === w.id && !members.includes(k))
   if (gone.length) {
-    const out = new Set(gone), id = randomUUID().slice(0, 8)
-    s.works[id] = { id, at: w.at, said: w.said.filter((x) => out.has(x.on)), links: w.links.filter(([a, b]) => out.has(a) || out.has(b)) }
+    const out = new Set(gone),
+      id = randomUUID().slice(0, 8)
+    s.works[id] = {
+      id,
+      at: w.at,
+      said: w.said.filter((x) => out.has(x.on)),
+      links: w.links.filter(([a, b]) => out.has(a) || out.has(b)),
+    }
     for (const k of gone) s.workOf[k] = id
     w.said = w.said.filter((x) => !out.has(x.on))
     w.links = w.links.filter(([a, b]) => !out.has(a) && !out.has(b))
@@ -68,7 +83,14 @@ export function brief(w: WorkMemory, members: { key: string; label: string; titl
     'What the developer said and decided across all of them holds for every part, here too: follow it, and never ask again what it already settles.',
   ]
   const said = mine.slice(-25)
-  if (said.length) lines.push('What the developer said, oldest first:', ...said.map((x) => `- on ${label(x.on)} (${x.at.slice(0, 16).replace('T', ' ')}): ${x.text.replace(/\s+/g, ' ').slice(0, 500)}`))
+  if (said.length)
+    lines.push(
+      'What the developer said, oldest first:',
+      ...said.map(
+        (x) =>
+          `- on ${label(x.on)} (${x.at.slice(0, 16).replace('T', ' ')}): ${x.text.replace(/\s+/g, ' ').slice(0, 500)}`,
+      ),
+    )
   return lines.join('\n')
 }
 
@@ -77,18 +99,43 @@ export function brief(w: WorkMemory, members: { key: string; label: string; titl
  * builds; PRs from the bottom of their stack up (a PR based on another member's head branch comes after it), ties by
  * number. Every page that lists a Work's parts reads this, so no two list them differently.
  */
-export function ordered(members: { key: string; adr: boolean; base?: string; head?: string; number?: number; state?: 'open' | 'merged' | 'closed' }[]): string[] {
+export function ordered(
+  members: {
+    key: string
+    adr: boolean
+    base?: string
+    head?: string
+    number?: number
+    state?: 'open' | 'merged' | 'closed'
+  }[],
+): string[] {
   const num = (m: (typeof members)[number]) => m.number ?? +(/#(\d+)$/.exec(m.key)?.[1] ?? 0)
   const byHead = new Map(members.filter((m) => m.head).map((m) => [m.head!, m]))
   // how many members sit under it. `seen` ends a loop of bases (two PRs each based on the other can't be, a stale record can say so)
-  const depth = (m: (typeof members)[number]) => { let d = 0; const seen = new Set([m]); for (let b = m.base && byHead.get(m.base); b && !seen.has(b); b = b.base && byHead.get(b.base)) { seen.add(b); d++ } return d }
+  const depth = (m: (typeof members)[number]) => {
+    let d = 0
+    const seen = new Set([m])
+    for (let b = m.base && byHead.get(m.base); b && !seen.has(b); b = b.base && byHead.get(b.base)) {
+      seen.add(b)
+      d++
+    }
+    return d
+  }
   const rank = (m: (typeof members)[number]) => (m.key.startsWith('ticket:') ? 0 : m.adr ? 1 : 2)
-  return members.map((m) => ({ m, r: rank(m), d: depth(m), n: num(m) }))
+  return members
+    .map((m) => ({ m, r: rank(m), d: depth(m), n: num(m) }))
     .sort((a, b) => a.r - b.r || a.d - b.d || a.n - b.n || a.m.key.localeCompare(b.m.key, undefined, { numeric: true }))
     .map((x) => x.m.key)
 }
 
-export type WorkRun = { key: string; member: string; state: 'running' | 'queued' | 'done' | 'failed' | 'cancelled'; session?: string; at: string; stack?: boolean }
+export type WorkRun = {
+  key: string
+  member: string
+  state: 'running' | 'queued' | 'done' | 'failed' | 'cancelled'
+  session?: string
+  at: string
+  stack?: boolean
+}
 const live = (r: WorkRun) => r.state === 'running' || r.state === 'queued'
 const newest = (l: WorkRun[]) => l.reduce<WorkRun | undefined>((a, r) => (!a || r.at > a.at ? r : a), undefined)
 
@@ -101,18 +148,32 @@ const newest = (l: WorkRun[]) => l.reduce<WorkRun | undefined>((a, r) => (!a || 
  */
 export function driverOf(runs: WorkRun[]): { key: string; member: string; session?: string } | undefined {
   const pick = (l: WorkRun[]) => newest(l.filter((r) => r.stack)) ?? newest(l)
-  const going = runs.filter(live), held = runs.filter((r) => r.session)
+  const going = runs.filter(live),
+    held = runs.filter((r) => r.session)
   const r = going.length ? pick(going) : held.length ? pick(held) : newest(runs)
   return r && { key: r.key, member: r.member, ...(r.session && { session: r.session }) }
 }
 
 /** For the audit rule "a Work with two live sessions": the member of every live run when there are two or more (helpers already left out by the caller), else none. One member twice is two runs on it. */
-export const twoDrivers = (runs: WorkRun[]): string[] => { const l = runs.filter(live); return l.length > 1 ? l.map((r) => r.member) : [] }
+export const twoDrivers = (runs: WorkRun[]): string[] => {
+  const l = runs.filter(live)
+  return l.length > 1 ? l.map((r) => r.member) : []
+}
 
 /** A ticket's run or a PR's job as `driverOf` reads it. An interrupted one counts as stopped: its session, when it has one, is still there to resume. */
-export const asRun = (key: string, member: string, r: { state: string; sessionId?: string; queuedAt?: string; startedAt?: string }, stack = false): WorkRun => ({
-  key, member, at: r.startedAt ?? r.queuedAt ?? '', ...(r.sessionId && { session: r.sessionId }), ...(stack && { stack }),
-  state: r.state === 'running' || r.state === 'queued' || r.state === 'done' || r.state === 'failed' ? r.state : 'cancelled',
+export const asRun = (
+  key: string,
+  member: string,
+  r: { state: string; sessionId?: string; queuedAt?: string; startedAt?: string },
+  stack = false,
+): WorkRun => ({
+  key,
+  member,
+  at: r.startedAt ?? r.queuedAt ?? '',
+  ...(r.sessionId && { session: r.sessionId }),
+  ...(stack && { stack }),
+  state:
+    r.state === 'running' || r.state === 'queued' || r.state === 'done' || r.state === 'failed' ? r.state : 'cancelled',
 })
 
 /**
@@ -120,18 +181,27 @@ export const asRun = (key: string, member: string, r: { state: string; sessionId
  * instead of starting or resuming `self` beside it (a reply on the ticket resumed the ticket's session on the PR's
  * branch while the PR's agent worked there). The same pick as `driverOf` among the live ones.
  */
-export const liveOther = (runs: WorkRun[], self: string) => { const d = driverOf(runs.filter(live)); return d && d.key !== self ? d : undefined }
+export const liveOther = (runs: WorkRun[], self: string) => {
+  const d = driverOf(runs.filter(live))
+  return d && d.key !== self ? d : undefined
+}
 
 /**
  * Status follows the Work: every pull request of a ticket merged means the ticket shipped, whatever its last run still
  * listed as next (written before the merge). Closed-unmerged ones are attempts given up: they count neither way. Not
  * while a run works the ticket, nor when one took it up after the last merge: that is new work, read as itself.
  */
-export function shippedByMerge(prs: { state: 'open' | 'merged' | 'closed'; at?: string }[], run?: { state: string; queuedAt: string }): boolean {
+export function shippedByMerge(
+  prs: { state: 'open' | 'merged' | 'closed'; at?: string }[],
+  run?: { state: string; queuedAt: string },
+): boolean {
   const kept = prs.filter((p) => p.state !== 'closed')
   if (!kept.length || kept.some((p) => p.state !== 'merged')) return false
   if (!run) return true
   if (run.state === 'running' || run.state === 'queued') return false
-  const last = kept.map((p) => p.at ?? '').sort().at(-1)!
+  const last = kept
+    .map((p) => p.at ?? '')
+    .sort()
+    .at(-1)!
   return !last || run.queuedAt <= last // (a merge whose time isn't known: the run is taken as the one that shipped it)
 }

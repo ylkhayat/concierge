@@ -6,19 +6,45 @@ import type { Crit, Status } from './crit.ts'
 import { isFollowUp, state, type Job, type Pr } from './store.ts'
 
 export type FlowState =
-  | 'closed' | 'no-checkout' | 'working' | 'failed' | 'asks'
+  | 'closed'
+  | 'no-checkout'
+  | 'working'
+  | 'failed'
+  | 'asks'
   // your PR
-  | 'ready-to-merge' | 'answered' | 'waiting' | 'feedback' | 'in-crit' | 'needs-fix' | 'fixed' | 'ci-failed'
+  | 'ready-to-merge'
+  | 'answered'
+  | 'waiting'
+  | 'feedback'
+  | 'in-crit'
+  | 'needs-fix'
+  | 'fixed'
+  | 'ci-failed'
   // someone else's
-  | 'to-review' | 'ready-to-post' | 'reviewed'
+  | 'to-review'
+  | 'ready-to-post'
+  | 'reviewed'
   // a tool run on it
-  | 'tool-running' | 'tool-failed'
+  | 'tool-running'
+  | 'tool-failed'
 
 export type FlowAction =
-  | 'run' | 'finalize' | 'crit' | 'restart-crit' | 'fix' | 'publish' | 'post' | 'merge' | 'rerequest' | 'answer' | 'cancel' | 'retry'
+  | 'run'
+  | 'finalize'
+  | 'crit'
+  | 'restart-crit'
+  | 'fix'
+  | 'publish'
+  | 'post'
+  | 'merge'
+  | 'rerequest'
+  | 'answer'
+  | 'cancel'
+  | 'retry'
   | 'fix-ci' // an agent reads the failing checks, fixes the cause and commits (Push & reply sends it)
   | 'read' // what waits on you needs no answer (a status note): counted as read, without a run
-  | 'retry-op' | 'dismiss-op' // a tool run (Smart rebase, re-run checks…): run it again, or put the failure away
+  | 'retry-op'
+  | 'dismiss-op' // a tool run (Smart rebase, re-run checks…): run it again, or put the failure away
 
 export type Flow = {
   state: FlowState
@@ -54,7 +80,14 @@ export type FlowIn = {
 }
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
-const verdictWord = (v?: string) => (v === 'APPROVED' ? 'approved' : v === 'CHANGES_REQUESTED' ? 'requested changes on' : v === 'COMMENTED' ? 'commented on' : 'reviewed')
+const verdictWord = (v?: string) =>
+  v === 'APPROVED'
+    ? 'approved'
+    : v === 'CHANGES_REQUESTED'
+      ? 'requested changes on'
+      : v === 'COMMENTED'
+        ? 'commented on'
+        : 'reviewed'
 
 /**
  * Red CI that is still yours. The head's checks fail (ci.ts reads them check by check), and either no Fix CI took this
@@ -64,26 +97,77 @@ const verdictWord = (v?: string) => (v === 'APPROVED' ? 'approved' : v === 'CHAN
  * new head's red, is another red: offered again.
  */
 export const CI_GRACE = 10 * 60_000
-export function ciRed(p: Pick<Pr, 'ci' | 'headSha' | 'ciFixedFor' | 'ciFixAt' | 'job' | 'byStack'>, now = Date.now()): boolean {
+export function ciRed(
+  p: Pick<Pr, 'ci' | 'headSha' | 'ciFixedFor' | 'ciFixAt' | 'job' | 'byStack'>,
+  now = Date.now(),
+): boolean {
   if (p.ci?.state !== 'failure' || p.ci.sha !== p.headSha) return false
   if (!p.ci.sig || p.ciFixedFor !== p.ci.sig) return true
   const busy = p.job?.state === 'running' || p.job?.state === 'queued' || p.byStack?.state === 'working'
   if (busy) return false
-  const ended = [p.job?.endedAt, p.byStack?.at, p.ciFixAt].filter((x): x is string => !!x).sort().at(-1)
+  const ended = [p.job?.endedAt, p.byStack?.at, p.ciFixAt]
+    .filter((x): x is string => !!x)
+    .sort()
+    .at(-1)
   return !ended || now - Date.parse(ended) > CI_GRACE
 }
 
 /** Red CI as the PR's state: Fix CI is the move (its fix goes to the ledger, Publish sends it). */
-export const ciFlow = (awaiting = 0): Flow => ({ state: 'ci-failed', step: 3, broken: true, why: `CI fails on the head commit.${awaiting ? ` ${n(awaiting, 'comment')} also ${awaiting === 1 ? 'waits' : 'wait'} on you.` : ''} Fix CI fixes the cause as a fix for Publish (a flaky failure it re-runs); nothing is pushed until you publish.`, next: 'fix-ci', also: awaiting ? ['fix'] : [] })
+export const ciFlow = (awaiting = 0): Flow => ({
+  state: 'ci-failed',
+  step: 3,
+  broken: true,
+  why: `CI fails on the head commit.${awaiting ? ` ${n(awaiting, 'comment')} also ${awaiting === 1 ? 'waits' : 'wait'} on you.` : ''} Fix CI fixes the cause as a fix for Publish (a flaky failure it re-runs); nothing is pushed until you publish.`,
+  next: 'fix-ci',
+  also: awaiting ? ['fix'] : [],
+})
 
 type Said = { status: Status; flow: Flow }
 /** A PR's state from what the stack's agent did on it; undefined: its own state stands (the agent works on it, or a check failed). */
 export function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): Said | undefined {
   // marked or checked: what Publish lands is the ledger, not the agent's word. Said, but nothing reached it: said so
-  if ((b.state === 'marked' || b.state === 'checked') && pending) return { status: 'in-review', flow: { state: 'fixed', step: 3, why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'}; they wait for Publish. Publish lands them and posts the replies.`, next: 'publish', also: [] } }
-  if (b.state === 'marked' || b.state === 'checked') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "Nothing of it waits for Publish: its fixes are on GitHub (or the one the agent named didn't reach Concierge; its history says). The reviewers have the next move.", also: [] } }
-  if (b.state === 'clean') return { status: 'in-review', flow: { state: 'waiting', step: 4, why: "The stack's agent found nothing to change here: the reviewers have the next move.", also: [] } }
-  if (b.state === 'yours') return { status: 'ready', flow: { state: 'asks', step: 3, why: `The stack's agent needs you: ${b.note ?? 'see its report'}`, next: 'answer', also: [] } }
+  if ((b.state === 'marked' || b.state === 'checked') && pending)
+    return {
+      status: 'in-review',
+      flow: {
+        state: 'fixed',
+        step: 3,
+        why: `The stack's agent ${b.state === 'checked' ? 'fixed and checked it' : 'committed the fixes'}; they wait for Publish. Publish lands them and posts the replies.`,
+        next: 'publish',
+        also: [],
+      },
+    }
+  if (b.state === 'marked' || b.state === 'checked')
+    return {
+      status: 'in-review',
+      flow: {
+        state: 'waiting',
+        step: 4,
+        why: "Nothing of it waits for Publish: its fixes are on GitHub (or the one the agent named didn't reach Concierge; its history says). The reviewers have the next move.",
+        also: [],
+      },
+    }
+  if (b.state === 'clean')
+    return {
+      status: 'in-review',
+      flow: {
+        state: 'waiting',
+        step: 4,
+        why: "The stack's agent found nothing to change here: the reviewers have the next move.",
+        also: [],
+      },
+    }
+  if (b.state === 'yours')
+    return {
+      status: 'ready',
+      flow: {
+        state: 'asks',
+        step: 3,
+        why: `The stack's agent needs you: ${b.note ?? 'see its report'}`,
+        next: 'answer',
+        also: [],
+      },
+    }
 }
 
 /**
@@ -94,16 +178,41 @@ export function stackFlow(b: NonNullable<Pr['byStack']>, pending: boolean): Said
  *      or it asks you: "waits for Publish"
  *   3. the stack agent's word on it, while it holds
  */
-export function saidOf(o: { mine: boolean; held: { at: string }[]; feedbackAt?: string; byStack?: Pr['byStack']; wordHolds: boolean }): { said?: Said; newer: boolean } {
+export function saidOf(o: {
+  mine: boolean
+  held: { at: string }[]
+  feedbackAt?: string
+  byStack?: Pr['byStack']
+  wordHolds: boolean
+}): { said?: Said; newer: boolean } {
   const newer = feedbackIsNewer(o.feedbackAt, o.held, o.byStack?.at)
-  const pending = o.mine && o.held.length > 0 && !newer && !(o.wordHolds && ['working', 'check-failed', 'yours'].includes(o.byStack!.state))
-  const said = pending ? stackFlow({ ...o.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true) : o.mine && !newer && o.wordHolds ? stackFlow(o.byStack!, false) : undefined
+  const pending =
+    o.mine &&
+    o.held.length > 0 &&
+    !newer &&
+    !(o.wordHolds && ['working', 'check-failed', 'yours'].includes(o.byStack!.state))
+  const said = pending
+    ? stackFlow({ ...o.byStack, state: 'marked' } as NonNullable<Pr['byStack']>, true)
+    : o.mine && !newer && o.wordHolds
+      ? stackFlow(o.byStack!, false)
+      : undefined
   return { said, newer }
 }
 
 /** Work the agent of a PR in a stack left to do (not a decision): the stack's pass takes it (Drive), never "ready" on a guess. */
 export const workLeft = (left: string[]): Said | undefined =>
-  left.length ? { status: 'in-review', flow: { state: 'needs-fix', step: 3, why: `Work left for the stack's pass: ${left.join('; ').slice(0, 300)}`, next: 'fix', also: [] } } : undefined
+  left.length
+    ? {
+        status: 'in-review',
+        flow: {
+          state: 'needs-fix',
+          step: 3,
+          why: `Work left for the stack's pass: ${left.join('; ').slice(0, 300)}`,
+          next: 'fix',
+          also: [],
+        },
+      }
+    : undefined
 
 /**
  * Your PR's state in the list, from what decides it, in this order (each rule has a test, flow.test.ts):
@@ -127,16 +236,49 @@ export const feedbackIsNewer = (feedbackAt: string | undefined, held: { at: stri
 export function viewFlow(o: Parameters<typeof viewFlow0>[0] & { conflict?: boolean }): Said {
   const v = viewFlow0(o)
   return o.conflict && (v.status === 'clear' || v.status === 'approved' || v.status === 'answered')
-    ? { status: 'conflict', flow: { ...v.flow, state: 'feedback', step: 3, broken: true, why: 'It conflicts with its base: nothing can land and no CI runs until it is rebased.', next: undefined, also: [] } } : v
+    ? {
+        status: 'conflict',
+        flow: {
+          ...v.flow,
+          state: 'feedback',
+          step: 3,
+          broken: true,
+          why: 'It conflicts with its base: nothing can land and no CI runs until it is rebased.',
+          next: undefined,
+          also: [],
+        },
+      }
+    : v
 }
-function viewFlow0(o: { said?: Said; red: boolean; approved: boolean; awaiting?: number; work?: Said; own: () => Said; closed?: boolean }): Said {
+function viewFlow0(o: {
+  said?: Said
+  red: boolean
+  approved: boolean
+  awaiting?: number
+  work?: Said
+  own: () => Said
+  closed?: boolean
+}): Said {
   const { said, red, work } = o
   // merged or closed outranks every word said before it (a stack's 'checked', the approval, a red): only a run on it still shows
-  if (o.closed) { const own = o.own(); if (own.flow.state === 'closed') return own }
+  if (o.closed) {
+    const own = o.own()
+    if (own.flow.state === 'closed') return own
+  }
   if (said && said.flow.state === 'fixed') return said
   if (said && said.flow.state !== 'waiting') return said
   if (red && (said || work)) return { status: 'ci-failed', flow: ciFlow(o.awaiting) }
-  if (said && o.approved) return { status: 'approved', flow: { state: 'ready-to-merge', step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge', also: [] } }
+  if (said && o.approved)
+    return {
+      status: 'approved',
+      flow: {
+        state: 'ready-to-merge',
+        step: 4,
+        why: 'Approved, and nothing waits on you: ready to merge.',
+        next: 'merge',
+        also: [],
+      },
+    }
   return said ?? work ?? o.own()
 }
 
@@ -145,39 +287,119 @@ export function flowOf(f: FlowIn): Flow {
   const running = j && (j.state === 'queued' || j.state === 'running')
   // a follow-up asked of a merged or closed PR runs on it: while it does, it is working, not closed
   if (f.closed && !running) return { state: 'closed', step: 4, why: 'Merged or closed.', also: [] }
-  if (!f.hasCheckout) return { state: 'no-checkout', step: 0, why: 'No local checkout of this repository is configured.', also: [] }
-  if (!running && f.waits && !f.closed) return { state: 'working', step: 3, why: `Concierge runs ${f.waits} for the agent; it is woken when that ends.`, also: [] }
-  if (running) return { state: 'working', step: j.kind === 'review' || j.kind === 'revise' ? 1 : 3, why: 'The agent is working. Follow it in Activity.', next: 'cancel', also: [] }
+  if (!f.hasCheckout)
+    return { state: 'no-checkout', step: 0, why: 'No local checkout of this repository is configured.', also: [] }
+  if (!running && f.waits && !f.closed)
+    return {
+      state: 'working',
+      step: 3,
+      why: `Concierge runs ${f.waits} for the agent; it is woken when that ends.`,
+      also: [],
+    }
+  if (running)
+    return {
+      state: 'working',
+      step: j.kind === 'review' || j.kind === 'revise' ? 1 : 3,
+      why: 'The agent is working. Follow it in Activity.',
+      next: 'cancel',
+      also: [],
+    }
   if (j && (j.state === 'failed' || j.state === 'interrupted')) {
-    return { state: 'failed', step: isFollowUp(j.kind) ? 3 : 1, broken: true, why: `The last run ${j.state === 'failed' ? 'failed' : 'was interrupted'}. Activity shows where it stopped.`, next: 'retry', also: [] }
+    return {
+      state: 'failed',
+      step: isFollowUp(j.kind) ? 3 : 1,
+      broken: true,
+      why: `The last run ${j.state === 'failed' ? 'failed' : 'was interrupted'}. Activity shows where it stopped.`,
+      next: 'retry',
+      also: [],
+    }
   }
   // what the agent asked is moot once you've reviewed this head yourself
-  if (j && j.state === 'done' && j.asks && j.kind !== 'publish' && (f.mine || !f.reviewed)) return { state: 'asks', step: f.mine ? 3 : 2, why: 'The agent stopped to ask you something. Answer it below; it acts on your answer in the same session.', next: 'answer', also: [] }
+  if (j && j.state === 'done' && j.asks && j.kind !== 'publish' && (f.mine || !f.reviewed))
+    return {
+      state: 'asks',
+      step: f.mine ? 3 : 2,
+      why: 'The agent stopped to ask you something. Answer it below; it acts on your answer in the same session.',
+      next: 'answer',
+      also: [],
+    }
   const flow = f.mine ? mine(f) : theirs(f)
   // a tool run comes first while it runs, and when it failed; the pipeline still says where the PR itself is
-  if (f.op?.state === 'running') return { ...flow, state: 'tool-running', of: flow.state, why: `${f.op.label} is running. Follow it in Activity.`, next: undefined, also: [] }
-  if (f.op?.state === 'failed') return { ...flow, state: 'tool-failed', of: flow.state, broken: true, why: `${f.op.label} failed: ${f.op.result ?? 'see Activity'}`, next: 'retry-op', also: ['dismiss-op', ...(flow.next ? [flow.next] : [])] }
+  if (f.op?.state === 'running')
+    return {
+      ...flow,
+      state: 'tool-running',
+      of: flow.state,
+      why: `${f.op.label} is running. Follow it in Activity.`,
+      next: undefined,
+      also: [],
+    }
+  if (f.op?.state === 'failed')
+    return {
+      ...flow,
+      state: 'tool-failed',
+      of: flow.state,
+      broken: true,
+      why: `${f.op.label} failed: ${f.op.result ?? 'see Activity'}`,
+      next: 'retry-op',
+      also: ['dismiss-op', ...(flow.next ? [flow.next] : [])],
+    }
   return flow
 }
 
 /** The facts flowOf reads, from a PR as state keeps it, its crit, and its latest tool run. */
-export function flowInOf(p: Pr, crit: Pick<Crit, 'live' | 'finishes' | 'port' | 'sessionKey'> & Partial<Pick<Crit, 'aiComments' | 'unresolved' | 'blocking'>> | undefined, hasCheckout: boolean, op?: FlowIn['op'], critOff = false): FlowIn {
+export function flowInOf(
+  p: Pr,
+  crit:
+    | (Pick<Crit, 'live' | 'finishes' | 'port' | 'sessionKey'> &
+        Partial<Pick<Crit, 'aiComments' | 'unresolved' | 'blocking'>>)
+    | undefined,
+  hasCheckout: boolean,
+  op?: FlowIn['op'],
+  critOff = false,
+): FlowIn {
   // crit turned off (reviews are read in Concierge): a session left from before is neither up nor one to restart
   if (critOff && crit) crit = { ...crit, live: false, port: undefined }
-  const mineR = !p.mine && p.myReview && ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(p.myReview.state) ? p.myReview : undefined
+  const mineR =
+    !p.mine && p.myReview && ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(p.myReview.state)
+      ? p.myReview
+      : undefined
   return {
-    mine: !!p.mine, closed: !!p.closed, hasCheckout, headSha: p.headSha, reviewDecision: p.reviewDecision,
-    awaiting: p.awaiting ?? p.unresolved ?? 0, unresolved: p.unresolved ?? 0, reviewers: p.reviewers?.length ?? 0, feedbackAt: p.feedbackAt,
+    mine: !!p.mine,
+    closed: !!p.closed,
+    hasCheckout,
+    headSha: p.headSha,
+    reviewDecision: p.reviewDecision,
+    awaiting: p.awaiting ?? p.unresolved ?? 0,
+    unresolved: p.unresolved ?? 0,
+    reviewers: p.reviewers?.length ?? 0,
+    feedbackAt: p.feedbackAt,
     // a review you gave stands across later pushes (a rebase, a fix of what you said) until they ask you again
     reviewed: !!mineR && (mineR.commitId === p.headSha || !p.requested),
-    myVerdict: mineR?.state, pushedSince: !!mineR && mineR.commitId !== p.headSha, askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
+    myVerdict: mineR?.state,
+    pushedSince: !!mineR && mineR.commitId !== p.headSha,
+    askedAgain: !!mineR && mineR.commitId !== p.headSha && !!p.requested,
     job: p.job && { ...p.job, asks: pendingOf(p.job.next) > 0 },
     // a job or watch it left (or a go): the PR is busy with it, its asks wait
-    waits: Object.values(state.watches ?? {}).filter((w) => w.key === p.id).map((w) => (w.job ? `"${w.job.cmd.slice(0, 60)}"` : 'a watch'))[0],
-    toPublish: !!p.job && p.job.state === 'done' && p.job.kind !== 'publish' && p.job.headSha === p.headSha && (!!p.job.publishLeft || !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked)),
+    waits: Object.values(state.watches ?? {})
+      .filter((w) => w.key === p.id)
+      .map((w) => (w.job ? `"${w.job.cmd.slice(0, 60)}"` : 'a watch'))[0],
+    toPublish:
+      !!p.job &&
+      p.job.state === 'done' &&
+      p.job.kind !== 'publish' &&
+      p.job.headSha === p.headSha &&
+      (!!p.job.publishLeft || !!p.job.next?.steps?.some((x) => x.kind === 'publish' && x.checked)),
     ciFailed: ciRed(p),
     settled: !!p.waitingIds?.length && p.waitingIds.every((id) => p.settledIds?.includes(id)),
-    crit: crit && { live: crit.live, finishes: crit.finishes, known: !!crit.port && !!crit.sessionKey, findings: crit.aiComments, open: crit.unresolved, blocking: crit.blocking },
+    crit: crit && {
+      live: crit.live,
+      finishes: crit.finishes,
+      known: !!crit.port && !!crit.sessionKey,
+      findings: crit.aiComments,
+      open: crit.unresolved,
+      blocking: crit.blocking,
+    },
     op,
   }
 }
@@ -191,20 +413,35 @@ export function statusOfFlow(flow: Flow, p: Pick<Pr, 'mine' | 'reviewDecision' |
   const j = p.job
   const s = flow.of ?? flow.state
   if (s === 'closed' || s === 'no-checkout') return s
-  if (s === 'working') return j && (j.state === 'running' || j.state === 'queued') && isFollowUp(j.kind) && j.kind !== 'reply' ? 'posting' : j?.state === 'queued' ? 'queued' : 'preparing'
+  if (s === 'working')
+    return j && (j.state === 'running' || j.state === 'queued') && isFollowUp(j.kind) && j.kind !== 'reply'
+      ? 'posting'
+      : j?.state === 'queued'
+        ? 'queued'
+        : 'preparing'
   if (s === 'failed') return j?.state === 'interrupted' ? 'interrupted' : 'failed'
   // approved on GitHub: ready for you to merge, whatever crit or open comments still say
   if (p.mine && p.reviewDecision === 'APPROVED') return 'approved'
   switch (s) {
-    case 'ready-to-merge': return 'approved'
-    case 'answered': return 'answered'
-    case 'waiting': return 'clear'
-    case 'feedback': return 'new'
-    case 'in-crit': case 'fixed': return 'in-review'
-    case 'ci-failed': return 'ci-failed'
-    case 'reviewed': return 'reviewed'
-    case 'to-review': return 'new'
-    default: return touched ? 'in-review' : 'ready' // asks, needs-fix, ready-to-post
+    case 'ready-to-merge':
+      return 'approved'
+    case 'answered':
+      return 'answered'
+    case 'waiting':
+      return 'clear'
+    case 'feedback':
+      return 'new'
+    case 'in-crit':
+    case 'fixed':
+      return 'in-review'
+    case 'ci-failed':
+      return 'ci-failed'
+    case 'reviewed':
+      return 'reviewed'
+    case 'to-review':
+      return 'new'
+    default:
+      return touched ? 'in-review' : 'ready' // asks, needs-fix, ready-to-post
   }
 }
 
@@ -213,39 +450,101 @@ function mine(f: FlowIn): Flow {
   const critUp = !!f.crit?.live
   const finished = (f.crit?.finishes ?? 0) > 0
   // a fix (CI, a rebase) committed and waiting for its push: Publish, whether or not a comment waits
-  if (f.toPublish) return { state: 'fixed', step: 3, why: 'The last run committed a fix that is not on GitHub yet. Push & reply publishes it.', next: 'publish', also: [] }
+  if (f.toPublish)
+    return {
+      state: 'fixed',
+      step: 3,
+      why: 'The last run committed a fix that is not on GitHub yet. Push & reply publishes it.',
+      next: 'publish',
+      also: [],
+    }
   // red CI comes before the threads: a reviewer reads a red PR last, and a fix of the threads would be pushed red
   if (f.ciFailed) return ciFlow(f.awaiting)
   if (f.awaiting === 0) {
-    if (f.reviewDecision === 'APPROVED') return { state: 'ready-to-merge', step: 4, why: 'Approved, and nothing waits on you: ready to merge.', next: 'merge', also: [] }
+    if (f.reviewDecision === 'APPROVED')
+      return {
+        state: 'ready-to-merge',
+        step: 4,
+        why: 'Approved, and nothing waits on you: ready to merge.',
+        next: 'merge',
+        also: [],
+      }
     // changes asked for in the review itself, with no thread to answer: nothing of it is answered yet, so it's yours
     if (f.reviewDecision === 'CHANGES_REQUESTED' && f.unresolved === 0) {
-      return { state: 'feedback', step: 0, why: 'Changes were requested in the review itself, with no thread to answer. A revise reads it.', next: 'run', also: [] }
+      return {
+        state: 'feedback',
+        step: 0,
+        why: 'Changes were requested in the review itself, with no thread to answer. A revise reads it.',
+        next: 'run',
+        also: [],
+      }
     }
     if (f.unresolved > 0 || f.reviewDecision === 'CHANGES_REQUESTED' || f.reviewers) {
-      return { state: 'answered', step: 4, why: f.reviewDecision === 'CHANGES_REQUESTED' ? 'Every thread is answered; the changes-requested verdict stands until they review again.' : f.unresolved ? `Every thread is answered; ${n(f.unresolved, 'thread')} wait for the reviewer to resolve.` : 'You answered their review: ask them to look again.', next: f.reviewers ? 'rerequest' : undefined, also: [] }
+      return {
+        state: 'answered',
+        step: 4,
+        why:
+          f.reviewDecision === 'CHANGES_REQUESTED'
+            ? 'Every thread is answered; the changes-requested verdict stands until they review again.'
+            : f.unresolved
+              ? `Every thread is answered; ${n(f.unresolved, 'thread')} wait for the reviewer to resolve.`
+              : 'You answered their review: ask them to look again.',
+        next: f.reviewers ? 'rerequest' : undefined,
+        also: [],
+      }
     }
     return { state: 'waiting', step: 4, why: 'Nothing waits on you. Reviewers have the next move.', also: [] }
   }
   // the run already saw every one of these and found nothing to do: no Fix again for the same comments (it looped),
   // the choice is yours: they need no answer, or say what you want done
-  if (f.settled) return { state: 'answered', step: 4, why: `Nothing new since the last run: it saw ${n(f.awaiting, 'comment')} waiting and found nothing to do. If ${f.awaiting === 1 ? 'it needs' : 'they need'} no answer, say so; else tell the agent what you want.`, next: 'read', also: ['fix'] }
+  if (f.settled)
+    return {
+      state: 'answered',
+      step: 4,
+      why: `Nothing new since the last run: it saw ${n(f.awaiting, 'comment')} waiting and found nothing to do. If ${f.awaiting === 1 ? 'it needs' : 'they need'} no answer, say so; else tell the agent what you want.`,
+      next: 'read',
+      also: ['fix'],
+    }
   // threads wait on you: has a revise round run since they arrived? (rounds from before rounds were stamped: same head)
-  const prepared = !!j?.reviewDone && (f.feedbackAt ? !!j.roundAt && j.roundAt >= f.feedbackAt : j.headSha === f.headSha || isFollowUp(j.kind))
+  const prepared =
+    !!j?.reviewDone &&
+    (f.feedbackAt ? !!j.roundAt && j.roundAt >= f.feedbackAt : j.headSha === f.headSha || isFollowUp(j.kind))
   const waits = `${n(f.awaiting, 'comment')} ${f.awaiting === 1 ? 'waits' : 'wait'} on you`
   if (!prepared) {
     const approved = f.reviewDecision === 'APPROVED'
-    return { state: 'feedback', step: 0, why: `${approved ? 'Approved, but' : f.reviewDecision === 'CHANGES_REQUESTED' ? 'Changes were requested:' : 'New feedback:'} ${waits}. A revise works through ${f.awaiting === 1 ? 'it' : 'them'}.`, next: approved ? 'finalize' : 'run', also: ['read'] }
+    return {
+      state: 'feedback',
+      step: 0,
+      why: `${approved ? 'Approved, but' : f.reviewDecision === 'CHANGES_REQUESTED' ? 'Changes were requested:' : 'New feedback:'} ${waits}. A revise works through ${f.awaiting === 1 ? 'it' : 'them'}.`,
+      next: approved ? 'finalize' : 'run',
+      also: ['read'],
+    }
   }
   // the round has them: fixed by a fix round (or Finish Review in crit), and not pushed since?
   // a reply you cancelled (or one that failed) fixed nothing: only one that finished counts
   const fixed = (j!.kind === 'reply' && j!.state === 'done') || (finished && j!.kind === 'revise')
-  if (fixed) return { state: 'fixed', step: 3, why: 'The fixes are committed locally and the replies drafted. Nothing is on GitHub yet.', next: 'publish', also: ['fix'] }
-  if (critUp && j!.kind === 'revise') return { state: 'in-crit', step: 2, why: `The threads are in crit: ${waits}. Fix or answer them there, then Finish Review.`, next: 'crit', also: ['fix'] }
+  if (fixed)
+    return {
+      state: 'fixed',
+      step: 3,
+      why: 'The fixes are committed locally and the replies drafted. Nothing is on GitHub yet.',
+      next: 'publish',
+      also: ['fix'],
+    }
+  if (critUp && j!.kind === 'revise')
+    return {
+      state: 'in-crit',
+      step: 2,
+      why: `The threads are in crit: ${waits}. Fix or answer them there, then Finish Review.`,
+      next: 'crit',
+      also: ['fix'],
+    }
   return {
-    state: 'needs-fix', step: 3,
+    state: 'needs-fix',
+    step: 3,
     why: `${j!.kind === 'publish' ? 'Nothing was fixed yet, so the push sent nothing. ' : f.crit?.known && !critUp ? 'crit is down. ' : ''}${waits}. The agent applies the fixes, commits locally and drafts the replies; nothing is pushed until you click Push & reply.`,
-    next: 'fix', also: [...(f.crit?.known && !critUp ? ['restart-crit' as const] : critUp ? ['crit' as const] : []), 'read'],
+    next: 'fix',
+    also: [...(f.crit?.known && !critUp ? ['restart-crit' as const] : critUp ? ['crit' as const] : []), 'read'],
   }
 }
 
@@ -253,13 +552,40 @@ function theirs(f: FlowIn): Flow {
   const j = f.job
   const critUp = !!f.crit?.live
   const finished = (f.crit?.finishes ?? 0) > 0
-  if (f.reviewed) return { state: 'reviewed', step: 4, why: `You ${verdictWord(f.myVerdict)} it${f.pushedSince ? ', and the author pushed since' : ''}. Nothing waits on you until they ask for your review again.`, also: [] }
+  if (f.reviewed)
+    return {
+      state: 'reviewed',
+      step: 4,
+      why: `You ${verdictWord(f.myVerdict)} it${f.pushedSince ? ', and the author pushed since' : ''}. Nothing waits on you until they ask for your review again.`,
+      also: [],
+    }
   const current = !!j?.reviewDone && j.headSha === f.headSha
-  if (!current) return { state: 'to-review', step: 0, why: f.askedAgain ? `They asked for your review again since you ${verdictWord(f.myVerdict)} it.` : j ? 'The author pushed since your review. A review of the new head, in the same session.' : 'Your review was requested.', next: 'run', also: [] }
+  if (!current)
+    return {
+      state: 'to-review',
+      step: 0,
+      why: f.askedAgain
+        ? `They asked for your review again since you ${verdictWord(f.myVerdict)} it.`
+        : j
+          ? 'The author pushed since your review. A review of the new head, in the same session.'
+          : 'Your review was requested.',
+      next: 'run',
+      also: [],
+    }
   // the review is ready: what to do with its findings is the decision, so it is the next move whether or not crit is
   // open; which verdict is yours (or the review skill's next steps propose one)
-  const k = f.crit?.findings ?? 0, open = f.crit?.open ?? 0, b = f.crit?.blocking ?? 0
-  const found = k ? `The AI review left ${n(k, 'finding')}${b ? `, ${b} blocking` : ', none blocking'}${open > b ? ` (${open} unresolved)` : ''}.` : 'The AI review found nothing to flag.'
+  const k = f.crit?.findings ?? 0,
+    open = f.crit?.open ?? 0,
+    b = f.crit?.blocking ?? 0
+  const found = k
+    ? `The AI review left ${n(k, 'finding')}${b ? `, ${b} blocking` : ', none blocking'}${open > b ? ` (${open} unresolved)` : ''}.`
+    : 'The AI review found nothing to flag.'
   const why = `${finished ? 'You finished the review in crit. ' : ''}${found} Post them as comments, approve, or approve without them.`
-  return { state: 'ready-to-post', step: critUp && !finished ? 3 : 2, why, next: 'post', also: k ? [] : critUp ? ['crit'] : f.crit?.known ? ['restart-crit'] : [] } // with findings, crit is one of the choices
+  return {
+    state: 'ready-to-post',
+    step: critUp && !finished ? 3 : 2,
+    why,
+    next: 'post',
+    also: k ? [] : critUp ? ['crit'] : f.crit?.known ? ['restart-crit'] : [],
+  } // with findings, crit is one of the choices
 }

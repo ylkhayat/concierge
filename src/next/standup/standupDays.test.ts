@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Blocker, Did, Next } from '../../../server/standup.ts'
-import { dayShort, markOfBlocker, markOfDid, markOfNext, planTitle, spanTitle, copyAll, copyPicked, dayWords, groupLines, inOrder, pickedWords, sinceWords, snapDay, stepDay, workdayAfter, type Line } from './standupDays.ts'
+import {
+  dayShort,
+  markOfBlocker,
+  markOfDid,
+  markOfNext,
+  planTitle,
+  spanTitle,
+  copyAll,
+  copyPicked,
+  dayWords,
+  groupLines,
+  inOrder,
+  pickedWords,
+  sinceWords,
+  snapDay,
+  stepDay,
+  workdayAfter,
+  type Line,
+} from './standupDays.ts'
 
 test('a day is said in words, with the day it counts from', () => {
   assert.equal(dayWords('2026-12-14'), 'Monday 14 Dec')
@@ -28,9 +46,22 @@ test('a day picked in the calendar becomes the standup that covers it', () => {
 
 const line = (id: string, project?: string): Line => ({ id, title: id, what: '', mark: 'done', project })
 test('lines group by project, the busiest first, side quests last, order kept inside', () => {
-  const g = groupLines([line('A-1', 'Small'), line('S-1'), line('B-1', 'Big'), line('B-2', 'Big'), line('A-2', 'Small'), line('B-3', 'Big')])
-  assert.deepEqual(g.map((x) => x.name), ['Big', 'Small', undefined])
-  assert.deepEqual(inOrder(g).map((x) => x.id), ['B-1', 'B-2', 'B-3', 'A-1', 'A-2', 'S-1'])
+  const g = groupLines([
+    line('A-1', 'Small'),
+    line('S-1'),
+    line('B-1', 'Big'),
+    line('B-2', 'Big'),
+    line('A-2', 'Small'),
+    line('B-3', 'Big'),
+  ])
+  assert.deepEqual(
+    g.map((x) => x.name),
+    ['Big', 'Small', undefined],
+  )
+  assert.deepEqual(
+    inOrder(g).map((x) => x.id),
+    ['B-1', 'B-2', 'B-3', 'A-1', 'A-2', 'S-1'],
+  )
   assert.deepEqual(groupLines([]), [])
 })
 
@@ -39,7 +70,10 @@ test('the picked count', () => {
   assert.equal(pickedWords(2), '2 to talk about')
 })
 
-const did: Did[] = [{ id: 'AC-1', title: 'One', lead: 'Merged', url: 'u1' }, { id: 'AC-2', title: 'Two', lead: 'Opened a pull request for' }]
+const did: Did[] = [
+  { id: 'AC-1', title: 'One', lead: 'Merged', url: 'u1' },
+  { id: 'AC-2', title: 'Two', lead: 'Opened a pull request for' },
+]
 const blockers: Blocker[] = [{ id: 'AC-3', title: 'Three', why: 'CI is red on #3', kind: 'ci' }]
 const next: Next[] = [{ kind: 'start', id: 'AC-2', title: 'Two' }]
 test('a copy of the picked says only those tickets; a copy of all says everything', () => {

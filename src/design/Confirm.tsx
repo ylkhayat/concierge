@@ -11,7 +11,10 @@ import { Button, type ButtonProps } from './Button.tsx'
 import { armMachine } from './confirm.ts'
 import { hide, showAt } from './pop.ts'
 
-type Props<T> = Omit<Extract<ButtonProps, { children: ReactNode }>, 'onClick' | 'act' | 'armed' | 'busy' | 'done' | 'error' | 'children'> & {
+type Props<T> = Omit<
+  Extract<ButtonProps, { children: ReactNode }>,
+  'onClick' | 'act' | 'armed' | 'busy' | 'done' | 'error' | 'children'
+> & {
   children: ReactNode
   /** the button's words once armed: what the second press does, in full ("Remove 3 worktrees") */
   confirm: string
@@ -30,32 +33,58 @@ export function Confirm<T>({ confirm, detail, run, onDone, onConfirm, children, 
   const act = useAct(run ?? (async () => undefined as T), { onDone })
   const machine = useRef<ReturnType<typeof armMachine>>(undefined)
   machine.current ??= armMachine(setArmed)
-  const el = useRef<HTMLButtonElement>(null), note = useRef<HTMLSpanElement>(null)
+  const el = useRef<HTMLButtonElement>(null),
+    note = useRef<HTMLSpanElement>(null)
   const [held, setHeld] = useState(false) // armed from the keyboard: no timer runs, so the wash stands still
   useEffect(() => () => machine.current?.disarm(), [])
   useEffect(() => {
-    if (armed && detail && note.current && el.current) showAt(note.current, el.current, { side: 'top', align: 'center' })
+    if (armed && detail && note.current && el.current)
+      showAt(note.current, el.current, { side: 'top', align: 'center' })
     else hide(note.current)
   }, [armed, detail])
   return (
     <>
-      <Button {...button} ref={el} act={run ? act : undefined} aria-describedby={armed && detail ? id : undefined} data-armed={armed || undefined}
+      <Button
+        {...button}
+        ref={el}
+        act={run ? act : undefined}
+        aria-describedby={armed && detail ? id : undefined}
+        data-armed={armed || undefined}
         className={`isolate overflow-hidden ${className}`}
         onClick={(e) => {
           const keyboard = e.detail === 0 // a click made by Enter or Space
           setHeld(keyboard)
-          if (machine.current!.press(keyboard)) { if (run) void act.run(); else onConfirm?.() }
+          if (machine.current!.press(keyboard)) {
+            if (run) void act.run()
+            else onConfirm?.()
+          }
         }}
         onBlur={() => machine.current!.disarm()}
-        onKeyDown={(e) => { if (e.key === 'Escape' && armed) { e.stopPropagation(); machine.current!.disarm() } }}>
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && armed) {
+            e.stopPropagation()
+            machine.current!.disarm()
+          }
+        }}
+      >
         {armed && <span aria-hidden className={`arm-drain ${held ? 'arm-held' : ''}`} />}
         <span className="grid">
-          <span aria-hidden={armed || undefined} className={`col-start-1 row-start-1 ${armed ? 'invisible' : ''}`}>{children}</span>
-          <span aria-hidden={!armed || undefined} className={`col-start-1 row-start-1 ${armed ? '' : 'invisible'}`}>{confirm}</span>
+          <span aria-hidden={armed || undefined} className={`col-start-1 row-start-1 ${armed ? 'invisible' : ''}`}>
+            {children}
+          </span>
+          <span aria-hidden={!armed || undefined} className={`col-start-1 row-start-1 ${armed ? '' : 'invisible'}`}>
+            {confirm}
+          </span>
         </span>
       </Button>
-      <span role="status" className="sr-only">{armed ? `Press again to confirm: ${confirm}. Escape cancels.` : ''}</span>
-      {detail && <span ref={note} id={id} popover="manual" role="note" className="pop tip pointer-events-none">{detail}</span>}
+      <span role="status" className="sr-only">
+        {armed ? `Press again to confirm: ${confirm}. Escape cancels.` : ''}
+      </span>
+      {detail && (
+        <span ref={note} id={id} popover="manual" role="note" className="pop tip pointer-events-none">
+          {detail}
+        </span>
+      )}
     </>
   )
 }

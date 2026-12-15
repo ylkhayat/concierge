@@ -3,7 +3,8 @@
 import type { PrView, TicketView } from '../server/index.ts'
 import type { Rules } from './desk.ts'
 
-export type Card = { key: string; kind: 'pr'; pr: PrView; asks: boolean } | { key: string; kind: 'ticket'; ticket: TicketView }
+export type Card =
+  { key: string; kind: 'pr'; pr: PrView; asks: boolean } | { key: string; kind: 'ticket'; ticket: TicketView }
 
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
 // a step you can take from a phone: the rest (crit, a restart, a tool run's retry) opens the PR
@@ -18,12 +19,16 @@ export function cards(prs: PrView[], tickets: TicketView[], rules: Rules, later:
   const open = prs.filter((p) => !p.closed && !busy(p))
   const asks = open.filter((p) => p.flow.state === 'asks')
   const waiting = open.filter((p) => !asks.includes(p) && rules.waiting(p))
-  const rest = open.filter((p) => !asks.includes(p) && !waiting.includes(p) && p.flow.next && ACT.has(p.flow.next) && p.flow.next !== 'run')
+  const rest = open.filter(
+    (p) => !asks.includes(p) && !waiting.includes(p) && p.flow.next && ACT.has(p.flow.next) && p.flow.next !== 'run',
+  )
   const byAge = (a: PrView, b: PrView) => a.firstSeenAt.localeCompare(b.firstSeenAt)
   const all: Card[] = [
     ...asks.sort(byAge).map((pr) => ({ key: pr.id, kind: 'pr' as const, pr, asks: true })),
     ...waiting.sort(byAge).map((pr) => ({ key: pr.id, kind: 'pr' as const, pr, asks: false })),
-    ...tickets.filter((t) => !t.busy && rules.ticketGroup(t) === 'needs-you').map((ticket) => ({ key: ticket.id, kind: 'ticket' as const, ticket })),
+    ...tickets
+      .filter((t) => !t.busy && rules.ticketGroup(t) === 'needs-you')
+      .map((ticket) => ({ key: ticket.id, kind: 'ticket' as const, ticket })),
     ...rest.sort(byAge).map((pr) => ({ key: pr.id, kind: 'pr' as const, pr, asks: false })),
   ]
   const put = all.filter((c) => !later.includes(c.key))

@@ -15,7 +15,9 @@ export function KeyHints() {
   useEffect(() => {
     if (!nextOn()) return
     const mac = onMac()
-    let timer: ReturnType<typeof setTimeout> | undefined, clear: ReturnType<typeof setTimeout> | undefined, on = false
+    let timer: ReturnType<typeof setTimeout> | undefined,
+      clear: ReturnType<typeof setTimeout> | undefined,
+      on = false
     const show = () => {
       if (!document.hasFocus()) return
       const win = { width: innerWidth, height: innerHeight }
@@ -26,28 +28,52 @@ export function KeyHints() {
         const spot = badgeSpot(r, win, keys)
         if (!spot) continue
         // covered by something else (a dialog, a menu, a panel scrolled under): its badge would point at nothing
-        const hit = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), win.width - 1), Math.min(Math.max(r.top + r.height / 2, 0), win.height - 1))
+        const hit = document.elementFromPoint(
+          Math.min(Math.max(r.left + r.width / 2, 0), win.width - 1),
+          Math.min(Math.max(r.top + r.height / 2, 0), win.height - 1),
+        )
         if (!hit || !(el.contains(hit) || hit.contains(el))) continue
         seen.push(spot)
       }
       if (!seen.length) return
-      clearTimeout(clear); on = true
+      clearTimeout(clear)
+      on = true
       setSpots(seen)
-      requestAnimationFrame(() => { if (on) try { box.current?.showPopover() } catch { /* gone */ } })
+      requestAnimationFrame(() => {
+        if (on)
+          try {
+            box.current?.showPopover()
+          } catch {
+            /* gone */
+          }
+      })
     }
     const hide = () => {
-      clearTimeout(timer); timer = undefined
+      clearTimeout(timer)
+      timer = undefined
       if (!on) return
       on = false
-      try { if (box.current?.matches(':popover-open')) box.current.hidePopover() } catch { /* already closed */ }
+      try {
+        if (box.current?.matches(':popover-open')) box.current.hidePopover()
+      } catch {
+        /* already closed */
+      }
       clear = setTimeout(() => setSpots([]), 250)
     }
     const down = (e: KeyboardEvent) => {
-      if (!isHoldKey(e, mac)) { hide(); return }
+      if (!isHoldKey(e, mac)) {
+        hide()
+        return
+      }
       if (e.repeat || timer || on) return
-      timer = setTimeout(() => { timer = undefined; show() }, HOLD)
+      timer = setTimeout(() => {
+        timer = undefined
+        show()
+      }, HOLD)
     }
-    const up = (e: KeyboardEvent) => { if (e.key === 'Meta' || e.key === 'Control') hide() }
+    const up = (e: KeyboardEvent) => {
+      if (e.key === 'Meta' || e.key === 'Control') hide()
+    }
     addEventListener('keydown', down, true)
     addEventListener('keyup', up, true)
     addEventListener('blur', hide)
@@ -55,14 +81,25 @@ export function KeyHints() {
     addEventListener('wheel', hide, { passive: true })
     addEventListener('pointerdown', hide, true)
     return () => {
-      hide(); clearTimeout(clear)
-      removeEventListener('keydown', down, true); removeEventListener('keyup', up, true)
-      removeEventListener('blur', hide); removeEventListener('scroll', hide, true); removeEventListener('wheel', hide); removeEventListener('pointerdown', hide, true)
+      hide()
+      clearTimeout(clear)
+      removeEventListener('keydown', down, true)
+      removeEventListener('keyup', up, true)
+      removeEventListener('blur', hide)
+      removeEventListener('scroll', hide, true)
+      removeEventListener('wheel', hide)
+      removeEventListener('pointerdown', hide, true)
     }
   }, [])
   return (
     <div ref={box} popover="manual" aria-hidden data-noshift className="key-hints">
-      {spots.map((s, i) => <Kbd key={i} keys={s.keys} style={{ left: s.left, top: s.top, translate: s.centred ? '-50% -50%' : '-100% -50%' }} />)}
+      {spots.map((s, i) => (
+        <Kbd
+          key={i}
+          keys={s.keys}
+          style={{ left: s.left, top: s.top, translate: s.centred ? '-50% -50%' : '-100% -50%' }}
+        />
+      ))}
     </div>
   )
 }

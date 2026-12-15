@@ -11,7 +11,9 @@
 import type { DriveStep } from './side.ts'
 
 export type Member = {
-  id: string; number: number; mine: boolean
+  id: string
+  number: number
+  mine: boolean
   driven: boolean // Drive takes it on to ready by itself
   lock?: string // what holds it now: 'agent', or a tool run's action ('publish' is a land)
   step: DriveStep // its own next step (side.ts driveStepOf)
@@ -35,16 +37,26 @@ export type Plan = {
 
 const isLand = (lock?: string) => lock === 'publish' || lock === 'smart-rebase'
 const laneOf = (m: Member): Lane =>
-  isLand(m.lock) ? 'landing' : m.lock || m.step === 'busy' ? 'busy'
-    : m.step === 'revise' || m.step === 'fix' || m.step === 'push' ? 'todo' : m.step
+  isLand(m.lock)
+    ? 'landing'
+    : m.lock || m.step === 'busy'
+      ? 'busy'
+      : m.step === 'revise' || m.step === 'fix' || m.step === 'push'
+        ? 'todo'
+        : m.step
 
 export function planStack(ms: Member[]): Plan {
   const lanes = Object.fromEntries(ms.map((m) => [m.id, laneOf(m)])) as Record<string, Lane>
   const driven = ms.filter((m) => m.driven)
   const counted = driven.length ? driven : ms.filter((m) => m.mine)
   const counts = { busy: 0, todo: 0, yours: 0, ready: 0, done: 0 }
-  for (const m of counted) { const l = lanes[m.id]; counts[l === 'landing' ? 'busy' : l]++ }
-  const start = driven.filter((m) => !m.lock && (m.step === 'revise' || m.step === 'fix' || m.step === 'push')).map((m) => ({ id: m.id, step: m.step as 'revise' | 'fix' | 'push' }))
+  for (const m of counted) {
+    const l = lanes[m.id]
+    counts[l === 'landing' ? 'busy' : l]++
+  }
+  const start = driven
+    .filter((m) => !m.lock && (m.step === 'revise' || m.step === 'fix' || m.step === 'push'))
+    .map((m) => ({ id: m.id, step: m.step as 'revise' | 'fix' | 'push' }))
   // the land: from the bottom while each is idle and settled; its tip the highest of those with something to carry
   const carries = (m: Member) => m.step === 'ready' || m.fixes || !!m.behind
   // it starts at the lowest PR with something of its own to land, not at the bottom: a PR below that waits on you
@@ -52,16 +64,45 @@ export function planStack(ms: Member[]): Plan {
   // their heads; one that lands later restacks this part again
   // One working below still holds it (its agent may yet change what this sits on); a PR only behind starts from the one below, to be restacked onto it
   const low = ms.findIndex((m) => m.lock || m.step === 'busy' || carries(m))
-  const first = low < 0 || ms[low].lock || ms[low].step === 'busy' ? -1 : ms[low].step === 'ready' || ms[low].fixes || low === 0 ? low : low - 1
+  const first =
+    low < 0 || ms[low].lock || ms[low].step === 'busy'
+      ? -1
+      : ms[low].step === 'ready' || ms[low].fixes || low === 0
+        ? low
+        : low - 1
   const reach: Member[] = []
   // a PR that waits on you (a question, red CI) doesn't change while it waits: the land restacks it and goes on. Before,
   // one red PR low in a 22-PR stack held the ten ready above it (Smart publish · 1). One working, or about to, stops it
-  for (const [i, m] of (first < 0 ? [] : ms.slice(first)).entries()) { if (m.lock || (i > 0 && m.step !== 'ready' && m.step !== 'done' && m.step !== 'yours')) break; reach.push(m) }
+  for (const [i, m] of (first < 0 ? [] : ms.slice(first)).entries()) {
+    if (m.lock || (i > 0 && m.step !== 'ready' && m.step !== 'done' && m.step !== 'yours')) break
+    reach.push(m)
+  }
   const tip = reach.findLastIndex(carries)
   // past the tip too: every settled PR above it is restacked in the same push, or it would sit on the old head below
-  const land = tip < 0 ? undefined : { ids: reach.map((m) => m.id), post: reach.slice(0, tip + 1).filter((m) => m.step === 'ready').map((m) => m.id), fixes: reach.slice(0, tip + 1).filter(carries).length }
+  const land =
+    tip < 0
+      ? undefined
+      : {
+          ids: reach.map((m) => m.id),
+          post: reach
+            .slice(0, tip + 1)
+            .filter((m) => m.step === 'ready')
+            .map((m) => m.id),
+          fixes: reach.slice(0, tip + 1).filter(carries).length,
+        }
   const landing = ms.filter((m) => isLand(m.lock)).map((m) => m.id)
-  return { lanes, start, land, landing, counts, goal: counts.busy + counts.todo + counts.yours + counts.ready,
+  return {
+    lanes,
+    start,
+    land,
+    landing,
+    counts,
+    goal: counts.busy + counts.todo + counts.yours + counts.ready,
     alignable: !driven.length && !ms.some((m) => m.fixes || m.lock),
-    sides: ms.filter((m) => m.fixes).map((m) => m.id), ...(first >= 0 && first + reach.length < ms.length && { stop: { id: ms[first + reach.length].id, lane: lanes[ms[first + reach.length].id] } }) }
+    sides: ms.filter((m) => m.fixes).map((m) => m.id),
+    ...(first >= 0 &&
+      first + reach.length < ms.length && {
+        stop: { id: ms[first + reach.length].id, lane: lanes[ms[first + reach.length].id] },
+      }),
+  }
 }

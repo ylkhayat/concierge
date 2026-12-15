@@ -5,7 +5,17 @@ import { test } from 'node:test'
 import { obligations, profileFor } from './readiness.ts'
 import type { Plan } from './planOps.ts'
 
-const plan = { id: 'p', title: 'Notes', brief: 'Learners record audio of their lessons; we store their email and name', method: 'agile', nodes: [], links: [], messages: [], costUsd: 0, at: '' } as unknown as Plan
+const plan = {
+  id: 'p',
+  title: 'Notes',
+  brief: 'Learners record audio of their lessons; we store their email and name',
+  method: 'agile',
+  nodes: [],
+  links: [],
+  messages: [],
+  costUsd: 0,
+  at: '',
+} as unknown as Plan
 const shared = { regions: ['eu'], data: ['personal', 'recordings'] }
 
 test('an organization without its own profile uses the shared one; your personal one starts off', () => {

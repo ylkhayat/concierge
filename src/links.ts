@@ -5,17 +5,24 @@ import type { MouseEvent } from 'react'
 import { enc } from './lib.ts'
 
 /** Where a PR, a stack or a ticket opens: its page's address, the current filters kept. */
-export const hrefOf = (kind: 'pr' | 'ticket', id: string) => `${kind === 'ticket' ? '/ship' : '/review'}${location.search}#${enc(id)}`
+export const hrefOf = (kind: 'pr' | 'ticket', id: string) =>
+  `${kind === 'ticket' ? '/ship' : '/review'}${location.search}#${enc(id)}`
 
 /** The props that make an element a link to `href` whose plain click calls `open`; `off`: shown, not openable (no address). */
 export function linkTo(href: string, open: () => void, off = false) {
   return {
-    href: off ? undefined : href, 'aria-disabled': off || undefined, draggable: false,
+    href: off ? undefined : href,
+    'aria-disabled': off || undefined,
+    draggable: false,
     onClick: (e: MouseEvent) => {
-      if (off) { e.preventDefault(); return }
+      if (off) {
+        e.preventDefault()
+        return
+      }
       // the browser's own: a new tab or window
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      e.preventDefault(); open()
+      e.preventDefault()
+      open()
     },
   }
 }

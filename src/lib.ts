@@ -10,7 +10,12 @@ export type { Activity, ExecView, Health, Me, PrView, TicketView }
 // the role this page reads as (role.ts): what a request starts runs that role's commands
 const roleHeader = (): Record<string, string> => {
   const s = chosen() // this machine or the fleet, when picked in this tab (scope.ts); else the server's default
-  try { const r = localStorage.getItem('role'); return { ...(r && { 'x-concierge-role': r }), ...(s && { 'x-concierge-scope': s }) } } catch { return s ? { 'x-concierge-scope': s } : {} }
+  try {
+    const r = localStorage.getItem('role')
+    return { ...(r && { 'x-concierge-role': r }), ...(s && { 'x-concierge-scope': s }) }
+  } catch {
+    return s ? { 'x-concierge-scope': s } : {}
+  }
 }
 // What every page reads as it starts (the setup in short, your roles, what is held): asked for in one request, and
 // each of those reads takes its answer from it the first time.
@@ -20,7 +25,9 @@ const booted = new Set<string>()
 const fromBoot = (path: string): Promise<unknown> | undefined => {
   if (!BOOT.includes(path) || booted.has(path)) return undefined
   booted.add(path)
-  boot ??= fetch('/api/boot', { headers: roleHeader() }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+  boot ??= fetch('/api/boot', { headers: roleHeader() })
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}))
   // not in it (an older server, or that read failed there): asked for on its own
   return boot.then((b) => (b && typeof b === 'object' && path in b ? b[path] : api(path)))
 }
@@ -33,7 +40,10 @@ export const reads = {
   /** The number of the last read asked: one asked after it is "since" it. */
   mark: () => readSeq,
   /** Whether a read asked after `mark` is still under way. */
-  pendingSince: (mark: number) => { for (const n of underWay) if (n > mark) return true; return false },
+  pendingSince: (mark: number) => {
+    for (const n of underWay) if (n > mark) return true
+    return false
+  },
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 // something said to an agent (a reply, a steer, an action, a hand-over): the open conversation is read again at once and
@@ -43,20 +53,40 @@ export const reads = {
 // (most only showed a toast, seconds later). recipes.css draws it.
 // ponytail: the first write a click starts in the same tick; one started after an await isn't marked
 let clicked: HTMLElement | undefined
-const from = (el: HTMLElement | null | undefined) => { clicked = el ?? undefined; setTimeout(() => { clicked = undefined }, 0) }
+const from = (el: HTMLElement | null | undefined) => {
+  clicked = el ?? undefined
+  setTimeout(() => {
+    clicked = undefined
+  }, 0)
+}
 if (typeof document !== 'undefined') {
-  document.addEventListener('click', (e) => from((e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | null), true)
+  document.addEventListener(
+    'click',
+    (e) => from((e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | null),
+    true,
+  )
   // the keyboard starts writes too, and not always through a click: Enter or Space on a button whose handler listens
   // for the key, and Enter in a field of a form (its submit button is the one to mark, the one a click would have hit)
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return
-    const el = (e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | null
-    if (el) from(el)
-  }, true)
-  document.addEventListener('submit', (e) => {
-    const f = e.target as HTMLFormElement | null
-    from(((e as SubmitEvent).submitter as HTMLElement | null) ?? f?.querySelector?.<HTMLElement>('button[type="submit"], button:not([type])'))
-  }, true)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      const el = (e.target as Element | null)?.closest?.('button, [role="button"]') as HTMLElement | null
+      if (el) from(el)
+    },
+    true,
+  )
+  document.addEventListener(
+    'submit',
+    (e) => {
+      const f = e.target as HTMLFormElement | null
+      from(
+        ((e as SubmitEvent).submitter as HTMLElement | null) ??
+          f?.querySelector?.<HTMLElement>('button[type="submit"], button:not([type])'),
+      )
+    },
+    true,
+  )
 }
 const busy = (sent: Promise<unknown>) => {
   const el = clicked
@@ -65,37 +95,76 @@ const busy = (sent: Promise<unknown>) => {
   if (!el || el.dataset.busy || el.dataset.act) return
   // going somewhere is not doing something: a view in the rail, a tab, a row of a list. The write that happened to follow
   // the click (a view marked seen, a list asked to refresh) is not the click's, and the button spun for it
-  if (el.closest('nav, [role="tablist"], [data-nav]') || el.matches('[aria-current], [aria-selected], [role="tab"], [role="option"]')) return
+  if (
+    el.closest('nav, [role="tablist"], [data-nav]') ||
+    el.matches('[aria-current], [aria-selected], [role="tab"], [role="option"]')
+  )
+    return
   el.dataset.busy = getComputedStyle(el).position === 'static' ? 'rel' : '1'
   el.setAttribute('aria-busy', 'true')
-  const since = Date.now(), done = () => setTimeout(() => { delete el.dataset.busy; el.removeAttribute('aria-busy') }, Math.max(0, 250 - (Date.now() - since))) // long enough to be seen
+  const since = Date.now(),
+    done = () =>
+      setTimeout(
+        () => {
+          delete el.dataset.busy
+          el.removeAttribute('aria-busy')
+        },
+        Math.max(0, 250 - (Date.now() - since)),
+      ) // long enough to be seen
   void sent.then(done, done)
 }
 
-const SAID = /^\/(prs\/[^/]+\/(reply|steer)|exec\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/(steer|actions|route)|exec\/action|handover\/new|discussions\/ask)(\?|$)/
+const SAID =
+  /^\/(prs\/[^/]+\/(reply|steer)|exec\/[^/]+\/(reply|steer)|exec\/tickets\/[^/]+\/(steer|actions|route)|exec\/action|handover\/new|discussions\/ask)(\?|$)/
 export const api = (path: string, body?: unknown): Promise<any> => {
   if (body !== undefined) {
     const sent = ask(path, body)
     busy(sent)
-    if (SAID.test(path)) void sent.then(() => { for (const ms of [300, 4000]) setTimeout(() => dispatchEvent(new Event('feed-reread')), ms) }, () => {})
+    if (SAID.test(path))
+      void sent.then(
+        () => {
+          for (const ms of [300, 4000]) setTimeout(() => dispatchEvent(new Event('feed-reread')), ms)
+        },
+        () => {},
+      )
     return sent
   }
   const n = ++readSeq
   underWay.add(n)
-  return ask(path).finally(() => { underWay.delete(n); dispatchEvent(new Event('api-read')) })
+  return ask(path).finally(() => {
+    underWay.delete(n)
+    dispatchEvent(new Event('api-read'))
+  })
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ask = (path: string, body?: unknown, asIs = false): Promise<any> =>
-  (body === undefined ? fromBoot(path) : undefined) ?? fetch(`/api${path}`, body === undefined ? { headers: roleHeader() } : {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...roleHeader() }, body: JSON.stringify(body),
-  }).then(async (r) => {
+  (body === undefined ? fromBoot(path) : undefined) ??
+  fetch(
+    `/api${path}`,
+    body === undefined
+      ? { headers: roleHeader() }
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...roleHeader() },
+          body: JSON.stringify(body),
+        },
+  ).then(async (r) => {
     // an answer that isn't JSON (a proxy's error page, a server that fell over) is said as it is, not as a parse error
     const text = await r.text()
     let json: any
-    try { json = text ? JSON.parse(text) : {} } catch { throw new Error(r.ok ? `Unreadable answer from ${path}` : `${r.status} ${text.slice(0, 200) || r.statusText}`) }
+    try {
+      json = text ? JSON.parse(text) : {}
+    } catch {
+      throw new Error(r.ok ? `Unreadable answer from ${path}` : `${r.status} ${text.slice(0, 200) || r.statusText}`)
+    }
     // the sentence to show, with the code and status to decide on (server: every refusal carries a code)
     // (body: the whole answer, for a refusal that says how things are now: a go for an older card comes back with the offer as it is)
-    if (!r.ok) throw Object.assign(new Error(json.error ?? r.statusText), { code: json.code as string | undefined, status: r.status, body: json as Record<string, unknown> })
+    if (!r.ok)
+      throw Object.assign(new Error(json.error ?? r.statusText), {
+        code: json.code as string | undefined,
+        status: r.status,
+        body: json as Record<string, unknown>,
+      })
     // a read never pays: when what it wants isn't worked out yet, the server says where to ask for it, and that is asked
     if (body === undefined && !asIs && json?.pending === true && typeof json.ask === 'string') return ask(json.ask, {})
     return json
@@ -134,19 +203,35 @@ export { ago, duration } from './time.ts'
 
 // One clock per pace for the whole page: every part that shows a relative time hears the same tick, together, from one
 // timer (each had its own before, and the app's own redrew everything with it). It stops when nobody is listening.
-type Clock = { now: number; subs: Set<() => void>; timer?: ReturnType<typeof setInterval>; sub: (f: () => void) => () => void; get: () => number }
+type Clock = {
+  now: number
+  subs: Set<() => void>
+  timer?: ReturnType<typeof setInterval>
+  sub: (f: () => void) => () => void
+  get: () => number
+}
 const clocks = new Map<number, Clock>()
 const clockOf = (ms: number) => {
   let c = clocks.get(ms)
   if (!c) {
-    const made: Clock = { now: Date.now(), subs: new Set(),
+    const made: Clock = {
+      now: Date.now(),
+      subs: new Set(),
       sub: (f) => {
-        if (!made.subs.size) made.timer = setInterval(() => { made.now = Date.now(); for (const s of [...made.subs]) s() }, ms)
+        if (!made.subs.size)
+          made.timer = setInterval(() => {
+            made.now = Date.now()
+            for (const s of [...made.subs]) s()
+          }, ms)
         made.subs.add(f)
-        return () => { made.subs.delete(f); if (!made.subs.size) clearInterval(made.timer) }
+        return () => {
+          made.subs.delete(f)
+          if (!made.subs.size) clearInterval(made.timer)
+        }
       },
-      get: () => made.now }
-    clocks.set(ms, c = made)
+      get: () => made.now,
+    }
+    clocks.set(ms, (c = made))
   }
   return c
 }
@@ -161,9 +246,14 @@ export function useNow(ms = 15000) {
 // there, CRIT_HOST). See hosts.ts, also for the localhost links agents print.
 let reach: Reach | undefined
 /** How this page reaches the server's machine, once /me said it (live.ts). */
-export const knowReach = (r?: Reach) => { reach = r }
+export const knowReach = (r?: Reach) => {
+  reach = r
+}
 // a review another machine ran has its crit there: that machine's tailnet address (several machines), else this server's
-export const critUrl = (pr: PrView) => (pr.crit?.live && pr.crit.port ? `http://${pr.crit.host ?? serverHost(location.hostname, reach)}:${pr.crit.port}` : undefined)
+export const critUrl = (pr: PrView) =>
+  pr.crit?.live && pr.crit.port
+    ? `http://${pr.crit.host ?? serverHost(location.hostname, reach)}:${pr.crit.port}`
+    : undefined
 export const here = (url: string) => reachable(url, location.hostname, reach)
 export const hereIn = (text: string) => reachableIn(text, location.hostname, reach)
 
@@ -171,18 +261,45 @@ export type Theme = 'system' | 'light' | 'dark'
 /** The palettes (design/tokens.css): each tints the neutrals and sets how deep they go, in light and in dark. `swatch`
  *  is its look in a picker: page, card, tint, as [lightness, chroma, hue] for light and for dark. */
 export const PALETTES = [
-  { id: '', label: 'Concierge', hint: 'The default: a quiet violet grey', swatch: { h: 265, c: 0.013, d: 0.225, l: 0.975 } },
-  { id: 'midnight', label: 'Midnight', hint: 'Deep blue-black, for late hours', swatch: { h: 262, c: 0.022, d: 0.175, l: 0.975 } },
-  { id: 'paper', label: 'Paper', hint: 'Warm cream and sepia: for long reading', swatch: { h: 80, c: 0.02, d: 0.235, l: 0.965 } },
+  {
+    id: '',
+    label: 'Concierge',
+    hint: 'The default: a quiet violet grey',
+    swatch: { h: 265, c: 0.013, d: 0.225, l: 0.975 },
+  },
+  {
+    id: 'midnight',
+    label: 'Midnight',
+    hint: 'Deep blue-black, for late hours',
+    swatch: { h: 262, c: 0.022, d: 0.175, l: 0.975 },
+  },
+  {
+    id: 'paper',
+    label: 'Paper',
+    hint: 'Warm cream and sepia: for long reading',
+    swatch: { h: 80, c: 0.02, d: 0.235, l: 0.965 },
+  },
 ] as const
 export type Palette = (typeof PALETTES)[number]['id']
 // one saved before the list was cut to three falls back to the default
-export const paletteNow = (): Palette => { try { const p = localStorage.getItem('palette') ?? ''; return (PALETTES.some((x) => x.id === p) ? p : '') as Palette } catch { return '' } }
+export const paletteNow = (): Palette => {
+  try {
+    const p = localStorage.getItem('palette') ?? ''
+    return (PALETTES.some((x) => x.id === p) ? p : '') as Palette
+  } catch {
+    return ''
+  }
+}
 export function setPalette(p: Palette) {
   const root = document.documentElement
   root.classList.add('theming')
-  if (p) root.dataset.palette = p; else delete root.dataset.palette
-  try { localStorage.setItem('palette', p) } catch { /* private window */ }
+  if (p) root.dataset.palette = p
+  else delete root.dataset.palette
+  try {
+    localStorage.setItem('palette', p)
+  } catch {
+    /* private window */
+  }
   setTimeout(() => root.classList.remove('theming'), 300)
 }
 if (paletteNow()) document.documentElement.dataset.palette = paletteNow() // before the first paint
@@ -190,15 +307,32 @@ if (paletteNow()) document.documentElement.dataset.palette = paletteNow() // bef
 /** Which design the desktop app wears: 'next' is the new shell (src/next), a preview behind a switch (Settings →
  *  Preferences, or ?design=next / ?design=old in the address); absent is today's. Per browser. */
 export type Design = 'next' | ''
-export const designNow = (): Design => { try { return localStorage.getItem('design') === 'next' ? 'next' : '' } catch { return '' } }
+export const designNow = (): Design => {
+  try {
+    return localStorage.getItem('design') === 'next' ? 'next' : ''
+  } catch {
+    return ''
+  }
+}
 export function setDesign(d: Design) {
-  try { if (d) localStorage.setItem('design', d); else localStorage.removeItem('design') } catch { /* private window */ }
-  if (d) document.documentElement.dataset.design = d; else delete document.documentElement.dataset.design
+  try {
+    if (d) localStorage.setItem('design', d)
+    else localStorage.removeItem('design')
+  } catch {
+    /* private window */
+  }
+  if (d) document.documentElement.dataset.design = d
+  else delete document.documentElement.dataset.design
 }
 if (typeof location !== 'undefined') {
   // the address can set it, so the preview can be tried and left without finding the setting; the word then leaves the address
-  const u = new URL(location.href), asked = u.searchParams.get('design')
-  if (asked === 'next' || asked === 'old') { setDesign(asked === 'next' ? 'next' : ''); u.searchParams.delete('design'); history.replaceState(history.state, '', u) }
+  const u = new URL(location.href),
+    asked = u.searchParams.get('design')
+  if (asked === 'next' || asked === 'old') {
+    setDesign(asked === 'next' ? 'next' : '')
+    u.searchParams.delete('design')
+    history.replaceState(history.state, '', u)
+  }
   if (designNow()) document.documentElement.dataset.design = designNow() // before the first paint
 }
 
@@ -209,22 +343,43 @@ export const TEXTURES = [
   { id: 'film', label: 'Film', hint: 'Coarser, warmer grain' },
 ] as const
 export type Texture = (typeof TEXTURES)[number]['id']
-export const textureNow = (): Texture => { try { const t = localStorage.getItem('texture') ?? ''; return (TEXTURES.some((x) => x.id === t) ? t : '') as Texture } catch { return '' } }
+export const textureNow = (): Texture => {
+  try {
+    const t = localStorage.getItem('texture') ?? ''
+    return (TEXTURES.some((x) => x.id === t) ? t : '') as Texture
+  } catch {
+    return ''
+  }
+}
 export function setTexture(t: Texture) {
   const root = document.documentElement
-  if (t) root.dataset.texture = t; else delete root.dataset.texture
-  try { localStorage.setItem('texture', t) } catch { /* private window */ }
+  if (t) root.dataset.texture = t
+  else delete root.dataset.texture
+  try {
+    localStorage.setItem('texture', t)
+  } catch {
+    /* private window */
+  }
 }
 if (textureNow()) document.documentElement.dataset.texture = textureNow() // before the first paint
 const dark = matchMedia('(prefers-color-scheme: dark)')
 
 /** Per-browser preference, so localStorage (guarded: it can throw in private windows). */
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => { try { return (localStorage.getItem('theme') as Theme) || 'system' } catch { return 'system' } })
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return (localStorage.getItem('theme') as Theme) || 'system'
+    } catch {
+      return 'system'
+    }
+  })
   useEffect(() => {
-    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && dark.matches))
+    const apply = () =>
+      document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && dark.matches))
     apply()
-    try { localStorage.setItem('theme', theme) } catch {}
+    try {
+      localStorage.setItem('theme', theme)
+    } catch {}
     if (theme !== 'system') return
     dark.addEventListener('change', apply)
     return () => dark.removeEventListener('change', apply)
@@ -250,9 +405,10 @@ export function useIsDark() {
 }
 
 /** React Flow's zoom controls, restyled to match the app's quiet rounded buttons in both themes. */
-export const flowControls = '!m-3 !overflow-hidden !rounded-ctl !border-0 !shadow-sm ring-1 ring-line-strong '
-  + '[&_button]:!size-7 [&_button]:!border-zinc-100 [&_button]:!bg-white [&_button]:!text-zinc-500 [&_button:hover]:!bg-zinc-50 [&_button:hover]:!text-zinc-900 [&_button_svg]:!fill-current [&_button_svg]:!max-h-3 [&_button_svg]:!max-w-3 '
-  + 'dark:[&_button]:!border-zinc-800 dark:[&_button]:!bg-zinc-900 dark:[&_button]:!text-zinc-400 dark:[&_button:hover]:!bg-zinc-800 dark:[&_button:hover]:!text-zinc-100'
+export const flowControls =
+  '!m-3 !overflow-hidden !rounded-ctl !border-0 !shadow-sm ring-1 ring-line-strong ' +
+  '[&_button]:!size-7 [&_button]:!border-zinc-100 [&_button]:!bg-white [&_button]:!text-zinc-500 [&_button:hover]:!bg-zinc-50 [&_button:hover]:!text-zinc-900 [&_button_svg]:!fill-current [&_button_svg]:!max-h-3 [&_button_svg]:!max-w-3 ' +
+  'dark:[&_button]:!border-zinc-800 dark:[&_button]:!bg-zinc-900 dark:[&_button]:!text-zinc-400 dark:[&_button:hover]:!bg-zinc-800 dark:[&_button:hover]:!text-zinc-100'
 
 /** True when a key press is going into a field (input, textarea, select, contenteditable): shortcuts must not take it. */
 /** Motion asked to be reduced (the system's setting): scripted motion (a smooth scroll, a map gliding) is then a jump. */
@@ -263,22 +419,37 @@ export const smooth = (): ScrollBehavior => (calm() ? 'auto' : 'smooth')
  * The key that sends, the same in every box you write to an agent in: Enter (Shift+Enter is a new line; ⌘/Ctrl+Enter
  * sends too). On a touch keyboard, which has no Shift+Enter, Enter is a new line and the button sends.
  */
-export const sendKey = (e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; nativeEvent?: { isComposing?: boolean } }) =>
-  e.key === 'Enter' && !e.nativeEvent?.isComposing && (e.metaKey || e.ctrlKey || (!e.shiftKey && !matchMedia('(pointer: coarse)').matches))
+export const sendKey = (e: {
+  key: string
+  shiftKey: boolean
+  metaKey: boolean
+  ctrlKey: boolean
+  nativeEvent?: { isComposing?: boolean }
+}) =>
+  e.key === 'Enter' &&
+  !e.nativeEvent?.isComposing &&
+  (e.metaKey || e.ctrlKey || (!e.shiftKey && !matchMedia('(pointer: coarse)').matches))
 
 export const isTyping = (e: KeyboardEvent) => {
   const el = e.target as HTMLElement | null
-  return !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el.isContentEditable)
+  return (
+    !!el &&
+    (el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement ||
+      el.isContentEditable)
+  )
 }
 
 /** Resume on a server you are not sitting at: the server hands back the command; copy it (or show it). */
-export const resumed = (ok: string, toast: (m: string, tone?: 'ok' | 'error') => void) => (r?: { opened?: boolean; command?: string }) => {
-  if (!r?.command || r.opened) return toast(ok)
-  navigator.clipboard?.writeText(r.command).then(
-    () => toast('Copied the resume command. Run it in a terminal on the server (over SSH from here).'),
-    () => toast(r.command!),
-  ) ?? toast(r.command)
-}
+export const resumed =
+  (ok: string, toast: (m: string, tone?: 'ok' | 'error') => void) => (r?: { opened?: boolean; command?: string }) => {
+    if (!r?.command || r.opened) return toast(ok)
+    navigator.clipboard?.writeText(r.command).then(
+      () => toast('Copied the resume command. Run it in a terminal on the server (over SSH from here).'),
+      () => toast(r.command!),
+    ) ?? toast(r.command)
+  }
 
 /**
  * A ticket as its page shows it: the board carries only the start of its long texts (cut: its description, last comment
@@ -286,14 +457,27 @@ export const resumed = (ok: string, toast: (m: string, tone?: 'ok' | 'error') =>
  */
 export function useWholeTicket<T extends TicketView | undefined>(t: T): T {
   const [whole, setWhole] = useState<{ id: string; description: string; lastComment?: string; summary?: string }>()
-  const id = t?.id, cut = !!t?.cut
+  const id = t?.id,
+    cut = !!t?.cut
   useEffect(() => {
     if (!id || !cut) return
     let on = true
-    api(`/exec/tickets/${encodeURIComponent(id)}/text`).then((x: { description: string; lastComment?: string; summary?: string }) => { if (on) setWhole({ id, ...x }) }, () => {})
-    return () => { on = false }
+    api(`/exec/tickets/${encodeURIComponent(id)}/text`).then(
+      (x: { description: string; lastComment?: string; summary?: string }) => {
+        if (on) setWhole({ id, ...x })
+      },
+      () => {},
+    )
+    return () => {
+      on = false
+    }
   }, [id, cut, t?.lastComment?.at, t?.run?.endedAt]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!t || !t.cut || whole?.id !== t.id) return t
-  return { ...t, description: whole.description, ...(t.lastComment && whole.lastComment !== undefined && { lastComment: { ...t.lastComment, body: whole.lastComment } }),
-    ...(t.run && whole.summary !== undefined && { run: { ...t.run, summary: whole.summary } }) }
+  return {
+    ...t,
+    description: whole.description,
+    ...(t.lastComment &&
+      whole.lastComment !== undefined && { lastComment: { ...t.lastComment, body: whole.lastComment } }),
+    ...(t.run && whole.summary !== undefined && { run: { ...t.run, summary: whole.summary } }),
+  }
 }

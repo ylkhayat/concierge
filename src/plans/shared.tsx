@@ -9,7 +9,16 @@ import { Pick } from '../ui/Pick.tsx'
 export type Toast = import('../toast.ts').Say
 // a change to a plan's own fields (its appetite in weeks; none: null)
 export type SetPlan = (v: Omit<Partial<Plan>, 'appetite'> & { appetite?: number | null }) => void
-export type Summary = { id: string; title: string; method: Plan['method']; count: number; made: number; busy?: boolean; creating?: boolean; at: string }
+export type Summary = {
+  id: string
+  title: string
+  method: Plan['method']
+  count: number
+  made: number
+  busy?: boolean
+  creating?: boolean
+  at: string
+}
 
 export const KIND: Record<Kind, { label: string; cls: string; w: number; h: number }> = {
   goal: { label: 'Goal', cls: 'bg-accent text-on-accent', w: 260, h: 64 },
@@ -21,21 +30,60 @@ export const PRIORITY = ['', 'Urgent', 'High', 'Medium', 'Low']
 
 // --- choosing, in the app's own look: a row of chips for a few options, an inline list for many -------------------
 /** A few options in a row; the chosen one filled: the app's one picker (ui/Pick.tsx). */
-export const Chips = <T extends string | number>({ value, options, onChange, label }: { value: T | undefined; options: [T, string][]; onChange: (v: T) => void; label: string }) =>
+export const Chips = <T extends string | number>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T | undefined
+  options: [T, string][]
+  onChange: (v: T) => void
+  label: string
+}) => (
   <Pick label={label} value={value} options={options.map(([v, l]) => ({ value: v, label: l }))} onChange={onChange} />
+)
 /** Many options, as rows to pick from in place: a search box once it is long. */
-export function InlineList({ value, options, onPick, empty = 'Nothing to pick' }: { value?: string; options: { value: string; label: string; hint?: string }[]; onPick: (v: string) => void; empty?: string }) {
+export function InlineList({
+  value,
+  options,
+  onPick,
+  empty = 'Nothing to pick',
+}: {
+  value?: string
+  options: { value: string; label: string; hint?: string }[]
+  onPick: (v: string) => void
+  empty?: string
+}) {
   const [q, setQ] = useState('')
   const shown = options.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <div className="space-y-1 animate-[detail-in_160ms_var(--ease-snappy)]">
-      {options.length > 6 && <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Find" className="w-full rounded-ctl bg-hover px-2.5 py-1 text-small text-fg-1 outline-none placeholder:text-fg-4 focus:ring-1 focus:ring-accent/40" />}
+      {options.length > 6 && (
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoFocus
+          placeholder="Find"
+          className="w-full rounded-ctl bg-hover px-2.5 py-1 text-small text-fg-1 outline-none placeholder:text-fg-4 focus:ring-1 focus:ring-accent/40"
+        />
+      )}
       <div className="max-h-55 space-y-0.5 overflow-y-auto">
         {shown.map((o) => (
-          <Button variant="bare" key={o.value} onClick={() => onPick(o.value)} aria-current={o.value === value}
-                  className={`flex w-full items-center gap-2 rounded-ctl px-2 py-1.5 text-left transition-colors ${o.value === value ? 'bg-accent-soft' : 'hover:bg-hover'}`}>
-            <span className="flex size-3.5 shrink-0 items-center justify-center">{o.value === value && <Check className="size-3.5 text-accent-text" />}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-small text-fg-1">{o.label}</span>{o.hint && <span className="block truncate text-micro text-fg-3">{o.hint}</span>}</span>
+          <Button
+            variant="bare"
+            key={o.value}
+            onClick={() => onPick(o.value)}
+            aria-current={o.value === value}
+            className={`flex w-full items-center gap-2 rounded-ctl px-2 py-1.5 text-left transition-colors ${o.value === value ? 'bg-accent-soft' : 'hover:bg-hover'}`}
+          >
+            <span className="flex size-3.5 shrink-0 items-center justify-center">
+              {o.value === value && <Check className="size-3.5 text-accent-text" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-small text-fg-1">{o.label}</span>
+              {o.hint && <span className="block truncate text-micro text-fg-3">{o.hint}</span>}
+            </span>
           </Button>
         ))}
         {!shown.length && <p className="px-2 py-1.5 text-small text-fg-3">{empty}</p>}
@@ -57,11 +105,26 @@ export function forecast(nodes: PlanNode[], people: number, pace: number, now = 
   const guess = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 2 // unestimated: the average of the rest
   const points = left.reduce((sum, n) => sum + (n.estimate ?? guess), 0)
   const weeks = planStream(nodes, links, people, pace).end
-  return { done: tickets.length - left.length, total: tickets.length, points: Math.round(points), guessed: left.filter((n) => !n.estimate).length, weeks, at: now + weeks * 7 * DAY }
+  return {
+    done: tickets.length - left.length,
+    total: tickets.length,
+    points: Math.round(points),
+    guessed: left.filter((n) => !n.estimate).length,
+    weeks,
+    at: now + weeks * 7 * DAY,
+  }
 }
 
 /** How much of the plan the board shows: every stream as one line, its tickets as pebbles, or listed by name. */
 export type Level = 'overview' | 'streams' | 'tickets'
 
-export type LinearProject = { id: string; name: string; targetDate?: string; lead?: string; mine: boolean; url?: string; description?: string }
+export type LinearProject = {
+  id: string
+  name: string
+  targetDate?: string
+  lead?: string
+  mine: boolean
+  url?: string
+  description?: string
+}
 export type Org = import('../../server/orgs.ts').Org

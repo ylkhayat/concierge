@@ -1,8 +1,23 @@
 /* The Standup board. A day's rows replace the last one's in place, by opacity only (nothing moves). */
-.standup-in { animation: fade-in 160ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .standup-in { animation: none; } }
+.standup-in {
+  animation: fade-in 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .standup-in {
+    animation: none;
+  }
+}
 /* A column's rows scroll inside its panel: a thin bar, and a fade at the edge that has more */
-.sd-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.sd-scroll[data-below] { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
-.sd-scroll[data-above] { mask-image: linear-gradient(to bottom, transparent, #000 28px); }
-.sd-scroll[data-above][data-below] { mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.sd-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.sd-scroll[data-below] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.sd-scroll[data-above] {
+  mask-image: linear-gradient(to bottom, transparent, #000 28px);
+}
+.sd-scroll[data-above][data-below] {
+  mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}

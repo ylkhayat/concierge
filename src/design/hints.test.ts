@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { badgeSpot, isHoldKey } from './hints.ts'
 
 const win = { width: 1440, height: 900 }
-const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height })
+const rect = (left: number, top: number, width: number, height: number) => ({
+  left,
+  top,
+  width,
+  height,
+  right: left + width,
+  bottom: top + height,
+})
 
 test('a control in view gets a badge at its bottom-right corner', () => {
   const s = badgeSpot(rect(100, 200, 80, 32), win, 'g 1')

@@ -3,15 +3,20 @@
 // server runs.
 export class Lru<K, V> extends Map<K, V> {
   private max: number
-  constructor(max: number) { super(); this.max = max }
+  constructor(max: number) {
+    super()
+    this.max = max
+  }
   get(k: K): V | undefined {
     if (!super.has(k)) return undefined
     const v = super.get(k)!
-    super.delete(k); super.set(k, v)
+    super.delete(k)
+    super.set(k, v)
     return v
   }
   set(k: K, v: V): this {
-    super.delete(k); super.set(k, v)
+    super.delete(k)
+    super.set(k, v)
     while (this.size > this.max) super.delete(this.keys().next().value as K)
     return this
   }

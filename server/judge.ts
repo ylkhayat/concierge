@@ -17,7 +17,20 @@ export function markNotWaiting(ids: string[]) {
   save()
 }
 
-const SCHEMA = { type: 'object', properties: { verdicts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, asks: { type: 'boolean' } }, required: ['id', 'asks'] } } }, required: ['verdicts'] }
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, asks: { type: 'boolean' } },
+        required: ['id', 'asks'],
+      },
+    },
+  },
+  required: ['verdicts'],
+}
 const SYSTEM = `You read review comments left on someone's pull request. For each, decide whether it asks anything of the PR's author: a change, a fix, an answer to a question, a decision, a finding to address. A sign-off, a confirmation that something is fixed or verified, thanks, agreement, or a note that needs no reply does not ask anything. Ignore attribution lines such as "Drafted by Claude Code". Answer every id given, with asks true or false.`
 
 let busy: Promise<void> = Promise.resolve()
@@ -28,13 +41,24 @@ export function judge(comments: { id: string; body: string }[]): Promise<void> {
     if (!todo.length) return
     try {
       const input = JSON.stringify(todo.slice(0, 40).map((c) => ({ id: c.id, comment: c.body.slice(0, 1500) })))
-      const { result, cost, provider, tokens } = await callClaude<{ verdicts: { id: string; asks: boolean }[] }>(input, tmpdir(), undefined, () => {}, SCHEMA, 0.2, SYSTEM, 'haiku')
+      const { result, cost, provider, tokens } = await callClaude<{ verdicts: { id: string; asks: boolean }[] }>(
+        input,
+        tmpdir(),
+        undefined,
+        () => {},
+        SCHEMA,
+        0.2,
+        SYSTEM,
+        'haiku',
+      )
       addSpend(cost, provider, tokens)
       const all = { ...state.judged }
       for (const v of result.verdicts) if (todo.some((c) => c.id === v.id)) all[v.id] = !!v.asks
       state.judged = Object.fromEntries(Object.entries(all).slice(-KEEP))
       save()
-    } catch (e) { console.warn(`judge: ${(e as Error).message.split('\n')[0]}`) } // unjudged: they count as waiting
+    } catch (e) {
+      console.warn(`judge: ${(e as Error).message.split('\n')[0]}`)
+    } // unjudged: they count as waiting
   })
   return busy
 }

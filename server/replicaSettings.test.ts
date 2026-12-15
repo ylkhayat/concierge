@@ -17,7 +17,7 @@ test('the settings a machine sends first: the top-level files only', async () =>
   writeFileSync(join(CONFIG_DIR, 'mcp.env'), 'X=1') // this machine's own
   writeFileSync(join(CONFIG_DIR, 'accounts', 'person', 'claude', '.credentials.json'), '{}') // a sign-in, and below the top
   const { replicaExtras } = await import('./replica.ts')
-  const list = await replicaExtras['replica-settings']() as [string, number, number][]
+  const list = (await replicaExtras['replica-settings']()) as [string, number, number][]
   assert.deepEqual(list.map(([k]) => k).sort(), ['config:config.json', 'config:secrets.json'])
   assert.equal(list.find(([k]) => k === 'config:config.json')![1], 12) // its size, from disk
 })

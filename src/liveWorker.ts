@@ -7,7 +7,9 @@ let open = false
 let prs: { id: string }[] | undefined, exec: { tickets: { id: string }[] } | undefined
 let health: string | undefined, alerts: string | undefined
 let hello: string | undefined // this stream's id (the server's first word): the tabs read their feeds with it
-const send = (msg: { type: string; data?: string }) => { for (const p of ports) p.postMessage(msg) }
+const send = (msg: { type: string; data?: string }) => {
+  for (const p of ports) p.postMessage(msg)
+}
 // what a patch says, onto the list it patches (the same as the tabs do: lib.ts)
 const patch = <T extends { id: string }>(list: T[], d: { set: T[]; del: string[]; order: string[] }) => {
   const byId = new Map(list.map((x) => [x.id, x]))
@@ -19,8 +21,14 @@ const patch = <T extends { id: string }>(list: T[], d: { set: T[]; del: string[]
 // its name says the scope the tabs asked for (lib.ts liveEvents): concierge-live-self / -fleet, or none for the default
 const scope = /-(self|fleet)$/.exec((self as unknown as { name: string }).name)?.[1]
 const es = new EventSource(`/api/events${scope ? `?scope=${scope}` : ''}`)
-es.onopen = () => { open = true; send({ type: 'open' }) }
-es.onerror = () => { open = false; send({ type: 'error' }) }
+es.onopen = () => {
+  open = true
+  send({ type: 'open' })
+}
+es.onerror = () => {
+  open = false
+  send({ type: 'error' })
+}
 for (const name of ['hello', 'prs', 'prs-patch', 'exec', 'exec-patch', 'health', 'alerts', 'activity', 'stale']) {
   es.addEventListener(name, (e) => {
     const data = (e as MessageEvent<string>).data
@@ -28,8 +36,10 @@ for (const name of ['hello', 'prs', 'prs-patch', 'exec', 'exec-patch', 'health',
     else if (name === 'prs') prs = JSON.parse(data)
     else if (name === 'prs-patch' && prs) prs = patch(prs, JSON.parse(data))
     else if (name === 'exec') exec = JSON.parse(data)
-    else if (name === 'exec-patch' && exec) { const d = JSON.parse(data); exec = { ...exec, ...d.meta, tickets: patch(exec.tickets, d) } }
-    else if (name === 'health') health = data
+    else if (name === 'exec-patch' && exec) {
+      const d = JSON.parse(data)
+      exec = { ...exec, ...d.meta, tickets: patch(exec.tickets, d) }
+    } else if (name === 'health') health = data
     else if (name === 'alerts') alerts = data
     send({ type: name, data })
   })
@@ -38,7 +48,9 @@ for (const name of ['hello', 'prs', 'prs-patch', 'exec', 'exec-patch', 'health',
 ;(self as unknown as { onconnect: (e: MessageEvent) => void }).onconnect = (e) => {
   const port = e.ports[0]
   ports.add(port)
-  port.onmessage = (m) => { if (m.data === 'bye') ports.delete(port) }
+  port.onmessage = (m) => {
+    if (m.data === 'bye') ports.delete(port)
+  }
   port.start()
   // what is current, at once: the new tab starts where the others are
   if (open) port.postMessage({ type: 'open' })

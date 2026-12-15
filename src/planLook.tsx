@@ -1,10 +1,29 @@
 // How a plan's items read on both views (Stream and Tree): what still needs refining, who picked it up, and the angles
 // the plan hasn't covered yet, each with its own mark.
-import { Accessibility, BarChart3, FlaskConical, Globe, LifeBuoy, Lock, Plug, Rocket, Scale, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import {
+  Accessibility,
+  BarChart3,
+  FlaskConical,
+  Globe,
+  LifeBuoy,
+  Lock,
+  Plug,
+  Rocket,
+  Scale,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Gap } from '../server/plans.ts'
 export { refineOf } from './planStream.ts'
 
-export const initials = (name: string) => name.split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')
+export const initials = (name: string) =>
+  name
+    .split(/[\s.@_-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('')
 
 export const AREA: Record<string, { label: string; icon: LucideIcon; hue: number }> = {
   constraints: { label: 'Constraints', icon: Scale, hue: 60 },
@@ -21,4 +40,5 @@ export const AREA: Record<string, { label: string; icon: LucideIcon; hue: number
 }
 export const areaOf = (g: Gap) => AREA[g.area] ?? { label: g.area || 'Other', icon: FlaskConical, hue: 0 }
 /** What exploring an angle asks the planner. */
-export const explore = (g: Gap) => `Explore the ${areaOf(g).label.toLowerCase()} angle and add it to the plan: ${g.title}. ${g.why}`
+export const explore = (g: Gap) =>
+  `Explore the ${areaOf(g).label.toLowerCase()} angle and add it to the plan: ${g.title}. ${g.why}`

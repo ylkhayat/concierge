@@ -15,8 +15,10 @@ import { state, type Pr } from './store.ts'
  * asks when it hasn't), else the branch its codebase map follows. Until either is known: a base that no tracked open PR
  * of the repository has as its head branch is taken as the default (a base that is one, is a PR's branch).
  */
-const trunk = (p: Pr) => trunkOf(p.repo) ?? state.base[p.repo]?.branch
-  ?? (Object.values(state.prs).some((x) => x.repo === p.repo && !x.closed && x.head === p.base) ? '' : p.base)
+const trunk = (p: Pr) =>
+  trunkOf(p.repo) ??
+  state.base[p.repo]?.branch ??
+  (Object.values(state.prs).some((x) => x.repo === p.repo && !x.closed && x.head === p.base) ? '' : p.base)
 
 /** The facts of these members (`pr:owner/repo#12`, `ticket:AB-1`) as things are now. One not known here is left out.
  *  ponytail: a ticket is found while it is on your Linear list or kept in state.ticketRefs; a GitHub issue worked as
@@ -26,10 +28,18 @@ export function factsFor(keys: string[]): Facts {
   for (const k of keys) {
     if (k.startsWith('pr:')) {
       const p = state.prs[k.slice(3)]
-      if (p) f.prs.push(prFact(p, {
-        fixes: pendingFor(state.fixes, p.id).length, drafts: draftsFor(state.replies, p.id).length,
-        checkedOut: checkedOut(p.repo), defaultBranch: trunk(p), busy: busy(p), isAdr: isAdrPr(p), tree: !!p.mine && isTree(treeOf(p)), // as straighten-stack's applies asks it
-      }))
+      if (p)
+        f.prs.push(
+          prFact(p, {
+            fixes: pendingFor(state.fixes, p.id).length,
+            drafts: draftsFor(state.replies, p.id).length,
+            checkedOut: checkedOut(p.repo),
+            defaultBranch: trunk(p),
+            busy: busy(p),
+            isAdr: isAdrPr(p),
+            tree: !!p.mine && isTree(treeOf(p)), // as straighten-stack's applies asks it
+          }),
+        )
     } else if (k.startsWith('ticket:')) {
       const t = knownTicket(k.slice(7)) ?? state.ticketRefs?.[k.slice(7)]
       if (t) f.tickets.push(ticketFact(t))

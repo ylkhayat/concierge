@@ -9,7 +9,7 @@ const { config } = await import('./config.ts')
 const { canChange, ownerOf, setOwner, setRoles, slot, withRole } = await import('./roles.ts')
 const { state } = await import('./store.ts')
 
-test('each role runs its own slot, else the developer\'s; skills change only in the role that owns them', () => {
+test("each role runs its own slot, else the developer's; skills change only in the role that owns them", () => {
   state.roles = { joined: ['developer'], setups: {}, skills: {} }
   config.exec.command = '/concierge-exec {ids}'
   setRoles({ joined: ['developer', 'product'] })

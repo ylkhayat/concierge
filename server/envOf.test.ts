@@ -3,8 +3,14 @@ import { test } from 'node:test'
 import { fromSentry, sentryRef, textEnv } from './envOf.ts'
 
 test('finds the Sentry issue behind issue and feedback links', () => {
-  assert.deepEqual(sentryRef('see https://acme.sentry.io/issues/ACME-DESKTOP-1A2/?project=1'), { org: 'acme', issue: 'ACME-DESKTOP-1A2' })
-  assert.deepEqual(sentryRef('[x](https://acme.sentry.io/feedback/?feedbackSlug=acme-desktop%3A123456789&project=42)'), { org: 'acme', issue: '123456789' })
+  assert.deepEqual(sentryRef('see https://acme.sentry.io/issues/ACME-DESKTOP-1A2/?project=1'), {
+    org: 'acme',
+    issue: 'ACME-DESKTOP-1A2',
+  })
+  assert.deepEqual(
+    sentryRef('[x](https://acme.sentry.io/feedback/?feedbackSlug=acme-desktop%3A123456789&project=42)'),
+    { org: 'acme', issue: '123456789' },
+  )
   assert.equal(sentryRef('no link here'), undefined)
 })
 

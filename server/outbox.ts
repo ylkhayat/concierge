@@ -10,7 +10,9 @@ export type Outbox = Record<string, Owed>
 
 const KEEP = 86_400_000 // a day: what nobody took by then is about a state of things long gone
 const idOf = (key: string, text: string) => createHash('sha256').update(`${key}\n${text}`).digest('hex').slice(0, 16)
-const sweep = (box: Outbox, now: number) => { for (const [id, o] of Object.entries(box)) if (now - Date.parse(o.at) > KEEP) delete box[id] }
+const sweep = (box: Outbox, now: number) => {
+  for (const [id, o] of Object.entries(box)) if (now - Date.parse(o.at) > KEEP) delete box[id]
+}
 
 /** Owe `key` this text: its id. The same text to the same key is owed once (it keeps its first time). */
 export function add(box: Outbox, key: string, text: string, at = new Date().toISOString()): string {
@@ -22,7 +24,9 @@ export function add(box: Outbox, key: string, text: string, at = new Date().toIS
 /** What is still owed (to `key`, or to anyone), oldest first; entries a day old are dropped. */
 export function due(box: Outbox, key?: string, now = Date.now()): Owed[] {
   sweep(box, now)
-  return Object.values(box).filter((o) => key === undefined || o.key === key).sort((a, b) => a.at.localeCompare(b.at))
+  return Object.values(box)
+    .filter((o) => key === undefined || o.key === key)
+    .sort((a, b) => a.at.localeCompare(b.at))
 }
 /** A session took it (or a run started with it): no longer owed. */
 export function taken(box: Outbox, id: string): boolean {

@@ -13,7 +13,10 @@ test('on this machine anyone; through the link the first person becomes the owne
   process.env.CONCIERGE_PASSWORD = 'x'
   assert.equal(refuse(whoFrom(h({ 'x-forwarded-for': '100.1.2.3' }))), undefined) // with a password, that is what protects it
   delete process.env.CONCIERGE_PASSWORD
-  assert.equal(refuse(whoFrom(h({ 'tailscale-user-login': 'me@example.com', 'x-forwarded-for': '100.1.2.3' }))), undefined)
+  assert.equal(
+    refuse(whoFrom(h({ 'tailscale-user-login': 'me@example.com', 'x-forwarded-for': '100.1.2.3' }))),
+    undefined,
+  )
   assert.deepEqual(allowed(), ['me@example.com'])
   assert.match(refuse(whoFrom(h({ 'tailscale-user-login': 'them@example.com' })))!, /may not open/)
   assert.equal(refuse(whoFrom(h({ 'tailscale-user-login': 'me@example.com' }))), undefined)

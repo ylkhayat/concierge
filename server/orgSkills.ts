@@ -25,12 +25,26 @@ async function local(): Promise<Map<string, Meta & { dir: string }>> {
   const out = new Map<string, Meta & { dir: string }>()
   for (const org of await readdir(SYNCED).catch(() => [] as string[])) {
     if (org.startsWith('.')) continue
-    const m = JSON.parse(await readFile(join(SYNCED, org, 'manifest.json'), 'utf8').catch(() => '{}')) as { skills?: { name: string; description?: string; creatorType?: string | null; source?: string; updatedAt?: string }[] }
+    const m = JSON.parse(await readFile(join(SYNCED, org, 'manifest.json'), 'utf8').catch(() => '{}')) as {
+      skills?: {
+        name: string
+        description?: string
+        creatorType?: string | null
+        source?: string
+        updatedAt?: string
+      }[]
+    }
     for (const s of m.skills ?? []) {
       const had = out.get(s.name)
       if (had && had.updatedAt >= (s.updatedAt ?? '')) continue
       // made in the company (an admin's upload or a plugin of ours), not one of Anthropic's examples
-      out.set(s.name, { name: s.name, description: s.description ?? '', company: s.creatorType === 'user' || s.source === 'custom', updatedAt: s.updatedAt ?? '', dir: join(SYNCED, org, s.name) })
+      out.set(s.name, {
+        name: s.name,
+        description: s.description ?? '',
+        company: s.creatorType === 'user' || s.source === 'custom',
+        updatedAt: s.updatedAt ?? '',
+        dir: join(SYNCED, org, s.name),
+      })
     }
   }
   return out
@@ -48,7 +62,8 @@ export async function syncOrgSkills() {
   const here = await local()
   await mkdir(join(MIRROR, 'skills'), { recursive: true })
   await mkdir(join(MIRROR, 'machines'), { recursive: true })
-  const metaOf = async (name: string) => JSON.parse(await readFile(join(MIRROR, 'skills', name, '.deck.json'), 'utf8').catch(() => 'null')) as Meta | null
+  const metaOf = async (name: string) =>
+    JSON.parse(await readFile(join(MIRROR, 'skills', name, '.deck.json'), 'utf8').catch(() => 'null')) as Meta | null
   for (const s of here.values()) {
     const m = await metaOf(s.name)
     if (m && m.updatedAt >= s.updatedAt) continue
@@ -56,10 +71,25 @@ export async function syncOrgSkills() {
     const { dir: _, ...meta } = s
     await writeFile(join(MIRROR, 'skills', s.name, '.deck.json'), JSON.stringify(meta))
   }
-  await writeFile(join(MIRROR, 'machines', `${me()}.json`), JSON.stringify({ at: new Date().toISOString(), skills: Object.fromEntries([...here.values()].map((s) => [s.name, s.updatedAt])) }))
+  await writeFile(
+    join(MIRROR, 'machines', `${me()}.json`),
+    JSON.stringify({
+      at: new Date().toISOString(),
+      skills: Object.fromEntries([...here.values()].map((s) => [s.name, s.updatedAt])),
+    }),
+  )
 
-  const machines = await Promise.all((await readdir(join(MIRROR, 'machines')).catch(() => [] as string[])).filter((f) => f.endsWith('.json') && !f.includes('sync-conflict'))
-    .map(async (f) => [f.slice(0, -5), JSON.parse(await readFile(join(MIRROR, 'machines', f), 'utf8').catch(() => '{}')).skills ?? {}] as [string, Record<string, string>]))
+  const machines = await Promise.all(
+    (await readdir(join(MIRROR, 'machines')).catch(() => [] as string[]))
+      .filter((f) => f.endsWith('.json') && !f.includes('sync-conflict'))
+      .map(
+        async (f) =>
+          [
+            f.slice(0, -5),
+            JSON.parse(await readFile(join(MIRROR, 'machines', f), 'utf8').catch(() => '{}')).skills ?? {},
+          ] as [string, Record<string, string>],
+      ),
+  )
   const next: OrgSkill[] = []
   for (const name of await readdir(join(MIRROR, 'skills')).catch(() => [] as string[])) {
     const m = await metaOf(name)
@@ -67,32 +97,46 @@ export async function syncOrgSkills() {
     const mine = here.get(name)
     next.push({
       ...m,
-      file: mine && mine.updatedAt >= m.updatedAt ? join(mine.dir, 'SKILL.md') : join(MIRROR, 'skills', name, 'SKILL.md'),
+      file:
+        mine && mine.updatedAt >= m.updatedAt ? join(mine.dir, 'SKILL.md') : join(MIRROR, 'skills', name, 'SKILL.md'),
       mode: state.skillModes?.[name] ?? (m.company ? 'auto' : 'off'),
-      machines: Object.fromEntries(machines.map(([host, has]) => [host, has[name] && has[name] >= m.updatedAt ? 'current' : 'mirror'])),
+      machines: Object.fromEntries(
+        machines.map(([host, has]) => [host, has[name] && has[name] >= m.updatedAt ? 'current' : 'mirror']),
+      ),
       used: state.skillUse?.[name],
     })
   }
   catalog = next.sort((a, b) => Number(b.company) - Number(a.company) || a.name.localeCompare(b.name))
   // the agents can run each one that's on by its name, wherever claude.ai synced it
-  await setOrgSkills(new Map(catalog.filter((s) => s.mode !== 'off').map((s) => [s.name, dirname(s.file)]))).catch(() => {})
+  await setOrgSkills(new Map(catalog.filter((s) => s.mode !== 'off').map((s) => [s.name, dirname(s.file)]))).catch(
+    () => {},
+  )
 }
 
 export function setMode(name: string, mode: Mode) {
   state.skillModes = { ...state.skillModes, [name]: mode }
   save()
   for (const s of catalog) if (s.name === name) s.mode = mode
-  void setOrgSkills(new Map(catalog.filter((s) => s.mode !== 'off').map((s) => [s.name, dirname(s.file)]))).catch(() => {})
+  void setOrgSkills(new Map(catalog.filter((s) => s.mode !== 'off').map((s) => [s.name, dirname(s.file)]))).catch(
+    () => {},
+  )
 }
 
 /** For a run's system prompt: the skills it loads every time, and the ones it picks from by fit. */
 export function skillsNote(): string {
-  const always = catalog.filter((s) => s.mode === 'always'), auto = catalog.filter((s) => s.mode === 'auto')
+  const always = catalog.filter((s) => s.mode === 'always'),
+    auto = catalog.filter((s) => s.mode === 'auto')
   if (!always.length && !auto.length) return ''
-  return '\n\nCompany skills (your organization\'s, kept in sync by Concierge). Load one with the Skill tool by its name; '
-    + 'if that cannot find it, Read its file and follow it.'
-    + (always.length ? `\nLoad these before you start, on every run: ${always.map((s) => `${s.name} (${s.file})`).join(', ')}.` : '')
-    + (auto.length ? `\nBefore you start, read this list and load each skill whose description fits this task; skip the rest. If the work later turns to something one of them covers (say, adding a feature flag), load it then, before that step:\n${auto.map((s) => `- ${s.name} (${s.file}): ${s.description.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')}` : '')
+  return (
+    "\n\nCompany skills (your organization's, kept in sync by Concierge). Load one with the Skill tool by its name; " +
+    'if that cannot find it, Read its file and follow it.' +
+    (always.length
+      ? `\nLoad these before you start, on every run: ${always.map((s) => `${s.name} (${s.file})`).join(', ')}.`
+      : '') +
+    (auto.length
+      ? `\nBefore you start, read this list and load each skill whose description fits this task; skip the rest. If the work later turns to something one of them covers (say, adding a feature flag), load it then, before that step:\n${auto.map((s) => `- ${s.name} (${s.file}): ${s.description.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')}`
+      : '')
+  )
 }
 
 /** The company skills a stream message loads: a Skill call by name, or a Read of its SKILL.md. */
@@ -102,8 +146,16 @@ export function skillsIn(m: any): string[] {
   const out: string[] = []
   for (const c of m.message?.content ?? []) {
     if (c.type !== 'tool_use') continue
-    const name = c.name === 'Skill' ? String(c.input?.skill ?? c.input?.name ?? '').split(':').pop()
-      : c.name === 'Read' ? String(c.input?.file_path ?? '').match(/\/(?:skills\/synced\/[^/]+|org-skills\/skills)\/([^/]+)\/SKILL\.md$/)?.[1] : undefined
+    const name =
+      c.name === 'Skill'
+        ? String(c.input?.skill ?? c.input?.name ?? '')
+            .split(':')
+            .pop()
+        : c.name === 'Read'
+          ? String(c.input?.file_path ?? '').match(
+              /\/(?:skills\/synced\/[^/]+|org-skills\/skills)\/([^/]+)\/SKILL\.md$/,
+            )?.[1]
+          : undefined
     if (name && known.has(name)) out.push(name)
   }
   return out

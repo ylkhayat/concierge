@@ -14,11 +14,62 @@ import { used as logUse } from '../kit/usage.ts'
 // kind; the map takes the lane's height at once and only the lane's own edge slides.
 // The arithmetic (the fold, the layout, the words) is whiteboard.ts's and board.ts's, tested there.
 import {
-  ArrowUpRight, Bot, ChevronDown, ChevronUp, Code, Repeat2, Shield, ThumbsUp, X, ChevronRight, CircleCheck, CircleX, Compass, FileCode, Folder, FolderOpen, GitPullRequest, MessageCircleQuestion, MessageSquare,
-  Box, Boxes, CircleAlert, CircleDot, Clock, Flag, Footprints, Map as MapIcon, Scale, Split, UserRound, Zap, MessageCircle, PenLine, Reply, RotateCcw, Upload, Wrench,
-  MessagesSquare, MoreHorizontal, Play, Square, SquareDashed, SquareKanban, Target, type LucideIcon,
+  ArrowUpRight,
+  Bot,
+  ChevronDown,
+  ChevronUp,
+  Code,
+  Repeat2,
+  Shield,
+  ThumbsUp,
+  X,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  Compass,
+  FileCode,
+  Folder,
+  FolderOpen,
+  GitPullRequest,
+  MessageCircleQuestion,
+  MessageSquare,
+  Box,
+  Boxes,
+  CircleAlert,
+  CircleDot,
+  Clock,
+  Flag,
+  Footprints,
+  Map as MapIcon,
+  Scale,
+  Split,
+  UserRound,
+  Zap,
+  MessageCircle,
+  PenLine,
+  Reply,
+  RotateCcw,
+  Upload,
+  Wrench,
+  MessagesSquare,
+  MoreHorizontal,
+  Play,
+  Square,
+  SquareDashed,
+  SquareKanban,
+  Target,
+  type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { Md } from '../../components/Md.tsx'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Menu } from '../../design/Menu.tsx'
@@ -26,13 +77,53 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { calm, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
-import { exchangesOf, firstQuestion, gist, nodeAnswer, type Answer, type Exchange, type Known, type Question } from './board.ts'
+import {
+  exchangesOf,
+  firstQuestion,
+  gist,
+  nodeAnswer,
+  type Answer,
+  type Exchange,
+  type Known,
+  type Question,
+} from './board.ts'
 import { Tip } from '../../design/Tip.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
-import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
+import {
+  autoOps,
+  BEAT_MS,
+  drawingMs,
+  tagPlace,
+  foldBoard,
+  layoutBoard,
+  nearest,
+  PAD,
+  pathTo,
+  pointerOf,
+  rootOf,
+  routeLink,
+  treeOf,
+  type Event as BoardEvent,
+  type Local,
+  type Placed,
+  type View,
+  type WNode,
+} from './whiteboard.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
 import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
-import { beatsOf, bubbleAt, depthOf, seenBeats, travelMs, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import {
+  beatsOf,
+  bubbleAt,
+  depthOf,
+  seenBeats,
+  travelMs,
+  wordMs,
+  wordsOf,
+  MAX_TOUR,
+  tourFrom,
+  type Place,
+  type TourStep,
+} from './tour.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneFoldCtx, LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -40,18 +131,32 @@ import { settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './fe
 import { needsOf, wrongOf } from './brief.ts'
 import './board.css'
 
-const FOLD_H = 36 /* the lane folded: 2.25rem */, BOX_MAX = 420, DOCK = 640, THINK_MS = 90_000, LONG = 380, FLIP_MS = 260
+const FOLD_H = 36 /* the lane folded: 2.25rem */,
+  BOX_MAX = 420,
+  DOCK = 640,
+  THINK_MS = 90_000,
+  LONG = 380,
+  FLIP_MS = 260
 const LENS = 'lens:switch' // where the tour's pointer goes to change the lens (not a box)
 type MapStep = TourStep // (a step's key may be one only the other lens draws: the pointer then switches the lens first, whichever way the tour goes)
 /** A drawn line as thin rectangles, one per stretch between its corners (what the pointer's tag keeps off). */
 const wireRects = (d: string) => {
-  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number), pts: [number, number][] = []
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number),
+    pts: [number, number][] = []
   for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]])
-  return pts.slice(1).map(([x, y], i) => { const [px, py] = pts[i]; return { x: Math.min(x, px) - 3, y: Math.min(y, py) - 3, w: Math.abs(x - px) + 6, h: Math.abs(y - py) + 6 } })
+  return pts.slice(1).map(([x, y], i) => {
+    const [px, py] = pts[i]
+    return { x: Math.min(x, px) - 3, y: Math.min(y, py) - 3, w: Math.abs(x - px) + 6, h: Math.abs(y - py) + 6 }
+  })
 }
 /** A list said in one line ("Go ahead with: - a - b") as the list it is. */
-const listed = (t: string) => (/\n\s*[-*]\s/.test(t) ? t : t.replace(/:\s+-\s+(?=\S)/, ':\n\n- ').replace(/\s+-\s+(?=[A-Z])/g, '\n- '))
-const QUESTIONS: [Question, string][] = [['what', 'What is this?'], ['changed', 'What changed here?'], ['why', 'Why?']]
+const listed = (t: string) =>
+  /\n\s*[-*]\s/.test(t) ? t : t.replace(/:\s+-\s+(?=\S)/, ':\n\n- ').replace(/\s+-\s+(?=[A-Z])/g, '\n- ')
+const QUESTIONS: [Question, string][] = [
+  ['what', 'What is this?'],
+  ['changed', 'What changed here?'],
+  ['why', 'Why?'],
+]
 
 // --- the strip beside the board talks to it: a row hovered lights its pin, a row clicked opens its exchange here --------
 const bus = new EventTarget()
@@ -72,26 +177,91 @@ export function onBoardFile(f: (path?: string) => void) {
 const drawnKeys = new Map<string, string[]>()
 export const boardKeys = (subject: string) => drawnKeys.get(subject) ?? []
 
-const STATE_ICON: Record<ConcernState, LucideIcon> = { open: CircleDot, reopened: RotateCcw, marked: Wrench, published: Upload, answered: Reply, resolved: CircleCheck, outdated: Clock }
-const UPD_ICON: Record<Update['kind'], LucideIcon> = { asked: MessageSquare, replied: Reply, drafted: PenLine, marked: Wrench, published: Upload, resolved: CircleCheck, reviewer: MessageCircle }
+const STATE_ICON: Record<ConcernState, LucideIcon> = {
+  open: CircleDot,
+  reopened: RotateCcw,
+  marked: Wrench,
+  published: Upload,
+  answered: Reply,
+  resolved: CircleCheck,
+  outdated: Clock,
+}
+const UPD_ICON: Record<Update['kind'], LucideIcon> = {
+  asked: MessageSquare,
+  replied: Reply,
+  drafted: PenLine,
+  marked: Wrench,
+  published: Upload,
+  resolved: CircleCheck,
+  reviewer: MessageCircle,
+}
 /** A reviewer: their picture, or their initial when there is none. */
 /** Your stance on a thread (Accept / Push back / Ask), kept per thread until its state changes. */
 export type Stance = 'accept' | 'push' | 'ask'
 export const stanceOf = (key: string, state: string): Stance | undefined => {
-  try { const v = JSON.parse(localStorage.getItem(`thread-stance:${key}`) ?? 'null') as { s: Stance; at: string } | null; return v && v.at === state ? v.s : undefined } catch { return undefined }
+  try {
+    const v = JSON.parse(localStorage.getItem(`thread-stance:${key}`) ?? 'null') as { s: Stance; at: string } | null
+    return v && v.at === state ? v.s : undefined
+  } catch {
+    return undefined
+  }
 }
-export const setStance = (key: string, state: string, s: Stance) => { try { localStorage.setItem(`thread-stance:${key}`, JSON.stringify({ s, at: state })) } catch { /* kept for this visit only */ } }
-const ROUND_WORD: Record<Update['kind'], string> = { asked: 'asked', replied: 'we replied', drafted: 'reply drafted', marked: 'fix marked', published: 'published', resolved: 'resolved', reviewer: 'replied' }
+export const setStance = (key: string, state: string, s: Stance) => {
+  try {
+    localStorage.setItem(`thread-stance:${key}`, JSON.stringify({ s, at: state }))
+  } catch {
+    /* kept for this visit only */
+  }
+}
+const ROUND_WORD: Record<Update['kind'], string> = {
+  asked: 'asked',
+  replied: 'we replied',
+  drafted: 'reply drafted',
+  marked: 'fix marked',
+  published: 'published',
+  resolved: 'resolved',
+  reviewer: 'replied',
+}
 /** "Thread invoice.ts:48 by dev2": how a steer names the thread it is about. */
-const threadRef = (n: WNode) => `Thread ${[n.paths?.[0]?.split('/').pop(), /L([\d–]+)/.exec(n.sub ?? '')?.[1]].filter(Boolean).join(':') || (n.thread ? `#${n.thread}` : 'on the PR')}${n.who ? ` by ${n.who.login}` : ''}`
+const threadRef = (n: WNode) =>
+  `Thread ${[n.paths?.[0]?.split('/').pop(), /L([\d–]+)/.exec(n.sub ?? '')?.[1]].filter(Boolean).join(':') || (n.thread ? `#${n.thread}` : 'on the PR')}${n.who ? ` by ${n.who.login}` : ''}`
 const Face = ({ who, mark }: { who: { login: string; avatar?: string }; mark?: string }) => (
-  <span className="xb-face" data-v={mark} aria-hidden>{who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}</span>
+  <span className="xb-face" data-v={mark} aria-hidden>
+    {who.avatar ? <img src={who.avatar} alt="" /> : who.login.slice(0, 1).toUpperCase()}
+  </span>
 )
-const TERM_ICON: Record<TermKind, LucideIcon> = { work: MapIcon, problem: CircleAlert, actor: UserRound, context: Boxes, entity: Box, rule: Scale, step: Footprints, event: Zap, check: CircleCheck, file: FileCode, outcome: Flag, way: Split, pr: GitPullRequest, missing: SquareDashed }
+const TERM_ICON: Record<TermKind, LucideIcon> = {
+  work: MapIcon,
+  problem: CircleAlert,
+  actor: UserRound,
+  context: Boxes,
+  entity: Box,
+  rule: Scale,
+  step: Footprints,
+  event: Zap,
+  check: CircleCheck,
+  file: FileCode,
+  outcome: Flag,
+  way: Split,
+  pr: GitPullRequest,
+  missing: SquareDashed,
+}
 function iconOf(n: WNode, open: boolean): LucideIcon {
   if (n.term) return n.term.kind === 'check' && n.tone === 'fail' ? CircleX : TERM_ICON[n.term.kind]
-  if (n.kind === 'component') return n.key === 'change' ? GitPullRequest : n.key === 'ticket' ? SquareKanban : n.key === 'checks' ? (n.tone === 'fail' ? CircleX : CircleCheck)
-    : n.key === 'review' ? MessagesSquare : n.key === 'agent' ? Bot : Target
+  if (n.kind === 'component')
+    return n.key === 'change'
+      ? GitPullRequest
+      : n.key === 'ticket'
+        ? SquareKanban
+        : n.key === 'checks'
+          ? n.tone === 'fail'
+            ? CircleX
+            : CircleCheck
+          : n.key === 'review'
+            ? MessagesSquare
+            : n.key === 'agent'
+              ? Bot
+              : Target
   if (n.kind === 'folder') return open ? FolderOpen : Folder
   if (n.kind === 'file') return FileCode
   if (n.kind === 'check') return n.tone === 'fail' ? CircleX : CircleCheck
@@ -102,12 +272,33 @@ function iconOf(n: WNode, open: boolean): LucideIcon {
   return n.parent === 'ticket' ? GitPullRequest : Square
 }
 
-const readLocal = (s: string): Local => { try { const v = JSON.parse(localStorage.getItem(`board:${s}`) ?? ''); return { kept: v.kept ?? [], removed: v.removed ?? [] } } catch { return { kept: [], removed: [] } } }
+const readLocal = (s: string): Local => {
+  try {
+    const v = JSON.parse(localStorage.getItem(`board:${s}`) ?? '')
+    return { kept: v.kept ?? [], removed: v.removed ?? [] }
+  } catch {
+    return { kept: [], removed: [] }
+  }
+}
 
 type Pick = { at: 'node'; key: string; q: Question } | { at: 'talk'; key: string }
 type Hand = { focus?: string | null; open: Set<string>; closed: Set<string> } // yours: a null focus is "fit all"
 
-export function Board({ nodes, known, feed, working, since: runSince, subject, onAbout, onGo, onAddress, onCompose, rest, restKey, map }: {
+export function Board({
+  nodes,
+  known,
+  feed,
+  working,
+  since: runSince,
+  subject,
+  onAbout,
+  onGo,
+  onAddress,
+  onCompose,
+  rest,
+  restKey,
+  map,
+}: {
   map?: { lens: Lens; setLens: (l: Lens) => void } // the nodes are a map of terms (mindmap.ts): its layout, its way back, its lens
   rest?: ReactNode // the map's lane when nothing is picked: the Next panel (Next.tsx); Esc and Close come back to it
   restKey?: string // the box that stands for it on the map (the Outcome's "N ways forward"): a click shows it
@@ -127,7 +318,10 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
-    const read = () => setArea((a) => (a.w === el.clientWidth && a.h === el.clientHeight ? a : { w: el.clientWidth, h: el.clientHeight }))
+    const read = () =>
+      setArea((a) =>
+        a.w === el.clientWidth && a.h === el.clientHeight ? a : { w: el.clientWidth, h: el.clientHeight },
+      )
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
@@ -135,18 +329,39 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   }, [])
   const docked = area.w > 0 && (area.w < DOCK || !!map) // (the map takes the whole width; its answer sits under it)
   const lane = docked ? 0 : area.w >= 980 ? 360 : 300
-  const boardH = area.h, fieldW = area.w - lane
+  const boardH = area.h,
+    fieldW = area.w - lane
 
   // --- the board after every exchange: its own facts, then what each exchange drew, then yours ----------------------------
   const base = useMemo(() => treeOf(nodes), [nodes])
   const talks = useMemo(() => exchangesOf(feed), [feed])
   const [local, setLocal] = useState(() => readLocal(subject))
   useEffect(() => setLocal(readLocal(subject)), [subject])
-  const saveLocal = (l: Local) => { setLocal(l); try { localStorage.setItem(`board:${subject}`, JSON.stringify(l)) } catch { /* full: kept for this visit */ } }
+  const saveLocal = (l: Local) => {
+    setLocal(l)
+    try {
+      localStorage.setItem(`board:${subject}`, JSON.stringify(l))
+    } catch {
+      /* full: kept for this visit */
+    }
+  }
   // (on the map, every key an op names resolves by its longest existing prefix: old runs' ops and pins keep their place)
   const events = useMemo<BoardEvent[]>(() => {
-    const keys = new Set(base.nodes.keys()), to = (k: string) => (map ? resolveKey(k, keys) ?? k : k)
-    return talks.map((x) => ({ key: x.key, ops: [...(x.ops ?? []), ...autoOps(x, base)].map((o) => ({ ...o, ...('at' in o && o.at && { at: to(o.at) }), ...('from' in o && o.from && { from: to(o.from) }), ...('to' in o && o.to && { to: to(o.to) }), ...('in' in o && typeof o.in === 'string' && { in: to(o.in) }) }) as typeof o) }))
+    const keys = new Set(base.nodes.keys()),
+      to = (k: string) => (map ? (resolveKey(k, keys) ?? k) : k)
+    return talks.map((x) => ({
+      key: x.key,
+      ops: [...(x.ops ?? []), ...autoOps(x, base)].map(
+        (o) =>
+          ({
+            ...o,
+            ...('at' in o && o.at && { at: to(o.at) }),
+            ...('from' in o && o.from && { from: to(o.from) }),
+            ...('to' in o && o.to && { to: to(o.to) }),
+            ...('in' in o && typeof o.in === 'string' && { in: to(o.in) }),
+          }) as typeof o,
+      ),
+    }))
   }, [talks, base, !!map]) // eslint-disable-line react-hooks/exhaustive-deps
   // a reply arrives: the pointer says so first (a beat, the board as it was), then it moves and draws, each drawn thing in
   // turn, and says "Drawing" until the last one has appeared
@@ -162,7 +377,10 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const drawEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(drawEnd.current), [])
   useLayoutEffect(() => {
-    if (!arriving) { setShownSig(sig); return }
+    if (!arriving) {
+      setShownSig(sig)
+      return
+    }
     setDrawing(true)
     clearTimeout(drawEnd.current)
     drawEnd.current = setTimeout(() => setDrawing(false), drawingMs(events.at(-1)?.ops.length ?? 0))
@@ -171,13 +389,17 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
   const folded = useMemo(() => foldBoard(base, used, local), [base, used, local])
   const tree = useMemo(() => treeOf([...nodes, ...folded.drawn]), [nodes, folded.drawn])
-  useEffect(() => { drawnKeys.set(subject, [...tree.nodes.keys()]) }, [subject, tree])
+  useEffect(() => {
+    drawnKeys.set(subject, [...tree.nodes.keys()])
+  }, [subject, tree])
 
   // --- where you are: the exchange shown (the newest, until you pick another), or a box you clicked; your own opening
   const last = talks.at(-1)
   // (on the map an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is)
   const fresh = (x?: Exchange) => !!x && (!map || Date.now() - Date.parse(x.at) < 120_000)
-  const [pick, setPick] = useState<Pick | undefined>(() => (last && fresh(last) && !(map && last.reply) ? { at: 'talk', key: last.key } : undefined))
+  const [pick, setPick] = useState<Pick | undefined>(() =>
+    last && fresh(last) && !(map && last.reply) ? { at: 'talk', key: last.key } : undefined,
+  )
   // the answers already read when the page opened: only one that arrives after starts its tour by itself
   const seenReply = useRef(new Set(talks.filter((x) => x.reply).map((x) => x.key)))
   const startRef = useRef<(x: Exchange) => void>(() => {})
@@ -185,13 +407,23 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const [cur, setCur] = useState<string>()
   const was0 = useRef(subject)
   useEffect(() => {
-    if (was0.current !== subject) { was0.current = subject; setHand({ open: new Set(), closed: new Set() }); setCur(undefined) }
+    if (was0.current !== subject) {
+      was0.current = subject
+      setHand({ open: new Set(), closed: new Set() })
+      setCur(undefined)
+    }
     if (was0.current === subject && map) setTour(undefined)
-    if (!last || (map && !fresh(last))) { setPick(undefined); return }
+    if (!last || (map && !fresh(last))) {
+      setPick(undefined)
+      return
+    }
     // on the map an answer is a tour (tour.ts): it starts by itself when it arrives, whole; while it is written, Working
     if (map && last.reply) {
       // (whole: not while the run still writes, nor on a lane's placeholder)
-      if (!seenReply.current.has(last.key) && !working && !/^\s*(answering|thinking)…?\s*$/i.test(last.reply)) { seenReply.current.add(last.key); startRef.current(last) }
+      if (!seenReply.current.has(last.key) && !working && !/^\s*(answering|thinking)…?\s*$/i.test(last.reply)) {
+        seenReply.current.add(last.key)
+        startRef.current(last)
+      }
       return
     }
     setPick({ at: 'talk', key: last.key }) // a new question, or its reply: the agent turns to it, and your zoom gives way
@@ -201,23 +433,52 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const step = talk ? folded.steps.find((s) => s.key === talk.key) : undefined
   // --- the answer as a tour: at most four steps, each a place and a short text the pointer carries there --------------------
   const [tour, setTour] = useState<{ key: string; i: number; steps: MapStep[]; ask: string; chapter?: string }>()
-  const places = useMemo<Place[]>(() => [...tree.nodes.values()].map((n) => {
-    const m = /L(\d+)(?:–(\d+))?/.exec(n.sub ?? '')
-    return { key: n.key, name: n.title, files: n.paths ?? n.term?.proof?.map((x) => x.file), thread: n.kind === 'thread', ...(m && (m[2] ? { start: +m[1], line: +m[2] } : { line: +m[1] })) }
-  }), [tree])
+  const places = useMemo<Place[]>(
+    () =>
+      [...tree.nodes.values()].map((n) => {
+        const m = /L(\d+)(?:–(\d+))?/.exec(n.sub ?? '')
+        return {
+          key: n.key,
+          name: n.title,
+          files: n.paths ?? n.term?.proof?.map((x) => x.file),
+          thread: n.kind === 'thread',
+          ...(m && (m[2] ? { start: +m[1], line: +m[2] } : { line: +m[1] })),
+        }
+      }),
+    [tree],
+  )
   const startTour = (x: Exchange) => {
     if (!x.reply || !map) return
-    const keys = new Set(tree.nodes.keys()), top = tree.roots[0]
+    const keys = new Set(tree.nodes.keys()),
+      top = tree.roots[0]
     // the agent's own tour (a board-2 server) as it is, each place the nearest box there is; an old answer that only drew
     // (its ops) one step at what it drew on; else the tour is derived from the words (tour.ts)
-    const drawnAt = x.ops?.map((o) => ('at' in o ? o.at : 'in' in o ? o.in : 'from' in o ? o.from : undefined)).find((k) => k && resolveKey(k, keys))
+    const drawnAt = x.ops
+      ?.map((o) => ('at' in o ? o.at : 'in' in o ? o.in : 'from' in o ? o.from : undefined))
+      .find((k) => k && resolveKey(k, keys))
     // (a box drawn only under the other lens keeps its key and its lens: the pointer switches the lens, then goes on)
-    const there = (k: string): { at: string } | undefined => { const l = lensOf(k); if (keys.has(k) || (map && l && l !== map.lens)) return { at: k }; const at = resolveKey(k, keys); return at ? { at } : undefined }
-    const steps: MapStep[] = x.tour?.length ? x.tour.flatMap((s) => { const a = there(s.at); return a ? [{ ...s, ...a }] : [] }).slice(0, MAX_TOUR)
-      : drawnAt ? [{ at: resolveKey(drawnAt, keys)!, say: x.reply }]
-      : tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({ ...s, at: resolveKey(s.at, keys) ?? top }))
+    const there = (k: string): { at: string } | undefined => {
+      const l = lensOf(k)
+      if (keys.has(k) || (map && l && l !== map.lens)) return { at: k }
+      const at = resolveKey(k, keys)
+      return at ? { at } : undefined
+    }
+    const steps: MapStep[] = x.tour?.length
+      ? x.tour
+          .flatMap((s) => {
+            const a = there(s.at)
+            return a ? [{ ...s, ...a }] : []
+          })
+          .slice(0, MAX_TOUR)
+      : drawnAt
+        ? [{ at: resolveKey(drawnAt, keys)!, say: x.reply }]
+        : tourFrom(x.reply, places, top, x.kind === 'you' ? depthOf(x.ask) : MAX_TOUR).map((s) => ({
+            ...s,
+            at: resolveKey(s.at, keys) ?? top,
+          }))
     if (!steps.length) return
-    setTour({ key: x.key, i: 0, steps, ask: x.ask, chapter: x.chapter }); setPick(undefined)
+    setTour({ key: x.key, i: 0, steps, ask: x.ask, chapter: x.chapter })
+    setPick(undefined)
   }
   startRef.current = startTour
   const stepOn = tour?.steps[tour.i]
@@ -226,11 +487,13 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   useEffect(() => {
     if (!tour) return
     const on = (e: globalThis.KeyboardEvent) => {
-      const st = root.current?.parentElement, t = e.target as HTMLElement | null
+      const st = root.current?.parentElement,
+        t = e.target as HTMLElement | null
       if (!st || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       // (whenever a tour shows, even with the focus still in the composer after asking: an empty field has no caret to
       // move; one with text keeps its keys, and a letter there is always the text's. The focus stays where it is.)
-      const field = t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')
+      const field =
+        t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')
       if (field && (e.key.length === 1 || t.isContentEditable || (t as HTMLInputElement).value !== '')) return
       if (!field && t?.closest?.('[role=menu], [role=listbox], [role=tablist], [role=dialog], dialog')) return
       const go = { ArrowRight: 1, l: 1, ArrowLeft: -1, h: -1 }[e.key]
@@ -239,94 +502,181 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       else if (e.key === 'End') goStep(99)
       else if (e.key === 'Escape') setTour(undefined)
       else return
-      e.preventDefault(); e.stopImmediatePropagation()
+      e.preventDefault()
+      e.stopImmediatePropagation()
     }
     window.addEventListener('keydown', on, true)
     return () => window.removeEventListener('keydown', on, true)
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tourNow = useRef(tour); tourNow.current = tour
+  const tourNow = useRef(tour)
+  tourNow.current = tour
   // the step written out as the agent does, word by word, fast (wordMs); a step already read shows at once
   const [shown, setShown] = useState(0)
   const seen = useRef<{ key?: string; at: Set<number> }>({ at: new Set() })
   // --- a step change is the agent using the map (beatsOf): it travels to a box, clicks it (a press and a ring), the box
   // opens or the section closes (the board's FLIP), and on, until the step's box shows; then it rests there and talks.
   // A key pressed during a change ends it at once (its end state) and starts the next: never queued, never out of step.
-  const [tv, setTv] = useState<{ open: string[]; at: string; focus?: string; click?: string; busy?: boolean; ms?: number }>()
-  const tvNow = useRef(tv); tvNow.current = tv
+  const [tv, setTv] = useState<{
+    open: string[]
+    at: string
+    focus?: string
+    click?: string
+    busy?: boolean
+    ms?: number
+  }>()
+  const tvNow = useRef(tv)
+  tvNow.current = tv
   const keySet = useMemo(() => new Set(tree.nodes.keys()), [tree])
   // (a step's box as the map has it now: its nearest existing ancestor when the key is not drawn, so the agent lights that)
-  const stepAt = (st: MapStep) => (keySet.has(st.at) ? st.at : resolveKey(st.at, keySet) ?? tree.roots[0])
+  const stepAt = (st: MapStep) => (keySet.has(st.at) ? st.at : (resolveKey(st.at, keySet) ?? tree.roots[0]))
   const [lensR, setLensR] = useState<{ x: number; y: number; w: number; h: number }>()
   const wantOf = (st0: MapStep) => {
-    const top = tree.roots[0], st = { ...st0, at: stepAt(st0) }, t = tree.nodes.get(st.at)
+    const top = tree.roots[0],
+      st = { ...st0, at: stepAt(st0) },
+      t = tree.nodes.get(st.at)
     if (!t) return { open: [] as string[], at: top, focus: undefined as string | undefined }
     const up = pathTo(tree, st.at).filter((k) => k !== top && k !== st.at)
     const look = st.look ?? (t.kind === 'thread' ? 'stay' : up.length ? 'in' : 'out')
     const kids = (tree.kids.get(st.at) ?? []).length > 0
     // deeper than the map shows: it zooms to the part (the box among its neighbours fills the board), the last move
     let z = t.parent
-    while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top) z = tree.nodes.get(z)?.parent
+    while (z && z !== top && (tree.kids.get(z) ?? []).length < 2 && tree.nodes.get(z)?.parent !== top)
+      z = tree.nodes.get(z)?.parent
     const focus = look === 'in' && z && z !== top && t.kind !== 'thread' ? z : undefined
     // (a thread that is a row in the lane: the box it is about)
-    return { focus, open: [...up.filter((k) => tree.nodes.get(k)?.kind !== 'thread'), ...(look !== 'out' && kids && t.kind !== 'thread' ? [st.at] : [])], at: t.kind === 'thread' && rest && t.parent ? t.parent : st.at }
+    return {
+      focus,
+      open: [
+        ...up.filter((k) => tree.nodes.get(k)?.kind !== 'thread'),
+        ...(look !== 'out' && kids && t.kind !== 'thread' ? [st.at] : []),
+      ],
+      at: t.kind === 'thread' && rest && t.parent ? t.parent : st.at,
+    }
   }
   const laidNow = useRef<{ rectOf: (k: string) => { x: number; y: number } | undefined }>(undefined)
   useEffect(() => {
-    if (!map || !tour) { if (tvNow.current) setTv(undefined); return }
+    if (!map || !tour) {
+      if (tvNow.current) setTv(undefined)
+      return
+    }
     const st = tour.steps[tour.i]
     if (!st) return
     // a step under the other lens: the pointer goes to the lens switch, clicks it, and the step goes on under it (the box may
     // arrive a moment later: the Business lens is fetched; until then the nearest box there is is lit)
     const need = lensOf(st.at)
     if (need && need !== map.lens && !tree.nodes.has(st.at)) {
-      const sw = root.current, b = [...(sw?.querySelectorAll<HTMLElement>('.xb-maphead [data-tab]') ?? [])].find((e) => e.textContent?.trim().toLowerCase() === need), a = sw?.getBoundingClientRect(), r = b?.getBoundingClientRect()
-      if (calm() || !a || !r) { map.setLens(need); return }
-      const to = { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }, was = tvNow.current ?? { open: [], at: tree.roots[0] }, here = laidNow.current?.rectOf(was.at)
+      const sw = root.current,
+        b = [...(sw?.querySelectorAll<HTMLElement>('.xb-maphead [data-tab]') ?? [])].find(
+          (e) => e.textContent?.trim().toLowerCase() === need,
+        ),
+        a = sw?.getBoundingClientRect(),
+        r = b?.getBoundingClientRect()
+      if (calm() || !a || !r) {
+        map.setLens(need)
+        return
+      }
+      const to = { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height },
+        was = tvNow.current ?? { open: [], at: tree.roots[0] },
+        here = laidNow.current?.rectOf(was.at)
       setLensR(to)
       const ms = Math.max(340, travelMs(here ? Math.hypot(to.x - here.x, to.y - here.y) : 380))
       let t: ReturnType<typeof setTimeout> | undefined = undefined
       setTv({ ...was, at: LENS, busy: true, click: undefined, ms })
       t = setTimeout(() => {
         setTv((v) => ({ ...(v ?? was), click: LENS, busy: true }))
-        t = setTimeout(() => { setTv((v) => ({ ...(v ?? was), open: (v ?? was).open.filter((k) => lensOf(k) !== map.lens), click: undefined, busy: true })); map.setLens(need) }, 180)
+        t = setTimeout(() => {
+          setTv((v) => ({
+            ...(v ?? was),
+            open: (v ?? was).open.filter((k) => lensOf(k) !== map.lens),
+            click: undefined,
+            busy: true,
+          }))
+          map.setLens(need)
+        }, 180)
       }, ms)
       return () => clearTimeout(t)
     }
-    const want = wantOf(st), from0 = tvNow.current ?? { open: [], at: tree.roots[0] }
+    const want = wantOf(st),
+      from0 = tvNow.current ?? { open: [], at: tree.roots[0] }
     const from = { ...from0, open: from0.open.filter((k) => tree.nodes.has(k)) } // (what the other lens had open is not there to close)
-    const beats: { click: string; open: string[]; out?: boolean }[] = beatsOf(from.open, want.open, (k) => tree.nodes.get(k)?.parent)
+    const beats: { click: string; open: string[]; out?: boolean }[] = beatsOf(
+      from.open,
+      want.open,
+      (k) => tree.nodes.get(k)?.parent,
+    )
     // (zoomed in: first a click on the zoomed part's title steps out, so the clicks that follow are on the whole map)
     if (from.focus && from.focus !== want.focus) beats.unshift({ click: from.focus, open: from.open, out: true })
     // no click without an effect: one that leaves the map as it was (open already, a leaf) is not made; the pointer arrives and the box lights
-    const look = (open: readonly string[], focus?: string) => layoutMap(tree, { focus, open: new Set(open), closed: new Set() }, { w: fieldW, h: boardH }, { lane: !!rest }).items.map((i) => `${i.id}:${i.type}:${i.open ? 1 : 0}:${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.w)},${Math.round(i.h)}`).join('|')
+    const look = (open: readonly string[], focus?: string) =>
+      layoutMap(tree, { focus, open: new Set(open), closed: new Set() }, { w: fieldW, h: boardH }, { lane: !!rest })
+        .items.map(
+          (i) =>
+            `${i.id}:${i.type}:${i.open ? 1 : 0}:${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.w)},${Math.round(i.h)}`,
+        )
+        .join('|')
     const shown = seenBeats(beats, from, look)
     beats.splice(0, beats.length, ...shown)
-    if (calm() || (!beats.length && from.focus === want.focus)) { setTv(want); return }
+    if (calm() || (!beats.length && from.focus === want.focus)) {
+      setTv(want)
+      return
+    }
     // about 3s at most for the whole change: the moves and waits shrink together when there are many clicks, but a move
     // is never shorter than a glide the eye can follow
     const squeeze = Math.min(1, 3000 / Math.max(1, beats.length * (560 + 180 + FLIP_MS)))
-    let done = false, t: ReturnType<typeof setTimeout> | undefined, k = 0, at = from.at
-    const later = (ms: number, f: () => void) => { t = setTimeout(f, ms) }
-    const travel = (to: string) => { const a = laidNow.current?.rectOf(at), b = laidNow.current?.rectOf(to); at = to; return a && b ? travelMs(Math.hypot(b.x - a.x, b.y - a.y)) : 380 }
+    let done = false,
+      t: ReturnType<typeof setTimeout> | undefined,
+      k = 0,
+      at = from.at
+    const later = (ms: number, f: () => void) => {
+      t = setTimeout(f, ms)
+    }
+    const travel = (to: string) => {
+      const a = laidNow.current?.rectOf(at),
+        b = laidNow.current?.rectOf(to)
+      at = to
+      return a && b ? travelMs(Math.hypot(b.x - a.x, b.y - a.y)) : 380
+    }
     const next = () => {
-      if (k >= beats.length) { done = true; setTv(want); return }
-      const b = beats[k++], ms = Math.max(340, Math.round(travel(b.click) * squeeze))
+      if (k >= beats.length) {
+        done = true
+        setTv(want)
+        return
+      }
+      const b = beats[k++],
+        ms = Math.max(340, Math.round(travel(b.click) * squeeze))
       setTv((v) => ({ ...(v ?? from), at: b.click, busy: true, click: undefined, ms }))
       later(ms, () => {
         setTv((v) => ({ ...(v ?? from), click: b.click, busy: true })) // the click beat
-        later(Math.round(180 * Math.max(0.7, squeeze)), () => { setTv((v) => ({ ...(v ?? from), open: b.open, ...(b.out && { focus: undefined }), click: undefined, busy: true })); later(Math.round(FLIP_MS * Math.max(0.8, squeeze)), next) })
+        later(Math.round(180 * Math.max(0.7, squeeze)), () => {
+          setTv((v) => ({
+            ...(v ?? from),
+            open: b.open,
+            ...(b.out && { focus: undefined }),
+            click: undefined,
+            busy: true,
+          }))
+          later(Math.round(FLIP_MS * Math.max(0.8, squeeze)), next)
+        })
       })
     }
     next()
-    return () => { clearTimeout(t); if (!done) tvNow.current = want }
+    return () => {
+      clearTimeout(t)
+      if (!done) tvNow.current = want
+    }
   }, [tour?.key, tour?.i, !!map, map?.lens, !!tour && tree.nodes.has(tour.steps[tour.i]?.at ?? '')]) // eslint-disable-line react-hooks/exhaustive-deps
   // (usage, kept on this machine: a tour started, and whether its last step was reached)
-  useEffect(() => { if (tour) logUse('tour:start') }, [tour?.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (tour && tour.steps.length > 1 && tour.i === tour.steps.length - 1) logUse('tour:end') }, [tour?.key, tour?.i]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (tour) logUse('tour:start')
+  }, [tour?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (tour && tour.steps.length > 1 && tour.i === tour.steps.length - 1) logUse('tour:end')
+  }, [tour?.key, tour?.i]) // eslint-disable-line react-hooks/exhaustive-deps
   const goStep = (i: number) => setTour((t) => (t ? { ...t, i: Math.max(0, Math.min(t.steps.length - 1, i)) } : t))
-  const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
+  const thinking =
+    !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
-  const since = working ? runSince ?? feed.findLast((a) => a.kind === 'section')?.at : undefined
+  const since = working ? (runSince ?? feed.findLast((a) => a.kind === 'section')?.at) : undefined
   const ptr = pointerOf({ working, last: lastItem }, { thinking: thinking && !arriving, drawing: drawing || arriving })
 
   const view: View = useMemo(() => {
@@ -335,35 +685,70 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     // a tour: the map as the agent's clicks have left it (tv: the choreography below), the pointer where it is now
     if (map && tour && tv) return { focus: tv.focus, at: tv.at, open: new Set(tv.open), closed: new Set() }
     // (on the map: the term the exchange is about, opened inside its parent)
-    const mapAuto = map && step?.focus && tree.nodes.has(step.focus) && tree.nodes.get(step.focus)!.parent ? step.focus : undefined
-    const auto = map ? (mapAuto && tree.nodes.get(mapAuto)!.parent !== tree.roots[0] ? tree.nodes.get(mapAuto)!.parent : undefined) : step?.focus && tree.nodes.has(step.focus) ? rootOf(tree, step.focus) : undefined
-    const focus = hand.focus === null ? undefined : hand.focus ?? auto
+    const mapAuto =
+      map && step?.focus && tree.nodes.has(step.focus) && tree.nodes.get(step.focus)!.parent ? step.focus : undefined
+    const auto = map
+      ? mapAuto && tree.nodes.get(mapAuto)!.parent !== tree.roots[0]
+        ? tree.nodes.get(mapAuto)!.parent
+        : undefined
+      : step?.focus && tree.nodes.has(step.focus)
+        ? rootOf(tree, step.focus)
+        : undefined
+    const focus = hand.focus === null ? undefined : (hand.focus ?? auto)
     const at = pick?.at === 'node' ? pick.key : step?.at
     return {
-      focus, at: at && tree.nodes.has(at) ? at : undefined,
-      open: new Set([...(step?.open ?? []), ...(map && hand.focus === undefined && mapAuto ? [mapAuto] : []), ...hand.open].filter((k) => !hand.closed.has(k))),
+      focus,
+      at: at && tree.nodes.has(at) ? at : undefined,
+      open: new Set(
+        [...(step?.open ?? []), ...(map && hand.focus === undefined && mapAuto ? [mapAuto] : []), ...hand.open].filter(
+          (k) => !hand.closed.has(k),
+        ),
+      ),
       closed: new Set([...(step?.closed ?? []).filter((k) => !hand.open.has(k)), ...hand.closed]),
     }
   }, [step, hand, pick, tree, !!map, tour ? tv : undefined]) // eslint-disable-line react-hooks/exhaustive-deps
-  const laid = useMemo(() => (map ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest }) : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH })), [tree, folded.notes, view, fieldW, boardH, !!map, !!rest])
+  const laid = useMemo(
+    () =>
+      map
+        ? layoutMap(tree, view, { w: fieldW, h: boardH }, { lane: !!rest })
+        : layoutBoard(tree, folded.notes, view, { w: fieldW, h: boardH }),
+    [tree, folded.notes, view, fieldW, boardH, !!map, !!rest],
+  )
   laidNow.current = laid
   // a review concern you are on or over: a link to the box of the change it is about (the nearest one drawn)
   const [over, setOver] = useState<string>()
-  const concernLinks = useMemo(() => [...new Set([view.at, over])].flatMap((k) => {
-    const n = k ? tree.nodes.get(k) : undefined
-    if (n?.kind !== 'thread' || !n.pointsAt) return []
-    let to: string | undefined = n.pointsAt
-    while (to && !laid.rectOf(to)) to = tree.nodes.get(to)?.parent
-    return to ? [{ id: `about:${n.key}`, from: n.key, to, label: n.lines, keep: true, touched: 0 }] : []
-  }), [view.at, over, tree, laid])
+  const concernLinks = useMemo(
+    () =>
+      [...new Set([view.at, over])].flatMap((k) => {
+        const n = k ? tree.nodes.get(k) : undefined
+        if (n?.kind !== 'thread' || !n.pointsAt) return []
+        let to: string | undefined = n.pointsAt
+        while (to && !laid.rectOf(to)) to = tree.nodes.get(to)?.parent
+        return to ? [{ id: `about:${n.key}`, from: n.key, to, label: n.lines, keep: true, touched: 0 }] : []
+      }),
+    [view.at, over, tree, laid],
+  )
   const routed = useMemo(() => {
     const boxes = laid.items.filter((p) => p.type !== 'region').map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }))
     for (const p of laid.items) if (p.type === 'region') boxes.push({ x: p.x, y: p.y, w: p.w, h: 34 })
     return [...folded.links, ...concernLinks].flatMap((l) => {
-      const a = laid.rectOf(l.from), b = laid.rectOf(l.to)
+      const a = laid.rectOf(l.from),
+        b = laid.rectOf(l.to)
       if (!a || !b || a === b) return []
-      const own = (r: { x: number; y: number; w: number; h: number }) => (r.x === a.x && r.y === a.y) || (r.x === b.x && r.y === b.y)
-      return [{ l, r: routeLink(a, b, l.label, boxes.filter((r) => !own(r)), { x: 0, y: 0, w: fieldW, h: boardH }) }]
+      const own = (r: { x: number; y: number; w: number; h: number }) =>
+        (r.x === a.x && r.y === a.y) || (r.x === b.x && r.y === b.y)
+      return [
+        {
+          l,
+          r: routeLink(
+            a,
+            b,
+            l.label,
+            boxes.filter((r) => !own(r)),
+            { x: 0, y: 0, w: fieldW, h: boardH },
+          ),
+        },
+      ]
     })
   }, [laid, folded.links, concernLinks, fieldW, boardH])
 
@@ -373,62 +758,161 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     for (const [k, keys] of folded.pins) {
       const p = laid.rectOf(k) as Placed | undefined
       if (!p?.node) continue
-      m.set(p.node, [...(m.get(p.node) ?? []), ...keys.map((x) => talks.find((t) => t.key === x)).filter((x): x is Exchange => !!x)])
+      m.set(p.node, [
+        ...(m.get(p.node) ?? []),
+        ...keys.map((x) => talks.find((t) => t.key === x)).filter((x): x is Exchange => !!x),
+      ])
     }
     return m
   }, [folded.pins, laid, talks])
   const [hot, setHot] = useState<string>()
-  const treeNow = useRef(tree); treeNow.current = tree
-  const talksNow = useRef(talks); talksNow.current = talks
+  const treeNow = useRef(tree)
+  treeNow.current = tree
+  const talksNow = useRef(talks)
+  talksNow.current = talks
   useEffect(() => {
     const over = (e: Event) => setHot((e as CustomEvent<string | undefined>).detail)
     // a row of the strip about the review's comments opens the feedback, focused
-    const open = (e: Event) => { const k = (e as CustomEvent<string>).detail, x = talksNow.current.find((t) => t.key === k); if (map && x?.reply) { startRef.current(x); return } setPick({ at: 'talk', key: k }); setHand((h) => ({ ...h, focus: x && /\breview\b[^.\n]{0,40}\b(comments?|threads?)\b/i.test(`${x.ask} ${x.reply ?? ''}`.slice(0, 400)) && treeNow.current.nodes.has('review') ? 'review' : undefined })) }
-    const focus = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (treeNow.current.nodes.has(k)) { setHand((h) => ({ ...h, focus: k })); setCur(k); setPick({ at: 'node', key: k, q: 'what' }) } }
-    bus.addEventListener('hover', over); bus.addEventListener('open', open); bus.addEventListener('focus', focus)
-    return () => { bus.removeEventListener('hover', over); bus.removeEventListener('open', open); bus.removeEventListener('focus', focus) }
+    const open = (e: Event) => {
+      const k = (e as CustomEvent<string>).detail,
+        x = talksNow.current.find((t) => t.key === k)
+      if (map && x?.reply) {
+        startRef.current(x)
+        return
+      }
+      setPick({ at: 'talk', key: k })
+      setHand((h) => ({
+        ...h,
+        focus:
+          x &&
+          /\breview\b[^.\n]{0,40}\b(comments?|threads?)\b/i.test(`${x.ask} ${x.reply ?? ''}`.slice(0, 400)) &&
+          treeNow.current.nodes.has('review')
+            ? 'review'
+            : undefined,
+      }))
+    }
+    const focus = (e: Event) => {
+      const k = (e as CustomEvent<string>).detail
+      if (treeNow.current.nodes.has(k)) {
+        setHand((h) => ({ ...h, focus: k }))
+        setCur(k)
+        setPick({ at: 'node', key: k, q: 'what' })
+      }
+    }
+    bus.addEventListener('hover', over)
+    bus.addEventListener('open', open)
+    bus.addEventListener('focus', focus)
+    return () => {
+      bus.removeEventListener('hover', over)
+      bus.removeEventListener('open', open)
+      bus.removeEventListener('focus', focus)
+    }
   }, [])
   const hotNode = hot ? [...pins].find(([, xs]) => xs.some((x) => x.key === hot))?.[0] : undefined
   // a step of the picture beside, pointed at: the deepest box on the board that holds its file
   const [marked, setMarked] = useState<string>()
   useEffect(() => {
     const mark = (e: Event) => setMarked((e as CustomEvent<string | undefined>).detail)
-    const show = (e: Event) => { const path = (e as CustomEvent<string>).detail; if (!goFile.current(path) && mapNow.current && mapNow.current.lens !== 'technical') { pendingFile.current = path; mapNow.current.setLens('technical') } }
-    bus.addEventListener('mark', mark); bus.addEventListener('show', show)
-    return () => { bus.removeEventListener('mark', mark); bus.removeEventListener('show', show) }
+    const show = (e: Event) => {
+      const path = (e as CustomEvent<string>).detail
+      if (!goFile.current(path) && mapNow.current && mapNow.current.lens !== 'technical') {
+        pendingFile.current = path
+        mapNow.current.setLens('technical')
+      }
+    }
+    bus.addEventListener('mark', mark)
+    bus.addEventListener('show', show)
+    return () => {
+      bus.removeEventListener('mark', mark)
+      bus.removeEventListener('show', show)
+    }
   }, [])
   // "On the board" from a step beside: the box that holds its file (by key, or by the files a box stands for), its
   // ancestors opened so it is in sight, picked. Under the other lens (files live in Technical): the lens turns first.
-  const mapNow = useRef(map); mapNow.current = map
+  const mapNow = useRef(map)
+  mapNow.current = map
   const pendingFile = useRef<string | undefined>(undefined)
   const goFile = useRef<(path: string) => boolean>(() => false)
   goFile.current = (path) => {
     const base = path.split('/').pop()!
-    let best: string | undefined, score = 0
+    let best: string | undefined,
+      score = 0
     for (const n of tree.nodes.values()) {
       if (n.kind === 'thread') continue
-      const files = n.key === path ? [path] : n.paths ?? n.term?.proof?.map((x) => x.file) ?? []
-      const hit = files.some((f) => f === path) ? 3 : files.some((f) => f.endsWith(`/${path}`) || path.endsWith(`/${f}`)) ? 2 : files.some((f) => f.split('/').pop() === base) ? 1 : 0
+      const files = n.key === path ? [path] : (n.paths ?? n.term?.proof?.map((x) => x.file) ?? [])
+      const hit = files.some((f) => f === path)
+        ? 3
+        : files.some((f) => f.endsWith(`/${path}`) || path.endsWith(`/${f}`))
+          ? 2
+          : files.some((f) => f.split('/').pop() === base)
+            ? 1
+            : 0
       const sc = hit * 1000 + (hit ? 500 - Math.min(499, files.length * 10) + n.key.length / 100 : 0) // (the box that stands for the fewest files: the most exact)
-      if (sc > score) { score = sc; best = n.key }
+      if (sc > score) {
+        score = sc
+        best = n.key
+      }
     }
     if (!best) return false
-    const up: string[] = []; for (let k = tree.nodes.get(best)?.parent; k; k = tree.nodes.get(k)?.parent) up.push(k)
+    const up: string[] = []
+    for (let k = tree.nodes.get(best)?.parent; k; k = tree.nodes.get(k)?.parent) up.push(k)
     const key = best
-    setHand((h) => ({ ...h, focus: h.focus && key.startsWith(`${h.focus}/`) ? h.focus : null, open: new Set([...h.open, ...up]), closed: new Set([...h.closed].filter((k) => !up.includes(k))) }))
-    setCur(key); setPick({ at: 'node', key, q: 'what' }); root.current?.focus({ preventScroll: true })
+    setHand((h) => ({
+      ...h,
+      focus: h.focus && key.startsWith(`${h.focus}/`) ? h.focus : null,
+      open: new Set([...h.open, ...up]),
+      closed: new Set([...h.closed].filter((k) => !up.includes(k))),
+    }))
+    setCur(key)
+    setPick({ at: 'node', key, q: 'what' })
+    root.current?.focus({ preventScroll: true })
     return true
   }
-  useEffect(() => { const p = pendingFile.current; if (p && map?.lens === 'technical') { pendingFile.current = undefined; goFile.current(p) } }, [map?.lens, tree]) // eslint-disable-line react-hooks/exhaustive-deps
-  const markNode = useMemo(() => !marked ? undefined : laid.items.filter((i) => i.node && (i.node === marked || marked.startsWith(`${i.node}/`) || (tree.nodes.get(i.node)?.paths ?? tree.nodes.get(i.node)?.term?.proof?.map((x) => x.file))?.some((f) => f === marked || f.endsWith(`/${marked}`) || marked.endsWith(`/${f}`)))).sort((a, b) => b.node!.length - a.node!.length)[0]?.node, [marked, laid])
+  useEffect(() => {
+    const p = pendingFile.current
+    if (p && map?.lens === 'technical') {
+      pendingFile.current = undefined
+      goFile.current(p)
+    }
+  }, [map?.lens, tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  const markNode = useMemo(
+    () =>
+      !marked
+        ? undefined
+        : laid.items
+            .filter(
+              (i) =>
+                i.node &&
+                (i.node === marked ||
+                  marked.startsWith(`${i.node}/`) ||
+                  (tree.nodes.get(i.node)?.paths ?? tree.nodes.get(i.node)?.term?.proof?.map((x) => x.file))?.some(
+                    (f) => f === marked || f.endsWith(`/${marked}`) || marked.endsWith(`/${f}`),
+                  )),
+            )
+            .sort((a, b) => b.node!.length - a.node!.length)[0]?.node,
+    [marked, laid],
+  )
 
   const [revHot, setRevHot] = useState<string>() // a review row under the pointer or the focus (the lane): the pointer goes to its box
   const on = (map && revHot) || view.at || view.focus || tree.roots[0]
-  const onFile = (() => { const k = cur ?? (pick?.at === 'node' ? pick.key : undefined), n = k ? tree.nodes.get(k) : undefined; return n && (n.kind === 'file' || n.kind === 'folder') ? n.key : undefined })()
-  useEffect(() => { bus.dispatchEvent(new CustomEvent('file', { detail: onFile })) }, [onFile])
-  useEffect(() => () => { bus.dispatchEvent(new CustomEvent('file', { detail: undefined })) }, [])
+  const onFile = (() => {
+    const k = cur ?? (pick?.at === 'node' ? pick.key : undefined),
+      n = k ? tree.nodes.get(k) : undefined
+    return n && (n.kind === 'file' || n.kind === 'folder') ? n.key : undefined
+  })()
+  useEffect(() => {
+    bus.dispatchEvent(new CustomEvent('file', { detail: onFile }))
+  }, [onFile])
+  useEffect(
+    () => () => {
+      bus.dispatchEvent(new CustomEvent('file', { detail: undefined }))
+    },
+    [],
+  )
   const onNode = on ? tree.nodes.get(on) : undefined
-  useEffect(() => { onAbout?.(pick?.at === 'node' && onNode && onNode.kind !== 'component' ? onNode.title : undefined) }, [pick?.at, onNode?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onAbout?.(pick?.at === 'node' && onNode && onNode.kind !== 'component' ? onNode.title : undefined)
+  }, [pick?.at, onNode?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- your hand: open and close, focus, step back out, fit all ---------------------------------------------------------
   const toggle = (k: string) => {
@@ -438,154 +922,494 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     if (map) {
       // one rule at every depth: a box with parts opens inside its parent (its siblings step aside); the open one, clicked
       // again, closes: its parent is opened inside its own parent instead
-      if (rest && k === restKey) { setPick(undefined); return }
+      if (rest && k === restKey) {
+        setPick(undefined)
+        return
+      }
       setPick({ at: 'node', key: k, q: 'what' })
-      if (k === SETTLED) { setHand((h) => { const open = new Set(h.open); if (open.has(k)) open.delete(k); else open.add(k); return { ...h, open } }); return }
+      if (k === SETTLED) {
+        setHand((h) => {
+          const open = new Set(h.open)
+          if (open.has(k)) open.delete(k)
+          else open.add(k)
+          return { ...h, open }
+        })
+        return
+      }
       if (!n || n.kind === 'thread' || !(tree.kids.get(k) ?? []).length) return
-      const top = tree.roots[0], up = (x?: string) => (x && x !== top ? tree.nodes.get(x)?.parent : undefined)
+      const top = tree.roots[0],
+        up = (x?: string) => (x && x !== top ? tree.nodes.get(x)?.parent : undefined)
       const isOpen = view.open.has(k) || laid.zoom === k // (open at rest is not opened: a click opens it)
-      if (isOpen) { const p = n.parent; setHand({ focus: up(p) === top || !up(p) ? undefined : up(p), open: new Set(p && p !== top ? [p] : []), closed: new Set() }) }
-      else setHand({ focus: n.parent === top ? undefined : n.parent, open: new Set([k]), closed: new Set() })
+      if (isOpen) {
+        const p = n.parent
+        setHand({
+          focus: up(p) === top || !up(p) ? undefined : up(p),
+          open: new Set(p && p !== top ? [p] : []),
+          closed: new Set(),
+        })
+      } else setHand({ focus: n.parent === top ? undefined : n.parent, open: new Set([k]), closed: new Set() })
       return
     }
-    if (n) setPick({ at: 'node', key: k, q: (n.kind === 'folder' || n.kind === 'file') && known ? firstQuestion({ name: n.title, paths: n.paths ?? [] }, known) : 'what' })
+    if (n)
+      setPick({
+        at: 'node',
+        key: k,
+        q:
+          (n.kind === 'folder' || n.kind === 'file') && known
+            ? firstQuestion({ name: n.title, paths: n.paths ?? [] }, known)
+            : 'what',
+      })
     // the part in focus stays in focus (a click opens a box, it does not take the board back to the overview)
     const keepZoom = (h: Hand) => (h.focus === undefined && laid.zoom ? { ...h, focus: laid.zoom } : h)
-    if (!tree.kids.get(k)?.length || laid.zoom === k) { setHand(keepZoom); return }
+    if (!tree.kids.get(k)?.length || laid.zoom === k) {
+      setHand(keepZoom)
+      return
+    }
     const open = laid.items.find((i) => i.node === k)?.open
     setHand((h0) => {
-      const h = keepZoom(h0), o = new Set(h.open), c = new Set(h.closed)
-      if (open) { o.delete(k); c.add(k) } else { c.delete(k); o.add(k) }
+      const h = keepZoom(h0),
+        o = new Set(h.open),
+        c = new Set(h.closed)
+      if (open) {
+        o.delete(k)
+        c.add(k)
+      } else {
+        c.delete(k)
+        o.add(k)
+      }
       return { ...h, open: o, closed: c }
     })
   }
   // a box that changes its shape is drawn anew: the keys stay with it (or with the board)
-  const refocus = (k?: string) => requestAnimationFrame(() => requestAnimationFrame(() => {
-    const st = root.current
-    if (st && (!document.activeElement || document.activeElement === document.body || st.contains(document.activeElement)))
-      (st.querySelector<HTMLElement>(`[data-node="${CSS.escape(k ?? '')}"] > .xb-hit`) ?? st).focus({ preventScroll: true })
-  }))
-  const focusOn = (k: string) => { setCur(k); setHand((h) => ({ ...h, focus: k })); refocus(k) }
+  const refocus = (k?: string) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const st = root.current
+        if (
+          st &&
+          (!document.activeElement || document.activeElement === document.body || st.contains(document.activeElement))
+        )
+          (st.querySelector<HTMLElement>(`[data-node="${CSS.escape(k ?? '')}"] > .xb-hit`) ?? st).focus({
+            preventScroll: true,
+          })
+      }),
+    )
+  const focusOn = (k: string) => {
+    setCur(k)
+    setHand((h) => ({ ...h, focus: k }))
+    refocus(k)
+  }
   const back = () => {
     const z = laid.zoom
     if (!z) return
-    setHand((h) => ({ ...h, focus: tree.nodes.get(z)?.parent ?? null })); setCur(z); refocus(z)
+    setHand((h) => ({ ...h, focus: tree.nodes.get(z)?.parent ?? null }))
+    setCur(z)
+    refocus(z)
   }
-  const fitAll = () => { setHand({ focus: null, open: new Set(), closed: new Set() }); refocus(cur ?? on) }
-  const openTalk = (k: string) => { const xs = pins.get(k); if (!xs?.length) return; const x = xs.at(-1)!; if (map && x.reply) startTour(x); else setPick({ at: 'talk', key: x.key }) }
+  const fitAll = () => {
+    setHand({ focus: null, open: new Set(), closed: new Set() })
+    refocus(cur ?? on)
+  }
+  const openTalk = (k: string) => {
+    const xs = pins.get(k)
+    if (!xs?.length) return
+    const x = xs.at(-1)!
+    if (map && x.reply) startTour(x)
+    else setPick({ at: 'talk', key: x.key })
+  }
   const onKey = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('[role=menu], .xb-box, .xb-dock')) return
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('[role=menu], .xb-box, .xb-dock'))
+      return
     const placed = laid.items.filter((i) => i.node && i.type !== 'note')
     const from = placed.find((i) => i.node === cur) ?? placed.find((i) => i.node === on)
-    const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, 'up' | 'down' | 'left' | 'right'>)[e.key]
+    const dir = (
+      { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<
+        string,
+        'up' | 'down' | 'left' | 'right'
+      >
+    )[e.key]
     if (dir) {
-      e.preventDefault(); e.stopPropagation()
+      e.preventDefault()
+      e.stopPropagation()
       const to = from ? nearest(from, placed, dir) : placed[0]?.node
-      if (to) { setCur(to); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(to)}"] > .xb-hit`)?.focus()) }
-    } else if (e.key === 'f' && (cur ?? on)) { e.preventDefault(); focusOn(cur ?? on!) }
-    else if (e.key === 'Escape' && map && pick) { e.preventDefault(); e.stopPropagation(); setPick(undefined) }
-    else if (e.key === 'Escape' && laid.zoom) { e.preventDefault(); e.stopPropagation(); back() }
-    else if (e.key === '0') { e.preventDefault(); fitAll() }
-    else if (e.key === 'd' && laneMode && canOpen) { e.preventDefault(); setLane(!laneOpen) }
-    else if (map && (e.key === 'b' || e.key === 't')) { e.preventDefault(); map.setLens(e.key === 'b' ? 'business' : 'technical') }
-    else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) { e.preventDefault(); openTalk(cur) }
+      if (to) {
+        setCur(to)
+        requestAnimationFrame(() =>
+          root.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(to)}"] > .xb-hit`)?.focus(),
+        )
+      }
+    } else if (e.key === 'f' && (cur ?? on)) {
+      e.preventDefault()
+      focusOn(cur ?? on!)
+    } else if (e.key === 'Escape' && map && pick) {
+      e.preventDefault()
+      e.stopPropagation()
+      setPick(undefined)
+    } else if (e.key === 'Escape' && laid.zoom) {
+      e.preventDefault()
+      e.stopPropagation()
+      back()
+    } else if (e.key === '0') {
+      e.preventDefault()
+      fitAll()
+    } else if (e.key === 'd' && laneMode && canOpen) {
+      e.preventDefault()
+      setLane(!laneOpen)
+    } else if (map && (e.key === 'b' || e.key === 't')) {
+      e.preventDefault()
+      map.setLens(e.key === 'b' ? 'business' : 'technical')
+    } else if (e.key === 'Enter' && cur && pins.get(cur)?.length && (e.target as HTMLElement).closest('.xb-hit')) {
+      e.preventDefault()
+      openTalk(cur)
+    }
   }
 
   const detailOf = (n: WNode): string | undefined => {
     const lines = (t?: string) => t && plain(t.replace(/```[\s\S]*?```/g, ' ')).slice(0, 220)
     if (n.kind === 'drawn') return undefined // its text is its sub line already
-    if ((n.kind === 'file' || n.kind === 'folder') && known && !n.key.startsWith('review:')) { const t = lines(nodeAnswer(n, 'what', known).body); return t && !/no summary/i.test(t) ? t : undefined }
+    if ((n.kind === 'file' || n.kind === 'folder') && known && !n.key.startsWith('review:')) {
+      const t = lines(nodeAnswer(n, 'what', known).body)
+      return t && !/no summary/i.test(t) ? t : undefined
+    }
     if (n.kind === 'file' || n.kind === 'folder') return undefined
-    return lines(n.body ?? (n.points?.join(' · '))) || undefined
+    return lines(n.body ?? n.points?.join(' · ')) || undefined
   }
   // --- what the box says ------------------------------------------------------------------------------------------------
-  const head = (kicker: ReactNode, title: ReactNode) => <header className="xb-head"><p className="xb-kicker">{kicker}</p><h3 className="xb-title">{title}</h3></header>
-  const answerOf = (a: Answer) => <>{a.body && <Md text={a.body} className="xb-md" />}{a.points && <ul className="xb-points">{a.points.map((p, i) => <li key={i}><Md text={p} className="xb-md" /></li>)}</ul>}</>
+  const head = (kicker: ReactNode, title: ReactNode) => (
+    <header className="xb-head">
+      <p className="xb-kicker">{kicker}</p>
+      <h3 className="xb-title">{title}</h3>
+    </header>
+  )
+  const answerOf = (a: Answer) => (
+    <>
+      {a.body && <Md text={a.body} className="xb-md" />}
+      {a.points && (
+        <ul className="xb-points">
+          {a.points.map((p, i) => (
+            <li key={i}>
+              <Md text={p} className="xb-md" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
   // a long reply: its first lines, fading out, the rest in the Activity
   const long = !!talk?.reply && (talk.reply.length > LONG || talk.reply.split('\n').filter((l) => l.trim()).length > 6)
-  const own = useMemo(() => { const n = /#(\d+)$/.exec(subject ?? '')?.[1]; return subject ? (n ? [subject, `#${n}`] : [subject]) : [] }, [subject])
+  const own = useMemo(() => {
+    const n = /#(\d+)$/.exec(subject ?? '')?.[1]
+    return subject ? (n ? [subject, `#${n}`] : [subject]) : []
+  }, [subject])
   const picked = pick?.at === 'node' ? tree.nodes.get(pick.key) : undefined
-  const [lines, setLines] = useState(false), [, setStanceTick] = useState(0)
+  const [lines, setLines] = useState(false),
+    [, setStanceTick] = useState(0)
   useEffect(() => setLines(false), [pick?.key])
   const steer = (n: WNode, st: Stance) => {
     const ref = threadRef(n)
-    onCompose?.(st === 'accept' ? `${ref}: they are right. Fix it as asked and draft the reply.`
-      : st === 'push' ? `${ref}: I don't agree. Draft a reply that explains why we keep it, with the evidence; change no code for it.`
-      : `${ref}: is the reviewer right? Give me both sides in three lines.`)
-    setStance(n.key, n.state!, st); setStanceTick((t) => t + 1)
+    onCompose?.(
+      st === 'accept'
+        ? `${ref}: they are right. Fix it as asked and draft the reply.`
+        : st === 'push'
+          ? `${ref}: I don't agree. Draft a reply that explains why we keep it, with the evidence; change no code for it.`
+          : `${ref}: is the reviewer right? Give me both sides in three lines.`,
+    )
+    setStance(n.key, n.state!, st)
+    setStanceTick((t) => t + 1)
   }
   const asked = pick?.at === 'node' ? pick.q : 'what'
   const body: ReactNode = talk ? (
     <>
-      {head(<><MessageCircleQuestion aria-hidden className="size-3.5" />{talk.kind === 'you' ? `You asked · ${talk.n}` : `Run · ${talk.n}`}<span className="xb-time">{clock(talk.at)}</span></>, talk.kind === 'you' ? <Tip text={plain(talk.ask)} side="top" align="start"><span className="xb-ask-text">{gist(talk.ask, 5, own)}</span></Tip> : <span className="xb-ask-text">{plain(talk.ask)}</span>)}
-      {talk.reply ? <div className="xb-reply" data-long={long ? '' : undefined}><Md text={listed(talk.reply)} className="xb-md" /></div>
-        : thinking ? <p className="xb-p xb-wait"><Spinner size="sm" />The agent is on it…</p>
-        : <p className="xb-p text-fg-3">{talk.failed ? 'It stopped before it answered.' : 'No reply yet.'}</p>}
+      {head(
+        <>
+          <MessageCircleQuestion aria-hidden className="size-3.5" />
+          {talk.kind === 'you' ? `You asked · ${talk.n}` : `Run · ${talk.n}`}
+          <span className="xb-time">{clock(talk.at)}</span>
+        </>,
+        talk.kind === 'you' ? (
+          <Tip text={plain(talk.ask)} side="top" align="start">
+            <span className="xb-ask-text">{gist(talk.ask, 5, own)}</span>
+          </Tip>
+        ) : (
+          <span className="xb-ask-text">{plain(talk.ask)}</span>
+        ),
+      )}
+      {talk.reply ? (
+        <div className="xb-reply" data-long={long ? '' : undefined}>
+          <Md text={listed(talk.reply)} className="xb-md" />
+        </div>
+      ) : thinking ? (
+        <p className="xb-p xb-wait">
+          <Spinner size="sm" />
+          The agent is on it…
+        </p>
+      ) : (
+        <p className="xb-p text-fg-3">{talk.failed ? 'It stopped before it answered.' : 'No reply yet.'}</p>
+      )}
     </>
-  ) : picked?.kind === 'thread' && picked.state ? (() => {
-    // a thread as a brief: what is wrong, what would settle it, the rounds it took; the code only when asked for
-    const said = picked.said ?? picked.title, need = needsOf(said, { draft: picked.draft }), rounds = picked.rounds ?? 1
-    const log = (picked.log ?? []).filter((u) => u.kind !== 'drafted')
-    return (
-      <>
-        {head(<>{picked.who && <Face who={picked.who} />}{picked.who?.login ?? 'On the PR'} · {WORD[picked.state]} · <Repeat2 aria-hidden className="size-3" />{rounds} round{rounds === 1 ? '' : 's'}</>,
-          <>{picked.sev && <span className="xb-sev" data-sev={picked.sev}>{picked.sev[0].toUpperCase() + picked.sev.slice(1)}</span>}{picked.title}</>)}
-        <dl className="xb-brief">
-          <dt>What's wrong</dt><dd>{wrongOf(said, { gist: picked.title, need: need?.from === 'reviewer' ? need.text : undefined }) || picked.title}</dd>
-          <dt>What it needs</dt>
-          <dd>{need ? <>{need.text}{need.from !== 'reviewer' && <span className="xb-from">{need.from === 'draft' ? 'our draft' : need.from === 'fix' ? 'the fix' : 'their suggestion'}</span>}</>
-            : <>Not said. {onCompose && <Button variant="ghost" size="sm" className="xb-link" onClick={() => onCompose(`${threadRef(picked)}: what would settle this thread?`)}>Ask the agent</Button>}</>}</dd>
-        </dl>
-        {log.length > 0 && <ol className="xb-rounds-list" aria-label="Rounds">{log.map((u, i) => {
-          const U = UPD_ICON[u.kind], theirs = u.kind === 'asked' || u.kind === 'reviewer'
-          const now = i === log.length - 1, who = theirs && picked.who ? <Face who={picked.who} /> : <span className="xb-you">You</span>
-          // the latest round in words; the earlier ones folded to their icon and who (the words in their tip)
-          return now ? <li key={i} data-now=""><U aria-hidden className="size-3" />{who}<span>{ROUND_WORD[u.kind]}</span>{u.at && <span className="xb-time">{clock(u.at)}</span>}</li>
-            : <li key={i}><Tip text={`${theirs ? picked.who?.login ?? 'They' : 'You'} ${ROUND_WORD[u.kind]}${u.at ? ` · ${clock(u.at)}` : ''}`} focusable><span className="xb-round-dot"><U aria-hidden className="size-3" />{who}</span></Tip>{<ChevronRight aria-hidden className="size-3 text-fg-4" />}</li>
-        })}</ol>}
-        {picked.draft && <p className="xb-p xb-quiet"><PenLine aria-hidden className="size-3" /> Reply drafted: posted with Publish</p>}
-        {picked.hunk && lines && <div className="xb-excerpt"><p className="xb-excerpt-at">{picked.paths?.[0]?.split('/').pop()} {picked.sub?.split(' · ').pop()}</p><Md text={'```\n' + picked.hunk + '\n```'} className="xb-md" /></div>}
-      </>
-    )
-  })() : picked ? (
+  ) : picked?.kind === 'thread' && picked.state ? (
+    (() => {
+      // a thread as a brief: what is wrong, what would settle it, the rounds it took; the code only when asked for
+      const said = picked.said ?? picked.title,
+        need = needsOf(said, { draft: picked.draft }),
+        rounds = picked.rounds ?? 1
+      const log = (picked.log ?? []).filter((u) => u.kind !== 'drafted')
+      return (
+        <>
+          {head(
+            <>
+              {picked.who && <Face who={picked.who} />}
+              {picked.who?.login ?? 'On the PR'} · {WORD[picked.state]} · <Repeat2 aria-hidden className="size-3" />
+              {rounds} round{rounds === 1 ? '' : 's'}
+            </>,
+            <>
+              {picked.sev && (
+                <span className="xb-sev" data-sev={picked.sev}>
+                  {picked.sev[0].toUpperCase() + picked.sev.slice(1)}
+                </span>
+              )}
+              {picked.title}
+            </>,
+          )}
+          <dl className="xb-brief">
+            <dt>What's wrong</dt>
+            <dd>
+              {wrongOf(said, { gist: picked.title, need: need?.from === 'reviewer' ? need.text : undefined }) ||
+                picked.title}
+            </dd>
+            <dt>What it needs</dt>
+            <dd>
+              {need ? (
+                <>
+                  {need.text}
+                  {need.from !== 'reviewer' && (
+                    <span className="xb-from">
+                      {need.from === 'draft' ? 'our draft' : need.from === 'fix' ? 'the fix' : 'their suggestion'}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  Not said.{' '}
+                  {onCompose && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="xb-link"
+                      onClick={() => onCompose(`${threadRef(picked)}: what would settle this thread?`)}
+                    >
+                      Ask the agent
+                    </Button>
+                  )}
+                </>
+              )}
+            </dd>
+          </dl>
+          {log.length > 0 && (
+            <ol className="xb-rounds-list" aria-label="Rounds">
+              {log.map((u, i) => {
+                const U = UPD_ICON[u.kind],
+                  theirs = u.kind === 'asked' || u.kind === 'reviewer'
+                const now = i === log.length - 1,
+                  who = theirs && picked.who ? <Face who={picked.who} /> : <span className="xb-you">You</span>
+                // the latest round in words; the earlier ones folded to their icon and who (the words in their tip)
+                return now ? (
+                  <li key={i} data-now="">
+                    <U aria-hidden className="size-3" />
+                    {who}
+                    <span>{ROUND_WORD[u.kind]}</span>
+                    {u.at && <span className="xb-time">{clock(u.at)}</span>}
+                  </li>
+                ) : (
+                  <li key={i}>
+                    <Tip
+                      text={`${theirs ? (picked.who?.login ?? 'They') : 'You'} ${ROUND_WORD[u.kind]}${u.at ? ` · ${clock(u.at)}` : ''}`}
+                      focusable
+                    >
+                      <span className="xb-round-dot">
+                        <U aria-hidden className="size-3" />
+                        {who}
+                      </span>
+                    </Tip>
+                    {<ChevronRight aria-hidden className="size-3 text-fg-4" />}
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+          {picked.draft && (
+            <p className="xb-p xb-quiet">
+              <PenLine aria-hidden className="size-3" /> Reply drafted: posted with Publish
+            </p>
+          )}
+          {picked.hunk && lines && (
+            <div className="xb-excerpt">
+              <p className="xb-excerpt-at">
+                {picked.paths?.[0]?.split('/').pop()} {picked.sub?.split(' · ').pop()}
+              </p>
+              <Md text={'```\n' + picked.hunk + '\n```'} className="xb-md" />
+            </div>
+          )}
+        </>
+      )
+    })()
+  ) : picked ? (
     <>
-      {head(picked.kind === 'drawn' ? (picked.keep ? 'Drawn by the agent' : 'Drawn for now') : pathTo(tree, picked.key).slice(0, -1).map((k) => tree.nodes.get(k)!.title).join(' › ') || 'This work',
-        nodeAnswer(picked, asked, known).title)}
-      {picked.kind === 'drawn' ? (picked.text && <p className="xb-p">{picked.text}</p>) : (() => {
-        // never only a title: what the box says, and when it says nothing, what it is and what it holds ("4 rules, 2 changed")
-        const a = nodeAnswer(picked, asked, known), says = !!a.body || !!a.points?.length
-        return <>{answerOf({ ...a, title: '' })}{picked.term && (!says || picked.term.parts.length > 0) && <p className={`xb-p${says ? ' xb-quiet' : ''}`}>{holdsOf(picked.term)}</p>}</>
-      })()}
-      {folded.notes.filter((n) => n.at === picked.key).map((n) => <p key={n.id} className="xb-p xb-note-line">{n.text}</p>)}
+      {head(
+        picked.kind === 'drawn'
+          ? picked.keep
+            ? 'Drawn by the agent'
+            : 'Drawn for now'
+          : pathTo(tree, picked.key)
+              .slice(0, -1)
+              .map((k) => tree.nodes.get(k)!.title)
+              .join(' › ') || 'This work',
+        nodeAnswer(picked, asked, known).title,
+      )}
+      {picked.kind === 'drawn'
+        ? picked.text && <p className="xb-p">{picked.text}</p>
+        : (() => {
+            // never only a title: what the box says, and when it says nothing, what it is and what it holds ("4 rules, 2 changed")
+            const a = nodeAnswer(picked, asked, known),
+              says = !!a.body || !!a.points?.length
+            return (
+              <>
+                {answerOf({ ...a, title: '' })}
+                {picked.term && (!says || picked.term.parts.length > 0) && (
+                  <p className={`xb-p${says ? ' xb-quiet' : ''}`}>{holdsOf(picked.term)}</p>
+                )}
+              </>
+            )
+          })()}
+      {folded.notes
+        .filter((n) => n.at === picked.key)
+        .map((n) => (
+          <p key={n.id} className="xb-p xb-note-line">
+            {n.text}
+          </p>
+        ))}
     </>
   ) : onNode ? (
     <>
       {head('This work', onNode.title)}
-      <p className="xb-p text-fg-3">Click a box to open it, or write below: the answer lands here, on the part it is about.</p>
+      <p className="xb-p text-fg-3">
+        Click a box to open it, or write below: the answer lands here, on the part it is about.
+      </p>
     </>
   ) : null
   const concernActs = picked?.kind === 'thread' && picked.state && pick?.at === 'node' && (
     <>
-      {onCompose && !settled(picked.state) ? <>
-        <Button variant="outline" size="sm" icon={ThumbsUp} className="xb-chip" aria-pressed={stanceOf(picked.key, picked.state) === 'accept'} tip="Put in the box: fix it as asked and draft the reply. Sent with Enter" onClick={() => steer(picked, 'accept')}>Accept</Button>
-        <Button variant="outline" size="sm" icon={Shield} className="xb-chip" aria-pressed={stanceOf(picked.key, picked.state) === 'push'} tip="Put in the box: draft a reply that explains why we keep it; no code change. Sent with Enter" onClick={() => steer(picked, 'push')}>Push back</Button>
-        <Button variant="ghost" size="sm" className="xb-chip" tip="Put in the box: is the reviewer right? Both sides in three lines" onClick={() => steer(picked, 'ask')}>Ask the agent</Button>
-      </> : onAddress && picked.state !== 'resolved' && <Button variant="outline" size="sm" className="xb-chip" tip="Sends it to the agent: fix it if it asks for a change, draft the reply; nothing is pushed" onClick={() => onAddress(picked)}>Have the agent address it</Button>}
-      {picked.hunk && <Button variant="ghost" size="sm" icon={Code} label={lines ? 'Hide the lines' : 'Show the lines'} className="xb-chip" aria-pressed={lines}
-        onClick={() => { setLines((v) => !v); requestAnimationFrame(() => { const sc = boxRef.current?.querySelector('.xb-scroll'); sc?.scrollTo({ top: lines ? 0 : sc.scrollHeight, behavior: 'smooth' }) }) }} />}
-      {picked.url && <Button variant="ghost" size="sm" icon={ArrowUpRight} label="Read on GitHub" className="xb-chip" onClick={() => window.open(picked.url, '_blank', 'noopener')} />}
+      {onCompose && !settled(picked.state) ? (
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={ThumbsUp}
+            className="xb-chip"
+            aria-pressed={stanceOf(picked.key, picked.state) === 'accept'}
+            tip="Put in the box: fix it as asked and draft the reply. Sent with Enter"
+            onClick={() => steer(picked, 'accept')}
+          >
+            Accept
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Shield}
+            className="xb-chip"
+            aria-pressed={stanceOf(picked.key, picked.state) === 'push'}
+            tip="Put in the box: draft a reply that explains why we keep it; no code change. Sent with Enter"
+            onClick={() => steer(picked, 'push')}
+          >
+            Push back
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="xb-chip"
+            tip="Put in the box: is the reviewer right? Both sides in three lines"
+            onClick={() => steer(picked, 'ask')}
+          >
+            Ask the agent
+          </Button>
+        </>
+      ) : (
+        onAddress &&
+        picked.state !== 'resolved' && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="xb-chip"
+            tip="Sends it to the agent: fix it if it asks for a change, draft the reply; nothing is pushed"
+            onClick={() => onAddress(picked)}
+          >
+            Have the agent address it
+          </Button>
+        )
+      )}
+      {picked.hunk && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={Code}
+          label={lines ? 'Hide the lines' : 'Show the lines'}
+          className="xb-chip"
+          aria-pressed={lines}
+          onClick={() => {
+            setLines((v) => !v)
+            requestAnimationFrame(() => {
+              const sc = boxRef.current?.querySelector('.xb-scroll')
+              sc?.scrollTo({ top: lines ? 0 : sc.scrollHeight, behavior: 'smooth' })
+            })
+          }}
+        />
+      )}
+      {picked.url && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={ArrowUpRight}
+          label="Read on GitHub"
+          className="xb-chip"
+          onClick={() => window.open(picked.url, '_blank', 'noopener')}
+        />
+      )}
     </>
   )
-  const chips = picked && (picked.kind === 'folder' || picked.kind === 'file') && known && pick?.at === 'node' && QUESTIONS.map(([k, label]) => (
-    <Button key={k} variant="outline" size="sm" aria-pressed={pick.q === k} className="xb-chip" onClick={() => setPick({ ...pick, q: k })}>{label}</Button>
-  ))
+  const chips =
+    picked &&
+    (picked.kind === 'folder' || picked.kind === 'file') &&
+    known &&
+    pick?.at === 'node' &&
+    QUESTIONS.map(([k, label]) => (
+      <Button
+        key={k}
+        variant="outline"
+        size="sm"
+        aria-pressed={pick.q === k}
+        className="xb-chip"
+        onClick={() => setPick({ ...pick, q: k })}
+      >
+        {label}
+      </Button>
+    ))
   const box = (
     <div className="xb-box-in">
-      <div className="xb-scroll" key={pick ? (pick.at === 'talk' ? `${pick.key}:${!!talk?.reply}` : `${pick.key}:${pick.q}`) : 'start'}>{body}</div>
+      <div
+        className="xb-scroll"
+        key={pick ? (pick.at === 'talk' ? `${pick.key}:${!!talk?.reply}` : `${pick.key}:${pick.q}`) : 'start'}
+      >
+        {body}
+      </div>
       {(chips || long || concernActs) && (
         <div className="xb-chips">
-          {chips}{concernActs}
-          {long && <Button variant="ghost" size="sm" className="xb-chip" onClick={() => onGo?.(talk?.chapter)}>Read in Activity</Button>}
+          {chips}
+          {concernActs}
+          {long && (
+            <Button variant="ghost" size="sm" className="xb-chip" onClick={() => onGo?.(talk?.chapter)}>
+              Read in Activity
+            </Button>
+          )}
         </div>
       )}
     </div>
@@ -600,112 +1424,244 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const all = [...tree.nodes.values()].filter((n) => n.kind === 'thread' && n.parent !== SETTLED)
     return { all, settled: (tree.kids.get(SETTLED) ?? []).length, ...foldOf(all, REVIEW_ROWS) }
   }, [tree, !!map, !!rest]) // eslint-disable-line react-hooks/exhaustive-deps
-  const laneRevs: LaneReviews | undefined = revs && (revs.all.length || revs.settled) ? {
-    count: revs.all.length,
-    hot: !!revHot,
-    light: (keys) => setLitRows(keys ? new Set(keys) : undefined),
-    settles: (steps) => { const k = settlesOf(steps, revs.all.map((n) => ({ key: n.key, path: n.paths?.[0] }))); return k && { n: k.length, of: revs.all.length, keys: k } },
-    rows: (
-      <section className="nx-revs" aria-label="Reviews">
-        {/* every open thread: six rows in sight, the rest by scrolling the list (nothing folds into a count) */}
-        <ul className="nx-rev-list" data-scroll={revs.all.length > REVIEW_ROWS ? '' : undefined} tabIndex={revs.all.length > REVIEW_ROWS ? 0 : undefined}>
-          {revs.all.map((n) => {
-            const S = n.state ? STATE_ICON[n.state as ConcernState] : MessageSquare, rounds = n.rounds ?? 1
-            return (
-              <li key={n.key} className="nx-rev" data-sev={n.sev} data-lit={litRows?.has(n.key) || (stepOn && stepAt(stepOn) === n.key) ? '' : undefined}>
-                <Button variant="ghost" size="sm" className="nx-rev-hit" aria-label={`${n.sev ? `${n.sev}: ` : ''}${summaryOf(n.said ?? n.title)}${n.state ? `, ${WORD[n.state]}` : ''}, ${rounds} round${rounds === 1 ? '' : 's'}`}
-                        onPointerEnter={() => setRevHot(n.key)} onPointerLeave={() => setRevHot((h) => (h === n.key ? undefined : h))} onFocus={() => setRevHot(n.key)} onBlur={() => setRevHot((h) => (h === n.key ? undefined : h))}
-                        onClick={() => { setRevHot(undefined); setPick({ at: 'node', key: n.key, q: 'what' }); root.current?.focus({ preventScroll: true }) /* (Esc on the board brings the rows back) */ }}>
-                  <i className="nx-rev-dot" aria-hidden />
-                  <span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span>
-                  {rounds > 1 && <span className="nx-rev-rounds" aria-hidden><Repeat2 className="size-3" />{rounds}</span>}
-                  {n.endorse && <span className="xb-faces" aria-hidden>{n.endorse.slice(0, 2).map((w) => <Face key={w.login} who={w} />)}</span>}
-                  <S aria-hidden className="nx-rev-state size-3.5 shrink-0" data-state={n.state} />
-                </Button>
-              </li>
+  const laneRevs: LaneReviews | undefined =
+    revs && (revs.all.length || revs.settled)
+      ? {
+          count: revs.all.length,
+          hot: !!revHot,
+          light: (keys) => setLitRows(keys ? new Set(keys) : undefined),
+          settles: (steps) => {
+            const k = settlesOf(
+              steps,
+              revs.all.map((n) => ({ key: n.key, path: n.paths?.[0] })),
             )
-          })}
-        </ul>
-        {(revs.folded > 0 || revs.settled > 0) && <p className="nx-rev-foot">{revs.folded > 0 && <span>{revs.all.length} open · scroll</span>}{revs.settled > 0 && <span><CircleCheck aria-hidden className="size-3" />{revs.settled} settled</span>}</p>}
-      </section>
-    ),
-  } : undefined
+            return k && { n: k.length, of: revs.all.length, keys: k }
+          },
+          rows: (
+            <section className="nx-revs" aria-label="Reviews">
+              {/* every open thread: six rows in sight, the rest by scrolling the list (nothing folds into a count) */}
+              <ul
+                className="nx-rev-list"
+                data-scroll={revs.all.length > REVIEW_ROWS ? '' : undefined}
+                tabIndex={revs.all.length > REVIEW_ROWS ? 0 : undefined}
+              >
+                {revs.all.map((n) => {
+                  const S = n.state ? STATE_ICON[n.state as ConcernState] : MessageSquare,
+                    rounds = n.rounds ?? 1
+                  return (
+                    <li
+                      key={n.key}
+                      className="nx-rev"
+                      data-sev={n.sev}
+                      data-lit={litRows?.has(n.key) || (stepOn && stepAt(stepOn) === n.key) ? '' : undefined}
+                    >
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="nx-rev-hit"
+                        aria-label={`${n.sev ? `${n.sev}: ` : ''}${summaryOf(n.said ?? n.title)}${n.state ? `, ${WORD[n.state]}` : ''}, ${rounds} round${rounds === 1 ? '' : 's'}`}
+                        onPointerEnter={() => setRevHot(n.key)}
+                        onPointerLeave={() => setRevHot((h) => (h === n.key ? undefined : h))}
+                        onFocus={() => setRevHot(n.key)}
+                        onBlur={() => setRevHot((h) => (h === n.key ? undefined : h))}
+                        onClick={() => {
+                          setRevHot(undefined)
+                          setPick({ at: 'node', key: n.key, q: 'what' })
+                          root.current?.focus({ preventScroll: true }) /* (Esc on the board brings the rows back) */
+                        }}
+                      >
+                        <i className="nx-rev-dot" aria-hidden />
+                        <span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span>
+                        {rounds > 1 && (
+                          <span className="nx-rev-rounds" aria-hidden>
+                            <Repeat2 className="size-3" />
+                            {rounds}
+                          </span>
+                        )}
+                        {n.endorse && (
+                          <span className="xb-faces" aria-hidden>
+                            {n.endorse.slice(0, 2).map((w) => (
+                              <Face key={w.login} who={w} />
+                            ))}
+                          </span>
+                        )}
+                        <S aria-hidden className="nx-rev-state size-3.5 shrink-0" data-state={n.state} />
+                      </Button>
+                    </li>
+                  )
+                })}
+              </ul>
+              {(revs.folded > 0 || revs.settled > 0) && (
+                <p className="nx-rev-foot">
+                  {revs.folded > 0 && <span>{revs.all.length} open · scroll</span>}
+                  {revs.settled > 0 && (
+                    <span>
+                      <CircleCheck aria-hidden className="size-3" />
+                      {revs.settled} settled
+                    </span>
+                  )}
+                </p>
+              )}
+            </section>
+          ),
+        }
+      : undefined
   // (a thread that is a row in the lane, not a card on the map: the box it is about)
-  const boxOf = (k: string) => { for (let p: string | undefined = k; p; p = tree.nodes.get(p)?.parent) { const x = laid.rectOf(p); if (x) return x } }
+  const boxOf = (k: string) => {
+    for (let p: string | undefined = k; p; p = tree.nodes.get(p)?.parent) {
+      const x = laid.rectOf(p)
+      if (x) return x
+    }
+  }
   const r = on === LENS ? lensR : on ? boxOf(on) : undefined
-  const bw = lane - 16, [boxH, setBoxH] = useState(200)
+  const bw = lane - 16,
+    [boxH, setBoxH] = useState(200)
   const boxRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const el = boxRef.current
     if (!el) return
-    const o = new ResizeObserver(() => setBoxH(el.offsetHeight)); o.observe(el); setBoxH(el.offsetHeight)
+    const o = new ResizeObserver(() => setBoxH(el.offsetHeight))
+    o.observe(el)
+    setBoxH(el.offsetHeight)
     return () => o.disconnect()
   }, [docked])
   // --- the lane under the map: folded to one line (default), or open; remembered per kind (a PR, a ticket) ---------------
   const kind = /#\d+$/.test(subject) ? 'pr' : 'ticket'
-  const [laneOpen, setLaneOpen] = useState(() => { try { return localStorage.getItem(`board:lane:${kind}`) === 'open' } catch { return false } })
-  const setLane = (v: boolean) => { setLaneOpen(v); try { localStorage.setItem(`board:lane:${kind}`, v ? 'open' : 'folded') } catch { /* private window */ } }
+  const [laneOpen, setLaneOpen] = useState(() => {
+    try {
+      return localStorage.getItem(`board:lane:${kind}`) === 'open'
+    } catch {
+      return false
+    }
+  })
+  const setLane = (v: boolean) => {
+    setLaneOpen(v)
+    try {
+      localStorage.setItem(`board:lane:${kind}`, v ? 'open' : 'folded')
+    } catch {
+      /* private window */
+    }
+  }
   const laneMode = !!map && docked
   // (what the lane would say more than the map already does: when the picked box is open with its Given / Does / Gives,
   // its threads, proof, links and iterations; none of those: nothing to open)
-  const mapSays = !!picked && picked.kind !== 'thread' && laid.items.some((i) => i.type === 'text' && i.id.startsWith(`${picked.key}:`))
+  const mapSays =
+    !!picked &&
+    picked.kind !== 'thread' &&
+    laid.items.some((i) => i.type === 'text' && i.id.startsWith(`${picked.key}:`))
   const extras = useMemo(() => {
     if (!picked || !mapSays) return undefined
-    const threads = [...tree.nodes.values()].filter((n) => n.kind === 'thread' && n.parent !== SETTLED && (n.parent === picked.key || !!n.parent?.startsWith(`${picked.key}/`)))
-    const proof = picked.term?.proof ?? [], links = picked.term?.links ?? [], log = picked.log ?? []
+    const threads = [...tree.nodes.values()].filter(
+      (n) =>
+        n.kind === 'thread' &&
+        n.parent !== SETTLED &&
+        (n.parent === picked.key || !!n.parent?.startsWith(`${picked.key}/`)),
+    )
+    const proof = picked.term?.proof ?? [],
+      links = picked.term?.links ?? [],
+      log = picked.log ?? []
     return { threads, proof, links, log, any: threads.length + proof.length + links.length + log.length > 0 }
   }, [picked, mapSays, tree]) // eslint-disable-line react-hooks/exhaustive-deps
   const canOpen = laneMode && !tour && (!extras || extras.any)
   const open = canOpen && laneOpen
-  const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)
+  const outer = useRef<HTMLDivElement>(null),
+    inner = useRef<HTMLDivElement>(null)
   const [dim, setDim] = useState({ total: 0, content: FOLD_H })
   useLayoutEffect(() => {
-    const a = outer.current, b = inner.current
+    const a = outer.current,
+      b = inner.current
     if (!a || !b || !laneMode) return
-    const read = () => setDim((d) => (d.total === a.clientHeight && d.content === b.offsetHeight ? d : { total: a.clientHeight, content: b.offsetHeight }))
+    const read = () =>
+      setDim((d) =>
+        d.total === a.clientHeight && d.content === b.offsetHeight
+          ? d
+          : { total: a.clientHeight, content: b.offsetHeight },
+      )
     read()
-    const o = new ResizeObserver(read); o.observe(a); o.observe(b)
+    const o = new ResizeObserver(read)
+    o.observe(a)
+    o.observe(b)
     return () => o.disconnect()
   }, [laneMode, area.w > 0]) // eslint-disable-line react-hooks/exhaustive-deps
   // the lane's height is decided at once (the map takes the rest in one move); only the lane's own edge slides
-  const dockH = !laneMode ? undefined : !open ? FOLD_H : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
+  const dockH = !laneMode
+    ? undefined
+    : !open
+      ? FOLD_H
+      : Math.max(FOLD_H, Math.min(dim.content + 1, Math.floor(dim.total * 0.32)))
   const h = Math.min(boxH, BOX_MAX, boardH - 24)
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
   // (on the map: short of the box's right end, where its badges and faces are)
   // (on a tour the pointer rests at the foot of the box's title, so the bubble hanging from it leaves the title clear)
-  const restT = map && tour && r ? tree.nodes.get(on)?.title ?? '' : undefined
+  const restT = map && tour && r ? (tree.nodes.get(on)?.title ?? '') : undefined
   // (on the map the pointer rests on the box's head row, just after its name, on the head's upper half: not on its sentences below)
-  const tip0 = r && restT !== undefined ? { x: r.x + Math.min(r.w - 24, 30 + restT.length * 6.5), y: r.y + Math.min(r.h, 34) - 5 } : r ? { x: map ? r.x + Math.max(24, Math.min(r.w - 96, 44 + (tree.nodes.get(on)?.title.length ?? 8) * 7)) : r.x + r.w - Math.min(28, r.w / 4), y: map ? r.y + 4 : r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
+  const tip0 =
+    r && restT !== undefined
+      ? { x: r.x + Math.min(r.w - 24, 30 + restT.length * 6.5), y: r.y + Math.min(r.h, 34) - 5 }
+      : r
+        ? {
+            x: map
+              ? r.x + Math.max(24, Math.min(r.w - 96, 44 + (tree.nodes.get(on)?.title.length ?? 8) * 7))
+              : r.x + r.w - Math.min(28, r.w / 4),
+            y: map ? r.y + 4 : r.y + Math.min(r.h * 0.55, 20),
+          }
+        : { x: fieldW / 2, y: boardH / 2 }
   const tip = { x: Math.max(4, Math.min(fieldW - 24, tip0.x)), y: Math.max(4, Math.min(boardH - 30, tip0.y)) }
   // its tag: on the side with room, over no text (tagPlace), inside the board and short of the answer's lane
-  const tagRef = useRef<HTMLSpanElement>(null), [tagSize, setTagSize] = useState({ w: 56, h: 18 })
+  const tagRef = useRef<HTMLSpanElement>(null),
+    [tagSize, setTagSize] = useState({ w: 56, h: 18 })
   useLayoutEffect(() => {
     const el = tagRef.current
     if (!el) return
-    const read = () => setTagSize((z) => (z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight }))
+    const read = () =>
+      setTagSize((z) =>
+        z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight },
+      )
     read()
-    const o = new ResizeObserver(read); o.observe(el)
+    const o = new ResizeObserver(read)
+    o.observe(el)
     return () => o.disconnect()
   }, [area.w > 0]) // eslint-disable-line react-hooks/exhaustive-deps
   const zr0 = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
-  const texts = useMemo(() => [
-    ...laid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
-    ...(map ? [{ x: 0, y: 0, w: fieldW, h: PAD + MAP_HEAD }] : []), // the map's head: the way back and the lens
-    ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
-    ...routed.flatMap(({ l, r }) => r.label && l.label ? [{ x: r.label.x - (l.label.length * 6.5 + 16) / 2, y: r.label.y - 9, w: l.label.length * 6.5 + 16, h: 18 }] : []), // the links' words
-  ], [laid, zr0, routed])
+  const texts = useMemo(
+    () => [
+      ...laid.items.map((i) => (i.type === 'region' ? { x: i.x, y: i.y, w: i.w, h: 34 } : i)),
+      ...(map ? [{ x: 0, y: 0, w: fieldW, h: PAD + MAP_HEAD }] : []), // the map's head: the way back and the lens
+      ...(zr0 ? [{ x: zr0.x + zr0.w - 130, y: zr0.y, w: 130, h: 34 }] : []),
+      ...routed.flatMap(({ l, r }) =>
+        r.label && l.label
+          ? [{ x: r.label.x - (l.label.length * 6.5 + 16) / 2, y: r.label.y - 9, w: l.label.length * 6.5 + 16, h: 18 }]
+          : [],
+      ), // the links' words
+    ],
+    [laid, zr0, routed],
+  )
   const onRect = r && (r as Placed).type === 'region' ? { ...r, h: 34 } : r
   const lineRects = useMemo(() => laid.wires.flatMap((w) => wireRects(w.d)), [laid]) // the structure lines: the tag keeps off them, once it has kept off the text
-  const tagAt = tagPlace(tip, tagSize, onRect, texts, { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD }, lineRects) // (inside the board's padding, never on its frame)
+  const tagAt = tagPlace(
+    tip,
+    tagSize,
+    onRect,
+    texts,
+    { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD },
+    lineRects,
+  ) // (inside the board's padding, never on its frame)
   // the tour's card: beside the pointer, on the side that covers neither its box nor the next step's (tagPlace)
-  const cardRef = useRef<HTMLElement>(null), [cardSize, setCardSize] = useState({ w: 340, h: 150 })
+  const cardRef = useRef<HTMLElement>(null),
+    [cardSize, setCardSize] = useState({ w: 340, h: 150 })
   useLayoutEffect(() => {
     const el = cardRef.current
     if (!el) return
-    const read = () => { if (el.dataset.travel == null) setCardSize((z) => (z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight })) }
+    const read = () => {
+      if (el.dataset.travel == null)
+        setCardSize((z) =>
+          z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight },
+        )
+    }
     read()
-    const o = new ResizeObserver(read); o.observe(el)
+    const o = new ResizeObserver(read)
+    o.observe(el)
     return () => o.disconnect()
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
   const nextRect = tour?.steps[tour.i + 1] ? boxOf(stepAt(tour.steps[tour.i + 1])) : undefined
@@ -714,12 +1670,29 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, onRect.h <= 180 ? onRect.h : 34) }
   // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
   // next step's box when nothing else is left; never the step's title nor off the board)
-  const covers = tour ? laid.items.filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })) : []
-  const cardAt = bubbleAt(tip, cardSize, titleRect, { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) }, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers]) // (it may reach over the lane: its one line stays at the lane's foot)
+  const covers = tour
+    ? laid.items
+        .filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on)
+        .map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 }))
+    : []
+  const cardAt = bubbleAt(
+    tip,
+    cardSize,
+    titleRect,
+    { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) },
+    [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers],
+  ) // (it may reach over the lane: its one line stays at the lane's foot)
   // the pointer travels: longer for a longer way (travelMs), eased in and out. Decided while rendering, so the move and
   // its transition reach the page in the same commit (set a beat later, the pointer had already jumped)
   const [gl, setGl] = useState({ on, x: tip.x, y: tip.y, ms: 0, n: 0 })
-  if (gl.on !== on) setGl({ on, x: tip.x, y: tip.y, ms: calm() ? 0 : tv?.ms ?? travelMs(Math.hypot(tip.x - gl.x, tip.y - gl.y)), n: gl.n + 1 })
+  if (gl.on !== on)
+    setGl({
+      on,
+      x: tip.x,
+      y: tip.y,
+      ms: calm() ? 0 : (tv?.ms ?? travelMs(Math.hypot(tip.x - gl.x, tip.y - gl.y))),
+      n: gl.n + 1,
+    })
   else if (!gl.ms && (gl.x !== tip.x || gl.y !== tip.y)) setGl({ ...gl, x: tip.x, y: tip.y })
   const glide = gl.ms
   useEffect(() => {
@@ -732,10 +1705,20 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   useEffect(() => {
     if (!tour || travel) return
     if (seen.current.key !== tour.key) seen.current = { key: tour.key, at: new Set() }
-    if (calm() || seen.current.at.has(tour.i)) { setShown(words.length); return }
-    let n = 0, t: ReturnType<typeof setTimeout> | undefined
+    if (calm() || seen.current.at.has(tour.i)) {
+      setShown(words.length)
+      return
+    }
+    let n = 0,
+      t: ReturnType<typeof setTimeout> | undefined
     setShown(0)
-    const ms = wordMs(words.length), tick = () => { n++; setShown(n); if (n >= words.length) seen.current.at.add(tour.i); else t = setTimeout(tick, ms) }
+    const ms = wordMs(words.length),
+      tick = () => {
+        n++
+        setShown(n)
+        if (n >= words.length) seen.current.at.add(tour.i)
+        else t = setTimeout(tick, ms)
+      }
     t = setTimeout(tick, ms)
     return () => clearTimeout(t)
   }, [tour?.key, tour?.i, travel, words]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -750,24 +1733,49 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     if (!stage || !area.w) return
     const now = new Map(laid.items.map((i) => [i.id, i]))
     if (!first.current && !calm()) {
-      let k = 0, moved = false
+      let k = 0,
+        moved = false
       for (const el of stage.querySelectorAll<HTMLElement>('[data-id]')) {
-        const id = el.dataset.id!, to = now.get(id), from = prev.current.get(id)
+        const id = el.dataset.id!,
+          to = now.get(id),
+          from = prev.current.get(id)
         if (!to) continue
         if (from && (from.x !== to.x || from.y !== to.y || from.w !== to.w || from.h !== to.h)) {
           // one motion: it slides from where it was (no scale: text never stretches); a new size cross-fades in
           const resized = from.w !== to.w || from.h !== to.h
-          el.animate([{ transform: `translate(${from.x}px, ${from.y}px)`, ...(resized && { opacity: 0.55 }) }, { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) }], { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+          el.animate(
+            [
+              { transform: `translate(${from.x}px, ${from.y}px)`, ...(resized && { opacity: 0.55 }) },
+              { transform: `translate(${to.x}px, ${to.y}px)`, ...(resized && { opacity: 1 }) },
+            ],
+            { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          )
           moved = true
         } else if (!from) {
           const drawn = el.dataset.drawn != null
-          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: drawn ? 320 : 200, delay: drawn ? 140 * k++ : 0, fill: 'backwards', easing: 'ease-out' })
+          el.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: drawn ? 320 : 200,
+            delay: drawn ? 140 * k++ : 0,
+            fill: 'backwards',
+            easing: 'ease-out',
+          })
         }
       }
-      const gone = [...prev.current.values()].filter((p) => !now.has(p.id) && (p.type === 'note' || !tree.nodes.has(p.node ?? '')))
-      if (gone.length) { setGhosts(gone); setTimeout(() => setGhosts([]), FLIP_MS) }
+      const gone = [...prev.current.values()].filter(
+        (p) => !now.has(p.id) && (p.type === 'note' || !tree.nodes.has(p.node ?? '')),
+      )
+      if (gone.length) {
+        setGhosts(gone)
+        setTimeout(() => setGhosts([]), FLIP_MS)
+      }
       // the lines are drawn for where the boxes end: hidden while they travel, back once they are there
-      if (moved) { stage.dataset.moving = ''; clearTimeout(movingT.current); movingT.current = setTimeout(() => { delete stage.dataset.moving }, FLIP_MS) }
+      if (moved) {
+        stage.dataset.moving = ''
+        clearTimeout(movingT.current)
+        movingT.current = setTimeout(() => {
+          delete stage.dataset.moving
+        }, FLIP_MS)
+      }
     }
     first.current = false
     prev.current = now
@@ -775,35 +1783,124 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
 
   const at = (p: Placed) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h })
   const keepMenu = (n: WNode) => (
-    <Menu variant="ghost" size="sm" icon={MoreHorizontal} label={`${n.title}: keep or take off`} className="xb-more" align="end" items={[
-      ...(n.keep ? [] : [{ id: 'keep', label: 'Keep it', hint: 'It stays when the talk moves on', onSelect: () => saveLocal({ ...local, kept: [...new Set([...local.kept, n.key])] }) }]),
-      ...(local.kept.includes(n.key) ? [{ id: 'unkeep', label: 'Let it go', hint: 'It goes with the talk again', onSelect: () => saveLocal({ ...local, kept: local.kept.filter((k) => k !== n.key) }) }] : []),
-      { id: 'remove', label: 'Take it off the board', danger: true, onSelect: () => saveLocal({ ...local, removed: [...new Set([...local.removed, n.key])] }) },
-    ]} />
+    <Menu
+      variant="ghost"
+      size="sm"
+      icon={MoreHorizontal}
+      label={`${n.title}: keep or take off`}
+      className="xb-more"
+      align="end"
+      items={[
+        ...(n.keep
+          ? []
+          : [
+              {
+                id: 'keep',
+                label: 'Keep it',
+                hint: 'It stays when the talk moves on',
+                onSelect: () => saveLocal({ ...local, kept: [...new Set([...local.kept, n.key])] }),
+              },
+            ]),
+        ...(local.kept.includes(n.key)
+          ? [
+              {
+                id: 'unkeep',
+                label: 'Let it go',
+                hint: 'It goes with the talk again',
+                onSelect: () => saveLocal({ ...local, kept: local.kept.filter((k) => k !== n.key) }),
+              },
+            ]
+          : []),
+        {
+          id: 'remove',
+          label: 'Take it off the board',
+          danger: true,
+          onSelect: () => saveLocal({ ...local, removed: [...new Set([...local.removed, n.key])] }),
+        },
+      ]}
+    />
   )
   const pinPill = (k: string) => {
     const xs = pins.get(k)
     if (!xs?.length) return null
     const current = !!talk && xs.some((x) => x.key === talk.key)
-    if (xs.length === 1) return <Btn variant="ghost" size="sm" className="xb-pill" aria-current={current} aria-label={`Exchange ${xs[0].n}: ${plain(xs[0].ask)}`} onClick={() => setPick({ at: 'talk', key: xs[0].key })}>{xs[0].n}</Btn>
+    if (xs.length === 1)
+      return (
+        <Btn
+          variant="ghost"
+          size="sm"
+          className="xb-pill"
+          aria-current={current}
+          aria-label={`Exchange ${xs[0].n}: ${plain(xs[0].ask)}`}
+          onClick={() => setPick({ at: 'talk', key: xs[0].key })}
+        >
+          {xs[0].n}
+        </Btn>
+      )
     return (
-      <Menu variant="ghost" size="sm" className="xb-pill" aria-current={current} label={`${xs.length} exchanges about this`} align="end"
-            items={[...xs].reverse().slice(0, 14).map((x) => ({ id: x.key, label: plain(x.ask).slice(0, 60) || 'A run', hint: `${x.kind === 'you' ? 'You asked' : 'Run'} · ${clock(x.at)}`, onSelect: () => setPick({ at: 'talk', key: x.key }) }))}>{xs.length}</Menu>
+      <Menu
+        variant="ghost"
+        size="sm"
+        className="xb-pill"
+        aria-current={current}
+        label={`${xs.length} exchanges about this`}
+        align="end"
+        items={[...xs]
+          .reverse()
+          .slice(0, 14)
+          .map((x) => ({
+            id: x.key,
+            label: plain(x.ask).slice(0, 60) || 'A run',
+            hint: `${x.kind === 'you' ? 'You asked' : 'Run'} · ${clock(x.at)}`,
+            onSelect: () => setPick({ at: 'talk', key: x.key }),
+          }))}
+      >
+        {xs.length}
+      </Menu>
     )
   }
   // over a concern: the file box it is about lights; over a file box: its concerns
   const overN = over ? tree.nodes.get(over) : undefined
-  const rel = (n: WNode) => !!overN && overN.key !== n.key && (overN.kind === 'thread' ? !!overN.pointsAt && (overN.pointsAt === n.key) : n.kind === 'thread' && !!n.pointsAt && (n.pointsAt === overN.key || n.pointsAt.startsWith(`${overN.key}/`)))
+  const rel = (n: WNode) =>
+    !!overN &&
+    overN.key !== n.key &&
+    (overN.kind === 'thread'
+      ? !!overN.pointsAt && overN.pointsAt === n.key
+      : n.kind === 'thread' && !!n.pointsAt && (n.pointsAt === overN.key || n.pointsAt.startsWith(`${overN.key}/`)))
   const pathOn = useMemo(() => new Set(view.at ? pathTo(tree, view.at) : []), [view.at, tree])
   const item = (p: Placed) => {
     if (p.type === 'note') {
       const n = folded.notes.find((x) => x.id === p.id)
-      return <div key={p.id} data-id={p.id} data-drawn className="xb-note" data-temp={n && !n.keep ? '' : undefined} style={at(p)}><span>{p.text}</span></div>
+      return (
+        <div
+          key={p.id}
+          data-id={p.id}
+          data-drawn
+          className="xb-note"
+          data-temp={n && !n.keep ? '' : undefined}
+          style={at(p)}
+        >
+          <span>{p.text}</span>
+        </div>
+      )
     }
-    if (p.type === 'text') { const [w0, ...rest] = (p.text ?? '').split(' '); return <p key={p.id} data-id={p.id} className="xb-edge" style={at(p)}><b>{w0}</b> {rest.join(' ')}</p> }
-    if (p.type === 'more') return <div key={p.id} data-id={p.id} className="xb-moreline" style={at(p)}>{p.text}</div>
+    if (p.type === 'text') {
+      const [w0, ...rest] = (p.text ?? '').split(' ')
+      return (
+        <p key={p.id} data-id={p.id} className="xb-edge" style={at(p)}>
+          <b>{w0}</b> {rest.join(' ')}
+        </p>
+      )
+    }
+    if (p.type === 'more')
+      return (
+        <div key={p.id} data-id={p.id} className="xb-moreline" style={at(p)}>
+          {p.text}
+        </div>
+      )
     const n = tree.nodes.get(p.node!)!
-    const I = iconOf(n, !!p.open), kids = p.count ?? 0
+    const I = iconOf(n, !!p.open),
+      kids = p.count ?? 0
     const lit = view.at === n.key
     // a line, a card of the level or a group's head: its marks (concerns red, the pin's pill, how many inside, its tone) are ONE
     // right-aligned group in the head row, vertically centred; the title stops short of the room they take (--rs), never under them
@@ -814,176 +1911,788 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const toneOn0 = grouped && !!n.tone && n.kind !== 'component' && !n.state
     const dg = (v: number) => String(v).length
     // (the widths in rem; where the box is too narrow to leave its name 3.75rem, the count and the dot give way, never the concerns or the pin)
-    const wOf = (red: number, pin: boolean, cnt: number, tone: boolean) => { const m = [red ? 1 + 0.4 * (dg(red) - 1) : 0, pin ? Math.max(1.25, 0.65 + 0.45 * dg(pinN!.length === 1 ? pinN![0].n : pinN!.length)) : 0, cnt ? 0.5 + 0.45 * dg(cnt) : 0, tone ? 0.5 : 0].filter(Boolean); return m.length ? m.reduce((a, b) => a + b, 0) + (m.length - 1) * 0.25 + 0.625 : 0 }
+    const wOf = (red: number, pin: boolean, cnt: number, tone: boolean) => {
+      const m = [
+        red ? 1 + 0.4 * (dg(red) - 1) : 0,
+        pin ? Math.max(1.25, 0.65 + 0.45 * dg(pinN!.length === 1 ? pinN![0].n : pinN!.length)) : 0,
+        cnt ? 0.5 + 0.45 * dg(cnt) : 0,
+        tone ? 0.5 : 0,
+      ].filter(Boolean)
+      return m.length ? m.reduce((a, b) => a + b, 0) + (m.length - 1) * 0.25 + 0.625 : 0
+    }
     const roomRem = p.w / 16 - 2.75 - 3.75 // (its padding and icon, then the name's least)
     const hasPin = !!pinN?.length
-    let kidsN = kids0, toneOn = toneOn0
+    let kidsN = kids0,
+      toneOn = toneOn0
     if (wOf(redN, hasPin, kidsN, toneOn) > roomRem) kidsN = 0
     if (wOf(redN, hasPin, kidsN, toneOn) > roomRem) toneOn = false
     const rs = wOf(redN, hasPin, kidsN, toneOn)
     const detail = p.big ? detailOf(n) : undefined
     // a card of the level you are looking at: what it says by its kind (mindmap.ts tileOf), as many lines as its height holds
-    const tile = p.tile && n.term ? tileBody(n.term, Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH))) : undefined
+    const tile =
+      p.tile && n.term ? tileBody(n.term, Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH))) : undefined
     // a review thread: the whole card is the button; its severity and gist, then its state, its rounds and who stands by it
     const th = map && p.type === 'card' && n.kind === 'thread' && n.state ? n.state : undefined
-    const two = p.h >= 44, rounds = n.rounds ?? 1, st = th && stanceOf(n.key, th)
+    const two = p.h >= 44,
+      rounds = n.rounds ?? 1,
+      st = th && stanceOf(n.key, th)
     const S = th ? STATE_ICON[th] : I
     const threadBody = th && (
       <>
-            <span className="xb-top">
-              <S aria-hidden className="size-3.5 shrink-0" />
-              {n.sev && <span className="xb-sev" data-sev={n.sev} data-dot={p.w < 230 ? '' : undefined}>{n.sev === 'blocker' ? 'Blocker' : n.sev === 'nit' ? 'Nit' : n.sev[0].toUpperCase() + n.sev.slice(1)}</span>}
-              <span className="xb-name">{n.title}</span>
-              {!two && st && <span className="xb-stance" data-s={st} aria-label={st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}>{st === 'accept' ? <ThumbsUp aria-hidden className="size-3" /> : st === 'push' ? <Shield aria-hidden className="size-3" /> : '?'}</span>}
-              {!two && <span className="xb-rounds"><Repeat2 aria-hidden className="size-3" />{rounds}</span>}
+        <span className="xb-top">
+          <S aria-hidden className="size-3.5 shrink-0" />
+          {n.sev && (
+            <span className="xb-sev" data-sev={n.sev} data-dot={p.w < 230 ? '' : undefined}>
+              {n.sev === 'blocker' ? 'Blocker' : n.sev === 'nit' ? 'Nit' : n.sev[0].toUpperCase() + n.sev.slice(1)}
             </span>
-            {two && (
-              <span className="xb-meta">
-                <span className="xb-state">{WORD[th]}</span>
-                <span className="xb-rounds"><Repeat2 aria-hidden className="size-3" />{rounds} round{rounds === 1 ? '' : 's'}</span>
-                {st && <span className="xb-stance" data-s={st}>{st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}</span>}
-                {n.endorse && <span className="xb-faces">{n.endorse.slice(0, p.w < 230 ? 1 : 3).map((w) => <Face key={w.login} who={w} />)}</span>}
+          )}
+          <span className="xb-name">{n.title}</span>
+          {!two && st && (
+            <span
+              className="xb-stance"
+              data-s={st}
+              aria-label={st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}
+            >
+              {st === 'accept' ? (
+                <ThumbsUp aria-hidden className="size-3" />
+              ) : st === 'push' ? (
+                <Shield aria-hidden className="size-3" />
+              ) : (
+                '?'
+              )}
+            </span>
+          )}
+          {!two && (
+            <span className="xb-rounds">
+              <Repeat2 aria-hidden className="size-3" />
+              {rounds}
+            </span>
+          )}
+        </span>
+        {two && (
+          <span className="xb-meta">
+            <span className="xb-state">{WORD[th]}</span>
+            <span className="xb-rounds">
+              <Repeat2 aria-hidden className="size-3" />
+              {rounds} round{rounds === 1 ? '' : 's'}
+            </span>
+            {st && (
+              <span className="xb-stance" data-s={st}>
+                {st === 'accept' ? 'Accepting' : st === 'push' ? 'Pushing back' : 'Asked the agent'}
               </span>
             )}
+            {n.endorse && (
+              <span className="xb-faces">
+                {n.endorse.slice(0, p.w < 230 ? 1 : 3).map((w) => (
+                  <Face key={w.login} who={w} />
+                ))}
+              </span>
+            )}
+          </span>
+        )}
       </>
     )
     return (
-      <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-tile={p.tile ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}${th ? ' xb-thread' : ''}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-press={tv?.click === n.key ? '' : undefined} data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-rs={rs ? '' : undefined} data-tall={p.type === 'line' && !p.tile && p.h >= 44 ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={{ ...at(p), ...(rs ? { '--rs': `${rs}rem` } : {}), '--b': (n.red && p.type !== 'card' ? 1 : 0) + ((p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile ? 1 : 0) + (n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' ? 0.4 : 0) } as CSSProperties}
-           onPointerEnter={map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
-        <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
-             tip={th ? [n.who?.login, n.sub].filter(Boolean).join(' · ') || undefined : undefined}
-             aria-label={th ? `${n.sev ? `${n.sev}: ` : ''}${n.title}. ${WORD[th]}, ${rounds} round${rounds === 1 ? '' : 's'}${n.sub ? `, ${n.sub}` : ''}` : `${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`}
-             onClick={() => toggle(n.key)} onDoubleClick={() => focusOn(n.key)} onFocus={() => setCur(n.key)}>
-          {threadBody || <>
-          <span className="xb-top">
-            {p.tile?.n !== undefined && <span className="xb-tile-n" aria-hidden>{p.tile.n}</span>}
-            {p.type === 'row' && (kids > 0 ? <ChevronRight aria-hidden className="xb-chev size-3 shrink-0" data-open={p.open ? '' : undefined} /> : <i className="xb-chev-gap" aria-hidden />)}
-            {p.tile?.n === undefined && <I aria-hidden className="size-3.5 shrink-0" />}
-            {n.who && p.type !== 'row' && !(map && p.type === 'card') && <Face who={n.who} />}
-            <span className="xb-name">{n.title}</span>
-            {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && <span className="xb-change" data-c={n.term.change}>{n.term.change}</span>}
-            {!grouped && !!n.red && p.type !== 'card' && <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>{n.red}</span>}
-            {n.endorse && p.type === 'card' && (() => { const most = map && p.w < 230 ? 1 : map && p.h < 40 ? 2 : 3; return <span className="xb-faces">{n.endorse.slice(0, most).map((w) => <Face key={w.login} who={w} />)}{n.endorse.length > most && <span className="xb-more-faces">+{n.endorse.length - most}</span>}</span> })()}
-            {n.state && p.type === 'card' && p.h < 40 && !map && <span className="xb-state">{WORD[n.state]}</span>}
-            {n.bar && p.type !== 'line' && p.w > 320 && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
-            {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
-            {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && <span className="xb-sub-inline">{n.sub}</span>}
-            {!grouped && n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
-          </span>
-          {tile}
-          {p.type === 'line' && map && !p.tile && p.h >= 44 && n.term?.proof?.[0] && !(n.term.kind === 'file' && !n.term.proof[0].lines) && <span className="xb-sub"><code className="xb-file">{n.term.kind === 'file' ? `lines ${n.term.proof[0].lines ?? ''}` : `${n.term.proof[0].file.split('/').pop()}${n.term.proof[0].lines ? ` ${n.term.proof[0].lines}` : ''}`}</code></span>}
-          {p.type === 'card' && n.state && p.h >= 40 && !(map && p.h < 60) && <span className="xb-sub xb-sub-state"><span>{n.sub}</span><span className="xb-state">{WORD[n.state]}</span></span>}
-          {p.type === 'card' && map && p.h >= 60 && !!n.log?.length && <span className="xb-iters" aria-label="What happened, in order">{n.log.slice(-4).map((u, i) => { const U = UPD_ICON[u.kind]; return <span key={i} className="xb-iter" data-kind={u.kind}>{i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}<U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}</span> })}</span>}
-          {p.type === 'card' && !n.state && (n.text ?? n.sub) && !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && <span className="xb-sub">{n.text ?? n.sub}</span>}
-          {detail && <span className="xb-detail">{detail}</span>}
-          {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
-          </>}
+      <div
+        key={p.id}
+        data-id={p.id}
+        data-node={n.key}
+        data-big={p.big ? '' : undefined}
+        data-tile={p.tile ? '' : undefined}
+        data-rows={p.type === 'card' && p.open ? '' : undefined}
+        className={`xb-${p.type}${th ? ' xb-thread' : ''}`}
+        data-kind={n.kind}
+        data-tone={n.tone}
+        data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined}
+        data-lit={lit ? '' : undefined}
+        data-path={!lit && pathOn.has(n.key) ? '' : undefined}
+        data-press={tv?.click === n.key ? '' : undefined}
+        data-hot={hotNode === n.key ? '' : undefined}
+        data-mark={markNode === n.key ? '' : undefined}
+        data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined}
+        data-drawn={n.kind === 'drawn' ? '' : undefined}
+        data-quiet={n.quiet ? '' : undefined}
+        data-state={n.state}
+        data-size={
+          th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined
+        }
+        data-map={map ? '' : undefined}
+        data-rs={rs ? '' : undefined}
+        data-tall={p.type === 'line' && !p.tile && p.h >= 44 ? '' : undefined}
+        data-dim={p.dim ? '' : undefined}
+        data-rel={rel(n) ? '' : undefined}
+        style={
+          {
+            ...at(p),
+            ...(rs ? { '--rs': `${rs}rem` } : {}),
+            '--b':
+              (n.red && p.type !== 'card' ? 1 : 0) +
+              ((p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile ? 1 : 0) +
+              (n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' ? 0.4 : 0),
+          } as CSSProperties
+        }
+        onPointerEnter={
+          map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined
+        }
+        onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}
+      >
+        <Btn
+          variant="bare"
+          className="xb-hit"
+          tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1}
+          aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
+          tip={th ? [n.who?.login, n.sub].filter(Boolean).join(' · ') || undefined : undefined}
+          aria-label={
+            th
+              ? `${n.sev ? `${n.sev}: ` : ''}${n.title}. ${WORD[th]}, ${rounds} round${rounds === 1 ? '' : 's'}${n.sub ? `, ${n.sub}` : ''}`
+              : `${n.title}${n.sub ? `: ${n.sub}` : ''}${kids ? `, ${kids} inside` : ''}`
+          }
+          onClick={() => toggle(n.key)}
+          onDoubleClick={() => focusOn(n.key)}
+          onFocus={() => setCur(n.key)}
+        >
+          {threadBody || (
+            <>
+              <span className="xb-top">
+                {p.tile?.n !== undefined && (
+                  <span className="xb-tile-n" aria-hidden>
+                    {p.tile.n}
+                  </span>
+                )}
+                {p.type === 'row' &&
+                  (kids > 0 ? (
+                    <ChevronRight aria-hidden className="xb-chev size-3 shrink-0" data-open={p.open ? '' : undefined} />
+                  ) : (
+                    <i className="xb-chev-gap" aria-hidden />
+                  ))}
+                {p.tile?.n === undefined && <I aria-hidden className="size-3.5 shrink-0" />}
+                {n.who && p.type !== 'row' && !(map && p.type === 'card') && <Face who={n.who} />}
+                <span className="xb-name">{n.title}</span>
+                {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && (
+                  <span className="xb-change" data-c={n.term.change}>
+                    {n.term.change}
+                  </span>
+                )}
+                {!grouped && !!n.red && p.type !== 'card' && (
+                  <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>
+                    {n.red}
+                  </span>
+                )}
+                {n.endorse &&
+                  p.type === 'card' &&
+                  (() => {
+                    const most = map && p.w < 230 ? 1 : map && p.h < 40 ? 2 : 3
+                    return (
+                      <span className="xb-faces">
+                        {n.endorse.slice(0, most).map((w) => (
+                          <Face key={w.login} who={w} />
+                        ))}
+                        {n.endorse.length > most && <span className="xb-more-faces">+{n.endorse.length - most}</span>}
+                      </span>
+                    )
+                  })()}
+                {n.state && p.type === 'card' && p.h < 40 && !map && <span className="xb-state">{WORD[n.state]}</span>}
+                {n.bar && p.type !== 'line' && p.w > 320 && (
+                  <span className="xb-bar" aria-hidden>
+                    {n.bar.map((st, i) => (
+                      <i key={i} data-state={st} />
+                    ))}
+                  </span>
+                )}
+                {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && (
+                  <span className="xb-faces">
+                    {n.people.slice(0, 4).map((w) => (
+                      <Face key={w.login} who={w} mark={w.state} />
+                    ))}
+                  </span>
+                )}
+                {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && (
+                  <span className="xb-sub-inline">{n.sub}</span>
+                )}
+                {!grouped && n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && (
+                  <i className="xb-tone" aria-hidden />
+                )}
+              </span>
+              {tile}
+              {p.type === 'line' &&
+                map &&
+                !p.tile &&
+                p.h >= 44 &&
+                n.term?.proof?.[0] &&
+                !(n.term.kind === 'file' && !n.term.proof[0].lines) && (
+                  <span className="xb-sub">
+                    <code className="xb-file">
+                      {n.term.kind === 'file'
+                        ? `lines ${n.term.proof[0].lines ?? ''}`
+                        : `${n.term.proof[0].file.split('/').pop()}${n.term.proof[0].lines ? ` ${n.term.proof[0].lines}` : ''}`}
+                    </code>
+                  </span>
+                )}
+              {p.type === 'card' && n.state && p.h >= 40 && !(map && p.h < 60) && (
+                <span className="xb-sub xb-sub-state">
+                  <span>{n.sub}</span>
+                  <span className="xb-state">{WORD[n.state]}</span>
+                </span>
+              )}
+              {p.type === 'card' && map && p.h >= 60 && !!n.log?.length && (
+                <span className="xb-iters" aria-label="What happened, in order">
+                  {n.log.slice(-4).map((u, i) => {
+                    const U = UPD_ICON[u.kind]
+                    return (
+                      <span key={i} className="xb-iter" data-kind={u.kind}>
+                        {i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}
+                        <U aria-hidden className="size-3" />
+                        {UPDATE_WORD[u.kind]}
+                      </span>
+                    )
+                  })}
+                </span>
+              )}
+              {p.type === 'card' &&
+                !n.state &&
+                (n.text ?? n.sub) &&
+                !(p.big && detail && detail.toLowerCase().includes((n.text ?? n.sub)!.toLowerCase())) && (
+                  <span className="xb-sub">{n.text ?? n.sub}</span>
+                )}
+              {detail && <span className="xb-detail">{detail}</span>}
+              {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
+            </>
+          )}
         </Btn>
-        <span className="xb-side">{!!redN && <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>{redN}</span>}{pinPill(n.key)}{!!kidsN && <span className="xb-count" aria-hidden>{kidsN}</span>}{toneOn && <i className="xb-tone" aria-hidden />}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={n.open.icon === 'run' ? Play : ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
+        <span className="xb-side">
+          {!!redN && (
+            <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>
+              {redN}
+            </span>
+          )}
+          {pinPill(n.key)}
+          {!!kidsN && (
+            <span className="xb-count" aria-hidden>
+              {kidsN}
+            </span>
+          )}
+          {toneOn && <i className="xb-tone" aria-hidden />}
+          {n.kind === 'drawn' && keepMenu(n)}
+          {n.open && p.type !== 'row' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={n.open.icon === 'run' ? Play : ArrowUpRight}
+              label={n.open.label}
+              className="xb-open"
+              onClick={n.open.go}
+            />
+          )}
+        </span>
       </div>
     )
   }
   const cardIds = new Set(laid.items.filter((i) => i.type === 'card').map((i) => `wire:${i.node}`))
-  const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined, zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
+  const zoomed = laid.zoom ? tree.nodes.get(laid.zoom) : undefined,
+    zr = laid.zoom ? laid.items.find((i) => i.id === laid.zoom) : undefined
   return (
     <div ref={outer} className="xb xb-talk" data-docked={docked ? '' : undefined} data-touring={tour ? '' : undefined}>
-      <div ref={root} className="xb-stage" tabIndex={-1} data-glide={glide ? '' : undefined} style={{ ...(glide ? { '--glide-ms': `${glide}ms` } as CSSProperties : {}), ...(laneMode && dim.total > 0 && dockH !== undefined ? { flex: 'none', height: dim.total - dockH } : {}) }} data-board-keys onKeyDown={onKey}>
+      <div
+        ref={root}
+        className="xb-stage"
+        tabIndex={-1}
+        data-glide={glide ? '' : undefined}
+        style={{
+          ...(glide ? ({ '--glide-ms': `${glide}ms` } as CSSProperties) : {}),
+          ...(laneMode && dim.total > 0 && dockH !== undefined ? { flex: 'none', height: dim.total - dockH } : {}),
+        }}
+        data-board-keys
+        onKeyDown={onKey}
+      >
         {area.w > 0 && (
           <>
-            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => !cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
+            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+              {laid.wires
+                .filter((w) => !cardIds.has(w.id))
+                .map((w) => (
+                  <path key={w.id} d={w.d} data-k={w.kind} markerEnd={w.kind ? 'url(#xb-arrow)' : undefined} />
+                ))}
+            </svg>
             {laid.items.filter((p) => p.type === 'region' || p.type === 'line' || p.type === 'text').map(item)}
-            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>{laid.wires.filter((w) => cardIds.has(w.id)).map((w) => <path key={w.id} d={w.d} data-k={w.kind} data-dim={w.dim ? '' : undefined} data-on={w.id === `wire:${over}` || (!!over && !!tree.nodes.get(w.id.slice(5))?.parent && (tree.nodes.get(w.id.slice(5))!.parent === over || tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) || w.id === `wire:${cur}` || (pick?.at === 'node' && w.id === `wire:${pick.key}`) ? '' : undefined} markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined} markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined} />)}</svg>
+            <svg className="xb-wires" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
+              {laid.wires
+                .filter((w) => cardIds.has(w.id))
+                .map((w) => (
+                  <path
+                    key={w.id}
+                    d={w.d}
+                    data-k={w.kind}
+                    data-dim={w.dim ? '' : undefined}
+                    data-on={
+                      w.id === `wire:${over}` ||
+                      (!!over &&
+                        !!tree.nodes.get(w.id.slice(5))?.parent &&
+                        (tree.nodes.get(w.id.slice(5))!.parent === over ||
+                          tree.nodes.get(w.id.slice(5))!.parent!.startsWith(`${over}/`))) ||
+                      w.id === `wire:${cur}` ||
+                      (pick?.at === 'node' && w.id === `wire:${pick.key}`)
+                        ? ''
+                        : undefined
+                    }
+                    markerStart={w.kind === 'red' ? 'url(#xb-dot-red)' : undefined}
+                    markerEnd={w.kind === 'red' ? 'url(#xb-arrow-red)' : w.kind ? 'url(#xb-arrow)' : undefined}
+                  />
+                ))}
+            </svg>
             {laid.items.filter((p) => p.type === 'card').map(item)}
             {laid.items.filter((p) => p.type === 'row' || p.type === 'note' || p.type === 'more').map(item)}
-            {ghosts.map((g) => <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />)}
+            {ghosts.map((g) => (
+              <div key={`ghost:${g.id}`} aria-hidden className={`xb-${g.type} xb-ghost`} style={at(g)} />
+            ))}
             <svg className="xb-edges" width={Math.max(0, fieldW)} height={boardH} aria-hidden>
-              <defs><marker id="xb-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" /></marker><marker id="xb-arrow-red" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" /></marker><marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5"><circle cx="3" cy="3" r="3" className="xb-arrowhead-red" /></marker></defs>
-              {routed.map(({ l, r }) => <path key={l.id} d={r.d} data-temp={l.keep ? undefined : ''} data-on={view.at === l.from || view.at === l.to ? '' : undefined} markerEnd="url(#xb-arrow)" />)}
+              <defs>
+                <marker
+                  id="xb-arrow"
+                  viewBox="0 0 8 8"
+                  refX="7"
+                  refY="4"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead" />
+                </marker>
+                <marker
+                  id="xb-arrow-red"
+                  viewBox="0 0 8 8"
+                  refX="7"
+                  refY="4"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L8 4 L0 8 z" className="xb-arrowhead-red" />
+                </marker>
+                <marker id="xb-dot-red" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
+                  <circle cx="3" cy="3" r="3" className="xb-arrowhead-red" />
+                </marker>
+              </defs>
+              {routed.map(({ l, r }) => (
+                <path
+                  key={l.id}
+                  d={r.d}
+                  data-temp={l.keep ? undefined : ''}
+                  data-on={view.at === l.from || view.at === l.to ? '' : undefined}
+                  markerEnd="url(#xb-arrow)"
+                />
+              ))}
             </svg>
-            {routed.map(({ l, r }) => !l.label ? null : r.label
-              ? <span key={`label:${l.id}`} className="xb-link-label" data-temp={l.keep ? undefined : ''} style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}>{l.label}</span>
-              : <Tip key={`label:${l.id}`} text={l.label}><span className="xb-link-hit" style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }} /></Tip>)}
-            {map && (() => {
-              // the way back: the whole work › the term in view › the part opened in it, each a click back to it
-              const top = tree.roots[0], F = laid.zoom ?? top
-              const opened = [...view.open].find((k) => tree.nodes.get(k)?.parent === F && laid.items.some((i) => i.node === k && i.type === 'region'))
-              const crumbs = [...pathTo(tree, F), ...(opened ? [opened] : [])]
-              const show = (c: string) => { const p = tree.nodes.get(c)?.parent; setHand(c === top ? { open: new Set(), closed: new Set() } : { focus: p === top ? undefined : p, open: new Set([c]), closed: new Set() }); setCur(c) }
-              return (
-                <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
-                  <nav className="xb-crumbs" aria-label="Where you are on the map">
-                    {crumbs.length > 1 && (() => {
-                      // the middle of a long way back folds into one "…" menu before any word is cut
-                      const narrow = fieldW < 720, mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [], shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
-                      return shown.map((c, i) => <span key={c} className="xb-crumb">{i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}{c === '…'
-                        ? <Menu variant="ghost" size="sm" label={`${mid.length} more levels`} items={mid.map((m) => ({ id: m, label: tree.nodes.get(m)?.title ?? m, onSelect: () => show(m) }))}>…</Menu>
-                        : <Button variant="ghost" size="sm" aria-current={i === shown.length - 1 ? 'location' : undefined} onClick={() => show(c)}><span className="truncate">{tree.nodes.get(c)?.title}</span></Button>}</span>)
-                    })()}
-                  </nav>
-                  <Tabs size="sm" label="Lens" value={map.lens} onChange={(v) => map.setLens(v as Lens)} options={[{ id: 'business', label: 'Business' }, { id: 'technical', label: 'Technical' }]} />
-                </div>
-              )
-            })()}
+            {routed.map(({ l, r }) =>
+              !l.label ? null : r.label ? (
+                <span
+                  key={`label:${l.id}`}
+                  className="xb-link-label"
+                  data-temp={l.keep ? undefined : ''}
+                  style={{ transform: `translate(${r.label.x}px, ${r.label.y}px) translate(-50%, -50%)` }}
+                >
+                  {l.label}
+                </span>
+              ) : (
+                <Tip key={`label:${l.id}`} text={l.label}>
+                  <span
+                    className="xb-link-hit"
+                    style={{ transform: `translate(${r.hover.x}px, ${r.hover.y}px) translate(-50%, -50%)` }}
+                  />
+                </Tip>
+              ),
+            )}
+            {map &&
+              (() => {
+                // the way back: the whole work › the term in view › the part opened in it, each a click back to it
+                const top = tree.roots[0],
+                  F = laid.zoom ?? top
+                const opened = [...view.open].find(
+                  (k) => tree.nodes.get(k)?.parent === F && laid.items.some((i) => i.node === k && i.type === 'region'),
+                )
+                const crumbs = [...pathTo(tree, F), ...(opened ? [opened] : [])]
+                const show = (c: string) => {
+                  const p = tree.nodes.get(c)?.parent
+                  setHand(
+                    c === top
+                      ? { open: new Set(), closed: new Set() }
+                      : { focus: p === top ? undefined : p, open: new Set([c]), closed: new Set() },
+                  )
+                  setCur(c)
+                }
+                return (
+                  <div className="xb-maphead" style={{ width: Math.max(0, fieldW - 2 * PAD), height: MAP_HEAD - 8 }}>
+                    <nav className="xb-crumbs" aria-label="Where you are on the map">
+                      {crumbs.length > 1 &&
+                        (() => {
+                          // the middle of a long way back folds into one "…" menu before any word is cut
+                          const narrow = fieldW < 720,
+                            mid = crumbs.length > (narrow ? 2 : 3) ? crumbs.slice(narrow ? 0 : 1, -2) : [],
+                            shown = mid.length ? [...(narrow ? [] : [crumbs[0]]), '…', ...crumbs.slice(-2)] : crumbs
+                          return shown.map((c, i) => (
+                            <span key={c} className="xb-crumb">
+                              {i > 0 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
+                              {c === '…' ? (
+                                <Menu
+                                  variant="ghost"
+                                  size="sm"
+                                  label={`${mid.length} more levels`}
+                                  items={mid.map((m) => ({
+                                    id: m,
+                                    label: tree.nodes.get(m)?.title ?? m,
+                                    onSelect: () => show(m),
+                                  }))}
+                                >
+                                  …
+                                </Menu>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-current={i === shown.length - 1 ? 'location' : undefined}
+                                  onClick={() => show(c)}
+                                >
+                                  <span className="truncate">{tree.nodes.get(c)?.title}</span>
+                                </Button>
+                              )}
+                            </span>
+                          ))
+                        })()}
+                    </nav>
+                    <Tabs
+                      size="sm"
+                      label="Lens"
+                      value={map.lens}
+                      onChange={(v) => map.setLens(v as Lens)}
+                      options={[
+                        { id: 'business', label: 'Business' },
+                        { id: 'technical', label: 'Technical' },
+                      ]}
+                    />
+                  </div>
+                )
+              })()}
             {zoomed && zr && !map && (
-              <Button variant="ghost" size="sm" keys="Esc" tip="Back out: the whole board" className="xb-back" style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }} onClick={back}>
+              <Button
+                variant="ghost"
+                size="sm"
+                keys="Esc"
+                tip="Back out: the whole board"
+                className="xb-back"
+                style={{ transform: `translate(${zr.x + zr.w - 8}px, ${zr.y + 4}px) translateX(-100%)` }}
+                onClick={back}
+              >
                 {zoomed.parent ? `Up to ${tree.nodes.get(zoomed.parent)?.title}` : 'All of it'}
               </Button>
             )}
             {!docked && (
-              <section ref={boxRef} className="xb-box" aria-label="The agent" aria-live="polite" style={{ width: bw, maxHeight: Math.min(BOX_MAX, boardH - 24), transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)` }}>{box}</section>
+              <section
+                ref={boxRef}
+                className="xb-box"
+                aria-label="The agent"
+                aria-live="polite"
+                style={{
+                  width: bw,
+                  maxHeight: Math.min(BOX_MAX, boardH - 24),
+                  transform: `translate(${placed?.x ?? fieldW}px, ${placed?.y ?? 12}px)`,
+                }}
+              >
+                {box}
+              </section>
             )}
-            <div className="xb-pointer" data-away={ptr.mode === 'idle' && !tour ? '' : undefined} data-click={tv?.click ? '' : undefined} data-mode={ptr.mode} data-thinking={thinking ? '' : undefined} data-near={tip.x > fieldW - 280 ? '' : undefined} style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} aria-hidden>
-              <svg viewBox="0 0 20 22" className="xb-cursor"><path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" /></svg>
+            <div
+              className="xb-pointer"
+              data-away={ptr.mode === 'idle' && !tour ? '' : undefined}
+              data-click={tv?.click ? '' : undefined}
+              data-mode={ptr.mode}
+              data-thinking={thinking ? '' : undefined}
+              data-near={tip.x > fieldW - 280 ? '' : undefined}
+              style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 20 22" className="xb-cursor">
+                <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" />
+              </svg>
               <i className="xb-ring" aria-hidden />
-              <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>
-              {thinking && talk && <span className="xb-say xb-say-mine" data-side="br"><span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span></span>}
+              <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>
+                {ptr.mode === 'idle' ? (
+                  ptr.tag
+                ) : (
+                  <>
+                    <Spinner size="sm" />
+                    {ptr.tag}
+                    {ptr.mode === 'working' && since && <Ticking since={since} />}
+                  </>
+                )}
+              </span>
+              {thinking && talk && (
+                <span className="xb-say xb-say-mine" data-side="br">
+                  <span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span>
+                </span>
+              )}
             </div>
-
           </>
         )}
       </div>
-        {area.w > 0 && tour && stepOn && (
-          // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
-          // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
-          <div className="xb-tourfollow" data-shown={shown} data-words={words.length} data-step={tour.i + 1} data-steps={tour.steps.length} style={{ transform: `translate(${tip.x}px, ${tip.y}px)`, ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}) }}>
-          <section ref={cardRef} className="xb-say" data-side={cardAt.side} data-travel={travel ? '' : undefined} aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`} aria-live="polite" style={{ maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(tip.x, fieldW - tip.x) - 20))), transform: travel ? 'translate(12px, 12px)' : `translate(${cardAt.x}px, ${cardAt.y}px)` }}>
-            {travel ? <span className="xb-say-wait" aria-hidden>…</span> : <>
-            {/* (every word is there from the first frame, those not written yet unseen: the bubble has its final size at once) */}
-            <p className="xb-say-text">{words.map((w, i) => <span key={i} className={w.lead ? 'xb-say-lead' : undefined} data-unseen={i >= shown ? '' : undefined} data-caret={i === shown - 1 && shown < words.length ? '' : undefined}>{i > 0 && ' '}{w.code ? <code>{w.text}</code> : w.text}</span>)}{' '}<span className="xb-say-n" data-unseen={shown < words.length ? '' : undefined}>{tour.i + 1}/{tour.steps.length}</span></p>
-            {tour.steps.length > 1 && <span className="xb-say-steps">{tour.steps.map((_, i) => <Button key={i} variant="ghost" size="sm" className="xb-say-step" aria-label={`Step ${i + 1}`} aria-current={i === tour.i ? 'step' : undefined} onClick={() => goStep(i)}><i /></Button>)}</span>}
-            </>}
+      {area.w > 0 && tour && stepOn && (
+        // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
+        // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
+        <div
+          className="xb-tourfollow"
+          data-shown={shown}
+          data-words={words.length}
+          data-step={tour.i + 1}
+          data-steps={tour.steps.length}
+          style={{
+            transform: `translate(${tip.x}px, ${tip.y}px)`,
+            ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}),
+          }}
+        >
+          <section
+            ref={cardRef}
+            className="xb-say"
+            data-side={cardAt.side}
+            data-travel={travel ? '' : undefined}
+            aria-label={`The agent, step ${tour.i + 1} of ${tour.steps.length}`}
+            aria-live="polite"
+            style={{
+              maxWidth: Math.round(Math.max(200, Math.min(320, Math.max(tip.x, fieldW - tip.x) - 20))),
+              transform: travel ? 'translate(12px, 12px)' : `translate(${cardAt.x}px, ${cardAt.y}px)`,
+            }}
+          >
+            {travel ? (
+              <span className="xb-say-wait" aria-hidden>
+                …
+              </span>
+            ) : (
+              <>
+                {/* (every word is there from the first frame, those not written yet unseen: the bubble has its final size at once) */}
+                <p className="xb-say-text">
+                  {words.map((w, i) => (
+                    <span
+                      key={i}
+                      className={w.lead ? 'xb-say-lead' : undefined}
+                      data-unseen={i >= shown ? '' : undefined}
+                      data-caret={i === shown - 1 && shown < words.length ? '' : undefined}
+                    >
+                      {i > 0 && ' '}
+                      {w.code ? <code>{w.text}</code> : w.text}
+                    </span>
+                  ))}{' '}
+                  <span className="xb-say-n" data-unseen={shown < words.length ? '' : undefined}>
+                    {tour.i + 1}/{tour.steps.length}
+                  </span>
+                </p>
+                {tour.steps.length > 1 && (
+                  <span className="xb-say-steps">
+                    {tour.steps.map((_, i) => (
+                      <Button
+                        key={i}
+                        variant="ghost"
+                        size="sm"
+                        className="xb-say-step"
+                        aria-label={`Step ${i + 1}`}
+                        aria-current={i === tour.i ? 'step' : undefined}
+                        onClick={() => goStep(i)}
+                      >
+                        <i />
+                      </Button>
+                    ))}
+                  </span>
+                )}
+              </>
+            )}
           </section>
-          </div>
-        )}
-      {docked && !map && <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">{box}</section>}
+        </div>
+      )}
+      {docked && !map && (
+        <section ref={boxRef} className="xb-dock" aria-label="The agent" aria-live="polite">
+          {box}
+        </section>
+      )}
       {laneMode && (
-        <section ref={boxRef} className="xb-dock" data-lane data-open={open ? '' : undefined} data-map data-reviews={laneRevs ? '' : undefined} aria-label="The agent" aria-live="polite" style={{ height: dockH }}>
+        <section
+          ref={boxRef}
+          className="xb-dock"
+          data-lane
+          data-open={open ? '' : undefined}
+          data-map
+          data-reviews={laneRevs ? '' : undefined}
+          aria-label="The agent"
+          aria-live="polite"
+          style={{ height: dockH }}
+        >
           <div ref={inner} className="xb-dock-in">
             {tour ? (
-              <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span><span className="xb-tourline-keys" aria-hidden><Kbd keys="←" /><Kbd keys="→" /></span>
-                {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
-                <Button variant="ghost" size="sm" label="Leave the tour" keys="Esc" icon={X} onClick={() => setTour(undefined)} /></p>
+              <p className="xb-tourline">
+                <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
+                <span className="xb-tourline-ask">{plain(tour.ask)}</span>
+                <span className="xb-tourline-n">
+                  Step {tour.i + 1} of {tour.steps.length}
+                </span>
+                <span className="xb-tourline-keys" aria-hidden>
+                  <Kbd keys="←" />
+                  <Kbd keys="→" />
+                </span>
+                {onGo && (
+                  <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>
+                    Read in Activity
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label="Leave the tour"
+                  keys="Esc"
+                  icon={X}
+                  onClick={() => setTour(undefined)}
+                />
+              </p>
             ) : !pick && rest ? (
-              <LaneFoldCtx.Provider value={!open}>{laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest}</LaneFoldCtx.Provider>
+              <LaneFoldCtx.Provider value={!open}>
+                {laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest}
+              </LaneFoldCtx.Provider>
             ) : !open ? (
-              <p className="xb-lane-line">{pick?.at === 'talk' && talk
-                ? <><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-lane-path">{talk.kind === 'you' ? 'You asked' : 'Run'} · {talk.n}</span><b className="xb-lane-title">{plain(talk.ask)}</b></>
-                : picked ? <>{(() => { const I = iconOf(picked, true); return <I aria-hidden className="size-3.5 shrink-0" /> })()}<span className="xb-lane-path">{pathTo(tree, picked.key).slice(1, -1).map((k) => tree.nodes.get(k)?.title).join(' › ')}{pathTo(tree, picked.key).length > 2 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}</span><b className="xb-lane-title">{picked.title}</b>{!!extras?.threads.length && <span className="nx-fold-n"><MessagesSquare aria-hidden className="size-3" />{extras.threads.length}</span>}</>
-                : <span className="xb-lane-path">{onNode?.title ?? 'This work'}</span>}</p>
+              <p className="xb-lane-line">
+                {pick?.at === 'talk' && talk ? (
+                  <>
+                    <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" />
+                    <span className="xb-lane-path">
+                      {talk.kind === 'you' ? 'You asked' : 'Run'} · {talk.n}
+                    </span>
+                    <b className="xb-lane-title">{plain(talk.ask)}</b>
+                  </>
+                ) : picked ? (
+                  <>
+                    {(() => {
+                      const I = iconOf(picked, true)
+                      return <I aria-hidden className="size-3.5 shrink-0" />
+                    })()}
+                    <span className="xb-lane-path">
+                      {pathTo(tree, picked.key)
+                        .slice(1, -1)
+                        .map((k) => tree.nodes.get(k)?.title)
+                        .join(' › ')}
+                      {pathTo(tree, picked.key).length > 2 && <ChevronRight aria-hidden className="size-3 text-fg-4" />}
+                    </span>
+                    <b className="xb-lane-title">{picked.title}</b>
+                    {!!extras?.threads.length && (
+                      <span className="nx-fold-n">
+                        <MessagesSquare aria-hidden className="size-3" />
+                        {extras.threads.length}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="xb-lane-path">{onNode?.title ?? 'This work'}</span>
+                )}
+              </p>
             ) : extras ? (
               <div className="xb-extras" key={picked!.key}>
-                {extras.threads.length > 0 && <section><h4><MessagesSquare aria-hidden className="size-3.5" />Threads on it</h4><ul>{extras.threads.slice(0, 6).map((n) => <li key={n.key}><Button variant="ghost" size="sm" className="nx-rev-hit" onClick={() => setPick({ at: 'node', key: n.key, q: 'what' })}><i className="nx-rev-dot" data-sev={n.sev} aria-hidden /><span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span></Button></li>)}</ul></section>}
-                {extras.proof.length > 0 && <section><h4><FileCode aria-hidden className="size-3.5" />Proof</h4><ul>{extras.proof.slice(0, 6).map((p, i) => <li key={i}><code className="xb-file">{p.file}{p.lines ? ` ${p.lines}` : ''}</code></li>)}</ul></section>}
-                {extras.links.length > 0 && <section><h4><ArrowUpRight aria-hidden className="size-3.5" />Links</h4><ul>{extras.links.slice(0, 6).map((l, i) => <li key={i}>{tree.nodes.get(l.to)?.title ?? l.to}{l.label ? ` · ${l.label}` : ''}</li>)}</ul></section>}
-                {extras.log.length > 0 && <section><h4><Repeat2 aria-hidden className="size-3.5" />What happened</h4><span className="xb-iters">{extras.log.slice(-6).map((u, i) => { const U = UPD_ICON[u.kind]; return <span key={i} className="xb-iter" data-kind={u.kind}>{i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}<U aria-hidden className="size-3" />{UPDATE_WORD[u.kind]}</span> })}</span></section>}
+                {extras.threads.length > 0 && (
+                  <section>
+                    <h4>
+                      <MessagesSquare aria-hidden className="size-3.5" />
+                      Threads on it
+                    </h4>
+                    <ul>
+                      {extras.threads.slice(0, 6).map((n) => (
+                        <li key={n.key}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="nx-rev-hit"
+                            onClick={() => setPick({ at: 'node', key: n.key, q: 'what' })}
+                          >
+                            <i className="nx-rev-dot" data-sev={n.sev} aria-hidden />
+                            <span className="nx-rev-say">{summaryOf(n.said ?? n.title)}</span>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {extras.proof.length > 0 && (
+                  <section>
+                    <h4>
+                      <FileCode aria-hidden className="size-3.5" />
+                      Proof
+                    </h4>
+                    <ul>
+                      {extras.proof.slice(0, 6).map((p, i) => (
+                        <li key={i}>
+                          <code className="xb-file">
+                            {p.file}
+                            {p.lines ? ` ${p.lines}` : ''}
+                          </code>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {extras.links.length > 0 && (
+                  <section>
+                    <h4>
+                      <ArrowUpRight aria-hidden className="size-3.5" />
+                      Links
+                    </h4>
+                    <ul>
+                      {extras.links.slice(0, 6).map((l, i) => (
+                        <li key={i}>
+                          {tree.nodes.get(l.to)?.title ?? l.to}
+                          {l.label ? ` · ${l.label}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {extras.log.length > 0 && (
+                  <section>
+                    <h4>
+                      <Repeat2 aria-hidden className="size-3.5" />
+                      What happened
+                    </h4>
+                    <span className="xb-iters">
+                      {extras.log.slice(-6).map((u, i) => {
+                        const U = UPD_ICON[u.kind]
+                        return (
+                          <span key={i} className="xb-iter" data-kind={u.kind}>
+                            {i > 0 && <ChevronRight aria-hidden className="size-2.5 text-fg-4" />}
+                            <U aria-hidden className="size-3" />
+                            {UPDATE_WORD[u.kind]}
+                          </span>
+                        )
+                      })}
+                    </span>
+                  </section>
+                )}
               </div>
-            ) : box}
+            ) : (
+              box
+            )}
           </div>
           {!tour && (
             <span className="xb-dock-acts">
-              {pick && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} onClick={() => setPick(undefined)} />}
-              <Button variant="ghost" size="sm" icon={open ? ChevronDown : ChevronUp} label={open ? 'Hide details' : 'Show details'} keys="d" tip={canOpen ? undefined : 'Nothing here the map does not already show'} disabled={!canOpen} aria-expanded={open} onClick={() => setLane(!laneOpen)} />
+              {pick && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label={rest ? 'Back to Next' : 'Close'}
+                  keys="Esc"
+                  icon={X}
+                  onClick={() => setPick(undefined)}
+                />
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={open ? ChevronDown : ChevronUp}
+                label={open ? 'Hide details' : 'Show details'}
+                keys="d"
+                tip={canOpen ? undefined : 'Nothing here the map does not already show'}
+                disabled={!canOpen}
+                aria-expanded={open}
+                onClick={() => setLane(!laneOpen)}
+              />
             </span>
           )}
         </section>
@@ -997,21 +2706,79 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
 function tileBody(t: Term, nl: number): ReactNode {
   const b = tileOf(t)
   if (b.steps) {
-    const total = b.steps.length + (b.more ?? 0), can = total <= nl ? total : Math.max(1, nl - 1), rest = total - can
-    return <ol className="xb-run">{b.steps.slice(0, can).map((x, i) => <li key={i}><b>{i + 1}</b>{x}</li>)}{rest > 0 && <li className="xb-run-more">+{rest} more</li>}</ol>
+    const total = b.steps.length + (b.more ?? 0),
+      can = total <= nl ? total : Math.max(1, nl - 1),
+      rest = total - can
+    return (
+      <ol className="xb-run">
+        {b.steps.slice(0, can).map((x, i) => (
+          <li key={i}>
+            <b>{i + 1}</b>
+            {x}
+          </li>
+        ))}
+        {rest > 0 && <li className="xb-run-more">+{rest} more</li>}
+      </ol>
+    )
   }
-  if (b.flow) return <span className="xb-does" style={{ '--n': Math.min(2, nl) } as CSSProperties}>{b.flow[0]} → {b.flow[1]}</span>
+  if (b.flow)
+    return (
+      <span className="xb-does" style={{ '--n': Math.min(2, nl) } as CSSProperties}>
+        {b.flow[0]} → {b.flow[1]}
+      </span>
+    )
   if (b.chips) {
-    const chips = nl >= 2 && <span className="xb-tile-chips">{b.chips.map((c, i) => <span key={i} className="xb-tile-chip" data-c={c.change && c.change !== 'same' ? c.change : undefined}>{c.term}</span>)}{b.more ? <span className="xb-tile-chip" data-more>+{b.more}</span> : null}</span>
+    const chips = nl >= 2 && (
+      <span className="xb-tile-chips">
+        {b.chips.map((c, i) => (
+          <span key={i} className="xb-tile-chip" data-c={c.change && c.change !== 'same' ? c.change : undefined}>
+            {c.term}
+          </span>
+        ))}
+        {b.more ? (
+          <span className="xb-tile-chip" data-more>
+            +{b.more}
+          </span>
+        ) : null}
+      </span>
+    )
     const rest = nl - (chips ? 2 : 0)
-    return <>{chips}{(b.does && rest > 0) ? <span className="xb-does" style={{ '--n': rest } as CSSProperties}>{b.does}</span> : !chips ? <span className="xb-does" style={{ '--n': nl } as CSSProperties}>{b.does ?? holdsOf(t)}</span> : null}</>
+    return (
+      <>
+        {chips}
+        {b.does && rest > 0 ? (
+          <span className="xb-does" style={{ '--n': rest } as CSSProperties}>
+            {b.does}
+          </span>
+        ) : !chips ? (
+          <span className="xb-does" style={{ '--n': nl } as CSSProperties}>
+            {b.does ?? holdsOf(t)}
+          </span>
+        ) : null}
+      </>
+    )
   }
   const file = b.file && nl >= 2
-  return <><span className="xb-does" style={{ '--n': Math.max(1, nl - (file ? 1 : 0)) } as CSSProperties} data-quiet={b.does ? undefined : ''}>{b.does ?? holdsOf(t)}</span>{file && <code className="xb-file xb-tile-file">{b.file}</code>}</>
+  return (
+    <>
+      <span
+        className="xb-does"
+        style={{ '--n': Math.max(1, nl - (file ? 1 : 0)) } as CSSProperties}
+        data-quiet={b.does ? undefined : ''}
+      >
+        {b.does ?? holdsOf(t)}
+      </span>
+      {file && <code className="xb-file xb-tile-file">{b.file}</code>}
+    </>
+  )
 }
 
 const REVIEW_ROWS = 6 // the rows the lane holds at 900px high (the least urgent fold into +N)
-const plain = (s: string) => s.replace(/[*_`>#]+/g, '').replace(/\s+/g, ' ').trim()
+const plain = (s: string) =>
+  s
+    .replace(/[*_`>#]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 function Ticking({ since }: { since: string }) {
   const now = useNow(1000)
   return <span className="xb-tick">{ticking(now - Date.parse(since))}</span>

@@ -24,7 +24,7 @@ export const retentionOn = () => setting('RETENTION') === '1'
  */
 export const RULES: { root: 'state' | 'claude'; dir: string; days: number; unit: 1 | 2; own?: true }[] = [
   { root: 'state', dir: 'logs', days: 60, unit: 1, own: true }, // a run's activity: its page reads the tail of it
-  { root: 'state', dir: 'explain', days: 90, unit: 1 },         // an explanation costs money to write again: kept longest
+  { root: 'state', dir: 'explain', days: 90, unit: 1 }, // an explanation costs money to write again: kept longest
   { root: 'state', dir: 'visuals', days: 60, unit: 1 },
   { root: 'state', dir: 'revise', days: 60, unit: 1 },
   { root: 'state', dir: 'review-pr', days: 60, unit: 1 },
@@ -49,30 +49,69 @@ async function measure(p: string): Promise<{ newest: number; files: number; byte
   const st = await lstat(p).catch(() => undefined)
   if (!st) return { newest: 0, files: 0, bytes: 0 }
   if (!st.isDirectory()) return { newest: st.mtimeMs, files: 1, bytes: st.size }
-  let newest = 0, files = 0, bytes = 0
-  for (const name of await readdir(p).catch(() => [] as string[])) { const m = await measure(join(p, name)); newest = Math.max(newest, m.newest); files += m.files; bytes += m.bytes }
+  let newest = 0,
+    files = 0,
+    bytes = 0
+  for (const name of await readdir(p).catch(() => [] as string[])) {
+    const m = await measure(join(p, name))
+    newest = Math.max(newest, m.newest)
+    files += m.files
+    bytes += m.bytes
+  }
   return { newest: files ? newest : st.mtimeMs, files, bytes } // an empty folder: as old as itself
 }
 
 /** Remove the units under one folder that are past their rule. Returns what went. */
-async function expire(dir: string, days: number, unit: 1 | 2, now: number, remove: boolean): Promise<{ files: number; bytes: number }> {
-  let files = 0, bytes = 0
+async function expire(
+  dir: string,
+  days: number,
+  unit: 1 | 2,
+  now: number,
+  remove: boolean,
+): Promise<{ files: number; bytes: number }> {
+  let files = 0,
+    bytes = 0
   const units = async (d: string, depth: number): Promise<string[]> => {
     const here = (await readdir(d).catch(() => [] as string[])).map((n) => join(d, n))
-    return depth === 1 ? here : (await Promise.all(here.map(async (p) => ((await lstat(p).catch(() => undefined))?.isDirectory() ? units(p, depth - 1) : [])))).flat()
+    return depth === 1
+      ? here
+      : (
+          await Promise.all(
+            here.map(async (p) => ((await lstat(p).catch(() => undefined))?.isDirectory() ? units(p, depth - 1) : [])),
+          )
+        ).flat()
   }
   for (const p of await units(dir, unit)) {
     const m = await measure(p)
     if (now - m.newest <= days * DAY) continue
-    if (!remove) { files += m.files; bytes += m.bytes; continue }
-    await rm(p, { recursive: true, force: true }).then(() => { files += m.files; bytes += m.bytes }, () => {})
+    if (!remove) {
+      files += m.files
+      bytes += m.bytes
+      continue
+    }
+    await rm(p, { recursive: true, force: true }).then(
+      () => {
+        files += m.files
+        bytes += m.bytes
+      },
+      () => {},
+    )
   }
   return { files, bytes }
 }
 
 /** Apply every rule on this machine, or (remove: false) only count what it would take. `roots`: where each root is (a test gives its own). */
-export async function sweep(now = Date.now(), roots: Record<string, string> = { state: STATE_DIR, claude: CLAUDE_HOME }, remove = retentionOn()) {
-  let files = 0, bytes = 0
-  for (const r of RULES) { const x = await expire(join(roots[r.root], r.dir), r.days, r.unit, now, remove); files += x.files; bytes += x.bytes }
+export async function sweep(
+  now = Date.now(),
+  roots: Record<string, string> = { state: STATE_DIR, claude: CLAUDE_HOME },
+  remove = retentionOn(),
+) {
+  let files = 0,
+    bytes = 0
+  for (const r of RULES) {
+    const x = await expire(join(roots[r.root], r.dir), r.days, r.unit, now, remove)
+    files += x.files
+    bytes += x.bytes
+  }
   return { files, bytes, removed: remove }
 }

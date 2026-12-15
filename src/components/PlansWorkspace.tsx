@@ -19,7 +19,9 @@ const SHEET = 1280
 
 export function PlansWorkspace({ toast }: { toast: Toast }) {
   const list = useApi<{ plans: Summary[] }>('/plans') // a saved plan refreshes it at once (live.ts)
-  const [open, setOpen] = useState<string | 'new' | undefined>(() => new URLSearchParams(location.search).get('plan') ?? undefined)
+  const [open, setOpen] = useState<string | 'new' | undefined>(
+    () => new URLSearchParams(location.search).get('plan') ?? undefined,
+  )
   const plans = useMemo(() => list.data?.plans ?? [], [list.data])
   const current = open ?? (list.data ? (plans[0]?.id ?? 'new') : undefined)
   // the new design: the list as the inbox's column; when the view is too narrow for it beside the plan it is a pane of its own
@@ -27,56 +29,159 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   const root = useRef<HTMLDivElement>(null)
   const width = useBoxWidth(root, nx)
   const beside = width >= BESIDE
-  const [pane, setPane] = useState<'list' | 'detail'>(() => (new URLSearchParams(location.search).get('plan') ? 'detail' : 'list'))
-  const choose = (id: string) => { setOpen(id); setPane('detail') }
-  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
-  if (nx) return (
-    <div ref={root} className="flat flex h-full min-h-0">
-      <nav aria-label="Plans" style={beside ? LIST_W : undefined} className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}>
-        <PageHead name="Plans" sub={list.data ? `${plans.length} plan${plans.length === 1 ? '' : 's'}` : undefined}
-                  help={beside ? undefined : { what: 'Your plans: a brief broken down with an agent into streams and tickets, sent to Linear when you say so.', keys: [['j / k', 'walk the plans'], ['↵', 'open one'], ['Esc', 'back to the list']] }} primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />} />
-        <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-          {plans.map((x) => (
-            <Button variant="ghost" key={x.id} data-nav onClick={() => choose(x.id)} aria-current={current === x.id && (beside || pane === 'detail')} className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}>
-              <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
-              <span className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}>
-                {(x.busy || x.creating) && current !== x.id ? (x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…') : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''} · ${x.method}`}
-              </span>
-            </Button>
-          ))}
-        </div>
-      </nav>
-      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${beside || pane === 'detail' ? '' : 'hidden'}`}>
-        {/* not mounted while hidden: a Tabs measured at zero width keeps its pill there (a stray bar) */}
-        {!beside && pane === 'list' ? null : current === 'new' ? <>
-          {!beside && <div className="shrink-0 px-3 pt-2"><Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>All plans</Button></div>}
-          <NewPlan onMade={choose} toast={toast} />
-        </> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} asSheet={width < SHEET} onBack={beside ? undefined : () => setPane('list')} /></Settled> : null}
-      </div>
-    </div>
+  const [pane, setPane] = useState<'list' | 'detail'>(() =>
+    new URLSearchParams(location.search).get('plan') ? 'detail' : 'list',
   )
+  const choose = (id: string) => {
+    setOpen(id)
+    setPane('detail')
+  }
+  useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
+  if (nx)
+    return (
+      <div ref={root} className="flat flex h-full min-h-0">
+        <nav
+          aria-label="Plans"
+          style={beside ? LIST_W : undefined}
+          className={`flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
+        >
+          <PageHead
+            name="Plans"
+            sub={list.data ? `${plans.length} plan${plans.length === 1 ? '' : 's'}` : undefined}
+            help={
+              beside
+                ? undefined
+                : {
+                    what: 'Your plans: a brief broken down with an agent into streams and tickets, sent to Linear when you say so.',
+                    keys: [
+                      ['j / k', 'walk the plans'],
+                      ['↵', 'open one'],
+                      ['Esc', 'back to the list'],
+                    ],
+                  }
+            }
+            primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />}
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+            {plans.map((x) => (
+              <Button
+                variant="ghost"
+                key={x.id}
+                data-nav
+                onClick={() => choose(x.id)}
+                aria-current={current === x.id && (beside || pane === 'detail')}
+                className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}
+              >
+                <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">
+                  {(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}
+                  <span className="truncate">{x.title}</span>
+                </span>
+                <span
+                  className={`block w-full truncate text-meta font-normal ${(x.busy || x.creating) && current !== x.id ? 'text-run-text' : 'text-fg-3'}`}
+                >
+                  {(x.busy || x.creating) && current !== x.id
+                    ? x.creating
+                      ? 'Creating its tickets…'
+                      : x.count
+                        ? 'Replanning…'
+                        : 'Drafting…'
+                    : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''} · ${x.method}`}
+                </span>
+              </Button>
+            ))}
+          </div>
+        </nav>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${beside || pane === 'detail' ? '' : 'hidden'}`}>
+          {/* not mounted while hidden: a Tabs measured at zero width keeps its pill there (a stray bar) */}
+          {!beside && pane === 'list' ? null : current === 'new' ? (
+            <>
+              {!beside && (
+                <div className="shrink-0 px-3 pt-2">
+                  <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setPane('list')}>
+                    All plans
+                  </Button>
+                </div>
+              )}
+              <NewPlan onMade={choose} toast={toast} />
+            </>
+          ) : current ? (
+            <Settled fill key={current}>
+              <PlanView
+                id={current}
+                toast={toast}
+                asSheet={width < SHEET}
+                onBack={beside ? undefined : () => setPane('list')}
+              />
+            </Settled>
+          ) : null}
+        </div>
+      </div>
+    )
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       {/* no room for the list beside the plan (a narrow window): the same choice as one line on top */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line p-2 md:hidden">
-        <select aria-label="Plan" value={current ?? ''} onChange={(e) => setOpen(e.target.value)} className="field min-w-0 flex-1 text-small">
+        <select
+          aria-label="Plan"
+          value={current ?? ''}
+          onChange={(e) => setOpen(e.target.value)}
+          className="field min-w-0 flex-1 text-small"
+        >
           <option value="new">New plan</option>
-          {plans.map((x) => <option key={x.id} value={x.id}>{x.title}{x.creating ? ' · creating its tickets' : x.busy ? (x.count ? ' · replanning' : ' · drafting') : ''}</option>)}
+          {plans.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.title}
+              {x.creating ? ' · creating its tickets' : x.busy ? (x.count ? ' · replanning' : ' · drafting') : ''}
+            </option>
+          ))}
         </select>
-        <Btn variant="outline" size="sm" icon={Plus} label="New plan" onClick={() => setOpen('new')}>New</Btn>
+        <Btn variant="outline" size="sm" icon={Plus} label="New plan" onClick={() => setOpen('new')}>
+          New
+        </Btn>
       </div>
-      <nav aria-label="Plans" className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 md:flex">
-        <Button variant="bare" onClick={() => setOpen('new')} className={`flex items-center gap-2 rounded-ctl px-2.5 py-2 text-small font-medium ${current === 'new' ? 'sel' : 'text-accent-text hover:bg-hover'}`}><Plus className="size-4" />New plan</Button>
+      <nav
+        aria-label="Plans"
+        className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-2 md:flex"
+      >
+        <Button
+          variant="bare"
+          onClick={() => setOpen('new')}
+          className={`flex items-center gap-2 rounded-ctl px-2.5 py-2 text-small font-medium ${current === 'new' ? 'sel' : 'text-accent-text hover:bg-hover'}`}
+        >
+          <Plus className="size-4" />
+          New plan
+        </Button>
         {plans.map((x) => (
-          <Button variant="bare" key={x.id} onClick={() => setOpen(x.id)} className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}>
-            <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">{(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}<span className="truncate">{x.title}</span></span>
+          <Button
+            variant="bare"
+            key={x.id}
+            onClick={() => setOpen(x.id)}
+            className={`rounded-ctl px-2.5 py-2 text-left ${current === x.id ? 'sel' : 'hover:bg-hover'}`}
+          >
+            <span className="flex items-center gap-1.5 text-small font-medium text-fg-1">
+              {(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}
+              <span className="truncate">{x.title}</span>
+            </span>
             {/* what it is doing now, in words, where its counts are: the spinner alone said busy, not with what */}
-            {(x.busy || x.creating) && current !== x.id ? <span className="block text-micro text-run-text">{x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…'}</span>
-              : <span className="block text-micro text-fg-3">{x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}</span>}
+            {(x.busy || x.creating) && current !== x.id ? (
+              <span className="block text-micro text-run-text">
+                {x.creating ? 'Creating its tickets…' : x.count ? 'Replanning…' : 'Drafting…'}
+              </span>
+            ) : (
+              <span className="block text-micro text-fg-3">
+                {x.count} items{x.made ? ` · ${x.made} in Linear` : ''} · {x.method}
+              </span>
+            )}
           </Button>
         ))}
       </nav>
-      {current === 'new' ? <NewPlan onMade={setOpen} toast={toast} /> : current ? <Settled fill key={current}><PlanView id={current} toast={toast} /></Settled> : null}
+      {current === 'new' ? (
+        <NewPlan onMade={setOpen} toast={toast} />
+      ) : current ? (
+        <Settled fill key={current}>
+          <PlanView id={current} toast={toast} />
+        </Settled>
+      ) : null}
     </div>
   )
 }

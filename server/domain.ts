@@ -11,7 +11,9 @@ import { STATE_DIR } from './store.ts'
 
 type Change = 'added' | 'changed' | 'removed'
 export type Domain = {
-  headSha: string; at: string; costUsd: number
+  headSha: string
+  at: string
+  costUsd: number
   headline: string // the change in one sentence a customer would understand
   outcome: string // what gets better for whom, and how you'd notice (a metric, a behaviour)
   contexts: { name: string; meaning: string; touched: boolean }[] // bounded contexts: the parts of the business, touched or next to it
@@ -24,17 +26,38 @@ export type Domain = {
   questions: string[] // what product or design should decide or check
 }
 
-const str = { type: 'string' }, chg = { enum: ['added', 'changed', 'removed'] }
-const arr = (props: Record<string, unknown>, req: string[]) => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: req, properties: props } })
+const str = { type: 'string' },
+  chg = { enum: ['added', 'changed', 'removed'] }
+const arr = (props: Record<string, unknown>, req: string[]) => ({
+  type: 'array',
+  items: { type: 'object', additionalProperties: false, required: req, properties: props },
+})
 const SCHEMA = {
-  type: 'object', additionalProperties: false,
-  required: ['headline', 'outcome', 'contexts', 'entities', 'rules', 'journey', 'events', 'screens', 'glossary', 'questions'],
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    'headline',
+    'outcome',
+    'contexts',
+    'entities',
+    'rules',
+    'journey',
+    'events',
+    'screens',
+    'glossary',
+    'questions',
+  ],
   properties: {
-    headline: str, outcome: str,
+    headline: str,
+    outcome: str,
     contexts: arr({ name: str, meaning: str, touched: { type: 'boolean' } }, ['name', 'meaning', 'touched']),
     entities: arr({ name: str, context: str, change: chg, meaning: str }, ['name', 'context', 'change', 'meaning']),
     rules: arr({ rule: str, change: chg }, ['rule', 'change']),
-    journey: arr({ actor: str, step: str, change: { enum: ['added', 'changed', 'removed', 'same'] } }, ['actor', 'step', 'change']),
+    journey: arr({ actor: str, step: str, change: { enum: ['added', 'changed', 'removed', 'same'] } }, [
+      'actor',
+      'step',
+      'change',
+    ]),
     events: arr({ name: str, when: str }, ['name', 'when']),
     screens: arr({ name: str, change: str, states: str }, ['name', 'change']),
     glossary: arr({ term: str, meaning: str }, ['term', 'meaning']),
@@ -49,13 +72,25 @@ const writing = new Set<string>()
 
 /** The kept lens of a PR (any commit: `stale` when it was written for an older one). */
 export async function domainOf(id: string): Promise<Domain | undefined> {
-  if (!kept.has(id)) { const d = await readFile(file(id), 'utf8').then((t) => JSON.parse(t) as Domain, () => undefined); if (d) kept.set(id, d) }
+  if (!kept.has(id)) {
+    const d = await readFile(file(id), 'utf8').then(
+      (t) => JSON.parse(t) as Domain,
+      () => undefined,
+    )
+    if (d) kept.set(id, d)
+  }
   return kept.get(id)
 }
 export const writingDomain = (id: string) => writing.has(id)
 
 /** Write the lens in the background from `context` (what the change is); `done` gets its cost. */
-export function writeDomain(id: string, headSha: string, context: string, done: (r: { costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }) => void, fail: (e: Error) => void) {
+export function writeDomain(
+  id: string,
+  headSha: string,
+  context: string,
+  done: (r: { costUsd: number; provider: ProviderId; tokens?: { input: number; output: number } }) => void,
+  fail: (e: Error) => void,
+) {
   if (writing.has(id)) return
   writing.add(id)
   method('explainDomain', 'Return only the structured output.')
@@ -63,7 +98,8 @@ export function writeDomain(id: string, headSha: string, context: string, done: 
     .then(async (r) => {
       const d: Domain = { ...r.out, headSha, at: new Date().toISOString(), costUsd: r.costUsd }
       kept.set(id, d)
-      await mkdir(dir, { recursive: true }); await writeFile(file(id), JSON.stringify(d))
+      await mkdir(dir, { recursive: true })
+      await writeFile(file(id), JSON.stringify(d))
       done(r)
     }, fail)
     .finally(() => writing.delete(id))

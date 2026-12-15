@@ -17,20 +17,75 @@ import { type SetPlan, type Toast } from './shared.tsx'
  */
 type Applied = { plan: Plan; results: { identifier?: string; ok: boolean; error?: string }[] }
 /** The new design's one primary while a draft stands: it is in the page's head, the draft's line in the chat says the rest. */
-export function ApplyDraft({ p, whatIf, people, pace, toast, gh }: { p: Plan; whatIf: Plan; people: number; pace: number; toast: Toast; gh?: boolean }) {
+export function ApplyDraft({
+  p,
+  whatIf,
+  people,
+  pace,
+  toast,
+  gh,
+}: {
+  p: Plan
+  whatIf: Plan
+  people: number
+  pace: number
+  toast: Toast
+  gh?: boolean
+}) {
   const writes = gh ? 0 : impact(p, whatIf, people, pace).writes.length
   const applied = (r: Applied) => {
     remember(`/plans/${p.id}`, r.plan)
     const bad = r.results.filter((x) => !x.ok)
-    toast(bad.length ? `Applied; Linear refused ${bad.map((x) => `${x.identifier}: ${x.error}`).join('; ')}` : `Applied${r.results.length ? `: ${r.results.length} Linear issue${r.results.length === 1 ? '' : 's'} updated` : ''}`, bad.length ? 'error' : 'ok')
+    toast(
+      bad.length
+        ? `Applied; Linear refused ${bad.map((x) => `${x.identifier}: ${x.error}`).join('; ')}`
+        : `Applied${r.results.length ? `: ${r.results.length} Linear issue${r.results.length === 1 ? '' : 's'} updated` : ''}`,
+      bad.length ? 'error' : 'ok',
+    )
   }
-  const apply = { variant: 'primary', size: 'sm', icon: Check, disabled: p.busy, tip: p.busy ? 'It is still drafting' : undefined, onDone: applied, className: 'overflow-hidden' } as const
-  return writes
-    ? <Confirm {...apply} confirm={`Confirm: write ${writes} to Linear`} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>Apply to the plan</Confirm>
-    : <ActBtn {...apply} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>Apply to the plan</ActBtn>
+  const apply = {
+    variant: 'primary',
+    size: 'sm',
+    icon: Check,
+    disabled: p.busy,
+    tip: p.busy ? 'It is still drafting' : undefined,
+    onDone: applied,
+    className: 'overflow-hidden',
+  } as const
+  return writes ? (
+    <Confirm
+      {...apply}
+      confirm={`Confirm: write ${writes} to Linear`}
+      run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}
+    >
+      Apply to the plan
+    </Confirm>
+  ) : (
+    <ActBtn {...apply} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>
+      Apply to the plan
+    </ActBtn>
+  )
 }
 
-export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh, line }: { p: Plan; whatIf: Plan; people: number; pace: number; toast: Toast; onSet: (ops: Op[]) => void; gh?: boolean; /** the new design: one line in the chat column, its Apply and Discard in the page's head */ line?: boolean }) {
+export function ScenarioBar({
+  p,
+  whatIf,
+  people,
+  pace,
+  toast,
+  onSet,
+  gh,
+  line,
+}: {
+  p: Plan
+  whatIf: Plan
+  people: number
+  pace: number
+  toast: Toast
+  onSet: (ops: Op[]) => void
+  gh?: boolean
+  /** the new design: one line in the chat column, its Apply and Discard in the page's head */ line?: boolean
+}) {
   const ops = p.scenario?.ops ?? []
   // on GitHub the moves change the plan alone (the server writes nothing to Linear for it): no writes to confirm or list
   const i = ((x) => (gh ? { ...x, writes: [] } : x))(impact(p, whatIf, people, pace))
@@ -38,41 +93,185 @@ export function ScenarioBar({ p, whatIf, people, pace, toast, onSet, gh, line }:
   const applied = (r: Applied) => {
     remember(`/plans/${p.id}`, r.plan)
     const bad = r.results.filter((x) => !x.ok)
-    toast(bad.length ? `Applied; Linear refused ${bad.map((x) => `${x.identifier}: ${x.error}`).join('; ')}` : `Applied${r.results.length ? `: ${r.results.length} Linear issue${r.results.length === 1 ? '' : 's'} updated` : ''}`, bad.length ? 'error' : 'ok')
+    toast(
+      bad.length
+        ? `Applied; Linear refused ${bad.map((x) => `${x.identifier}: ${x.error}`).join('; ')}`
+        : `Applied${r.results.length ? `: ${r.results.length} Linear issue${r.results.length === 1 ? '' : 's'} updated` : ''}`,
+      bad.length ? 'error' : 'ok',
+    )
   }
-  const apply = { variant: 'primary', size: 'sm', icon: Check, disabled: p.busy, tip: p.busy ? 'It is still drafting' : undefined, onDone: applied, className: 'overflow-hidden' } as const
-  const days = i.days, d = Math.abs(days)
+  const apply = {
+    variant: 'primary',
+    size: 'sm',
+    icon: Check,
+    disabled: p.busy,
+    tip: p.busy ? 'It is still drafting' : undefined,
+    onDone: applied,
+    className: 'overflow-hidden',
+  } as const
+  const days = i.days,
+    d = Math.abs(days)
   // a first draft: there is no plan yet to be earlier or later than, only when it would land
   const first = !p.nodes.some((n) => n.kind !== 'goal')
-  const when = first ? 'lands' : days === 0 ? 'lands the same day' : `lands ${d} day${d === 1 ? '' : 's'} ${days < 0 ? 'earlier' : 'later'}`
+  const when = first
+    ? 'lands'
+    : days === 0
+      ? 'lands the same day'
+      : `lands ${d} day${d === 1 ? '' : 's'} ${days < 0 ? 'earlier' : 'later'}`
   return (
-    <div className={line ? 'relative z-10 shrink-0 border-b border-line px-4 py-1.5 text-small' : 'relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]'}>
-      <div className={line ? 'flex items-center gap-x-3 overflow-hidden whitespace-nowrap' : 'flex flex-wrap items-center gap-x-3 gap-y-1.5'}>
-        {line ? <>
-          {/* the new design: one sentence, and one link */}
-          <Sparkles aria-hidden className="size-3.5 shrink-0 text-fg-3" />
-          <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 truncate"><span><span className="text-fg-1">Draft of {ops.length} change{ops.length === 1 ? '' : 's'}</span><span className={first || days <= 0 ? 'text-fg-3' : 'text-wait-text'}>{first ? ': Apply puts it in the plan' : `, ${when}`}</span></span></Tip>
-        </> : <>
-        <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="inline-flex items-center gap-1.5 font-semibold text-fg-1"><Sparkles className="size-3.5" />Draft: {ops.length} change{ops.length === 1 ? '' : 's'}</Tip>
-        {/* the date itself is in the bar above: said once */}
-        {!first && <span className={days > 0 ? 'font-medium text-wait-text' : days < 0 ? 'font-medium text-fg-1' : 'text-fg-2'}>{when}</span>}</>}
-        {first && !line && <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 sm:basis-auto'}>{line ? 'A first draft: Apply puts it in the plan' : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}</span>}
-        {!line && i.cut.length > 0 && <span className="text-fg-2">{i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)</span>}
+    <div
+      className={
+        line
+          ? 'relative z-10 shrink-0 border-b border-line px-4 py-1.5 text-small'
+          : 'relative z-10 border-b border-line bg-fill/60 px-4 py-2 text-small animate-[detail-in_200ms_var(--ease-out)]'
+      }
+    >
+      <div
+        className={
+          line
+            ? 'flex items-center gap-x-3 overflow-hidden whitespace-nowrap'
+            : 'flex flex-wrap items-center gap-x-3 gap-y-1.5'
+        }
+      >
+        {line ? (
+          <>
+            {/* the new design: one sentence, and one link */}
+            <Sparkles aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+            <Tip text={p.scenario?.why} off={!p.scenario?.why} focusable className="min-w-0 truncate">
+              <span>
+                <span className="text-fg-1">
+                  Draft of {ops.length} change{ops.length === 1 ? '' : 's'}
+                </span>
+                <span className={first || days <= 0 ? 'text-fg-3' : 'text-wait-text'}>
+                  {first ? ': Apply puts it in the plan' : `, ${when}`}
+                </span>
+              </span>
+            </Tip>
+          </>
+        ) : (
+          <>
+            <Tip
+              text={p.scenario?.why}
+              off={!p.scenario?.why}
+              focusable
+              className="inline-flex items-center gap-1.5 font-semibold text-fg-1"
+            >
+              <Sparkles className="size-3.5" />
+              Draft: {ops.length} change{ops.length === 1 ? '' : 's'}
+            </Tip>
+            {/* the date itself is in the bar above: said once */}
+            {!first && (
+              <span
+                className={days > 0 ? 'font-medium text-wait-text' : days < 0 ? 'font-medium text-fg-1' : 'text-fg-2'}
+              >
+                {when}
+              </span>
+            )}
+          </>
+        )}
+        {first && !line && (
+          <span className={line ? 'min-w-0 truncate text-fg-2' : 'basis-full text-fg-2 sm:basis-auto'}>
+            {line
+              ? 'A first draft: Apply puts it in the plan'
+              : 'A first draft. Two steps from here: Apply puts it in the plan, then Create in Linear sends it there. Ask below for changes first if you like.'}
+          </span>
+        )}
+        {!line && i.cut.length > 0 && (
+          <span className="text-fg-2">
+            {i.cut.length} cut ({i.cut.reduce((a, x) => a + x.points, 0)} pt)
+          </span>
+        )}
         {!line && i.later.length > 0 && <span className="text-wait-text">{i.later.length} finish later</span>}
-        {!line && i.writes.length > 0 && <span className="text-fg-2">{i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}</span>}
-        <Button variant="bare" onClick={() => setOpen(!open)} aria-expanded={open} className="text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline">{open ? 'Hide details' : 'Details'}</Button>
-        {!line && <span className="ml-auto inline-flex items-center gap-1.5">
-          <Button variant="bare" onClick={() => void onSet([])} className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text">Discard</Button>
-          {i.writes.length
-            ? <Confirm {...apply} confirm={`Confirm: write ${i.writes.length} to Linear`} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>Apply to the plan</Confirm>
-            : <ActBtn {...apply} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>Apply to the plan</ActBtn>}
-        </span>}
+        {!line && i.writes.length > 0 && (
+          <span className="text-fg-2">
+            {i.writes.length} Linear change{i.writes.length === 1 ? '' : 's'}
+          </span>
+        )}
+        <Button
+          variant="bare"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="text-meta font-medium text-fg-2 hover:text-fg-1 hover:underline"
+        >
+          {open ? 'Hide details' : 'Details'}
+        </Button>
+        {!line && (
+          <span className="ml-auto inline-flex items-center gap-1.5">
+            <Button
+              variant="bare"
+              onClick={() => void onSet([])}
+              className="rounded-ctl px-2 py-1 text-meta font-medium text-fg-2 hover:bg-hover hover:text-fail-text"
+            >
+              Discard
+            </Button>
+            {i.writes.length ? (
+              <Confirm
+                {...apply}
+                confirm={`Confirm: write ${i.writes.length} to Linear`}
+                run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}
+              >
+                Apply to the plan
+              </Confirm>
+            ) : (
+              <ActBtn {...apply} run={() => api(`/plans/${p.id}/scenario/apply`, {}) as Promise<Applied>}>
+                Apply to the plan
+              </ActBtn>
+            )}
+          </span>
+        )}
       </div>
       {open && (
-        <div className={`absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 ${line ? '' : 'md:grid-cols-3'}`}>
-          <div><p className="label mb-1 text-fg-4">Finishing later</p>{i.later.length ? <ul className="space-y-0.5">{i.later.slice(0, 8).map((x) => <li key={x.id} className="text-fg-2"><b className="font-medium text-fg-1">{x.title}</b> +{x.days}d{x.because && <span className="text-fg-3"> · waits for {x.because}</span>}</li>)}</ul> : <p className="text-fg-3">Nothing</p>}</div>
-          <div><p className="label mb-1 text-fg-4">Cut and back</p>{i.cut.length || i.back.length ? <ul className="space-y-0.5">{i.cut.map((x) => <li key={x.id} className="text-fg-2">− {x.title} <span className="text-fg-4">{x.points} pt</span></li>)}{i.back.map((x) => <li key={x.id} className="text-fg-2">+ {x.title} <span className="text-fg-4">{x.points} pt</span></li>)}</ul> : <p className="text-fg-3">Nothing</p>}</div>
-          <div><p className="label mb-1 text-fg-4">In Linear, on Apply</p>{i.writes.length ? <ul className="space-y-0.5">{i.writes.map((x) => <li key={x.id} className="text-fg-2"><span className="font-mono text-fg-1">{x.identifier}</span> {x.changes.join(', ')}</li>)}</ul> : <p className="text-fg-3">Nothing: these are only in the plan</p>}</div>
+        <div
+          className={`absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 ${line ? '' : 'md:grid-cols-3'}`}
+        >
+          <div>
+            <p className="label mb-1 text-fg-4">Finishing later</p>
+            {i.later.length ? (
+              <ul className="space-y-0.5">
+                {i.later.slice(0, 8).map((x) => (
+                  <li key={x.id} className="text-fg-2">
+                    <b className="font-medium text-fg-1">{x.title}</b> +{x.days}d
+                    {x.because && <span className="text-fg-3"> · waits for {x.because}</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-fg-3">Nothing</p>
+            )}
+          </div>
+          <div>
+            <p className="label mb-1 text-fg-4">Cut and back</p>
+            {i.cut.length || i.back.length ? (
+              <ul className="space-y-0.5">
+                {i.cut.map((x) => (
+                  <li key={x.id} className="text-fg-2">
+                    − {x.title} <span className="text-fg-4">{x.points} pt</span>
+                  </li>
+                ))}
+                {i.back.map((x) => (
+                  <li key={x.id} className="text-fg-2">
+                    + {x.title} <span className="text-fg-4">{x.points} pt</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-fg-3">Nothing</p>
+            )}
+          </div>
+          <div>
+            <p className="label mb-1 text-fg-4">In Linear, on Apply</p>
+            {i.writes.length ? (
+              <ul className="space-y-0.5">
+                {i.writes.map((x) => (
+                  <li key={x.id} className="text-fg-2">
+                    <span className="font-mono text-fg-1">{x.identifier}</span> {x.changes.join(', ')}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-fg-3">Nothing: these are only in the plan</p>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -84,10 +283,31 @@ export function VisionCard({ p, set, toast }: { p: Plan; set: SetPlan; toast: To
   return (
     <div className="m-3 mb-0 space-y-2 rounded-card bg-accent-soft/60 p-3 ring-1 ring-accent/20">
       <p className="text-small font-semibold text-fg-1">A new vision for {p.project?.name ?? 'the project'}</p>
-      <div className="max-h-40 overflow-y-auto rounded-ctl bg-surface-1 px-3 py-2"><Md text={p.vision!} className="!text-small" /></div>
+      <div className="max-h-40 overflow-y-auto rounded-ctl bg-surface-1 px-3 py-2">
+        <Md text={p.vision!} className="!text-small" />
+      </div>
       <div className="flex items-center gap-2">
-        {p.project?.lead && <Confirm variant="primary" size="sm" confirm="Confirm: update it in Linear" run={() => api(`/plans/${p.id}/vision`, {}) as Promise<Plan>} onDone={(r) => { remember(`/plans/${p.id}`, r); toast('The project’s vision is updated in Linear') }}>Update it in Linear</Confirm>}
-        <Button variant="bare" onClick={() => set({ vision: '' })} className="rounded-ctl px-2.5 py-1 text-small text-fg-3 hover:text-fg-1">Discard</Button>
+        {p.project?.lead && (
+          <Confirm
+            variant="primary"
+            size="sm"
+            confirm="Confirm: update it in Linear"
+            run={() => api(`/plans/${p.id}/vision`, {}) as Promise<Plan>}
+            onDone={(r) => {
+              remember(`/plans/${p.id}`, r)
+              toast('The project’s vision is updated in Linear')
+            }}
+          >
+            Update it in Linear
+          </Confirm>
+        )}
+        <Button
+          variant="bare"
+          onClick={() => set({ vision: '' })}
+          className="rounded-ctl px-2.5 py-1 text-small text-fg-3 hover:text-fg-1"
+        >
+          Discard
+        </Button>
       </div>
     </div>
   )

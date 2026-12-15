@@ -16,10 +16,24 @@ import { toast } from '../toast.ts'
 import { Meter as Bar } from '../design/Meter.tsx'
 
 type M = {
-  name: string; role?: string; control: boolean; work: boolean
-  cores: number; cpu: number; agentsCpu: number; mb: number; usedMb: number; agentsMb: number
-  diskGb?: number; diskUsedGb?: number; running: number; slots: number; room: number
-  version?: string; fleet?: string; behind?: ('app' | 'fleet')[] // what it runs, and what it lacks of the latest
+  name: string
+  role?: string
+  control: boolean
+  work: boolean
+  cores: number
+  cpu: number
+  agentsCpu: number
+  mb: number
+  usedMb: number
+  agentsMb: number
+  diskGb?: number
+  diskUsedGb?: number
+  running: number
+  slots: number
+  room: number
+  version?: string
+  fleet?: string
+  behind?: ('app' | 'fleet')[] // what it runs, and what it lacks of the latest
 }
 type Head = { sha: string; at: string }
 type View = { machines: M[]; workSlots: number; several: boolean; latest?: { app?: Head; fleet?: Head } }
@@ -28,9 +42,23 @@ function Version({ m, latest }: { m: M; latest?: View['latest'] }) {
   const lacks = m.behind ?? []
   const build = m.version ? `v${m.version.split('-')[0]}` : 'an older build'
   const runs = `${m.version ?? 'an older build'}${m.fleet ? ` · fleet ${m.fleet}` : ''}`
-  if (!lacks.length) return <span className="text-meta tabular-nums text-fg-4" title={`${runs}: the latest`}>{build}</span>
-  const want = lacks.map((k) => `${k === 'app' ? 'the app' : 'fleet'} at ${latest?.[k]?.sha.slice(0, 7)}${latest?.[k] ? ` (${ago(latest[k]!.at)})` : ''}`).join(' and ')
-  return <span title={`Runs ${runs}; the latest is ${want}. Update now (below) brings it there.`}><Badge tone="warn">Update available</Badge></span>
+  if (!lacks.length)
+    return (
+      <span className="text-meta tabular-nums text-fg-4" title={`${runs}: the latest`}>
+        {build}
+      </span>
+    )
+  const want = lacks
+    .map(
+      (k) =>
+        `${k === 'app' ? 'the app' : 'fleet'} at ${latest?.[k]?.sha.slice(0, 7)}${latest?.[k] ? ` (${ago(latest[k]!.at)})` : ''}`,
+    )
+    .join(' and ')
+  return (
+    <span title={`Runs ${runs}; the latest is ${want}. Update now (below) brings it there.`}>
+      <Badge tone="warn">Update available</Badge>
+    </span>
+  )
 }
 type Key = { name: string; label: string; shared?: string; from?: string; here: boolean }
 
@@ -42,7 +70,9 @@ const ROLE: Record<string, string> = { primary: 'main', standby: 'standby', work
 function Name({ id }: { id: string }) {
   const called = useMachineName()
   const [draft, setDraft] = useState<string>()
-  const rename = useAct((name: string) => api('/machines', { rename: { machine: id, name } }), { onDone: (r: { names?: Record<string, string> }) => setMachineNames(r.names) })
+  const rename = useAct((name: string) => api('/machines', { rename: { machine: id, name } }), {
+    onDone: (r: { names?: Record<string, string> }) => setMachineNames(r.names),
+  })
   const err = rename.error
   const save = () => {
     if (draft === undefined) return
@@ -51,15 +81,33 @@ function Name({ id }: { id: string }) {
     if (name === called(id)) return
     void rename.run(name)
   }
-  if (draft !== undefined) return (
-    <input autoFocus value={draft} maxLength={40} placeholder={id} aria-label={`Name for ${id}`} onChange={(e) => setDraft(e.target.value)} onBlur={save}
-           onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setDraft(undefined) }}
-           className="h-7 w-48 rounded-chip bg-fill px-2 text-body font-semibold text-fg-1 outline-none ring-1 ring-accent/40" />
-  )
+  if (draft !== undefined)
+    return (
+      <input
+        autoFocus
+        value={draft}
+        maxLength={40}
+        placeholder={id}
+        aria-label={`Name for ${id}`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save()
+          if (e.key === 'Escape') setDraft(undefined)
+        }}
+        className="h-7 w-48 rounded-chip bg-fill px-2 text-body font-semibold text-fg-1 outline-none ring-1 ring-accent/40"
+      />
+    )
   return (
-    <Button variant="bare" type="button" onClick={() => setDraft(called(id))} tip={called(id) === id ? 'Name this machine' : `${id}, named by you: click to rename`}
-            className="group inline-flex items-center gap-1.5 rounded-chip text-body font-semibold text-fg-1 hover:text-accent-text">
-      {called(id)}<Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />
+    <Button
+      variant="bare"
+      type="button"
+      onClick={() => setDraft(called(id))}
+      tip={called(id) === id ? 'Name this machine' : `${id}, named by you: click to rename`}
+      className="group inline-flex items-center gap-1.5 rounded-chip text-body font-semibold text-fg-1 hover:text-accent-text"
+    >
+      {called(id)}
+      <Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />
       {err && <span className="text-meta font-normal text-fail-text">{err}</span>}
     </Button>
   )
@@ -67,38 +115,111 @@ function Name({ id }: { id: string }) {
 
 /** One measure: a bar with the agents' share (accent) inside what the machine uses (muted), and the numbers. */
 /** `agents` undefined: nothing of it is the agents' own (disk). Units: one short number, the unit said once on the total. */
-function Meter({ icon: Icon, label, used, agents, total, unit, of }: { icon: typeof Cpu; label: string; used: number; agents?: number; total: number; unit: (n: number) => string; of: string }) {
-  const u = Math.min(100, pct(used, total)), a = Math.min(u, pct(agents ?? 0, total))
+function Meter({
+  icon: Icon,
+  label,
+  used,
+  agents,
+  total,
+  unit,
+  of,
+}: {
+  icon: typeof Cpu
+  label: string
+  used: number
+  agents?: number
+  total: number
+  unit: (n: number) => string
+  of: string
+}) {
+  const u = Math.min(100, pct(used, total)),
+    a = Math.min(u, pct(agents ?? 0, total))
   return (
     <div className="card p-3">
-      <div className="flex items-center gap-1.5 text-meta text-fg-3"><Icon className="size-3.5" />{label}<span className={`ml-auto tabular-nums ${u >= 85 ? 'text-fail-text' : 'text-fg-2'}`}>{u}%</span></div>
+      <div className="flex items-center gap-1.5 text-meta text-fg-3">
+        <Icon className="size-3.5" />
+        {label}
+        <span className={`ml-auto tabular-nums ${u >= 85 ? 'text-fail-text' : 'text-fg-2'}`}>{u}%</span>
+      </div>
       <Bar label={label} value={u} part={a} valueText={`${u}% used, ${a}% by agents`} className="mt-2" />
       <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-micro tabular-nums text-fg-4">
-        <span>{agents !== undefined && <><span className="text-accent-text">{unit(agents)} agents</span> · </>}{unit(used)} used</span>
+        <span>
+          {agents !== undefined && (
+            <>
+              <span className="text-accent-text">{unit(agents)} agents</span> ·{' '}
+            </>
+          )}
+          {unit(used)} used
+        </span>
         <span className="ml-auto">of {of}</span>
       </div>
     </div>
   )
 }
 
-function Tiles({ m }: { m: Pick<M, 'cores' | 'cpu' | 'agentsCpu' | 'mb' | 'usedMb' | 'agentsMb' | 'diskGb' | 'diskUsedGb' | 'running' | 'room'> }) {
+function Tiles({
+  m,
+}: {
+  m: Pick<
+    M,
+    'cores' | 'cpu' | 'agentsCpu' | 'mb' | 'usedMb' | 'agentsMb' | 'diskGb' | 'diskUsedGb' | 'running' | 'room'
+  >
+}) {
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      <Meter icon={Cpu} label="CPU" used={(m.cpu * m.cores) / 100} agents={(m.agentsCpu * m.cores) / 100} total={m.cores} unit={(n) => n.toFixed(1)} of={`${m.cores} cores`} />
-      <Meter icon={MemoryStick} label="Memory" used={m.usedMb} agents={m.agentsMb} total={m.mb} unit={(n) => (n / 1024).toFixed(1)} of={gb(m.mb)} />
-      {m.diskGb ? <Meter icon={HardDrive} label="Disk" used={m.diskUsedGb ?? 0} total={m.diskGb} unit={(n) => String(Math.round(n))} of={`${m.diskGb} GB`} /> : <div />}
+      <Meter
+        icon={Cpu}
+        label="CPU"
+        used={(m.cpu * m.cores) / 100}
+        agents={(m.agentsCpu * m.cores) / 100}
+        total={m.cores}
+        unit={(n) => n.toFixed(1)}
+        of={`${m.cores} cores`}
+      />
+      <Meter
+        icon={MemoryStick}
+        label="Memory"
+        used={m.usedMb}
+        agents={m.agentsMb}
+        total={m.mb}
+        unit={(n) => (n / 1024).toFixed(1)}
+        of={gb(m.mb)}
+      />
+      {m.diskGb ? (
+        <Meter
+          icon={HardDrive}
+          label="Disk"
+          used={m.diskUsedGb ?? 0}
+          total={m.diskGb}
+          unit={(n) => String(Math.round(n))}
+          of={`${m.diskGb} GB`}
+        />
+      ) : (
+        <div />
+      )}
       <div className="card p-3">
-        <div className="flex items-center gap-1.5 text-meta text-fg-3"><Bot className="size-3.5" />Agents</div>
-        <div className="mt-1.5 text-title font-semibold tabular-nums text-fg-1">{m.running}<span className="text-body font-normal text-fg-4"> / {m.room}</span></div>
+        <div className="flex items-center gap-1.5 text-meta text-fg-3">
+          <Bot className="size-3.5" />
+          Agents
+        </div>
+        <div className="mt-1.5 text-title font-semibold tabular-nums text-fg-1">
+          {m.running}
+          <span className="text-body font-normal text-fg-4"> / {m.room}</span>
+        </div>
         <div className="text-micro text-fg-4">running / may run</div>
       </div>
     </div>
   )
 }
 
-const BADGE = { accent: 'bg-accent-soft text-accent-text', muted: 'bg-fill text-fg-3', warn: 'bg-wait/10 text-wait-text' }
-const Badge = ({ children, tone = 'muted' }: { children: ReactNode; tone?: keyof typeof BADGE }) =>
+const BADGE = {
+  accent: 'bg-accent-soft text-accent-text',
+  muted: 'bg-fill text-fg-3',
+  warn: 'bg-wait/10 text-wait-text',
+}
+const Badge = ({ children, tone = 'muted' }: { children: ReactNode; tone?: keyof typeof BADGE }) => (
   <span className={`rounded-full px-2 py-0.5 text-micro font-semibold ${BADGE[tone]}`}>{children}</span>
+)
 
 export function MachinesSettings() {
   const called = useMachineName()
@@ -107,32 +228,78 @@ export function MachinesSettings() {
   const [log, setLog] = useState<{ name: string; lines?: string[]; error?: string }>()
   const { armed, arm } = useArm()
   const [fail, setFail] = useState<string>()
-  const read = () => api('/machines/stats').then((r: View) => { if (!Array.isArray(r?.machines)) throw new Error('No numbers came back'); setV(r); setFail(undefined) }).catch((e: Error) => setFail(e.message))
-  useEffect(() => { void read(); const t = setInterval(read, 5_000); return () => clearInterval(t) }, [])
+  const read = () =>
+    api('/machines/stats')
+      .then((r: View) => {
+        if (!Array.isArray(r?.machines)) throw new Error('No numbers came back')
+        setV(r)
+        setFail(undefined)
+      })
+      .catch((e: Error) => setFail(e.message))
+  useEffect(() => {
+    void read()
+    const t = setInterval(read, 5_000)
+    return () => clearInterval(t)
+  }, [])
   const slots = useAct((n: number) => api('/machines', { workSlots: n }).then(read))
 
-  if (!v) return fail
-    ? <p className="rounded-ctl px-3.5 py-3 text-small text-fail-text ring-1 ring-line">Couldn&apos;t read the machines: {fail}</p>
-    : (
+  if (!v)
+    return fail ? (
+      <p className="rounded-ctl px-3.5 py-3 text-small text-fail-text ring-1 ring-line">
+        Couldn&apos;t read the machines: {fail}
+      </p>
+    ) : (
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="h-[86px] animate-pulse card" style={{ animationDelay: `${i * 90}ms` }} />)}
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-[86px] animate-pulse card" style={{ animationDelay: `${i * 90}ms` }} />
+        ))}
       </div>
     )
-  const ms = v.machines, m = ms.find((x) => x.name === tab)
+  const ms = v.machines,
+    m = ms.find((x) => x.name === tab)
   const sum = (k: keyof M) => ms.reduce((n, x) => n + (Number(x[k]) || 0), 0)
   const all = {
-    cores: sum('cores'), mb: sum('mb'), usedMb: sum('usedMb'), agentsMb: sum('agentsMb'), diskGb: sum('diskGb'), diskUsedGb: sum('diskUsedGb'), running: sum('running'), room: sum('room'),
-    cpu: Math.round(ms.reduce((n, x) => n + x.cpu * x.cores, 0) / Math.max(1, sum('cores'))), agentsCpu: Math.round(ms.reduce((n, x) => n + x.agentsCpu * x.cores, 0) / Math.max(1, sum('cores'))),
+    cores: sum('cores'),
+    mb: sum('mb'),
+    usedMb: sum('usedMb'),
+    agentsMb: sum('agentsMb'),
+    diskGb: sum('diskGb'),
+    diskUsedGb: sum('diskUsedGb'),
+    running: sum('running'),
+    room: sum('room'),
+    cpu: Math.round(ms.reduce((n, x) => n + x.cpu * x.cores, 0) / Math.max(1, sum('cores'))),
+    agentsCpu: Math.round(ms.reduce((n, x) => n + x.agentsCpu * x.cores, 0) / Math.max(1, sum('cores'))),
   }
-  const showLog = (name: string) => log?.name === name ? setLog(undefined) : (setLog({ name }), api(`/machines/${encodeURIComponent(name)}/logs`).then((r: { lines: string[] }) => setLog({ name, lines: r.lines }), (e: Error) => setLog({ name, error: e.message })))
+  const showLog = (name: string) =>
+    log?.name === name
+      ? setLog(undefined)
+      : (setLog({ name }),
+        api(`/machines/${encodeURIComponent(name)}/logs`).then(
+          (r: { lines: string[] }) => setLog({ name, lines: r.lines }),
+          (e: Error) => setLog({ name, error: e.message }),
+        ))
 
   return (
     <section className="space-y-3">
       <NearbyMachines />
       {v.several && <Alignment />}
       {v.several && (
-        <Tabs as="tab" label="Machine" value={tab} onChange={setTab}
-              options={[{ id: 'all', label: 'All machines' }, ...ms.map((x) => ({ id: x.name, label: called(x.name), icon: x.work ? Laptop : Server, dot: x.behind?.length ? 'warn' as const : undefined, title: x.behind?.length ? 'Not on the latest version' : undefined }))]} />
+        <Tabs
+          as="tab"
+          label="Machine"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: 'all', label: 'All machines' },
+            ...ms.map((x) => ({
+              id: x.name,
+              label: called(x.name),
+              icon: x.work ? Laptop : Server,
+              dot: x.behind?.length ? ('warn' as const) : undefined,
+              title: x.behind?.length ? 'Not on the latest version' : undefined,
+            })),
+          ]}
+        />
       )}
 
       {!m ? (
@@ -142,15 +309,33 @@ export function MachinesSettings() {
             <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
               {ms.map((x) => (
                 <li key={x.name}>
-                  <Button variant="bare" onClick={() => setTab(x.name)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-left transition-colors hover:bg-hover">
+                  <Button
+                    variant="bare"
+                    onClick={() => setTab(x.name)}
+                    className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-left transition-colors hover:bg-hover"
+                  >
                     {x.work ? <Laptop className="size-4 text-fg-3" /> : <Server className="size-4 text-fg-3" />}
                     <span className="text-body font-medium text-fg-1">{called(x.name)}</span>
-                    {x.control && <span className="shrink-0 whitespace-nowrap"><Badge tone="accent">control plane</Badge></span>}
-                    {x.work && <span className="shrink-0 whitespace-nowrap"><Badge>work machine</Badge></span>}
-                    <span className="shrink-0 whitespace-nowrap"><Version m={x} latest={v.latest} /></span>
+                    {x.control && (
+                      <span className="shrink-0 whitespace-nowrap">
+                        <Badge tone="accent">control plane</Badge>
+                      </span>
+                    )}
+                    {x.work && (
+                      <span className="shrink-0 whitespace-nowrap">
+                        <Badge>work machine</Badge>
+                      </span>
+                    )}
+                    <span className="shrink-0 whitespace-nowrap">
+                      <Version m={x} latest={v.latest} />
+                    </span>
                     <span className="ml-auto flex flex-wrap items-center gap-x-4 text-meta tabular-nums text-fg-3">
-                      <span title="CPU, whole machine">{x.cpu}% cpu</span><span title="Memory, whole machine">{pct(x.usedMb, x.mb)}% mem</span>
-                      {x.diskGb ? <span title="Disk">{pct(x.diskUsedGb ?? 0, x.diskGb)}% disk</span> : null}<span>{x.running}/{x.room} agents</span>
+                      <span title="CPU, whole machine">{x.cpu}% cpu</span>
+                      <span title="Memory, whole machine">{pct(x.usedMb, x.mb)}% mem</span>
+                      {x.diskGb ? <span title="Disk">{pct(x.diskUsedGb ?? 0, x.diskGb)}% disk</span> : null}
+                      <span>
+                        {x.running}/{x.room} agents
+                      </span>
                     </span>
                   </Button>
                 </li>
@@ -164,12 +349,26 @@ export function MachinesSettings() {
             <Name id={m.name} />
             {m.control && <Badge tone="accent">control plane</Badge>}
             {m.role && ROLE[m.role] && <Badge>{ROLE[m.role]}</Badge>}
-            <span className="text-meta text-fg-4">{m.cores} cores · {gb(m.mb)}</span>
+            <span className="text-meta text-fg-4">
+              {m.cores} cores · {gb(m.mb)}
+            </span>
             <Version m={m} latest={v.latest} />
             <span className="ml-auto flex flex-wrap items-center gap-1.5">
-              <Button variant="outline" size="sm" onClick={() => showLog(m.name)} className="shrink-0">{log?.name === m.name ? 'Hide log' : 'Log'}</Button>
-              <ActBtn variant="outline" size="sm" run={() => api(`/machines/${encodeURIComponent(m.name)}/restart`, {}).then(read)} confirm={{ armed: armed === `restart:${m.name}`, arm: (go) => arm(`restart:${m.name}`, go), label: 'Confirm restart' }}
-                      tip="Restart Concierge there (within ~10s): its runs continue where they left off" className={armed === `restart:${m.name}` ? 'text-fail-text' : ''}>
+              <Button variant="outline" size="sm" onClick={() => showLog(m.name)} className="shrink-0">
+                {log?.name === m.name ? 'Hide log' : 'Log'}
+              </Button>
+              <ActBtn
+                variant="outline"
+                size="sm"
+                run={() => api(`/machines/${encodeURIComponent(m.name)}/restart`, {}).then(read)}
+                confirm={{
+                  armed: armed === `restart:${m.name}`,
+                  arm: (go) => arm(`restart:${m.name}`, go),
+                  label: 'Confirm restart',
+                }}
+                tip="Restart Concierge there (within ~10s): its runs continue where they left off"
+                className={armed === `restart:${m.name}` ? 'text-fail-text' : ''}
+              >
                 Restart
               </ActBtn>
             </span>
@@ -183,15 +382,45 @@ export function MachinesSettings() {
             </div>
             {m.work ? (
               <>
-                <Tabs size="sm" label="Agents on the work machine at most" value={String(v.workSlots)} onChange={(n) => void slots.run(Number(n))}
-                      options={[0, 1, 2, 3, 4].map((n) => ({ id: String(n), label: n === 0 ? 'None' : String(n), title: n === 0 ? 'No agents here' : `${n} agent${n > 1 ? 's' : ''} at most` }))} />
-                <ActBtn variant="outline" size="sm" run={() => api('/machines', { workMachine: null }).then(read)} className="shrink-0">Not my work machine</ActBtn>
+                <Tabs
+                  size="sm"
+                  label="Agents on the work machine at most"
+                  value={String(v.workSlots)}
+                  onChange={(n) => void slots.run(Number(n))}
+                  options={[0, 1, 2, 3, 4].map((n) => ({
+                    id: String(n),
+                    label: n === 0 ? 'None' : String(n),
+                    title: n === 0 ? 'No agents here' : `${n} agent${n > 1 ? 's' : ''} at most`,
+                  }))}
+                />
+                <ActBtn
+                  variant="outline"
+                  size="sm"
+                  run={() => api('/machines', { workMachine: null }).then(read)}
+                  className="shrink-0"
+                >
+                  Not my work machine
+                </ActBtn>
               </>
-            ) : <ActBtn variant="outline" size="sm" run={() => api('/machines', { workMachine: m.name }).then(read)} className="shrink-0">Make it my work machine</ActBtn>}
+            ) : (
+              <ActBtn
+                variant="outline"
+                size="sm"
+                run={() => api('/machines', { workMachine: m.name }).then(read)}
+                className="shrink-0"
+              >
+                Make it my work machine
+              </ActBtn>
+            )}
           </div>
           {log?.name === m.name && (
             <pre className="max-h-80 overflow-auto rounded-ctl bg-zinc-950 p-3 font-mono text-micro leading-relaxed text-zinc-200">
-              {log.error ?? (log.lines ? (log.lines.length ? log.lines.join('\n') : 'Nothing logged since it started.') : 'Loading…')}
+              {log.error ??
+                (log.lines
+                  ? log.lines.length
+                    ? log.lines.join('\n')
+                    : 'Nothing logged since it started.'
+                  : 'Loading…')}
             </pre>
           )}
         </>
@@ -211,15 +440,29 @@ export function SharedKeys() {
   const [draft, setDraft] = useState('')
   const [msg, setMsg] = useState<{ name: string; text: string; bad?: boolean }>()
   const read = () => api('/shared-keys').then(setV, () => {})
-  const put = useAct((name: string) => api('/shared-keys', { name, value: draft }).then((r: { who?: string }) => ({ name, r })),
-    { onDone: ({ name, r }) => { setOpen(undefined); setDraft(''); setMsg({ name, text: `${r.who ? `Connected as ${r.who}. ` : ''}Every machine uses it within 30 seconds` }); void read() }, onError: (e) => open && setMsg({ name: open, text: e.message, bad: true }) })
-  useEffect(() => { void read() }, [])
+  const put = useAct(
+    (name: string) => api('/shared-keys', { name, value: draft }).then((r: { who?: string }) => ({ name, r })),
+    {
+      onDone: ({ name, r }) => {
+        setOpen(undefined)
+        setDraft('')
+        setMsg({ name, text: `${r.who ? `Connected as ${r.who}. ` : ''}Every machine uses it within 30 seconds` })
+        void read()
+      },
+      onError: (e) => open && setMsg({ name: open, text: e.message, bad: true }),
+    },
+  )
+  useEffect(() => {
+    void read()
+  }, [])
   if (!v) return null
   return (
     <div className="space-y-2">
       <header className="px-0.5">
         <h3 className="text-small font-semibold text-fg-1">Keys</h3>
-        <p className="text-meta text-fg-3">GitHub’s and Linear’s, kept once for every machine. Never shown, and removed from logs.</p>
+        <p className="text-meta text-fg-3">
+          GitHub’s and Linear’s, kept once for every machine. Never shown, and removed from logs.
+        </p>
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
         {v.map((k) => (
@@ -228,20 +471,73 @@ export function SharedKeys() {
             <div className="min-w-0 flex-1">
               <div className="text-small font-medium text-fg-1">{k.label}</div>
               <div className={`text-meta ${msg?.name === k.name && msg.bad ? 'text-fail-text' : 'text-fg-3'}`}>
-                {msg?.name === k.name ? msg.text : k.shared ? `${k.from === 'you' ? 'Set by you' : `Shared${k.from ? ` from ${k.from}’s .env` : ''}`} · ${ago(k.shared)}` : 'Not on any machine yet: add it to one machine’s .env, or paste it here'}
+                {msg?.name === k.name
+                  ? msg.text
+                  : k.shared
+                    ? `${k.from === 'you' ? 'Set by you' : `Shared${k.from ? ` from ${k.from}’s .env` : ''}`} · ${ago(k.shared)}`
+                    : 'Not on any machine yet: add it to one machine’s .env, or paste it here'}
               </div>
             </div>
             {open === k.name ? (
               <span className="flex items-center gap-1.5">
-                <input type="password" autoFocus autoComplete="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="New value…" aria-label={`${k.label}: new value`}
-                       className="w-56 rounded-ctl bg-surface-1 px-2.5 py-1 font-mono text-small ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50" />
-                <Btn variant="outline" size="sm" act={put} why="none" disabled={!draft.trim()} onClick={() => void put.run(k.name)} className="shrink-0">Save</Btn>
-                <Button variant="outline" size="sm" onClick={() => { setOpen(undefined); setDraft('') }} className="shrink-0">Cancel</Button>
+                <input
+                  type="password"
+                  autoFocus
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="New value…"
+                  aria-label={`${k.label}: new value`}
+                  className="w-56 rounded-ctl bg-surface-1 px-2.5 py-1 font-mono text-small ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                />
+                <Btn
+                  variant="outline"
+                  size="sm"
+                  act={put}
+                  why="none"
+                  disabled={!draft.trim()}
+                  onClick={() => void put.run(k.name)}
+                  className="shrink-0"
+                >
+                  Save
+                </Btn>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(undefined)
+                    setDraft('')
+                  }}
+                  className="shrink-0"
+                >
+                  Cancel
+                </Button>
               </span>
-            ) : <span className="flex items-center gap-1.5">
-                {k.name === 'GITHUB_TOKEN' && <GithubSignIn onDone={(text, bad) => { setMsg({ name: k.name, text, bad }); void read() }} />}
-                <Button variant="outline" size="sm" onClick={() => { setOpen(k.name); setDraft(''); setMsg(undefined) }} className="shrink-0">{k.shared ? 'Replace' : 'Paste'}</Button>
-              </span>}
+            ) : (
+              <span className="flex items-center gap-1.5">
+                {k.name === 'GITHUB_TOKEN' && (
+                  <GithubSignIn
+                    onDone={(text, bad) => {
+                      setMsg({ name: k.name, text, bad })
+                      void read()
+                    }}
+                  />
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(k.name)
+                    setDraft('')
+                    setMsg(undefined)
+                  }}
+                  className="shrink-0"
+                >
+                  {k.shared ? 'Replace' : 'Paste'}
+                </Button>
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -256,31 +552,64 @@ export function SharedKeys() {
  */
 function LinearAgent() {
   const [v, setV] = useState<{ keys: boolean; installed: boolean; callback: string; webhook?: string; door: boolean }>()
-  useEffect(() => { void api('/linear/app').then(setV, () => {}) }, [])
+  useEffect(() => {
+    void api('/linear/app').then(setV, () => {})
+  }, [])
   if (!v) return null
-  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('Couldn’t copy it', 'error'))
+  const copy = (text: string) =>
+    void navigator.clipboard.writeText(text).then(
+      () => toast('Copied'),
+      () => toast('Couldn’t copy it', 'error'),
+    )
   const row = (label: string, value: string | undefined, none: string) => (
     <li className="flex items-center gap-3 px-3.5 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="text-small font-medium text-fg-1">{label}</div>
         <div className="truncate font-mono text-meta text-fg-3">{value ?? none}</div>
       </div>
-      {value && <Button variant="outline" size="sm" onClick={() => copy(value)} className="shrink-0">Copy</Button>}
+      {value && (
+        <Button variant="outline" size="sm" onClick={() => copy(value)} className="shrink-0">
+          Copy
+        </Button>
+      )}
     </li>
   )
   return (
     <div className="space-y-2 pt-3">
       <header className="px-0.5">
         <h3 className="text-small font-semibold text-fg-1">Linear agent</h3>
-        <p className="text-meta text-fg-3">Delegate a ticket to Concierge inside Linear and it runs here. In Linear, create an OAuth application with these two addresses and “Agent session events” turned on, paste its three keys above, then install it.</p>
+        <p className="text-meta text-fg-3">
+          Delegate a ticket to Concierge inside Linear and it runs here. In Linear, create an OAuth application with
+          these two addresses and “Agent session events” turned on, paste its three keys above, then install it.
+        </p>
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
         {row('Callback address', v.callback, '')}
-        {row('Webhook address', v.webhook, 'Turn on GitHub webhooks first (Machines): Linear’s come through the same door')}
+        {row(
+          'Webhook address',
+          v.webhook,
+          'Turn on GitHub webhooks first (Machines): Linear’s come through the same door',
+        )}
         <li className="flex items-center gap-3 px-3.5 py-2.5">
           <ShieldCheck className={`size-4 ${v.installed ? 'text-ok-text' : 'text-fg-4'}`} />
-          <div className="min-w-0 flex-1 text-small text-fg-2">{v.installed ? 'Installed in your Linear workspace' : v.keys ? 'Keys are set: install it in your workspace (an admin approves it in Linear)' : 'Paste the three “Linear app” keys above first'}</div>
-          <Button variant="outline" size="sm" disabled={!v.keys} onClick={() => { location.href = '/api/linear/app/install' }} className="shrink-0">{v.installed ? 'Install again' : 'Install in Linear'}</Button>
+          <div className="min-w-0 flex-1 text-small text-fg-2">
+            {v.installed
+              ? 'Installed in your Linear workspace'
+              : v.keys
+                ? 'Keys are set: install it in your workspace (an admin approves it in Linear)'
+                : 'Paste the three “Linear app” keys above first'}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!v.keys}
+            onClick={() => {
+              location.href = '/api/linear/app/install'
+            }}
+            className="shrink-0"
+          >
+            {v.installed ? 'Install again' : 'Install in Linear'}
+          </Button>
         </li>
       </ul>
     </div>
@@ -294,14 +623,38 @@ export function GithubSignIn({ onDone }: { onDone: (text: string, bad?: boolean)
   useEffect(() => {
     if (!code) return
     const t = setInterval(() => {
-      void api('/github/login').then((s: { done: boolean; ok: boolean; error?: string; login?: string } | null) => {
-        if (!s?.done) return
-        clearInterval(t); setCode(undefined)
-        onDone(s.ok ? `Signed in${s.login ? ` as ${s.login}` : ''}. Every machine uses it within 30 seconds` : s.error ?? 'The sign-in didn’t finish', !s.ok)
-      }, () => {})
+      void api('/github/login').then(
+        (s: { done: boolean; ok: boolean; error?: string; login?: string } | null) => {
+          if (!s?.done) return
+          clearInterval(t)
+          setCode(undefined)
+          onDone(
+            s.ok
+              ? `Signed in${s.login ? ` as ${s.login}` : ''}. Every machine uses it within 30 seconds`
+              : (s.error ?? 'The sign-in didn’t finish'),
+            !s.ok,
+          )
+        },
+        () => {},
+      )
     }, 2000)
     return () => clearInterval(t)
   }, [code?.code]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (code) return <a href={code.url} target="_blank" rel="noreferrer" title="Open it and enter this code" className="rounded-chip bg-fill px-2 py-0.5 font-mono text-small font-semibold tracking-wider text-fg-1 ring-1 ring-line hover:ring-accent/50">{code.code}</a>
-  return <Btn variant="outline" size="sm" act={start} why="none" className="shrink-0">Sign in</Btn>
+  if (code)
+    return (
+      <a
+        href={code.url}
+        target="_blank"
+        rel="noreferrer"
+        title="Open it and enter this code"
+        className="rounded-chip bg-fill px-2 py-0.5 font-mono text-small font-semibold tracking-wider text-fg-1 ring-1 ring-line hover:ring-accent/50"
+      >
+        {code.code}
+      </a>
+    )
+  return (
+    <Btn variant="outline" size="sm" act={start} why="none" className="shrink-0">
+      Sign in
+    </Btn>
+  )
 }

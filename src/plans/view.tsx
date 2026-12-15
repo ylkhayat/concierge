@@ -1,7 +1,19 @@
 // One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
-import { ArrowLeft, Check, ExternalLink, Flag, MessageSquare, Redo2, RefreshCw, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  ExternalLink,
+  Flag,
+  MessageSquare,
+  Redo2,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -37,35 +49,75 @@ import { Chips, DAY, forecast, InlineList, type Level, type Org, type SetPlan, t
 function useWide() {
   const q = '(min-width: 1280px)'
   const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
-  useEffect(() => { const m = matchMedia(q), f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  useEffect(() => {
+    const m = matchMedia(q),
+      f = () => setOn(m.matches)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
   return on
 }
 
 // the conversation's height under the board, as you dragged it (this browser only); none: its default share
 const DOCK_KEY = 'concierge:plan-dock'
-const savedDock = () => { try { const v = Number(localStorage.getItem(DOCK_KEY)); return v > 0 ? v : undefined } catch { return undefined } }
-const keepDock = (v?: number) => { try { if (v) localStorage.setItem(DOCK_KEY, String(Math.round(v))); else localStorage.removeItem(DOCK_KEY) } catch { /* not kept */ } }
+const savedDock = () => {
+  try {
+    const v = Number(localStorage.getItem(DOCK_KEY))
+    return v > 0 ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+const keepDock = (v?: number) => {
+  try {
+    if (v) localStorage.setItem(DOCK_KEY, String(Math.round(v)))
+    else localStorage.removeItem(DOCK_KEY)
+  } catch {
+    /* not kept */
+  }
+}
 
 /** Press the header's Create button from elsewhere: it takes the focus first, so leaving it disarms it again. */
 function pressCreate() {
   const b = document.getElementById('plan-create')
-  b?.focus(); b?.click()
+  b?.focus()
+  b?.click()
 }
 
 /** A plan being read: its header, the board (the bar, the map) and the chat at the height they will have. */
 function PlanSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading the plan" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-4 border-b border-line px-4 py-2.5"><SkeletonBox className="h-6 w-48" /><SkeletonBox className="ml-auto h-6 w-60" /><SkeletonBox className="h-8 w-36" /></div>
+      <div className="flex items-center gap-4 border-b border-line px-4 py-2.5">
+        <SkeletonBox className="h-6 w-48" />
+        <SkeletonBox className="ml-auto h-6 w-60" />
+        <SkeletonBox className="h-8 w-36" />
+      </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col gap-3 bg-surface-2/40 px-4 py-3"><SkeletonBox className="h-7 w-2/3" /><SkeletonBox className="min-h-0 flex-1" delay={90} /></div>
-        <div className="h-1/3 min-h-65 max-h-115 shrink-0 space-y-3 border-t border-line px-4 py-3"><SkeletonBox className="h-6 w-full" /><SkeletonBox className="h-16 w-3/4" delay={90} /></div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 bg-surface-2/40 px-4 py-3">
+          <SkeletonBox className="h-7 w-2/3" />
+          <SkeletonBox className="min-h-0 flex-1" delay={90} />
+        </div>
+        <div className="h-1/3 min-h-65 max-h-115 shrink-0 space-y-3 border-t border-line px-4 py-3">
+          <SkeletonBox className="h-6 w-full" />
+          <SkeletonBox className="h-16 w-3/4" delay={90} />
+        </div>
       </div>
     </div>
   )
 }
 
-export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: Toast; /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void; /** the new design, when the view is too narrow for the panel beside the chart (under 1280px): the panel is a sheet */ asSheet?: boolean }) {
+export function PlanView({
+  id,
+  toast,
+  onBack,
+  asSheet,
+}: {
+  id: string
+  toast: Toast
+  /** the new design, when the list is a pane of its own: the way back to it */ onBack?: () => void
+  /** the new design, when the view is too narrow for the panel beside the chart (under 1280px): the panel is a sheet */ asSheet?: boolean
+}) {
   const nx = designNow() === 'next'
   const [createOpen, setCreateOpen] = useState(false)
   // the new design, the panel as a sheet (the list is a pane of its own too): open or not
@@ -77,7 +129,9 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
     if (!narrow || !sheet) return
     const f = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], :popover-open')) return
-      e.preventDefault(); e.stopPropagation(); setSheet(false)
+      e.preventDefault()
+      e.stopPropagation()
+      setSheet(false)
     }
     addEventListener('keydown', f, true)
     return () => removeEventListener('keydown', f, true)
@@ -91,24 +145,55 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
   const skills = useApi<{ name: string }[]>('/skills', { staleTime: 5 * 60_000 })
   const [teamsOn, setTeamsOn] = useState(false)
   const [cfg, setCfg] = useState<'open' | 'skill' | 'team'>()
-  const teams = useApi<{ teams: { id: string; key: string; name: string }[] }>(teamsOn || cfg || p?.team ? '/plans/teams' : undefined, { staleTime: 10 * 60_000 })
+  const teams = useApi<{ teams: { id: string; key: string; name: string }[] }>(
+    teamsOn || cfg || p?.team ? '/plans/teams' : undefined,
+    { staleTime: 10 * 60_000 },
+  )
   // the writes: each one through useAct (src/act.ts), the new plan put in the cache from its answer. What can come faster than
   // the server answers (a move on the board, a stepper clicked again) is queued so none is lost (acts.ts)
   const fail = (e: Error) => toast(e.message, 'error')
   const concat = (a: Op[], b: Op[]) => [...a, ...b]
   const sendOps = useQueued<Op[]>(id, '/edit', (ops) => ({ ops }), concat, fail)
-  const sendTried = useQueued<Op[]>(id, '/scenario', (ops) => ({ ops }), (_, next) => next, fail)
+  const sendTried = useQueued<Op[]>(
+    id,
+    '/scenario',
+    (ops) => ({ ops }),
+    (_, next) => next,
+    fail,
+  )
   const sendMore = useQueued<Op[]>(id, '/scenario/add', (ops) => ({ ops }), concat, fail)
   const orgSet = useRef(false)
-  const sendFields = useQueued<Parameters<SetPlan>[0]>(id, '', (v) => v, (a, b) => ({ ...a, ...b }), fail, () => { refresh('/plans'); if (orgSet.current) { orgSet.current = false; refresh(`${path}/checks`) } })
-  const say = useAct((text: string) => api(`${path}/say`, { text }) as Promise<Plan>, { apply: (r) => remember(path, r) })
-  const back = useAct((undo: boolean) => api(`${path}/${undo ? 'undo' : 'redo'}`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  const sendFields = useQueued<Parameters<SetPlan>[0]>(
+    id,
+    '',
+    (v) => v,
+    (a, b) => ({ ...a, ...b }),
+    fail,
+    () => {
+      refresh('/plans')
+      if (orgSet.current) {
+        orgSet.current = false
+        refresh(`${path}/checks`)
+      }
+    },
+  )
+  const say = useAct((text: string) => api(`${path}/say`, { text }) as Promise<Plan>, {
+    apply: (r) => remember(path, r),
+  })
+  const back = useAct((undo: boolean) => api(`${path}/${undo ? 'undo' : 'redo'}`, {}) as Promise<Plan>, {
+    apply: (r) => remember(path, r),
+  })
   const syncProject = useAct(() => api(`${path}/sync`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
-  const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, {
+    apply: (r) => remember(path, r),
+  })
   // how much of the plan you see: every stream as one line (overview), its tickets as pebbles (streams), or listed by
   // name (tickets); any single stream opens and closes on its own
   // the default: every ticket listed by name ('all' keeps it so as the draft adds epics)
-  const [compact, setCompact] = useState(false), [open, setOpen] = useState<Set<string> | 'all'>('all'), [legend, setLegend] = useState(false), [prdOn, setPrdOn] = useState(false)
+  const [compact, setCompact] = useState(false),
+    [open, setOpen] = useState<Set<string> | 'all'>('all'),
+    [legend, setLegend] = useState(false),
+    [prdOn, setPrdOn] = useState(false)
   const [colorBy, setColorBy] = useState<ColorBy>('epic')
   // the board and the conversation share the height: drag the line between them (double-click: back to the default)
   const [dock, setDock] = useState<number | undefined>(savedDock)
@@ -120,14 +205,26 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
     const box = split.current?.getBoundingClientRect()
     if (!box) return
     let last = dock
-    const move = (m: PointerEvent) => { last = Math.round(Math.min(Math.max(box.bottom - m.clientY, 180), box.height - 160)); setDock(last) }
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); keepDock(last) }
-    addEventListener('pointermove', move); addEventListener('pointerup', up)
+    const move = (m: PointerEvent) => {
+      last = Math.round(Math.min(Math.max(box.bottom - m.clientY, 180), box.height - 160))
+      setDock(last)
+    }
+    const up = () => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      keepDock(last)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
   }
   // its organization and the compliance profile its plans are checked against (its own, the shared one, or off)
-  const checks = useApi<{ org?: string; tracker?: 'linear' | 'github'; repo?: string; profile: Compliance }>(`/plans/${id}/checks`, { staleTime: 60_000 })
+  const checks = useApi<{ org?: string; tracker?: 'linear' | 'github'; repo?: string; profile: Compliance }>(
+    `/plans/${id}/checks`,
+    { staleTime: 60_000 },
+  )
   // where the tickets go: the organization's tracker (orgs.ts); GitHub issues in its repository, or Linear
-  const gh = checks.data?.tracker === 'github', where = gh ? 'GitHub' : 'Linear'
+  const gh = checks.data?.tracker === 'github',
+    where = gh ? 'GitHub' : 'Linear'
   const orgsQ = useApi<Org[]>('/orgs', { staleTime: 10 * 60_000 })
   const profile = checks.data?.profile
   // the draft as the board shows it: the planner's changes one at a time as they come in (yours at once), so each is seen
@@ -136,8 +233,12 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
   const wanted = useRef(new URLSearchParams(location.search).get('detail'))
   useEffect(() => {
     if (!p?.nodes.length || !wanted.current) return
-    const l = wanted.current; wanted.current = null
-    if (l === 'overview') { setCompact(true); setOpen(new Set()) }
+    const l = wanted.current
+    wanted.current = null
+    if (l === 'overview') {
+      setCompact(true)
+      setOpen(new Set())
+    }
     if (l === 'streams') setOpen(new Set())
     if (l === 'tickets') setOpen('all')
   }, [p?.nodes.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -160,178 +261,689 @@ export function PlanView({ id, toast, onBack, asSheet }: { id: string; toast: To
     // cutting a ticket and bringing it back are easy to do by a slip of the pointer: the toast says which and takes it back
     if (nx && m.op === 'move' && m.cut !== undefined) {
       const t = p.nodes.find((n) => n.id === m.id)?.title ?? 'The ticket'
-      toast(m.cut ? `Cut “${t}” from the plan` : `Brought “${t}” back`, 'ok', { undo: () => addTried([{ op: 'move', id: m.id, cut: !m.cut }]) })
+      toast(m.cut ? `Cut “${t}” from the plan` : `Brought “${t}” back`, 'ok', {
+        undo: () => addTried([{ op: 'move', id: m.id, cut: !m.cut }]),
+      })
     }
   }
   const shown = paced.length < tried.length ? applyAll(p, paced) : whatIf
   const fresh = paced.length < tried.length || paced.length === tried.length ? paced.at(-1) : undefined
   // what the board draws, with the obligations its workspace's profile adds to what isn't explored yet
   const board = withObligations(shown, profile)
-  const set: SetPlan = (v) => { if ('org' in v) orgSet.current = true; sendFields(v) }
+  const set: SetPlan = (v) => {
+    if ('org' in v) orgSet.current = true
+    sendFields(v)
+  }
   // said from where no button shows it (a stage, a play, an angle): the reason also as a toast
   const sayTo = say.elsewhere(toast)
-  const items = p.nodes.filter((n) => n.kind !== 'goal'), made = p.nodes.filter((n) => n.created).length
+  const items = p.nodes.filter((n) => n.kind !== 'goal'),
+    made = p.nodes.filter((n) => n.created).length
   const teamName = teams.data?.teams.find((t) => t.id === p.team)?.name
   // the fit: what the appetite holds, and whether the work left lands within it
-  const people = p.people ?? Math.max(1, p.project?.members ?? 1), pace = p.pace ?? 5
+  const people = p.people ?? Math.max(1, p.project?.members ?? 1),
+    pace = p.pace ?? 5
   const f = forecast(whatIf.nodes, people, pace, Date.now(), whatIf.links)
   const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
   const fits = appetiteEnd ? f.at <= appetiteEnd : undefined
   const streamIds = planStream(p.nodes, p.links, people, pace).streams.map((x) => x.id)
-  const openSet = open === 'all' ? new Set(planStream(shown.nodes, shown.links, people, pace).streams.map((x) => x.id)) : open
-  const level: Level | undefined = compact ? 'overview' : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x))) ? 'tickets' : open.size === 0 ? 'streams' : undefined
-  const setLevel = (l: Level) => { setCompact(l === 'overview'); setOpen(l === 'tickets' ? 'all' : new Set()) }
-  const toggle = (sid: string) => setOpen((o) => { const n = new Set(o === 'all' ? openSet : o); if (!n.delete(sid)) n.add(sid); return n })
-  const stages = stagesOf(p, fits, gh), stage = stages.find((s) => !s.done)
+  const openSet =
+    open === 'all' ? new Set(planStream(shown.nodes, shown.links, people, pace).streams.map((x) => x.id)) : open
+  const level: Level | undefined = compact
+    ? 'overview'
+    : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x)))
+      ? 'tickets'
+      : open.size === 0
+        ? 'streams'
+        : undefined
+  const setLevel = (l: Level) => {
+    setCompact(l === 'overview')
+    setOpen(l === 'tickets' ? 'all' : new Set())
+  }
+  const toggle = (sid: string) =>
+    setOpen((o) => {
+      const n = new Set(o === 'all' ? openSet : o)
+      if (!n.delete(sid)) n.add(sid)
+      return n
+    })
+  const stages = stagesOf(p, fits, gh),
+    stage = stages.find((s) => !s.done)
   const step = (s: Stage) => {
     // creating asks twice, on the header's own button: this step presses it (it then waits for the second press)
-    if (s.id === 'linear') return gh || p.team ? (nx && tried.length ? setCreateOpen(true) : pressCreate()) : (setTeamsOn(true), setCfg('team'))
+    if (s.id === 'linear')
+      return gh || p.team
+        ? nx && tried.length
+          ? setCreateOpen(true)
+          : pressCreate()
+        : (setTeamsOn(true), setCfg('team'))
     if (s.ask && !p.busy) void sayTo(s.ask)
   }
   const settings = (
     <div className={nx ? 'contents' : 'border-b border-line px-4 py-2 text-meta text-fg-3'}>
-      {!nx && <Button variant="bare" onClick={() => setCfg(cfg ? undefined : 'open')} aria-haspopup="dialog" className="flex w-full items-center gap-1.5 text-left hover:text-fg-1">
-        <span className="min-w-0 flex-1 truncate">{checks.data?.org && <>{checks.data.org}{profile?.off ? ' (compliance off)' : ''} · </>}<span className="capitalize">{p.method}</span> · {p.skill || 'Your planning skill'} · {gh ? `issues in ${checks.data?.repo ?? 'its repository'}` : p.project ? p.project.name : teamName ?? 'no Linear team yet'}</span>
-        <span className="text-accent-text">Change</span>
-      </Button>}
-      <Dialog open={!!cfg} onClose={() => setCfg(undefined)} title="How this plan is made" description="Its method, its planning skill and where its tickets go" size="md">
+      {!nx && (
+        <Button
+          variant="bare"
+          onClick={() => setCfg(cfg ? undefined : 'open')}
+          aria-haspopup="dialog"
+          className="flex w-full items-center gap-1.5 text-left hover:text-fg-1"
+        >
+          <span className="min-w-0 flex-1 truncate">
+            {checks.data?.org && (
+              <>
+                {checks.data.org}
+                {profile?.off ? ' (compliance off)' : ''} ·{' '}
+              </>
+            )}
+            <span className="capitalize">{p.method}</span> · {p.skill || 'Your planning skill'} ·{' '}
+            {gh
+              ? `issues in ${checks.data?.repo ?? 'its repository'}`
+              : p.project
+                ? p.project.name
+                : (teamName ?? 'no Linear team yet')}
+          </span>
+          <span className="text-accent-text">Change</span>
+        </Button>
+      )}
+      <Dialog
+        open={!!cfg}
+        onClose={() => setCfg(undefined)}
+        title="How this plan is made"
+        description="Its method, its planning skill and where its tickets go"
+        size="md"
+      >
         <div className="space-y-3 text-meta text-fg-3">
-          {(orgsQ.data?.length ?? 0) > 1 && <Chips label="Organization" value={checks.data?.org ?? ''} options={(orgsQ.data ?? []).map((o): [string, string] => [o.owner, o.personal ? `${o.owner} (you)` : o.owner])} onChange={(o) => void set({ org: o })} />}
-          <Chips label="Method" value={p.method} options={[['agile', 'Agile: epics of thin slices'], ['waterfall', 'Waterfall: phases in order']]} onChange={(m) => void set({ method: m })} />
-          <div><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Planning skill</p>
-            <InlineList value={p.skill ?? ''} options={[{ value: '', label: 'The one in Settings', hint: inSettings('skills', 'What each feature runs') }, ...(skills.data ?? []).map((x) => ({ value: x.name, label: x.name }))]} onPick={(v) => void set({ skill: v })} /></div>
-          {!p.project && !gh && <div><p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Linear team</p>
-            <InlineList value={p.team} empty={teams.isError ? 'Could not read your Linear teams' : teams.isLoading || !teams.data ? 'Reading your Linear teams…' : 'No teams'} options={(teams.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.key }))} onPick={(v) => { void set({ team: v }); if (cfg === 'team') setCfg(undefined) }} /></div>}
-          {!gh && checks.data?.org && <div className="border-t border-line pt-3"><PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} /></div>}
+          {(orgsQ.data?.length ?? 0) > 1 && (
+            <Chips
+              label="Organization"
+              value={checks.data?.org ?? ''}
+              options={(orgsQ.data ?? []).map((o): [string, string] => [
+                o.owner,
+                o.personal ? `${o.owner} (you)` : o.owner,
+              ])}
+              onChange={(o) => void set({ org: o })}
+            />
+          )}
+          <Chips
+            label="Method"
+            value={p.method}
+            options={[
+              ['agile', 'Agile: epics of thin slices'],
+              ['waterfall', 'Waterfall: phases in order'],
+            ]}
+            onChange={(m) => void set({ method: m })}
+          />
+          <div>
+            <p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Planning skill</p>
+            <InlineList
+              value={p.skill ?? ''}
+              options={[
+                { value: '', label: 'The one in Settings', hint: inSettings('skills', 'What each feature runs') },
+                ...(skills.data ?? []).map((x) => ({ value: x.name, label: x.name })),
+              ]}
+              onPick={(v) => void set({ skill: v })}
+            />
+          </div>
+          {!p.project && !gh && (
+            <div>
+              <p className="mb-1 font-semibold uppercase tracking-label text-fg-4">Linear team</p>
+              <InlineList
+                value={p.team}
+                empty={
+                  teams.isError
+                    ? 'Could not read your Linear teams'
+                    : teams.isLoading || !teams.data
+                      ? 'Reading your Linear teams…'
+                      : 'No teams'
+                }
+                options={(teams.data?.teams ?? []).map((t) => ({ value: t.id, label: t.name, hint: t.key }))}
+                onPick={(v) => {
+                  void set({ team: v })
+                  if (cfg === 'team') setCfg(undefined)
+                }}
+              />
+            </div>
+          )}
+          {!gh && checks.data?.org && (
+            <div className="border-t border-line pt-3">
+              <PlanningRules owner={checks.data.org} toast={toast} onChange={() => refresh(`/plans/${id}/rules`)} />
+            </div>
+          )}
         </div>
       </Dialog>
     </div>
   )
-  const OWN = 'inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40'
-  const nAsks = p.busy ? 0 : p.asks?.length ?? 0
+  const OWN =
+    'inline-flex items-center gap-1.5 rounded-ctl px-3 py-1.5 text-small font-semibold text-fg-1 ring-1 ring-line transition-colors hover:bg-hover disabled:opacity-40'
+  const nAsks = p.busy ? 0 : (p.asks?.length ?? 0)
   // the new design, narrow: the one way to the panel (chat, questions, brief)
-  const chatButton = narrow ? <Button variant={nAsks ? 'outline' : 'ghost'} size="sm" icon={MessageSquare} onClick={() => setSheet(true)} aria-haspopup="dialog">{nAsks ? `Chat ${nAsks}` : 'Chat'}</Button> : undefined
+  const chatButton = narrow ? (
+    <Button
+      variant={nAsks ? 'outline' : 'ghost'}
+      size="sm"
+      icon={MessageSquare}
+      onClick={() => setSheet(true)}
+      aria-haspopup="dialog"
+    >
+      {nAsks ? `Chat ${nAsks}` : 'Chat'}
+    </Button>
+  ) : undefined
   const planBar = (
-    <PlanBar after={chatButton} chip={{ stages, onStep: step, cut: whatIf.nodes.filter((n) => n.kind === 'ticket' && n.parent === LATER).map((n) => ({ id: n.id, title: `${n.created?.identifier ? `${n.created.identifier} ` : ''}${n.title}` })), onRestore: (id) => move({ op: 'move', id, cut: false }), onSelect: setSelected }} p={whatIf} set={set} say={sayTo} level={level} onLevel={setLevel} legend={legend} onLegend={() => setLegend(!legend)} prdOn={prdOn} onPrd={() => setPrdOn(!prdOn)}
-                                     status={<Readiness whatIf={whatIf} company={profile} checksOff={!!profile?.off} org={checks.data?.org} teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key} people={people} pace={pace} points={f.points} onAsk={(t) => void sayTo(t)} onSelect={setSelected}
-                                                onAdd={(ob) => void ops([{ op: 'add', id: `r-${ob.id}`, kind: 'ticket', title: ob.title, description: ob.why, parent: p.nodes.find((n) => n.kind === 'goal')?.id, covers: [ob.id], moscow: 'must' }])} />}
-                                     tools={<Plays p={p} whatIf={whatIf} people={people} pace={pace} busy={p.busy} onTry={addTried} onAsk={(t) => void sayTo(t)} colorBy={colorBy} onColorBy={setColorBy} />} />
+    <PlanBar
+      after={chatButton}
+      chip={{
+        stages,
+        onStep: step,
+        cut: whatIf.nodes
+          .filter((n) => n.kind === 'ticket' && n.parent === LATER)
+          .map((n) => ({ id: n.id, title: `${n.created?.identifier ? `${n.created.identifier} ` : ''}${n.title}` })),
+        onRestore: (id) => move({ op: 'move', id, cut: false }),
+        onSelect: setSelected,
+      }}
+      p={whatIf}
+      set={set}
+      say={sayTo}
+      level={level}
+      onLevel={setLevel}
+      legend={legend}
+      onLegend={() => setLegend(!legend)}
+      prdOn={prdOn}
+      onPrd={() => setPrdOn(!prdOn)}
+      status={
+        <Readiness
+          whatIf={whatIf}
+          company={profile}
+          checksOff={!!profile?.off}
+          org={checks.data?.org}
+          teamKey={teams.data?.teams.find((t) => t.id === p.team)?.key}
+          people={people}
+          pace={pace}
+          points={f.points}
+          onAsk={(t) => void sayTo(t)}
+          onSelect={setSelected}
+          onAdd={(ob) =>
+            void ops([
+              {
+                op: 'add',
+                id: `r-${ob.id}`,
+                kind: 'ticket',
+                title: ob.title,
+                description: ob.why,
+                parent: p.nodes.find((n) => n.kind === 'goal')?.id,
+                covers: [ob.id],
+                moscow: 'must',
+              },
+            ])
+          }
+        />
+      }
+      tools={
+        <Plays
+          p={p}
+          whatIf={whatIf}
+          people={people}
+          pace={pace}
+          busy={p.busy}
+          onTry={addTried}
+          onAsk={(t) => void sayTo(t)}
+          colorBy={colorBy}
+          onColorBy={setColorBy}
+        />
+      }
+    />
   )
   // where the tickets go: made already (said), being made, or the one button that makes them (asks twice)
   const create = (
     <>
-      {p.creating ? <span className="inline-flex items-center gap-1.5 text-small text-run-text"><Spinner size="sm" />Creating {made}/{p.nodes.length}…</span>
-          : made === p.nodes.length && made > 0 ? (gh && !p.ghProject
-            ? <Btn {...(nx ? { variant: 'outline', size: 'sm' } as const : { variant: 'bare', className: OWN })} icon={Flag} act={addToProject} disabled={p.busy}>Add to a GitHub project</Btn>
-            : p.ghProject ? <a href={p.ghProject.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small font-medium text-ok-text hover:underline"><Check className="size-4" />In its GitHub project<ExternalLink className="size-3" /></a>
-            : <span className="inline-flex items-center gap-1 text-small font-medium text-ok-text"><Check className="size-4" />{gh ? 'On GitHub' : 'In Linear'}</span>)
-          : gh || p.team
-            // asks twice (Confirm), then creates; the reason it failed is beside the button
-            ? <Confirm id="plan-create" {...(nx ? { variant: 'primary', size: 'sm' } as const : { variant: 'bare', className: OWN })} icon={Flag} disabled={!items.length || p.busy} tip={p.busy ? 'It is still drafting' : !items.length ? 'Nothing to create yet' : gh ? `As issues in ${checks.data?.repo ?? 'its repository'}` : undefined}
-                       confirm={`Confirm: ${p.nodes.length - made} ${gh ? 'on GitHub' : 'in Linear'}`} run={() => api(`${path}/create`, {}) as Promise<Plan>} onDone={(r) => remember(path, r)}>{made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`}</Confirm>
-            : <Btn {...(nx ? { variant: 'primary', size: 'sm' } as const : { variant: 'bare', className: OWN })} icon={Flag} disabled={!items.length || p.busy} tip={p.busy ? 'It is still drafting' : !items.length ? 'Nothing to create yet' : !p.project ? 'Pick the Linear team first' : undefined} onClick={() => { setTeamsOn(true); setCfg('team') }}>{made ? `Create the other ${p.nodes.length - made}` : `Create in ${where}`}</Btn>}
+      {p.creating ? (
+        <span className="inline-flex items-center gap-1.5 text-small text-run-text">
+          <Spinner size="sm" />
+          Creating {made}/{p.nodes.length}…
+        </span>
+      ) : made === p.nodes.length && made > 0 ? (
+        gh && !p.ghProject ? (
+          <Btn
+            {...(nx ? ({ variant: 'outline', size: 'sm' } as const) : { variant: 'bare', className: OWN })}
+            icon={Flag}
+            act={addToProject}
+            disabled={p.busy}
+          >
+            Add to a GitHub project
+          </Btn>
+        ) : p.ghProject ? (
+          <a
+            href={p.ghProject.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-small font-medium text-ok-text hover:underline"
+          >
+            <Check className="size-4" />
+            In its GitHub project
+            <ExternalLink className="size-3" />
+          </a>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-small font-medium text-ok-text">
+            <Check className="size-4" />
+            {gh ? 'On GitHub' : 'In Linear'}
+          </span>
+        )
+      ) : gh || p.team ? (
+        // asks twice (Confirm), then creates; the reason it failed is beside the button
+        <Confirm
+          id="plan-create"
+          {...(nx ? ({ variant: 'primary', size: 'sm' } as const) : { variant: 'bare', className: OWN })}
+          icon={Flag}
+          disabled={!items.length || p.busy}
+          tip={
+            p.busy
+              ? 'It is still drafting'
+              : !items.length
+                ? 'Nothing to create yet'
+                : gh
+                  ? `As issues in ${checks.data?.repo ?? 'its repository'}`
+                  : undefined
+          }
+          confirm={`Confirm: ${p.nodes.length - made} ${gh ? 'on GitHub' : 'in Linear'}`}
+          run={() => api(`${path}/create`, {}) as Promise<Plan>}
+          onDone={(r) => remember(path, r)}
+        >
+          {made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`}
+        </Confirm>
+      ) : (
+        <Btn
+          {...(nx ? ({ variant: 'primary', size: 'sm' } as const) : { variant: 'bare', className: OWN })}
+          icon={Flag}
+          disabled={!items.length || p.busy}
+          tip={
+            p.busy
+              ? 'It is still drafting'
+              : !items.length
+                ? 'Nothing to create yet'
+                : !p.project
+                  ? 'Pick the Linear team first'
+                  : undefined
+          }
+          onClick={() => {
+            setTeamsOn(true)
+            setCfg('team')
+          }}
+        >
+          {made ? `Create the other ${p.nodes.length - made}` : `Create in ${where}`}
+        </Btn>
+      )}
     </>
   )
   // the new design's head: the plan's name, how it stands, the one primary, and the rest in one menu
   const doneAll = made === p.nodes.length && made > 0
   const v = verdictOf(whatIf)
   const moreItems: MenuItem[] = [
-    { id: 'undo', label: 'Undo', icon: Undo2, keys: '⌘Z', disabled: !p.undo || p.busy || p.creating, onSelect: () => void back.elsewhere(toast)(true) },
-    { id: 'redo', label: 'Redo', icon: Redo2, keys: '⇧⌘Z', disabled: !p.redo || p.busy || p.creating, onSelect: () => void back.elsewhere(toast)(false) },
+    {
+      id: 'undo',
+      label: 'Undo',
+      icon: Undo2,
+      keys: '⌘Z',
+      disabled: !p.undo || p.busy || p.creating,
+      onSelect: () => void back.elsewhere(toast)(true),
+    },
+    {
+      id: 'redo',
+      label: 'Redo',
+      icon: Redo2,
+      keys: '⇧⌘Z',
+      disabled: !p.redo || p.busy || p.creating,
+      onSelect: () => void back.elsewhere(toast)(false),
+    },
     { separator: true },
-    ...(tried.length ? [{ id: 'discard', label: 'Discard the draft', icon: Trash2, danger: true, onSelect: () => { const kept = tried; setTried([]); toast('Draft discarded', 'ok', { undo: () => setTried(kept) }) } }] : []),
-    ...(tried.length && !doneAll && !p.creating ? [{ id: 'create', label: made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`, icon: Flag, disabled: !items.length || p.busy, onSelect: () => (gh || p.team ? setCreateOpen(true) : (setTeamsOn(true), setCfg('team'))) }] : []),
+    ...(tried.length
+      ? [
+          {
+            id: 'discard',
+            label: 'Discard the draft',
+            icon: Trash2,
+            danger: true,
+            onSelect: () => {
+              const kept = tried
+              setTried([])
+              toast('Draft discarded', 'ok', { undo: () => setTried(kept) })
+            },
+          },
+        ]
+      : []),
+    ...(tried.length && !doneAll && !p.creating
+      ? [
+          {
+            id: 'create',
+            label: made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`,
+            icon: Flag,
+            disabled: !items.length || p.busy,
+            onSelect: () => (gh || p.team ? setCreateOpen(true) : (setTeamsOn(true), setCfg('team'))),
+          },
+        ]
+      : []),
     ...(tried.length ? [{ separator: true as const }] : []),
-    ...(p.project ? [
-      { separator: true as const },
-      { id: 'sync', label: 'Sync with the project', icon: RefreshCw, hint: p.project.syncedAt ? `Synced ${new Date(p.project.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : p.project.name, disabled: p.busy || p.creating || syncProject.pending, onSelect: () => void syncProject.elsewhere(toast)() },
-      ...(p.project.url ? [{ id: 'project', label: `Open ${p.project.name} in Linear`, icon: ExternalLink, hint: p.project.lead ? 'You lead it' : 'Adds tickets only', onSelect: () => void window.open(p.project!.url, '_blank', 'noreferrer') }] : []),
-      { separator: true as const },
-    ] : []),
-    { id: 'key', label: legend ? 'Hide the key' : 'Show the key', hint: 'What the marks on the map mean', onSelect: () => setLegend(!legend) },
-    { id: 'prd', label: prdOn ? 'Back to the map' : 'The agreement (PRD)', hint: 'What product and engineering agreed', onSelect: () => setPrdOn(!prdOn) },
-    { id: 'rules', label: 'How this plan is made', hint: 'Method, planning skill, where its tickets go, the rules', onSelect: () => setCfg(cfg ? undefined : 'open') },
+    ...(p.project
+      ? [
+          { separator: true as const },
+          {
+            id: 'sync',
+            label: 'Sync with the project',
+            icon: RefreshCw,
+            hint: p.project.syncedAt
+              ? `Synced ${new Date(p.project.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+              : p.project.name,
+            disabled: p.busy || p.creating || syncProject.pending,
+            onSelect: () => void syncProject.elsewhere(toast)(),
+          },
+          ...(p.project.url
+            ? [
+                {
+                  id: 'project',
+                  label: `Open ${p.project.name} in Linear`,
+                  icon: ExternalLink,
+                  hint: p.project.lead ? 'You lead it' : 'Adds tickets only',
+                  onSelect: () => void window.open(p.project!.url, '_blank', 'noreferrer'),
+                },
+              ]
+            : []),
+          { separator: true as const },
+        ]
+      : []),
+    {
+      id: 'key',
+      label: legend ? 'Hide the key' : 'Show the key',
+      hint: 'What the marks on the map mean',
+      onSelect: () => setLegend(!legend),
+    },
+    {
+      id: 'prd',
+      label: prdOn ? 'Back to the map' : 'The agreement (PRD)',
+      hint: 'What product and engineering agreed',
+      onSelect: () => setPrdOn(!prdOn),
+    },
+    {
+      id: 'rules',
+      label: 'How this plan is made',
+      hint: 'Method, planning skill, where its tickets go, the rules',
+      onSelect: () => setCfg(cfg ? undefined : 'open'),
+    },
   ]
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {nx && <>
-        <History p={p} onBack={back.elsewhere(toast)} keysOnly />
-        <PageHead lead={onBack && <Button variant="ghost" size="sm" icon={ArrowLeft} label="All plans" onClick={onBack} />}
-                  name={<input defaultValue={p.title} key={p.id} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })} aria-label="Plan name"
-                               className="-mx-1.5 w-full rounded-chip bg-transparent px-1.5 text-title font-semibold text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50" />}
-                  sub={whatIf.nodes.length ? <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>{v.verdict}</span> : undefined}
-                  primary={p.creating ? create : tried.length ? <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} /> : create}
-                  more={moreItems} moreLabel="More about this plan"
-                  help={{ what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.', keys: [['⌘Z / ⇧⌘Z', 'undo and redo a change'], ['Esc', 'closes the chat when it is a sheet'], ['drag', 'a ticket to move it, or to the foot to cut it']] }} />
-        <Dialog open={createOpen && !!tried.length && !doneAll} onClose={() => setCreateOpen(false)} title={`Create ${gh ? 'on' : 'in'} ${where}`} description="The draft is not applied yet: only what is in the plan is created." size="sm">{create}</Dialog>
-      </>}
-      {!nx && <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
-        <input defaultValue={p.title} key={p.id} onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })} aria-label="Plan name"
-               className="-mx-1 min-w-35 flex-1 rounded-chip bg-transparent px-1 text-title font-semibold tracking-tight text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50" />
-        <History p={p} onBack={back.elsewhere(toast)} />
-        <StageBar stages={stages} onStep={step} />
-        {create}
-      </header>}
+      {nx && (
+        <>
+          <History p={p} onBack={back.elsewhere(toast)} keysOnly />
+          <PageHead
+            lead={onBack && <Button variant="ghost" size="sm" icon={ArrowLeft} label="All plans" onClick={onBack} />}
+            name={
+              <input
+                defaultValue={p.title}
+                key={p.id}
+                onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })}
+                aria-label="Plan name"
+                className="-mx-1.5 w-full rounded-chip bg-transparent px-1.5 text-title font-semibold text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50"
+              />
+            }
+            sub={
+              whatIf.nodes.length ? (
+                <span className={v.tone === 'bad' ? 'text-fail-text' : v.tone === 'ok' ? 'text-ok-text' : ''}>
+                  {v.verdict}
+                </span>
+              ) : undefined
+            }
+            primary={
+              p.creating ? (
+                create
+              ) : tried.length ? (
+                <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
+              ) : (
+                create
+              )
+            }
+            more={moreItems}
+            moreLabel="More about this plan"
+            help={{
+              what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.',
+              keys: [
+                ['⌘Z / ⇧⌘Z', 'undo and redo a change'],
+                ['Esc', 'closes the chat when it is a sheet'],
+                ['drag', 'a ticket to move it, or to the foot to cut it'],
+              ],
+            }}
+          />
+          <Dialog
+            open={createOpen && !!tried.length && !doneAll}
+            onClose={() => setCreateOpen(false)}
+            title={`Create ${gh ? 'on' : 'in'} ${where}`}
+            description="The draft is not applied yet: only what is in the plan is created."
+            size="sm"
+          >
+            {create}
+          </Dialog>
+        </>
+      )}
+      {!nx && (
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
+          <input
+            defaultValue={p.title}
+            key={p.id}
+            onBlur={(e) => e.target.value.trim() && e.target.value !== p.title && set({ title: e.target.value })}
+            aria-label="Plan name"
+            className="-mx-1 min-w-35 flex-1 rounded-chip bg-transparent px-1 text-title font-semibold tracking-tight text-fg-1 outline-none hover:bg-hover focus-visible:bg-surface-1 focus-visible:ring-2 focus-visible:ring-accent/50"
+          />
+          <History p={p} onBack={back.elsewhere(toast)} />
+          <StageBar stages={stages} onStep={step} />
+          {create}
+        </header>
+      )}
       {nx && (
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <section aria-label="The plan" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2/40">
-            {whatIf.nodes.length > 0 ? planBar : <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5"><span className="flex-1" /><PlanChip stages={stages} onStep={step} />{chatButton}</div>}
-            {tried.length > 0 && <ScenarioBar line p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
+            {whatIf.nodes.length > 0 ? (
+              planBar
+            ) : (
+              <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-5">
+                <span className="flex-1" />
+                <PlanChip stages={stages} onStep={step} />
+                {chatButton}
+              </div>
+            )}
+            {tried.length > 0 && (
+              <ScenarioBar
+                line
+                p={p}
+                whatIf={whatIf}
+                people={people}
+                pace={pace}
+                toast={toast}
+                onSet={setTried}
+                gh={gh}
+              />
+            )}
             <div className="relative min-h-56 flex-1">
-              {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
+              {prdOn ? (
+                <PrdPanel p={p} say={sayTo} />
+              ) : !shown.nodes.length ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                   <Sparkles className="size-7 text-accent-text" />
-                  <p className="text-body font-semibold text-fg-1">{p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}</p>
-                  {!(p.busy || tried.length) && <p className="max-w-sm text-small text-fg-3">Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the time it is worth marked.</p>}
+                  <p className="text-body font-semibold text-fg-1">
+                    {p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}
+                  </p>
+                  {!(p.busy || tried.length) && (
+                    <p className="max-w-sm text-small text-fg-3">
+                      Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and
+                      the time it is worth marked.
+                    </p>
+                  )}
                 </div>
-              ) : <PlanStream p={board} noGaps narrow={narrow} base={tried.length ? p : undefined} draft={paced} fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined} onMove={p.creating ? undefined : move} colorBy={colorBy} people={people} pace={pace} selected={selected} onSelect={setSelected} onExplore={(g) => !p.busy && void sayTo(explore(g))} compact={compact} open={compact ? new Set() : openSet} onToggle={toggle} legend={legend} />}
-              {selected && <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />}
+              ) : (
+                <PlanStream
+                  p={board}
+                  noGaps
+                  narrow={narrow}
+                  base={tried.length ? p : undefined}
+                  draft={paced}
+                  fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined}
+                  onMove={p.creating ? undefined : move}
+                  colorBy={colorBy}
+                  people={people}
+                  pace={pace}
+                  selected={selected}
+                  onSelect={setSelected}
+                  onExplore={(g) => !p.busy && void sayTo(explore(g))}
+                  compact={compact}
+                  open={compact ? new Set() : openSet}
+                  onToggle={toggle}
+                  legend={legend}
+                />
+              )}
+              {selected && (
+                <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />
+              )}
             </div>
           </section>
-          {narrow && sheet && <div role="presentation" onClick={() => setSheet(false)} className="absolute inset-0 z-20 bg-surface-2/70" />}
+          {narrow && sheet && (
+            <div
+              role="presentation"
+              onClick={() => setSheet(false)}
+              className="absolute inset-0 z-20 bg-surface-2/70"
+            />
+          )}
           {/* beside the chart, one panel (chat, questions or brief); in a narrow window the same panel is a sheet over its right edge, kept mounted so what you typed stays */}
-          <section aria-label="Chat" style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }} 
-                   className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}>
-            {narrow && <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2"><span className="text-small font-semibold text-fg-1">{(ptab ?? (nAsks ? 'asks' : 'chat')) === 'asks' ? `Questions${nAsks ? ` ${nAsks}` : ''}` : (ptab ?? 'chat') === 'brief' ? 'Brief' : 'Chat'}</span><Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} /></div>}
+          <section
+            aria-label="Chat"
+            style={narrow ? undefined : { width: 'clamp(340px, 30%, 440px)' }}
+            className={`min-h-0 flex-col border-l border-line bg-surface-1 ${narrow ? `absolute inset-y-0 right-0 z-30 w-full max-w-md shadow-e3 ${sheet ? 'flex' : 'hidden'}` : 'flex shrink-0'}`}
+          >
+            {narrow && (
+              <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-5 pr-2">
+                <span className="text-small font-semibold text-fg-1">
+                  {(ptab ?? (nAsks ? 'asks' : 'chat')) === 'asks'
+                    ? `Questions${nAsks ? ` ${nAsks}` : ''}`
+                    : (ptab ?? 'chat') === 'brief'
+                      ? 'Brief'
+                      : 'Chat'}
+                </span>
+                <Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} />
+              </div>
+            )}
             {!narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
             {p.vision && <VisionCard p={p} set={set} toast={toast} />}
-            <Chat narrow={narrow} shown={!narrow || sheet} tab={ptab} onTab={setPtab} calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
+            <Chat
+              narrow={narrow}
+              shown={!narrow || sheet}
+              tab={ptab}
+              onTab={setPtab}
+              calm={tried.length > 0}
+              p={p}
+              toast={toast}
+              say={say}
+              stage={stage}
+              settings={settings}
+              onSelect={setSelected}
+              onReplay={replayFrom}
+              angles={board.gaps ?? []}
+              onExplore={(g) => !p.busy && void sayTo(explore(g))}
+            />
           </section>
         </div>
       )}
-      {!nx && <>
-      {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
-      <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto xl:overflow-hidden">
-        <section aria-label="The plan" className="relative flex min-h-min min-w-0 flex-[1.2] flex-col bg-surface-2/40 xl:min-h-0 xl:overflow-y-auto max-lg:flex-none max-lg:border-b max-lg:border-line lg:flex-1">
-          {!nx && whatIf.nodes.length > 0 && planBar}
-          {!nx && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
-          {!nx && tried.length > 0 && <ScenarioBar p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />}
-          {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
-          <div className="relative min-h-96 flex-1 xl:min-h-56 max-lg:h-110 max-lg:flex-none">
-            {/* the plan, or the draft on top of it: a first draft (nothing applied yet) is drawn too, not only once applied */}
-            {prdOn ? <PrdPanel p={p} say={sayTo} /> : !shown.nodes.length ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-                <Sparkles className="size-7 text-accent-text" />
-                <p className="text-body font-semibold text-fg-1">{p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}</p>
-                {!(p.busy || tried.length) && <p className="max-w-sm text-small text-fg-3">Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and the time it is worth marked.</p>}
+      {!nx && (
+        <>
+          {/* the board on top, the conversation docked under it (on a phone: the conversation alone) */}
+          <div ref={split} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto xl:overflow-hidden">
+            <section
+              aria-label="The plan"
+              className="relative flex min-h-min min-w-0 flex-[1.2] flex-col bg-surface-2/40 xl:min-h-0 xl:overflow-y-auto max-lg:flex-none max-lg:border-b max-lg:border-line lg:flex-1"
+            >
+              {!nx && whatIf.nodes.length > 0 && planBar}
+              {!nx && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
+              {!nx && tried.length > 0 && (
+                <ScenarioBar p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} onSet={setTried} gh={gh} />
+              )}
+              {/* beside the conversation (lg) the map takes what is left; stacked over it (a narrow window) it keeps a height of its own and the section scrolls */}
+              <div className="relative min-h-96 flex-1 xl:min-h-56 max-lg:h-110 max-lg:flex-none">
+                {/* the plan, or the draft on top of it: a first draft (nothing applied yet) is drawn too, not only once applied */}
+                {prdOn ? (
+                  <PrdPanel p={p} say={sayTo} />
+                ) : !shown.nodes.length ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                    <Sparkles className="size-7 text-accent-text" />
+                    <p className="text-body font-semibold text-fg-1">
+                      {p.busy || tried.length ? 'Drawing the plan…' : 'The plan draws itself here'}
+                    </p>
+                    {!(p.busy || tried.length) && (
+                      <p className="max-w-sm text-small text-fg-3">
+                        Each epic a stream flowing into the goal, its tickets along it when they would be worked on, and
+                        the time it is worth marked.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <PlanStream
+                    p={board}
+                    noGaps={wide}
+                    base={tried.length ? p : undefined}
+                    draft={paced}
+                    fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined}
+                    onMove={p.creating ? undefined : move}
+                    colorBy={colorBy}
+                    people={people}
+                    pace={pace}
+                    selected={selected}
+                    onSelect={setSelected}
+                    onExplore={(g) => !p.busy && void sayTo(explore(g))}
+                    compact={compact}
+                    open={compact ? new Set() : openSet}
+                    onToggle={toggle}
+                    legend={legend}
+                  />
+                )}
+                {selected && (
+                  <Inspector
+                    p={whatIf}
+                    id={selected}
+                    onOps={ops}
+                    onMove={move}
+                    onClose={() => setSelected(undefined)}
+                  />
+                )}
               </div>
-            ) : <PlanStream p={board} noGaps={wide} base={tried.length ? p : undefined} draft={paced} fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined} onMove={p.creating ? undefined : move} colorBy={colorBy} people={people} pace={pace} selected={selected} onSelect={setSelected} onExplore={(g) => !p.busy && void sayTo(explore(g))} compact={compact} open={compact ? new Set() : openSet} onToggle={toggle} legend={legend} />}
-            {selected && <Inspector p={whatIf} id={selected} onOps={ops} onMove={move} onClose={() => setSelected(undefined)} />}
+            </section>
+            <Tip text="Drag to resize · double-click to reset">
+              <div
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Resize the board and the conversation"
+                onPointerDown={dragDock}
+                onDoubleClick={() => {
+                  setDock(undefined)
+                  keepDock()
+                }}
+                className="group relative hidden h-px shrink-0 cursor-row-resize bg-line lg:block"
+              >
+                <span className="absolute inset-x-0 -bottom-1.5 -top-1.5 group-hover:bg-accent/20" />
+              </div>
+            </Tip>
+            <section
+              aria-label="Chat"
+              style={dock ? ({ '--dock': `${dock}px` } as React.CSSProperties) : undefined}
+              className={`flex min-h-0 shrink-0 flex-col bg-surface-1/60 max-lg:h-110 lg:flex-none ${dock ? 'lg:h-[var(--dock)]' : 'lg:h-[clamp(340px,36%,460px)] xl:h-[clamp(260px,34%,460px)]'}`}
+            >
+              {p.vision && <VisionCard p={p} set={set} toast={toast} />}
+              <Chat
+                calm={tried.length > 0}
+                p={p}
+                toast={toast}
+                say={say}
+                stage={stage}
+                settings={settings}
+                onSelect={setSelected}
+                onReplay={replayFrom}
+                angles={board.gaps ?? []}
+                onExplore={(g) => !p.busy && void sayTo(explore(g))}
+              />
+            </section>
           </div>
-        </section>
-        <Tip text="Drag to resize · double-click to reset">
-          <div role="separator" aria-orientation="horizontal" aria-label="Resize the board and the conversation" onPointerDown={dragDock} onDoubleClick={() => { setDock(undefined); keepDock() }}
-               className="group relative hidden h-px shrink-0 cursor-row-resize bg-line lg:block">
-            <span className="absolute inset-x-0 -bottom-1.5 -top-1.5 group-hover:bg-accent/20" />
-          </div>
-        </Tip>
-        <section aria-label="Chat" style={dock ? ({ '--dock': `${dock}px` } as React.CSSProperties) : undefined}
-                 className={`flex min-h-0 shrink-0 flex-col bg-surface-1/60 max-lg:h-110 lg:flex-none ${dock ? 'lg:h-[var(--dock)]' : 'lg:h-[clamp(340px,36%,460px)] xl:h-[clamp(260px,34%,460px)]'}`}>
-          {p.vision && <VisionCard p={p} set={set} toast={toast} />}
-          <Chat calm={tried.length > 0} p={p} toast={toast} say={say} stage={stage} settings={settings} onSelect={setSelected} onReplay={replayFrom} angles={board.gaps ?? []} onExplore={(g) => !p.busy && void sayTo(explore(g))} />
-        </section>
-      </div>
-      </>}
+        </>
+      )}
     </div>
   )
 }

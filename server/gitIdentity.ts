@@ -5,7 +5,11 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
-const get = (k: string) => run('git', ['config', '--global', '--get', k], { timeout: 5000 }).then((r) => r.stdout.trim(), () => '')
+const get = (k: string) =>
+  run('git', ['config', '--global', '--get', k], { timeout: 5000 }).then(
+    (r) => r.stdout.trim(),
+    () => '',
+  )
 
 export async function gitIdentity(): Promise<void> {
   const token = process.env.GITHUB_TOKEN
@@ -14,8 +18,11 @@ export async function gitIdentity(): Promise<void> {
   const want = { name: name || process.env.GIT_AUTHOR_NAME || '', email: email || process.env.GIT_AUTHOR_EMAIL || '' }
   if (name && email) return
   if (!want.name || !want.email) {
-    const r = await fetch('https://api.github.com/user', { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
-    const u = r?.ok ? await r.json().catch(() => ({})) as { login?: string; name?: string; id?: number } : {}
+    const r = await fetch('https://api.github.com/user', {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => undefined)
+    const u = r?.ok ? ((await r.json().catch(() => ({}))) as { login?: string; name?: string; id?: number }) : {}
     if (!u.login) return
     want.name ||= u.name || u.login
     want.email ||= `${u.id}+${u.login}@users.noreply.github.com`
@@ -24,5 +31,7 @@ export async function gitIdentity(): Promise<void> {
     if (!name) await run('git', ['config', '--global', 'user.name', want.name], { timeout: 5000 })
     if (!email) await run('git', ['config', '--global', 'user.email', want.email], { timeout: 5000 })
     console.log(`git: agents commit as ${want.name} <${want.email}>`)
-  } catch (e) { console.error('git: could not set who commits:', (e as Error).message) }
+  } catch (e) {
+    console.error('git: could not set who commits:', (e as Error).message)
+  }
 }

@@ -10,7 +10,9 @@ const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id 
 /** Your PRs: the most waiting on you first, then the newest. Not by updatedAt: every push or reply the agent makes
  *  moves it, so rows climbed and sank while it worked. */
 export const minePrOrder = (a: MinePr, b: MinePr) =>
-  (b.awaiting ?? b.unresolved ?? 0) - (a.awaiting ?? a.unresolved ?? 0) || b.createdAt.localeCompare(a.createdAt) || byId(a, b)
+  (b.awaiting ?? b.unresolved ?? 0) - (a.awaiting ?? a.unresolved ?? 0) ||
+  b.createdAt.localeCompare(a.createdAt) ||
+  byId(a, b)
 
 /** Reviews: in the order they came in. */
 export const reviewPrOrder = (a: ReviewPr, b: ReviewPr) => a.firstSeenAt.localeCompare(b.firstSeenAt) || byId(a, b)

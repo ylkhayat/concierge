@@ -6,7 +6,8 @@ import { test } from 'node:test'
 
 test('no two routes share a method and a path', () => {
   const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8')
-  const seen = new Map<string, number>(), twice: string[] = []
+  const seen = new Map<string, number>(),
+    twice: string[] = []
   for (const m of src.matchAll(/^app\.(get|post|put|patch|delete)\('([^']+)'/gm)) {
     const k = `${m[1].toUpperCase()} ${m[2]}`
     seen.set(k, (seen.get(k) ?? 0) + 1)

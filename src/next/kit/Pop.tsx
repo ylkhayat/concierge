@@ -5,7 +5,14 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { anchorTo, hide, showAt, type Place } from '../../design/pop.ts'
 
-export function Pop({ label, name, children, place = { side: 'top', align: 'start' }, disabled, wide }: {
+export function Pop({
+  label,
+  name,
+  children,
+  place = { side: 'top', align: 'start' },
+  disabled,
+  wide,
+}: {
   /** a wider, taller panel (what a chip holds in sections) */
   wide?: boolean
   /** the chip's text; the panel's accessible name */
@@ -17,17 +24,44 @@ export function Pop({ label, name, children, place = { side: 'top', align: 'star
   disabled?: boolean
 }) {
   const id = 'pop' + useId().replace(/[^a-zA-Z0-9]/g, '')
-  const btn = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null),
+    pop = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  useLayoutEffect(() => { if (pop.current && btn.current) anchorTo(pop.current, btn.current, place) })
+  useLayoutEffect(() => {
+    if (pop.current && btn.current) anchorTo(pop.current, btn.current, place)
+  })
   return (
     <>
-      <Button ref={btn} variant="ghost" size="sm" popoverTarget={id} aria-expanded={open} aria-controls={id} aria-haspopup="dialog" disabled={disabled}
-              onClick={(e) => { e.preventDefault(); if (pop.current?.matches(':popover-open')) hide(pop.current); else if (pop.current && btn.current) showAt(pop.current, btn.current, place) }}
-              className={open ? 'bg-fill-strong' : ''}>{label}<ChevronDown aria-hidden className="size-3.5 text-fg-4" /></Button>
-      <div ref={pop} id={id} popover="auto" role="dialog" aria-label={name ?? (typeof label === 'string' ? label : 'Details')}
-           onToggle={(e) => setOpen((e.nativeEvent as ToggleEvent).newState === 'open')}
-           className={`pop flex max-w-full flex-col overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2 ${wide ? 'max-h-144 w-96' : 'max-h-80 w-80'}`}>{children}</div>
+      <Button
+        ref={btn}
+        variant="ghost"
+        size="sm"
+        popoverTarget={id}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={(e) => {
+          e.preventDefault()
+          if (pop.current?.matches(':popover-open')) hide(pop.current)
+          else if (pop.current && btn.current) showAt(pop.current, btn.current, place)
+        }}
+        className={open ? 'bg-fill-strong' : ''}
+      >
+        {label}
+        <ChevronDown aria-hidden className="size-3.5 text-fg-4" />
+      </Button>
+      <div
+        ref={pop}
+        id={id}
+        popover="auto"
+        role="dialog"
+        aria-label={name ?? (typeof label === 'string' ? label : 'Details')}
+        onToggle={(e) => setOpen((e.nativeEvent as ToggleEvent).newState === 'open')}
+        className={`pop flex max-w-full flex-col overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2 ${wide ? 'max-h-144 w-96' : 'max-h-80 w-80'}`}
+      >
+        {children}
+      </div>
     </>
   )
 }

@@ -2,52 +2,166 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { audit, type Facts } from './audit.ts'
 
-const facts = (o: Partial<Facts>): Facts => ({ goes: {}, watches: {}, replies: {}, holder: () => ({ state: 'done' }), running: () => false, sides: [], ...o })
+const facts = (o: Partial<Facts>): Facts => ({
+  goes: {},
+  watches: {},
+  replies: {},
+  holder: () => ({ state: 'done' }),
+  running: () => false,
+  sides: [],
+  ...o,
+})
 const go = (steps: any[]) => ({ id: 'g', dir: 'd', at: '2026-01-01T00:00:00Z', results: [], steps })
 
 test('a clean state has no findings', () => {
-  assert.deepEqual(audit(facts({ goes: { a: go([{ i: 0, act: 'job', text: 'x', state: 'running', watch: 'w1' }, { i: 1, act: 'agent', text: 'y', state: 'sent' }]) as any, }, watches: { w1: { id: 'w1', key: 'a', check: 'true', group: 'g' } as any } })), [])
+  assert.deepEqual(
+    audit(
+      facts({
+        goes: {
+          a: go([
+            { i: 0, act: 'job', text: 'x', state: 'running', watch: 'w1' },
+            { i: 1, act: 'agent', text: 'y', state: 'sent' },
+          ]) as any,
+        },
+        watches: { w1: { id: 'w1', key: 'a', check: 'true', group: 'g' } as any },
+      }),
+    ),
+    [],
+  )
 })
 
 test('a step going with nothing behind it is found, with its fix', () => {
-  const f = audit(facts({ goes: { a: go([{ i: 0, act: 'job', text: 'eval', state: 'running', watch: 'gone' }, { i: 1, act: 'side', text: 'q', state: 'running', run: 'r1' }, { i: 2, act: 'action', text: 'z', state: 'running', op: 'o1' }]) as any }, running: (id) => id === 'o1' }))
-  assert.deepEqual(f.map((x) => [x.rule, x.fix]), [['stuck-step', { kind: 'fail-step', go: 'a', step: 0 }], ['stuck-step', { kind: 'fail-step', go: 'a', step: 1 }]])
+  const f = audit(
+    facts({
+      goes: {
+        a: go([
+          { i: 0, act: 'job', text: 'eval', state: 'running', watch: 'gone' },
+          { i: 1, act: 'side', text: 'q', state: 'running', run: 'r1' },
+          { i: 2, act: 'action', text: 'z', state: 'running', op: 'o1' },
+        ]) as any,
+      },
+      running: (id) => id === 'o1',
+    }),
+  )
+  assert.deepEqual(
+    f.map((x) => [x.rule, x.fix]),
+    [
+      ['stuck-step', { kind: 'fail-step', go: 'a', step: 0 }],
+      ['stuck-step', { kind: 'fail-step', go: 'a', step: 1 }],
+    ],
+  )
 })
 
 test('a watch for a closed PR, a gone run or a stopped one is an orphan; a plain watch of a finished run is not', () => {
-  const holder = (k: string) => (k === 'closed' ? { state: 'done', closed: true } : k === 'gone' ? undefined : k === 'stopped' ? { state: 'cancelled' } : { state: 'done' })
+  const holder = (k: string) =>
+    k === 'closed'
+      ? { state: 'done', closed: true }
+      : k === 'gone'
+        ? undefined
+        : k === 'stopped'
+          ? { state: 'cancelled' }
+          : { state: 'done' }
   const w = (id: string, key: string, group?: string) => ({ id, key, check: 'c', ...(group && { group }) }) as any
-  const f = audit(facts({ holder, watches: { a: w('a', 'closed'), b: w('b', 'gone'), c: w('c', 'stopped', 'g'), d: w('d', 'ok', 'g') } }))
-  assert.deepEqual(f.map((x) => x.fix), [{ kind: 'end-watch', watch: 'a' }, { kind: 'end-watch', watch: 'b' }, { kind: 'end-watch', watch: 'c' }])
+  const f = audit(
+    facts({
+      holder,
+      watches: { a: w('a', 'closed'), b: w('b', 'gone'), c: w('c', 'stopped', 'g'), d: w('d', 'ok', 'g') },
+    }),
+  )
+  assert.deepEqual(
+    f.map((x) => x.fix),
+    [
+      { kind: 'end-watch', watch: 'a' },
+      { kind: 'end-watch', watch: 'b' },
+      { kind: 'end-watch', watch: 'c' },
+    ],
+  )
 })
 
 test('two replies of ours on one thread within the hour are reported; a later round is not', () => {
-  const r = (id: string, comment: number, endedAt: string) => ({ id, pr: 'o/r#1', comment, body: 'b', at: endedAt, endedAt, state: 'posted' }) as any
-  const f = audit(facts({ replies: { a: r('a', 5, '2026-01-01T10:00:00Z'), b: r('b', 5, '2026-01-01T10:05:00Z'), c: r('c', 6, '2026-01-01T10:00:00Z'), d: r('d', 6, '2026-01-02T10:00:00Z') } }), Date.parse('2026-01-02T12:00:00Z'))
-  assert.deepEqual(f.map((x) => x.rule), ['double-reply'])
+  const r = (id: string, comment: number, endedAt: string) =>
+    ({ id, pr: 'o/r#1', comment, body: 'b', at: endedAt, endedAt, state: 'posted' }) as any
+  const f = audit(
+    facts({
+      replies: {
+        a: r('a', 5, '2026-01-01T10:00:00Z'),
+        b: r('b', 5, '2026-01-01T10:05:00Z'),
+        c: r('c', 6, '2026-01-01T10:00:00Z'),
+        d: r('d', 6, '2026-01-02T10:00:00Z'),
+      },
+    }),
+    Date.parse('2026-01-02T12:00:00Z'),
+  )
+  assert.deepEqual(
+    f.map((x) => x.rule),
+    ['double-reply'],
+  )
 })
 
 test('drafts held for a closed PR and a side quest of a stopped run are found', () => {
-  const f = audit(facts({ holder: (k) => (k === 'o/r#2' ? { state: 'done', closed: true } : k === 'exec:p' ? { state: 'cancelled' } : { state: 'done' }),
-    replies: { a: { id: 'a', pr: 'o/r#2', body: 'b', at: '1', state: 'draft' } as any }, sides: [{ id: 's', parent: 'exec:p', state: 'running' }] }))
+  const f = audit(
+    facts({
+      holder: (k) =>
+        k === 'o/r#2' ? { state: 'done', closed: true } : k === 'exec:p' ? { state: 'cancelled' } : { state: 'done' },
+      replies: { a: { id: 'a', pr: 'o/r#2', body: 'b', at: '1', state: 'draft' } as any },
+      sides: [{ id: 's', parent: 'exec:p', state: 'running' }],
+    }),
+  )
   assert.deepEqual(f.map((x) => x.rule).sort(), ['draft-on-closed', 'orphan-side'])
 })
 
 test('a CI watch that has seen no checks for a long time is named', async () => {
   const { audit } = await import('./audit.ts')
   const now = Date.parse('2026-12-09T12:00:00Z')
-  const w: any = { id: 'w1', key: 'o/r#1', repo: 'o/r', check: 'until CI is green on #1', then: 'x', every: 60, until: '2026-12-10T00:00:00Z', at: '2026-12-09T11:00:00Z', out: 'no checks on #1 yet', cond: { kind: 'ci-green', pr: 1, since: '2026-12-09T11:30:00Z' } }
-  const f = { goes: {}, watches: { w1: w }, replies: {}, holder: () => ({ state: 'done' }), running: () => false, sides: [] }
-  assert.deepEqual(audit(f, now).map((x) => x.rule), ['silent-ci'])
-  assert.deepEqual(audit(f, Date.parse('2026-12-09T11:40:00Z')).map((x) => x.rule), [])
+  const w: any = {
+    id: 'w1',
+    key: 'o/r#1',
+    repo: 'o/r',
+    check: 'until CI is green on #1',
+    then: 'x',
+    every: 60,
+    until: '2026-12-10T00:00:00Z',
+    at: '2026-12-09T11:00:00Z',
+    out: 'no checks on #1 yet',
+    cond: { kind: 'ci-green', pr: 1, since: '2026-12-09T11:30:00Z' },
+  }
+  const f = {
+    goes: {},
+    watches: { w1: w },
+    replies: {},
+    holder: () => ({ state: 'done' }),
+    running: () => false,
+    sides: [],
+  }
+  assert.deepEqual(
+    audit(f, now).map((x) => x.rule),
+    ['silent-ci'],
+  )
+  assert.deepEqual(
+    audit(f, Date.parse('2026-12-09T11:40:00Z')).map((x) => x.rule),
+    [],
+  )
 })
 
 test('a Work with two runs at once is named, on the first of them; one run, or ended ones, are not', () => {
   const t = { key: 'exec:t1', member: 'ticket:AB-1', state: 'running' as const, at: '2026-01-01T10:00:00Z' }
   const p = { key: 'o/r#12', member: 'pr:o/r#12', state: 'running' as const, at: '2026-01-01T11:00:00Z' }
-  const found = audit(facts({ works: [[{ ...p, key: 'o/r#11', member: 'pr:o/r#11', state: 'done' }, t, p], [{ ...t, key: 'exec:t2', member: 'ticket:AB-2' }]] }))
-  assert.deepEqual(found.map((x) => [x.rule, x.key, x.fix]), [['two-drivers', 'exec:t1', undefined]])
+  const found = audit(
+    facts({
+      works: [
+        [{ ...p, key: 'o/r#11', member: 'pr:o/r#11', state: 'done' }, t, p],
+        [{ ...t, key: 'exec:t2', member: 'ticket:AB-2' }],
+      ],
+    }),
+  )
+  assert.deepEqual(
+    found.map((x) => [x.rule, x.key, x.fix]),
+    [['two-drivers', 'exec:t1', undefined]],
+  )
   assert.match(found[0].what, /AB-1 and #12/)
-  assert.match(audit(facts({ works: [[p, { ...t, key: 'exec:k', member: 'pr:o/r#12', stack: true }]] }))[0].what, /#12 and the stack's run/)
+  assert.match(
+    audit(facts({ works: [[p, { ...t, key: 'exec:k', member: 'pr:o/r#12', stack: true }]] }))[0].what,
+    /#12 and the stack's run/,
+  )
   assert.deepEqual(audit(facts({ works: [[t, { ...p, state: 'done' }], []] })), [])
 })

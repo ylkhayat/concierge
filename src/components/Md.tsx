@@ -13,7 +13,12 @@ export const Md = memo(MdImpl) // the same text renders once: a feed re-renderin
 function MdImpl({ text, className = '' }: { text: string; className?: string }) {
   return (
     <div className={`prose ${className}`}>
-      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={{ a: ({ node: _, href, ...p }) => <a {...p} href={href && here(href)} target="_blank" rel="noreferrer" /> }}>
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        components={{
+          a: ({ node: _, href, ...p }) => <a {...p} href={href && here(href)} target="_blank" rel="noreferrer" />,
+        }}
+      >
         {linearMd(hereIn(text))}
       </Markdown>
     </div>

@@ -19,29 +19,46 @@ export type Roles = { joined: Role[]; setups: Partial<Record<Role, Setup>>; skil
 
 export const roles = (): Roles => (state.roles ??= { joined: ['developer'], setups: {}, skills: {} })
 const asRole = new AsyncLocalStorage<Role | undefined>()
-export const withRole = <T,>(header: string | undefined, f: () => T) => asRole.run(ROLE_IDS.includes(header as Role) ? header as Role : undefined, f)
+export const withRole = <T>(header: string | undefined, f: () => T) =>
+  asRole.run(ROLE_IDS.includes(header as Role) ? (header as Role) : undefined, f)
 /** The role of the request in progress, else the first you joined (what you signed up as). */
 export const currentRole = (): Role => asRole.getStore() ?? roles().joined[0] ?? 'developer'
 
 const BASE: Record<Slot, () => string> = {
-  review: () => config.agent.review.command, revise: () => config.agent.revise.command, exec: () => config.exec.command, plan: () => skillFor('plan'),
+  review: () => config.agent.review.command,
+  revise: () => config.agent.revise.command,
+  exec: () => config.exec.command,
+  plan: () => skillFor('plan'),
 }
 /** What a role runs for a slot: its own, else the developer's. */
-export const slot = (s: Slot, role: Role = currentRole()) => (role !== 'developer' && roles().setups[role]?.slots?.[s]) || BASE[s]()
-export const baseSlots = () => Object.fromEntries(Object.entries(BASE).map(([k, f]) => [k, f()])) as Record<Slot, string>
+export const slot = (s: Slot, role: Role = currentRole()) =>
+  (role !== 'developer' && roles().setups[role]?.slots?.[s]) || BASE[s]()
+export const baseSlots = () =>
+  Object.fromEntries(Object.entries(BASE).map(([k, f]) => [k, f()])) as Record<Slot, string>
 
 // the planning skill belongs to product; any other skill, to the role you signed up as, until you say otherwise
 /** Who a skill belongs to; a skill a role's slot names is that role's. */
 export function ownerOf(name: string): Owner {
   const r = roles()
   if (r.skills[name]) return r.skills[name]
-  const used = ROLE_IDS.filter((x) => x !== 'developer' && Object.values(r.setups[x]?.slots ?? {}).some((c) => c && new RegExp(`(^|[/\\s:])${name}\\b`).test(c)))
-  return used.length === 1 ? used[0] : name === skillFor('plan') ? 'product' : r.joined[0] ?? 'developer'
+  const used = ROLE_IDS.filter(
+    (x) =>
+      x !== 'developer' &&
+      Object.values(r.setups[x]?.slots ?? {}).some((c) => c && new RegExp(`(^|[/\\s:])${name}\\b`).test(c)),
+  )
+  return used.length === 1 ? used[0] : name === skillFor('plan') ? 'product' : (r.joined[0] ?? 'developer')
 }
-export const canChange = (name: string, role: Role = currentRole()) => { const o = ownerOf(name); return o === 'shared' || o === role }
+export const canChange = (name: string, role: Role = currentRole()) => {
+  const o = ownerOf(name)
+  return o === 'shared' || o === role
+}
 export function mustChange(name: string) {
-  const o = ownerOf(name), role = currentRole()
-  if (o !== 'shared' && o !== role) throw new Error(`${name} belongs to your ${o} setup: switch to ${o} to change it, or share it with every role there`)
+  const o = ownerOf(name),
+    role = currentRole()
+  if (o !== 'shared' && o !== role)
+    throw new Error(
+      `${name} belongs to your ${o} setup: switch to ${o} to change it, or share it with every role there`,
+    )
 }
 
 export function setRoles(v: { joined?: Role[]; role?: Role; setup?: Setup }) {
@@ -55,10 +72,14 @@ export function setRoles(v: { joined?: Role[]; role?: Role; setup?: Setup }) {
     const s = (r.setups[v.role] ??= {})
     if (v.setup.rail) s.rail = v.setup.rail.filter((x) => typeof x === 'string').slice(0, 12)
     if (v.setup.slots) {
-      if (v.role === 'developer') throw new Error('The developer\'s slots are your base setup: Settings → Workflows')
+      if (v.role === 'developer') throw new Error("The developer's slots are your base setup: Settings → Workflows")
       const exec = v.setup.slots.exec
       if (exec && !exec.includes('{ids}')) throw new Error('The execute command must include {ids}')
-      s.slots = Object.fromEntries(Object.entries({ ...s.slots, ...v.setup.slots }).filter(([, c]) => typeof c === 'string' && c.trim()).map(([k, c]) => [k, c!.trim().slice(0, 200)]))
+      s.slots = Object.fromEntries(
+        Object.entries({ ...s.slots, ...v.setup.slots })
+          .filter(([, c]) => typeof c === 'string' && c.trim())
+          .map(([k, c]) => [k, c!.trim().slice(0, 200)]),
+      )
     }
   }
   save()
@@ -67,5 +88,6 @@ export function setRoles(v: { joined?: Role[]; role?: Role; setup?: Setup }) {
 /** Share a skill with every role, or give it to one: only the role it belongs to (or anyone, when shared) can. */
 export function setOwner(name: string, owner: Owner) {
   mustChange(name)
-  roles().skills[name] = owner; save()
+  roles().skills[name] = owner
+  save()
 }

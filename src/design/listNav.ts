@@ -5,13 +5,27 @@ export type NavKey = 'next' | 'prev' | 'first' | 'last'
 
 /** The key a keydown means in a list laid out `dir`: down/up in a column, right/left in a row (both, for a row). */
 export const navKey = (key: string, dir: 'column' | 'row' = 'column'): NavKey | undefined =>
-  key === 'Home' ? 'first' : key === 'End' ? 'last'
-    : key === (dir === 'column' ? 'ArrowDown' : 'ArrowRight') || (dir === 'row' && key === 'ArrowDown') ? 'next'
-    : key === (dir === 'column' ? 'ArrowUp' : 'ArrowLeft') || (dir === 'row' && key === 'ArrowUp') ? 'prev' : undefined
+  key === 'Home'
+    ? 'first'
+    : key === 'End'
+      ? 'last'
+      : key === (dir === 'column' ? 'ArrowDown' : 'ArrowRight') || (dir === 'row' && key === 'ArrowDown')
+        ? 'next'
+        : key === (dir === 'column' ? 'ArrowUp' : 'ArrowLeft') || (dir === 'row' && key === 'ArrowUp')
+          ? 'prev'
+          : undefined
 
 /** The row the focus moves to from `at` (-1: none yet) among `count` rows, wrapping at the ends. */
 export const move = (key: NavKey, at: number, count: number): number =>
-  count <= 0 ? -1 : key === 'first' ? 0 : key === 'last' ? count - 1 : key === 'next' ? (at + 1) % count : (at <= 0 ? count : at) - 1
+  count <= 0
+    ? -1
+    : key === 'first'
+      ? 0
+      : key === 'last'
+        ? count - 1
+        : key === 'next'
+          ? (at + 1) % count
+          : (at <= 0 ? count : at) - 1
 
 /** The row typing goes to: the next one after `at` whose text starts with what was typed (`typed`, lower case). The
  *  same letter typed again walks through the rows that start with it. -1 when none does. */
