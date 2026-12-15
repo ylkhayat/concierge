@@ -7,7 +7,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { CONFIG_DIR } from './paths.ts'
 
-export const SHARED_KEYS = ['GITHUB_TOKEN', 'LINEAR_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'] as const
+export const SHARED_KEYS = ['GITHUB_TOKEN', 'LINEAR_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'LINEAR_APP_CLIENT_ID', 'LINEAR_APP_CLIENT_SECRET', 'LINEAR_APP_WEBHOOK_SECRET'] as const
 export type SharedKey = typeof SHARED_KEYS[number]
 export type Shared = Partial<Record<SharedKey, { value: string; at: string; from?: string }>> // from: the machine whose .env it came from
 

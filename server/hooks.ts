@@ -134,7 +134,9 @@ export const hookLive = (repo: string, now = Date.now()) => now - (stats.byRepo.
 export const resetStats = () => { Object.assign(stats, { lastAt: 0, day: '', today: 0, total: 0, bad: 0 }); stats.byRepo.clear() }
 
 // --- the listener -----------------------------------------------------------------------------------------------------
-export type Handler = { secret: () => string | undefined; active: () => boolean; deliver: (event: string, payload: Payload) => void }
+export type Handler = { secret: () => string | undefined; active: () => boolean; deliver: (event: string, payload: Payload) => void
+  /** Linear's deliveries come through the same door (told apart by its signature header): its own check, its own handler (linearAgent.ts). */
+  linear?: { verify: (body: Buffer, signature: string | undefined) => boolean; deliver: (payload: Payload) => void } }
 
 /** The request handler, apart from the server (tests call it with a fake request). */
 export function handlerFor(h: Handler, gate = badGate()) {
@@ -145,7 +147,8 @@ export function handlerFor(h: Handler, gate = badGate()) {
     // through the funnel, the sender is in X-Forwarded-For; on this machine itself, the socket's
     const who = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '?').split(',')[0].trim()
     if (gate.blocked(who)) { req.resume(); return end(429) }
-    const secret = h.secret()
+    const lin = req.headers['linear-signature'], isLinear = lin !== undefined && !!h.linear
+    const secret = isLinear ? 'linear' : h.secret()
     if (!secret) { req.resume(); return end(404) }
     if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) { req.destroy(); return end(413) }
     const chunks: Buffer[] = []
@@ -159,6 +162,15 @@ export function handlerFor(h: Handler, gate = badGate()) {
     req.on('end', () => {
       if (over) return
       const body = Buffer.concat(chunks)
+      if (isLinear) {
+        if (!h.linear!.verify(body, Array.isArray(lin) ? lin[0] : lin)) { gate.bad(who); stats.bad++; return end(401) }
+        let p: Payload
+        try { p = JSON.parse(body.toString('utf8')) } catch { return end(400) }
+        end(200) // Linear waits 5 seconds at most: answered now, handled after
+        if (!h.active()) return
+        try { h.linear!.deliver(p) } catch (e) { console.error('hooks: linear:', (e as Error).message) }
+        return
+      }
       const sig = req.headers['x-hub-signature-256']
       if (!verify(secret, body, Array.isArray(sig) ? sig[0] : sig)) {
         gate.bad(who); stats.bad++

@@ -13,6 +13,7 @@ export type Secrets = {
   shared?: import('./sharedEnv.ts').Shared // the keys every machine uses (sharedEnv.ts)
   accountTokens?: import('./sharedEnv.ts').AccountTokens // each added Claude account's fallback token (sharedEnv.ts)
   webhookSecret?: string // what GitHub signs each webhook delivery with (hooks.ts): made once, never shown
+  linearApp?: import('./linearAgent.ts').AppSecrets // Concierge installed as an agent in Linear: its tokens (linearAgent.ts)
 }
 // read once, then kept in memory: only this app writes the file (saveSecrets), and reading it on every call
 // would block the server on the Mac's file sharing
