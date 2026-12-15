@@ -27,7 +27,7 @@ import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
 import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
-import { depthOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import { bubbleAt, depthOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -535,7 +535,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   const placed = r && !docked ? { x: fieldW, y: Math.max(12, Math.min(boardH - 12 - h, r.y - 12)) } : undefined
   // the pointer rests inside the box it is on, near its right; its tag never reaches the answer's lane
   // (on the map: short of the box's right end, where its badges and faces are)
-  const tip0 = r ? { x: map ? r.x + Math.min(r.w * 0.5, Math.max(24, r.w - 72)) : r.x + r.w - Math.min(28, r.w / 4), y: r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
+  // (on a tour the pointer rests at the foot of the box's title, so the bubble hanging from it leaves the title clear)
+  const restT = map && tour && r ? tree.nodes.get(on)?.title ?? '' : undefined
+  const tip0 = r && restT !== undefined ? { x: r.x + Math.min(r.w - 24, 30 + restT.length * 6.5), y: r.y + Math.min(r.h, 34) - 5 } : r ? { x: map ? r.x + Math.min(r.w * 0.5, Math.max(24, r.w - 72)) : r.x + r.w - Math.min(28, r.w / 4), y: r.y + Math.min(r.h * 0.55, 20) } : { x: fieldW / 2, y: boardH / 2 }
   const tip = { x: Math.max(4, Math.min(fieldW - 24, tip0.x)), y: Math.max(4, Math.min(boardH - 30, tip0.y)) }
   // its tag: on the side with room, over no text (tagPlace), inside the board and short of the answer's lane
   const tagRef = useRef<HTMLSpanElement>(null), [tagSize, setTagSize] = useState({ w: 56, h: 18 })
@@ -562,13 +564,14 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   useLayoutEffect(() => {
     const el = cardRef.current
     if (!el) return
-    const read = () => setCardSize((z) => (z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight }))
+    const read = () => { if (el.dataset.travel == null) setCardSize((z) => (z.w === el.offsetWidth && z.h === el.offsetHeight ? z : { w: el.offsetWidth, h: el.offsetHeight })) }
     read()
     const o = new ResizeObserver(read); o.observe(el)
     return () => o.disconnect()
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
   const nextRect = tour?.steps[tour.i + 1] ? boxOf(tour.steps[tour.i + 1].at) : undefined
-  const cardAt = tagPlace(tip, cardSize, onRect, [...texts, ...(onRect ? [onRect, onRect, onRect] : []), ...(nextRect ? [nextRect, nextRect] : [])], { x: PAD, y: PAD, w: fieldW - 2 * PAD, h: boardH - 2 * PAD + (map && docked ? Math.max(0, boxH - 48) : 0) }) // (it may reach over the lane: its one line stays at the lane's foot)
+  const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, 34) }
+  const cardAt = bubbleAt(tip, cardSize, titleRect, { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) }, nextRect ? [nextRect] : []) // (it may reach over the lane: its one line stays at the lane's foot)
   const [glide, setGlide] = useState(0)
   const was = useRef(on), wasTip = useRef(tip)
   useLayoutEffect(() => {
@@ -770,8 +773,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
       </div>
         {area.w > 0 && tour && stepOn && (
           // the step's text beside the pointer, in the agent's voice: whole (it scrolls inside itself past its height)
-          <section ref={cardRef} className="xb-tourcard" aria-label={`The answer, step ${tour.i + 1} of ${tour.steps.length}`} aria-live="polite" style={{ transform: `translate(${tip.x + cardAt.x}px, ${tip.y + cardAt.y}px)`, ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}) }}>
-            <header className="xb-tour-head"><b>{stepOn.title ?? tree.nodes.get(stepOn.at)?.title ?? 'This work'}</b><span className="xb-tour-n">{tour.i + 1} / {tour.steps.length}</span></header>
+          // the agent talking from its pointer: one layer that travels with it (the same move), its text when it is there
+          <div className="xb-tourfollow" style={{ transform: `translate(${tip.x}px, ${tip.y}px)`, ...(glide ? { transition: `transform ${glide}ms cubic-bezier(0.65, 0, 0.35, 1)` } : {}) }}>
+          <section ref={cardRef} className="xb-tourcard" data-side={cardAt.side} data-travel={glide ? '' : undefined} aria-label={`The answer, step ${tour.i + 1} of ${tour.steps.length}`} aria-live="polite" style={{ maxWidth: Math.round(Math.max(220, Math.min(360, Math.max(tip.x, fieldW - tip.x) - 16))), transform: glide ? `translate(${cardAt.side.includes('r') ? 10 : -50}px, ${cardAt.side.startsWith('b') ? 8 : -36}px)` : `translate(${cardAt.x}px, ${cardAt.y}px)` }}>
+            {glide ? <span className="xb-tour-dots-travel" aria-hidden>…</span> : <>
+            <header className="xb-tour-head"><Bot aria-label="The agent" className="size-3.5 shrink-0 text-accent-text" /><b>{stepOn.title ?? tree.nodes.get(stepOn.at)?.title ?? 'This work'}</b><span className="xb-tour-n">{tour.i + 1} / {tour.steps.length}</span></header>
             <div className="xb-tour-say" key={tour.i}><Md text={stepOn.say} className="xb-md" /></div>
             {tour.steps.length > 1 && (
               <footer className="xb-tour-foot">
@@ -781,7 +787,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
                 <Button variant="ghost" size="sm" className="xb-tour-key xb-tour-esc" aria-label="Leave the tour" onClick={() => setTour(undefined)}><Kbd keys="Esc" /></Button>
               </footer>
             )}
+            </>}
           </section>
+          </div>
         )}
       {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && !tour && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}
         {map && tour ? (

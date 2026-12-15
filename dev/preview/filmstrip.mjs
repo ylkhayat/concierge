@@ -38,8 +38,12 @@ await sleep(Number(process.env.REPLY_MS ?? 4500))
 const stage = await ev(`(() => { const r = document.querySelector('.xb-stage').getBoundingClientRect(); return [r.x + 30, r.y + r.height - 30] })()`)
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: stage[0], y: stage[1] })
 const where = `(() => { const p = document.querySelector('.xb-pointer'), c = document.querySelector('.xb-tourcard'), lit = document.querySelector('[data-lit]'), m = (e) => e ? new DOMMatrix(getComputedStyle(e).transform) : undefined
-  const pm = m(p), lm = m(lit)
-  return { step: c?.querySelector('.xb-tour-n')?.textContent ?? '-', ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, card: c ? [Math.round(m(c).m41), Math.round(m(c).m42)] : null } })()`
+  const pm = m(p), lm = m(lit), st = document.querySelector('.xb-stage').getBoundingClientRect()
+  // the bubble's nearest corner from the pointer's tip (in the page), and what is open on the map (its signature)
+  const tx = st.x + (pm?.m41 ?? 0), ty = st.y + (pm?.m42 ?? 0), r = c?.getBoundingClientRect()
+  const gap = r ? Math.round(Math.min(...[[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(([x, y]) => Math.hypot(x - tx, y - ty)))) : null
+  const open = [...document.querySelectorAll('.xb-stage [data-node]')].filter((e) => e.matches('.xb-region, [data-rows]') || e.querySelector('[aria-expanded=true]')).map((e) => e.dataset.node).sort().join(',')
+  return { step: c?.querySelector('.xb-tour-n')?.textContent ?? (c ? '…' : '-'), ptr: pm ? [Math.round(pm.m41), Math.round(pm.m42)] : null, box: lit ? [lit.dataset.node, Math.round(lm.m41), Math.round(lm.m42)] : null, gap, travel: !!c?.hasAttribute('data-travel'), open } })()`
 const lines = [], settled = []
 const n = Number((await ev(`document.querySelector('.xb-tour-n')?.textContent ?? '0 / 0'`)).split('/')[1])
 settled.push(await ev(where)); await shot('step1')
@@ -54,14 +58,14 @@ for (let s = 2; s <= n; s++) {
   }
   await sleep(300)
   settled.push(await ev(where)); await shot(`step${s}`)
-  lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')} box ${x.box?.slice(1).join(',')}`).join(' | ')}`)
+  lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')}${x.travel ? ' …' : ` gap ${x.gap}`} open[${x.open}]`).join(' | ')}`)
   lines.push(`step ${s} settled: ${JSON.stringify(settled.at(-1))}`)
 }
 // back: each step's place again, the same as going forward
 for (let s = n - 1; s >= 1; s--) {
   await key('ArrowLeft'); await sleep(1100)
   const back = await ev(where), fwd = settled[s - 1]
-  lines.push(`← step ${s}: ${JSON.stringify(back)} ${JSON.stringify(back.ptr) === JSON.stringify(fwd.ptr) && JSON.stringify(back.box) === JSON.stringify(fwd.box) ? 'SAME as forward' : `DIFFERS from forward ${JSON.stringify(fwd)}`}`)
+  lines.push(`← step ${s}: ${JSON.stringify(back)} ${JSON.stringify(back.ptr) === JSON.stringify(fwd.ptr) && JSON.stringify(back.box) === JSON.stringify(fwd.box) && back.open === fwd.open ? 'SAME as forward' : `DIFFERS from forward ${JSON.stringify(fwd)}`}`)
 }
 // the keys, and typing in the composer
 const idx = async () => (await ev(`document.querySelector('.xb-tour-n')?.textContent ?? 'no tour'`))
