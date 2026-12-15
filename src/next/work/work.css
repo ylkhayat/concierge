@@ -367,7 +367,7 @@
   .work-vitals[data-open] .work-vitals-in { opacity: 1; translate: 0 0; pointer-events: auto; visibility: visible; transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out); }
 }
 /* the box at the foot sits under the board, between the checkpoints and the vitals */
-.work[data-slide='explain'] .work-foot { padding-left: calc(var(--pa) + var(--work-pad)); padding-right: var(--work-pad); }
+.work[data-slide='explain'] .work-foot { padding-left: calc(var(--pa) + var(--work-pad)); padding-right: calc(var(--pa) + var(--work-pad)); }
 .work[data-slide='board'] .work-foot { padding-left: calc(var(--pa) + var(--work-pad)); padding-right: calc(var(--pv) + var(--work-pad)); }
 @media (prefers-reduced-motion: reduce) { .work-checks > li[data-new], .work-checks > li[data-icon='working'] svg { animation: none; } .work-vitals-in { transition: none !important; } }
 
