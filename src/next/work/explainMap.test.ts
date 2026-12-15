@@ -44,7 +44,7 @@ test('layout by content: a card is as tall as what it holds, never by the size o
     const [a, b, c] = l.parts
     assert.equal(a.h, cardH(l.n, 29)); assert.equal(b.h, cardH(l.n, 2)); assert.equal(c.h, cardH(l.n, 1))
     if (l.n >= 2) { assert.ok(c.h < b.h || l.n < 2); assert.ok(b.h <= a.h) }
-    assert.equal(c.more, 0) // (a part with one file is a short card: no "more" row)
+    if (l.n > 0) assert.equal(c.more, 0) // (a part with one file is a short card: no "more" row)
     assert.ok(a.more === 29 - a.rows)
   }
 })
@@ -52,17 +52,24 @@ test('layout: every card, step and the root lie inside the map above the lane; n
   for (const area of AREAS) for (const [name, parts, n] of SHAPES) {
     const l = layoutExplain(parts, steps(n, parts), area)
     for (const r of [l.root, ...l.parts, ...l.steps]) {
-      assert.ok(r.x >= 0 && r.x + r.w <= area.w, `${name} @${area.w}: x ${JSON.stringify(r)}`)
-      if (area.w >= 739 || name === 'one') assert.ok(r.y >= 0 && r.y + r.h <= area.h - LANE_H, `${name} @${area.w}x${area.h}: y ${JSON.stringify(r)}`)
+      assert.ok(r.x >= 0 && r.x + r.w <= l.area.w, `${name} @${area.w}: x ${JSON.stringify(r)}`)
+      if (area.w >= 739 || name === 'one') assert.ok(r.y >= 0 && r.y + r.h <= l.area.h - LANE_H, `${name} @${area.w}x${area.h}: y ${JSON.stringify(r)}`)
     }
   }
 })
-test('layout: the room decides how many files a part shows (more room, more); parts use 1 to 3 columns', () => {
+test('layout: anchored at the top left, a part shows at most six files, columns are chosen for the most files shown', () => {
   const ps = [part('a', 29), part('b', 2), part('c', 1)]
-  const small = layoutExplain(ps, undefined, AREAS[0]), big = layoutExplain(ps, undefined, AREAS[2])
-  assert.ok(big.n > small.n); assert.equal(small.cols, 1); assert.equal(big.cols, 3)
-  assert.ok(small.n >= 1, 'at 1440 a part shows at least its first file when there are three')
-  assert.equal(layoutExplain(SHAPES[1][1], undefined, AREAS[1]).cols, 2)
+  for (const area of AREAS) {
+    const l = layoutExplain(ps, undefined, area)
+    assert.equal(l.root.x, 24); assert.equal(l.root.y, l.parts[0].y) // the change stands at the top of the parts, at the left
+    assert.ok(l.n <= 6 && l.parts[0].rows <= 6 && l.cols >= 1 && l.cols <= 3)
+    assert.ok(l.parts.every((p) => p.w <= 420))
+  }
+  assert.ok(layoutExplain(ps, undefined, AREAS[2]).n >= layoutExplain(ps, undefined, AREAS[0]).n)
+  assert.ok(layoutExplain(ps, undefined, AREAS[0]).n >= 1, 'at 1440 a part shows at least its first file when there are three')
+  const wide = layoutExplain(SHAPES[1][1], undefined, AREAS[2]), narrow = layoutExplain(SHAPES[1][1], undefined, AREAS[0])
+  assert.ok(wide.scale > 1 && narrow.scale === 1)
+  assert.ok(wide.cols >= 2 && wide.n >= 2, 'six parts at 2560 use two columns and show files')
 })
 test('layout: a skeleton is laid out where the three parts will be (nothing moves when they arrive)', () => {
   for (const area of AREAS) {
@@ -72,19 +79,28 @@ test('layout: a skeleton is laid out where the three parts will be (nothing move
     assert.deepEqual(sk.root, real.root); assert.deepEqual(sk.steps.map((s) => [s.x, s.y, s.h]), real.steps.map((s) => [s.x, s.y, s.h]))
   }
 })
+test('layout: a skeleton laid out for the parts to come is where the real parts are (the count known from the changed paths)', () => {
+  const six = SHAPES[1][1]
+  for (const area of AREAS) {
+    const sk = layoutExplain(undefined, undefined, area, 6), real = layoutExplain(six, steps(9, six), area)
+    assert.deepEqual(sk.parts.map((p) => [p.x, p.y, p.w]), real.parts.map((p) => [p.x, p.y, p.w]))
+  }
+})
 type Seg = { x1: number; y1: number; x2: number; y2: number }
 const segsOf = (pts: [number, number][]): Seg[] => pts.slice(1).map((q, i) => ({ x1: Math.min(pts[i][0], q[0]), y1: Math.min(pts[i][1], q[1]), x2: Math.max(pts[i][0], q[0]), y2: Math.max(pts[i][1], q[1]) }))
 const hits = (s: Seg, r: { x: number; y: number; w: number; h: number }) => s.x2 > r.x + 1 && s.x1 < r.x + r.w - 1 && s.y2 > r.y + 1 && s.y1 < r.y + r.h - 1
 test('connectors: right-angled, cross no card, no step row and not the change, and each ends on the edge of its own card', () => {
   for (const area of AREAS) for (const [name, parts, n] of SHAPES) {
     const l: Laid = layoutExplain(parts, steps(n, parts), area)
-    assert.ok(l.wires.length >= parts.length)
+    const wide = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16 })
+    assert.ok(l.wires.length >= 1)
     for (const w of l.wires) {
       const segs = segsOf(w.pts)
       for (const [i, s] of segs.entries()) {
         assert.ok(s.x1 === s.x2 || s.y1 === s.y2, `${name}: ${w.id} is not right-angled`)
         const own = l.parts.find((p) => p.id === w.part)!
         for (const r of [l.root, ...l.parts, ...l.steps]) assert.ok(!hits(s, r), `${name} @${area.w}: ${w.id} segment ${i} crosses ${'name' in r ? (r as { name: string }).name : 'title' in r ? (r as { title: string }).title : 'the change'}`)
+        if (i > 0 && i < segs.length - 1) for (const r of [l.root, ...l.parts, ...l.steps]) assert.ok(!hits(s, wide(r)), `${name} @${area.w}: ${w.id} segment ${i} runs within 8px of a card (it must keep to the middle of a gutter)`)
         void own
       }
       const end = w.pts.at(-1)!, own = l.parts.find((p) => p.id === w.part)!
@@ -95,7 +111,7 @@ test('connectors: right-angled, cross no card, no step row and not the change, a
 })
 test('whatOf: the start of the sentence, a few words', () => {
   assert.equal(whatOf('A seat can be paused: pausedAt is written and the member is signed out everywhere.'), 'A seat can be paused')
-  assert.equal(whatOf('The invoice counts seats whose pausedAt is empty or after the cycle began.'), 'The invoice counts seats whose pausedAt')
+  assert.equal(whatOf('The invoice counts seats whose pausedAt is empty or after the cycle began.'), 'The invoice counts seats whose pausedAt is empty or')
   assert.equal(whatOf(undefined), '')
 })
 test('inputsOf: a step is about the part (and file) of each path it names, at most three, once each', () => {

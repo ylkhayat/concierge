@@ -8,7 +8,7 @@ import { ChevronDown, ChevronUp, FileX2, History, Layers, Lightbulb, ListOrdered
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Overlay, Skeleton } from '../../../server/explain.ts'
 import { Btn, Button } from '../../design/Button.tsx'
-import { inputsOf, layoutExplain, partsOf, type PlacedPart, type PlacedStep, type Rect } from './explainMap.ts'
+import { expectedParts, inputsOf, layoutExplain, partsOf, type PlacedPart, type PlacedStep, type Rect } from './explainMap.ts'
 import './board.css'
 import './explainmap.css'
 
@@ -33,7 +33,8 @@ export function ExplainMap({ o, skeleton, building, pick, setPick = () => {}, ac
   }, [])
   const have = partsOf(o)
   const { parts, steps, more } = useMemo(() => inputsOf(o, skeleton), [o, skeleton])
-  const laid = useMemo(() => layoutExplain(parts, steps, area), [parts, steps, area])
+  const expect = useMemo(() => expectedParts(o, skeleton), [o, skeleton])
+  const laid = useMemo(() => layoutExplain(parts, steps, area, expect), [parts, steps, area, expect])
   const [hot, setHot] = useState<Hot>()
   const [open, setOpen] = useState(false)
 
@@ -42,6 +43,8 @@ export function ExplainMap({ o, skeleton, building, pick, setPick = () => {}, ac
   const litParts = new Set<string>(), litFiles = new Set<string>(), litSteps = new Set<number>()
   if (focus?.step !== undefined) { litSteps.add(focus.step); for (const t of steps?.[focus.step]?.targets ?? []) { litParts.add(t.part); if (t.path) litFiles.add(t.path) } }
   if (focus?.part) { litParts.add(focus.part); (steps ?? []).forEach((s, i) => { if (s.targets.some((t) => t.part === focus.part)) litSteps.add(i) }) }
+  // at rest the steps are numbers on the parts and files they are about; the connector is drawn for the one hovered or picked
+  const badges = useMemo(() => { const part = new Map<string, number[]>(), file = new Map<string, number[]>(); (steps ?? []).forEach((s, i) => s.targets.forEach((t) => { part.set(t.part, [...(part.get(t.part) ?? []), i]); if (t.path) file.set(t.path, [...(file.get(t.path) ?? []), i]) })); return { part, file } }, [steps])
   const wireOn = (w: { part: string; step?: number }) => focus?.step !== undefined ? w.step === focus.step : focus?.part ? w.part === focus.part : false
 
   const pickIt = (p: Pick) => { if (same(pick, p)) { setPick(undefined); setOpen(false) } else { setPick(p); setOpen(true) } }
@@ -65,12 +68,14 @@ export function ExplainMap({ o, skeleton, building, pick, setPick = () => {}, ac
   return (
     <div ref={ground} className={`xs-ground ${className}`} data-building={building ? '' : undefined} tabIndex={-1} onKeyDown={esc} role="group" aria-label="The explanation as a map" aria-busy={building}>
       {ready && <>
-        <svg className="xs-wires" width={area.w} height={area.h} aria-hidden>
-          {laid.wires.map((w) => <path key={w.id} d={w.d} data-kind={w.kind} data-on={wireOn(w) ? '' : undefined} />)}
-        </svg>
-        <Root at={laid.root} b={have.users ? o?.business : undefined} picked={pick?.k === 'change'} onPick={() => pickIt({ k: 'change' })} />
-        {laid.parts.map((p) => <Part key={p.slot} p={p} on={have.code && !laid.skeleton} lit={litParts.has(p.id)} litFiles={litFiles} picked={pick?.k === 'part' && pick.id === p.id} setHot={setHot} onPick={() => pickIt({ k: 'part', id: p.id })} />)}
-        <Steps laid={laid.steps} on={!!steps} lit={litSteps} picked={pick?.k === 'step' ? pick.i : undefined} setHot={setHot} onPick={(i) => pickIt({ k: 'step', i })} />
+        <div className="xs-zoom" style={{ zoom: laid.scale, width: laid.area.w, height: laid.area.h }}>
+          <svg className="xs-wires" width={laid.area.w} height={laid.area.h} aria-hidden>
+            {laid.wires.filter((w) => w.kind === 'root' || (focus?.step !== undefined && w.step === focus.step)).map((w) => <path key={w.id} d={w.d} data-kind={w.kind} data-on={w.kind === 'step' ? '' : wireOn(w) ? '' : undefined} />)}
+          </svg>
+          <Root at={laid.root} b={have.users ? o?.business : undefined} picked={pick?.k === 'change'} onPick={() => pickIt({ k: 'change' })} />
+          {laid.parts.map((p) => <Part key={p.slot} p={p} on={have.code && !laid.skeleton} lit={litParts.has(p.id)} litFiles={litFiles} badges={badges} hotStep={focus?.step} picked={pick?.k === 'part' && pick.id === p.id} setHot={setHot} onPick={() => pickIt({ k: 'part', id: p.id })} />)}
+          <Steps laid={laid.steps} on={!!steps} lit={litSteps} picked={pick?.k === 'step' ? pick.i : undefined} setHot={setHot} onPick={(i) => pickIt({ k: 'step', i })} />
+        </div>
         <Lane o={o} laid={laid.parts} skeleton={skeleton} pick={pick} open={open} setOpen={setOpen} close={close} turns={turns} more={more} />
       </>}
     </div>
@@ -95,18 +100,20 @@ function Root({ at, b, picked, onPick }: { at: Rect; b?: Overlay['business']; pi
 }
 
 /** A part of the product: its name and files, a bar for its share of the change, its first files, "+N more". */
-function Part({ p, on, lit, litFiles, picked, setHot, onPick }: { p: PlacedPart; on: boolean; lit: boolean; litFiles: Set<string>; picked: boolean; setHot: (h: Hot) => void; onPick: () => void }) {
+type Badges = { part: Map<string, number[]>; file: Map<string, number[]> }
+const Nums = ({ of, hot }: { of?: number[]; hot?: number }) => of?.length ? <span className="xs-nums" aria-hidden>{of.slice(0, 3).map((i) => <i key={i} data-hot={hot === i ? '' : undefined}>{i + 1}</i>)}{of.length > 3 && <em>+</em>}</span> : null
+function Part({ p, on, lit, litFiles, badges, hotStep, picked, setHot, onPick }: { p: PlacedPart; on: boolean; lit: boolean; litFiles: Set<string>; badges: Badges; hotStep?: number; picked: boolean; setHot: (h: Hot) => void; onPick: () => void }) {
   if (!on) return <div className="xs-card xs-part" data-bone style={place(p)}><Bone w="50%" /><Bone w="22%" /><Bone /><Bone w="85%" /></div>
   const n = p.files.length
   return (
-    <div className="xs-card xs-part" style={place(p)} data-lit={lit ? '' : undefined} data-pick={picked ? '' : undefined} onPointerEnter={() => setHot({ part: p.id })} onPointerLeave={() => setHot(undefined)}>
+    <div className="xs-card xs-part" style={place(p)} data-compact={p.rows === 0 ? '' : undefined} data-lit={lit ? '' : undefined} data-pick={picked ? '' : undefined} onPointerEnter={() => setHot({ part: p.id })} onPointerLeave={() => setHot(undefined)}>
       <Btn variant="ghost" size="sm" className="xs-hit" aria-label={`${p.name}, ${n} ${n === 1 ? 'file' : 'files'}`} aria-expanded={picked} onClick={onPick} onFocus={() => setHot({ part: p.id })} onBlur={() => setHot(undefined)} />
-      <p className="xs-phead" data-in><b className="xs-t">{p.name}</b><span className="xs-count">{n} {n === 1 ? 'file' : 'files'}</span></p>
+      <p className="xs-phead" data-in><b className="xs-t">{p.name}</b><Nums of={badges.part.get(p.id)} hot={hotStep} /><span className="xs-count">{n} {n === 1 ? 'file' : 'files'}</span></p>
       <span className="xs-bar" data-in aria-hidden><span style={{ width: `${Math.max(8, Math.round(p.share * 100))}%` }}>
         {p.added > 0 && <i data-k="added" style={{ flexGrow: p.added }} />}{p.modified > 0 && <i data-k="modified" style={{ flexGrow: p.modified }} />}{p.removed > 0 && <i data-k="removed" style={{ flexGrow: p.removed }} />}
       </span></span>
       {p.rows > 0 && <ul className="xs-frows" data-in>{p.files.slice(0, p.rows).map((f) => (
-        <li key={f.path} data-lit={litFiles.has(f.path) ? '' : undefined}><i data-k={f.change} aria-hidden>{KIND[f.change]}</i><b>{base(f.path)}</b><span>{f.what}</span></li>
+        <li key={f.path} data-lit={litFiles.has(f.path) ? '' : undefined}><i data-k={f.change} aria-hidden>{KIND[f.change]}</i><b>{base(f.path)}</b><span>{f.what}</span><Nums of={badges.file.get(f.path)} hot={hotStep} /></li>
       ))}</ul>}
       {p.more > 0 && p.rows > 0 && <p className="xs-fmore" data-in>+{p.more} more</p>}
     </div>
@@ -126,7 +133,7 @@ function Steps({ laid, on, lit, picked, setHot, onPick }: { laid: PlacedStep[]; 
           return (
             <li key={s.i} className="xs-step" style={place(s)} data-lit={lit.has(s.i) ? '' : undefined} data-pick={picked === s.i ? '' : undefined} onPointerEnter={() => setHot({ step: s.i })} onPointerLeave={() => setHot(undefined)}>
               <Btn variant="ghost" size="sm" className="xs-hit" aria-label={`Step ${s.i + 1}: ${s.title}`} aria-expanded={picked === s.i} onClick={() => onPick(s.i)} onFocus={() => setHot({ step: s.i })} onBlur={() => setHot(undefined)} />
-              <i data-in>{s.i + 1}</i><span data-in>{s.title}</span>
+              <i data-in>{s.i + 1}</i><span data-in><b>{s.title}</b>{s.two && s.what && <em>{s.what}</em>}</span>
             </li>
           )
         })}
