@@ -7,6 +7,7 @@
 // heading keep their place, to the pixel; the body under them is another list, so it is replaced and fades in (opacity
 // only) from the top. The filter row has a fixed shape for both: a filter, a slot of one width (the To review / Mine
 // choice, or what this list holds), and the Select button.
+import { startRun } from '../../planHold.ts'
 import { ListChecks, RotateCw, Search, SearchX, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useView } from '../../App.tsx'
@@ -199,7 +200,7 @@ export function WorkList({
       kind === 'pr'
         ? api('/review/run', { stacks: reviewPlan(picked, prs ?? []) })
         : (picked.length > 1 ? api('/exec/plan', { ids: picked }) : Promise.resolve(undefined)).then((plan) =>
-            api('/exec', { ids: picked, stacks: plan?.stacks, prep: plan?.prep }),
+            startRun({ ids: picked, stacks: plan?.stacks, prep: plan?.prep }),
           ),
     {
       onDone: () => {

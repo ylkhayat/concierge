@@ -1,3 +1,4 @@
+import { startRun } from '../planHold.ts'
 import { optionsOf, pendingOf } from '../../server/reply.ts'
 import {
   LoaderCircle,
@@ -167,7 +168,7 @@ export function useTicketThread({
   // one run at a time, whichever of its buttons, the box's command or the connect card started it: a second click
   // while the first was still with the server started a second run
   const running = useAct(() =>
-    lastAction ? api('/exec/action', { id: t.id, action: lastAction.id }) : api('/exec', { ids: [t.id] }),
+    lastAction ? api('/exec/action', { id: t.id, action: lastAction.id }) : startRun({ ids: [t.id] }),
   )
   const runIt = running.elsewhere(toast, `Running ${lastAction ? `${lastAction.label} on ` : ''}${t.id}`)
   const pushing = useAct(() =>

@@ -61,6 +61,9 @@ export type Plan = {
   // the tracker's blocks that reach out of the plan (planFlow.ts): "node>trackerId" (its node blocks that issue) and
   // "trackerId>node" (that issue blocks its node); kept at each read of the tracker
   outside?: string[]
+  // in Linear: the project its tickets are in, and the projects Linear says come before it (project dependencies)
+  linearProject?: string
+  projectBefore?: string[]
   trackedAt?: string // when its tickets' states were last read from the tracker
   waited?: string[] // the plans it was last seen waiting for: one that is done since is announced once
   ghProject?: { id: string; url: string; added: string[] } // on GitHub: the project its issues are in, and which nodes are added
