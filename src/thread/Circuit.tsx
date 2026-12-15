@@ -197,7 +197,6 @@ export function Circuit({
   // a worktree taken for several PRs (a Publish holds the whole stack's): it shows on each of them
   const holds = (x: Slot, p: PrView) => x.for?.includes(p.head) || prOf(x)?.id === p.id
   const machinesIn = new Set(pool.map((x) => x.machine))
-  const wtName = (x: Slot) => `wt${x.slot}${machinesIn.size > 1 ? `·${short(x.machine)}` : ''}`
   const plan = members.find((p) => p.plan)?.plan
   if (!plan) return <p className="p-3 text-meta text-fg-3">The pipeline reads this stack on the next sync.</p>
   const land = new Set(plan.land?.ids ?? []),

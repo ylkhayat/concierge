@@ -250,8 +250,6 @@ export function App() {
     const rail = ROLES[role].rail
     setMode((last && rail.includes(last) ? last : rail[0]) as Mode)
   }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
-  const PrPage = PrThread,
-    TicketPage = TicketThread
   // first run (nothing configured) shows onboarding; Settings can reopen it later
   // set up before: draw the app at once instead of waiting on /setup (it is checked again right after)
   const [configured, setConfigured] = useState<boolean | undefined>(() => {

@@ -5,6 +5,7 @@
     "moduleResolution": "nodenext",
     "jsx": "react-jsx",
     "strict": true,
+    "noUnusedLocals": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
