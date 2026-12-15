@@ -221,7 +221,7 @@ test('a worktree its repository forgot (not a git repository) is made again, at 
     wt = join(mkdtempSync(join(tmpdir(), 'wt-')), 'base')
   await worktreeAt(repo, wt, sha)
   rmSync(join(repo, '.git', 'worktrees'), { recursive: true, force: true }) // the repository forgets it, the folder stays
-  assert.throws(() => g(wt, 'rev-parse', 'HEAD'), /not a git repository/)
+  assert.throws(() => g(wt, 'rev-parse', 'HEAD'), /not a git repository|not point to a valid repository/) // (the words differ by git version)
   await worktreeAt(repo, wt, sha)
   assert.equal(g(wt, 'rev-parse', 'HEAD'), sha)
 })
