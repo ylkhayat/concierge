@@ -93,7 +93,7 @@ and the page all read that plan; add a rule there (with its test), never a check
 circuit (`src/thread/Circuit.tsx`).
 
 Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/publish`, `/stacks/auto-publish` in
-`server/index.ts`; the step for one item in `driveStepOf` (`server/side.ts`); the stack page in
+`server/app/` (the parts of the server; `server/index.ts` puts them together); the step for one item in `driveStepOf` (`server/side.ts`); the stack page in
 `src/thread/StackPage.tsx`. Tickets (Ship runs) are next to move onto it.
 
 ## One answer, one poster, once
@@ -121,7 +121,7 @@ it again after a quiet spell with what changed, within a day's spend per piece o
 the card offers the re-plan as a button.
 
 **One piece of work, one driver.** A ticket and its pull requests are one Work with one agent that owns what is next
-(`driverFor` in `server/index.ts`, `driverOf` in `server/work.ts`): both pages show its offer and its one sentence of
+(`driverFor` in `server/app/drivers.ts`, `driverOf` in `server/work.ts`): both pages show its offer and its one sentence of
 who has the move (`server/now.ts`), and send Go and words to it. No second session starts on a branch that has a live
 one; the live one is told.
 
@@ -135,7 +135,7 @@ once: a posted reply is never drafted again, each post is saved as it lands, and
 An agent's `gh` refuses them (`server/gate.ts` `GH_GATE`).
 
 **An act that leaves the machine is done once.** A run started on a ticket, a ticket made, reviewers asked again: each
-has a key in the effects ledger (`server/effects.ts`, `once` in `server/index.ts`), written before the act.
+has a key in the effects ledger (`server/effects.ts`, `once` in `server/app/alertsFeed.ts`), written before the act.
 
 **Concierge checks itself.** `server/audit.ts` names what must never be true (a step running with nothing behind it, a
 watch for a stopped run, a thread answered twice) and puts right what has one safe answer. A new kind of stuck or
