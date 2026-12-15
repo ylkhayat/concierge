@@ -1,0 +1,142 @@
+// The plan on the dotted board, as a pull request's change is: the goal on top, each stream a box with its tickets
+// under it, the plans it waits for on the left and the plans that wait for it on the right. Nothing scrolls and hover
+// moves nothing. A press on a ticket or a stream opens it (the inspector); a stream's Ask puts one question about it
+// to the planner; a tied plan opens that plan.
+import { CheckCircle2, Circle, CircleDot, HelpCircle, MessageCircleQuestion, Target } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Plan } from '../../server/plans.ts'
+import { Button } from '../design/Button.tsx'
+import { boardOf, layoutBoard, type BoardTicket, type Rect } from './planBoard.ts'
+import { openPlan } from './ties.tsx'
+import './planboard.css'
+
+const at = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h })
+const MARK = { done: CheckCircle2, going: CircleDot, todo: Circle }
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+function Ticket({ t, on, onSelect }: { t: BoardTicket; on: boolean; onSelect: (id: string) => void }) {
+  const Icon = t.refine ? HelpCircle : MARK[t.state]
+  return (
+    <li>
+      <Button variant="ghost" size="sm" onClick={() => onSelect(t.id)} aria-pressed={on} className="pb-ticket">
+        <Icon aria-hidden data-state={t.refine ? 'refine' : t.state} className="size-3.5 shrink-0" />
+        <span className="truncate">{t.title}</span>
+      </Button>
+    </li>
+  )
+}
+
+export function PlanBoard({
+  p,
+  later,
+  selected,
+  onSelect,
+  onAsk,
+}: {
+  p: Plan
+  /** the stream cut work sits under: left off the board */ later?: string
+  selected?: string
+  onSelect: (id: string) => void
+  /** one question about a stream, put to the planner; none while it can't be asked */ onAsk?: (text: string) => void
+}) {
+  const ground = useRef<HTMLDivElement>(null)
+  const [area, setArea] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = ground.current
+    if (!el) return
+    const read = () =>
+      setArea((a) =>
+        a.w === el.clientWidth && a.h === el.clientHeight ? a : { w: el.clientWidth, h: el.clientHeight },
+      )
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const model = useMemo(() => boardOf(p, later), [p, later])
+  const laid = useMemo(() => (area.w ? layoutBoard(model, area) : undefined), [model, area])
+  const total = model.streams.reduce((n, s) => n + s.tickets.length, 0),
+    done = model.streams.reduce((n, s) => n + s.done, 0)
+  return (
+    <div ref={ground} className="pb-ground" aria-label="The plan as a board">
+      {laid && (
+        <>
+          <svg aria-hidden className="pb-wires" width={area.w} height={area.h}>
+            {laid.wires.map((w) => (
+              <path key={w.id} d={w.d} />
+            ))}
+          </svg>
+          {[...laid.before, ...laid.after].map((t) => (
+            <Button
+              key={t.id}
+              variant="ghost"
+              onClick={() => openPlan(t.id)}
+              style={at(t)}
+              className="pb-box pb-tied"
+              label={`${cap(t.says)} ${t.title}: open it`}
+            >
+              <span className="pb-says">{cap(t.says)}</span>
+              <span className="pb-name">{t.title}</span>
+            </Button>
+          ))}
+          <div style={at(laid.goal)} className="pb-box pb-goal">
+            <Target aria-hidden className="size-4 shrink-0 text-accent-text" />
+            <span className="pb-name flex-1">{model.goal.title}</span>
+            <span className="pb-count">
+              {done}/{total}
+            </span>
+          </div>
+          {laid.streams.map((s) => (
+            <section
+              key={s.id || 'loose'}
+              style={at(s)}
+              className="pb-box pb-stream"
+              data-on={selected === s.id || undefined}
+            >
+              <header>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!s.id}
+                  onClick={() => onSelect(s.id)}
+                  className="pb-stream-name"
+                >
+                  <span className="truncate">{s.name}</span>
+                </Button>
+                {onAsk && s.id && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={MessageCircleQuestion}
+                    label={`Ask the planner about ${s.name}`}
+                    onClick={() =>
+                      onAsk(
+                        `Walk me through the stream "${s.name}": what it delivers, the order of its tickets, and what is still open or risky. Don't change the plan.`,
+                      )
+                    }
+                  />
+                )}
+              </header>
+              <p className="pb-meta">
+                <span
+                  className="pb-bar"
+                  style={{ '--done': s.tickets.length ? s.done / s.tickets.length : 0 } as React.CSSProperties}
+                />
+                <span>
+                  {s.done}/{s.tickets.length}
+                  {s.points ? ` · ${s.points} pt` : ''}
+                </span>
+              </p>
+              <ul>
+                {s.tickets.slice(0, s.rows).map((t) => (
+                  <Ticket key={t.id} t={t} on={selected === t.id} onSelect={onSelect} />
+                ))}
+                {s.more > 0 && <li className="pb-more">+{s.more} more</li>}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}

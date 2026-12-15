@@ -22,7 +22,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 /** Asks the Plans page to open a plan (PlansWorkspace listens): a tied plan is one press away. */
 export const OPEN_PLAN = 'concierge:plan'
-const openPlan = (id: string) => dispatchEvent(new CustomEvent(OPEN_PLAN, { detail: id }))
+export const openPlan = (id: string) => dispatchEvent(new CustomEvent(OPEN_PLAN, { detail: id }))
 
 export function Ties({ p }: { p: Plan }) {
   const others = (useApi<{ plans: Summary[] }>('/plans').data?.plans ?? []).filter((x) => x.id !== p.id)

@@ -18,6 +18,7 @@ export type Summary = {
   busy?: boolean
   creating?: boolean
   at: string
+  ties?: import('../../server/planTies.ts').Tie[]
 }
 
 export const KIND: Record<Kind, { label: string; cls: string; w: number; h: number }> = {
@@ -116,7 +117,7 @@ export function forecast(nodes: PlanNode[], people: number, pace: number, now = 
 }
 
 /** How much of the plan the board shows: every stream as one line, its tickets as pebbles, or listed by name. */
-export type Level = 'overview' | 'streams' | 'tickets'
+export type Level = 'board' | 'overview' | 'streams' | 'tickets'
 
 export type LinearProject = {
   id: string

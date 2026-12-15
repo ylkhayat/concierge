@@ -31,6 +31,7 @@ import { Tip } from '../design/Tip.tsx'
 import { api, designNow } from '../lib.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { LATER } from '../../server/planOps.ts'
+import { PlanBoard } from './PlanBoard.tsx'
 import type { MenuItem } from '../design/Menu.tsx'
 import { explore } from '../planLook.tsx'
 import { planStream } from '../planStream.ts'
@@ -190,6 +191,8 @@ export function PlanView({
   // how much of the plan you see: every stream as one line (overview), its tickets as pebbles (streams), or listed by
   // name (tickets); any single stream opens and closes on its own
   // the default: every ticket listed by name ('all' keeps it so as the draft adds epics)
+  // the new design opens a plan on its board (the goal, its streams, the plans around it); the chart is a view away
+  const [boardOn, setBoardOn] = useState(() => designNow() === 'next' && localStorage.getItem('plan:view') !== 'chart')
   const [compact, setCompact] = useState(false),
     [open, setOpen] = useState<Set<string> | 'all'>('all'),
     [legend, setLegend] = useState(false),
@@ -288,14 +291,21 @@ export function PlanView({
   const streamIds = planStream(p.nodes, p.links, people, pace).streams.map((x) => x.id)
   const openSet =
     open === 'all' ? new Set(planStream(shown.nodes, shown.links, people, pace).streams.map((x) => x.id)) : open
-  const level: Level | undefined = compact
-    ? 'overview'
-    : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x)))
-      ? 'tickets'
-      : open.size === 0
-        ? 'streams'
-        : undefined
+  const level: Level | undefined = boardOn
+    ? 'board'
+    : compact
+      ? 'overview'
+      : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x)))
+        ? 'tickets'
+        : open.size === 0
+          ? 'streams'
+          : undefined
   const setLevel = (l: Level) => {
+    setBoardOn(l === 'board')
+    try {
+      localStorage.setItem('plan:view', l === 'board' ? 'board' : 'chart')
+    } catch {}
+    if (l === 'board') return
     setCompact(l === 'overview')
     setOpen(l === 'tickets' ? 'all' : new Set())
   }
@@ -773,6 +783,14 @@ export function PlanView({
                     </p>
                   )}
                 </div>
+              ) : boardOn ? (
+                <PlanBoard
+                  p={board}
+                  later={LATER}
+                  selected={selected}
+                  onSelect={setSelected}
+                  onAsk={p.busy ? undefined : (t) => void sayTo(t)}
+                />
               ) : (
                 <PlanStream
                   p={board}

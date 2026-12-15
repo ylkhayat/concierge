@@ -3606,6 +3606,15 @@ http
           made: 0,
           at: x.at,
           busy: x.busy,
+          ties:
+            x.id === 'p1'
+              ? [
+                  { to: 'p2', kind: 'feeds' },
+                  { to: 'p3', kind: 'needs' },
+                ]
+              : x.id === 'p3'
+                ? [{ to: 'p2', kind: 'parallel' }]
+                : undefined,
         })),
       })
     if (p === '/plans/p2') return json(res, big)
@@ -3613,7 +3622,10 @@ http
       return json(res, {
         ...plan,
         ties: [{ to: 'p2', kind: 'feeds' }],
-        tied: [{ id: 'p2', title: 'Acme for Desktop: Administration', says: 'feeds into', kind: 'feeds', mine: true }],
+        tied: [
+          { id: 'p2', title: 'Acme for Desktop: Administration', says: 'feeds into', kind: 'feeds', mine: true },
+          { id: 'p3', title: 'Identity and sign-in', says: 'depends on', kind: 'needs', mine: true },
+        ],
       })
     if (p === '/plans/projects')
       return json(res, {
