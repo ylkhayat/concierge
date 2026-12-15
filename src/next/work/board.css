@@ -419,3 +419,7 @@
 .xb-pointer[data-click] .xb-ring { animation: xb-ring 260ms var(--ease-out) 1; }
 .xb-stage [data-press] > .xb-hit { background: var(--fill-strong, var(--fill)); }
 @media (prefers-reduced-motion: reduce) { .xb-pointer[data-click] .xb-cursor { transform: none; } .xb-pointer[data-click] .xb-ring { animation: none; } }
+/* an opened box's Given / Does / Gives: whole, wrapped up to three lines (mapLayout gives each the height it needs) */
+.xb-edge { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* a box open: only the pointers of the threads about it; the others show when their card or box is under the pointer */
+.xb-wires path[data-k='red'][data-dim]:not([data-on]) { opacity: 0; }

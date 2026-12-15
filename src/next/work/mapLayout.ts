@@ -82,16 +82,18 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
   const eff = (k: string, d: number) => (k === opened || k === edgesFor ? Math.max(1, force.get(k) ?? d) : force.get(k) ?? d) // (what you opened is open, whatever the room)
   const isOpen = (k: string, d: number) => eff(k, d) > 0 && (parts(k).length > 0 || k === edgesFor)
   const capped = (ks: string[], cap: number) => (ks.length <= cap ? { show: ks, rest: 0 } : { show: ks.slice(0, Math.max(1, cap - 1)), rest: ks.length - Math.max(1, cap - 1) })
+  // a closed box is never narrower than its icon and its first two whole words (the term's, ~7px a letter, its badges)
+  const readable = (c: string) => Math.max(MINC, Math.min(240, 64 + 7 * ((t.nodes.get(c)?.title ?? '').split(/\s+/).slice(0, 2).join(' ').length)))
   const modeOf = (k: string, w: number, kd: number): 'row' | 'chain' | 'list' => {
     const flow = term(k)?.flow, ps = parts(k)
     const rowMin = ps.reduce((s, c) => s + (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : MINC), 0) + (ps.length - 1) * AG
     // (an opened part in a row too tight to give it the room: one under the other instead)
-    const tight = !!opened && ps.includes(opened) && w - (ps.length - 1) * (MINC + AG) < 320
+    const tight = !!opened && ps.includes(opened) && w - ps.filter((c) => c !== opened).reduce((s, c) => s + readable(c) + AG, 0) < 320
     if (flow === 'row' || (flow !== 'chain' && ps.some((c) => isOpen(c, kd)) && ps.length <= 4 && w / ps.length >= 200)) return w >= rowMin && !tight ? 'row' : flow === 'row' ? 'chain' : 'list'
     return flow === 'chain' ? 'chain' : 'list'
   }
   const widths = (ps: string[], w: number, kd: number) => {
-    const min = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : MINC)), wt = ps.map((c) => (c === opened ? 8 : !isOpen(c, kd) ? 1 : term(c)?.flow === 'row' ? parts(c).length : term(c)?.flow === 'chain' && parts(c).length >= 3 ? 3 : parts(c).length >= 3 ? 2 : 1))
+    const min = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : readable(c))), wt = ps.map((c) => (c === opened ? 8 : !isOpen(c, kd) ? 1 : term(c)?.flow === 'row' ? parts(c).length : term(c)?.flow === 'chain' && parts(c).length >= 3 ? 3 : parts(c).length >= 3 ? 2 : 1))
     const extra = Math.max(0, w - min.reduce((a, b) => a + b, 0) - (ps.length - 1) * AG), sum = wt.reduce((a, b) => a + b, 0)
     return min.map((m, i) => m + (extra * wt[i]) / sum)
   }
@@ -114,8 +116,10 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
       const tm = term(k)
       for (const [label, s] of [['Given', tm?.given], ['Does', tm?.does], ['Gives', tm?.gives]] as const) {
         if (!s) continue
-        if (draw) items.push({ id: `${k}:${label.toLowerCase()}`, type: 'text', x: x + 4, y: top, w: w - 8, h: EDGE, depth: depthOf(k), text: `${label} ${s}` })
-        top += EDGE
+        // (the line wraps, up to three lines, where the board is narrow: its words are not cut while there is room)
+        const n = Math.min(3, Math.max(1, Math.ceil(((label.length + 1 + s.length) * 6.4) / Math.max(80, w - 8))))
+        if (draw) items.push({ id: `${k}:${label.toLowerCase()}`, type: 'text', x: x + 4, y: top, w: w - 8, h: EDGE * n, depth: depthOf(k), text: `${label} ${s}` })
+        top += EDGE * n
       }
       top += 6
     }
@@ -146,7 +150,9 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     } else {
       // a list on a trunk: one or two columns, an elbow from the trunk to each
       const { show, rest } = capped(ps, cfg.cap)
-      const cols = w - IND >= 2 * MINC + GAP + IND && show.length > 3 && show.every((c) => !isOpen(c, kd)) ? 2 : 1
+      // (two columns only where each box still shows its whole term and its badge: else one, whole)
+      const whole = (c: string) => 64 + 7 * (t.nodes.get(c)?.title ?? '').length + (term(c)?.change && term(c)!.change !== 'same' ? 60 : 0) + (t.nodes.get(c)?.red ? 28 : 0)
+      const cols = w - IND >= 2 * MINC + GAP + IND && show.length > 3 && show.every((c) => !isOpen(c, kd)) && (w - GAP) / 2 - IND >= Math.max(...show.map(whole)) ? 2 : 1
       const per = Math.ceil((show.length + (rest ? 1 : 0)) / cols), cw = (w - (cols - 1) * GAP) / cols
       let hmax = 0
       for (let ci = 0; ci < cols; ci++) {
