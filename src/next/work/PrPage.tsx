@@ -246,7 +246,9 @@ export function NextPrThread(given: PrThreadProps) {
     : next === 'answer' ? { ...link('Answer', Reply, focusBox, directions.length ? 'Write your answer in the box, or pick among what it offers there or in the menu' : 'Write your answer in the box: it acts on it in the same session') }
     : ways && now.who === 'you' ? { ...link('Choose next', Split, () => setDlg('ways'), 'What the agent offers as next moves') }
     : { node: undefined }
-  const primary = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger', variant: 'outline' }) : chosen.node
+  // Stop stands where Send is (the box, while it is empty), not in the header
+  const stop = chosen.node && isValidElement(chosen.node) && chosen.id === 'cancel' ? cloneElement(chosen.node as ReactElement<Record<string, unknown>>, { tone: 'danger', variant: 'outline', className: 'work-send', tipSide: 'top', why: 'above' }) : undefined
+  const primary = stop ? undefined : chosen.node
 
   // --- everything else that is a button today, one click further ----------------------------------------------------
   const since = feed.findLastIndex((a) => a.kind === 'section')
@@ -438,6 +440,7 @@ export function NextPrThread(given: PrThreadProps) {
         back={{ label: 'All reviews', go: onBack }}
         crumb={{ text: `${pr.repo.split('/')[1]}#${pr.number}`, href: pr.url, tip: 'Open on GitHub' }}
         name={pr.title}
+        stop={stop}
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{chosen.act?.error ?? reading.error ?? putAway.error}</Why></>}
         more={more}
         chip={{ ...chip, hint: asked ? undefined : why ?? sayText(sentence) }}
