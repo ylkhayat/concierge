@@ -27,7 +27,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, type Slide } from './slides.ts'
-import { BesideSend } from '../../components/NextSteps.tsx'
+import { BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
 
@@ -272,7 +272,7 @@ export function goToChapter(frame: RefObject<HTMLDivElement | null>, chapter?: s
   }, 300)
 }
 
-export function WorkLayout({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, meta, slide, onSlide, pictureMark, picture, picturePeek, live, sheets, sheet, onSheet, children, ask, box, held, loading, follow, onAsk }: {
+export function WorkLayout({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, stop, meta, slide, onSlide, pictureMark, picture, picturePeek, live, sheets, sheet, onSheet, children, ask, box, held, loading, follow, onAsk }: {
   frame: RefObject<HTMLDivElement | null>
   subject: string // the PR or ticket shown: another one simply appears
   back?: { label: string; go: () => void } // to the list, where the list is not beside the page
@@ -284,7 +284,8 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
   chip: { tone: StatusTone; label: string; hint?: string }
   say: { lead: string; rest: string; time: string }; sayTip: string // the sentence, and the same in full for the pointer and the keyboard
   ledger?: { label: string; body: ReactNode } // while an agent works: its plan and steps, one click away
-  canStop?: boolean // the header already has Stop: the ledger doesn't offer a second
+  canStop?: boolean // Stop is already on the page: the ledger doesn't offer a second
+  stop?: ReactNode // Stop, where Send is while the box is empty (the agent is running)
   meta?: ReactNode // quiet details, on one line
   slide: Slide; onSlide: (s: Slide) => void
   pictureMark?: Mark // the picture's open questions, on its name and its peek
@@ -390,7 +391,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
       </div>
 
       <footer className="work-foot">
-        <BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
+        <InsteadOfSend.Provider value={stop}><BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
         <div className="work-foot-in">
           {held
             ? <p className="work-held"><CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" /><span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span><Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>Where it’s allowed</Button></p>
@@ -407,7 +408,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
               </div>
             )}
         </div>
-        </BesideSend.Provider>
+        </BesideSend.Provider></InsteadOfSend.Provider>
       </footer>
 
       <HangSheet frame={frame} open={open?.id} title={open?.title ?? open?.label ?? ''} icon={open?.icon} keys={sheetKeys} onOpen={(id) => onSheet(id)} onClose={() => onSheet(undefined)}>

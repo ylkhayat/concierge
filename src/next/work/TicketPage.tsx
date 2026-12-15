@@ -160,8 +160,9 @@ export function NextTicketThread(given: TicketThreadProps) {
   // the PR the primary button opens, when it opens one
   const opens = handed ? handedPr && `${handedPr.repo}#${handedPr.number}` : next === 'tend' && tending ? `${tending.repo}#${tending.number}` : next === 'pr' && t.pr ? `${t.pr.repo}#${t.pr.number}` : undefined
   const ways = !!nextUrl && !!run && (directions.length > 0 || !!nextQ.data?.go || !!nextQ.data?.gone?.length || !!nextQ.data?.pending || !!nextQ.data?.replan)
-  const primary: ReactNode = canStop ? <Btn variant="outline" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" act={stopping} why="none" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn>
-    : t.busy ? undefined
+  // Stop stands where Send is (the box, while it is empty), not in the header
+  const stop: ReactNode = canStop ? <Btn variant="outline" size="sm" tone="danger" icon={Square} iconClass="size-3 fill-current" className="work-send" act={stopping} why="above" tip="Ends the agent’s run. What it did so far stays">{stopping.pending ? 'Stopping…' : 'Stop'}</Btn> : undefined
+  const primary: ReactNode = t.busy ? undefined
     : handed ? handedPr && <Button variant="primary" size="sm" icon={GitPullRequest} tip={`Its agent has the next steps: ${handedPr.title ?? ''}`} onClick={() => openPr(handedPr)}>Open #{handed.main}</Button>
     : next === 'dock' && (onLinear || runAsks) ? undefined // the box at the foot shows the question and holds the one Answer button
     : next === 'tend' && tending ? <Button variant="primary" size="sm" icon={GitPullRequest} tip={tending.ci === 'failure' ? `#${tending.number} has failing CI` : `#${tending.number} has ${tending.openThreads} open review thread${tending.openThreads === 1 ? '' : 's'}`} onClick={() => openPr(tending)}>Open #{tending.number}</Button>
@@ -279,6 +280,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         back={props.onBack && { label: 'All tickets', go: props.onBack }}
         crumb={{ text: t.id, href: t.url, tip: t.source === 'github' ? 'Open on GitHub' : 'Open in Linear' }}
         name={t.title}
+        stop={stop}
         primary={primary && <>{held ? <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-45">{primary}</fieldset> : primary}<Why className="work-why">{running.error ?? stopping.error}</Why></>}
         more={more}
         chip={{ ...chip, hint: asked ? undefined : `On Linear: ${t.state}${run ? ` · ${run.label ?? 'Ship run'} ${run.state}` : ' · no run yet'}` }}
