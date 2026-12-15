@@ -125,6 +125,7 @@ import { codebaseRoutes } from './routes/codebase.ts'
 import { skillsAdviceRoutes } from './routes/skillsAdvice.ts'
 import { standupRoutes } from './routes/standup.ts'
 import { discussionsRoutes } from './routes/discussions.ts'
+import { linearChanged, syncStatuses } from './linearSync.ts'
 import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 import { bodyOf } from './routes/validate.ts'
@@ -2007,6 +2008,8 @@ export async function pollTickets() {
     const read = await prHealthMany(due.map(([, p]) => p)).catch((e: Error) => { console.error('PR health:', e.message); return new Map<string, PrHealth>() })
     for (const [key, h] of read) execBoard.health[key] = h
     execBoard.tickets = [...tickets, ...(hasKey() ? await offList(linear) : [])]
+    // their Linear status follows the work done here (linearSync.ts); what it moved is read again right away
+    void syncStatuses(linear).then((moved) => { if (moved.length) { forgetTickets(); setTimeout(() => void pollTickets(), 1500) } }).catch((e: Error) => console.warn('linear sync:', e.message))
     execBoard.error = undefined
     settleHandovers() // a PR newly linked on Linear, or merged since
     save()
@@ -4528,6 +4531,8 @@ pump() // whatever waited in the queue before the restart starts now
 // Linear has its own clock, so a slow GitHub sync never holds up the ticket board
 pollTickets()
 every('poll tickets', () => pollTickets(), config.pollSeconds * 1000)
+// a change made in Linear shows here within seconds: one small query every 15s, and the list is read again when it moved
+every('linear changes', () => (fleet.elsewhere() ? undefined : linearChanged().then((yes) => { if (yes) { forgetTickets(); void pollTickets() } }).catch(() => {})), 15_000)
 
 doPoll()
 every('poll prs', doPoll, config.pollSeconds * 1000)

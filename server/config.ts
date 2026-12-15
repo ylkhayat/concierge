@@ -66,6 +66,7 @@ export type Config = {
   exec: {
     command: string // {ids} becomes the ticket ids in order, space separated; '' turns exec mode off
     teams: string[] // Linear team keys to show; empty means all
+    syncStatus?: boolean // a ticket's Linear status follows the work done here (linearSync.ts); false: never
     repoByPrefix: Record<string, string> // ticket prefix ("BLI") → owner/repo in `repos`
     allowedTools: string[]
     // One-click ways past a ticket that waits on you. {id} {title} {url} {slug} {note} are filled in;
