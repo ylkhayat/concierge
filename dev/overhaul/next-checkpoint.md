@@ -69,3 +69,10 @@ Briefs: `next-r4-shell.md`, `next-r4-work.md`, `next-r4-views.md` (rules in `nex
   Open: 820 region tabs; tickets with no PR still use the old board (TicketPage); at 1100 Solution says "+2 more" with room left; light opened-part captures not all looked at.
 - **Publishing switch** (brief next-r21): `state.settings.publish` (missing = off), enforcement `publishGate` (on unless false). `server/publish.ts` guards every sender; read-only gh/git wrappers in the gate; click routes carry a grant (needs the browser's sec-fetch-mode header: localhost or https only). Off by default: automatic align/link/assign/PRD writes wait ("N waiting" in Status). Not airtight against an agent calling git/gh by absolute path or curl with the GitHub token.
 - **Alerts and Status** (brief next-r23): structured alerts (`shared/alerts.ts`: source, action, detail), `src/next/shell/notify.ts` is the only notifier; job/watch/CI/publish hooks in server/index.ts have no integration test (CI states assumed `failure`/`success`).
+
+## 15 Dec: tour bubble, board room, the flow diagram (1075 pass at 7941096)
+- Stop stands where Send is while the box is empty (InsteadOfSend context). First send shifts nothing (sent-to note in the row, tab marks keep room, lane height by the work).
+- Tour: bubble is the pointer's tag grown (accent tint, written word by word, wordMs), pointer glides (travelMs, glide decided in render), no click without effect (seenBeats), lens switch clicked when needed.
+- Map boxes are cards by kind (r32); lane under the map folds to one line (key d), chat box is one row growing upward as an overlay (r34).
+- Right column: sequence diagram Before | Now from the card's optional `flow` (server/sequence.ts, prompt asks for it); cards without one get a derived "sketch" (r35).
+- Open: sketch labels overlap at 1440 and actors fall to initials; diagram clips under ~800px height; cards stay pills at 1440 when the board is narrow; tickets have no map/Explain slide; "Working" tag distance and going-back positions at the new glide speed not re-verified live.
