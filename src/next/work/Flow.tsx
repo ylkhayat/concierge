@@ -93,7 +93,7 @@ export function Flow(p: FlowProps) {
           if (!active || p.still) return <span key={it.i} className="pf-msg" data-mark={m.mark} style={style}>{words}</span>
           return (
             <span key={it.i} className="contents" style={{ '--pp-dx': `${dx}px` } as CSSProperties}>
-              <HoverCard side={it.i < Math.ceil(n / 2) ? 'bottom' : 'top'} align="end" off={live || p.pinned === node?.id} card={p.card(m, sd, node?.id)}>
+              <HoverCard side={it.i < Math.ceil(n / 2) ? 'bottom' : 'top'} align="end" off card={p.card(m, sd, node?.id)}>
                 <Btn variant="ghost" size="sm" className="pf-msg" data-mark={m.mark} data-id={first ? node!.id : undefined} data-lit={node && p.lit.includes(node.id) ? '' : undefined} data-pinned={node && p.pinned === node.id ? '' : undefined}
                   style={style} aria-label={aria} disabled={live} aria-expanded={node ? p.pinned === node.id : undefined}
                   onPointerEnter={() => p.onHot(node?.id)} onPointerLeave={() => p.onHot(undefined)} onFocus={() => p.onHot(node?.id)} onBlur={() => p.onHot(undefined)}
@@ -120,7 +120,7 @@ export function Flow(p: FlowProps) {
           ))}
         </span> : <span className="pf-only">Now</span>}
         {p.sketch && (p.draw && !p.still
-          ? <Btn variant="ghost" size="sm" icon={Pencil} act={p.draw as never} why="none" className="pf-sketch pf-sketch-btn" tip={`A sketch drawn from the steps. Click to have the agent draw its own${p.drawCost ? ` · ${p.drawCost}` : ''}`} tipSide="bottom" onClick={() => void p.draw!.run()}>{w < 300 ? '' : 'sketch'}</Btn>
+          ? <Btn variant="ghost" size="sm" icon={Pencil} act={p.draw as never} why="none" className="pf-sketch pf-sketch-btn" data-icon={w < 300 ? '' : undefined} tip={`A sketch drawn from the steps. Click to have the agent draw its own${p.drawCost ? ` · ${p.drawCost}` : ''}`} tipSide="bottom" onClick={() => void p.draw!.run()}>{w < 300 ? null : 'Sketch'}</Btn>
           : <Tip focusable side="bottom" align="start" text="A sketch drawn from the steps. The agent’s own diagram arrives with its next update." className="pf-sketch-tip"><span className="pf-sketch" data-icon={w < 300 ? '' : undefined}>{w < 300 ? <Pencil aria-label="sketch" strokeWidth={2} /> : 'sketch'}</span></Tip>)}
         {!p.still && <Btn variant="quiet" size="sm" icon={play.playing ? Pause : Play} className="pf-play" data-live={live ? '' : undefined} aria-label={play.playing ? 'Pause' : `Play ${shown === 'before' ? 'the old way' : 'the new way'}`} onClick={play.toggle}>{play.playing ? 'Pause' : 'Play'}</Btn>}
       </div>
