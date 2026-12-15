@@ -9446,6 +9446,9 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 // last: root.route copies the routes app has right now, so every route must be registered above this
+// (before the app is mounted below: a route added to it afterwards is never served)
+const { onLinearSession } = linearAppRoutes(app, { rememberSaid, replyRun, ticketViews })
+
 const root = new Hono()
 // through the tailnet link, only the people allowed (access.ts); on this machine itself, as always
 // by the name it was asked under (guard.ts): a page elsewhere that points a name of its own at this machine is refused
@@ -9594,5 +9597,3 @@ if ((setting('HOST') ?? '127.0.0.1') !== '127.0.0.1' && !setting('PASSWORD'))
 markClones()
 setTimeout(() => void ensureClones(), 15_000).unref()
 every('config and clones', () => reloadConfig().then(ensureClones), 5 * 60_000)
-
-const { onLinearSession } = linearAppRoutes(app, { rememberSaid, replyRun, ticketViews })
