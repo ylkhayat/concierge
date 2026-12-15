@@ -254,3 +254,66 @@ export function stepsAt(d: Diagram, path?: string): string[] {
   if (!path) return []
   return [...d.steps, ...(d.after ? [d.after] : [])].filter((s) => s.file === path || s.file?.startsWith(`${path}/`)).map((s) => s.id)
 }
+
+// --- play it: one concrete case travelling through the picture ---------------------------------------------------------
+// Built only from what the cards carry: the steps' examples (what happens to the case at that step now), the problem (where
+// it starts), the "before" (what it used to do: it is the break, drawn only at the step it shares words with), the "after"
+// (where it ends). A part the cards do not say is not drawn.
+
+/** What happens to the case at one step. `before` and `breaks`: the old behaviour stopped here (named by the card's "before"). */
+export type Frame = { step: number; id: string; before?: string; after: string; breaks?: boolean }
+export type Case = { subject: string; frames: Frame[]; start?: string; end?: string; endWords?: string }
+
+/** The few words that name the case itself ("a 600-token result is sent as two appends" -> "600-token result"). */
+const named = (s: string, most = 3) => gist(s.replace(/^(?:a|an|the|one|each|every)\s+/i, ''), most)
+
+/** The case from the picture, or nothing when no step has an example. */
+export function caseOf(d: Diagram): Case | undefined {
+  const withEx = d.steps.filter((s) => s.example)
+  if (!withEx.length) return undefined
+  const before = d.before?.text
+  const bt = before ? termsOf(before) : undefined
+  // the step the old behaviour broke at: the one whose words and example share the most with the card's "before" (two at least)
+  let best = -1, top = 1
+  if (bt) withEx.forEach((s, k) => { const n = shared(termsOf(`${s.text} ${s.example}`), bt); if (n > top) { top = n; best = k } })
+  const frames = withEx.map((s, k): Frame => ({ step: s.n!, id: s.id, after: named(s.example!, 3), ...(k === best && before && { before: gist(before, 3), breaks: true }) }))
+  const subject = named(withEx[0].example!, 3) || (d.why ? named(d.why.text, 3) : '')
+  if (!subject) return undefined
+  const end = d.after ?? d.steps.at(-1)
+  return { subject, frames, ...(d.why && { start: d.why.id }), ...(end && { end: end.id, endWords: gist(end.text, 4) }) }
+}
+
+/** A stop of the case's walk: where the token rests and what it says there (`ghost`: the old behaviour, stopped for good). */
+export type Beat = { at: string; mark: 'start' | 'pass' | 'end'; words: string; ghost?: { at: string; words: string } }
+export function beatsOf(c: Case): Beat[] {
+  const out: Beat[] = []
+  out.push({ at: c.start ?? c.frames[0].id, mark: 'start', words: c.subject })
+  for (const f of c.frames) out.push({ at: f.id, mark: 'pass', words: f.after, ...(f.breaks && f.before && { ghost: { at: f.id, words: f.before } }) })
+  if (c.end && c.endWords && c.end !== out.at(-1)!.at) out.push({ at: c.end, mark: 'end', words: c.endWords })
+  return out
+}
+/** The old behaviour's ghost as of beat `i` (it stays where it stopped): undefined at rest means the whole walk. */
+export const ghostAt = (beats: Beat[], i?: number) => beats.slice(0, i === undefined ? beats.length : i + 1).find((b) => b.ghost)?.ghost
+/** What the picture keeps at rest: ✕ where the old behaviour broke, ✓ where the case ends. */
+export function proofOf(beats: Beat[]): Record<string, 'fail' | 'ok'> {
+  const out: Record<string, 'fail' | 'ok'> = {}
+  const g = ghostAt(beats), e = beats.find((b) => b.mark === 'end')
+  if (e) out[e.at] = 'ok'
+  if (g) out[g.at] = 'fail'
+  return out
+}
+
+/** Which steps the check covers and which the card says it does not: only where the text names the step's file or its words. */
+export function coverOf(d: Diagram): Record<string, 'tested' | 'open'> {
+  const out: Record<string, 'tested' | 'open'> = {}
+  const names = (text: string, s: DNode) => {
+    const t = text.toLowerCase(), f = s.file?.split('/').pop()?.toLowerCase()
+    return (!!f && t.includes(f)) || (s.label.length >= 10 && t.includes(s.label.toLowerCase()))
+  }
+  const check = d.check?.text ?? '', edges = d.edges.map((e) => e.text)
+  for (const s of d.steps) {
+    if (edges.some((e) => names(e, s))) out[s.id] = 'open'
+    else if (check && names(check, s)) out[s.id] = 'tested'
+  }
+  return out
+}

@@ -134,6 +134,40 @@
 .pp-pin [data-remark='mark'] { top: 0; right: -0.25rem; opacity: 1; }
 .pp-pin [data-remark='box'] { position: relative; inset: auto; width: auto; max-width: none; margin: 0.5rem -1.75rem 0.125rem 0; background: color-mix(in oklch, var(--fg-1) 4%, transparent); box-shadow: none; backdrop-filter: none; } /* one surface: a fill, not a card in the card */
 
-@media (prefers-reduced-motion: reduce) { .pp-dot { animation: none; } .pp-box, .pp-badge { transition: none; } }
+/* play it: the head's control and one dot a stop; the token on the picture's own layer (transform only), the marks it leaves at rest */
+.pp-play { display: flex; flex: none; align-items: center; gap: 0.125rem; margin-left: auto; }
+.pp-play-btn.btn-icon, .pp-play-btn { width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; }
+.pp-scrub { display: flex; align-items: center; opacity: 0.55; transition: opacity 150ms var(--ease-out); }
+.pp-scrub[data-on], .pp-play:hover .pp-scrub, .pp-play:focus-within .pp-scrub { opacity: 1; }
+.pp-play .pp-scrub-dot { display: grid; width: 0.75rem; min-width: 0; height: 1.5rem; min-height: 0; padding: 0; place-items: center; border-radius: 0; background: transparent; }
+.pp-scrub-dot > i { width: 0.3125rem; height: 0.3125rem; border-radius: 9999px; background: var(--fg-4); transition: background 150ms var(--ease-out), transform 150ms var(--ease-out); }
+.pp-scrub-dot[data-at] > i { background: var(--vital-understanding); transform: scale(1.5); }
+.pp-scrub-dot:hover > i { background: var(--fg-2); }
+.pp-tok { position: absolute; top: 0; right: 6px; z-index: 3; display: flex; width: var(--pp-tw, 6rem); height: 20px; align-items: center; gap: 0.3125rem; padding: 0 0.4375rem; border-radius: 9999px; pointer-events: none;
+  background: var(--surface-1); box-shadow: var(--e1); font-size: var(--text-micro); font-weight: 500; color: var(--fg-1); white-space: nowrap;
+  transition: transform 420ms var(--ease-out); }
+.pp-tok > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pp-tok > i { width: 0.375rem; height: 0.375rem; flex: none; border-radius: 9999px; background: var(--fg-3); }
+.pp-tok > svg { flex: none; }
+.pp-tok[data-kind='end'] { color: var(--st-ok-text); background: color-mix(in oklch, var(--st-ok) 14%, var(--surface-1)); }
+.pp-tok[data-kind='ghost'] { opacity: 0.75; color: var(--st-fail-text); background: color-mix(in oklch, var(--st-fail) 10%, var(--surface-1)); box-shadow: none; transition: none; }
+.pp-line { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 0.375rem; }
+.pp-tok[data-dense] { right: auto; left: 0; width: 16px; height: 16px; justify-content: center; padding: 0; }
+.pp-tok[data-dense] > i { width: 0.4375rem; height: 0.4375rem; }
+.pp-node[data-play] { --pp-fill: color-mix(in oklch, var(--fg-1) 8%, var(--surface-2)); }
+.pp-node[data-kind='step'][data-play] .pp-badge, .pp-node[data-kind='after'][data-play] .pp-badge, .pp-node[data-kind='why'][data-play] .pp-badge { background: var(--vital-understanding); color: var(--surface-1); }
+.pp-node[data-kind='step'][data-play] .pp-badge > b { color: var(--surface-1); }
+.pp-marks { display: flex; flex: none; align-items: center; gap: 0.1875rem; }
+.pp-marks > i { display: grid; width: 0.875rem; height: 0.875rem; flex: none; place-items: center; border-radius: 9999px; }
+.pp-marks > i > svg { width: 0.625rem; height: 0.625rem; }
+.pp-marks > i[data-cover] { color: var(--fg-4); }
+.pp-marks > i[data-proof='ok'] { background: color-mix(in oklch, var(--st-ok) 18%, transparent); color: var(--st-ok-text); }
+.pp-marks > i[data-proof='fail'] { background: color-mix(in oklch, var(--st-fail) 16%, transparent); color: var(--st-fail-text); }
+/* dense: the dot carries it, a pip at its corner at rest */
+.pp-node[data-kind='step'][data-mode='dense'][data-proof]::after { content: ''; position: absolute; top: 0; right: 0; width: 0.4375rem; height: 0.4375rem; border-radius: 9999px; box-shadow: 0 0 0 2px var(--bg-app); }
+.pp-node[data-kind='step'][data-mode='dense'][data-proof='ok']::after { background: var(--st-ok); }
+.pp-node[data-kind='step'][data-mode='dense'][data-proof='fail']::after { background: var(--st-fail); }
+
+@media (prefers-reduced-motion: reduce) { .pp-dot { animation: none; } .pp-box, .pp-badge, .pp-tok, .pp-scrub, .pp-scrub-dot > i { transition: none; } }
 /* the pinned card holds one node's lines: the remarks on the card's other lines are not "gone" (Remarks.tsx lists those) */
 .pp-pin section[aria-label^='Remarks on lines'] { display: none; }
