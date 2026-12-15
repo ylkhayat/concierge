@@ -68,8 +68,8 @@ export type Laid = { root: Rect; parts: PlacedPart[]; steps: PlacedStep[]; wires
 export const PAD = 24, CH = 24, CHMIN = 10, PART_MIN = 230, PART_MAX = 420, GUT = 48, GA = 36, GR = 56, ROOT_H = 150, ROW_H = 24, HEAD_H = 22, LANE_H = 36, MAXN = 6, MAXSTEPS = 9
 const SKEL_PARTS = 3, SKEL_STEPS = 5
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
-/** How much the map is drawn larger on a wide screen (the layout is made for the area divided by it): 1 up to 1100 wide, 1.35 at most. */
-export const scaleOf = (a: { w: number; h: number }) => clamp(Math.min(a.w / 1100, a.h / 600), 1, 1.35)
+/** The map is never drawn larger than the page's own text (a wide screen gets more room for content, not bigger type). */
+export const scaleOf = (_a: { w: number; h: number }) => 1
 /** A card's height for `files` files in a part that shows `n` of them: its name, its bar, the rows, and "+N more" when some are left. */
 export const cardH = (n: number, files: number) => {
   const rows = Math.min(n, files)
