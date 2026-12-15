@@ -125,8 +125,10 @@ export function wordsOf(say: string): { text: string; code?: boolean; lead?: boo
   for (let i = 0; i < Math.min(4, out.length); i++) { out[i].lead = true; if (/[.,:;!?]$/.test(out[i].text)) break }
   return out
 }
-/** How long each word takes to appear: fast, 25–40ms a word, the whole under 600ms. */
-export const wordMs = (n: number) => Math.max(8, Math.min(40, Math.floor(600 / Math.max(1, n))))
+/** How long each word takes to appear: quick but readable as writing, 30–70ms a word, the whole about a second. */
+export const wordMs = (n: number) => Math.max(30, Math.min(70, Math.floor(1100 / Math.max(1, n))))
+/** How long the pointer takes over a way of `d` px: a glide the eye can follow (380–900ms), longer for a longer way. */
+export const travelMs = (d: number) => Math.round(Math.max(380, Math.min(900, 280 + d * 0.9)))
 
 /** A step change as the agent's clicks on the map: from what is open to what the next step needs. Back: each open section
  *  that must close, deepest first, clicked on its title (it closes with all inside it); forward: each box to open, the

@@ -474,15 +474,18 @@ export function routeLink(a: Rect, b: Rect, label: string | undefined, boxes: Re
 export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: number }, on: Rect | undefined, text: Rect[], board: Rect): { x: number; y: number } {
   const { w, h } = tag
   const c: { x: number; y: number }[] = [{ x: 22, y: 15 }, { x: -w - 6, y: 15 }, { x: 22, y: -h - 4 }, { x: -w - 6, y: -h - 4 }]
-  if (on) c.push({ x: on.x + on.w + 6 - tip.x, y: 15 }, { x: on.x - w - 6 - tip.x, y: 15 }, { x: -w / 2, y: on.y + on.h + 4 - tip.y }, { x: -w / 2, y: on.y - h - 4 - tip.y })
-  // and, when those all cover something, the free places nearby (a gap between boxes, the ground around them)
-  for (let dy = -180; dy <= 160; dy += 12) for (let dx = -w - 200; dx <= 80; dx += 16) c.push({ x: dx, y: dy })
+  // it is the pointer's own tag: it stays beside the tip (within NEAR of it) and would rather cover a little text
+  // than drift away to free ground, where it stops reading as the pointer's
+  const NEAR = 28
+  if (on) c.push(...[{ x: -w / 2, y: on.y + on.h + 4 - tip.y }, { x: -w / 2, y: on.y - h - 4 - tip.y }].filter((o) => Math.abs(o.y) <= NEAR + h))
+  for (let dy = -h - NEAR; dy <= NEAR; dy += 6) for (let dx = -w - NEAR; dx <= NEAR; dx += 8) c.push({ x: dx, y: dy })
   const cover = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
   let best = c[0], score = Infinity
   for (const o of c) {
     const r = { x: tip.x + o.x, y: tip.y + o.y, w, h }
     const out = r.x < board.x || r.y < board.y || r.x + w > board.x + board.w || r.y + h > board.y + board.h
-    const s = (out ? 1e9 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 60 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
+    const under = o.x < 14 && o.x + w > -2 && o.y < 18 && o.y + h > -2 // (on the pointer's own arrow)
+    const s = (out ? 1e9 : 0) + (under ? 1e6 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 60 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
     if (s < score) { score = s; best = o }
   }
   // never past the board's edge: kept inside it whatever else it covers
