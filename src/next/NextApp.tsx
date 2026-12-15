@@ -1,3 +1,4 @@
+import { startUsage } from './kit/usage.ts'
 // The new shell (the "next" design, behind its switch: lib.ts designNow). Home is one Inbox; Work lists everything;
 // the other views are today's, mounted as they are. A slim rail of a few places, no footer bar (its parts sit behind
 // the rail's Status control), one accent on every screen, and three arrangements chosen by the app's own width: one
@@ -81,6 +82,7 @@ function firstRoute(): Route {
 }
 
 export function NextApp() {
+  useEffect(startUsage, [])
   const [root, setRoot] = useState<HTMLDivElement | null>(null) // the app's own box: its width picks the arrangement
   const arr = useArrangement(root)
   const [route, setRoute] = useState<Route>(firstRoute)
