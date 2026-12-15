@@ -1,17 +1,18 @@
 // Intent and Understanding beside the Board, as one picture (pair.ts draws it): the decision at the top (why, the way
 // chosen as the one solid node, the ways set aside dim beside it, the questions still open dashed), and hanging from the
-// way chosen the path (before, the numbered steps with their files, after, the one check, what it does not cover), the
-// limits quiet at the foot. At rest every node is an icon and a few words. Pointing at one (or reaching it with the
+// way chosen how it works (Flow.tsx: who talks to whom, before and now), then the outcome, the one check and what it does
+// not cover, the limits quiet at the foot. At rest every node is an icon and a few words. Pointing at one (or reaching it with the
 // keys) shows its whole text beside it in a hover card; a click pins that card, with a remark on the line (Remarks.tsx:
 // an open question is answered there) and, for a step, its file on the board. Nothing in the panel moves on hover: only
 // fills and opacity change, the cards float in the top layer. A step pointed at marks its file's box on the Board, and
 // the file box you are on there marks its step here.
 import {
   ArrowDownRight, Ban, Check, Circle, CircleAlert, CircleDashed, CircleQuestionMark, Compass, Crosshair, ExternalLink, Eye,
-  CircleCheck, CircleDot, Pause, Play, RotateCcw, Shield, Sparkles, Target, X, type LucideIcon,
+  CircleCheck, RotateCcw, Shield, Sparkles, Target, X, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
+import type { Msg } from '../../../server/sequence.ts'
 import type { CardView } from '../../../server/discussions.ts'
 import { Btn, Button } from '../../design/Button.tsx'
 import { hide, showAt } from '../../design/pop.ts'
@@ -21,7 +22,8 @@ import type { Discussions } from '../../thread/Discussion.tsx'
 import { Noted, Remarks } from '../../thread/Remarks.tsx'
 import type { TopicCard } from '../../thread/Vitals.tsx'
 import { boardMark, boardShow, onBoardFile } from './Board.tsx'
-import { beatsOf, diagramOf, DOT, IN, layoutOf, stepsAt, stepIn, type Beat, type Box, type Diagram, type DNode, type Kind, type Topic } from './pair.ts'
+import { Flow, type Cover } from './Flow.tsx'
+import { diagramOf, layoutOf, stepsAt, stepIn, type Box, type Diagram, type DNode, type Kind, type Topic } from './pair.ts'
 import './pair.css'
 
 type CardProps = Omit<ComponentProps<typeof TopicCard>, 'topic' | 'd' | 'other' | 'fill' | 'quiet' | 'sub'>
@@ -44,29 +46,6 @@ const GHOST = diagramOf(
 )
 
 const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined => (c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined)
-
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-type Run = { at?: number; playing: boolean; pass: number }
-/** Playing the case: the token's stop (`at`; none = at rest, the end state), going on by itself (twice through, then it
- *  rests), or paused where you stopped it and stepped by hand. */
-function usePlay(beats: Beat[]) {
-  const n = beats.length, key = beats.map((b) => `${b.at}${b.words}`).join('|')
-  const [run, set] = useState<Run>({ playing: false, pass: 0 })
-  useEffect(() => set({ playing: false, pass: 0 }), [key])
-  useEffect(() => {
-    if (!run.playing || run.at === undefined) return
-    const t = setTimeout(() => set((c) => (!c.playing || c.at === undefined ? c : c.at + 1 < n ? { ...c, at: c.at + 1 } : { playing: false, pass: 0 })), Math.max(650, Math.min(1000, 6400 / n)))
-    return () => clearTimeout(t)
-  }, [run, n])
-  const rest = () => set({ playing: false, pass: 0 })
-  return {
-    at: run.at, playing: run.playing, rest,
-    toggle: () => set((c) => (c.playing ? { ...c, playing: false } : c.at !== undefined ? { ...c, playing: true } : { at: 0, playing: true, pass: 0 })),
-    step: (by: 1 | -1) => set((c) => { const at = c.at === undefined ? (by > 0 ? 0 : n - 1) : c.at + by; return at >= n ? { playing: false, pass: 0 } : { at: Math.max(0, at), playing: false, pass: 0 } }),
-    go: (i: number) => set({ at: i, playing: false, pass: 0 }),
-  }
-}
-type Play = ReturnType<typeof usePlay>
 
 /** The column's size, read as it changes. */
 function useSize() {
@@ -91,8 +70,6 @@ export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardPr
   const writing = states.includes('writing'), failed = states.includes('failed'), stale = states.includes('stale')
   const has = !!(i || u)
   const diagram = useMemo(() => (has ? diagramOf(i, u) : GHOST), [i, u, has])
-  const beats = useMemo(() => (has && !still && !reducedMotion() ? beatsOf(diagram) : []), [diagram, has, still])
-  const play = usePlay(beats)
   const [area, size] = useSize()
   const lay = useMemo(() => (size.w > 0 ? layoutOf(diagram, size) : undefined), [diagram, size])
   const write = card?.write
@@ -119,7 +96,7 @@ export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardPr
         </div>
       )}
       <div ref={area} className="pp-area">
-        {lay && (has ? <Drawn d={d!} diagram={diagram} lay={lay} size={size} still={still} card={card} beats={beats} play={play} tiles={{ intent: ti.state, understanding: tu.state }} />
+        {lay && (has ? <Drawn d={d!} diagram={diagram} lay={lay} size={size} still={still} card={card} tiles={{ intent: ti.state, understanding: tu.state }} />
           : <Ghost lay={lay} size={size} writing={writing || !d} />)}
         {!has && d && !writing && (
           <div className="pp-offer">
@@ -134,23 +111,13 @@ export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardPr
   )
 }
 
-/** The keys of a case being played: ← → step it by hand, Space plays and pauses, Esc rests it at its end. */
-function playKey(e: KeyboardEvent, play: Play, plain = false): boolean {
-  if ((e.target as HTMLElement).closest('textarea, input')) return false
-  const by = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, 1 | -1>)[e.key]
-  if (by && play.at !== undefined) { e.preventDefault(); e.stopPropagation(); play.step(by); return true }
-  if (e.key === 'Escape' && play.at !== undefined) { e.preventDefault(); e.stopPropagation(); play.rest(); return true }
-  if (e.key === ' ' && plain) { e.preventDefault(); e.stopPropagation(); play.toggle(); return true }
-  return false
-}
-
 /** The skeleton (being written) or the ghost (not yet) of a picture: its shape at its final size, no words. */
 function Ghost({ lay, size, writing }: { lay: ReturnType<typeof layoutOf>; size: { w: number; h: number }; writing: boolean }) {
   const top = Math.max(0, Math.round((size.h - lay.height) / 2))
   return (
     <div className="pp-stage" data-ghost={writing ? 'writing' : 'none'} aria-hidden style={{ width: size.w, height: lay.height, transform: `translateY(${top}px)` }}>
       <Wires lay={lay} w={size.w} />
-      {lay.boxes.map((b) => <span key={b.id} className="pp-node" data-kind={b.kind} style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>{badge(b)}<span className="pp-box"><span className={writing ? 'skeleton pp-bone' : 'pp-bone'} /></span></span>)}
+      {lay.boxes.map((b) => b.kind === 'flow' ? <span key={b.id} className="pp-flowghost" style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>{[0, 1, 2].map((k) => <span key={k} className={writing ? 'skeleton pp-bone' : 'pp-bone'} />)}</span> : <span key={b.id} className="pp-node" data-kind={b.kind} style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>{badge(b)}<span className="pp-box"><span className={writing ? 'skeleton pp-bone' : 'pp-bone'} /></span></span>)}
     </div>
   )
 }
@@ -158,26 +125,28 @@ function Ghost({ lay, size, writing }: { lay: ReturnType<typeof layoutOf>; size:
 function Wires({ lay, w }: { lay: ReturnType<typeof layoutOf>; w: number }) {
   return (
     <svg className="pp-wires" width={w} height={lay.height} aria-hidden>
-      {lay.wires.map((x) => <path key={x.id} d={x.d} data-strong={x.strong ? '' : undefined} data-faint={x.faint ? '' : undefined} data-before={x.id === 'before' ? '' : undefined} />)}
+      {lay.wires.map((x) => <path key={x.id} d={x.d} data-strong={x.strong ? '' : undefined} data-faint={x.faint ? '' : undefined} />)}
     </svg>
   )
 }
 
 const badge = (b: Box) => {
-  const n = b.node, I = ICON[b.kind]
-  if (b.kind === 'stepdots' || b.kind === 'gap' || b.kind === 'aside' || b.kind === 'asides' || b.kind === 'open' || b.kind === 'opens' || b.kind === 'edge' || b.kind === 'edges' || b.kind === 'within' || b.kind === 'watch' || b.kind === 'watches') return I ? <I aria-hidden className="pp-glyph" /> : null
-  return <i className="pp-badge" aria-hidden>{b.kind === 'step' ? <b>{n?.n}</b> : I ? <I className="size-3" strokeWidth={2.25} /> : null}</i>
+  const I = ICON[b.kind]
+  if (b.kind === 'gap' || b.kind === 'aside' || b.kind === 'asides' || b.kind === 'open' || b.kind === 'opens' || b.kind === 'edge' || b.kind === 'edges' || b.kind === 'within' || b.kind === 'watch' || b.kind === 'watches') return I ? <I aria-hidden className="pp-glyph" /> : null
+  return <i className="pp-badge" aria-hidden>{I ? <I className="size-3" strokeWidth={2.25} /> : null}</i>
 }
 
-function Drawn({ d, diagram, lay, size, still, card, tiles, beats, play }: { d: Discussions; diagram: Diagram; lay: ReturnType<typeof layoutOf>; size: { w: number; h: number }; still?: boolean; card?: CardProps; tiles: Record<Topic, string>; beats: Beat[]; play: Play }) {
-  const [cur, setCur] = useState<string>(), [hot, setHot] = useState<string>(), [pin, setPin] = useState<string>(), [lit, setLit] = useState<string[]>([])
+function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; diagram: Diagram; lay: ReturnType<typeof layoutOf>; size: { w: number; h: number }; still?: boolean; card?: CardProps; tiles: Record<Topic, string> }) {
+  const [cur, setCur] = useState<string>(), [hot, setHot] = useState<string>(), [pin, setPin] = useState<string>(), [lit, setLit] = useState<string[]>([]), [pinDx, setPinDx] = useState(0)
   const stage = useRef<HTMLDivElement>(null), pop = useRef<HTMLDivElement>(null)
   const order = useMemo(() => lay.order.filter((id) => !id.startsWith('gap:')), [lay])
   const byId = useMemo(() => new Map(lay.boxes.filter((b) => b.node).map((b) => [b.id, b])), [lay])
+  // every node of the card, the steps too (a message of the picture stands for one): the Board, the cards and the pin read them here
+  const nodeById = useMemo(() => new Map([...lay.boxes.flatMap((b) => (b.node ? [b.node] : [])), ...diagram.steps, ...(diagram.after ? [diagram.after] : [])].map((n) => [n.id, n])), [lay, diagram])
   const top = Math.max(0, Math.round((size.h - lay.height) / 2))
   const nodeEl = (id: string) => stage.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
   // the Board: a step pointed at marks its file there; the file box you are on there marks its step here
-  const fileOf = (id?: string) => (id ? byId.get(id)?.node?.file : undefined)
+  const fileOf = (id?: string) => (id ? nodeById.get(id)?.file : undefined)
   useEffect(() => { if (!still) boardMark(fileOf(hot ?? pin)) }, [hot, pin, still]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => (still ? undefined : () => { boardMark(undefined) }), [still])
   // the Board's file box you are on (selected) or pointing at: every step at that file lights
@@ -206,10 +175,9 @@ function Drawn({ d, diagram, lay, size, still, card, tiles, beats, play }: { d: 
     document.addEventListener('pointerdown', out, true); window.addEventListener('keydown', esc, true)
     return () => { document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true) }
   }, [pin]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (pin && !byId.has(pin)) setPin(undefined) }, [byId, pin])
+  useEffect(() => { if (pin && !nodeById.has(pin)) setPin(undefined) }, [nodeById, pin])
   const onKey = (e: KeyboardEvent) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>('.pp-node')?.dataset.id
-    if (beats.length && playKey(e, play, !id || play.at !== undefined)) return // a case being played takes the arrows and Space; with none, Space plays it unless a node has the focus (it pins)
     if ((e.key === 'Enter' || e.key === ' ') && id) { e.preventDefault(); setCur(id); setPin(pin === id ? undefined : id); return } // (said here, not left to the button: one toggle per press)
     const by = ({ ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 } as Record<string, 1 | -1>)[e.key]
     if (!by || (e.target as HTMLElement).closest('textarea')) return
@@ -217,33 +185,38 @@ function Drawn({ d, diagram, lay, size, still, card, tiles, beats, play }: { d: 
     const to = stepIn(order, cur, by)
     if (to) { setCur(to); nodeEl(to)?.focus({ preventScroll: true }) }
   }
-  // the token on a stop (nothing opens: no card during the play); a node later than the token has not been reached yet
-  const beat = play.at !== undefined ? beats[play.at] : undefined
-  const reach = useMemo(() => new Map(beats.map((b, k) => [b.at, k])), [beats])
-  const pending = (id: string) => play.at !== undefined && (reach.get(id) ?? -1) > play.at
-  const forkId = diagram.trail.fork !== undefined ? diagram.steps[diagram.trail.fork]?.id : undefined
   const notes = (t: Topic) => d[t]?.remarks ?? {}
   const repo = card?.prId?.split('#')[0], sha = /^[0-9a-f]{7,40}$/.exec(d.understanding?.brief?.version.split(':')[0] ?? '')?.[0]
   const href = (f: string, lines?: string) => { const [a, z] = (lines ?? '').split(/[-–]/).map((x) => Number(x.trim())); return repo && sha ? `https://github.com/${repo}/blob/${sha}/${f}${a ? `#L${a}${z ? `-L${z}` : ''}` : ''}` : undefined }
-  const pinned = pin ? byId.get(pin)?.node : undefined
-  const dotsAt = (hot && byId.get(hot)?.kind === 'step' ? hot : undefined) ?? (cur && byId.get(cur)?.kind === 'step' ? cur : undefined) ?? lit.find((x) => byId.get(x)?.kind === 'step')
-  const dotStep = dotsAt ? byId.get(dotsAt)?.node : undefined
+  const pinned = pin ? nodeById.get(pin) : undefined
+  // a message of the picture: the step of the card it stands for (the Board, the card and the remarks go through it), and its card
+  const nodeOfMsg = (m: Msg) => { const n = m.step === undefined ? undefined : nodeById.get(`point:${m.step}`); return n ? { id: n.id, cover: n.cover } : undefined }
+  const cardOfMsg = (m: Msg, sd: 'before' | 'now', id?: string) => {
+    const n = id && sd === 'now' ? nodeById.get(id) : undefined, who = diagram.flow!.actors
+    if (n) return <NodeCard n={n} hint />
+    return (
+      <div className="pp-card">
+        <p className="pp-card-kick"><span>{sd === 'before' ? 'Before' : 'Now'}</span></p>
+        <div className="pp-card-line"><p className="pp-card-text">{who[m.from]}{m.from === m.to ? '' : ` → ${who[m.to]}`}: {m.say}</p>{m.end && <p className="pp-card-why"><b>{sd === 'before' ? 'Ended' : 'Result'}</b> {m.end}</p>}</div>
+      </div>
+    )
+  }
 
   const item = (b: Box) => {
     if (b.kind === 'gap') return <GapNode key={b.id} b={b} topic={b.id === 'gap:intent' ? 'intent' : 'understanding'} state={tiles[b.id === 'gap:intent' ? 'intent' : 'understanding']} card={still ? undefined : card} />
-    if (b.kind === 'case') return <CaseRow key={b.id} b={b} diagram={diagram} play={still ? undefined : play} can={!still && beats.length > 0} live={play.at !== undefined} />
-    if (b.kind === 'stepdots') return <span key={b.id} className="pp-dotsline" style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>{/* the same three slots at rest and on a step, each of a set size: only their words change */}<b>{dotStep?.n}</b><span className="pp-dotsline-l" data-rest={dotStep ? undefined : ''}>{dotStep ? dotStep.label : `${diagram.steps.length} steps`}</span><code>{dotStep?.file ? base(dotStep.file) : ''}</code></span>
+    if (b.kind === 'flow') return <Flow key={b.id} flow={diagram.flow!} sketch={diagram.sketch} w={b.w} y={b.y} mode={lay.mode} tight={!!b.tight} still={still}
+      nodeOf={nodeOfMsg} card={cardOfMsg} lit={lit} pinned={pin} onHot={(id) => setHot(id)} onPin={(id, dx) => { setCur(id); setPinDx(dx); setPin(pin === id ? undefined : id) }} />
     const n = b.node!
     const said = !!notes(n.topic)[n.id]?.text?.trim() || !!n.of?.some((x) => notes(x.topic)[x.id]?.text?.trim())
     const inner = <>{badge(b)}<NodeWords b={b} />{n.changed && <i className="pp-new" aria-hidden />}{said && <i className="pp-said" aria-hidden />}</>
     const style = { transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }
-    const attrs = { 'data-id': b.id, 'data-kind': b.kind, 'data-mode': lay.mode, 'data-play': beat?.at === b.id ? '' : undefined, 'data-pending': pending(b.kind === 'before' && forkId ? forkId : b.id) ? '' : undefined, 'data-cover': n.cover, 'data-hot': hot === b.id ? '' : undefined, 'data-lit': lit.includes(b.id) ? '' : undefined, 'data-pinned': pin === b.id ? '' : undefined }
+    const attrs = { 'data-id': b.id, 'data-kind': b.kind, 'data-mode': lay.mode, 'data-cover': n.cover, 'data-hot': hot === b.id ? '' : undefined, 'data-lit': lit.includes(b.id) ? '' : undefined, 'data-pinned': pin === b.id ? '' : undefined }
     if (still) return <span key={b.id} className="pp-node" {...attrs} style={style}>{inner}</span>
     const said2 = `${KICK[n.kind] ?? `Step ${n.n}`}: ${n.text}${n.file ? `, in ${base(n.file)}` : ''}${n.changed ? ', new since you last looked' : ''}`
     return (
       // (its card lines up with the column's right edge, whatever the node's own width: --pp-dx, pair.css)
       <span key={b.id} className="contents" style={{ '--pp-dx': `${Math.max(0, Math.round(size.w - b.x - b.w))}px` } as React.CSSProperties}>
-      <HoverCard {...placeAt(b, lay.height)} off={pin === b.id || play.at !== undefined} card={<NodeCard n={n} sources={n.kind === 'why' || n.kind === 'chosen' ? diagram.sources : undefined} hint />}>
+      <HoverCard {...placeAt(b, lay.height)} off={pin === b.id} card={<NodeCard n={n} sources={n.kind === 'why' || n.kind === 'chosen' ? diagram.sources : undefined} hint />}>
         <Btn variant="ghost" size="sm" className="pp-node" {...attrs} style={style} aria-label={said2} aria-expanded={pin === b.id} tabIndex={(cur ?? order[0]) === b.id ? 0 : -1}
              onPointerEnter={() => setHot(b.id)} onPointerLeave={() => setHot((h) => (h === b.id ? undefined : h))}
              onFocus={() => { setCur(b.id); setHot(b.id) }} onBlur={() => setHot((h) => (h === b.id ? undefined : h))}
@@ -258,10 +231,9 @@ function Drawn({ d, diagram, lay, size, still, card, tiles, beats, play }: { d: 
            style={{ width: size.w, height: lay.height, transform: `translateY(${top}px)`, '--pp-col': `${size.w}px`, '--pp-tw': size.w >= 380 ? '9.5rem' : '6rem' } as React.CSSProperties}>
         <Wires lay={lay} w={size.w} />
         {lay.boxes.map(item)}
-        {!still && beat && <Token box={beat.at === 'case' ? lay.boxes.find((b) => b.kind === 'case') : byId.get(beat.at)} x={lay.spineX} />}
       </div>
       {!still && (
-        <div ref={pop} popover="manual" role="dialog" aria-label={pinned ? `${KICK[pinned.kind] ?? `Step ${pinned.n}`}, pinned` : undefined} className="pop hover-card pp-pin" style={{ '--pp-col': `${size.w}px`, '--pp-dx': `${pin && byId.get(pin) ? Math.max(0, Math.round(size.w - byId.get(pin)!.x - byId.get(pin)!.w)) : 0}px` } as React.CSSProperties}>
+        <div ref={pop} popover="manual" role="dialog" aria-label={pinned ? `${KICK[pinned.kind] ?? `Step ${pinned.n}`}, pinned` : undefined} className="pop hover-card pp-pin" style={{ '--pp-col': `${size.w}px`, '--pp-dx': `${pin && byId.get(pin) ? Math.max(0, Math.round(size.w - byId.get(pin)!.x - byId.get(pin)!.w)) : pinDx}px` } as React.CSSProperties}>
           {pinned && (
             <Remarks target={d[pinned.topic]!.target} topic={pinned.topic} notes={notes(pinned.topic)} onChange={card?.onChange ?? (() => {})} onSend={card?.onSteer} openOn="click">
               <NodeCard n={pinned} sources={pinned.kind === 'why' || pinned.kind === 'chosen' ? diagram.sources : undefined} noted />
@@ -278,28 +250,6 @@ function Drawn({ d, diagram, lay, size, still, card, tiles, beats, play }: { d: 
   )
 }
 
-/** The case's token, on the picture's own layer (nothing reflows): a dot riding the Now track to the step it is at, moved by
- *  transform alone. In the dense layout it sits on the step's numbered dot. */
-function Token({ box, x }: { box?: Box; x: number }) {
-  if (!box) return null
-  const dot = box.kind === 'step' && box.w <= DOT
-  return <span className="pp-tok" style={{ transform: `translate(${dot ? box.x + DOT / 2 - 5 : x - 5}px, ${box.y + box.h / 2 - 5}px)` }} aria-hidden />
-}
-
-/** The case as it enters, at the top of its track: a chip with its value, and Play at the right (the diagram's own control). */
-function CaseRow({ b, diagram, play, can, live }: { b: Box; diagram: Diagram; play?: Play; can: boolean; live: boolean }) {
-  const subject = diagram.trail.subject, example = diagram.steps.find((s) => s.example)?.example
-  return (
-    <div className="pp-case" data-kind="case" style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}>
-      <i className="pp-badge" aria-hidden><CircleDot className="size-3" strokeWidth={2.25} /></i>
-      {subject && (example ? <Tip focusable side="bottom" align="start" text={example} className="pp-chip"><span>{subject}</span></Tip> : <span className="pp-chip"><span>{subject}</span></span>)}
-      {can && play && (
-        <Btn variant="quiet" size="sm" icon={play.playing ? Pause : Play} className="pp-playbtn" data-live={live ? '' : undefined} aria-label={play.playing ? 'Pause the case' : 'Play the case through the steps'} onClick={play.toggle}>{play.playing ? 'Pause' : 'Play'}</Btn>
-      )}
-    </div>
-  )
-}
-
 /** Where a node's card opens: inside the column, at the column's width (pair.css), under the node in the picture's upper
  *  half and over it in its lower half, so it covers other nodes of the picture and not the board's answer box beside it
  *  (the browser flips it when the window has no room there). */
@@ -307,19 +257,12 @@ const placeAt = (b: Box, height: number) => ({ side: b.y + b.h / 2 < height / 2 
 /** A pinned card opens under its node (folding its remark field then only moves its foot); the browser flips it up when the window has no room. */
 function placeOf(_a: HTMLElement) { return { side: 'bottom', align: 'end' } as const }
 
-/** A node's few words, by its kind and the layout's size: a step is its name, the case's value after it as a small chip, and
- *  a mark when the check covers it (a shield) or the card says it does not (a hollow ring). */
+/** A node's few words: its label, cut to one line. */
 function NodeWords({ b }: { b: Box }) {
   const n = b.node!
-  if (b.kind === 'step' && b.w <= DOT) return null // a numbered dot: its number is its badge
-  const label = <span className="pp-label">{b.short && n.short ? n.short : n.label}</span>
-  const value = b.kind === 'step' && n.value && !b.bare ? <code className="pp-val">{n.value}</code> : null
-  const mark = b.kind === 'step' && n.cover && b.w > DOT ? (
-    <i className="pp-cover" data-cover={n.cover} aria-hidden>{n.cover === 'tested' ? <Shield strokeWidth={2.25} /> : <Circle strokeWidth={2} />}</i>
-  ) : null
   return (
-    <span className="pp-box" data-two={b.two ? '' : undefined} data-wrap={b.wrap ? '' : undefined}>
-      {b.two ? <><span className="pp-line">{label}{mark}</span>{value}</> : <>{label}{value}{mark}</>}
+    <span className="pp-box" data-wrap={b.wrap ? '' : undefined}>
+      <span className="pp-label">{b.short && n.short ? n.short : n.label}</span>
     </span>
   )
 }

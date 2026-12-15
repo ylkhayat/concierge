@@ -3,6 +3,7 @@
 // once, where the card is read (routes/discussions.ts), so a page shows `card` and nothing else. What is stored keeps
 // its shape: a machine still on the older code reads the same briefs as before.
 // Pure, and without Node: the pages import it too (the lines' ids).
+import type { Msg, Picture } from './sequence.ts'
 import type { IntentCard, UnderstandingCard } from './next.ts'
 
 type Why = { label: string; why: string }
@@ -12,16 +13,19 @@ type Path = { kind: 'path'; before: string; after: string; steps: { label: strin
 /** Intent, as a page reads it: an agent's card, and what only the quick card knows (decisions still open, the limits it was decided within). */
 export type Intent = IntentCard & { open?: string[]; within?: string }
 /** Understanding, as a page reads it: each point may name its step (`label`); how it was before, and the one thing to check. */
-export type Understanding = Omit<UnderstandingCard, 'points'> & { points: (UnderstandingCard['points'][number] & { label?: string })[]; before?: string; check?: string }
+export type Understanding = Omit<UnderstandingCard, 'points'> & { points: (UnderstandingCard['points'][number] & { label?: string })[]; before?: string; check?: string; flow?: Picture }
 export type Card = Intent | Understanding
 
 /** What a stored brief may hold, as far as a card is made from it. */
-export type BriefParts = { status: string; long: string; diagram?: Fork | Path; card?: IntentCard | UnderstandingCard; check?: string; edges?: string[]; within?: string }
+export type BriefParts = { status: string; long: string; diagram?: Fork | Path; card?: IntentCard | UnderstandingCard; check?: string; edges?: string[]; within?: string; flow?: Picture }
 
 /** A card's bold-labelled parts ("**Problem** …"): how the cards from before the structured fields said it. */
 export const partsOf = (long: string) => [...long.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?\*\*([^*\n]+?)\*\*:?\s*([\s\S]*?)(?=\n\s*(?:[-*]\s*)?\*\*[^*\n]+\*\*|$)/g)]
   .map((m) => ({ label: m[1].replace(/:$/, '').trim().toLowerCase(), text: m[2].trim() })).filter((p) => p.text && p.text !== '…' && p.label !== 'asked')
 const words = (x?: string) => x?.replace(/\*\*|`/g, '').trim() || undefined
+
+/** The quick card counts its steps from 0; the card's points start with the end, so a step is one point later. */
+const shifted = (f: Picture): Picture => { const by = (m: Msg) => (m.step === undefined ? m : { ...m, step: m.step + 1 }); return { ...f, ...(f.before && { before: f.before.map(by) }), now: f.now.map(by) } }
 
 /** The one structured card of a brief: an agent's as it wrote it; else from the picture and the fields; else from the labels of `long`. */
 export function cardOf(topic: 'intent', b: BriefParts): Intent
@@ -42,14 +46,14 @@ export function cardOf(topic: 'intent' | 'understanding', b: BriefParts): Card {
       ...(within && { within }), watch: [], sources: [],
     }
   }
-  if (b.card && 'points' in b.card) return b.card
+  if (b.card && 'points' in b.card) return b.flow && !b.card.flow ? { ...b.card, flow: b.flow } : b.card
   const p = b.diagram?.kind === 'path' ? b.diagram : undefined
   const first = p?.after || part('before → after', 'before -> after') || '', path = part('the path')
   const check = b.check?.trim() || part('check this'), edges = b.edges?.length ? b.edges : [part('edges')].filter((x): x is string => !!x)
   return {
     status: b.status,
     points: [{ text: first }, ...(p ? p.steps.map((s) => ({ label: s.label, text: s.detail, ...(s.file && { file: s.file }) })) : path ? [{ text: path }] : [])],
-    edges, ...(p?.before && { before: p.before }), ...(check && { check }),
+    edges, ...(p?.before && { before: p.before }), ...(check && { check }), ...(b.flow && { flow: shifted(b.flow) }),
   }
 }
 

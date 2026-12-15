@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Intent, Understanding } from '../../../server/card.ts'
-import { beatsOf, coverOf, diagramOf, gist, layoutOf, stepsAt, stepIn, subjectOf, valueOf, type Diagram } from './pair.ts'
+import type { Picture } from '../../../server/sequence.ts'
+import { deriveFlow, flowHeight, geoOf, rowsOf } from './flow.ts'
+import { coverOf, diagramOf, gist, layoutOf, stepsAt, stepIn, type Diagram } from './pair.ts'
 
 const intent: Intent = {
   status: 'x', problem: 'Admins removed members on leave to stop paying for them, and the drafts went with the seat (AC-198).',
@@ -76,11 +78,8 @@ test('the layout fits without scroll: a rich pair (12 steps, 5 set aside) at 370
     for (const b of l.boxes) assert.ok(b.x >= 0 && b.x + b.w <= area.w + 0.5 && b.y >= 0 && b.y + b.h <= l.height + 0.5, `${b.id} inside at ${w}×${h}`)
   }
   const tight = layoutOf(rich, { w: 276, h: 628 })
-  assert.equal(tight.mode, 'compact') // every step still has its words, one line each
-  assert.ok(tight.boxes.some((b) => b.id === 'aside:all')) // "5 set aside"
-  const dense = layoutOf(rich, { w: 276, h: 480 })
-  assert.equal(dense.mode, 'dense') // the steps as numbered dots
-  assert.equal(dense.boxes.filter((b) => b.kind === 'step').every((b) => b.w === b.h), true)
+  const dense = layoutOf(rich, { w: 276, h: 400 })
+  assert.equal(dense.mode, 'dense') // the diagram's rows closer
   const small = diagramOf({ status: 'x', problem: 'It was slow.', chosen: { label: 'A cache', why: '' }, setAside: [], watch: [], sources: [] }, { status: 'y', points: [{ text: 'Faster.' }, { label: 'Read', text: 'a' }, { label: 'Write', text: 'b' }], edges: [] })
   const s = layoutOf(small, { w: 346, h: 828 })
   assert.equal(s.mode, 'comfortable')
@@ -105,11 +104,11 @@ test('no two nodes overlap, in any mode', () => {
   }
 })
 
-test('the keys walk the picture in reading order: the decision, then the path (the ✕ under the step it parts at), then the foot', () => {
+test('the keys walk the picture in reading order: the decision, the outcome, then the foot (the diagram has its own keys)', () => {
   const l = layoutOf(diagramOf(intent, und), { w: 346, h: 828 })
-  assert.deepEqual(l.order, ['problem', 'chosen', 'aside:0', 'open:0', 'point:1', 'before', 'point:2', 'point:0', 'within', 'watch:0', 'edge:0'])
+  assert.deepEqual(l.order, ['problem', 'chosen', 'aside:0', 'open:0', 'point:0', 'within', 'watch:0', 'edge:0'])
   assert.equal(stepIn(l.order, undefined, 1), 'problem')
-  assert.equal(stepIn(l.order, 'open:0', 1), 'point:1')
+  assert.equal(stepIn(l.order, 'open:0', 1), 'point:0')
   assert.equal(stepIn(l.order, 'problem', -1), 'problem')
   assert.equal(stepIn(l.order, undefined, -1), 'edge:0')
 })
@@ -122,18 +121,7 @@ test('a file on the Board finds every step at it, and a folder the steps under i
   assert.deepEqual(stepsAt(d, 'web/x.ts'), [])
 })
 
-test('dots only when a line per step cannot fit; then on balanced rows, evenly spaced', () => {
-  assert.equal(layoutOf(rich, { w: 328, h: 540 }).mode, 'compact') // the board beside a list at 1920: still a line per step
-  const l = layoutOf(rich, { w: 232, h: 420 })
-  assert.equal(l.mode, 'dense')
-  const dots = l.boxes.filter((b) => b.kind === 'step'), rows = [...new Set(dots.map((b) => b.y))]
-  assert.equal(rows.length, 2)
-  assert.deepEqual(rows.map((y) => dots.filter((b) => b.y === y).length), [6, 6])
-  const xs = dots.filter((b) => b.y === rows[0]).map((b) => b.x), gaps = xs.slice(1).map((x, i) => x - xs[i])
-  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, 'evenly spaced')
-})
-
-// --- the case through the steps --------------------------------------------------------------------------------------
+// --- how it works: the sequence picture --------------------------------------------------------------------------------------
 const playU: Understanding = {
   status: 'y', before: 'A 600-token result was sent as one append and the second append was lost.', check: 'append.ts has a test for two appends.',
   edges: ['The retry path in retry.ts is not covered.'],
@@ -144,31 +132,7 @@ const playU: Understanding = {
     { text: 'A retry sends the chunk again.', file: 'server/retry.ts' },
   ],
 }
-test('valueOf: what the case is after the step, in a few characters', () => {
-  assert.equal(valueOf('Adding Mira makes it 5,001'), '5,001')
-  assert.equal(valueOf('Paused on day 3 of 30: counted. Paused the cycle before: skipped.'), 'counted')
-  assert.equal(valueOf('paused = true'), 'true')
-  assert.equal(valueOf('Resumed on day 10: charged 20 days'), 'charged 20')
-  for (const t of ['The admin clicks Pause on her row in the table', 'supercalifragilisticexpialidocious']) assert.ok(valueOf(t).length <= 11, valueOf(t))
-  assert.equal(valueOf('The admin clicks Pause on her row'), 'admin')
-})
-test('the case enters as a chip: the example\'s words before its colon', () => {
-  assert.equal(subjectOf('Mira goes on leave on the 3rd: she is billed this cycle'), 'Mira goes on leave')
-  assert.equal(diagramOf(intent, playU).trail.subject, '600-token result')
-})
-test('the divergence step: where the card\'s "before" shares words with a step; the first when none; none without a before', () => {
-  const d = diagramOf(intent, playU)
-  assert.equal(d.trail.fork, 0) // the writer / appends: "result", "append"
-  const other = diagramOf(intent, { ...playU, before: 'Nothing at all of the sort.' })
-  assert.equal(other.trail.fork, 0)
-  const later = diagramOf(intent, { ...playU, before: 'A retry sent nothing and the chunk was lost for good in retry.ts.' })
-  assert.equal(later.trail.fork, 2)
-  assert.equal(diagramOf(intent, { ...playU, before: undefined }).trail.fork, undefined)
-})
-test('values are shortened and sit on the steps that have an example, not on the others', () => {
-  const d = diagramOf(intent, playU)
-  assert.deepEqual(d.steps.map((s) => s.value), ['sent as two', '2', undefined])
-})
+
 test('checks are attached to the steps they cover; what no step is named by goes to the foot', () => {
   const d = diagramOf(intent, playU)
   assert.equal(d.steps[1].cover, 'tested') // append.ts
@@ -181,48 +145,107 @@ test('checks are attached to the steps they cover; what no step is named by goes
   const cv = coverOf(diagramOf(intent, playU))
   assert.equal(cv['point:2'], 'tested'); assert.equal(cv['point:3'], 'open'); assert.equal(cv['point:1'], undefined)
 })
-test('the layout: the chip, the steps with their values, the fork lane and the ✕ row under the step it parts at', () => {
-  const l = layoutOf(diagramOf(intent, playU), { w: 346, h: 828 })
-  const at = (id: string) => l.boxes.find((b) => b.id === id)!
-  assert.equal(l.spineX, 27) // the Now track, its lane to the right of the Before track's
-  assert.ok(at('case') && at('before') && at('point:1'))
-  assert.ok(at('case').y < at('point:1').y && at('point:1').y < at('before').y && at('before').y < at('point:2').y, 'chip, fork step, ✕, next step')
-  assert.equal(at('before').x, 0)
-  assert.ok(at('point:1').x >= 16)
-  assert.ok(l.wires.some((x) => x.id === 'before'))
-  assert.equal(at('point:1').bare, undefined) // room for its value
+
+const own: Picture = {
+  actors: ['Caller', 'Vicky', 'Brain', 'Calendar'],
+  before: [
+    { from: 0, to: 1, say: 'asks for prep' }, { from: 1, to: 2, say: 'which meeting' }, { from: 2, to: 3, say: 'lists meetings', mark: 'bad' },
+    { from: 1, to: 2, say: 'which meeting', end: 'came back to the same meeting' },
+  ],
+  now: [
+    { from: 0, to: 1, say: 'asks for prep' }, { from: 1, to: 2, say: 'which meeting', step: 1 }, { from: 2, to: 3, say: 'lists today meetings', mark: 'changed', step: 2 },
+    { from: 2, to: 2, say: 'skips done', mark: 'new', step: 3 }, { from: 2, to: 0, say: 'sends the prep', mark: 'new', end: 'meeting prepared' },
+  ],
+}
+const withFlow = (flow?: Picture) => diagramOf(intent, { ...playU, ...(flow && { flow }) })
+
+test('the agent\'s own flow is the picture; a card without one gets a sketch drawn from its steps', () => {
+  const d = withFlow(own)
+  assert.equal(d.sketch, false); assert.deepEqual(d.flow!.actors, own.actors)
+  const sk = withFlow()
+  assert.equal(sk.sketch, true); assert.ok(sk.flow)
+  assert.equal(diagramOf(intent, { status: 'y', points: [], edges: [] }).flow, undefined)
+  assert.equal(diagramOf(intent, undefined).flow, undefined)
+  // a malformed one is no flow, and the sketch stands in
+  assert.equal(withFlow({ actors: ['A'], now: [] } as Picture).sketch, true)
 })
-test('no "before": one track, no lane, no ✕', () => {
-  const l = layoutOf(diagramOf(intent, { ...playU, before: undefined }), { w: 346, h: 828 })
-  assert.equal(l.spineX, 11)
-  assert.ok(!l.boxes.some((b) => b.id === 'before') && !l.wires.some((x) => x.id === 'before'))
+
+test('the sketch: actors from the files, a message per step to the next step\'s actor, the before as one bad message, the end on the last', () => {
+  const f = withFlow().flow!
+  assert.deepEqual(f.actors, ['Writer', 'Append', 'Retry'])
+  assert.deepEqual(deriveFlow({ steps: [{ id: 'point:1', label: 'a', file: 'web/members/MemberRow.tsx' }, { id: 'point:2', label: 'b', file: 'server/seats.ts' }] })!.actors, ['Member row', 'Seats'])
+  assert.deepEqual(f.now.map((m) => [m.from, m.to]), [[0, 1], [1, 2], [2, 2]])
+  assert.deepEqual(f.now.map((m) => m.step), [1, 2, 3])
+  assert.equal(f.now.at(-1)!.end, 'Users see the full result')
+  assert.equal(f.before!.length, 1); assert.equal(f.before![0].mark, 'bad'); assert.ok(f.before![0].say.split(' ').length <= 4); assert.equal(f.before![0].end, '600-token result was sent')
+  assert.equal(deriveFlow({ steps: [{ id: 'point:1', label: 'Reads it' }] })!.actors.length, 2) // one area alone: with a Caller
+  assert.equal(deriveFlow({ steps: [] }), undefined)
+  assert.equal(withFlow().flow!.before![0].from, 0)
+  const noBefore = diagramOf(intent, { ...playU, before: undefined }).flow!
+  assert.equal(noBefore.before, undefined)
+  const many = diagramOf(intent, { status: 'y', edges: [], points: [{ text: 'Done.' }, ...Array.from({ length: 12 }, (_, i) => ({ label: `Step ${i + 1}`, text: 'It does it.', file: `server/f${i}.ts` }))] }).flow!
+  assert.ok(many.actors.length <= 4 && many.now.length <= 8)
+  assert.ok(many.now.every((m) => m.from < many.actors.length && m.to < many.actors.length))
 })
-test('no example: the two tracks from the steps\' names alone, no values', () => {
-  const d = diagramOf(intent, { ...playU, points: playU.points.map(({ example, ...p }) => p) })
-  assert.ok(d.steps.every((s) => !s.value))
-  assert.equal(d.trail.subject, 'Admins removed members') // the problem stands in for the case
-  const l = layoutOf(d, { w: 346, h: 828 })
-  assert.ok(l.boxes.some((b) => b.id === 'before') && l.boxes.some((b) => b.id === 'case'))
+
+test('a message maps to its step: the card\'s point, so the hover card, the file on the Board and the remarks follow', () => {
+  const d = withFlow(own)
+  const ids = new Set([...d.steps, d.after!].map((n) => n.id))
+  for (const m of own.now) if (m.step !== undefined) assert.ok(ids.has(`point:${m.step}`), `point:${m.step}`)
+  assert.equal(d.steps.find((s) => s.id === 'point:2')!.file, 'server/append.ts')
+  assert.equal(d.steps.find((s) => s.id === 'point:2')!.cover, 'tested') // the shield on its message
+  assert.equal(d.steps.find((s) => s.id === 'point:3')!.cover, 'open') // the hollow ring
 })
-test('compact drops the values before it drops the names', () => {
-  const rich2 = diagramOf(intent, { ...playU, points: [{ text: 'Done.' }, ...Array.from({ length: 12 }, (_, i) => ({ label: `Step ${i + 1} does a thing`, text: 'It does it.', file: `server/f${i}.ts`, example: 'count = 5,001' }))] })
-  const l = layoutOf(rich2, { w: 346, h: 560 })
-  assert.ok(l.height <= 560)
-  const tight = layoutOf(rich2, { w: 346, h: 470 })
-  assert.ok(tight.mode === 'dense' || tight.boxes.filter((b) => b.kind === 'step').every((b) => b.bare), 'values go first')
+
+test('both sides have one height: the taller one\'s rows, so the switch moves nothing', () => {
+  const taller = { ...own, before: own.before!.slice(0, 2) }, shorter = { ...own, now: own.now.slice(0, 2) }
+  for (const mode of ['comfortable', 'compact', 'dense'] as const) {
+    assert.equal(flowHeight(taller, mode), flowHeight({ ...taller, before: undefined }, mode)) // (now has 5 either way)
+    const h = flowHeight(own, mode)
+    assert.equal(h, flowHeight({ ...own, now: own.before!.concat(own.now).slice(0, 5) }, mode))
+    assert.equal(geoOf(own, 330, mode).h, h)
+    assert.equal(rowsOf(shorter), 4)
+    assert.ok(flowHeight(shorter, mode) < flowHeight(own, mode))
+  }
+  assert.equal(rowsOf(own), 5)
+  assert.ok(flowHeight(own, 'dense') < flowHeight(own, 'compact') && flowHeight(own, 'compact') < flowHeight(own, 'comfortable'))
+  // in a layout: the box is that height, and a taller flow takes more of the column
+  const l = layoutOf(withFlow(own), { w: 346, h: 828 })
+  assert.equal(l.boxes.find((b) => b.id === 'flow')!.h, flowHeight(own, l.mode, l.boxes.find((b) => b.id === 'flow')!.tight))
 })
-test('beats: the chip, each step in order, then the end', () => {
-  const d = diagramOf(intent, playU)
-  const beats = beatsOf(d)
-  assert.deepEqual(beats.map((b) => b.mark), ['start', 'pass', 'pass', 'pass', 'end'])
-  assert.deepEqual(beats.map((b) => b.at), ['case', 'point:1', 'point:2', 'point:3', 'point:0'])
-  assert.deepEqual(beatsOf(diagramOf(intent, undefined)), [])
+
+test('the diagram fits the column with no scroll: at most 8 messages a side, at 300 to 700 wide, in every mode', () => {
+  const eight: Picture = { actors: ['A long actor', 'Another one', 'Third', 'Fourth one'], now: Array.from({ length: 8 }, (_, i) => ({ from: i % 4, to: (i + 1) % 4, say: 'a rather long message', ...(i === 7 && { end: 'it all worked out fine' }) })) }
+  for (const [w, h] of [[300, 640], [346, 828], [600, 900], [700, 1100]]) {
+    const l = layoutOf(withFlow(eight), { w, h })
+    assert.ok(l.height <= h || l.mode === 'dense', `${w}×${h}: ${l.height} (${l.mode})`)
+    for (const mode of ['comfortable', 'compact', 'dense'] as const) {
+      const g = geoOf(eight, w, mode)
+      for (const it of [...g.side.now.msgs]) {
+        assert.ok(it.label.x >= 3 && it.label.x + it.label.w <= w - 3, `label inside at ${w} ${mode}`)
+        assert.ok(it.hit.x >= 0 && it.hit.x + it.hit.w <= w, `hit inside at ${w} ${mode}`)
+        assert.ok(it.y < g.endY, 'the arrow is in its row')
+      }
+      if (mode === 'dense') assert.ok(g.compact && g.actors.every((a) => a.text.length <= 3 && a.short) && g.side.now.msgs.every((m) => m.label.text.split(' ').length <= 2), 'compact form: initials, two words')
+    }
+  }
 })
-test('where the value does not fit beside the name, comfortable puts it under the name; compact drops it', () => {
-  const d = diagramOf(intent, { ...playU, points: [{ text: 'Done.' }, { label: 'Count on every write', text: 'It counts.', example: 'Adding Mira: count 5,001', file: 'a.ts' }, { label: 'Read it', text: 'It reads.', file: 'b.ts' }] })
-  const step = (w: number, h: number) => layoutOf(d, { w, h }).boxes.find((b) => b.id === 'point:1')!
-  const c = step(210, 900)
-  assert.ok(c.two && c.h > 40, 'under the name')
-  assert.ok(step(210, 300).bare === true || step(210, 300).two === undefined)
-  assert.ok(!step(400, 900).two && !step(400, 900).bare, 'beside the name when it fits')
+
+test('a before that came back draws a loop-back arrow; one that did not, none', () => {
+  assert.ok(geoOf(own, 330, 'comfortable').side.before.loop)
+  const once: Picture = { ...own, before: [{ from: 0, to: 1, say: 'asks', mark: 'bad', end: 'was refused' }] }
+  assert.equal(geoOf(once, 330, 'comfortable').side.before.loop, undefined)
+  assert.equal(geoOf(own, 330, 'comfortable').side.now.loop, undefined)
+  const said: Picture = { ...own, before: [{ from: 0, to: 1, say: 'asks' }, { from: 1, to: 2, say: 'looks', mark: 'bad', end: 'ended up back at the start' }] }
+  assert.ok(geoOf(said, 330, 'comfortable').side.before.loop)
+  assert.equal(geoOf(own, 330, 'comfortable').side.before.end?.bad, true)
+  assert.equal(geoOf(own, 330, 'comfortable').side.now.end?.text, 'meeting prepared')
+})
+
+test('a self-step is a loop on one lifeline, its words beside it, on the side that has room', () => {
+  const g = geoOf(own, 330, 'comfortable').side.now.msgs[3]
+  assert.equal(g.self, true)
+  assert.ok(g.label.x > g.x1 && g.label.align === 'left')
+  const edge = geoOf({ actors: ['A', 'B'], now: [{ from: 1, to: 1, say: 'thinks about it a lot', end: 'done' }] }, 200, 'comfortable').side.now.msgs[0]
+  assert.equal(edge.label.align, 'right') // the last lifeline: the words go to its left
 })
