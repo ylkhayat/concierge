@@ -2703,6 +2703,15 @@ app.post('/prs/:id/submit', async (c) => {
     gif: b.event === 'APPROVE' ? gif || '(none, skip the GIF)' : '(not an approval, no GIF)',
   }) + (b.findings === 'drop' ? '\nThe reviewer chose to leave the crit findings out: do not post them, not even summarised. Submit only the note (and the GIF, if any); with no note, an approval goes with an empty body.' : '')
   const what = b.event === 'APPROVE' ? (b.findings === 'drop' ? 'Approve without the findings' : 'Approve') : 'Post the review'
+  // which of the review's findings you kept and which you left out, when you post: how good the review was, by your
+  // own hand (review-kept.jsonl in the state folder; each line a finding's first line, never its whole text)
+  void ownReview(p).then((r) => {
+    if (!r) return
+    const all = [...(r.json.review_comments ?? []), ...Object.values(r.json.files ?? {}).flatMap((f) => f.comments ?? [])]
+    const head = (x: OwnComment) => (x.body ?? '').trim().split('\n')[0].slice(0, 160)
+    const out = b.findings === 'drop'
+    appendUsage(ownFile(join(STATE_DIR, 'review-kept.jsonl')), JSON.stringify({ at: new Date().toISOString(), pr: p.id, event: b.event, kept: out ? [] : all.filter((x) => !x.resolved).map(head), dropped: all.filter((x) => out || x.resolved).map(head) }) + '\n', () => {})
+  }).catch(() => {})
   enqueue(p, b.event === 'APPROVE' ? 'approve' : 'post', prompt, `${what}${note ? `: ${note}` : ''}`)
   return c.json({ ok: true })
 })
