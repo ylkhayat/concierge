@@ -33,7 +33,9 @@ export function Inspector({
   }, [id, n?.title, n?.description])
   if (!n) return null
   const set = (v: Partial<PlanNode>) => onOps([{ op: 'update', id, ...v } as Op])
-  const fixed = !!n.created // in Linear: changed there (Sync brings it back), so here it only takes dependencies and new work
+  // in its tracker already: it is still changed here, and what changes is written there at the next Write
+  // (server/planSync.ts); only removing it is not offered (nothing is deleted there from here)
+  const fixed = !!n.created
   const waitsOn = p.links.filter((l) => l.to === id),
     blocks = p.links.filter((l) => l.from === id)
   const name = (x: string) => p.nodes.find((y) => y.id === x)?.title ?? x
@@ -74,14 +76,13 @@ export function Inspector({
         {fixed &&
           (n.created!.url.includes('github.com') ? (
             <p className="rounded-ctl bg-hover/60 px-2.5 py-1.5 text-meta text-fg-3">
-              A GitHub issue now: its words change there. Moves above (order, epic, priority, owner, cut) change this
-              plan only.
+              A GitHub issue. What you change here stays in the plan until you write it to GitHub.
             </p>
           ) : (
             <p className="rounded-ctl bg-hover/60 px-2.5 py-1.5 text-meta text-fg-3">
               In Linear{n.state ? ` · ${n.state.name}` : ''}
-              {n.assignee ? ` · ${n.assignee}` : ''}. Its words change there; Sync brings them here. Moves above (order,
-              epic, priority, owner, cut) are tried here and written to Linear on Apply.
+              {n.assignee ? ` · ${n.assignee}` : ''}. What you change here stays in the plan until you write it to
+              Linear.
             </p>
           ))}
         {refineOf(n) && (
@@ -89,7 +90,7 @@ export function Inspector({
             <span className="min-w-0 flex-1 text-fg-2">
               <b className="font-semibold text-wait-text">Needs refining</b> · {refineOf(n)}
             </span>
-            {n.refine && !fixed && (
+            {n.refine && (
               <Button
                 variant="bare"
                 onClick={() => set({ refine: '' })}
@@ -101,7 +102,7 @@ export function Inspector({
           </div>
         )}
         {n.kind === 'ticket' && <MoveControls p={p} n={n} onMove={onMove} />}
-        <fieldset disabled={fixed} className="space-y-3 disabled:opacity-70">
+        <fieldset className="space-y-3">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}

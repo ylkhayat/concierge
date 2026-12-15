@@ -32,7 +32,9 @@ export function ApplyDraft({
   toast: Toast
   gh?: boolean
 }) {
-  const writes = gh ? 0 : impact(p, whatIf, people, pace).writes.length
+  // Apply changes the plan alone: what its tracker gets waits for Write (server/planSync.ts; `pending` says the server
+  // works that way: an older one still wrote on Apply, and is still asked twice)
+  const writes = gh || p.pending ? 0 : impact(p, whatIf, people, pace).writes.length
   const applied = (r: Applied) => {
     remember(`/plans/${p.id}`, r.plan)
     const bad = r.results.filter((x) => !x.ok)
@@ -88,7 +90,7 @@ export function ScenarioBar({
 }) {
   const ops = p.scenario?.ops ?? []
   // on GitHub the moves change the plan alone (the server writes nothing to Linear for it): no writes to confirm or list
-  const i = ((x) => (gh ? { ...x, writes: [] } : x))(impact(p, whatIf, people, pace))
+  const i = ((x) => (gh || p.pending ? { ...x, writes: [] } : x))(impact(p, whatIf, people, pace))
   const [open, setOpen] = useState(false)
   const applied = (r: Applied) => {
     remember(`/plans/${p.id}`, r.plan)
@@ -259,7 +261,7 @@ export function ScenarioBar({
             )}
           </div>
           <div>
-            <p className="label mb-1 text-fg-4">In Linear, on Apply</p>
+            <p className="label mb-1 text-fg-4">{gh ? 'On GitHub' : 'In Linear'}, on Apply</p>
             {i.writes.length ? (
               <ul className="space-y-0.5">
                 {i.writes.map((x) => (
@@ -269,7 +271,11 @@ export function ScenarioBar({
                 ))}
               </ul>
             ) : (
-              <p className="text-fg-3">Nothing: these are only in the plan</p>
+              <p className="text-fg-3">
+                {p.pending
+                  ? 'Nothing yet: Apply changes the plan, Write sends it'
+                  : 'Nothing: these are only in the plan'}
+              </p>
             )}
           </div>
         </div>

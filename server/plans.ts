@@ -32,11 +32,11 @@ import {
   unblocked,
 } from './planFlow.ts'
 import { alert } from './alerts.ts'
+import { pendingOf, rawDesc, snapOf as syncedOf, takeTracker, type Synced } from './planSync.ts'
 import { haiku } from './ask.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
 import { compose, decisionsIn, partsOf, prdNote, readPrd, withDecision, withProduct, writePrd } from './prd.ts'
-import { impact } from '../src/planDiff.ts'
 import { config } from './config.ts'
 import { coverage, obligations } from './readiness.ts'
 import { complianceFor, orgs, planOrg, type Org } from './orgs.ts'
@@ -189,6 +189,7 @@ export const withHistory = <T extends Plan | undefined>(p: T) =>
     redo: hist.get(p.id)?.future.length ?? 0,
     tied: tiedView(p),
     flow: flowOf(p, plans()),
+    pending: pendingOf(p, plans()),
   }
 /**
  * Why these tickets should not start yet, if one of them is in a plan that waits for another plan or was replaced by
@@ -296,7 +297,6 @@ export function setScenario(id: string, ops: Op[]) {
   return p
 }
 
-const ISSUE_TEAM = `query($id: String!) { issue(id: $id) { team { states(filter: { type: { eq: "backlog" } }) { nodes { id } } } } }`
 const ISSUE_UPDATE = `mutation($id: String!, $i: IssueUpdateInput!) { issueUpdate(id: $id, input: $i) { success } }`
 /**
  * The Linear writes the planner may draft (op linear-write), made on Apply: creating and changing what a plan needs
@@ -342,74 +342,15 @@ async function linearWrite(o: { mutation: string; input: Record<string, unknown>
 }
 const ISSUE_STATE = `query($id: String!, $t: String!) { issue(id: $id) { team { states(filter: { type: { eq: $t } }, first: 1) { nodes { id } } } } }`
 /**
- * Apply the scenario: what is in Linear is written there first (its priority, parent, assignee, and Backlog for a cut,
- * as the impact lists them), then every move is made in the plan. One that Linear refuses is said, and the rest go on.
+ * Apply the scenario: every move is made in the plan, and nothing is written to the tracker. What the tracker does not
+ * have yet (a changed priority or parent, a cut to Backlog, a rewrite of an item's words or state) is pending from then
+ * on (planSync.ts) and goes with the next Write; the planner's other Linear writes (op linear-write) wait for it too.
  */
 export async function applyScenario(id: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (!p.scenario?.ops.length) throw new Error('No moves to apply')
-  const whatIf = applyAll(p, p.scenario.ops)
-  const people = p.people ?? Math.max(1, p.project?.members ?? 1)
-  // an organization on GitHub: its tickets are GitHub issues, so the moves change the plan alone (no Linear to write)
-  const org = await planOrg(p),
-    onGithub = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)?.tracker === 'github'
-  const writes = onGithub ? [] : impact(p, whatIf, people, p.pace ?? 5).writes
   const results: { identifier?: string; ok: boolean; error?: string }[] = []
-  for (const w of writes) {
-    try {
-      const input: Record<string, unknown> = {}
-      if (w.patch.priority !== undefined) input.priority = w.patch.priority
-      if (w.patch.estimate !== undefined) input.estimate = w.patch.estimate
-      if (w.patch.parentId !== undefined) input.parentId = w.patch.parentId
-      if (w.patch.assigneeId !== undefined) input.assigneeId = w.patch.assigneeId
-      if (w.patch.backlog) {
-        const t = await gql<{ issue: { team: { states: { nodes: { id: string }[] } } } }>(ISSUE_TEAM, { id: w.issue })
-        const backlog = t.issue.team.states.nodes[0]?.id
-        if (backlog) input.stateId = backlog
-      }
-      if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: w.issue, i: input })
-      results.push({ identifier: w.identifier, ok: true })
-    } catch (e) {
-      results.push({ identifier: w.identifier, ok: false, error: (e as Error).message.slice(0, 200) })
-    }
-  }
-  // what the planner rewrote on items in Linear (op linear): their words and their status, written there
-  if (!onGithub)
-    for (const o of p.scenario.ops) {
-      if (o.op !== 'linear') continue
-      const n = p.nodes.find((x) => x.id === o.id)
-      if (!n?.created) continue
-      try {
-        const input: Record<string, unknown> = {}
-        if (o.title?.trim()) input.title = o.title.trim().slice(0, 250)
-        if (typeof o.description === 'string') input.description = o.description
-        if (o.state) {
-          const t = await gql<{ issue: { team: { states: { nodes: { id: string }[] } } } }>(ISSUE_STATE, {
-            id: n.created.id,
-            t: o.state,
-          })
-          const st = t.issue.team.states.nodes[0]?.id
-          if (st) input.stateId = st
-          else throw new Error(`its team has no ${o.state} status`)
-        }
-        if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: n.created.id, i: input })
-        results.push({ identifier: n.id, ok: true })
-      } catch (e) {
-        results.push({ identifier: n.id, ok: false, error: (e as Error).message.slice(0, 200) })
-      }
-    }
-  // everything else it drafted for Linear (op linear-write): views, labels, relations, milestones…
-  if (!onGithub)
-    for (const o of p.scenario.ops) {
-      if (o.op !== 'linear-write') continue
-      try {
-        await linearWrite(o)
-        results.push({ identifier: o.why ? `${o.mutation}: ${o.why}`.slice(0, 120) : o.mutation, ok: true })
-      } catch (e) {
-        results.push({ identifier: o.mutation, ok: false, error: (e as Error).message.slice(0, 200) })
-      }
-    }
   // Product's part of the PRD, rewritten (the last one drafted)
   const prd = [...p.scenario.ops].reverse().find((o) => o.op === 'prd')
   if (prd?.op === 'prd') {
@@ -423,15 +364,10 @@ export async function applyScenario(id: string) {
       results.push({ identifier: 'PRD', ok: false, error: (e as Error).message.slice(0, 200) })
     }
   }
-  // the plan follows; a rewrite Linear refused stays as Linear has it
-  const refused = new Set(results.filter((r) => !r.ok).map((r) => r.identifier))
-  for (const o of p.scenario.ops) if (!(o.op === 'linear' && refused.has(o.id))) apply(p, o, o.turn ? 'agent' : 'you')
-  // a cut issue now sits in Backlog there too
-  for (const w of writes)
-    if (w.patch.backlog && results.find((x) => x.identifier === w.identifier)?.ok) {
-      const n = p.nodes.find((x) => x.id === w.id)
-      if (n) n.state = { name: 'Backlog', type: 'backlog' }
-    }
+  for (const o of p.scenario.ops) {
+    apply(p, o, o.turn ? 'agent' : 'you')
+    if (o.op === 'linear-write') (p.toWrite ??= []).push(o)
+  }
   p.scenario = undefined
   p.at = new Date().toISOString()
   forget(id)
@@ -538,7 +474,7 @@ const PROTOCOL = [
   'The map as it stands comes with every message: the product manager may have changed it by hand. Keep their changes; touch only what the message asks for, and never re-add what is there.',
   'Your changes to the map (add, update, remove, link, unlink, move) are a draft: the product manager sees each one highlighted as you make it, and applies the draft or not. The map you get shows the draft so far, with "draft" listing the ids it changes; build on it, and never apply it yourself.',
   'When a change rests on something you looked up or were told (a metric, a ticket, an incident, a doc, the brief), add evidence to its op: "because":[{"source":"amplitude","text":"Pause clicks 4x since October","url":"https://…"}] (source: the tool or linear:ENG-12, brief, you; text under 15 words). Look things up with your read-only tools when a decision depends on real data; the evidence goes on the change, not in the prose.',
-  'Items already in Linear have their identifier as id (e.g. ENG-12) and a state: never remove or rewrite them; add new work under them or beside them instead.',
+  'Items already in Linear have their identifier as id (e.g. ENG-12) and a state: never remove them. You may change them like any other item (their words and status with op linear, the rest with update or move): everything is planned here first, and nothing reaches Linear or GitHub until the product manager writes the plan there.',
   "The PRD is the agreement: its Product part wins over the brief, your ideas and the developer's preferences. Plan within it; when a ticket or a request goes against it, say so and propose a change to it (op prd) instead of planning around it.",
 ].join('\n')
 /** What a quick question is answered from: the plan in short, and in full the part it is about. Pure. */
@@ -957,6 +893,7 @@ export async function create(id: string) {
           },
         )
         n.created = r.issueCreate.issue
+        n.synced = syncedOf(n) // as Linear has it from now: what changes here later is pending
         save()
       }
       // dependencies between issues (one with a milestone or the goal at either end is the order of the phases)
@@ -976,6 +913,9 @@ export async function create(id: string) {
         made.push(key)
         save()
       }
+      // then what changed on the items Linear already had, the plan's ties, and the planner's other writes
+      const failed = await writeLinear(p)
+      if (failed.length) p.error = `Linear refused ${failed.slice(0, 3).join('; ')}`.slice(0, 300)
     } catch (e) {
       p.error = (e as Error).message.slice(0, 300)
     }
@@ -983,6 +923,83 @@ export async function create(id: string) {
     save()
   })()
   return p
+}
+/** The Linear project a plan's tickets are in: the one it is linked to, or the one made for its goal. */
+const linearProjectOf = (p: Plan | undefined) => {
+  const goal = p?.nodes.find((n) => n.kind === 'goal')
+  return p?.linearProject ?? p?.project?.id ?? (goal?.created && !goal.created.node ? goal.created.id : undefined)
+}
+/**
+ * What is pending on items Linear already has (planSync.ts), written: each item's changed fields, the plan's ties as
+ * dependencies between projects, and the planner's other writes kept from applied drafts. One that Linear refuses is
+ * said and the rest go on; what was written is no longer pending.
+ */
+async function writeLinear(p: Plan): Promise<string[]> {
+  const failed: string[] = []
+  const node = (id: string) => p.nodes.find((n) => n.id === id)
+  for (const u of pendingOf(p, plans())) {
+    try {
+      if (u.kind === 'update') {
+        const n = node(u.id)
+        if (!n?.created) continue
+        const input: Record<string, unknown> = {}
+        if (u.patch.title) input.title = u.patch.title.slice(0, 250)
+        if (u.patch.description !== undefined) input.description = u.patch.description
+        if (u.patch.priority !== undefined) input.priority = u.patch.priority
+        if (u.patch.estimate !== undefined) input.estimate = u.patch.estimate
+        if (u.patch.assigneeId) input.assigneeId = u.patch.assigneeId
+        if (u.patch.parent !== undefined) {
+          // under an issue Linear has (made above when it was new); '' takes it out from under its parent
+          const up = u.patch.parent ? node(u.patch.parent)?.created?.id : null
+          if (up !== undefined) input.parentId = up
+        }
+        const type = u.patch.backlog ? 'backlog' : u.patch.state
+        if (type) {
+          const t = await gql<{ issue: { team: { states: { nodes: { id: string }[] } } } }>(ISSUE_STATE, {
+            id: n.created.id,
+            t: type,
+          })
+          const st = t.issue.team.states.nodes[0]?.id
+          if (!st) throw new Error(`its team has no ${type} status`)
+          input.stateId = st
+        }
+        if (Object.keys(input).length) await gql(ISSUE_UPDATE, { id: n.created.id, i: input })
+        if (u.patch.backlog) n.state = { name: 'Backlog', type: 'backlog' }
+        n.synced = syncedOf(n)
+        save()
+      } else if (u.kind === 'tie') {
+        const first = linearProjectOf(planOf(u.first)),
+          then = linearProjectOf(planOf(u.then))
+        if (!first || !then) continue // the other plan is not in Linear yet: the tie waits for it
+        // the first one's end before the next one's start: how Linear draws "this one, then that one"
+        await gql('mutation($i: ProjectRelationCreateInput!) { projectRelationCreate(input: $i) { success } }', {
+          i: {
+            type: 'dependency',
+            projectId: first,
+            relatedProjectId: then,
+            anchorType: 'end',
+            relatedAnchorType: 'start',
+          },
+        })
+        ;(p.tiesWritten ??= []).push(u.id)
+        save()
+      }
+    } catch (e) {
+      failed.push(`${u.title}: ${(e as Error).message.slice(0, 120)}`)
+      // a tie Linear won't take is not asked again at every Write (the plan keeps it all the same)
+      if (u.kind === 'tie') (p.unwritable ??= []).push(u.id)
+    }
+  }
+  for (const o of p.toWrite ?? []) {
+    if (o.op !== 'linear-write') continue
+    try {
+      await linearWrite(o)
+    } catch (e) {
+      failed.push(`${o.mutation}: ${(e as Error).message.slice(0, 120)}`)
+    }
+  }
+  p.toWrite = undefined
+  return failed
 }
 
 /**
@@ -1060,6 +1077,15 @@ export async function addToProject(id: string) {
   return p
 }
 
+/** An issue's body on GitHub: what it still needs on top, its words, its estimate as the last line. */
+const githubBody = (n: PlanNode) =>
+  [
+    n.refine ? `**Needs refinement:** ${n.refine}` : '',
+    n.description,
+    n.estimate ? `Estimate: ${n.estimate} points` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 async function createOnGithub(p: Plan, o: Org) {
   const repo = o.repos[0] // ponytail: the organization's first watched repository; a pick per plan when an organization's work spans several
   if (!repo) throw new Error(`${o.owner} has no repository here to put the issues in: add one in Settings → Workspaces`)
@@ -1095,13 +1121,7 @@ async function createOnGithub(p: Plan, o: Org) {
           await milestone(n)
           continue
         }
-        const body = [
-          n.refine ? `**Needs refinement:** ${n.refine}` : '',
-          n.description,
-          n.estimate ? `Estimate: ${n.estimate} points` : '',
-        ]
-          .filter(Boolean)
-          .join('\n\n')
+        const body = githubBody(n)
         const r = await ghSend<{ id: number; node_id: string; number: number; html_url: string }>(
           'POST',
           `/repos/${repo}/issues`,
@@ -1113,6 +1133,7 @@ async function createOnGithub(p: Plan, o: Org) {
           },
         )
         n.created = { id: String(r.id), identifier: `#${r.number}`, url: r.html_url, node: r.node_id }
+        n.synced = syncedOf(n) // as GitHub has it from now: what changes here later is pending
         save()
         // under its epic (or the ticket it splits): GitHub's sub-issues
         const up = p.nodes.find((y) => y.id === n.parent)
@@ -1124,6 +1145,49 @@ async function createOnGithub(p: Plan, o: Org) {
           )
         }
       }
+      // then what changed on the issues GitHub already had (their words, their estimate, open or closed), and the
+      // dependencies between issues (GitHub's "blocked by")
+      const failed: string[] = []
+      const node = (id: string) => p.nodes.find((x) => x.id === id)
+      const number = (n?: PlanNode) => n?.created?.identifier?.slice(1)
+      for (const u of pendingOf(p, plans())) {
+        if (u.kind === 'update') {
+          const n = node(u.id)
+          if (!number(n)) continue
+          try {
+            const st = u.patch.state
+            await ghSend('PATCH', `/repos/${repo}/issues/${number(n)}`, {
+              title: n!.title.slice(0, 250),
+              body: githubBody(n!),
+              ...(st === 'completed' && { state: 'closed', state_reason: 'completed' }),
+              ...(st === 'canceled' && { state: 'closed', state_reason: 'not_planned' }),
+              ...(st && st !== 'completed' && st !== 'canceled' && { state: 'open' }),
+            })
+            n!.synced = syncedOf(n!)
+            save()
+          } catch (e) {
+            failed.push(`${n!.created!.identifier}: ${(e as Error).message.slice(0, 120)}`)
+          }
+        } else if (u.kind === 'link') {
+          const a = node(u.from),
+            b = node(u.to)
+          if (!number(a) || !number(b)) continue
+          try {
+            await ghSend('POST', `/repos/${repo}/issues/${number(b)}/dependencies/blocked_by`, {
+              issue_id: Number(a!.created!.id),
+            })
+            ;(p.related ??= []).push(u.id)
+          } catch (e) {
+            // a repository without issue dependencies: said once, not asked again at every Write
+            ;(p.unwritable ??= []).push(u.id)
+            console.warn(
+              `plan ${p.id}: ${a!.created!.identifier} blocks ${b!.created!.identifier}: ${(e as Error).message}`,
+            )
+          }
+          save()
+        }
+      }
+      if (failed.length) p.error = `GitHub refused ${failed.slice(0, 3).join('; ')}`.slice(0, 300)
       await intoProject(p, repo, goal?.title ?? p.title)
     } catch (e) {
       p.error = (e as Error).message.slice(0, 300)
@@ -1258,22 +1322,17 @@ export function mergeProject(p: Plan, pr: LProject, viewer: string) {
         return x
       })()
     Object.assign(n, {
-      title: i.title,
       kind: hasKids.has(i.id) ? 'epic' : 'ticket',
-      description: i.description,
-      priority: i.priority || undefined,
-      estimate: i.estimate || undefined,
-      state: i.state,
-      assignee: i.assignee?.name,
-      assigneeId: i.assignee?.id,
       created: { id: i.id, identifier: i.identifier, url: i.url },
     })
     idOf.set(i.id, n.id)
   }
-  // parents, once every node has its id: its parent issue, else its milestone, else the project
+  // its fields, once every node has its id (a parent is its parent issue, else its milestone, else the project). What
+  // you changed here since the last write stays yours, pending; the rest is as Linear has it (planSync.ts)
   for (const i of pr.issues.nodes) {
     const n = p.nodes.find((x) => x.id === idOf.get(i.id))!
-    n.parent = (i.parent && idOf.get(i.parent.id)) || (i.projectMilestone && idOf.get(i.projectMilestone.id)) || goal.id
+    takeTracker(n, linearSnap(i, idOf, goal.id), { first: 'tracker', stateName: i.state.name })
+    if ((n.assigneeId ?? '') === (i.assignee?.id ?? '')) n.assignee = i.assignee?.name
   }
   const made = (p.related ??= [])
   for (const i of pr.issues.nodes)
@@ -1288,6 +1347,16 @@ export function mergeProject(p: Plan, pr: LProject, viewer: string) {
   p.linearProject = pr.id
   p.trackedAt = new Date().toISOString()
 }
+/** An issue as Linear has it, in the plan's terms (planSync.ts): its parent as the plan's node. */
+const linearSnap = (i: LProject['issues']['nodes'][number], idOf: Map<string, string>, goal: string): Synced => ({
+  title: i.title,
+  description: rawDesc(i.description),
+  priority: i.priority || 0,
+  estimate: i.estimate || 0,
+  parent: (i.parent && idOf.get(i.parent.id)) || (i.projectMilestone && idOf.get(i.projectMilestone.id)) || goal,
+  assigneeId: i.assignee?.id ?? '',
+  state: i.state.type,
+})
 /** The project's blocks that reach an issue outside it: another plan's ticket, if a plan has it (planFlow.ts seenTies). */
 const outsideOf = (pr: LProject, idOf: Map<string, string>) =>
   pr.issues.nodes.flatMap((i) =>
@@ -1306,19 +1375,30 @@ export async function refreshTracker(id: string) {
   const onGithub = p.nodes.filter((n) => n.created?.node)
   if (onGithub.length) {
     const ids = onGithub.map((n) => n.created!.node!).slice(0, 100)
-    const r = await graphql<{ nodes: ({ id?: string; state?: string; stateReason?: string } | null)[] }>(
-      'query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id state stateReason } } }',
-      { ids },
-    )
+    const r = await graphql<{
+      nodes: ({ id?: string; state?: string; stateReason?: string; title?: string; body?: string } | null)[]
+    }>('query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id state stateReason title body } } }', { ids })
     for (const i of r.nodes) {
       const n = i?.id && onGithub.find((x) => x.created!.node === i.id)
       if (!n || !i?.state) continue
-      n.state =
+      const state =
         i.state !== 'CLOSED'
           ? { name: 'Open', type: n.assignee ? 'started' : 'unstarted' }
           : i.stateReason === 'NOT_PLANNED' || i.stateReason === 'DUPLICATE'
             ? { name: 'Not planned', type: 'canceled' }
             : { name: 'Closed', type: 'completed' }
+      // as GitHub has it (its estimate is a line of its body); your changes since the last write stay, pending
+      takeTracker(
+        n,
+        {
+          ...syncedOf(n),
+          title: i.title ?? n.title,
+          description: rawDesc(i.body),
+          estimate: Number(/(?:^|\n)Estimate: (\d+(?:\.\d+)?) points\s*$/.exec(i.body ?? '')?.[1] ?? 0),
+          state: state.type,
+        },
+        { first: 'keep', only: ['state'], stateName: state.name },
+      )
     }
     // GitHub's own "blocked by" between issues, where the repository has it: a query of its own, so a GitHub without
     // it (an older Enterprise) still gives the states
@@ -1342,9 +1422,18 @@ export async function refreshTracker(id: string) {
   if (project && hasKey()) {
     const { project: pr } = await projectOf(project)
     const byLinear = new Map(p.nodes.filter((n) => n.created).map((n) => [n.created!.id, n]))
+    const idOf = new Map([...byLinear].map(([lin, n]) => [lin, n.id]))
     for (const i of pr.issues.nodes) {
       const n = byLinear.get(i.id)
-      if (n) Object.assign(n, { state: i.state, assignee: i.assignee?.name, assigneeId: i.assignee?.id })
+      if (!n) continue
+      // its state and who has it, unless you changed them here since (pending). An item never compared with Linear
+      // is left as it is, and what Linear has is noted: the differences show as pending, for you to write or not
+      takeTracker(n, linearSnap(i, idOf, goal?.id ?? ''), {
+        first: 'keep',
+        only: ['state', 'assigneeId'],
+        stateName: i.state.name,
+      })
+      if ((n.assigneeId ?? '') === (i.assignee?.id ?? '')) n.assignee = i.assignee?.name
     }
     p.outside = outsideOf(pr, new Map([...byLinear].map(([lin, n]) => [lin, n.id])))
     p.linearProject = project

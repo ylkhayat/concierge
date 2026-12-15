@@ -1,6 +1,7 @@
 // One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
+import { pendingText } from '../../server/planSync.ts'
 import {
   ArrowLeft,
   Check,
@@ -510,15 +511,19 @@ export function PlanView({
       }
     />
   )
-  // where the tickets go: made already (said), being made, or the one button that makes them (asks twice)
+  // where the tickets go: all written (said), being written, or the one button that writes what the tracker does not
+  // have yet (asks twice). Everything is planned here first; `pending` is what Write would send (server/planSync.ts;
+  // an older server sends none: then it is the items not made yet)
+  const left = p.pending ? p.pending.length : p.nodes.length - made
+  const leftSays = p.pending?.length ? pendingText(p.pending) : undefined
   const create = (
     <>
       {p.creating ? (
         <span className="inline-flex items-center gap-1.5 text-small text-run-text">
           <Spinner size="sm" />
-          Creating {made}/{p.nodes.length}…
+          Writing {made}/{p.nodes.length}…
         </span>
-      ) : made === p.nodes.length && made > 0 ? (
+      ) : left === 0 && made > 0 ? (
         gh && !p.ghProject ? (
           <Btn
             {...(nx ? ({ variant: 'outline', size: 'sm' } as const) : { variant: 'bare', className: OWN })}
@@ -558,14 +563,14 @@ export function PlanView({
               : !items.length
                 ? 'Nothing to create yet'
                 : gh
-                  ? `As issues in ${checks.data?.repo ?? 'its repository'}`
-                  : undefined
+                  ? `${leftSays ? `${leftSays}: ` : ''}as issues in ${checks.data?.repo ?? 'its repository'}`
+                  : leftSays
           }
-          confirm={`Confirm: ${p.nodes.length - made} ${gh ? 'on GitHub' : 'in Linear'}`}
+          confirm={`Confirm: ${left} ${gh ? 'on GitHub' : 'in Linear'}`}
           run={() => api(`${path}/create`, {}) as Promise<Plan>}
           onDone={(r) => remember(path, r)}
         >
-          {made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`}
+          {made ? `Write ${left} ${gh ? 'on' : 'to'} ${where}` : `Create ${gh ? 'on' : 'in'} ${where}`}
         </Confirm>
       ) : (
         <Btn
@@ -586,13 +591,13 @@ export function PlanView({
             setCfg('team')
           }}
         >
-          {made ? `Create the other ${p.nodes.length - made}` : `Create in ${where}`}
+          {made ? `Write ${left} to ${where}` : `Create in ${where}`}
         </Btn>
       )}
     </>
   )
   // the new design's head: the plan's name, how it stands, the one primary, and the rest in one menu
-  const doneAll = made === p.nodes.length && made > 0
+  const doneAll = left === 0 && made > 0
   const v = verdictOf(whatIf)
   const moreItems: MenuItem[] = [
     {
@@ -631,7 +636,7 @@ export function PlanView({
       ? [
           {
             id: 'create',
-            label: made ? `Create the other ${p.nodes.length - made}` : `Create ${gh ? 'on' : 'in'} ${where}`,
+            label: made ? `Write ${left} ${gh ? 'on' : 'to'} ${where}` : `Create ${gh ? 'on' : 'in'} ${where}`,
             icon: Flag,
             disabled: !items.length || p.busy,
             onSelect: () => (gh || p.team ? setCreateOpen(true) : (setTeamsOn(true), setCfg('team'))),
