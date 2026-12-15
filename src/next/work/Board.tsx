@@ -705,10 +705,12 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     return () => o.disconnect()
   }, [!!tour]) // eslint-disable-line react-hooks/exhaustive-deps
   const nextRect = tour?.steps[tour.i + 1] ? boxOf(stepAt(tour.steps[tour.i + 1])) : undefined
-  const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, 34) }
+  // (what the bubble must not lie on: the whole box of the step when it is a card, its title row when it is an open
+  // section holding half the board)
+  const titleRect = onRect && { ...onRect, h: Math.min(onRect.h, onRect.h <= 180 ? onRect.h : 34) }
   // (what the bubble may cover, least first: free ground, then closed boxes elsewhere, then the step's own parts, then the
   // next step's box when nothing else is left; never the step's title nor off the board)
-  const covers = tour ? laid.items.filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: on && i.node!.startsWith(`${on}/`) ? 10 : 1 })) : []
+  const covers = tour ? laid.items.filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: 1 })) : []
   const cardAt = bubbleAt(tip, cardSize, titleRect, { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) }, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers]) // (it may reach over the lane: its one line stays at the lane's foot)
   // the pointer travels: longer for a longer way (travelMs), eased in and out. Decided while rendering, so the move and
   // its transition reach the page in the same commit (set a beat later, the pointer had already jumped)
@@ -931,7 +933,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
               <svg viewBox="0 0 20 22" className="xb-cursor"><path d="M2 1.5 L2 17.5 L6.4 13.6 L9.4 20.2 L12.4 18.9 L9.5 12.4 L15.6 12.2 Z" /></svg>
               <i className="xb-ring" aria-hidden />
               <span ref={tagRef} className="xb-tag" style={{ transform: `translate(${tagAt.x}px, ${tagAt.y}px)` }}>{ptr.mode === 'idle' ? ptr.tag : <><Spinner size="sm" />{ptr.tag}{ptr.mode === 'working' && since && <Ticking since={since} />}</>}</span>
-              {thinking && talk && <span className="xb-bubble">{plain(talk.ask).slice(0, 90)}</span>}
+              {thinking && talk && <span className="xb-say xb-say-mine" data-side="br"><span className="xb-say-text">{plain(talk.ask).slice(0, 160)}</span></span>}
             </div>
 
           </>

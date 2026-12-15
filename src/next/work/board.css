@@ -504,3 +504,9 @@
 
 /* the lane's review rows: six in sight, the rest by scrolling the list itself */
 .nx-rev-list[data-scroll] { max-height: 9rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+/* your question, while the agent works on it: the same bubble at the pointer the answer is then written in, your words
+   in your own colour (the page's text, not the agent's accent); under the pointer's tag, never on it */
+.xb-say-mine { top: 2.5rem; left: 0.75rem; max-width: 20rem; animation: xb-in 200ms var(--ease-out); }
+.xb-say-mine .xb-say-text { color: var(--fg-1); }
+.xb-pointer[data-near] .xb-say-mine { left: auto; right: 0; }

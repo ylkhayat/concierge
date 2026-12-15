@@ -114,6 +114,22 @@ export function bubbleAt(tip: { x: number; y: number }, size: { w: number; h: nu
     return (hard + out) * 1e7 + avoid.filter((a) => a.weight != null).reduce((n, a) => n + cut(b, a) * a.weight!, 0)
   }
   const side = (['br', 'bl', 'tr', 'tl'] as Side[]).reduce((best, s) => (score(s) < score(best) ? s : best), 'br' as Side)
+  // beside the pointer it would lie on something (the step's own box, its neighbours): then it goes to the nearest ground
+  // where it covers the least, the step's box and the pointer least of all, rather than staying at the pointer's side
+  const here = { x: tip.x + at[side].x, y: tip.y + at[side].y, ...size }
+  const all = [...(target ? [{ ...target, weight: 4 }] : []), ...avoid.map((a) => ({ ...a, weight: a.weight == null ? 4 : a.weight >= 10 ? 2 : 1 }))]
+  if (all.some((a) => cut(here, a) > 0)) {
+    const ptr = { x: tip.x - 6, y: tip.y - 6, w: 34, h: 36 }
+    const cost = (x: number, y: number) => {
+      const b = { x, y, ...size }
+      return all.reduce((n, a) => n + cut(b, a) * a.weight, 0) + cut(b, ptr) * 8 + Math.hypot(Math.max(x - tip.x, tip.x - x - size.w, 0), Math.max(y - tip.y, tip.y - y - size.h, 0)) * 6
+    }
+    let best = { x: here.x, y: here.y, c: cost(here.x, here.y) }
+    const x1 = board.x + board.w - size.w, y1 = board.y + board.h - size.h
+    for (let y = board.y; y <= y1; y += 12) for (let x = board.x; x <= x1; x += 12) { const c = cost(x, y); if (c < best.c - 1) best = { x, y, c } }
+    const cx = best.x + size.w / 2, cy = best.y + size.h / 2
+    return { x: best.x - tip.x, y: best.y - tip.y, side: `${cy < tip.y ? 't' : 'b'}${cx < tip.x ? 'l' : 'r'}` as Side }
+  }
   return { ...at[side], side }
 }
 
