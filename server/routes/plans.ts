@@ -171,9 +171,9 @@ export function plansRoutes(app: App) {
     const a = await bodyOf(c, PlanFields)
     if (!a.ok) return a.res
     // only a plan's own fields: the body is no way to write the rest of it (its nodes, its messages)
-    const { title, brief, method, skill, team, vision, org, people, pace, appetite } = a.body
+    const { title, brief, method, skill, team, vision, org, people, pace, appetite, ties } = a.body
     const fields = Object.fromEntries(
-      Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite }).filter(
+      Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite, ties }).filter(
         ([, x]) => x !== undefined,
       ),
     )

@@ -19,6 +19,7 @@ const save = () => {
   stale('/plans')
 }
 
+import { cleanTies, tiedTo, tiesText } from './planTies.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
 import { compose, decisionsIn, partsOf, prdNote, readPrd, withDecision, withProduct, writePrd } from './prd.ts'
@@ -118,6 +119,7 @@ export function setPlan(
   id: string,
   v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & {
     appetite?: number | null
+    ties?: unknown
   },
 ) {
   const p = planOf(id)
@@ -131,6 +133,10 @@ export function setPlan(
         ? { weeks: Math.min(52, w), from: p.appetite?.weeks === w ? p.appetite.from : new Date().toISOString() }
         : undefined
     delete v.appetite
+  }
+  if (v.ties !== undefined) {
+    p.ties = cleanTies(id, v.ties, (x) => !!planOf(x))
+    delete v.ties
   }
   Object.assign(p, v, { at: new Date().toISOString() })
   save()
@@ -157,7 +163,12 @@ function step(p: Plan) {
 const forget = (id: string) => hist.delete(id)
 /** The plan as the page gets it: with how many steps there are to undo and redo. */
 export const withHistory = <T extends Plan | undefined>(p: T) =>
-  p && { ...p, undo: hist.get(p.id)?.past.length ?? 0, redo: hist.get(p.id)?.future.length ?? 0 }
+  p && {
+    ...p,
+    undo: hist.get(p.id)?.past.length ?? 0,
+    redo: hist.get(p.id)?.future.length ?? 0,
+    tied: tiedTo(p, plans()),
+  }
 export function undoRedo(id: string, back: boolean) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
@@ -547,7 +558,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(

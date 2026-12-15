@@ -393,9 +393,9 @@ export function NextApp() {
       removeEventListener('hashchange', read)
     }
   }, [])
-  // another role: its own place leaves the rail with it (Plans is Product's, Design is Design's)
+  // another role: its own place leaves the rail with it (Design is Design's; Plans is everyone's)
   useLayoutEffect(() => {
-    if ((dest === 'plans' && role !== 'product') || (dest === 'design' && role !== 'design')) go('inbox')
+    if (dest === 'design' && role !== 'design') go('inbox')
   }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
   // Design shows where it is on: arriving on a repository where it is off moves to one where it is on (modes.ts)
   const shownIn = useRef<Dest>(undefined)
@@ -533,16 +533,17 @@ export function NextApp() {
     place('work', Layers, KEYS.go('w')),
     place('agents', Pulse, KEYS.go('u')),
   ]
-  const own: Place[] =
-    role === 'product'
-      ? [place('plans', Network, KEYS.go('p'))]
-      : role === 'design'
-        ? [
-            place('design', MapIcon, KEYS.go('m'), {
-              go: () => go('design', dest === 'design' ? selected : undefined, 'map'),
-            }),
-          ]
-        : []
+  // Plans is in every role's rail: planning a project is not one role's work
+  const own: Place[] = [
+    place('plans', Network, KEYS.go('p')),
+    ...(role === 'design'
+      ? [
+          place('design', MapIcon, KEYS.go('m'), {
+            go: () => go('design', dest === 'design' ? selected : undefined, 'map'),
+          }),
+        ]
+      : []),
+  ]
   const designItems: MenuItem[] =
     role !== 'design'
       ? []
@@ -616,7 +617,7 @@ export function NextApp() {
         },
       ]),
     ),
-    ...(role === 'product' && { p: () => go('plans') }),
+    p: () => go('plans'),
     ...(role === 'design' && { m: () => go('design', undefined, 'map'), t: () => go('design', undefined, 'tokens') }),
   }
   const dark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'))

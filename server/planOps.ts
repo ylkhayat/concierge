@@ -36,6 +36,7 @@ export type Plan = {
   refused?: string[] // the planner's changes that didn't go into the draft last turn: told to it at its next (plans.ts draft)
   undo?: number
   redo?: number // steps to undo and redo, as the page gets it (plans.ts withHistory); never kept
+  tied?: import('./planTies.ts').Tied[] // the plans tied to it from either end, as the page gets it; never kept
   id: string
   title: string
   brief: string
@@ -53,6 +54,7 @@ export type Plan = {
   sessionId?: string
   costUsd: number
   at: string
+  ties?: import('./planTies.ts').Tie[] // the other plans this one feeds, needs, runs beside or replaces (planTies.ts)
   related?: string[] // the links made in Linear ("from>to")
   ghProject?: { id: string; url: string; added: string[] } // on GitHub: the project its issues are in, and which nodes are added
   // an existing Linear project the plan contributes to: its vision and timeline, and whether you lead it (then the

@@ -3,7 +3,7 @@
 // angles not explored yet, faint, one click from the planner. Not another Linear: the tickets themselves live there.
 // The parts are in src/plans/: this file is the list of plans and the choice between them; one plan is plans/view.tsx.
 import { ArrowLeft, Plus } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { designNow } from '../lib.ts'
@@ -13,6 +13,7 @@ import { Settled } from '../ui/Settled.tsx'
 import { NewPlan } from '../plans/list.tsx'
 import type { Summary, Toast } from '../plans/shared.tsx'
 import { PlanView } from '../plans/view.tsx'
+import { OPEN_PLAN } from '../plans/ties.tsx'
 
 /** Under this width of the view the plan's panel (chat, questions, brief) is a sheet: the chart never gets less than 560px. */
 const SHEET = 1280
@@ -36,6 +37,11 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
     setOpen(id)
     setPane('detail')
   }
+  useEffect(() => {
+    const on = (e: Event) => choose((e as CustomEvent<string>).detail)
+    addEventListener(OPEN_PLAN, on)
+    return () => removeEventListener(OPEN_PLAN, on)
+  }, [])
   useRowKeys(root, !beside && pane === 'detail' ? () => setPane('list') : undefined, nx)
   if (nx)
     return (
