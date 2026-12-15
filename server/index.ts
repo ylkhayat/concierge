@@ -29,7 +29,7 @@ import { actionsFor, alignStacks, followRemote, linkStacks, markBehind, ops, lan
 import { critFor, critOfPr, deliberateNote, ownReviewFile, normsOf, refreshCrit, statusOf, type Crit, type Status } from './crit.ts'
 import { addException, exceptionsOf } from './norms.ts'
 import { ghSend, runOwns, tokenChanged, getMe, gh, ghBudget, ghCall, githubTraffic, outside, poll, pollPrs, prHealth, prHealthMany, refreshOne, setOnStacks, slowedUntil } from './github.ts'
-import { coalescer, hookLive, listen, targetsOf, type Handler as HookHandler, type Target as HookTarget } from './hooks.ts'
+import { coalescer, hookLive, listen, listening as hooksListening, targetsOf, type Handler as HookHandler, type Target as HookTarget } from './hooks.ts'
 import { pingHook } from './hookSetup.ts'
 import { assignIssue, commentOnIssue, issueKeys, issueOf, keyFor, myIssues } from './issues.ts'
 import { assignToMe, gql, bucketOf, ticketEnded, forgetTickets, handedBack, DONE_DAYS, hasKey, myTickets, postComment, ticketsById, type Bucket, type Ticket } from './linear.ts'
@@ -126,6 +126,7 @@ import { skillsAdviceRoutes } from './routes/skillsAdvice.ts'
 import { standupRoutes } from './routes/standup.ts'
 import { discussionsRoutes } from './routes/discussions.ts'
 import { linearChanged, syncStatuses } from './linearSync.ts'
+import { appOrigin, appStatus, callbackOf, endWords, finishInstall, installUrl, linearHookSecret, linkBack, readEvent, say as sayInLinear, verifyLinear } from './linearAgent.ts'
 import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 import { bodyOf } from './routes/validate.ts'
@@ -397,6 +398,7 @@ async function flushHooks() {
 }
 const hookHandler: HookHandler = {
   secret: () => readSecrets().webhookSecret,
+  linear: { verify: (body, sig) => verifyLinear(linearHookSecret(), body, sig), deliver: (p) => void onLinearSession(p) },
   active: () => !fleet.elsewhere(), // the funnel lives on the control plane; a worker does nothing with one
   deliver: (event, payload) => {
     const tracked = Object.values(state.prs).map((p) => ({ id: p.id, repo: p.repo, head: p.head, headSha: p.headSha, closed: p.closed }))
@@ -1579,7 +1581,7 @@ app.get('/infra', async (c) => c.json(await infraView()))
 // the machines routes: server/routes/machines.ts
 machinesRoutes(app, { signinHere, forgetMachine: (...a: Parameters<typeof forgetMachine>) => forgetMachine(...a) })
 // the keys every machine uses (sharedEnv.ts): whether each is set and since when, never the value
-const KEY_LABEL: Record<SharedKey, string> = { GITHUB_TOKEN: 'GitHub token', LINEAR_API_KEY: 'Linear API key', CLAUDE_CODE_OAUTH_TOKEN: 'Claude token (claude setup-token)' }
+const KEY_LABEL: Record<SharedKey, string> = { GITHUB_TOKEN: 'GitHub token', LINEAR_API_KEY: 'Linear API key', CLAUDE_CODE_OAUTH_TOKEN: 'Claude token (claude setup-token)', LINEAR_APP_CLIENT_ID: 'Linear app: client id', LINEAR_APP_CLIENT_SECRET: 'Linear app: client secret', LINEAR_APP_WEBHOOK_SECRET: 'Linear app: webhook signing secret' }
 app.get('/shared-keys', (c) => c.json(SHARED_KEYS.map((k) => ({ name: k, label: KEY_LABEL[k], shared: sharedNow()[k]?.at, from: sharedNow()[k]?.from, here: !!localKeys[k] }))))
 /** Who a key belongs to, or why it isn't accepted: checked before it is kept, since a wrong key would stop every machine at once. */
 async function whoseKey(k: SharedKey, v: string): Promise<{ who?: string; error?: string }> {
@@ -4735,7 +4737,7 @@ export async function signinHere(b: { account?: string; step?: string; input?: s
  */
 async function adoptKeys() {
   if (fleet.elsewhere()) return
-  const missing = SHARED_KEYS.filter((k) => !sharedNow()[k])
+  const missing = SHARED_KEYS.filter((k) => !k.startsWith('LINEAR_APP_') && !sharedNow()[k]) // (the Linear app's are typed in once, in Settings: no machine's .env has them)
   if (!missing.length) return
   const theirs = missing.some((k) => !localKeys[k]) ? await ask<Partial<Record<SharedKey, string>>>('keys', {}) : []
   const shared = { ...sharedNow() }
@@ -4965,3 +4967,66 @@ if ((setting('HOST') ?? '127.0.0.1') !== '127.0.0.1' && !setting('PASSWORD')) co
 // seconds took every repository for checked out on this machine
 markClones()
 setTimeout(() => void ensureClones(), 15_000).unref(); every('config and clones', () => reloadConfig().then(ensureClones), 5 * 60_000)
+
+// --- Concierge as an agent in Linear (linearAgent.ts): a ticket delegated to it there starts its run here ---------------
+const originOf = (c: { req: { header: (n: string) => string | undefined; url: string } }) => {
+  const host = c.req.header('x-forwarded-host') ?? c.req.header('host') ?? new URL(c.req.url).host
+  return `${c.req.header('x-forwarded-proto') ?? (/^(127\.|localhost)/.test(host) ? 'http' : 'https')}://${host}`
+}
+app.get('/linear/app', (c) => {
+  return c.json({ ...appStatus(), callback: callbackOf(originOf(c)), webhook: state.hooks?.url, door: hooksListening() })
+})
+app.get('/linear/app/install', (c) => { try { return c.redirect(installUrl(originOf(c))) } catch (e) { return c.text((e as Error).message, 400) } })
+app.get('/linear/app/callback', async (c) => {
+  const code = c.req.query('code'), st = c.req.query('state')
+  if (!code || !st) return c.text(`Linear didn't approve the install${c.req.query('error') ? ` (${c.req.query('error')})` : ''}.`, 400)
+  try { await finishInstall(code, st); return c.redirect('/') } catch (e) { return c.text((e as Error).message, 400) }
+})
+const runOfTicket = (id: string) => Object.values(state.execs).filter((r) => r.ids.includes(id)).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0]
+const ticketUrl = (id: string) => `${appOrigin() ?? ''}/work#${encodeURIComponent(id)}`
+async function onLinearSession(payload: Record<string, unknown>) {
+  const ev = readEvent(payload)
+  if (!ev) return
+  const sessions = (state.linearSessions ??= {})
+  const ticket = ev.ticket ?? sessions[ev.session]?.ticket
+  const t = ticket ? ticketViews().find((x) => x.id === ticket) : undefined
+  if (ev.kind === 'created') {
+    // within ten seconds, or Linear shows the session as unresponsive
+    await sayInLinear(ev.session, { type: 'thought', body: 'Starting an agent on it.' })
+    if (!t || !ticket) return sayInLinear(ev.session, { type: 'error', body: `${ticket ?? 'This ticket'} isn't on the list of the person this Concierge belongs to: it only works on tickets assigned to them.` })
+    if (!t.repo) return sayInLinear(ev.session, { type: 'error', body: `No repository is set for ${t.team} tickets in Concierge.` })
+    sessions[ev.session] = { ticket, at: new Date().toISOString() }; save()
+    void linkBack(ev.session, ticketUrl(ticket))
+    if (ticketBusy(ticket)) return sayInLinear(ev.session, { type: 'thought', body: 'An agent is already working on it: what it ends with will show here.' })
+    if (!enqueueExec([ticket], t.repo, false, { byYou: true, ...(ev.text?.trim() && { said: ev.text.trim().slice(0, 6000) }) })) return sayInLinear(ev.session, { type: 'error', body: 'The run could not be started. Open Concierge to see why.' })
+    return
+  }
+  if (!t || !ticket) return
+  const run = runOfTicket(ticket)
+  if (ev.kind === 'stop') { if (run && (run.state === 'running' || run.state === 'queued')) cancelExec(run.id); return sayInLinear(ev.session, { type: 'response', body: 'Stopped.' }) }
+  const words = ev.text?.trim().slice(0, 6000)
+  if (!words) return
+  if (sessions[ev.session]) { sessions[ev.session].told = undefined; save() }
+  rememberSaid(`ticket:${ticket}`, words)
+  if (run) replyRun(run, words); else if (t.repo) enqueueExec([ticket], t.repo, false, { byYou: true, said: words })
+}
+// what a session's run ended with is said in Linear, once (with publishing off: only that it ended)
+let linearTellAt: NodeJS.Timeout | undefined
+bus.on('exec', () => {
+  if (!state.linearSessions || !appStatus().installed || fleet.elsewhere()) return
+  clearTimeout(linearTellAt)
+  linearTellAt = setTimeout(() => {
+    const week = Date.now() - 7 * 86_400_000
+    for (const [session, s] of Object.entries(state.linearSessions ?? {})) {
+      if (Date.parse(s.at) < week) { delete state.linearSessions![session]; continue }
+      const run = runOfTicket(s.ticket), mark = run && `${run.id}:${run.state}`
+      if (!run || s.told === mark) continue
+      const words = endWords({ id: run.id, state: run.state, summary: run.summary, asks: pendingOf(run.next) > 0 ? run.summary : undefined, prs: run.prs.map((p) => p.url) }, publishOn() || !gateOn(), ticketUrl(s.ticket))
+      if (!words) continue
+      s.told = mark; save()
+      void sayInLinear(session, words)
+    }
+  }, 2000)
+  linearTellAt.unref?.()
+})
+
