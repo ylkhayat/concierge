@@ -8,20 +8,27 @@
 // to its own share of the board on its own (so the lens, which only changes the Solution, moves nothing else): the most
 // depth that fits, then shorter boxes, then fewer cards, then "+N" for the rest. Pure and tested (mindmap.test.ts).
 import type { Rect } from './board.ts'
+import { tileOf } from './mindmap.ts'
 import { PAD, type Laid, type Placed, type Tree, type View, type Wire } from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
 const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 26, MINC = 110, MING = 124, MORE = 24, GAP = 12
 
-type Cfg = { d: number; tall: boolean; cap: number; cards: number }
+type Cfg = { d: number; tall: boolean; cap: number; cards: number; L: number } // L: the lines a card may show (4 → 0: 0 is the one-line box)
 const ALL = 99, CARD_FULL = 52, CARD_LINE = 32, CARD_MID = 52, CARD_CHIP = 32, SIDE_MIN = 440, CG = 8, BUS = 30
 export const SETTLED = 'settled' // the one box the settled threads fold into
 /** From the most to the least shown: depth first, then box height, then cards, then how many of a list. */
-const CFGS: Cfg[] = [
+// (the box you are looking at shows its parts as cards: the most lines that fit, down to the one-line box, before anything else gives)
+const BASE: Omit<Cfg, 'L'>[] = [
   { d: 2, tall: true, cap: ALL, cards: 0 }, { d: 2, tall: false, cap: ALL, cards: 0 }, { d: 2, tall: false, cap: 5, cards: 0 }, { d: 2, tall: false, cap: 4, cards: 0 },
   { d: 1, tall: true, cap: ALL, cards: 0 }, { d: 1, tall: false, cap: ALL, cards: 0 },
   ...[6, 5, 4, 3, 2, 1].map((cap) => ({ d: 1, tall: false, cap, cards: 0 })), { d: 0, tall: false, cap: 1, cards: 0 },
 ]
+const CFGS: Cfg[] = BASE.flatMap((b) => (b.d > 0 ? [4, 3, 2, 1, 0] : [0]).map((L) => ({ ...b, L })))
+// a card: its head (icon, name, marks), its body in lines of LH, the room round them; a grid of them, as wide as the board
+// allows between TILE_MIN and TILE_MAX, the same height in a row
+export const TILE_HEAD = 34, TILE_LH = 17, TILE_PAD = 8
+const TILE_MIN = 260, TILE_MAX = 420, TILE_GAP = 12
 
 export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o: { lane?: boolean } = {}): Laid {
   const items: Placed[] = [], wires: Wire[] = []
@@ -81,7 +88,14 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
   const boxH = (k: string, cfg: Cfg) => (cfg.tall && term(k)?.proof?.length && (term(k)!.kind !== 'file' || term(k)!.proof![0].lines) ? TALL : BOX)
   const eff = (k: string, d: number) => (k === opened || k === edgesFor ? Math.max(1, force.get(k) ?? d) : force.get(k) ?? d) // (what you opened is open, whatever the room)
   const isOpen = (k: string, d: number) => eff(k, d) > 0 && (parts(k).length > 0 || k === edgesFor)
-  const capped = (ks: string[], cap: number) => (ks.length <= cap ? { show: ks, rest: 0 } : { show: ks.slice(0, Math.max(1, cap - 1)), rest: ks.length - Math.max(1, cap - 1) })
+  // (what you opened and what the view is on are never folded into "+N more": they take the last places shown)
+  const capped = (ks: string[], cap: number) => {
+    if (ks.length <= cap) return { show: ks, rest: 0 }
+    const keep = Math.max(1, cap - 1), show = ks.slice(0, keep)
+    const must = ks.filter((c) => c === opened || (!!view.at && (view.at === c || view.at.startsWith(`${c}/`)))).filter((c) => !show.includes(c)).slice(0, keep)
+    must.forEach((c, i) => { show[keep - 1 - i] = c })
+    return { show: ks.filter((c) => show.includes(c)), rest: ks.length - keep }
+  }
   // a closed box is never narrower than its icon and its first two whole words (the term's, ~7px a letter, its badges)
   const readable = (c: string) => Math.max(MINC, Math.min(240, 64 + 7 * ((t.nodes.get(c)?.title ?? '').split(/\s+/).slice(0, 2).join(' ').length)))
   const modeOf = (k: string, w: number, kd: number): 'row' | 'chain' | 'list' => {
@@ -96,6 +110,16 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     const min = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : readable(c))), wt = ps.map((c) => (c === opened ? 8 : !isOpen(c, kd) ? 1 : term(c)?.flow === 'row' ? parts(c).length : term(c)?.flow === 'chain' && parts(c).length >= 3 ? 3 : parts(c).length >= 3 ? 2 : 1))
     const extra = Math.max(0, w - min.reduce((a, b) => a + b, 0) - (ps.length - 1) * AG), sum = wt.reduce((a, b) => a + b, 0)
     return min.map((m, i) => m + (extra * wt[i]) / sum)
+  }
+  /** The lines a card's body wants at width `cw`, at most four (its chips count for two). */
+  const tileLines = (c: string, cw: number) => {
+    const tm = term(c)
+    if (!tm) return 1
+    const b = tileOf(tm), cpl = Math.max(14, Math.floor((cw - 24) / 6.3)), ln = (x?: string) => (x ? Math.ceil(x.length / cpl) : 0)
+    if (b.steps) return Math.min(4, b.steps.length + (b.more ? 1 : 0))
+    if (b.flow) return Math.max(1, Math.min(2, ln(`${b.flow[0]} → ${b.flow[1]}`)))
+    if (b.chips) return Math.min(4, 2 + Math.min(2, ln(b.does)))
+    return Math.min(4, Math.max(1, Math.min(tm.kind === 'rule' ? 2 : 3, ln(b.does))) + (b.file ? 1 : 0))
   }
   const arrow = (id: string, d: string) => wires.push({ id, d, kind: 'arrow' })
 
@@ -112,7 +136,10 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     if (draw) items.push({ id: k, node: k, type: 'region', x, y, w, h: lay(k, x, y, w, d, cfg, false), depth: depthOf(k), open: true, count: parts(k).length })
     const ps = parts(k), kd = dd - 1, closed: string[] = []
     let top = y + HEAD
-    if (k === edgesFor && cfg.d > 0) { // (its three lines, unless the board has no room even for them)
+    const mode = modeOf(k, w, kd)
+    // the box you are looking at: its parts are cards in a grid (the lines they may show: cfg.L), none opened among them
+    const tiled = k === edgesFor && cfg.L > 0 && ps.length > 0 && mode !== 'row' && ps.every((c) => term(c)?.kind !== 'file' && !view.open.has(c))
+    if (k === edgesFor && cfg.d > 0 && !(tiled && cfg.L < 3)) { // (its three lines, unless the board has no room even for them; cards first)
       const tm = term(k)
       for (const [label, s] of [['Given', tm?.given], ['Does', tm?.does], ['Gives', tm?.gives]] as const) {
         if (!s) continue
@@ -124,8 +151,25 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
       top += 6
     }
     let bottom = top
-    const mode = modeOf(k, w, kd)
-    if (!ps.length) bottom = top - VG
+    if (tiled) {
+      const { show, rest } = capped(ps, cfg.cap)
+      let cols = Math.max(1, Math.min(show.length, Math.floor((w + TILE_GAP) / (TILE_MIN + TILE_GAP))))
+      if ((w - (cols - 1) * TILE_GAP) / cols > TILE_MAX) { // (too wide for the most: more columns, while each stays at least the least)
+        const more = Math.min(show.length, Math.ceil((w + TILE_GAP) / (TILE_MAX + TILE_GAP)))
+        if ((w - (more - 1) * TILE_GAP) / more >= TILE_MIN) cols = more
+      }
+      const cw = Math.min(TILE_MAX, (w - (cols - 1) * TILE_GAP) / cols)
+      const few = show.length <= cols * 2 // (a few boxes grow toward the most a card holds, rather than leave the board empty)
+      let cy = top
+      for (let r = 0; r * cols < show.length; r++) {
+        const row = show.slice(r * cols, r * cols + cols), hrow = Math.max(...row.map((c) => TILE_HEAD + Math.min(cfg.L, Math.max(few ? 3 : 2, tileLines(c, cw))) * TILE_LH + TILE_PAD))
+        if (draw) row.forEach((c, i) => items.push({ id: c, node: c, type: 'line', x: x + i * (cw + TILE_GAP), y: cy, w: cw, h: hrow, depth: depthOf(c), count: parts(c).length, open: false, tile: { ...(term(k)?.flow === 'chain' && { n: r * cols + i + 1 }) } }))
+        closed.push(...row)
+        cy += hrow + TILE_GAP
+      }
+      if (rest) { if (draw) items.push({ id: `more:${k}`, type: 'more', x, y: cy, w, h: MORE, depth: depthOf(k) + 1, text: `+${rest} more` }); cy += MORE + TILE_GAP }
+      bottom = cy - TILE_GAP
+    } else if (!ps.length) bottom = top - VG
     else if (mode === 'row') {
       const ws = widths(ps, w, kd)
       let cx = x, hmax = 0

@@ -141,7 +141,7 @@ function business(d: Domain | undefined, x: MapInput): Term[] {
     ...ctxs,
     ...(rest.length ? [T('solution/rules', 'Rules', 'rule', { parts: rest.slice(0, 8).map(({ r, k }) => T(`solution/rules/${k}`, termOf(r.rule) || 'A rule', 'rule', { change: CHANGE[r.change], does: line(r.rule) })) })] : []),
     ...(journey.length ? [T('solution/journey', 'Journey', 'actor', { given: line(d.journey[0]?.actor), parts: journey, flow: 'chain' })] : []),
-    ...(d.events.length ? [T('solution/events', 'Events', 'event', { parts: d.events.slice(0, 6).map((e, k) => T(`solution/events/${k}`, termOf(e.name, 3), 'event', { does: line(e.when) })) })] : []),
+    ...(d.events.length ? [T('solution/events', 'Events', 'event', { parts: d.events.slice(0, 6).map((e, k) => T(`solution/events/${k}`, termOf(e.name, 3), 'event', { does: line(e.when), given: line(e.when), gives: line(e.name) })) })] : []),
   ]
 }
 
@@ -171,6 +171,44 @@ export function attach(c: Pick<Concern, 'path' | 'line' | 'said'>, root: Term, l
   const named = (t: Term) => t.term.length >= 3 && new RegExp(`\\b${t.term.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/s$/, '')}`, 'i').test(`${c.said} ${c.path}`)
   for (const kind of ['rule', 'entity', 'context'] as const) { const hit = terms.find((t) => t.key.startsWith('solution/') && t.kind === kind && named(t)); if (hit) return hit.key }
   return 'solution'
+}
+
+// --- what a box says when it is a card (mapLayout.ts, Board.tsx): by kind, from what the Term already holds --------------
+
+const KIND_WORD: Record<TermKind, [string, string]> = { work: ['part', 'parts'], problem: ['part', 'parts'], actor: ['actor', 'actors'], context: ['context', 'contexts'], entity: ['entity', 'entities'], rule: ['rule', 'rules'], step: ['step', 'steps'], event: ['event', 'events'], check: ['check', 'checks'], file: ['file', 'files'], outcome: ['part', 'parts'], way: ['way', 'ways'], pr: ['part', 'parts'], missing: ['part', 'parts'] }
+const RANK = { new: 0, changed: 1, removed: 2, same: 3 } as const
+/** What a card shows of a Term, in one of five shapes: its steps as a short run ("+2" for the rest), what triggers it and
+ *  what follows, its most changed parts as chips, or its one sentence. */
+export type TileBody = { steps?: string[]; more?: number; flow?: [string, string]; chips?: { term: string; change?: Term['change'] }[]; does?: string; file?: string }
+export function tileOf(t: Term): TileBody {
+  const ps = t.parts.filter((p) => p.kind !== 'missing')
+  const file = t.proof?.[0] && t.kind !== 'file' ? `${t.proof[0].file.split('/').pop()}${t.proof[0].lines ? ` ${t.proof[0].lines}` : ''}` : undefined
+  if (ps.length && (t.flow === 'chain' || ps.every((p) => p.kind === 'step'))) {
+    const n = ps.length, shown = n <= 4 ? n : 3
+    return { steps: ps.slice(0, shown).map((p) => p.term), ...(n > shown && { more: n - shown }) }
+  }
+  if (t.kind === 'event' && !ps.length && (t.given || t.gives)) return { flow: [t.given ?? t.term, t.gives ?? t.term] }
+  if (ps.length) {
+    const top = ps.map((p, i) => ({ p, i })).sort((a, b) => RANK[a.p.change ?? 'same'] - RANK[b.p.change ?? 'same'] || a.i - b.i).slice(0, 3).sort((a, b) => a.i - b.i)
+    return { chips: top.map(({ p }) => ({ term: p.term, change: p.change })), ...(ps.length > 3 && { more: ps.length - 3 }), ...((t.does ?? t.gives) && { does: t.does ?? t.gives }) }
+  }
+  // (a step that says only what its name says: who does it)
+  const says = t.does && !(t.kind === 'step' && t.does.toLowerCase() === t.term.toLowerCase()) ? t.does : undefined
+  return { does: says ?? t.gives ?? (t.kind === 'step' && t.given ? `By ${t.given}` : t.given), ...(file && { file }) }
+}
+/** What a Term is and holds, when it says nothing itself: "4 rules, 2 changed". */
+export function holdsOf(t: Term): string {
+  const ps = t.parts.filter((p) => p.kind !== 'missing'), [one, many] = KIND_WORD[ps[0]?.kind ?? t.kind]
+  if (!ps.length) return `${t.kind === 'entity' ? 'An entity' : t.kind === 'outcome' || t.kind === 'work' || t.kind === 'pr' ? 'A part' : `A ${KIND_WORD[t.kind][0]}`}${t.proof?.[0] ? `, in ${t.proof[0].file.split('/').pop()}` : ''}, nothing more written`
+  const ch = ps.filter((p) => p.change && p.change !== 'same').length
+  return `${ps.length} ${ps.length === 1 ? one : many}${ch ? `, ${ch} changed` : ''}`
+}
+/** The lens a key can only be drawn under (the Solution's parts are cut by it): Process, Input, Output are Technical's;
+ *  the contexts, Rules, Journey and Events are Business's; the rest (the Problem, the Outcome, the root) are in both. */
+export function lensOf(key: string): Lens | undefined {
+  const [a, b] = key.split('/')
+  if (a !== 'solution' || !b || b === 'missing') return undefined
+  return b === 'process' || b === 'given' || b === 'gives' ? 'technical' : 'business'
 }
 
 /** Keys are paths: an old key (or one the map no longer has) resolves to its longest existing prefix. */

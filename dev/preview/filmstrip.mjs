@@ -31,6 +31,9 @@ await send('Emulation.setFocusEmulationEnabled', { enabled: true })
 await send('Emulation.setDeviceMetricsOverride', { width: Number(w), height: Number(h), deviceScaleFactor: 1, mobile: false })
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('role','developer'); localStorage.setItem('send-lane','ship'); localStorage.setItem('design','next'); localStorage.setItem('theme', ${JSON.stringify(process.env.THEME ?? 'dark')}); localStorage.setItem('board-lens','technical') } catch {}` })
 await send('Page.navigate', { url }); await sleep(4500)
+// every click the agent's pointer makes (its ring) and whether the map (or the lens) was different 700ms after: a click with no effect is a bug
+await ev(`(() => { window.__clicks = []; let ring = false; const sig = () => [...document.querySelectorAll('.xb-stage [data-id]')].map((e) => e.dataset.id + '@' + e.style.transform + e.style.width + e.style.height).join('|') + '#' + document.querySelector('.xb-maphead [aria-checked=true]')?.textContent
+  new MutationObserver(() => { const p = document.querySelector('.xb-pointer'), on = p?.hasAttribute('data-click'); if (on && !ring) { ring = true; const before = sig(), t = Math.round(performance.now()); setTimeout(() => window.__clicks.push({ t, effect: sig() !== before, lens: document.querySelector('.xb-maphead [aria-checked=true]')?.textContent }), 700) } if (!on) ring = false }).observe(document.querySelector('.xb-stage'), { attributes: true, subtree: true, attributeFilter: ['data-click'] }) })()`)
 await ev(`document.querySelector('textarea[data-composer]').focus()`)
 await send('Input.insertText', { text: process.env.QUESTION ?? "Where's the problem?" }); await key('Enter')
 await sleep(Number(process.env.REPLY_MS ?? 4500))
@@ -63,6 +66,8 @@ for (let s = 2; s <= n; s++) {
   lines.push(`→ step ${s}: ${frames.map((x) => `${x.t}ms ptr ${x.ptr?.join(',')}${x.travel ? ' …' : ` gap ${x.gap} ${x.size} wrote ${x.wrote}`} open[${x.open}]`).join(' | ')}`)
   lines.push(`step ${s} settled: ${JSON.stringify(settled.at(-1))}`)
 }
+await sleep(900)
+lines.push('clicks: ' + JSON.stringify(await ev('window.__clicks')))
 // back: each step's place again, the same as going forward
 for (let s = n - 1; s >= 1; s--) {
   await key('ArrowLeft'); await sleep(2200)
