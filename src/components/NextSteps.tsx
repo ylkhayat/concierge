@@ -85,16 +85,16 @@ export function NextSteps({ more: moreBody, thread, replyUrl, toast, placeholder
   useEffect(() => { if (!routed) return; const t = setTimeout(() => go(routed.d.to), ROUTE_MS); return () => clearTimeout(t) }, [routed]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!sentTo) return; const t = setTimeout(() => setSentTo(undefined), 30_000); return () => clearTimeout(t) }, [sentTo])
   // the box grows with what you write (up to 240px, then it scrolls), and shrinks back once it is sent
-  // (the next design's box is one row that grows upward over the board, to 40% of the window: nothing under it moves)
+  // (the next design's box is two lines that grow upward over the board, to 40% of the window: nothing under it moves)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     el.style.height = 'auto'
     const next = beside != null
     // (empty: one row, whatever the placeholder does when the box is narrow)
-    const h = next && !text ? 40 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
-    el.style.height = `${next ? Math.max(40, h) : h}px`
-    if (next) { if (h > 44) el.dataset.grown = ''; else delete el.dataset.grown }
+    const h = next && !text ? 60 : Math.min(el.scrollHeight + 2, next ? Math.round(innerHeight * 0.4) : 240)
+    el.style.height = `${next ? Math.max(60, h) : h}px`
+    if (next) { if (h > 64) el.dataset.grown = ''; else delete el.dataset.grown }
   }, [text])
   // the box takes the focus the first time a thread is opened, and never again by itself: it used to on every mount,
   // and it was mounted again at every run start and end

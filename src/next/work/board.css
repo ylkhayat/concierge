@@ -492,3 +492,6 @@
 /* the agent's pointer is on the board only while it works on what you sent, or while a tour shows: at rest it is away */
 .xb-pointer { transition: opacity 200ms var(--ease-out); }
 .xb-pointer[data-away] { opacity: 0; visibility: hidden; transition: opacity 200ms var(--ease-out), visibility 0s 200ms; }
+
+/* the lane's review rows: six in sight, the rest by scrolling the list itself */
+.nx-rev-list[data-scroll] { max-height: 9rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
