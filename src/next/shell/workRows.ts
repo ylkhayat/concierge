@@ -87,7 +87,7 @@ export function prRows(sections: { group: { title: string }; units: PrView[][] }
   const at = (key: string, title: string) => (owed.has(key) ? 'Needs you' : title) // the heading a row will be under
   return pulled(sections.map((s) => ({
     title: s.group.title,
-    rows: s.units.flat().map((p): Line => ({ key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: at(`pr:${p.id}`, s.group.title), ...prWhyIn(p, rules, at(`pr:${p.id}`, s.group.title)) })),
+    rows: s.units.flatMap((u) => u.map((p, i): Line => ({ ...(u.length > 1 && { stack: { n: i + 1, of: u.length } }), key: `pr:${p.id}`, kind: 'pr', id: p.id, title: p.title, at: p.updatedAt, ref: `${short(p.repo)}#${p.number}`, section: at(`pr:${p.id}`, s.group.title), ...prWhyIn(p, rules, at(`pr:${p.id}`, s.group.title)) }))),
   })).filter((s) => s.rows.length), owed, 'Needs you')
 }
 
@@ -97,7 +97,7 @@ export function ticketRows(sections: { tier: { title: string }; units: TicketVie
   const at = (key: string, title: string) => (owed.has(key) ? 'Waiting on you' : title)
   return pulled(sections.map((s) => ({
     title: s.tier.title,
-    rows: s.units.flat().map((t): Line => ({ key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.updatedAt, ref: t.id, section: at(`ticket:${t.id}`, s.tier.title), ...ticketWhy(t, rules) })),
+    rows: s.units.flatMap((u) => u.map((t, i): Line => ({ ...(u.length > 1 && { stack: { n: i + 1, of: u.length } }), key: `ticket:${t.id}`, kind: 'ticket', id: t.id, title: t.title, at: t.updatedAt, ref: t.id, section: at(`ticket:${t.id}`, s.tier.title), ...ticketWhy(t, rules) }))),
   })).filter((s) => s.rows.length), owed, 'Waiting on you')
 }
 

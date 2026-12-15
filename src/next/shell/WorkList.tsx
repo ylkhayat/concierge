@@ -81,9 +81,17 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
     return () => removeEventListener('keydown', esc, true)
   }, [selecting])
   const prOf = (id: string) => prs?.find((p) => p.id === id), ticketOf = (id: string) => scoped.find((t) => t.id === id)
-  const runnable = (id: string) => { if (kind === 'pr') { const p = prOf(id); return !!p && !p.closed && !busyPr(p.status) && !heldRepos[p.repo] } const t = ticketOf(id); return !!t && !t.busy && t.bucket !== 'closed' && !!t.repo && !heldRepos[t.repo] }
-  const toggle = (id: string) => { if (runnable(id)) setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])) }
-  const pickOf = selecting ? (r: Line): Pick => ({ on: picked.includes(r.id), ok: runnable(r.id) }) : undefined
+  // what keeps a row from running now (nothing: it can): said in the row and at the foot, so a row that can't be ticked says why
+  const blocked = (id: string): string | undefined => {
+    if (kind === 'pr') { const p = prOf(id); return !p || p.closed ? 'Closed' : busyPr(p.status) ? 'An agent has it' : heldRepos[p.repo] ? 'No machine online for its repository' : undefined }
+    const t = ticketOf(id)
+    return !t || t.bucket === 'closed' ? 'Closed' : t.busy ? 'An agent has it' : !t.repo ? 'No repository mapped' : heldRepos[t.repo] ? 'No machine online for its repository' : undefined
+  }
+  const runnable = (id: string) => !blocked(id)
+  const toggle = (id: string) => { const why = blocked(id); if (why) { const t = kind === 'pr' ? prOf(id)?.repo : ticketOf(id)?.repo; toast((t && heldRepos[t]) || why, 'error'); return } setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])) }
+  const pickOf = selecting ? (r: Line): Pick => { const why = blocked(r.id); return { on: picked.includes(r.id), ok: !why, why } } : undefined
+  // nothing here can run: the foot says why instead of asking for a pick
+  const noneWhy = selecting && live?.length && !live.some((r) => runnable(r.id)) ? (Object.values(heldRepos)[0] ?? 'Nothing here can run now') : undefined
   // the same writes the old lists make: Review's batch (/review/run, bottom of a stack first) and Ship's (/exec, planned first when several)
   const run = useAct(() => (kind === 'pr' ? api('/review/run', { stacks: reviewPlan(picked, prs ?? []) }) : (picked.length > 1 ? api('/exec/plan', { ids: picked }) : Promise.resolve(undefined)).then((plan) => api('/exec', { ids: picked, stacks: plan?.stacks, prep: plan?.prep }))),
     { onDone: () => { toast(kind === 'pr' ? `Reviewing ${plural(picked.length, 'PR')}` : `Running ${picked.length === 1 ? picked[0] : `all ${picked.length}`}`); const first = picked[0]; leave(); onSelect(first) }, onError: (e) => toast(e.message, 'error') })
@@ -122,7 +130,7 @@ export function WorkList({ kind, focus, selected, hrefOf, onSelect, query, onQue
         </nav>
         {selecting && (
           <div role="toolbar" aria-label="Run the selected together" className="absolute inset-x-0 bottom-0 z-10 flex h-14 items-center gap-2 border-t border-line bg-surface-1 px-4">
-            <span aria-live="polite" className="min-w-0 flex-1 truncate text-small text-fg-2">{picked.length ? `${picked.length} selected` : 'Pick what to run'}</span>
+            <span aria-live="polite" className="min-w-0 flex-1 text-small leading-4 line-clamp-2 text-fg-2">{picked.length ? `${picked.length} selected` : noneWhy ?? 'Pick what to run'}</span>
             <Button variant="primary" act={run} why="none" disabled={!picked.length}>Run together</Button>
             <Button variant="ghost" onClick={leave}>Cancel</Button>
           </div>
