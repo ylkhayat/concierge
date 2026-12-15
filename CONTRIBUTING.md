@@ -1,0 +1,58 @@
+# Contributing to Concierge
+
+Thanks for looking. This is what you need to change something and get it merged.
+
+## Run it
+
+```bash
+pnpm install
+pnpm dev          # the server and the page, against your own GitHub and Linear (see README → Install)
+```
+
+To work on the page without any account or agent, use the preview: a mock server with made-up pull requests and tickets.
+
+```bash
+MOCK_PORT=4841 MOCK_LIST=16 node dev/preview/mock.mjs &
+MOCK_PORT=4841 PREVIEW_PORT=5241 npx vite --config dev/preview/vite.config.mjs
+# http://localhost:5241/review?design=next
+```
+
+`dev/preview/shot.mjs` takes a screenshot of a page, and `dev/preview/shift.mjs` measures layout shift.
+
+## Before you open a pull request
+
+```bash
+pnpm check        # format check, typecheck, tests (about four minutes)
+pnpm format       # fixes formatting
+```
+
+CI runs the same three steps.
+
+## Where things are
+
+| Folder | What it holds |
+|---|---|
+| `server/` | The Hono server: `index.ts` wires it, `routes/` holds routes by feature, `runner.ts` starts and follows agent runs, `store.ts` is the state |
+| `shared/` | Types and request shapes used by both sides (`api.ts`) |
+| `src/next/` | The new design (`?design=next`): `shell/` the frame and lists, `work/` a pull request's or ticket's page, `inbox/`, `kit/` |
+| `src/design/` | The component kit (buttons, dialogs, menus) and the rules its tests enforce |
+| `src/components/`, `src/thread/`, `src/settings/` | The current default design, and the parts the new one still reuses |
+| `dev/preview/` | The mock server and the tools above |
+| `docs/` | The public page |
+
+`CLAUDE.md` describes how work moves through the server (runs, fixes, publishing); read it before changing that.
+
+## Rules the tests enforce
+
+- **A write goes through `useAct`** (`src/act.ts`) and shows on its button (`Btn`, `ActBtn`), so every click answers at once.
+- **Use the kit** (`src/design/`) for buttons, dialogs and menus. `src/design/design.test.ts` counts hand-made ones, and the counts only go down.
+- **A route checks its body** with `bodyOf` and a shape from `shared/api.ts`.
+- **Nothing leaves the machine by itself.** Every write to GitHub or Linear passes the publish switch (`server/publish.ts`).
+- **No paid model calls in tests or the preview.**
+
+## Style
+
+- Formatting is Prettier's; don't hand-format.
+- Comments say why, in plain words.
+- One change per pull request, with a test where behaviour changes.
+- A page and the server may be on different versions for a moment (several machines deploy one after another): a route accepts the old request before a page sends a new one.
