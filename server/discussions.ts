@@ -12,6 +12,7 @@ import { providerFor, spawnAgent } from './providers.ts'
 import { haiku, QUIET, type Cards, type IntentCard, type UnderstandingCard } from './next.ts'
 import { addSpend, save as persist, state } from './store.ts'
 import { stale } from './live.ts'
+import { flowAsk, flowOf, type Picture } from './sequence.ts'
 import { cardOf, linesOf, placeOld, type Card, type Remark } from './card.ts'
 // One target's cards changed: only the pages showing that target read them again (live.ts). It said '/discussions',
 // and every open page read every card it had on screen again, for each chunk of a card being written anywhere.
@@ -59,7 +60,7 @@ export type Discussion = {
 // by 'agent': written by the run that read the code (its block's cards, next.ts), with `card` as it gave it; the
 // older fields are filled from it, so a reader that knows only those still reads the same card
 // check, edges, within: the quick card's own fields for what its picture has no place for (they were read out of `long`)
-export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; by?: 'agent'; card?: UnderstandingCard | IntentCard; check?: string; edges?: string[]; within?: string; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
+export type Brief = { version: string; status: string; short: string; long: string; at: string; diagram?: Diagram; by?: 'agent'; card?: UnderstandingCard | IntentCard; check?: string; edges?: string[]; within?: string; flow?: Picture; took?: Record<string, number | undefined> & { total: number } } // took (ms): its CLI up, the API answering, thinking began, its first words, the end
 /** The card as a picture: Understanding's path through the code (before → after over it), Intent's decision as a fork. */
 export type Diagram =
   | { kind: 'path'; before: string; after: string; steps: { label: string; file: string; detail: string }[] }
@@ -155,18 +156,22 @@ short: at most 3 plain lines, the gist a developer reads on hover.
 long: markdown, about 200 words in all, these bold-labelled parts, each one full plain sentence or a short list of them (each part is read alone): **Before → after** (behaviour), **The path** (what the change does, in the order to read it, naming the files; for a change to code: entry point → data → side effects; for a documents-only change (an ADR, docs): its decisions, each with its consequence), **Check this** (the one part to verify before trusting it; a finding of the review when the material lists one, in its own words), **Edges** (failure modes, what it doesn't cover).
 Never retell why it was decided.
 For the card's picture, a path: before and after (the behaviour, one sentence each), steps (in the order to read them, 3 to 5, each label a few words naming the function, piece or decision, file its repo path or empty, detail one full sentence on what happens there, with a concrete name, number or format in it), check (the one part to verify before trusting it, one sentence, the same as Check this), edges (0 to 3 things it does not cover or ways it fails, one sentence each).
+${flowAsk('step')}
 Say the concrete thing wherever the material has one: a sentence that would fit any change says nothing.`,
 }
 const str = { type: 'string' }, why = { type: 'object', additionalProperties: false, required: ['label', 'why'], properties: { label: str, why: str } }
 // status and short first: they are what the tile shows, and they come in first as the card is written
+const msg = { type: 'object', additionalProperties: false, required: ['from', 'to', 'say'], properties: { from: { type: 'integer' }, to: { type: 'integer' }, say: str, mark: { type: 'string', enum: ['bad', 'new', 'changed'] }, end: str, step: { type: 'integer' } } }
+// (optional: not in `required`; an old reader never asks for it, a model that leaves it out costs nothing)
+const FLOW_SCHEMA = { type: 'object', additionalProperties: false, required: ['actors', 'now'], properties: { actors: { type: 'array', items: str }, before: { type: 'array', items: msg }, now: { type: 'array', items: msg } } }
 const CARD_BASE = { status: str, short: str, long: str }
 const CARD_SCHEMA: Record<Topic, object> = {
   intent: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'problem', 'chosen', 'setAside', 'open', 'within'],
     properties: { ...CARD_BASE, problem: str, chosen: why, setAside: { type: 'array', items: why }, open: { type: 'array', items: str }, within: str } },
   understanding: { type: 'object', additionalProperties: false, required: ['status', 'short', 'long', 'before', 'after', 'steps', 'check', 'edges'],
-    properties: { ...CARD_BASE, before: str, after: str, steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'file', 'detail'], properties: { label: str, file: str, detail: str } } }, check: str, edges: { type: 'array', items: str } } },
+    properties: { ...CARD_BASE, before: str, after: str, steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'file', 'detail'], properties: { label: str, file: str, detail: str } } }, check: str, edges: { type: 'array', items: str }, flow: FLOW_SCHEMA } },
 }
-type CardOut = { status: string; short: string; long: string; check?: string; edges?: string[]; within?: string; problem?: string; chosen?: { label: string; why: string; story?: string }; setAside?: { label: string; why: string; story?: string }[]; open?: string[]; before?: string; after?: string; steps?: { label: string; file: string; detail: string }[] }
+type CardOut = { status: string; short: string; long: string; check?: string; edges?: string[]; within?: string; problem?: string; chosen?: { label: string; why: string; story?: string }; setAside?: { label: string; why: string; story?: string }[]; open?: string[]; before?: string; after?: string; steps?: { label: string; file: string; detail: string }[]; flow?: unknown }
 /** The picture from what the card returned, when there is enough of it to draw. */
 export function diagramOf(topic: Topic, o: CardOut): Diagram | undefined {
   if (topic === 'understanding') return o.steps?.length ? { kind: 'path', before: o.before ?? '', after: o.after ?? '', steps: o.steps.slice(0, 5) } : undefined
@@ -443,7 +448,7 @@ export function viewOf(d: Discussion, version?: string, now = Date.now()): CardV
   }
 }
 /** The quick card's own fields beside its picture. */
-const moreOf = (o: CardOut) => ({ ...(o.check?.trim() && { check: o.check.trim() }), ...(o.edges?.length && { edges: o.edges.map((x) => x.trim()).filter(Boolean).slice(0, 3) }), ...(o.within?.trim() && { within: o.within.trim() }) })
+const moreOf = (o: CardOut) => ({ ...(flowOf(o.flow, o.steps?.length) && { flow: flowOf(o.flow, o.steps?.length) }), ...(o.check?.trim() && { check: o.check.trim() }), ...(o.edges?.length && { edges: o.edges.map((x) => x.trim()).filter(Boolean).slice(0, 3) }), ...(o.within?.trim() && { within: o.within.trim() }) })
 
 // --- remarks: what the reader says on a card's lines --------------------------------------------------------------------
 
