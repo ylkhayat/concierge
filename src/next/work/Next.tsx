@@ -21,8 +21,10 @@ const STEP_MARK: Partial<Record<Go['steps'][number]['state'], LucideIcon>> = { d
 /** What the Board puts in its lane between the path and the ways (Board.tsx): the review threads as rows, whether one of
  *  them is under the pointer (the path's threads stop lights), and which threads a way settles (its card says so, and
  *  lights those rows while it is under the pointer). Absent: the panel is as it always was. */
-export type LaneReviews = { rows: ReactNode; hot: boolean; settles: (steps: { text: string }[]) => { n: number; of: number; keys: string[] } | undefined; light: (keys?: string[]) => void }
+export type LaneReviews = { count: number; rows: ReactNode; hot: boolean; settles: (steps: { text: string }[]) => { n: number; of: number; keys: string[] } | undefined; light: (keys?: string[]) => void }
 export const LaneReviewsCtx = createContext<LaneReviews | undefined>(undefined)
+/** The lane is folded (Board.tsx): the panel is one line, where it stands and the one next action. */
+export const LaneFoldCtx = createContext(false)
 
 /** The path to done: each stop an icon, two or three words and its state; the one you are at says the one thing to do. */
 export function Path({ stops }: { stops: Stop[] }) {
@@ -98,7 +100,26 @@ export function NextPanel({ stops, next, replyUrl, publishOff, onDecide, idle, a
   const { going, mine, start } = useGo(next, replyUrl)
   const { armed, arm } = useArm()
   const cur = going.pending ? mine : v?.go, live = going.pending || goLive(v?.go)
-  const lane = useContext(LaneReviewsCtx)
+  const lane = useContext(LaneReviewsCtx), folded = useContext(LaneFoldCtx)
+  if (folded) {
+    // one line: the stop you are at (an icon, its name and the one thing to do), how many threads wait, the one action
+    const here = nowOf(stops), I = here ? STOP_ICON[here.key] : Check, d = ways[0]
+    const ask = d?.steps.find((m) => m.act === 'decide' && m.blocking), publishes = !!d?.steps.some((m) => m.act === 'publish')
+    const text = here ? `${here.label}${here.count ? ` · ${here.count}` : ''}${here.todo ? `: ${here.todo}` : ''}` : 'Nothing is waiting on you'
+    return (
+      <div className="nx nx-fold" data-live={live ? '' : undefined}>
+        <Tip text={text} focusable><I aria-hidden className="size-3.5 shrink-0 text-fg-3" /></Tip>
+        <span className="nx-fold-say">{text}</span>
+        {!!lane?.count && <Tip text={`${lane.count} review thread${lane.count === 1 ? '' : 's'} to answer`} focusable><span className="nx-fold-n"><MessagesSquare aria-hidden className="size-3" />{lane.count}</span></Tip>}
+        {going.error && <Tip text={going.error} focusable><span className="nx-fold-n" role="alert"><CircleX aria-hidden className="size-3" /></span></Tip>}
+        {d ? (
+          <span className="nx-fold-go">{mine && live ? <span className="nx-going">{mine.steps.filter((x) => x.state === 'done').length} of {mine.steps.length} done</span>
+            : ask && onDecide ? <Button variant="outline" size="sm" tip={d.title} onClick={() => onDecide(ask.text)}>Decide</Button>
+            : <Btn variant="primary" size="sm" icon={publishes ? Upload : Rocket} tip={d.title} busy={going.pending && mine?.dir === d.title} disabled={live} onClick={() => (publishes ? arm(`go:${d.title}`, () => start(d, {}, {})) : start(d, {}, {}))}>{armed === `go:${d.title}` ? <ArmLabel>Confirm</ArmLabel> : 'Go'}</Btn>}</span>
+        ) : action && <span className="nx-fold-go">{action}</span>}
+      </div>
+    )
+  }
   return (
     <div className="nx" data-live={live ? '' : undefined} data-reviews={lane ? '' : undefined}>
       <div className="nx-in">

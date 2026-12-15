@@ -469,9 +469,10 @@ export function routeLink(a: Rect, b: Rect, label: string | undefined, boxes: Re
   return { d: tries[side > 0 ? 1 : 2].d, hover: bow(side) } // no free place for the words: the line alone, its words on hover
 }
 
-/** Where the pointer's tag goes: the place next to the tip that covers the least text (the boxes' heads and rows), best
- *  over the dotted ground just outside the box the pointer is on, always inside the board. Offsets from the tip. */
-export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: number }, on: Rect | undefined, text: Rect[], board: Rect): { x: number; y: number } {
+/** Where the pointer's tag goes: the place next to the tip that covers the least text (the boxes' heads and rows), then
+ *  the fewest connectors (`lines`: thin rectangles along each drawn line), then the nearest; best over the dotted ground
+ *  just outside the box the pointer is on, always inside the board. Offsets from the tip. */
+export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: number }, on: Rect | undefined, text: Rect[], board: Rect, lines: Rect[] = []): { x: number; y: number } {
   const { w, h } = tag
   const c: { x: number; y: number }[] = [{ x: 22, y: 15 }, { x: -w - 6, y: 15 }, { x: 22, y: -h - 4 }, { x: -w - 6, y: -h - 4 }]
   // it is the pointer's own tag: it stays beside the tip (within NEAR of it) and would rather cover a little text
@@ -485,7 +486,7 @@ export function tagPlace(tip: { x: number; y: number }, tag: { w: number; h: num
     const r = { x: tip.x + o.x, y: tip.y + o.y, w, h }
     const out = r.x < board.x || r.y < board.y || r.x + w > board.x + board.w || r.y + h > board.y + board.h
     const under = o.x < 14 && o.x + w > -2 && o.y < 18 && o.y + h > -2 // (on the pointer's own arrow)
-    const s = (out ? 1e9 : 0) + (under ? 1e6 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 60 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
+    const s = (out ? 1e9 : 0) + (under ? 1e6 : 0) + text.reduce((n, t) => n + cover(r, t), 0) * 600 + lines.reduce((n, t) => n + cover(r, t), 0) * 40 + Math.hypot(o.x + (o.x < 0 ? w : 0), o.y) * 0.5
     if (s < score) { score = s; best = o }
   }
   // never past the board's edge: kept inside it whatever else it covers

@@ -10,7 +10,7 @@
 // sheet hangs over the page (Sheet.tsx). It draws; what goes in each slot is the page's (PrPage.tsx, TicketPage.tsx).
 import {
   Activity as ActivityIcon, ArrowLeft, ArrowUpRight, BadgeCheck, ChevronDown, CircleCheck, CircleX, CloudOff, Compass, Equal, GitBranch, GitCommitVertical, GitMerge, LayoutDashboard, ListChecks, MessageCircleQuestion,
-  MessagesSquare, MessageSquareText, MoreHorizontal, Reply, Target, Upload, UserRound, type LucideIcon,
+  MessagesSquare, MessageSquareText, MoreHorizontal, PenLine, Reply, Target, Upload, UserRound, type LucideIcon,
 } from 'lucide-react'
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Btn, Button } from '../../design/Button.tsx'
@@ -27,7 +27,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, nextSlide, type Slide } from './slides.ts'
-import { BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
+import { BesideAsk, BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
 
@@ -409,24 +409,17 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
       </div>
 
       <footer className="work-foot">
-        <InsteadOfSend.Provider value={stop}><BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
+        <InsteadOfSend.Provider value={stop}><BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}><BesideAsk.Provider value={ask ? <Button variant="ghost" size="sm" icon={ask.on ? PenLine : Reply} label={ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'} className="work-ask-switch" onClick={() => { ask.set(!ask.on); requestAnimationFrame(() => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus({ preventScroll: true })) }} /> : null}>
         <div className="work-foot-in">
           {held
             ? <p className="work-held"><CloudOff aria-hidden className="size-3.5 shrink-0 text-wait-text" /><span className="min-w-0 flex-1">Actions are off: no machine can work on this now ({held}).</span><Button variant="ghost" size="sm" className="work-held-go" onClick={openRepoSettings}>Where it’s allowed</Button></p>
             : (
-              <div className="work-box" data-asking={ask?.on ? '' : undefined} role={ask?.on ? 'group' : undefined} aria-label={ask?.on ? `Your answer to: ${ask.q}` : undefined}>
-                {ask && (
-                  <div className="work-ask">
-                    <Reply aria-hidden className="size-3.5 shrink-0" />
-                    <span className="work-ask-q">{ask.on ? 'Your answer to the agent’s question' : 'The agent is waiting on an answer'}</span>
-                    <Button variant="ghost" size="sm" className="work-ask-switch" onClick={() => { ask.set(!ask.on); requestAnimationFrame(() => frame.current?.querySelector<HTMLTextAreaElement>('textarea[data-composer]')?.focus({ preventScroll: true })) }}>{ask.on ? 'Tell the agent something else instead' : 'Answer its question instead'}</Button>
-                  </div>
-                )}
+              <div className="work-box" data-asking={ask?.on ? '' : undefined} role={ask?.on ? 'group' : undefined} aria-label={ask?.on ? `Your answer to the agent’s question: ${ask.q}` : undefined}>
                 {box}
               </div>
             )}
         </div>
-        </BesideSend.Provider></InsteadOfSend.Provider>
+        </BesideAsk.Provider></BesideSend.Provider></InsteadOfSend.Provider>
       </footer>
 
       <HangSheet frame={frame} open={open?.id} title={open?.title ?? open?.label ?? ''} icon={open?.icon} keys={sheetKeys} onOpen={(id) => onSheet(id)} onClose={() => onSheet(undefined)}>

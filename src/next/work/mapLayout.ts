@@ -12,7 +12,7 @@ import { tileOf } from './mindmap.ts'
 import { PAD, type Laid, type Placed, type Tree, type View, type Wire } from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
-const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 26, MINC = 110, MING = 124, MORE = 24, GAP = 12
+const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 36, MINC = 110, MING = 124, MORE = 24, GAP = 12
 
 type Cfg = { d: number; tall: boolean; cap: number; cards: number; L: number } // L: the lines a card may show (4 → 0: 0 is the one-line box)
 const ALL = 99, CARD_FULL = 52, CARD_LINE = 32, CARD_MID = 52, CARD_CHIP = 32, SIDE_MIN = 440, CG = 8, BUS = 30
@@ -241,7 +241,8 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
       ps.forEach((c, i) => {
         const cfg = fit(c, ws[i], HR, 2)
         lay(c, cx, yR, ws[i], cfg.d, cfg, true)
-        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} C ${rx + rw / 2} ${y0 + BOX + FAN / 2}, ${cx + 20} ${yR - FAN / 2}, ${cx + 20} ${yR}` })
+        // right-angled: out of the root's bottom centre, along the gutter between the root and its children (low in it, so the pointer's tag fits above the line), down into the child's top centre
+        wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + ws[i] / 2} V ${yR - 1}` })
         if (i < ps.length - 1) arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
         cx += ws[i] + AG
       })
@@ -267,7 +268,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
         cy = y + hs.get(c)! + AG
       })
       const lastY = items.find((i) => i.node === ps.at(-1))?.y ?? yR
-      wires.push({ id: `trunk:${root}`, d: `M ${rx + 16} ${y0 + BOX} L ${rx + 16} ${y0 + BOX + 10} L ${PAD + 6} ${y0 + BOX + 10} L ${PAD + 6} ${lastY + 13}` })
+      wires.push({ id: `trunk:${root}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${y0 + BOX + 10} H ${PAD + 6} V ${lastY + 13}` })
     }
   }
   const at = new Map(items.filter((i) => i.node).map((i) => [i.node!, i]))
