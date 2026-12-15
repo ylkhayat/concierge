@@ -640,12 +640,13 @@ export const skillExists = async (command: string) => {
   const name = command.trim().match(/^\/([\w:-]+)/)?.[1]
   return (
     !!name &&
-    !!(await firstThat([
+    (!!(await firstThat([
       join(SKILLS_DIR, name, 'SKILL.md'),
       join(homedir(), '.claude', 'commands', `${basename(name)}.md`),
       join(CONCIERGE_SKILLS, name, 'SKILL.md'),
       join(ORG_SKILLS, name, 'SKILL.md'),
-    ]))
+    ])) ||
+      !!(await repoSkill(name)))
   )
 }
 
@@ -668,10 +669,23 @@ export async function pluginSkill(name: string): Promise<string | undefined> {
 }
 // ponytail: lookups cached 5 minutes; reading ~/.claude through a container's file sharing is slow (seconds per scan)
 const found = new Map<string, { at: number; file?: string }>()
+/**
+ * A skill a repository carries itself (its .claude/skills or .claude/commands): a run in that repository loads it, on
+ * every machine that has the repository, so it is not missing anywhere.
+ */
+export const repoSkill = (name: string) =>
+  firstThat(
+    Object.values(config.repos).flatMap((v) => [
+      join(repoPath(v), '.claude', 'skills', name, 'SKILL.md'),
+      join(repoPath(v), '.claude', 'commands', `${basename(name)}.md`),
+    ]),
+  )
 const findSkill = async (name: string) => {
   const hit = found.get(name)
   if (hit && Date.now() - hit.at < 300_000) return hit.file
-  const file = name.includes(':') ? await pluginSkill(name.split(':').pop()!) : await skillFile(name)
+  const file = name.includes(':')
+    ? await pluginSkill(name.split(':').pop()!)
+    : ((await skillFile(name)) ?? (await repoSkill(name)))
   found.set(name, { at: Date.now(), file })
   return file
 }
