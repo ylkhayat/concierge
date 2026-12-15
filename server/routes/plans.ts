@@ -1,6 +1,6 @@
 // The plans routes, out of server/index.ts: mounted on the API there.
 import { saveConfig, userConfig } from '../config.ts'
-import { announceFlow, prdView, refreshTracker, rulesCheck, rulesFix, tiedView } from '../plans.ts'
+import { announceFlow, quickAsk, prdView, refreshTracker, rulesCheck, rulesFix, tiedView } from '../plans.ts'
 import { flowOf, tiesOf } from '../planFlow.ts'
 import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
@@ -38,6 +38,7 @@ import {
 import type { Hono as App } from 'hono'
 import {
   NewPlanBody,
+  PlanAsk,
   PlanFields,
   PlanOps,
   PlanProject,
@@ -203,6 +204,16 @@ export function plansRoutes(app: App) {
     )
     try {
       return c.json(withHistory(setPlan(c.req.param('id'), fields)))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // a quick question (plans.ts quickAsk): answered here and now by the small model, the planner not started
+  app.post('/plans/:id/ask', async (c) => {
+    const a = await bodyOf(c, PlanAsk)
+    if (!a.ok) return a.res
+    try {
+      return c.json(withHistory(await quickAsk(c.req.param('id'), a.body.text ?? '', a.body.about)))
     } catch (e) {
       return planErr(c, e)
     }

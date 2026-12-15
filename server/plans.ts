@@ -22,6 +22,7 @@ const save = () => {
 import { cleanTies, tiedTo, tiesText, type Tied } from './planTies.ts'
 import { flowOf, flowText, loopWith, seenTies, standingOf, tiesOf, unblocked } from './planFlow.ts'
 import { alert } from './alerts.ts'
+import { haiku } from './ask.ts'
 import { apply, applyAll, becauseOf, BOARD, type Op, type Plan, type PlanNode } from './planOps.ts'
 import { reach, reachNote } from './launch.ts'
 import { compose, decisionsIn, partsOf, prdNote, readPrd, withDecision, withProduct, writePrd } from './prd.ts'
@@ -512,12 +513,86 @@ const PROTOCOL = [
   'Items already in Linear have their identifier as id (e.g. ENG-12) and a state: never remove or rewrite them; add new work under them or beside them instead.',
   "The PRD is the agreement: its Product part wins over the brief, your ideas and the developer's preferences. Plan within it; when a ticket or a request goes against it, say so and propose a change to it (op prd) instead of planning around it.",
 ].join('\n')
+/** What a quick question is answered from: the plan in short, and in full the part it is about. Pure. */
+export function quickContext(p: Plan, about: string | undefined, all: Plan[]): string {
+  const seen = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
+  const line = (n: PlanNode) =>
+    `- ${n.id} [${n.kind}${n.state ? `, ${n.state.name}` : ''}${n.estimate ? `, ${n.estimate} pt` : ''}${n.parent ? `, under ${n.parent}` : ''}] ${n.title}${n.refine ? ` (still needs: ${n.refine})` : ''}`
+  const under = (id: string): PlanNode[] =>
+    seen.nodes.filter((n) => n.parent === id).flatMap((n) => [n, ...under(n.id)])
+  const focus = about ? seen.nodes.find((n) => n.id === about) : undefined
+  const part = focus
+    ? `The question is about "${focus.title}" (${focus.id}):\n${[focus, ...under(focus.id)]
+        .map((n) => `${line(n)}${n.description ? `\n  ${n.description.replace(/\s+/g, ' ').slice(0, 600)}` : ''}`)
+        .join('\n')
+        .slice(0, 6000)}`
+    : ''
+  const order = seen.links.length
+    ? `Order (a comes before b): ${seen.links
+        .slice(0, 80)
+        .map((l) => `${l.from}>${l.to}`)
+        .join(', ')}`
+    : ''
+  return [
+    `Plan: ${p.title}\nBrief: ${p.brief.slice(0, 1500)}`,
+    p.prd?.text?.trim() ? `Agreed (PRD):\n${partsOf(p.prd.text).product.slice(0, 2500)}` : '',
+    tiesText(p, all),
+    flowText(p, all),
+    `The map:\n${seen.nodes.slice(0, 200).map(line).join('\n')}`,
+    order,
+    part,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+const QUICK = [
+  "You answer a product manager's quick question about a plan, from the plan as given: its brief, what was agreed, its map of streams and tickets, the plans it is tied to.",
+  'Answer in at most six short sentences or bullets, plain words, the answer first. Name tickets by their title.',
+  "You change nothing and you start nothing. When the answer needs a change to the plan, or something you can't see here (the code, a metric, a decision not written down), say so in one line: the planner takes it from there.",
+].join('\n')
+/**
+ * A quick question, answered at once by the small model through the gateway every small call takes (ask.ts): no planner
+ * turn, so it works while the planner is busy, and the draft is not touched. Kept in the conversation, marked quick;
+ * the planner is told of them at its next turn.
+ */
+export async function quickAsk(id: string, text: string, about?: string) {
+  const p = planOf(id)
+  if (!p) throw new Error('No such plan')
+  const q = text.trim().slice(0, 2000)
+  if (!q) throw new Error('Ask something')
+  const { out, costUsd } = await haiku<{ answer: string }>(
+    `${quickContext(p, about, plans())}\n\n---\n\nThe question: ${q}`,
+    { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] },
+    QUICK,
+    0.2,
+    'haiku',
+    undefined,
+    undefined,
+    undefined,
+    true, // someone waits for it on screen
+  )
+  const at = new Date().toISOString()
+  p.messages.push({ who: 'you', text: q, at, quick: true }, { who: 'agent', text: out.answer.trim(), at, quick: true })
+  p.costUsd += costUsd
+  save()
+  return p
+}
+/** The quick answers given since the planner last spoke: it did not see them, and may need to correct one. Pure. */
+export function quickSince(messages: Plan['messages']): string {
+  const last = messages.findLastIndex((m) => m.who === 'agent' && !m.quick)
+  const since = messages.slice(last + 1).filter((m) => m.quick)
+  if (!since.length) return ''
+  return `Quick questions answered since your last reply, by a smaller model from the plan alone (you did not see them; say so if one was answered wrongly):\n${since
+    .map((m) => `${m.who === 'you' ? 'Q' : 'A'}: ${m.text.replace(/\s+/g, ' ').slice(0, 600)}`)
+    .join('\n')}`
+}
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
 export async function talk(id: string, text: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
   const first = !p.sessionId
+  const quick = quickSince(p.messages)
   step(p) // the whole turn is one step back
   p.messages.push({ who: 'you', text, at: new Date().toISOString() })
   // its last questions and suggestions are answered by this message: the reply brings new ones
@@ -586,7 +661,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const prompt = `${told}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const prompt = `${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(

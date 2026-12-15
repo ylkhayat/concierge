@@ -181,6 +181,16 @@ export function PlanView({
   const say = useAct((text: string) => api(`${path}/say`, { text }) as Promise<Plan>, {
     apply: (r) => remember(path, r),
   })
+  // a quick question (server/plans.ts quickAsk): answered at once, also while the planner works; the chat shows it
+  const [asking, setAsking] = useState<string>()
+  const quick = useAct((v: { text: string; about?: string }) => api(`${path}/ask`, v) as Promise<Plan>, {
+    apply: (r) => {
+      remember(path, r)
+      setPtab('chat')
+    },
+    onDone: () => setAsking(undefined),
+    onError: () => setAsking(undefined),
+  })
   const back = useAct((undo: boolean) => api(`${path}/${undo ? 'undo' : 'redo'}`, {}) as Promise<Plan>, {
     apply: (r) => remember(path, r),
   })
@@ -789,7 +799,11 @@ export function PlanView({
                   later={LATER}
                   selected={selected}
                   onSelect={setSelected}
-                  onAsk={p.busy ? undefined : (t) => void sayTo(t)}
+                  asking={asking}
+                  onAsk={(text, about) => {
+                    setAsking(about)
+                    void quick.elsewhere(toast)({ text, about })
+                  }}
                 />
               ) : (
                 <PlanStream

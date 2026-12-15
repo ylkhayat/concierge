@@ -31,7 +31,8 @@ export type PlanNode = {
 // map where it would go, for the product manager to explore with a click
 export type Gap = { id: string; area: string; title: string; why: string; under?: string }
 export type Link = { from: string; to: string } // `from` has to be done before `to` (Linear: from blocks to)
-export type Said = { who: 'you' | 'agent'; text: string; at: string; turn?: string } // turn: the draft changes this reply made
+// quick: a short question and its answer from the small model (plans.ts quickAsk): no planner turn, the draft untouched
+export type Said = { who: 'you' | 'agent'; text: string; at: string; turn?: string; quick?: true } // turn: the draft changes this reply made
 export type Plan = {
   refused?: string[] // the planner's changes that didn't go into the draft last turn: told to it at its next (plans.ts draft)
   undo?: number
