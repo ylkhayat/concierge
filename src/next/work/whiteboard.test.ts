@@ -270,7 +270,7 @@ test('at rest, little to show (a ticket): the first part at the centre with its 
   for (const w of l.wires) { const n = w.d.match(/-?\d+(?:\.\d+)?/g)!.map(Number); assert.ok(on(n[0], n[1]) && on(n.at(-2)!, n.at(-1)!), `no stub: ${w.id}`) }
 })
 
-test('the agent tag stays inside the padded board, off the connectors and the boxes', () => {
+test('the agent tag stays inside the padded board, beside the tip and off the connectors', () => {
   const board = { x: 14, y: 14, w: 600, h: 400 }
   const ticket = { x: 200, y: 20, w: 300, h: 80 }, wire = { x: 340, y: 100, w: 20, h: 60 } // a connector down from the ticket
   // the agent points at the ticket's top edge: above it is outside the padding
@@ -279,7 +279,10 @@ test('the agent tag stays inside the padded board, off the connectors and the bo
   const r = { x: tip.x + o.x, y: tip.y + o.y, w: tag.w, h: tag.h }
   assert.ok(r.y >= board.y && r.x >= board.x && r.x + r.w <= board.x + board.w && r.y + r.h <= board.y + board.h, JSON.stringify(r))
   const meets = (a: typeof r, b: typeof r) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  assert.ok(!meets(r, wire) && !meets(r, ticket), JSON.stringify(r))
+  // it is the pointer's own tag: beside the tip even when that is over the box it points at, never far off on free ground
+  assert.ok(!meets(r, wire), JSON.stringify(r))
+  const gap = Math.hypot(Math.max(r.x - tip.x, 0, tip.x - (r.x + r.w)), Math.max(r.y - tip.y, 0, tip.y - (r.y + r.h)))
+  assert.ok(gap <= 30, `the tag is ${gap}px from the tip`)
   // with nowhere free, it is still kept inside the board
   const all = { x: 0, y: 0, w: 700, h: 500 }
   const o2 = tagPlace({ x: 16, y: 16 }, tag, undefined, [all], board)

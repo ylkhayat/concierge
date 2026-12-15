@@ -27,7 +27,7 @@ import { Tabs } from '../../components/Tabs.tsx'
 import { autoOps, BEAT_MS, drawingMs, tagPlace, foldBoard, layoutBoard, nearest, PAD, pathTo, pointerOf, rootOf, routeLink, treeOf, type Event as BoardEvent, type Local, type Placed, type View, type WNode } from './whiteboard.ts'
 import { layoutMap, MAP_HEAD, SETTLED } from './mapLayout.ts'
 import { resolveKey, type Lens, type TermKind } from './mindmap.ts'
-import { beatsOf, bubbleAt, depthOf, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
+import { beatsOf, bubbleAt, depthOf, travelMs, wordMs, wordsOf, MAX_TOUR, tourFrom, type Place, type TourStep } from './tour.ts'
 import { foldOf, settlesOf, summaryOf } from './reviews.ts'
 import { LaneReviewsCtx, type LaneReviews } from './Next.tsx'
 import { Kbd } from '../../design/Kbd.tsx'
@@ -242,7 +242,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   // --- a step change is the agent using the map (beatsOf): it travels to a box, clicks it (a press and a ring), the box
   // opens or the section closes (the board's FLIP), and on, until the step's box shows; then it rests there and talks.
   // A key pressed during a change ends it at once (its end state) and starts the next: never queued, never out of step.
-  const [tv, setTv] = useState<{ open: string[]; at: string; focus?: string; click?: string; busy?: boolean }>()
+  const [tv, setTv] = useState<{ open: string[]; at: string; focus?: string; click?: string; busy?: boolean; ms?: number }>()
   const tvNow = useRef(tv); tvNow.current = tv
   const wantOf = (st: TourStep) => {
     const top = tree.roots[0], t = tree.nodes.get(st.at)
@@ -267,15 +267,16 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     if (calm() || (!beats.length && from.focus === want.focus)) { setTv(want); return }
     // (zoomed in: first a click on the zoomed part's title steps out, so the clicks that follow are on the whole map)
     if (from.focus && from.focus !== want.focus) beats.unshift({ click: from.focus, open: from.open, out: true })
-    // at most ~1.8s for the whole change: the moves and waits shrink together when there are many clicks
-    const squeeze = Math.min(1, 1500 / Math.max(1, beats.length * (300 + 180 + FLIP_MS)))
+    // about 3s at most for the whole change: the moves and waits shrink together when there are many clicks, but a move
+    // is never shorter than a glide the eye can follow
+    const squeeze = Math.min(1, 3000 / Math.max(1, beats.length * (560 + 180 + FLIP_MS)))
     let done = false, t: ReturnType<typeof setTimeout> | undefined, k = 0, at = from.at
     const later = (ms: number, f: () => void) => { t = setTimeout(f, ms) }
-    const travel = (to: string) => { const a = laidNow.current?.rectOf(at), b = laidNow.current?.rectOf(to); at = to; return a && b ? Math.round(Math.max(260, Math.min(600, 200 + Math.hypot(b.x - a.x, b.y - a.y) * 0.5))) : 260 }
+    const travel = (to: string) => { const a = laidNow.current?.rectOf(at), b = laidNow.current?.rectOf(to); at = to; return a && b ? travelMs(Math.hypot(b.x - a.x, b.y - a.y)) : 380 }
     const next = () => {
       if (k >= beats.length) { done = true; setTv(want); return }
-      const b = beats[k++], ms = Math.max(140, Math.round(travel(b.click) * squeeze))
-      setTv((v) => ({ ...(v ?? from), at: b.click, busy: true, click: undefined }))
+      const b = beats[k++], ms = Math.max(340, Math.round(travel(b.click) * squeeze))
+      setTv((v) => ({ ...(v ?? from), at: b.click, busy: true, click: undefined, ms }))
       later(ms, () => {
         setTv((v) => ({ ...(v ?? from), click: b.click, busy: true })) // the click beat
         later(Math.round(180 * Math.max(0.7, squeeze)), () => { setTv((v) => ({ ...(v ?? from), open: b.open, ...(b.out && { focus: undefined }), click: undefined, busy: true })); later(Math.round(FLIP_MS * Math.max(0.8, squeeze)), next) })
@@ -616,20 +617,17 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
   // next step's box when nothing else is left; never the step's title nor off the board)
   const covers = tour ? laid.items.filter((i) => i.node && (i.type === 'line' || i.type === 'region') && i.node !== on).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.type === 'region' ? 26 : i.h, weight: on && i.node!.startsWith(`${on}/`) ? 10 : 1 })) : []
   const cardAt = bubbleAt(tip, cardSize, titleRect, { x: 4, y: 4, w: fieldW - 8, h: boardH - 8 + (map && docked ? Math.max(0, boxH - 48) : 0) }, [...(nextRect ? [{ ...nextRect, weight: 100 }] : []), ...covers]) // (it may reach over the lane: its one line stays at the lane's foot)
-  const [glide, setGlide] = useState(0)
-  const was = useRef(on), wasTip = useRef(tip)
-  useLayoutEffect(() => {
-    const from = wasTip.current
-    wasTip.current = tip
-    if (was.current === on) return
-    was.current = on
-    if (calm()) return
-    // the pointer travels: longer for a longer way (260–700ms), eased in and out
-    const ms = Math.round(Math.max(260, Math.min(600, 200 + Math.hypot(tip.x - from.x, tip.y - from.y) * 0.5)))
-    setGlide(ms)
-    const t = setTimeout(() => setGlide(0), ms + 60)
+  // the pointer travels: longer for a longer way (travelMs), eased in and out. Decided while rendering, so the move and
+  // its transition reach the page in the same commit (set a beat later, the pointer had already jumped)
+  const [gl, setGl] = useState({ on, x: tip.x, y: tip.y, ms: 0, n: 0 })
+  if (gl.on !== on) setGl({ on, x: tip.x, y: tip.y, ms: calm() ? 0 : tv?.ms ?? travelMs(Math.hypot(tip.x - gl.x, tip.y - gl.y)), n: gl.n + 1 })
+  else if (!gl.ms && (gl.x !== tip.x || gl.y !== tip.y)) setGl({ ...gl, x: tip.x, y: tip.y })
+  const glide = gl.ms
+  useEffect(() => {
+    if (!gl.ms) return
+    const t = setTimeout(() => setGl((g) => (g.n === gl.n ? { ...g, ms: 0 } : g)), gl.ms + 60)
     return () => clearTimeout(t)
-  }, [on, tip.x, tip.y]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gl.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const travel = !!(glide || tv?.busy)
   const words = useMemo(() => (stepOn ? wordsOf(stepOn.say) : []), [stepOn])
   useEffect(() => {
