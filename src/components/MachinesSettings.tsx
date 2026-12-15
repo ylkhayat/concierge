@@ -434,8 +434,12 @@ export function MachinesSettings() {
  * The keys every machine uses (GitHub's, Linear's), shown with the connections they are for: taken by themselves from the machines' own .env files and kept once for all (readable
  * only by you, never shown). Replace is there for rotating one.
  */
-export function SharedKeys() {
-  const [v, setV] = useState<Key[]>()
+export function SharedKeys({
+  only,
+  heading = 'Keys',
+  hint,
+}: { only?: (name: string) => boolean; heading?: string; hint?: string } = {}) {
+  const [all, setV] = useState<Key[]>()
   const [open, setOpen] = useState<string>()
   const [draft, setDraft] = useState('')
   const [msg, setMsg] = useState<{ name: string; text: string; bad?: boolean }>()
@@ -455,13 +459,14 @@ export function SharedKeys() {
   useEffect(() => {
     void read()
   }, [])
-  if (!v) return null
+  const v = all?.filter((k) => !only || only(k.name))
+  if (!v?.length) return null
   return (
     <div className="space-y-2">
       <header className="px-0.5">
-        <h3 className="text-small font-semibold text-fg-1">Keys</h3>
+        <h3 className="text-small font-semibold text-fg-1">{heading}</h3>
         <p className="text-meta text-fg-3">
-          GitHub’s and Linear’s, kept once for every machine. Never shown, and removed from logs.
+          {hint ?? 'Kept once for every machine. Never shown, and removed from logs.'}
         </p>
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
@@ -541,16 +546,15 @@ export function SharedKeys() {
           </li>
         ))}
       </ul>
-      <LinearAgent />
     </div>
   )
 }
 
 /**
  * Concierge as an agent in Linear (server/linearAgent.ts), set up in three steps: an OAuth application made in Linear
- * with the two addresses below, its three keys pasted above, then installed in the workspace from here.
+ * with the two addresses below, its three keys pasted (the children: the keys' own rows), then installed from here.
  */
-function LinearAgent() {
+export function LinearAgent({ children }: { children?: ReactNode }) {
   const [v, setV] = useState<{ keys: boolean; installed: boolean; callback: string; webhook?: string; door: boolean }>()
   useEffect(() => {
     void api('/linear/app').then(setV, () => {})
@@ -575,12 +579,12 @@ function LinearAgent() {
     </li>
   )
   return (
-    <div className="space-y-2 pt-3">
+    <div className="space-y-4">
       <header className="px-0.5">
-        <h3 className="text-small font-semibold text-fg-1">Linear agent</h3>
+        <h3 className="text-small font-semibold text-fg-1">Delegate from Linear</h3>
         <p className="text-meta text-fg-3">
-          Delegate a ticket to Concierge inside Linear and it runs here. In Linear, create an OAuth application with
-          these two addresses and “Agent session events” turned on, paste its three keys above, then install it.
+          Assign a ticket to Concierge inside Linear and it runs here. Three steps: 1. in Linear, create an OAuth
+          application with these two addresses and “Agent session events” on; 2. paste its three keys; 3. install it.
         </p>
       </header>
       <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
@@ -590,6 +594,9 @@ function LinearAgent() {
           v.webhook,
           'Turn on GitHub webhooks first (Machines): Linear’s come through the same door',
         )}
+      </ul>
+      {children}
+      <ul className="divide-y divide-line overflow-hidden rounded-ctl ring-1 ring-line">
         <li className="flex items-center gap-3 px-3.5 py-2.5">
           <ShieldCheck className={`size-4 ${v.installed ? 'text-ok-text' : 'text-fg-4'}`} />
           <div className="min-w-0 flex-1 text-small text-fg-2">
@@ -597,7 +604,7 @@ function LinearAgent() {
               ? 'Installed in your Linear workspace'
               : v.keys
                 ? 'Keys are set: install it in your workspace (an admin approves it in Linear)'
-                : 'Paste the three “Linear app” keys above first'}
+                : 'Paste the three keys above first'}
           </div>
           <Button
             variant="outline"

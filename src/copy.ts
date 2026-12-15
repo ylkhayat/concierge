@@ -25,7 +25,7 @@ export const SETTINGS = {
   spend: 'Spend',
   compliance: 'Planning',
   repos: 'Workspaces',
-  connections: 'Connections',
+  connections: 'Integrations',
   machines: 'Machines',
   appearance: 'Preferences',
   about: 'About',
