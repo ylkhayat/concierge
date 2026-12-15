@@ -58,6 +58,8 @@ export const PlanFields = v.looseObject({
   people: v.optional(v.number()),
   pace: v.optional(v.number()),
   appetite: v.nullish(v.number()),
+  /** the other plans it is tied to (server/planTies.ts): the whole list, replacing the one kept */
+  ties: v.optional(v.array(v.looseObject({ to: v.string(), kind: v.string() }))),
 })
 /** POST /plans/:id/project: the Linear project (or GitHub Project) a plan contributes to. */
 export const PlanProject = v.looseObject({ project: text })

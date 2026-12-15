@@ -3609,7 +3609,12 @@ http
         })),
       })
     if (p === '/plans/p2') return json(res, big)
-    if (p === '/plans/p1') return json(res, plan)
+    if (p === '/plans/p1')
+      return json(res, {
+        ...plan,
+        ties: [{ to: 'p2', kind: 'feeds' }],
+        tied: [{ id: 'p2', title: 'Acme for Desktop: Administration', says: 'feeds into', kind: 'feeds', mine: true }],
+      })
     if (p === '/plans/projects')
       return json(res, {
         projects: [

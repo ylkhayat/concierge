@@ -12,6 +12,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { areaOf } from '../planLook.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { TurnChanges } from './history.tsx'
+import { Ties } from './ties.tsx'
 import type { Stage } from './bar.tsx'
 import type { Toast } from './shared.tsx'
 
@@ -354,6 +355,7 @@ export function Chat({
             {view === 'brief' && (
               <div className="space-y-4 px-4 pb-3">
                 <Brief text={p.brief || p.project?.vision} />
+                <Ties p={p} />
                 {gapsList}
               </div>
             )}
@@ -376,6 +378,7 @@ export function Chat({
           className="hidden w-[clamp(220px,24%,360px)] shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-4 py-3 xl:flex"
         >
           <Brief text={p.brief || p.project?.vision} />
+          <Ties p={p} />
           {gapsList}
         </aside>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
