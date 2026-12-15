@@ -294,3 +294,30 @@ test("the agent's tag keeps off the connectors when a place beside the tip is fr
   const words = [{ x: 0, y: 0, w: 400, h: 90 }], none = tagPlace(tip, tag, undefined, words, board, [{ x: 0, y: 112, w: 400, h: 6 }]), q = { y: tip.y + none.y }
   assert.ok(q.y >= 90, 'below the words')
 })
+
+test('r37: a card is one rectangle: its head and body fit in it, siblings never meet, a group head clears its first part, brackets stand 8px off', () => {
+  for (const area of [{ w: 1000, h: 800 }, { w: 1500, h: 1000 }, { w: 2000, h: 1300 }]) for (const view of [{}, { open: ['solution'] }, { focus: 'solution', open: ['solution/process'] }]) {
+    const laid = laidOf(tech, view, area), items = laid.items.filter((i) => i.type === 'line' || i.type === 'region' || i.type === 'more')
+    for (const i of laid.items.filter((i) => i.type === 'line' && !i.tile && i.node && i.depth !== 9)) {
+      const proof = !!i.node && !!treeOf(mapNodes(tech, concerns, 'technical').nodes).nodes.get(i.node)?.term?.proof?.length
+      assert.ok(i.h >= 34, `a line holds its head row: ${i.id} ${i.h}`)
+      if (i.h > 34) assert.ok(i.h >= 44, `a tall line holds head 34 + file: ${i.id} ${i.h}`)
+      void proof
+    }
+    for (const i of laid.items.filter((i) => i.tile)) assert.ok(i.h >= 34 + 17 + 8, `a card holds its head, a line and its padding: ${i.id}`)
+    for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
+      const p = items[a], q = items[b]
+      if (p.type === 'region' || q.type === 'region') continue // (a group holds its parts)
+      assert.ok(!(p.x < q.x + q.w - 0.5 && q.x < p.x + p.w - 0.5 && p.y < q.y + q.h - 0.5 && q.y < p.y + p.h - 0.5), `${p.id} meets ${q.id} at ${area.w}`)
+    }
+    for (const r of items.filter((i) => i.type === 'region')) { // the head row (26) and the first thing under it
+      const under = items.filter((i) => i !== r && i.type !== 'region' && i.x >= r.x - 0.5 && i.x + i.w <= r.x + r.w + 0.5 && i.y >= r.y && i.y < r.y + r.h && !items.some((g) => g.type === 'region' && g !== r && g.x >= r.x && g.y >= r.y && g.y + g.h <= r.y + r.h && g.x + g.w <= r.x + r.w && i.x >= g.x && i.y >= g.y && i.y < g.y + g.h && g.id !== r.id && g.w < r.w))
+      for (const u of under) assert.ok(u.y >= r.y + 26 - 0.5, `${u.id} clears the head of ${r.id}`)
+    }
+    for (const w of laid.wires.filter((w) => w.id.startsWith('tree:'))) {
+      const m = /^M (\S+) (\S+) L (\S+) (\S+)$/.exec(w.d)!, endX = Number(m[3]), y = Number(m[4])
+      const hit = items.find((i) => i.type !== 'region' && i.y - 0.5 <= y && y <= i.y + i.h + 0.5 && i.x >= endX - 0.5 && i.x - endX < 40)
+      if (hit) assert.ok(hit.x - endX >= 8 - 0.5, `the bracket stands 8px off ${hit.id}: ${hit.x - endX}`)
+    }
+  }
+})

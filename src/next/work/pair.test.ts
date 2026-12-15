@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Intent, Understanding } from '../../../server/card.ts'
 import type { Picture } from '../../../server/sequence.ts'
-import { deriveFlow, flowHeight, geoOf, rowsOf } from './flow.ts'
+import { deriveFlow, flowHeight, geoOf, rowsOf, terse } from './flow.ts'
 import { coverOf, diagramOf, gist, layoutOf, stepsAt, stepIn, type Diagram } from './pair.ts'
 
 const intent: Intent = {
@@ -226,7 +226,7 @@ test('the diagram fits the column with no scroll: at most 8 messages a side, at 
         assert.ok(it.hit.x >= 0 && it.hit.x + it.hit.w <= w, `hit inside at ${w} ${mode}`)
         assert.ok(it.y < g.endY, 'the arrow is in its row')
       }
-      if (mode === 'dense') assert.ok(g.compact && g.actors.every((a) => a.text.length <= 3 && a.short) && g.side.now.msgs.every((m) => m.label.text.split(' ').length <= 2), 'compact form: initials, two words')
+      if (mode === 'dense') assert.ok(g.compact && g.actors.every((a) => (w < 260 ? a.text.length <= 3 && a.short : !a.short)) && g.side.now.msgs.every((m) => m.label.text.split(' ').length <= 2), 'compact form: initials, two words')
     }
   }
 })
@@ -248,4 +248,34 @@ test('a self-step is a loop on one lifeline, its words beside it, on the side th
   assert.ok(g.label.x > g.x1 && g.label.align === 'left')
   const edge = geoOf({ actors: ['A', 'B'], now: [{ from: 1, to: 1, say: 'thinks about it a lot', end: 'done' }] }, 200, 'comfortable').side.now.msgs[0]
   assert.equal(edge.label.align, 'right') // the last lifeline: the words go to its left
+})
+
+test('r37: a derived sketch says a step in three words on its actor\'s lifeline, and no label crosses another label or arrow', () => {
+  const steps = [
+    { id: 'point:1', label: 'Callintent gives prep', file: 'server/prompts/callintent.ts' },
+    { id: 'point:2', label: "Prepmeetings lists today's meetings", file: 'server/prep/prepmeetings.ts' },
+    { id: 'point:3', label: 'Brainrunner reads meetingdone calls', file: 'server/brain_runner.ts' },
+    { id: 'point:4', label: 'Brainrunner writes the meeting progress file', file: 'server/meeting_progress.ts' },
+    { id: 'point:5', label: 'It cannot prepare the next meeting for a day', file: 'server/day_prep_cannot_prepare_next_meeting.json' },
+    { id: 'point:6', label: 'A step with no file at all and many words', changed: true },
+    { id: 'point:7', label: 'meeting_done() marks it', file: 'server/meeting_progress.ts' },
+  ]
+  const f = deriveFlow({ steps })!
+  assert.ok(!f.actors.some((a) => /^(change|mp)$/i.test(a)), `no generic or initialism actor: ${f.actors}`)
+  for (const m of f.now) { assert.ok(m.say.split(' ').length <= 3 && m.say.length <= 22, `short label: "${m.say}"`)}
+  assert.equal(deriveFlow({ steps: steps.slice(2, 3).concat(steps.slice(0, 1)) })!.now[0].say, 'reads meetingdone', 'the actor is not repeated')
+  assert.equal(terse('Brainrunner reads meetingdone calls', 'Brain runner'), 'reads meetingdone')
+  for (const w of [250, 300, 340]) for (const n of [5, 6, 7, 8]) for (const mode of ['comfortable', 'compact', 'dense'] as const) {
+    const g = geoOf({ actors: f.actors, now: [...f.now, ...f.now].slice(0, n) }, w, mode)
+    const arrows = g.side.now.msgs.map((it) => ({ i: it.i, x0: Math.min(it.x1, it.x2) - (it.self ? 0 : 0), x1: Math.max(it.x1, it.x2) + (it.self ? 22 : 0), y0: it.y - (it.self ? 10 : 4), y1: it.y + 4 }))
+    const labels = g.side.now.msgs.map((it) => ({ i: it.i, x0: it.label.x, x1: it.label.x + Math.min(it.label.w, it.label.text.length * 6.5), y0: it.rowY + 1, y1: it.rowY + 15 }))
+    const hit = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+    for (const l of labels) {
+      for (const o of labels) if (o.i !== l.i) assert.ok(!hit(l, o), `labels ${l.i}/${o.i} at ${w} ${mode}`)
+      for (const a of arrows) if (a.i !== l.i) assert.ok(!hit(l, a), `label ${l.i} crosses arrow ${a.i} at ${w} ${mode}`)
+    }
+  }
+  // a self-step is drawn on its own actor's lifeline
+  const g = geoOf({ actors: ['A', 'B', 'C'], now: [{ from: 1, to: 1, say: 'does it' }] }, 300, 'comfortable')
+  assert.ok(Math.abs(g.side.now.msgs[0].x1 - g.actors[1].x) < 1)
 })

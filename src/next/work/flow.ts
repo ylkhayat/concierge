@@ -19,21 +19,42 @@ const few = (s: string, n: number) => { const w = s.split(' ').filter(Boolean); 
 export function deriveFlow(d: Src): Picture | undefined {
   const steps = d.steps.slice(0, FLOW_MAX.msgs)
   if (!steps.length) return undefined
-  const name = (f?: string) => { const b = f?.split('/').pop()?.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/([a-z\d])([A-Z])/g, '$1 $2').trim().toLowerCase() ?? ''; const t = b.charAt(0).toUpperCase() + b.slice(1); return t.length > FLOW_MAX.actor ? `${t.slice(0, FLOW_MAX.actor - 1)}…` : t }
+  const words = (f: string) => f.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/([a-z\d])([A-Z])/g, '$1 $2').trim().toLowerCase()
+  const nice = (b: string) => { const t = b.charAt(0).toUpperCase() + b.slice(1); return t.length > FLOW_MAX.actor ? `${t.slice(0, FLOW_MAX.actor - 1)}…` : t }
+  const stem = (f?: string) => (f ? words(f.split('/').pop() ?? '') : '')
+  const area = (f?: string) => { const p = f?.split('/') ?? []; return p.length > 1 ? words(p[p.length - 2]) : '' }
+  // the actor of a file: its name in words; when there are more files than lifelines, the folder it is in (its area)
+  const stems = new Set(steps.map((s) => stem(s.file)).filter(Boolean))
+  const byArea = stems.size > FLOW_MAX.actors && new Set(steps.map((s) => area(s.file) || stem(s.file)).filter(Boolean)).size <= FLOW_MAX.actors
+  const name = (f?: string) => nice(byArea ? area(f) || stem(f) : stem(f))
+  const named = steps.map((s) => (s.file ? name(s.file) : ''))
   const actors: string[] = []
-  const at = (n: string) => { const k = actors.findIndex((a) => a.toLowerCase() === n.toLowerCase()); if (k >= 0) return k; if (actors.length < FLOW_MAX.actors - 1) { actors.push(n); return actors.length - 1 } return actors.length - 1 }
-  let last = ''
-  const who = steps.map((s) => { const n = name(s.file) || last || 'Change'; last = n; return at(n) })
+  const at = (n: string) => { const k = actors.findIndex((a) => a.toLowerCase() === n.toLowerCase()); if (k >= 0) return k; if (actors.length < FLOW_MAX.actors) { actors.push(n); return actors.length - 1 } return actors.length - 1 }
+  // (a step with no file is the actor before it, else the one after it, else its own first words; never a generic "Change")
+  const who = steps.map((s, k) => { const n = named[k] || named.slice(0, k).reverse().find(Boolean) || named.slice(k + 1).find(Boolean) || nice(few(s.label, 2).toLowerCase()); return at(n) })
   if (actors.length < 2) { actors.unshift('Caller'); who.forEach((_, k) => { who[k] += 1 }) }
   const num = (id: string) => Number(id.split(':')[1])
   const now: Msg[] = steps.map((s, k) => {
     const to = k + 1 < steps.length ? who[k + 1] : who[k]
-    return { from: who[k], to, say: cut(s.label, FLOW_MAX.say), step: num(s.id), ...(s.changed && { mark: 'changed' as const }) }
+    return { from: who[k], to, say: terse(s.label, actors[who[k]]), step: num(s.id), ...(s.changed && { mark: 'changed' as const }) }
   })
   if (d.after) now[now.length - 1] = { ...now[now.length - 1], end: cut(d.after.label, FLOW_MAX.end) }
   const first = who[0], other = who.find((w) => w !== first) ?? (first === 0 ? 1 : 0)
   const before: Msg[] | undefined = d.before ? [{ from: first, to: other, say: 'the old way', mark: 'bad', end: cut(d.before.label, FLOW_MAX.end) }] : undefined
   return { actors, ...(before && { before }), now }
+}
+
+const MOST_WORDS = 3, MOST_CHARS = 22
+/** What a step says in a sketch: its verb and object in at most three words (22 letters), without the leading word that is its
+ *  own actor or a file or function name ("Brainrunner reads meetingdone calls" is "reads meetingdone calls"). */
+export function terse(label: string, actor = ''): string {
+  let w = label.split(/\s+/).filter((x) => x && !/^(the|a|an|its|it)$/i.test(x))
+  const flat = actor.toLowerCase().replace(/[^a-z\d]/g, '')
+  const filey = (x: string) => /[_./()]|[a-z][A-Z]|\d/.test(x) || (flat.length >= 4 && x.length >= 4 && (flat.startsWith(x.toLowerCase().replace(/[^a-z\d]/g, '')) || x.toLowerCase().replace(/[^a-z\d]/g, '').startsWith(flat)))
+  while (w.length > 2 && filey(w[0])) w = w.slice(1)
+  let k = Math.min(MOST_WORDS, w.length), out = few(w.slice(0, k).join(' '), k)
+  while (out.length > MOST_CHARS && k > 1) { k--; out = few(w.slice(0, k).join(' '), k) }
+  return out.length > MOST_CHARS ? `${out.slice(0, MOST_CHARS - 1)}…` : out
 }
 
 export const rowsOf = (f: Picture) => Math.max(f.before?.length ?? 0, f.now.length, 1)
@@ -45,7 +66,7 @@ export function flowHeight(f: Picture, mode: keyof typeof DIM, tight = false): n
 
 export type Geo = {
   w: number; h: number; compact: boolean; narrow: boolean; row: number; head: number; chip: number; top: number; endY: number
-  actors: { name: string; text: string; short: boolean; x: number; w: number }[]
+  actors: { name: string; text: string; short: boolean; cut: boolean; x: number; w: number }[]
   side: Record<Side, { msgs: Item[]; loop?: string; end?: { text: string; bad: boolean; x: number } }>
 }
 export type Item = {
@@ -62,7 +83,7 @@ export function geoOf(f: Picture, w: number, mode: keyof typeof DIM, tight = fal
   const m = DIM[mode], row = m.row - (tight ? 2 : 0), n = f.actors.length, colW = (w - 2 * PX) / n
   const compact = mode === 'dense' || colW < 62
   const narrow = colW < 70, cw = Math.min(colW - 4, 104)
-  const actors = f.actors.map((name, k) => { const short = mode === 'dense' || name.length * (narrow ? 5.8 : 6.6) + (narrow ? 10 : 14) > cw; return { name, text: short ? initials(name) : name, short, x: PX + colW * (k + 0.5), w: short ? Math.min(cw, 40) : cw } })
+  const actors = f.actors.map((name, k) => { const cutOff = name.length * (narrow ? 5.8 : 6.6) + (narrow ? 10 : 14) > cw, short = w < 260 && (mode === 'dense' || cutOff); return { name, text: short ? initials(name) : name, short, cut: cutOff && !short, x: PX + colW * (k + 0.5), w: short ? Math.min(cw, 40) : cw } })
   const top = PAD + m.head + 6 + m.chip + 4
   const rows = rowsOf(f), endY = top + rows * row
   const one = (msgs: Msg[], sd: Side): Item[] => msgs.map((msg, i) => {
@@ -78,9 +99,9 @@ export function geoOf(f: Picture, w: number, mode: keyof typeof DIM, tight = fal
     }
     const s = b > a ? 1 : -1, x1 = a + s * 4, x2 = b - s * 4
     const path = `M${x1} ${y} H${x2} M${x2 - s * 5} ${y - 3} L${x2} ${y} L${x2 - s * 5} ${y + 3}`
-    const mid = (a + b) / 2, lx = Math.max(4, Math.min(w - 4 - est, mid - est / 2))
+    const lx = Math.max(4, Math.min(w - 4 - est, Math.min(x1, x2) - 2))
     const left = Math.min(lx, Math.min(a, b) - 4), right = Math.max(lx + est, Math.max(a, b) + 4)
-    return { msg, i, y, rowY, x1, x2, self, path, len: Math.abs(x2 - x1), label: { x: lx, w: est, text, align: 'center' }, hit: { x: Math.max(2, left), w: Math.min(w - 4, right) - Math.max(2, left) } }
+    return { msg, i, y, rowY, x1, x2, self, path, len: Math.abs(x2 - x1), label: { x: lx, w: est, text, align: 'left' }, hit: { x: Math.max(2, left), w: Math.min(w - 4, right) - Math.max(2, left) } }
   })
   const now = one(f.now, 'now'), before = f.before ? one(f.before, 'before') : []
   const endOf = (msgs: Msg[]) => [...msgs].reverse().find((x) => x.end)

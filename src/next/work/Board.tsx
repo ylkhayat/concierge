@@ -799,6 +799,22 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const n = tree.nodes.get(p.node!)!
     const I = iconOf(n, !!p.open), kids = p.count ?? 0
     const lit = view.at === n.key
+    // a line, a card of the level or a group's head: its marks (concerns red, the pin's pill, how many inside, its tone) are ONE
+    // right-aligned group in the head row, vertically centred; the title stops short of the room they take (--rs), never under them
+    const grouped = p.type === 'line' || p.type === 'region'
+    const redN = grouped && n.red ? n.red : 0
+    const kids0 = (p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && !p.tile && kids > 0 ? kids : 0
+    const pinN = grouped ? pins.get(n.key) : undefined
+    const toneOn0 = grouped && !!n.tone && n.kind !== 'component' && !n.state
+    const dg = (v: number) => String(v).length
+    // (the widths in rem; where the box is too narrow to leave its name 3.75rem, the count and the dot give way, never the concerns or the pin)
+    const wOf = (red: number, pin: boolean, cnt: number, tone: boolean) => { const m = [red ? 1 + 0.4 * (dg(red) - 1) : 0, pin ? Math.max(1.25, 0.65 + 0.45 * dg(pinN!.length === 1 ? pinN![0].n : pinN!.length)) : 0, cnt ? 0.5 + 0.45 * dg(cnt) : 0, tone ? 0.5 : 0].filter(Boolean); return m.length ? m.reduce((a, b) => a + b, 0) + (m.length - 1) * 0.25 + 0.625 : 0 }
+    const roomRem = p.w / 16 - 2.75 - 3.75 // (its padding and icon, then the name's least)
+    const hasPin = !!pinN?.length
+    let kidsN = kids0, toneOn = toneOn0
+    if (wOf(redN, hasPin, kidsN, toneOn) > roomRem) kidsN = 0
+    if (wOf(redN, hasPin, kidsN, toneOn) > roomRem) toneOn = false
+    const rs = wOf(redN, hasPin, kidsN, toneOn)
     const detail = p.big ? detailOf(n) : undefined
     // a card of the level you are looking at: what it says by its kind (mindmap.ts tileOf), as many lines as its height holds
     const tile = p.tile && n.term ? tileBody(n.term, Math.max(1, Math.floor((p.h - TILE_HEAD - TILE_PAD) / TILE_LH))) : undefined
@@ -827,7 +843,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     )
     return (
       <div key={p.id} data-id={p.id} data-node={n.key} data-big={p.big ? '' : undefined} data-tile={p.tile ? '' : undefined} data-rows={p.type === 'card' && p.open ? '' : undefined} className={`xb-${p.type}${th ? ' xb-thread' : ''}`} data-kind={n.kind} data-tone={n.tone} data-zoom={laid.zoom === n.key && p.type === 'region' ? '' : undefined} data-lit={lit ? '' : undefined} data-path={!lit && pathOn.has(n.key) ? '' : undefined}
-           data-press={tv?.click === n.key ? '' : undefined} data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={{ ...at(p), '--b': (n.red && p.type !== 'card' ? 1 : 0) + ((p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile ? 1 : 0) + (n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' ? 0.4 : 0) } as CSSProperties}
+           data-press={tv?.click === n.key ? '' : undefined} data-hot={hotNode === n.key ? '' : undefined} data-mark={markNode === n.key ? '' : undefined} data-temp={n.kind === 'drawn' && !n.keep ? '' : undefined} data-drawn={n.kind === 'drawn' ? '' : undefined} data-quiet={n.quiet ? '' : undefined} data-state={n.state} data-size={th ? (two ? 'm' : 's') : map && p.type === 'card' ? (p.h < 40 ? 's' : p.h < 60 ? 'm' : 'l') : undefined} data-map={map ? '' : undefined} data-rs={rs ? '' : undefined} data-tall={p.type === 'line' && !p.tile && p.h >= 44 ? '' : undefined} data-dim={p.dim ? '' : undefined} data-rel={rel(n) ? '' : undefined} style={{ ...at(p), ...(rs ? { '--rs': `${rs}rem` } : {}), '--b': (n.red && p.type !== 'card' ? 1 : 0) + ((p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile ? 1 : 0) + (n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' ? 0.4 : 0) } as CSSProperties}
            onPointerEnter={map || n.kind === 'thread' || n.kind === 'file' || n.kind === 'folder' ? () => setOver(n.key) : undefined} onPointerLeave={() => setOver((o) => (o === n.key ? undefined : o))}>
         <Btn variant="bare" className="xb-hit" tabIndex={cur === n.key || (!cur && n.key === on) ? 0 : -1} aria-expanded={kids && laid.zoom !== n.key && !th ? !!p.open : undefined}
              tip={th ? [n.who?.login, n.sub].filter(Boolean).join(' · ') || undefined : undefined}
@@ -841,14 +857,13 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             {n.who && p.type !== 'row' && !(map && p.type === 'card') && <Face who={n.who} />}
             <span className="xb-name">{n.title}</span>
             {n.term?.change && n.term.change !== 'same' && p.type !== 'region' && <span className="xb-change" data-c={n.term.change}>{n.term.change}</span>}
-            {!!n.red && p.type !== 'card' && <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>{n.red}</span>}
+            {!grouped && !!n.red && p.type !== 'card' && <span className="xb-red" aria-label={`${n.red} open concern${n.red === 1 ? '' : 's'}`}>{n.red}</span>}
             {n.endorse && p.type === 'card' && (() => { const most = map && p.w < 230 ? 1 : map && p.h < 40 ? 2 : 3; return <span className="xb-faces">{n.endorse.slice(0, most).map((w) => <Face key={w.login} who={w} />)}{n.endorse.length > most && <span className="xb-more-faces">+{n.endorse.length - most}</span>}</span> })()}
             {n.state && p.type === 'card' && p.h < 40 && !map && <span className="xb-state">{WORD[n.state]}</span>}
             {n.bar && p.type !== 'line' && p.w > 320 && <span className="xb-bar" aria-hidden>{n.bar.map((st, i) => <i key={i} data-state={st} />)}</span>}
             {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && <span className="xb-faces">{n.people.slice(0, 4).map((w) => <Face key={w.login} who={w} mark={w.state} />)}</span>}
             {(p.type === 'row' || (p.type === 'region' && laid.zoom !== n.key)) && n.sub && n.kind !== 'drawn' && <span className="xb-sub-inline">{n.sub}</span>}
-            {(p.type === 'line' || (p.type === 'region' && laid.zoom !== n.key)) && kids > 0 && !p.tile && <span className="xb-count">{kids}</span>}
-            {n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
+            {!grouped && n.tone && n.kind !== 'component' && !n.state && p.type !== 'row' && <i className="xb-tone" aria-hidden />}
           </span>
           {tile}
           {p.type === 'line' && map && !p.tile && p.h >= 44 && n.term?.proof?.[0] && !(n.term.kind === 'file' && !n.term.proof[0].lines) && <span className="xb-sub"><code className="xb-file">{n.term.kind === 'file' ? `lines ${n.term.proof[0].lines ?? ''}` : `${n.term.proof[0].file.split('/').pop()}${n.term.proof[0].lines ? ` ${n.term.proof[0].lines}` : ''}`}</code></span>}
@@ -859,7 +874,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
           {p.type === 'row' && n.kind === 'drawn' && n.text && <span className="xb-sub">{n.text}</span>}
           </>}
         </Btn>
-        <span className="xb-side">{pinPill(n.key)}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={n.open.icon === 'run' ? Play : ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
+        <span className="xb-side">{!!redN && <span className="xb-red" aria-label={`${redN} open concern${redN === 1 ? '' : 's'}`}>{redN}</span>}{pinPill(n.key)}{!!kidsN && <span className="xb-count" aria-hidden>{kidsN}</span>}{toneOn && <i className="xb-tone" aria-hidden />}{n.kind === 'drawn' && keepMenu(n)}{n.open && p.type !== 'row' && <Button variant="ghost" size="sm" icon={n.open.icon === 'run' ? Play : ArrowUpRight} label={n.open.label} className="xb-open" onClick={n.open.go} />}</span>
       </div>
     )
   }

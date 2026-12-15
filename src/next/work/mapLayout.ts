@@ -12,7 +12,7 @@ import { tileOf } from './mindmap.ts'
 import { PAD, type Laid, type Placed, type Tree, type View, type Wire } from './whiteboard.ts'
 
 export const MAP_HEAD = 36 // the board's head: the way back (root › Solution › …) and the lens
-const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 16, FAN = 36, MINC = 110, MING = 124, MORE = 24, GAP = 12
+const BOX = 34, TALL = 50, HEAD = 26, EDGE = 18, VG = 8, AG = 26, AGV = 14, IND = 24, FAN = 36, MINC = 110, MING = 124, MORE = 24, GAP = 12
 
 type Cfg = { d: number; tall: boolean; cap: number; cards: number; L: number } // L: the lines a card may show (4 → 0: 0 is the one-line box)
 const ALL = 99, CARD_FULL = 52, CARD_LINE = 32, CARD_MID = 52, CARD_CHIP = 32, SIDE_MIN = 440, CG = 8, BUS = 30
@@ -107,7 +107,12 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
     return flow === 'chain' ? 'chain' : 'list'
   }
   const widths = (ps: string[], w: number, kd: number) => {
-    const min = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : readable(c))), wt = ps.map((c) => (c === opened ? 8 : !isOpen(c, kd) ? 1 : term(c)?.flow === 'row' ? parts(c).length : term(c)?.flow === 'chain' && parts(c).length >= 3 ? 3 : parts(c).length >= 3 ? 2 : 1))
+    const min0 = ps.map((c) => (isOpen(c, kd) && parts(c).length <= 2 ? 96 : isOpen(c, kd) ? MING : readable(c)))
+    // (an open column is as wide as its widest box needs to show its whole title, 220 where a box names its file, while the board has the room)
+    const need = (c: string) => (isOpen(c, kd) ? Math.min(340, Math.max(64 + 7 * (t.nodes.get(c)?.title ?? '').length + (t.nodes.get(c)?.red ? 28 : 0) + 60, ...parts(c).map((x) => IND + 64 + 7 * (t.nodes.get(x)?.title ?? '').length + (term(x)?.change && term(x)!.change !== 'same' ? 60 : 0) + (t.nodes.get(x)?.red ? 28 : 0) + 24), ...parts(c).map((x) => (term(x)?.proof?.length ? IND + 220 : 0)))) : Math.min(240, 64 + 7 * (t.nodes.get(c)?.title ?? '').length + (t.nodes.get(c)?.red ? 28 : 0) + 24 + (parts(c).length ? 24 : 0) + 32)) // (a closed box: its whole title and the marks it carries at its right)
+    const min1 = min0.map((m, i) => Math.max(m, need(ps[i])))
+    const min = min1.reduce((a, b) => a + b, 0) + (ps.length - 1) * AG <= w ? min1 : min0
+    const wt = ps.map((c) => (c === opened ? 8 : !isOpen(c, kd) ? 1 : term(c)?.flow === 'row' ? parts(c).length : term(c)?.flow === 'chain' && parts(c).length >= 3 ? 3 : parts(c).length >= 3 ? 2 : 1))
     const extra = Math.max(0, w - min.reduce((a, b) => a + b, 0) - (ps.length - 1) * AG), sum = wt.reduce((a, b) => a + b, 0)
     return min.map((m, i) => m + (extra * wt[i]) / sum)
   }
@@ -206,7 +211,7 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
           const h = lay(c, cx + IND, cy, cw - IND, kd, cfg, draw)
           if (!isOpen(c, kd)) closed.push(c)
           const mid = cy + Math.min(h / 2, 17)
-          if (draw) wires.push({ id: `tree:${c}`, d: `M ${cx + 6} ${mid} L ${cx + IND - 2} ${mid}` })
+          if (draw) wires.push({ id: `tree:${c}`, d: `M ${cx + 6} ${mid} L ${cx + IND - 8} ${mid}` })
           last = mid
           cy += h + VG
         }

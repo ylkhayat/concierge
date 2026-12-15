@@ -194,18 +194,20 @@ if (LIVE) for (const p of listPrs) if (p.status === 'preparing') p.job = { kind:
 const LONG_PR = 'acme/app#107'
 let longGo // #107's Go, once pressed: its steps as they run
 const longFeed = () => {
-  const out = [], start = now - 3 * day
+  const out = [], start = now - 8 * day
   let m = 0
   const at = () => new Date(start + (m += 37) * 60e3).toISOString()
   const run = (label, result, cost) => { out.push({ at: at(), kind: 'section', text: label }); out.push({ at: at(), kind: 'tool', tool: 'Bash', text: 'git status' }); out.push({ at: at(), kind: 'result', text: result, costUsd: cost }) }
-  const talk = (you, reply, cost) => { out.push({ at: at(), kind: 'section', text: 'Your reply' }); out.push({ at: at(), kind: 'you', text: you }); out.push({ at: at(), kind: 'tool', tool: 'Read', text: 'server/billing/invoice.ts' }); out.push({ at: at(), kind: 'result', text: reply, costUsd: cost }) }
+  const talk = (you, reply, cost, pin) => { out.push({ at: at(), kind: 'section', text: 'Your reply' }); out.push({ at: at(), kind: 'you', text: you }); out.push({ at: at(), kind: 'tool', tool: 'Read', text: 'server/billing/invoice.ts' }); out.push({ at: at(), kind: 'result', text: reply, costUsd: cost, ...(pin && { board: [{ op: 'focus', at: pin }] }) }) }
   const ev = (text) => out.push({ at: at(), kind: 'event', text })
   let c = 0.1
   const k = () => (c = Math.round((c + 0.19) * 100) / 100)
   run('Revise', 'I read the 18 review threads: 12 ask for changes in `server/billing/invoice.ts`, 6 are questions.', k())
   ev('dev2 left 18 comments on the review')
   talk('Which of them matter most?', 'The proration ones: `server/billing/invoice.ts` charges a paused seat for the rest of the cycle.', k())
-  talk('Fix those first.', 'The proration rule is fixed in `server/billing/invoice.ts` and tested in `server/billing/invoice.test.ts`.', k())
+  talk('Fix those first.', 'The proration rule is fixed in `server/billing/invoice.ts` and tested in `server/billing/invoice.test.ts`.', k(), 'solution/process/1')
+  talk('Is the invoice step right?', 'Yes.', k(), 'solution/process/3')
+  for (let d = 0; d < 36; d++) talk('Check the invoice step again', 'Same as before.', k(), 'solution/process/3')
   run('Smart publish', 'Smart publish: pushed 5 fixes and posted 5 replies.', k())
   ev('CI failed: 1 test failing (test (unit))')
   talk('Why is CI red?', 'CI is still red on the current PR head: `test (unit)` expects the old rounding in `server/billing/invoice.test.ts`.', k())
@@ -236,7 +238,7 @@ const ticketLongFeed = () => {
   const out = [], start = now - day
   let m = 0
   const at = () => new Date(start + (m += 41) * 60e3).toISOString()
-  const talk = (you, reply, cost) => { out.push({ at: at(), kind: 'section', text: 'Your reply' }); out.push({ at: at(), kind: 'you', text: you }); out.push({ at: at(), kind: 'tool', tool: 'Bash', text: 'gh pr view 301' }); out.push({ at: at(), kind: 'result', text: reply, costUsd: cost }) }
+  const talk = (you, reply, cost, pin) => { out.push({ at: at(), kind: 'section', text: 'Your reply' }); out.push({ at: at(), kind: 'you', text: you }); out.push({ at: at(), kind: 'tool', tool: 'Bash', text: 'gh pr view 301' }); out.push({ at: at(), kind: 'result', text: reply, costUsd: cost }) }
   talk('Go ahead with:\n- Post the rewritten ship reply in Martin\'s SEC-415 thread\n- Mark 301 ready for review so CI runs\n- Leave AC-201 in progress', 'Posted the reply in Martin\'s SEC-415 thread and marked #301 ready for review.', 0.31)
   talk('Is AC-201 still in progress?', 'AC-201 stays In Progress until #301 merges.', 0.08)
   talk('You chose: keep the endpoint change in this PR', 'Kept: #301 holds only the endpoint changes for server/api/meetings.ts.', 0.12)
@@ -354,14 +356,16 @@ const smallCards = {
     { label: 'Read the stored count', text: 'The list reads the count instead of counting rows.', example: '5,000 members open at once', file: 'web/members/List.tsx' }], edges: ['List.tsx is not covered by a test.'], flow: { actors: ['List', 'Members', 'Count'], before: [{ from: 0, to: 1, say: 'opens the list' }, { from: 1, to: 1, say: 'counts every row', mark: 'bad' }, { from: 1, to: 1, say: 'counts every row', end: 'waited seconds' }], now: [{ from: 0, to: 1, say: 'opens the list', step: 2 }, { from: 1, to: 2, say: 'reads stored count', mark: 'changed', step: 2 }, { from: 2, to: 0, say: 'answers at once', mark: 'changed', end: 'opens in 40 ms', step: 2 }] } },
 }
 // #107 (the card it had stays, an update failed): a case with its before, its examples and a check that names two files
-const pauseCards = { intent: richCards.intent, understanding: { status: '4 steps, tests cover 2', before: 'The invoice counted every seat, paused or not, so a paused member was still billed.',
+const pauseCards = { intent: { ...richCards.intent, setAside: richCards.intent.setAside.slice(0, 3), watch: ['Whether invoices differ by a cent from the old rounding once resumes are prorated.'], open: ['Does a paused seat count toward the plan\'s minimum seats?'] }, understanding: { status: '6 steps, tests cover 2', before: 'The invoice counted every seat, paused or not, so a paused member was still billed.',
   check: 'seats.ts and invoice.ts have tests for a pause and the next invoice. MemberRow.tsx has none.',
   points: [{ text: 'A paused seat keeps its data and is not billed from the next cycle.', example: 'Mira\'s next invoice: €0 for her seat' },
     { label: 'Pause on the member row', text: 'The members table gets a Pause action next to Remove.', example: 'Mira goes on leave: Pause clicked', file: 'web/members/MemberRow.tsx', lines: '40-58' },
     { label: 'The seat is marked paused', text: 'pausedAt is written on the seat.', example: 'Mira\'s seat: pausedAt = day 3', file: 'server/seats.ts', lines: '17-41' },
     { label: 'Invoice skips paused seats', text: 'The invoice counts seats whose pausedAt is empty or after the cycle began.', example: 'Mira\'s seat this cycle: counted. Next cycle: skipped.', file: 'server/billing/invoice.ts', lines: '88-104' },
-    { label: 'Resume brings it back', text: 'Resuming clears pausedAt and lets the member sign in again.', example: 'Resumed on day 10: charged 20 days', file: 'server/seats.ts', lines: '62-80' }],
+    { label: 'Resume brings it back', text: 'Resuming clears pausedAt and lets the member sign in again.', example: 'Resumed on day 10: charged 20 days', file: 'server/seats.ts', lines: '62-80' },
+    { label: 'Day prep cannot prepare the next meeting', text: 'The prep job reads the meeting list and stops when the seat is paused.', file: 'server/day_prep_cannot_prepare_next_meeting.json' }],
   edges: ['MemberRow.tsx is not covered by a test.'], flow: { actors: ['Admin', 'Members UI', 'Seats', 'Billing'], before: [{ from: 0, to: 1, say: 'removes member' }, { from: 1, to: 2, say: 'deletes the seat' }, { from: 2, to: 3, say: 'still counts seat', mark: 'bad' }, { from: 0, to: 1, say: 'removes member', end: 'work lost for good' }], now: [{ from: 0, to: 1, say: 'clicks Pause', step: 1 }, { from: 1, to: 2, say: 'pauses the seat', mark: 'new', step: 2 }, { from: 2, to: 2, say: 'writes pausedAt', mark: 'new', step: 2 }, { from: 2, to: 3, say: 'lists live seats', mark: 'changed', step: 3 }, { from: 3, to: 0, say: 'next invoice 0', mark: 'changed', end: 'seat kept, not billed', step: 3 }] } } }
+if (process.env.MOCK_SKETCH) delete pauseCards.understanding.flow // (no diagram written: the page draws its sketch from the steps)
 const cardFrom = (target, topic, c) => ({ ...blankCard(target, topic), stage: 'concluded', status: c.status, summary: '', costUsd: 0.03, brief: { version: 'v1', status: c.status, short: '', long: '', at: ago(6), by: 'agent', card: c } })
 let updateAsked = false, updateNow = false
 const TOPICS = ['intent', 'understanding']
