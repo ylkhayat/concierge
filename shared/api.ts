@@ -73,3 +73,5 @@ export const SnapBody = v.looseObject({ book: text, story: text, html: text })
 
 export type StartRunBody = v.InferOutput<typeof StartRun>
 export type WordsBody = v.InferOutput<typeof Words>
+/** POST /usage: what was used on a page (src/next/kit/usage.ts), kept on this machine. */
+export const Usage = v.looseObject({ events: v.pipe(v.array(v.looseObject({ at: v.string(), what: v.pipe(v.string(), v.maxLength(120)), id: v.optional(v.pipe(v.string(), v.maxLength(200))), s: v.optional(v.number()) })), v.maxLength(200)) })

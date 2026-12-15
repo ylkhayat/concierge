@@ -129,7 +129,9 @@ import { every } from './every.ts'
 import { hooksRoutes } from './routes/hooks.ts'
 import { bodyOf } from './routes/validate.ts'
 import { boardHint } from '../shared/board.ts'
-import { AutoStartBody, LaneBody, PinBody, StartRun, TicketAction, TicketWords, Words } from '../shared/api.ts'
+import { AutoStartBody, LaneBody, PinBody, StartRun, TicketAction, TicketWords, Usage, Words } from '../shared/api.ts'
+import { appendFile as appendUsage } from 'node:fs'
+import { mine as ownFile } from './perMachine.ts'
 import { machinesRoutes } from './routes/machines.ts'
 import { accountsRoutes } from './routes/accounts.ts'
 import { settingsRoutes } from './routes/settings.ts'
@@ -1683,6 +1685,12 @@ async function explainedOf(id: string, max = 8000) {
   return r?.overlay ? `${r.stale ? '(for an older push) ' : ''}${JSON.stringify(r.overlay).slice(0, max)}` : '(not explained yet)'
 }
 // the discussions routes: server/routes/discussions.ts
+// what gets used on a page (src/next/kit/usage.ts): appended to this machine's usage.jsonl, read by hand; it leaves nowhere
+app.post('/usage', async (c) => {
+  const b = await bodyOf(c, Usage); if (!b.ok) return b.res
+  if (b.body.events.length) appendUsage(ownFile(join(STATE_DIR, 'usage.jsonl')), b.body.events.map((e) => JSON.stringify({ at: e.at, what: e.what, id: e.id, s: e.s })).join('\n') + '\n', () => {})
+  return c.json({ ok: true })
+})
 discussionsRoutes(app, { execBoard: { get tickets() { return execBoard.tickets } }, explainedOf, ticketViews, ticketsOf, workEdges, workOfMember, findingsOf: async (p) => { const r = await ownReview(p); return r ? [...(r.json.review_comments ?? []), ...Object.values(r.json.files ?? {}).flatMap((f) => f.comments ?? [])].filter((x) => !x.resolved && x.body).map((x) => x.body!) : [] } })
 
 // the skillsAdvice routes: server/routes/skillsAdvice.ts

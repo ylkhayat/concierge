@@ -1,3 +1,4 @@
+import { used as logUse } from '../kit/usage.ts'
 // The Board slide's middle: the chat with the agent, drawn on the work. The board always holds the same few components
 // (the change and its folders and files, its checks, its review, the open questions; a ticket and its agent), each a
 // region of nested boxes. Each exchange goes where it is about: the board focuses that component, opens the way down to
@@ -319,6 +320,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     next()
     return () => { clearTimeout(t); if (!done) tvNow.current = want }
   }, [tour?.key, tour?.i, !!map, map?.lens, !!tour && tree.nodes.has(tour.steps[tour.i]?.at ?? '')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // (usage, kept on this machine: a tour started, and whether its last step was reached)
+  useEffect(() => { if (tour) logUse('tour:start') }, [tour?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tour && tour.steps.length > 1 && tour.i === tour.steps.length - 1) logUse('tour:end') }, [tour?.key, tour?.i]) // eslint-disable-line react-hooks/exhaustive-deps
   const goStep = (i: number) => setTour((t) => (t ? { ...t, i: Math.max(0, Math.min(t.steps.length - 1, i)) } : t))
   const thinking = !!talk && !talk.reply && !talk.failed && talk === last && (working || Date.now() - Date.parse(talk.at) < THINK_MS)
   const lastItem = useMemo(() => feed.findLast((a) => a.kind !== 'event'), [feed])
