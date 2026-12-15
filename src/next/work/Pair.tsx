@@ -204,7 +204,7 @@ function Drawn({ d, diagram, lay, size, still, card, tiles }: { d: Discussions; 
 
   const item = (b: Box) => {
     if (b.kind === 'gap') return <GapNode key={b.id} b={b} topic={b.id === 'gap:intent' ? 'intent' : 'understanding'} state={tiles[b.id === 'gap:intent' ? 'intent' : 'understanding']} card={still ? undefined : card} />
-    if (b.kind === 'flow') return <Flow key={b.id} flow={diagram.flow!} sketch={diagram.sketch} w={b.w} y={b.y} mode={lay.mode} tight={!!b.tight} still={still}
+    if (b.kind === 'flow') return <Flow key={b.id} flow={diagram.flow!} sketch={diagram.sketch} w={b.w} y={b.y} mode={lay.mode} tight={!!b.tight} still={still} draw={still ? undefined : card?.write} drawCost={COST}
       nodeOf={nodeOfMsg} card={cardOfMsg} lit={lit} pinned={pin} onHot={(id) => setHot(id)} onPin={(id, dx) => { setCur(id); setPinDx(dx); setPin(pin === id ? undefined : id) }} />
     const n = b.node!
     const said = !!notes(n.topic)[n.id]?.text?.trim() || !!n.of?.some((x) => notes(x.topic)[x.id]?.text?.trim())

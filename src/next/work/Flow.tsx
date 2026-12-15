@@ -39,6 +39,8 @@ function usePlay(n: number, key: string) {
 }
 
 export type FlowProps = {
+  /** asks the agent to write the card again (its own diagram comes with it): what the sketch mark does when clicked */
+  draw?: { run: () => unknown; pending?: boolean; error?: string }; drawCost?: string
   flow: Picture; sketch: boolean; w: number; y: number; mode: 'comfortable' | 'compact' | 'dense'; tight: boolean
   /** the id of the card's node a message stands for (its `step`), and the cover its step has */
   nodeOf: (m: Msg) => { id: string; cover?: Cover } | undefined
@@ -111,13 +113,15 @@ export function Flow(p: FlowProps) {
     <div ref={ref} className="pf" role="group" tabIndex={p.still ? undefined : 0} aria-label="How it works. Space plays it, the arrow keys step through it" onKeyDown={p.still ? undefined : onKey} data-still={p.still ? '' : undefined} data-mode={mode} data-live={live ? '' : undefined}
          style={{ transform: `translate(0, ${y}px)`, width: w, height: geo.h }}>
       <div className="pf-head" style={{ height: geo.head }}>
-        <span className="pf-switch" role="radiogroup" aria-label="Before or now">
+{has ? <span className="pf-switch" role="radiogroup" aria-label="Before or now">
           {(['before', 'now'] as const).map((s) => (
             <Btn key={s} variant="ghost" size="sm" role="radio" aria-checked={shown === s} aria-disabled={s === 'before' && !has ? true : undefined} data-on={shown === s ? '' : undefined} data-off={s === 'before' && !has ? '' : undefined}
               onClick={() => pick(s)}>{s === 'before' ? 'Before' : 'Now'}</Btn>
           ))}
-        </span>
-        {p.sketch && <Tip focusable side="bottom" align="start" text="A sketch drawn from the steps. The agent’s own diagram arrives with its next update." className="pf-sketch-tip"><span className="pf-sketch" data-icon={w < 300 ? '' : undefined}>{w < 300 ? <Pencil aria-label="sketch" strokeWidth={2} /> : 'sketch'}</span></Tip>}
+        </span> : <span className="pf-only">Now</span>}
+        {p.sketch && (p.draw && !p.still
+          ? <Btn variant="ghost" size="sm" icon={Pencil} act={p.draw as never} why="none" className="pf-sketch pf-sketch-btn" tip={`A sketch drawn from the steps. Click to have the agent draw its own${p.drawCost ? ` · ${p.drawCost}` : ''}`} tipSide="bottom" onClick={() => void p.draw!.run()}>{w < 300 ? '' : 'sketch'}</Btn>
+          : <Tip focusable side="bottom" align="start" text="A sketch drawn from the steps. The agent’s own diagram arrives with its next update." className="pf-sketch-tip"><span className="pf-sketch" data-icon={w < 300 ? '' : undefined}>{w < 300 ? <Pencil aria-label="sketch" strokeWidth={2} /> : 'sketch'}</span></Tip>)}
         {!p.still && <Btn variant="quiet" size="sm" icon={play.playing ? Pause : Play} className="pf-play" data-live={live ? '' : undefined} aria-label={play.playing ? 'Pause' : `Play ${shown === 'before' ? 'the old way' : 'the new way'}`} onClick={play.toggle}>{play.playing ? 'Pause' : 'Play'}</Btn>}
       </div>
       <div className="pf-actors" data-narrow={geo.narrow ? '' : undefined} style={{ top: geo.top - geo.chip - 4, height: geo.chip }}>

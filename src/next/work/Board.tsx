@@ -580,8 +580,9 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     settles: (steps) => { const k = settlesOf(steps, revs.all.map((n) => ({ key: n.key, path: n.paths?.[0] }))); return k && { n: k.length, of: revs.all.length, keys: k } },
     rows: (
       <section className="nx-revs" aria-label="Reviews">
-        <ul className="nx-rev-list">
-          {revs.shown.map((n) => {
+        {/* every open thread: six rows in sight, the rest by scrolling the list (nothing folds into a count) */}
+        <ul className="nx-rev-list" data-scroll={revs.all.length > REVIEW_ROWS ? '' : undefined} tabIndex={revs.all.length > REVIEW_ROWS ? 0 : undefined}>
+          {revs.all.map((n) => {
             const S = n.state ? STATE_ICON[n.state as ConcernState] : MessageSquare, rounds = n.rounds ?? 1
             return (
               <li key={n.key} className="nx-rev" data-sev={n.sev} data-lit={litRows?.has(n.key) || (stepOn && stepAt(stepOn) === n.key) ? '' : undefined}>
@@ -598,7 +599,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
             )
           })}
         </ul>
-        {(revs.folded > 0 || revs.settled > 0) && <p className="nx-rev-foot">{revs.folded > 0 && <span>+{revs.folded}</span>}{revs.settled > 0 && <span><CircleCheck aria-hidden className="size-3" />{revs.settled} settled</span>}</p>}
+        {(revs.folded > 0 || revs.settled > 0) && <p className="nx-rev-foot">{revs.folded > 0 && <span>{revs.all.length} open · scroll</span>}{revs.settled > 0 && <span><CircleCheck aria-hidden className="size-3" />{revs.settled} settled</span>}</p>}
       </section>
     ),
   } : undefined
