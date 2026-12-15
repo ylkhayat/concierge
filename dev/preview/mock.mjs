@@ -278,6 +278,7 @@ const feedKeyOf = (path) => { const d = decodeURIComponent(path); const t = /^\/
 const sayTo_ = (key, a) => { saidTo.set(key, [...(saidTo.get(key) ?? []), a]); for (const r of pages) r.write(`event: activity\ndata: ${JSON.stringify({ id: key, a })}\n\n`) }
 const feedJson = (res, seed) => setTimeout(() => json(res, [...(LONG_ON && decodeURIComponent(seed).includes(LONG_PR) ? longFeed() : LONG_ON && decodeURIComponent(seed).includes(`/${LONG_TICKET}/`) ? ticketLongFeed() : feedOf(seed)), ...(saidTo.get(feedKeyOf(seed)) ?? []), ...(seed.includes('AC-207') ? [{ at: new Date(now - 300e3).toISOString(), kind: 'error', text: 'pnpm test failed: 2 tests in server/billing.test.ts' }] : []), ...(LIVE === 'talking' ? [{ at: new Date(Date.now() - 4000).toISOString(), kind: 'text', text: 'Reading how the proration path handles a paused seat next.' }] : [])]), FEED_MS)
 const explained = new Set()
+const explainPosts = [], explainAt = new Map() // the starts of Explain (GET /__explain-posts lists them) and when each began
 const ago = (m) => new Date(now - m * 60e3).toISOString()
 // --- the Intent and Understanding cards, in every state a tile has (by the PR's number, so each can be opened and
 // looked at): #100 ready (a quick card, with a question answered) · #101 not written · #102 being written (its first
@@ -551,8 +552,16 @@ http.createServer(async (req, res) => {
   // #104: reviewed, with a long list of findings (and one with a very long body)
   if (LIST && /^\/prs\/.+#104\/findings$/.test(decodeURIComponent(p))) return json(res, { findings: Array.from({ length: 14 }, (_, i) => ({ ...findingsMock[i % 2], id: `m${i}`, line: 10 + i * 7, body: i === 3 ? findingsMock[0].body.repeat(4) : findingsMock[i % 2].body })) })
   // a start of Explain (the button on a PR with none): from then on its answer is the written one, so the Tour can be started
-  if (LIST && req.method === 'POST' && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) { explained.add(decodeURIComponent(p)); return json(res, { ok: true }) }
-  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: overlayMock, nodes: explainNodes, skeleton: explainSkeleton, stale: false })
+  // the explanation is for the push asked about (the `v` of the read ends in its sha), except #109's: that one is out of date
+  const headOf = () => { const v = (new URL(req.url, 'http://x').searchParams.get('v') ?? '').split(':').pop(); return decodeURIComponent(p).includes('#109/') || !v ? overlayMock.headSha : v }
+  if (LIST && req.method === 'POST' && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) { explained.add(decodeURIComponent(p)); explainPosts.push(decodeURIComponent(p)); explainAt.set(decodeURIComponent(p), Date.now()); if (process.env.MOCK_EXPLAIN_MS) for (const f of [0.22, 0.47, 1.01]) setTimeout(() => stale(`/prs/${encodeURIComponent(/^\/prs\/(.+)\/explain$/.exec(decodeURIComponent(p))[1])}`), f * Number(process.env.MOCK_EXPLAIN_MS)); return json(res, { ok: true }) }
+  // MOCK_EXPLAIN_MS=<ms>: an explanation that is written in stages after its start: nothing, then the business reading, then the files touched, then the tour (a slow run, as the real one is)
+  if (LIST && process.env.MOCK_EXPLAIN_MS && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p)) && explainAt.has(decodeURIComponent(p))) {
+    const f = (Date.now() - explainAt.get(decodeURIComponent(p))) / Number(process.env.MOCK_EXPLAIN_MS)
+    if (f < 0.99) return json(res, f < 0.2 ? {} : { overlay: { ...overlayMock, headSha: headOf(), ...(f < 0.45 ? { touched: [], impact: [], flows: [] } : {}), tour: undefined, iteration: 0 }, nodes: explainNodes, skeleton: explainSkeleton, stale: false })
+  }
+  if (LIST && p === '/__explain-posts') return json(res, explainPosts)
+  if (LIST && /^\/prs\/.+\/explain$/.test(decodeURIComponent(p))) return json(res, process.env.MOCK_CARDS === 'bare' || (/#10[1-5]\//.test(decodeURIComponent(p)) && !explained.has(decodeURIComponent(p))) ? {} : { overlay: { ...overlayMock, headSha: headOf() }, nodes: explainNodes, skeleton: explainSkeleton, stale: false })
   // MOCK_MACHINE=<name>: the page is served by a named machine, read from another device (the Status popover's machine block)
   if (LIST && p === '/me') return json(res, { login: 'me', name: 'Me', avatar: '', ...(process.env.MOCK_MACHINE ? { machine: process.env.MOCK_MACHINE, viewer: { here: false, device: 'youssefs-macbook-pro-16-inch-2026-work', os: 'macOS', ip: '100.101.102.103' }, serving: { role: 'primary', version: 'aaaaaaa', control: true } } : {}) })
   // MOCK_WORKS=1: every other PR, and every other ticket, is part of a Work of three (the strip over the cards)

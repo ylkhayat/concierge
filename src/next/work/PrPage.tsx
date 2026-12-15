@@ -47,28 +47,30 @@ import { clock, queuedText } from '../../time.ts'
 import { useToolCommands, type Command } from '../../ui/Slash.tsx'
 import { groups } from './menu.ts'
 import { Tabs } from '../../components/Tabs.tsx'
-import { cardMark, Details, ExplainSkeleton, named, questionNodes, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
+import { cardMark, Details, named, questionNodes, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
 import { Board, boardFocus, boardKeys } from './Board.tsx'
 import type { Known } from './board.ts'
 import { changeNodes, type WNode } from './whiteboard.ts'
 import { concernsOf, feedbackNodes, linesOf, progressOf, settled } from './feedback.ts'
 import { placeOf, type Slide } from './slides.ts'
+import { ExplainMap } from './ExplainMap.tsx'
+import { hasAsked, shouldStart } from './explainMap.ts'
 import { Meta, nameOfChip, textOf, type MetaItem } from './Meta.tsx'
 import { PostDialog, recommended } from './Post.tsx'
 import { askOf, chipOf, ciRed, ciSay, ciText, ledgerLabel, plainAsk, sayOf, sayText } from './state.ts'
 import { answerBox, goToChapter, useFrame, WorkLayout, type Mark, type SheetDef } from './WorkLayout.tsx'
 
-const Explain = lazy(() => import('../../components/Explain.tsx'))
+const ExplainSlide = lazy(() => import('./ExplainSlide.tsx')) // (the map, the tour and what draws them: read when the slide is first opened)
 
 // the sheets that hang over the page: Explain, the stack, the domain (not a developer's), and what opens from the menu or
 // the picture with a way back (the description, the ticket it ships; from Explain: how it changed direction)
-type Sheet = 'explain' | 'stack' | 'domain' | 'description' | 'ticket' | 'turns'
-const SHEETS: Sheet[] = ['explain', 'stack', 'domain', 'description', 'ticket', 'turns']
+type Sheet = 'stack' | 'domain' | 'description' | 'ticket' | 'turns'
+const SHEETS: Sheet[] = ['stack', 'domain', 'description', 'ticket', 'turns']
 type Place = { slide: Slide; sheet?: Sheet }
 // the slide carries over to the next PR, per role (each role keeps its place), and sits in the URL (`pane`; an old `tab` link too)
 const last: Partial<Record<Role, Place>> = {}
-const paramOf = (p: Place) => p.sheet ?? (p.slide === 'board' ? 'board' : null)
+const paramOf = (p: Place) => p.sheet ?? (p.slide === 'board' ? 'board' : p.slide === 'explain' ? 'explain' : null)
 let lastWhole = false
 const out = (url: string) => { window.open(url, '_blank', 'noreferrer') }
 type Row = Extract<MenuItem, { id: string }>
@@ -79,7 +81,7 @@ const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined =
 
 export function NextPrThread(given: PrThreadProps) {
   const props = { ...given, ticket: useWholeTicket(given.ticket) } // the ticket's whole description: the board carries its start
-  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips open a sheet the page owns
+  const openTab = useRef<(t: 'explain') => void>(undefined) // the hook's chips open the Explain slide
   // what is happening and what comes next, read once for the page: kept under the PR alone, never under its last run's end
   const nextUrl = `/prs/${enc(given.pr.id)}/next`
   const nextQ = useNext(nextUrl)
@@ -98,7 +100,7 @@ export function NextPrThread(given: PrThreadProps) {
   // every next step the stack's agents wait on, answered at once (two or more of its PRs waiting)
   const { card: stackNext, covers } = useStackNext({ stack: stack ?? [], prs, toast })
 
-  const [place, setPlaceState] = useState<Place>(() => { const v = param('pane') ?? param('tab'); return v ? placeOf(v, SHEETS) : last[role] ?? { slide: 'activity' } })
+  const [place, setPlaceState] = useState<Place>(() => { const v = param('pane') ?? param('tab'); return v ? placeOf(v, SHEETS, true) : last[role] ?? { slide: 'activity' } })
   const setPlace = (p: Place) => { last[role] = p; setPlaceState(p); setParam('pane', paramOf(p)); setParam('tab', null) }
   const setSlide = (s: Slide) => setPlace({ slide: s })
   // a sheet opens over the slide you are on, and closing it leaves you there
@@ -107,7 +109,7 @@ export function NextPrThread(given: PrThreadProps) {
   // another role: back where that role was
   const was = useRef(role)
   useEffect(() => { if (was.current !== role) { was.current = role; const p = last[role] ?? { slide: 'activity' as const }; setPlaceState(p); setParam('pane', paramOf(p)) } }, [role])
-  openTab.current = setOpen
+  openTab.current = () => setSlide('explain')
   // a sheet this PR or this role doesn't have: none
   const has = (p?: Sheet) => (p === 'domain' ? role !== 'developer' : p === 'stack' ? !!stack : p === 'ticket' ? !!props.ticket : true)
   const slide = place.slide, sheet = has(place.sheet) ? place.sheet : undefined
@@ -129,7 +131,7 @@ export function NextPrThread(given: PrThreadProps) {
   }
   // a view the discussion points to: Explain opens on it (Explain reads its view as it opens)
   const [explainKey, setExplainKey] = useState(0)
-  const openView = (v: View) => { setParam('view', v === 'tour' ? null : v); setExplainKey((k) => k + 1); setOpen('explain') }
+  const openView = (v: View) => { setParam('view', v === 'tour' ? null : v); setExplainKey((k) => k + 1); setSlide('explain') }
   // one way in, whatever it is doing: a running agent reads your words between steps, a queued one when it starts
   const steerMain = (text: string) => send(`/prs/${enc(pr.id)}/reply`, { text })
   const lane = useLaneActions({ d: talks.d, target, onChange: talks.set, onSteer: steerMain, onView: openView, toast, mine: pr.mine })
@@ -159,7 +161,7 @@ export function NextPrThread(given: PrThreadProps) {
       ...(pr.behindBase && below ? [{ id: 'rebase', group: 'Next', label: `Smart rebase onto #${below.number}`, run: smartRebase }] : []),
       ...(pr.mine && pr.awaiting ? [{ id: 'read', group: 'Next', label: 'Nothing to answer', hint: 'It stops waiting on you, without a run', run: markRead }] : []),
     ]),
-    { id: 'explain', group: 'Read', label: 'Explain', hint: 'What changes for users, and which parts of the code', run: () => setOpen('explain') },
+    { id: 'explain', group: 'Read', label: 'Explain', hint: 'What changes for users, and which parts of the code', run: () => setSlide('explain') },
     { id: 'description', group: 'Read', label: 'Description', run: () => setOpen('description') },
     { id: 'turns', group: 'Read', label: 'How it changed direction', run: () => setOpen('turns') },
     ...(url ? [{ id: 'crit', group: 'Open', label: 'Open crit', run: () => out(url) }] : []),
@@ -362,7 +364,7 @@ export function NextPrThread(given: PrThreadProps) {
   const explaining = pr.explain?.state === 'running' || pr.explain?.state === 'queued'
   const facts = prFacts(pr, ciText(pr.ci, pr.status))
   const minute: Minute = { label: 'In one minute', text: biz?.headline || biz?.what || undefined, more: biz?.headline ? biz.what : undefined, risk: biz?.risk, loading: !ex.data && !ex.isError,
-    empty: biz ? 'Explained: the tour has it' : explaining ? 'Being explained now' : 'Not explained yet', go: biz ? { label: 'Take the tour', run: () => setOpen('explain') } : undefined } // (not explained: the row's Explain is the way)
+    empty: biz ? 'Explained: the tour has it' : explaining ? 'Being explained now' : 'Not explained yet', go: biz ? { label: 'Take the tour', run: () => setSlide('explain') } : undefined } // (not explained: the row's Explain is the way)
   const marks = [cardMark(talks.d?.intent), cardMark(talks.d?.understanding)]
   const open = marks.reduce((n, m) => n + (m.count ?? 0), 0)
   const pictureMark: Mark | undefined = open ? { dot: 'wait', count: open, word: `${open} question${open === 1 ? '' : 's'} still open`, tip: `${open} question${open === 1 ? '' : 's'} still open in Intent and Understanding` }
@@ -417,21 +419,27 @@ export function NextPrThread(given: PrThreadProps) {
 
   // --- the sheets ---------------------------------------------------------------------------------------------------
   const sheets: SheetDef[] = [
-    { id: 'explain', label: 'Explain', icon: BookOpen, keys: 'e', button: true, fill: true, tip: 'What changes for users, and which parts of the code',
-      ...(explaining ? { mark: { dot: 'run' as const, word: 'being written', tip: 'The explanation is being written' } } : {}),
-      body: (
-        <Suspense fallback={<ExplainSkeleton />}>
-          <Explain key={`${explainKey}:${role}`} pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} lean loading={<ExplainSkeleton />} lenses={role === 'developer' ? undefined : ['tour', 'business']} onTurns={role === 'developer' ? () => setOpen('turns') : undefined} />
-        </Suspense>
-      ) },
     ...(stack ? [{ id: 'stack', label: 'Stack', title: `The stack, ${items.length} PRs`, icon: Layers, keys: 's', button: true, tip: 'Its PRs, bottom to top',
       ...(stackNext ? { mark: { dot: 'wait' as const, count: covers.length, tip: `${covers.length} PRs of the stack wait on you`, word: `${covers.length} PRs waiting on you` } } : {}),
       body: <div className="work-pane work-pane-pad space-y-3">{stackNext}<StackList items={items} current={pr.id} onOpen={openItem} /></div> }] : []),
     ...(role === 'developer' ? [] : [{ id: 'domain', label: role === 'design' ? 'Experience' : 'Domain', icon: Shapes, button: true, fill: true, body: <DomainView path={`/prs/${enc(pr.id)}/domain`} focus={role === 'design' ? 'design' : 'product'} /> }]),
     { id: 'description', label: 'Description', title: 'The author’s description', icon: FileText, body: <div className="work-pane work-pane-pad"><Description pr={pr} /></div> },
     ...(props.ticket ? [{ id: 'ticket', label: props.ticket.id, title: `${props.ticket.id} · ${props.ticket.title}`, icon: SquareKanban, body: <div className="work-pane work-pane-pad space-y-3">{props.ticket.description.trim() ? <Md text={props.ticket.description} /> : <p className="text-small text-fg-3">No description.</p>}</div> }] : []),
-    { id: 'turns', label: 'How it changed direction', icon: History, body: <SubView back="Explain" onBack={() => setOpen('explain')}><Turns pr={pr} /></SubView> },
+    { id: 'turns', label: 'How it changed direction', icon: History, body: <SubView back="Explain" onBack={() => setSlide('explain')}><Turns pr={pr} /></SubView> },
   ]
+
+  // --- Explain, the third slide: opening it starts the explanation when there is none (ExplainSlide.tsx) ------------------
+  const startsOnOpen = shouldStart({ active: true, loaded: !!ex.data, overlay: !!ex.data?.overlay, state: pr.explain?.state, repo: !!pr.repoPath, asked: hasAsked(pr) })
+  const explain = {
+    label: 'Explain', icon: BookOpen,
+    tip: startsOnOpen ? 'Starts the explanation' : 'What changes for users, and which parts of the code',
+    ...(explaining ? { mark: { dot: 'run' as const, word: 'being written', tip: 'The explanation is being written' } } : {}),
+    body: (
+      <Suspense fallback={<ExplainMap building />}>
+        <ExplainSlide pr={pr} toast={toast} prs={prs} onSelect={props.onSelect} active={slide === 'explain'} developer={role === 'developer'} viewKey={explainKey} onTurns={() => setOpen('turns')} />
+      </Suspense>
+    ),
+  }
 
   return (
     <>
@@ -447,7 +455,7 @@ export function NextPrThread(given: PrThreadProps) {
         say={header} sayTip={sayText(header)}
         ledger={busy && steps ? { label: ledgerLabel({ todos, go: nextQ.data?.go }), body: doNext } : undefined} canStop={canStop}
         meta={narrow ? undefined : <Meta items={metaItems} />}
-        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={picture} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />}
+        slide={slide} onSlide={setSlide} pictureMark={pictureMark} picture={picture} picturePeek={<PicturePeek facts={facts} minute={minute} d={talks.d} />} explain={explain}
         live={{ feed: all, working, since: now.since ?? job?.startedAt, tone: chip.tone, label: chip.label }}
         sheets={sheets} sheet={sheet} onSheet={(id) => setSheet(id as Sheet | undefined)}
         ask={asked ? { q: plainAsk(questions[0] ?? flow.why ?? '') || 'the agent’s question', on: answering, set: (on) => setTell(!on) } : undefined}

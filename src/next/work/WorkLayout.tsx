@@ -26,7 +26,7 @@ import { boardHover, boardOpen } from './Board.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
-import { clock, newSince, type Slide } from './slides.ts'
+import { clock, newSince, nextSlide, type Slide } from './slides.ts'
 import { BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
@@ -71,16 +71,19 @@ export function answerBox(frame: RefObject<HTMLElement | null>) {
   pulse(box)
 }
 
-const SLIDE_KEYS: Record<string, Slide> = { 1: 'activity', 2: 'board', ArrowLeft: 'activity', ArrowRight: 'board', '[': 'activity', ']': 'board' }
+/** The slide a key goes to: 1 2 3 (and e) by name, ← → [ ] to the one beside (Explain is the third, where a page has it). */
+const slideOf = (key: string, at: Slide, has: boolean): Slide | undefined =>
+  key === '1' ? 'activity' : key === '2' ? 'board' : (key === '3' || key === 'e') && has ? 'explain'
+  : key === 'ArrowLeft' || key === '[' ? nextSlide(at, -1, { explain: has }) : key === 'ArrowRight' || key === ']' ? nextSlide(at, 1, { explain: has }) : undefined
 /** The page's own keys, said in the controls' tips (a kbd) and in the ? sheet (src/shortcuts.ts): 1 and 2, ← and →, [ and ]
- *  go to a slide; a sheet's key opens it (e Explain, s Stack); c writes in the box, . opens the "more" menu, Enter presses
+ *  go to a slide (3 and e: Explain, the last); a sheet's key opens it (s Stack); c writes in the box, . opens the "more" menu, Enter presses
  *  the one button of the header (only where nothing has the focus: a focused control keeps its own Enter). Not while
  *  typing, with a modifier, with a sheet or anything else open over the page, or right after "g" (the chord's second key,
  *  "g c", is the codebase's). The slide keys are taken before anything else hears them ([ and ] stepped a stack before). */
 const TOUR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'h', 'l', 'Home', 'End', 'Escape'])
-function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide) => void, sheets: { key?: string; id: string }[], onSheet: (id: string) => void) {
-  const latest = useRef({ onSlide, sheets, onSheet })
-  latest.current = { onSlide, sheets, onSheet }
+function usePageKeys(frame: RefObject<HTMLDivElement | null>, slide: Slide, hasExplain: boolean, onSlide: (s: Slide) => void, sheets: { key?: string; id: string }[], onSheet: (id: string) => void) {
+  const latest = useRef({ slide, hasExplain, onSlide, sheets, onSheet })
+  latest.current = { slide, hasExplain, onSlide, sheets, onSheet }
   useEffect(() => {
     let g = 0
     const on = (e: globalThis.KeyboardEvent) => {
@@ -91,7 +94,7 @@ function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide
       // a tour on the Board, under the pointer or holding the focus, takes its keys (Board.tsx)
       if (TOUR_KEYS.has(e.key) && root.querySelector('[data-touring]')) return
       const target = e.target as HTMLElement | null
-      const to = SLIDE_KEYS[e.key]
+      const to = slideOf(e.key, latest.current.slide, latest.current.hasExplain)
       // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list)
       if (to && !(e.key.startsWith('Arrow') && target?.closest?.('[role=tablist], [role=radiogroup], [role=menu], [role=listbox], [role=slider], [data-board-keys]'))) {
         e.preventDefault(); e.stopImmediatePropagation(); latest.current.onSlide(to); return
@@ -272,7 +275,7 @@ export function goToChapter(frame: RefObject<HTMLDivElement | null>, chapter?: s
   }, 300)
 }
 
-export function WorkLayout({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, stop, meta, slide, onSlide, pictureMark, picture, picturePeek, live, sheets, sheet, onSheet, children, ask, box, held, loading, follow, onAsk }: {
+export function WorkLayout({ frame, subject, back, crumb, name, primary, primaryWait, more, chip, say, sayTip, ledger, canStop, stop, meta, slide, onSlide, pictureMark, picture, picturePeek, explain, live, sheets, sheet, onSheet, children, ask, box, held, loading, follow, onAsk }: {
   frame: RefObject<HTMLDivElement | null>
   subject: string // the PR or ticket shown: another one simply appears
   back?: { label: string; go: () => void } // to the list, where the list is not beside the page
@@ -291,6 +294,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
   pictureMark?: Mark // the picture's open questions, on its name and its peek
   picture: ReactNode // the picture: Intent and Understanding side by side, under where it stands
   picturePeek: ReactNode // the same, in a few words, for its peek
+  explain?: { label: string; icon: LucideIcon; tip: string; mark?: Mark; body: ReactNode } // the third slide, the right-most (a page without it has two); its body is drawn from the first time it is opened
   live: Live // the activity, for its peek
   sheets: SheetDef[]; sheet?: string; onSheet: (id?: string) => void
   children: ReactNode // the activity: the timeline
@@ -301,10 +305,13 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
   onAsk?: (quote: string) => void // a passage selected in the picture or a sheet, quoted into the box
 }) {
   const toggleSheet = (id: string) => onSheet(sheet === id ? undefined : id)
-  const explain = sheets.find((s) => s.id === 'explain') // the switch's third place
-  usePageKeys(frame, onSlide, [...sheets.map((s) => ({ id: s.id, key: s.keys })), ...(explain ? [{ id: 'explain', key: '3' }] : [])], toggleSheet)
+  usePageKeys(frame, slide, !!explain, onSlide, sheets.map((s) => ({ id: s.id, key: s.keys })), toggleSheet)
+  const onExplain = slide === 'explain'
+  const [explained, setExplained] = useState(false) // opened once: it stays drawn (where you left it), and what starts when it opens has started
+  useEffect(() => { if (onExplain) setExplained(true) }, [onExplain])
   const ids = 'wk' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const onPicture = slide === 'board'
+  const at = (s: Slide) => (slide === s ? '' : undefined)
   // what arrived while you were on the picture: counted from what was there when you left the activity
   const lines = live.feed.filter((a) => a.kind !== 'section').length
   // (opened on the picture: from when its activity was first read)
@@ -315,7 +322,7 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
   // a finger: a sideways swipe on the stage goes to the other slide
   const touch = useRef<{ x: number; y: number }>(undefined)
   const open = sheets.find((s) => s.id === sheet)
-  const sheetKeys = [...sheets.filter((s) => s.keys).map((s) => ({ key: s.keys!, id: s.id })), ...(explain ? [{ key: '3', id: 'explain' }] : [])]
+  const sheetKeys = sheets.filter((s) => s.keys).map((s) => ({ key: s.keys!, id: s.id }))
   const quoteFromSheet = onAsk && ((q: string) => { onSheet(undefined); onAsk(q) })
   return (
     <div ref={frame} className="work" data-work={subject} data-slide={slide}>
@@ -337,23 +344,23 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
 
       <div className="work-switch">
         <div role="tablist" aria-label="Slides" className="work-slides"
-             onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); onSlide(e.key === 'ArrowLeft' ? 'activity' : 'board'); requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>('.work-slides [aria-selected="true"]')?.focus()) } }}>
-          <Button variant="ghost" role="tab" icon={ActivityIcon} id={`${ids}-ta`} aria-selected={!onPicture && sheet !== 'explain'} aria-controls={`${ids}-a`} tabIndex={onPicture ? -1 : 0} tip={fresh ? `${fresh} new since you left it` : 'What happened and is happening'} keys="1" tipSide="bottom" className="work-tab" onClick={() => { if (sheet === 'explain') onSheet(undefined); onSlide('activity') }}>
+             onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); onSlide(nextSlide(slide, e.key === 'ArrowLeft' ? -1 : 1, { explain: !!explain })); requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>('.work-slides [aria-selected="true"]')?.focus()) } }}>
+          <Button variant="ghost" role="tab" icon={ActivityIcon} id={`${ids}-ta`} aria-selected={slide === 'activity'} aria-controls={`${ids}-a`} tabIndex={slide === 'activity' ? 0 : -1} tip={fresh ? `${fresh} new since you left it` : 'What happened and is happening'} keys="1" tipSide="bottom" className="work-tab" onClick={() => onSlide('activity')}>
             Activity<Dot m={activityMark} live={live.working && !fresh} />
           </Button>
-          <Button variant="ghost" role="tab" icon={LayoutDashboard} id={`${ids}-tp`} aria-selected={onPicture && sheet !== 'explain'} aria-controls={`${ids}-p`} tabIndex={onPicture ? 0 : -1} tip={pictureMark?.tip ?? 'Talk with the agent on a board, with Intent and Understanding beside it'} keys="2" tipSide="bottom" className="work-tab" onClick={() => { if (sheet === 'explain') onSheet(undefined); onSlide('board') }}>
+          <Button variant="ghost" role="tab" icon={LayoutDashboard} id={`${ids}-tp`} aria-selected={onPicture} aria-controls={`${ids}-p`} tabIndex={onPicture ? 0 : -1} tip={pictureMark?.tip ?? 'Talk with the agent on a board, with Intent and Understanding beside it'} keys="2" tipSide="bottom" className="work-tab" onClick={() => onSlide('board')}>
             Board<Dot m={pictureMark} />
           </Button>
           {explain && (
-            <Button variant="ghost" role="tab" icon={explain.icon} aria-selected={sheet === 'explain'} aria-haspopup="dialog" data-sheet-button="explain" tabIndex={-1} tip={explain.tip} keys="3" tipSide="bottom" className="work-tab" onClick={() => toggleSheet('explain')}>
+            <Button variant="ghost" role="tab" icon={explain.icon} id={`${ids}-te`} aria-selected={onExplain} aria-controls={`${ids}-e`} tabIndex={onExplain ? 0 : -1} tip={explain.tip} keys="3" tipSide="bottom" className="work-tab" onClick={() => onSlide('explain')}>
               {explain.label}<Dot m={explain.mark} />
             </Button>
           )}
         </div>
         {/* (a phone: the two as dots, and a swipe) */}
-        <span aria-hidden className="work-pips"><i data-on={!onPicture ? '' : undefined} /><i data-on={onPicture ? '' : undefined} /></span>
+        <span aria-hidden className="work-pips"><i data-on={at('activity')} /><i data-on={at('board')} />{explain && <i data-on={at('explain')} />}</span>
         <div className="work-sheets">
-          {sheets.filter((s) => s.button && s.id !== 'explain').map((s) => (
+          {sheets.filter((s) => s.button).map((s) => (
             <Button key={s.id} variant="ghost" size="sm" icon={s.icon} keys={s.keys} tip={s.tip} tipSide="bottom" data-sheet-button={s.id} aria-expanded={sheet === s.id} aria-haspopup="dialog" className="work-sheet-btn" onClick={() => toggleSheet(s.id)}>
               {s.label}{s.mark && <Dot m={s.mark} />}
             </Button>
@@ -367,26 +374,37 @@ export function WorkLayout({ frame, subject, back, crumb, name, primary, primary
              const t0 = touch.current; touch.current = undefined
              if (!t0 || (e.target as HTMLElement).closest('pre, input, textarea, [data-noswipe]')) return
              const dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y
-             if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onSlide(dx < 0 ? 'board' : 'activity')
+             if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onSlide(nextSlide(slide, dx < 0 ? 1 : -1, { explain: !!explain }))
            }}>
         <div className="work-track" data-at={slide}>
           {/* the activity stays drawn while the picture is read, so it is where you left it when you come back */}
-          <section id={`${ids}-a`} role="tabpanel" aria-labelledby={`${ids}-ta`} className="work-slide work-slide-act" data-on={!onPicture ? '' : undefined}>
-            <div className="work-full" inert={onPicture}><Transcript follow={follow} subject={subject} loading={loading}>{children}</Transcript></div>
-            <div className="work-peek work-peek-act" inert={!onPicture}>
+          <section id={`${ids}-a`} role="tabpanel" aria-labelledby={`${ids}-ta`} className="work-slide work-slide-act" data-on={at('activity')}>
+            <div className="work-full" inert={slide !== 'activity'}><Transcript follow={follow} subject={subject} loading={loading}>{children}</Transcript></div>
+            <div className="work-peek work-peek-act" inert={slide !== 'board'}>
               <Checkpoints subject={subject} live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
               <span className="work-rail" aria-hidden><ActivityIcon className="size-4" /><Dot m={activityMark} live={live.working && !fresh} /></span>
               <Button variant="ghost" tip={fresh ? `Back to the activity: ${fresh} new` : 'Back to the activity'} keys="1" tipSide="right" className="work-peek-hit" onClick={() => onSlide('activity')}><span className="sr-only">Activity</span></Button>
             </div>
           </section>
-          <section id={`${ids}-p`} role="tabpanel" aria-labelledby={`${ids}-tp`} className="work-slide work-slide-pic" data-on={onPicture ? '' : undefined}>
+          <section id={`${ids}-p`} role="tabpanel" aria-labelledby={`${ids}-tp`} className="work-slide work-slide-pic" data-on={at('board')}>
             <div className="work-full" inert={!onPicture}><Quotable onAsk={onAsk} fill once={`${subject}:picture`}>{picture}</Quotable></div>
-            <div className="work-peek work-peek-pic" inert={onPicture}>
+            <div className="work-peek work-peek-pic" inert={slide !== 'activity'}>
               <div className="work-peek-in">{picturePeek}</div>
               <span className="work-rail" aria-hidden><LayoutDashboard className="size-4" /><Dot m={pictureMark} /></span>
               <Button variant="ghost" tip="The Board: talk with the agent, Intent and Understanding beside it" keys="2" tipSide="left" className="work-peek-hit" onClick={() => onSlide('board')}><span className="sr-only">Board</span></Button>
             </div>
           </section>
+          {explain && (
+            // the right-most: what the Activity keeps at its left (its checkpoints) it keeps here too, beside the slide
+            <section id={`${ids}-e`} role="tabpanel" aria-labelledby={`${ids}-te`} className="work-slide work-slide-exp" data-on={at('explain')}>
+              <div className="work-full" inert={!onExplain}>{explained && <Quotable onAsk={onAsk} fill once={`${subject}:explain`}>{explain.body}</Quotable>}</div>
+              <div className="work-peek work-peek-exp" inert={!onExplain}>
+                <Checkpoints subject={subject} live={live} fresh={fresh} onBoard={(x) => boardOpen(x)} onGo={(c) => { onSlide('activity'); goToChapter(frame, c.chapter) }} />
+                <span className="work-rail" aria-hidden><ActivityIcon className="size-4" /><Dot m={activityMark} live={live.working && !fresh} /></span>
+                <Button variant="ghost" tip="Back to the activity" keys="1" tipSide="right" className="work-peek-hit" onClick={() => onSlide('activity')}><span className="sr-only">Activity</span></Button>
+              </div>
+            </section>
+          )}
         </div>
       </div>
 
