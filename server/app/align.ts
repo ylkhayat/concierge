@@ -612,7 +612,8 @@ export function startAlign() {
     })
   })
   if (process.env.NODE_ENV === 'production') {
-    const dist = new URL('../dist', import.meta.url).pathname
+    // (this file is in server/app: the built pages are two folders up)
+    const dist = new URL('../../dist', import.meta.url).pathname
     // hashed file names: a browser keeps them for good and only index.html is asked for again
     root.use('/assets/*', async (c, next) => {
       await next()

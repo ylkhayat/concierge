@@ -4,7 +4,7 @@
 // and asked a few things.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,6 +30,8 @@ test('the server starts in an empty home and answers', async () => {
       XDG_CONFIG_HOME: join(dir, 'config'),
       CONCIERGE_PORT: String(port),
       DECK_STANDBY: '0',
+      // as it runs for real: it serves the built pages too (where they were built: not in CI)
+      NODE_ENV: 'production',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -44,6 +46,12 @@ test('the server starts in an empty home and answers', async () => {
     for (const path of ['/api/plans', '/api/setup?light=1', '/api/linear/app', '/api/shared-keys']) {
       const r = await fetch(`http://127.0.0.1:${port}${path}`)
       assert.equal(r.status, 200, `${path} answered ${r.status}: ${(await r.text()).slice(0, 300)}`)
+    }
+    // the pages: a path relative to the file broke when the code moved a folder down, and every page answered 404
+    if (existsSync(new URL('../dist/index.html', import.meta.url))) {
+      const page = await fetch(`http://127.0.0.1:${port}/plans`)
+      assert.equal(page.status, 200, `the page answered ${page.status}`)
+      assert.match(page.headers.get('content-type') ?? '', /html/)
     }
     // still up after answering: nothing it scheduled at start threw
     await new Promise((r) => setTimeout(r, 500))
