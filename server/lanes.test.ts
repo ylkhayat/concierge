@@ -34,3 +34,9 @@ test('laneOf routes what people actually type', () => {
   const wrong = cases.filter(([t, want, answering]) => laneOf(t, !!answering) !== want).map(([t, want, a]) => `${JSON.stringify(t)}: got ${laneOf(t, !!a)}, want ${want}`)
   assert.deepEqual(wrong, [])
 })
+
+test('asking to be guided or shown is understanding, even while the agent waits on an answer', () => {
+  assert.equal(laneOf('guide me through the main pain points of each reviewer', true), 'understanding')
+  assert.equal(laneOf('walk me through the fix', true), 'understanding')
+  assert.equal(laneOf('yes, go ahead', true), 'ship')
+})
