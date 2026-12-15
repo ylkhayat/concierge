@@ -823,9 +823,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
               // being read: the overview's shape (its totals, then its parts), so what arrives lands on it
               <div aria-hidden className="space-y-4 px-5 pt-5">
                 <SkeletonBox className="h-6 w-40" />
-                <SkeletonBox className="h-20 w-full max-w-[980px]" delay={80} />
-                <SkeletonBox className="h-40 w-full max-w-[980px]" delay={160} />
-                <SkeletonBox className="h-28 w-full max-w-[980px]" delay={240} />
+                <SkeletonBox className="h-20 w-full max-w-4xl" delay={80} />
+                <SkeletonBox className="h-40 w-full max-w-4xl" delay={160} />
+                <SkeletonBox className="h-28 w-full max-w-4xl" delay={240} />
               </div>
             )
           ) : cur ? (
