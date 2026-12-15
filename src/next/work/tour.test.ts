@@ -80,16 +80,23 @@ test('the bubble hangs from the pointer: its corner ~12px from the tip, off the 
   const { bubbleAt } = await import('./tour.ts')
   const board = { x: 0, y: 0, w: 800, h: 500 }, size = { w: 300, h: 120 }
   const corner = (b: { x: number; y: number; side: string }) => Math.hypot(b.side.includes('r') ? b.x : b.x + size.w, b.side.startsWith('b') ? b.y : b.y + size.h)
+  const off = (b: { x: number; y: number; side: string }) => corner(b) >= 15 && corner(b) <= 18 // (12px each way off the tip: slightly spaced)
   // room below and right: there
   const a = bubbleAt({ x: 100, y: 100 }, size, { x: 40, y: 70, w: 200, h: 34 }, board)
-  assert.equal(a.side, 'br'); assert.ok(corner(a) <= 14)
+  assert.equal(a.side, 'br'); assert.ok(off(a))
   // at the board's foot: above; at its right edge: to the left
   assert.equal(bubbleAt({ x: 100, y: 450 }, size, undefined, board).side, 'tr')
-  assert.equal(bubbleAt({ x: 700, y: 100 }, size, undefined, board).side, 'bl')
+  const edge = bubbleAt({ x: 700, y: 100 }, size, undefined, board) // (at the right edge: slid back onto the board, under the tip)
+  assert.ok(edge.side.startsWith('b') && 700 + edge.x >= 0 && 700 + edge.x + size.w <= 800 && edge.y >= 12, JSON.stringify(edge))
   // the target under the tip, below it: never over it, even if that leaves the board's room
   const t = bubbleAt({ x: 100, y: 100 }, size, { x: 0, y: 105, w: 800, h: 300 }, board)
   assert.ok(t.side.startsWith('t'))
-  for (const b of [a, t]) assert.ok(corner(b) <= 14)
+  for (const b of [a, t]) assert.ok(off(b), String(corner(b)))
+  // free ground before a sibling, a sibling before the target's own parts, never the next step's box
+  const sib = { x: 400, y: 110, w: 320, h: 140, weight: 1 }, part = { x: -250, y: 110, w: 330, h: 140, weight: 10 }
+  assert.equal(bubbleAt({ x: 400, y: 100 }, size, undefined, board, [sib]).side, 'bl')
+  assert.equal(bubbleAt({ x: 100, y: 100 }, { w: 80, h: 40 }, undefined, { x: 0, y: 95, w: 800, h: 405 }, [{ ...part, x: 0, w: 90 }, { ...sib, x: 100, w: 120 }]).side, 'br') // (no room above: over the sibling, not the part)
+  assert.notEqual(bubbleAt({ x: 100, y: 100 }, size, undefined, board, [{ x: 100, y: 100, w: 400, h: 200 }]).side, 'br')
 })
 
 test('a step change is the agent clicking: closing deepest first, opening outermost first, ending exactly as the step needs', async () => {
@@ -108,4 +115,14 @@ test('a step change is the agent clicking: closing deepest first, opening outerm
   assert.deepEqual([...across.at(-1)!.open].sort(), ['o', 's'])
   // already there: no clicks
   assert.deepEqual(beatsOf(['s'], ['s'], up), [])
+})
+
+test('the agent writes a step word by word: its first words lead, code kept, fast', async () => {
+  const { wordsOf, wordMs } = await import('./tour.ts')
+  const w = wordsOf('Here the proration reads `asked = left0` once per loop, so it counts twice.')
+  assert.deepEqual(w.filter((x) => x.lead).map((x) => x.text), ['Here', 'the', 'proration', 'reads'])
+  assert.ok(w.some((x) => x.code && x.text === 'asked = left0'))
+  assert.deepEqual(wordsOf('Fixed, an admin can pause.').filter((x) => x.lead).map((x) => x.text), ['Fixed,'])
+  assert.ok(wordMs(12) <= 40 && wordMs(12) * 12 <= 600)
+  assert.ok(wordMs(40) * 40 <= 600)
 })
