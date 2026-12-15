@@ -169,3 +169,12 @@ test('a browser\'s old remarks are taken once, onto the lines of the card as it 
   takeOldRemarks(t, 'intent', old, 'T'); takeOldRemarks(t, 'intent', old, 'T2')
   assert.deepEqual(discussionsOf(t).intent.remarks, { problem: { text: 'Is AB-1 the only ask?', on: I.problem, at: 'T' }, 'old:0': { text: 'Check this', on: 'A sentence the card no longer says', at: 'T' } })
 })
+
+test('a question about the review takes the open threads along, by reviewer', async () => {
+  const { threadsFor } = await import('./routes/discussions.ts')
+  const prs = { 'a/b#1': { threads: [{ resolved: false, by: 'kim', path: 'x.ts', line: 4, said: 'reads asked = left0 once', talk: [] }, { resolved: true, by: 'kim', said: 'done', talk: [] }] } } as never
+  const t = threadsFor('pr:a/b#1', 'guide me through the main pain points of each reviewer', prs)
+  assert.match(t, /kim:\n- x\.ts:4: reads asked = left0 once/)
+  assert.doesNotMatch(t, /done/)
+  assert.equal(threadsFor('pr:a/b#1', 'how does the pause work?', prs), '')
+})

@@ -10,7 +10,7 @@ const SYSTEM = [
   '- ship: the developer wants the coding agent to DO something to the work: change, add, fix, remove, test, push, a constraint on how ("don\'t touch X"), or a reply to what the agent asked ("yes", "the second option", "keep both").',
   '- intent: the message is about what the work SHOULD do: scope, requirements, the product\'s decision, what the ticket asks, edge cases the behaviour must handle, whether something is meant or wanted.',
   '- understanding: the developer wants to KNOW what the work does or why: how the code works, why it is built this way, where something happens. Nothing changes.',
-  'A request phrased as a question ("can you add X?") is ship. "Can you explain X" is understanding. When it truly could be either, prefer understanding (it changes nothing). sure: how sure you are, 0 to 1.',
+  'A request phrased as a question ("can you add X?") is ship. "Can you explain X" is understanding. So is asking to be guided, walked through, shown or given a summary (of the change, of the reviewers\' points), even when the agent has just asked the developer something: that is not an answer to it. When it truly could be either, prefer understanding (it changes nothing). sure: how sure you are, 0 to 1.',
 ].join('\n')
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['lane', 'sure'], properties: { lane: { enum: ['ship', 'intent', 'understanding'] }, sure: { type: 'number' } } }
 

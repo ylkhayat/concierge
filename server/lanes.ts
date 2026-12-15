@@ -33,6 +33,8 @@ export function laneScores(text: string, answering = false): Record<Lane, number
   // what it does: how and why the code works
   s.understanding += 2 * has(/^(?:why|how|where|which|what(?:'s| is| does| happens| are)|when does|is there|are there|does (?:it|this|that)|do (?:we|they|you)|can (?:it|this)|who calls)\b/, t)
   s.understanding += has(/\b(?:explain|understand|confus\w*|don'?t get|what'?s the point|purpose of|meaning of|how come|under the hood|in this (?:diff|pr|change|file)|this (?:function|file|line|test|hook|class))\b/, t)
+  // asking to be shown or told: a guide, a walk-through, a summary changes nothing (even while the agent waits on an answer)
+  s.understanding += 4 * has(/^(?:please\s+|can you\s+|could you\s+)?(?:guide me|walk me|show me|tell me|take me through|summari[sz]e|recap|give me (?:a |an |the )?(?:tour|summary|overview|rundown|recap))\b/, t)
   // the agent asked something: a short reply that asks nothing back is its answer
   if (answering && !question) {
     s.ship += t.split(/\s+/).length <= 14 ? 3 : 1

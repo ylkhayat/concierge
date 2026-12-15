@@ -179,7 +179,10 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     if (!text?.trim() || !['intent', 'understanding'].includes(topic)) return c.json({ error: 'Nothing to say' }, 400)
     try {
       const { context, cwd } = await discussionContext(target, topic)
-      say(target, topic, text.trim(), context, cwd, settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent']), discussionPrs(target))
+      // asked about the review: the open threads go along (the discussion reads code and git, not GitHub), so it can
+      // answer at once instead of the question going to the PR's own agent, whose whole session would have to resume
+      const other = settled(discussionsOf(target)[topic === 'intent' ? 'understanding' : 'intent'])
+      say(target, topic, text.trim(), context, cwd, other + threadsFor(target, text), discussionPrs(target))
       return c.json(view(target))
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
@@ -254,3 +257,14 @@ export function discussionsRoutes(app: App, { execBoard, explainedOf, ticketView
     } catch (e) { return c.json({ error: (e as Error).message }, 400) }
   })
 }
+
+/** The open review threads of a PR, by reviewer, for a question about the review (at most 30, each cut short). */
+export function threadsFor(target: string, words: string, prs: Record<string, Pr> = state.prs): string {
+  if (!target.startsWith('pr:') || !/\b(?:review\w*|threads?|comments?|feedback|pain points?|concerns?|asked for changes)\b/i.test(words)) return ''
+  const open = (prs[target.slice(3)]?.threads ?? []).filter((t) => !t.resolved && t.said)
+  if (!open.length) return ''
+  const by = new Map<string, string[]>()
+  for (const t of open.slice(0, 30)) by.set(t.by ?? 'a reviewer', [...(by.get(t.by ?? 'a reviewer') ?? []), `- ${t.path ? `${t.path}${t.line ? `:${t.line}` : ''}: ` : ''}${t.said!.replace(/\s+/g, ' ').slice(0, 240)}${t.outdated ? ' (outdated)' : ''}`])
+  return `\n\nOpen review threads on this PR (${open.length}), by reviewer:\n${[...by].map(([who, lines]) => `${who}:\n${lines.join('\n')}`).join('\n')}`
+}
+
