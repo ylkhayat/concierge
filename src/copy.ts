@@ -25,11 +25,18 @@ export const SETTINGS = {
   spend: 'Spend',
   compliance: 'Planning',
   repos: 'Workspaces',
-  connections: 'Integrations',
+  // the new design names it for what it holds (GitHub, Linear, the agents' tools); the current one keeps its name
+  get connections(): string {
+    try {
+      return localStorage.getItem('design') === 'next' ? 'Integrations' : 'Connections'
+    } catch {
+      return 'Connections'
+    }
+  },
   machines: 'Machines',
   appearance: 'Preferences',
   about: 'About',
-} as const
+}
 export type SettingsPage = keyof typeof SETTINGS
 
 /** "Settings → Workspaces": how the app points at a page of Settings, so a renamed page can't leave old words behind. */
