@@ -89,7 +89,7 @@ function usePageKeys(frame: RefObject<HTMLDivElement | null>, onSlide: (s: Slide
       const root = frame.current
       if (!root || !root.isConnected || !root.checkVisibility() || root.querySelector('.work-sheet')) return
       // a tour on the Board, under the pointer or holding the focus, takes its keys (Board.tsx)
-      if (TOUR_KEYS.has(e.key) && root.querySelector('[data-touring]:is(:hover, :focus-within)')) return
+      if (TOUR_KEYS.has(e.key) && root.querySelector('[data-touring]')) return
       const target = e.target as HTMLElement | null
       const to = SLIDE_KEYS[e.key]
       // (the arrows of what has the focus and moves with them are its own: a row of tabs, a menu, a list)

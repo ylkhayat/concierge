@@ -219,8 +219,11 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
     const on = (e: globalThis.KeyboardEvent) => {
       const st = root.current?.parentElement, t = e.target as HTMLElement | null
       if (!st || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      if (!(st.matches(':hover') || st.contains(document.activeElement))) return
-      if (t && (t.isContentEditable || ((t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && (t as HTMLInputElement).value !== ''))) return
+      // (whenever a tour shows, even with the focus still in the composer after asking: an empty field has no caret to
+      // move; one with text keeps its keys, and a letter there is always the text's. The focus stays where it is.)
+      const field = t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')
+      if (field && (e.key.length === 1 || t.isContentEditable || (t as HTMLInputElement).value !== '')) return
+      if (!field && t?.closest?.('[role=menu], [role=listbox], [role=tablist], [role=dialog], dialog')) return
       const go = { ArrowRight: 1, l: 1, ArrowLeft: -1, h: -1 }[e.key]
       if (go) goStep((tourNow.current?.i ?? 0) + go)
       else if (e.key === 'Home') goStep(0)
@@ -782,7 +785,7 @@ export function Board({ nodes, known, feed, working, since: runSince, subject, o
         )}
       {docked && <section ref={boxRef} className="xb-dock" data-map={map ? '' : undefined} aria-label="The agent" aria-live="polite">{map && pick && !tour && <Button variant="ghost" size="sm" label={rest ? 'Back to Next' : 'Close'} keys="Esc" icon={X} className="xb-dockfold" onClick={() => setPick(undefined)} />}
         {map && tour ? (
-          <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span>
+          <p className="xb-tourline"><MessageCircleQuestion aria-hidden className="size-3.5 shrink-0" /><span className="xb-tourline-ask">{plain(tour.ask)}</span><span className="xb-tourline-n">Step {tour.i + 1} of {tour.steps.length}</span><span className="xb-tourline-keys" aria-hidden><Kbd keys="←" /><Kbd keys="→" /></span>
             {onGo && <Button variant="ghost" size="sm" onClick={() => onGo(tour.chapter)}>Read in Activity</Button>}
             <Button variant="ghost" size="sm" label="Leave the tour" keys="Esc" icon={X} onClick={() => setTour(undefined)} /></p>
         ) : map && !pick && rest ? (laneRevs ? <LaneReviewsCtx.Provider value={laneRevs}>{rest}</LaneReviewsCtx.Provider> : rest) : box}</section>}
