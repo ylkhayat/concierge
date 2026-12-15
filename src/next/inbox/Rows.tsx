@@ -1,7 +1,7 @@
 // The list's one row, its heading and its skeleton: the Inbox and Work both draw their lists from these, so the two
 // places look like one product. A row is a link: a type icon, the title (one line or two, as it is), then its why in
 // words, its id and its age. It is as tall as what it says (the padding is fixed), and its dot is its one colour.
-import { Check, CircleDot, GitPullRequest } from 'lucide-react'
+import { Check, CircleDot, GitPullRequest, Layers } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { short } from '../../time.ts'
 import type { Tone } from './waiting.ts'
@@ -12,6 +12,7 @@ export type Line = {
   why: string; tone: Tone; at: string; ref: string
   quiet?: boolean // "Up next", or finished: the same row, quieter
   section?: string // Work: the heading it sits under (held with the row)
+  stack?: { n: number; of: number } // Work: its place in its stack (rows of one stack follow each other, bottom first)
 }
 export type Shown = Line & { gone?: boolean }
 
@@ -22,7 +23,7 @@ export const REAL = 'h-16' // a skeleton row's height: between a one-line title'
 export const plainClick = (go: () => void) => (e: MouseEvent) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go() }
 
 /** Select mode (Work): the row is a box to tick. `ok`: it can be run now (not one an agent already has). */
-export type Pick = { on: boolean; ok: boolean }
+export type Pick = { on: boolean; ok: boolean; why?: string } // why: what keeps it from running, said in the row
 
 export function Row({ item, on, href, now, onOpen, pick, left }: { item: Shown; on: boolean; href: string; now: number; onOpen: () => void; pick?: Pick; left?: string }) {
   const Kind = item.kind === 'pr' ? GitPullRequest : CircleDot
@@ -36,7 +37,7 @@ export function Row({ item, on, href, now, onOpen, pick, left }: { item: Shown; 
         <span className="flex w-4 shrink-0 flex-col items-center gap-2.5 pt-0.5">
           {/* the type icon, or in select mode the box that replaces it: one 14px place */}
           {pick ? <span aria-hidden className={`grid size-3.5 place-items-center rounded-chip ring-1 ${pick.on ? 'bg-accent text-on-accent ring-accent' : 'ring-line-strong'}`}>{pick.on && <Check className="size-2.5" />}</span>
-            : <Kind aria-hidden className="size-3.5 text-fg-3" />}
+            : <Kind aria-hidden className={`size-3.5 ${item.kind === 'pr' ? 'text-accent-text' : 'text-fg-3'}`} />}
           {/* one box for the dot and for the check that replaces it: the swap moves nothing */}
           <span aria-hidden className="grid size-3 place-items-center">{item.gone ? <Check className="size-3 text-ok-text" /> : <span className={`size-2 rounded-full ${DOT[item.tone]}`} />}</span>
         </span>
@@ -45,7 +46,8 @@ export function Row({ item, on, href, now, onOpen, pick, left }: { item: Shown; 
           <span className="flex items-baseline gap-1.5 text-small leading-5 text-fg-3">
             {/* its place first, then its words: when the words change the place stays where it is. A row that stopped waiting keeps its words (dimmed, with a check) */}
             <span className="shrink-0 font-mono text-meta text-fg-4">{item.ref}</span>
-            <span className="truncate">{dead ? left : item.why}{item.gone && !dead && <span className="sr-only"> (no longer waits on you)</span>}</span>
+            {item.stack && <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-chip bg-surface-2 px-1.5 text-meta tabular-nums text-fg-3" aria-label={`Part ${item.stack.n} of a stack of ${item.stack.of}`}><Layers aria-hidden className="size-3" />{item.stack.n}/{item.stack.of}</span>}
+            <span className="truncate">{dead ? left : pick && !pick.ok && pick.why ? pick.why : item.why}{item.gone && !dead && <span className="sr-only"> (no longer waits on you)</span>}</span>
             <span className="ml-auto shrink-0 pl-2 text-meta tabular-nums text-fg-4">{short(item.at, now)}</span>
           </span>
         </span>
