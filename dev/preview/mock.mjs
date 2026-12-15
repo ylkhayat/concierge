@@ -4331,6 +4331,10 @@ http
             here: true,
           },
           { name: 'LINEAR_API_KEY', label: 'Linear', here: false },
+          ,
+          { name: 'LINEAR_APP_CLIENT_ID', label: 'Linear app: client id', here: false },
+          { name: 'LINEAR_APP_CLIENT_SECRET', label: 'Linear app: client secret', here: false },
+          { name: 'LINEAR_APP_WEBHOOK_SECRET', label: 'Linear app: webhook secret', here: false },
         ])
       if (p === '/method')
         return json(res, {
