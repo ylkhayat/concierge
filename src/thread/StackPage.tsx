@@ -900,7 +900,48 @@ export function StackPage({
         </div>
       }
       composer={
-        members.length > 0 && (
+        members.length > 0 &&
+        (nx ? (
+          // the new design: the PR page's box (its field, a line saying where it goes, Send at the end)
+          <div className="work-box">
+            <div className="work-ta">
+              <textarea
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+                onKeyDown={(e) => {
+                  if (sendKey(e)) {
+                    e.preventDefault()
+                    say()
+                  }
+                }}
+                placeholder="Tell the stack: one agent works it through, bottom first…"
+                aria-label="A message to the whole stack"
+                className="resize-none text-body outline-none placeholder:text-fg-4"
+              />
+            </div>
+            <span className="work-slot work-note">
+              {saying.error ? (
+                <Why>{saying.error}</Why>
+              ) : (
+                `To all ${to.length} pull request${to.length === 1 ? '' : 's'}, bottom first`
+              )}
+            </span>
+            <div className="work-sendslot">
+              <Btn
+                variant="primary"
+                size="sm"
+                icon={Send}
+                act={saying}
+                why="none"
+                disabled={!words.trim() || !to.length}
+                onClick={say}
+                tip="Send (Enter)"
+              >
+                Send
+              </Btn>
+            </div>
+          </div>
+        ) : (
           <Box>
             {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
             <div className="flex items-end gap-2">
@@ -933,7 +974,7 @@ export function StackPage({
             </div>
             <Why className="mt-1">{saying.error}</Why>
           </Box>
-        )
+        ))
       }
       tabs={[
         ...(card
