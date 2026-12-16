@@ -41,6 +41,7 @@ import { config } from './config.ts'
 import { coverage, obligations } from './readiness.ts'
 import { complianceFor, orgs, planOrg, type Org } from './orgs.ts'
 import { getMe, gh, ghSend, graphql } from './github.ts'
+import { whyEnded } from './outcome.ts'
 export * from './planOps.ts'
 
 const all = () => (state.plans ??= {})
@@ -549,14 +550,25 @@ export function quickSince(messages: Plan['messages']): string {
     .join('\n')}`
 }
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
-export async function talk(id: string, text: string) {
+export async function talk(id: string, text: string, again = false) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
   const first = !p.sessionId
   const quick = quickSince(p.messages)
-  step(p) // the whole turn is one step back
-  p.messages.push({ who: 'you', text, at: new Date().toISOString() })
+  // (again: the same message, its session gone: it is already in the conversation and its step already taken)
+  if (!again) {
+    step(p) // the whole turn is one step back
+    p.messages.push({ who: 'you', text, at: new Date().toISOString() })
+  }
+  // a new session after the old one was lost (another machine of the fleet, or cleaned up): the conversation so far
+  const earlier = again
+    ? `Your earlier session is gone, so here is the conversation so far, oldest first:\n${p.messages
+        .slice(-17, -1)
+        .filter((m) => !m.quick)
+        .map((m) => `${m.who === 'you' ? 'Them' : 'You'}: ${m.text.replace(/\s+/g, ' ').slice(0, 900)}`)
+        .join('\n')}\n\n---\n\n`
+    : ''
   // its last questions and suggestions are answered by this message: the reply brings new ones
   Object.assign(p, {
     busy: true,
@@ -623,7 +635,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const prompt = `${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const prompt = `${earlier}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(
@@ -763,7 +775,20 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     save()
   }
   child.on('error', (e) => finish(e.message))
-  child.on('close', (code) => finish(code ? err || `it stopped (${code})` : undefined))
+  child.on('close', (code) => {
+    // its session is gone (resumed on a machine that never had it, or cleaned up): once, the same message in a new one
+    if (code && !again && !reply.trim() && whyEnded('x', err) === 'session-gone') {
+      done = true
+      Object.assign(p, { busy: false, live: undefined, sessionId: undefined })
+      save()
+      void talk(id, text, true).catch((e: Error) => {
+        Object.assign(p, { busy: false, error: e.message })
+        save()
+      })
+      return
+    }
+    finish(code ? err || `it stopped (${code})` : undefined)
+  })
 }
 
 // --- into Linear ---------------------------------------------------------------------------------
