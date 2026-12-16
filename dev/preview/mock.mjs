@@ -1575,6 +1575,13 @@ http
         explained: true,
       })
     if (/^\/prs\/[^/]+\/domain$/.test(p) && req.method === 'POST') return json(res, { ok: true })
+    // a whole stack's PRs and the files each changes (the board reads what each does for the work from them)
+    if (p === '/stacks/files')
+      return json(res, [
+        { number: 103, files: ['src/MemberRow.tsx', 'server/seats.ts'] },
+        { number: 107, files: ['server/billing/invoice.ts'] },
+        { number: 111, files: ['server/seats.ts', 'server/log.ts'] },
+      ])
     // a whole stack's product lens: written (MOCK_NODOMAIN=1: none yet)
     if (p === '/stacks/domain')
       return json(

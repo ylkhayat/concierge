@@ -469,6 +469,29 @@ export function startSelfCheck() {
     })
     return { key: `stack:${line[0].repo}#${line[0].number}`, ps, sha: ps.map((q) => q.headSha.slice(0, 12)).join('.') }
   }
+  // each PR's changed files, for the board to say which part of the work each PR serves; read once per head commit
+  const filesKept = new Map<string, string[]>()
+  app.get('/stacks/files', async (c) => {
+    const s = stackOf(c.req.query('pr') ?? '')
+    if (!s) return c.json({ error: 'unknown PR' }, 404)
+    const out = await Promise.all(
+      s.ps.map(async (p) => {
+        const k = `${p.id}@${p.headSha}`
+        if (!filesKept.has(k)) {
+          const fs = await gh<{ filename: string }[]>(`/repos/${p.repo}/pulls/${p.number}/files?per_page=100`).catch(
+            () => undefined,
+          )
+          if (!fs) return { number: p.number, files: undefined }
+          filesKept.set(
+            k,
+            fs.map((f) => f.filename),
+          )
+        }
+        return { number: p.number, files: filesKept.get(k) }
+      }),
+    )
+    return c.json(out)
+  })
   app.get('/stacks/domain', async (c) => {
     const s = stackOf(c.req.query('pr') ?? '')
     if (!s) return c.json({ error: 'unknown PR' }, 404)

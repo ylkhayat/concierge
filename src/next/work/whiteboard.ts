@@ -44,6 +44,7 @@ export type WNode = {
   endorse?: { login: string; avatar?: string }[] // the map (mindmap.ts): the Term it is; who stands behind a concern
   bar?: import('./feedback.ts').ConcernState[]
   people?: { login: string; avatar?: string; state: string }[] // the Review's head: one segment per concern, who reviews
+  prs?: import('./stackRoles.ts').Pinned[] // a whole stack's page: the PRs that serve this part, coloured by what they do
 }
 
 // --- the components' boxes -------------------------------------------------------------------------------------------

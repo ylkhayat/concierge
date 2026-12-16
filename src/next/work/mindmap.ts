@@ -11,6 +11,7 @@ import type { Domain } from '../../../server/domain.ts'
 import { gistOf, roundsOf, severityOf } from './brief.ts'
 import { settled, type Concern } from './feedback.ts'
 import type { Tone, WNode } from './whiteboard.ts'
+import { ROLES, ROLE_WORD, type Role } from './stackRoles.ts'
 
 export type Lens = 'business' | 'technical'
 export type TermKind =
@@ -106,7 +107,7 @@ export type MapInput = {
   ci?: Tone
   forward?: { title: string; recommended?: boolean; steps: string[] }[] // the ways forward the agent offers (its next moves)
   forwardPanel?: boolean // the ways show in the Next panel (Next.tsx): here one closed box that points there, not each way again
-  stack?: { number: number; title: string; here: boolean }[] // the PRs it is stacked with, bottom to top
+  stack?: { number: number; title: string; here: boolean; role?: Role }[] // the PRs it is stacked with, bottom to top (with roles: a whole stack's page, grouped by what each does for the work)
   write?: { business?: { label: string; go: () => void }; technical?: { label: string; go: () => void } } // what makes a missing lens
 }
 
@@ -233,17 +234,36 @@ export function mapOf(x: MapInput): Term {
         outcome,
         ...(x.stack && x.stack.length > 1
           ? [
-              T('stack', `Stack of ${x.stack.length}`, 'pr', {
-                flow: 'chain',
-                parts: x.stack.map((s) =>
-                  T(
-                    `stack/${s.number}`,
-                    `#${s.number} ${termOf(s.title.replace(/^\w+(\([^)]*\))?!?:\s*/, ''), 5)}`,
-                    'pr',
-                    { does: line(s.title), ...(s.here && { change: 'changed' as const }) },
-                  ),
-                ),
-              }),
+              T(
+                'stack',
+                `Stack of ${x.stack.length}`,
+                'pr',
+                x.stack.some((s) => s.role)
+                  ? {
+                      flow: 'row',
+                      parts: ROLES.flatMap((r) => {
+                        const of = x.stack!.filter((s) => s.role === r)
+                        return of.length
+                          ? [
+                              T(`stack/${r}`, ROLE_WORD[r], 'pr', {
+                                does: of.map((s) => `#${s.number} ${line(s.title)}`).join('; '),
+                              }),
+                            ]
+                          : []
+                      }),
+                    }
+                  : {
+                      flow: 'chain',
+                      parts: x.stack.map((s) =>
+                        T(
+                          `stack/${s.number}`,
+                          `#${s.number} ${termOf(s.title.replace(/^\w+(\([^)]*\))?!?:\s*/, ''), 5)}`,
+                          'pr',
+                          { does: line(s.title), ...(s.here && { change: 'changed' as const }) },
+                        ),
+                      ),
+                    },
+              ),
             ]
           : []),
       ],

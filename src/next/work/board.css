@@ -817,6 +817,39 @@
   gap: 0.25rem;
   margin-left: auto;
 }
+/* a whole stack's page: the PRs that serve a part, each its number on a soft fill of its role's colour (no outline) */
+.xb-prs {
+  display: inline-flex;
+  flex: none;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.xb-prs > i {
+  --r: var(--accent);
+  min-width: 1.75rem;
+  border-radius: 0.375rem;
+  background: color-mix(in oklch, var(--r) 18%, transparent);
+  padding: 0 0.3125rem;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.125rem;
+  color: color-mix(in oklch, var(--r) 70%, var(--fg-1));
+}
+.xb-prs > i[data-role='prep'],
+.stack-role[data-role='prep'] {
+  --r: var(--st-run);
+}
+.xb-prs > i[data-role='check'],
+.stack-role[data-role='check'] {
+  --r: var(--st-ok);
+}
+.xb-prs > i[data-role='side'],
+.stack-role[data-role='side'] {
+  --r: var(--st-wait);
+}
 /* a reviewer's word as a dot at the picture's corner (no ring) */
 .xb-face[data-v]::after {
   content: '';

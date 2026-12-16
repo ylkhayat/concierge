@@ -21,6 +21,7 @@ import { useDiscussions, useWork, useWorkFeed, withTurns, type Discussions } fro
 import { Board } from './Board.tsx'
 import { concernsOf } from './feedback.ts'
 import { mapNodes, mapOf, type Lens } from './mindmap.ts'
+import { rolesOf } from './stackRoles.ts'
 import { useSend } from './parts.tsx'
 import { Vitals } from './Picture.tsx'
 import type { Slide } from './slides.ts'
@@ -121,6 +122,23 @@ export function StackLayout<Id extends string>({
   })
   const intent = viewOf<Intent>(talks.d?.intent),
     understanding = viewOf<Understanding>(talks.d?.understanding)
+  // what each PR does for the work: from its title's type and the files it changes against the files the Solution names
+  const files = useApi<{ number: number; files?: string[] }[]>(bottom && `/stacks/files?pr=${enc(bottom.id)}`, {
+    staleTime: 300_000,
+  }).data
+  const claimed = useMemo(() => (understanding?.points ?? []).flatMap((p) => (p.file ? [p.file] : [])), [understanding])
+  const roles = useMemo(
+    () =>
+      rolesOf(
+        members.map((p) => ({
+          number: p.number,
+          title: p.title,
+          files: files?.find((f) => f.number === p.number)?.files,
+        })),
+        claimed,
+      ),
+    [members, files, claimed],
+  )
   const nodes = useMemo(() => {
     const red = members.flatMap((p) =>
       (p.ci?.failing ?? []).map((f) => ({ name: `#${p.number} ${f}`, tone: 'fail' as const })),
@@ -135,7 +153,7 @@ export function StackLayout<Id extends string>({
       ci: red.length ? 'fail' : members.every((p) => p.ci?.state === 'success') ? 'ok' : undefined,
       forwardPanel: true,
       forward: [],
-      stack: members.map((p) => ({ number: p.number, title: p.title, here: false })),
+      stack: members.map((p, i) => ({ number: p.number, title: p.title, here: false, role: roles.all[i].role })),
       write: {
         business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() },
         technical: { label: 'Write it', go: () => void write.run() },
@@ -145,8 +163,20 @@ export function StackLayout<Id extends string>({
     const concerns = members.flatMap((p) =>
       concernsOf(p).map((c) => ({ ...c, key: `${p.number}:${c.key}`, words: `#${p.number} ${c.words}` })),
     )
-    return mapNodes(root, concerns, lens).nodes
-  }, [lens, name, intent, understanding, members, dom.data]) // eslint-disable-line react-hooks/exhaustive-deps
+    // each part carries the PRs that serve it: a step, the PRs that change its file; the stack's groups, their PRs;
+    // the Checks, the PRs that check
+    return mapNodes(root, concerns, lens).nodes.map((n) => {
+      const role = /^stack\/(prep|core|check|side)$/.exec(n.key)?.[1]
+      const prs = role
+        ? roles.all.filter((x) => x.role === role)
+        : n.key === 'solution/gives/check'
+          ? roles.all.filter((x) => x.role === 'check')
+          : n.key.startsWith('solution/process/') && n.term?.proof?.[0]
+            ? roles.on(n.term.proof[0].file)
+            : []
+      return prs.length ? { ...n, prs } : n
+    })
+  }, [lens, name, intent, understanding, members, dom.data, roles]) // eslint-disable-line react-hooks/exhaustive-deps
   const send = useSend()
   const pair = useArm()
   const card = {
