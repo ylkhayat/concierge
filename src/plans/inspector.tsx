@@ -2,7 +2,8 @@
 import { ExternalLink, GitBranch, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Kind, Op, Plan, PlanNode } from '../../server/plans.ts'
-import { LATER } from '../../server/planOps.ts'
+import { LATER, TBD } from '../../server/planOps.ts'
+import { Tabs } from '../components/Tabs.tsx'
 import { Button } from '../design/Button.tsx'
 import { Menu } from '../design/Menu.tsx'
 import { designNow } from '../lib.ts'
@@ -105,6 +106,21 @@ export function Inspector({
               </Button>
             )}
           </div>
+        )}
+        {/* must-have or nice to have: the planner's call, yours to reshape (the forecast reads the must-haves first) */}
+        {n.kind === 'ticket' && designNow() === 'next' && (
+          <Row label="Needed">
+            <Tabs
+              size="sm"
+              label="Needed"
+              value={n.moscow === 'must' || !n.moscow ? 'must' : 'nice'}
+              onChange={(v) => set({ moscow: v === 'must' ? 'must' : 'could' })}
+              options={[
+                { id: 'must', label: 'Must' },
+                { id: 'nice', label: 'Nice to have' },
+              ]}
+            />
+          </Row>
         )}
         {n.kind === 'ticket' && <MoveControls p={p} n={n} onMove={onMove} />}
         <fieldset className="space-y-3">
@@ -433,37 +449,41 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
             </Menu>
           </Row>
         )}
-        {people.length > 0 && (
-          <Row label="Owner">
-            <Menu
-              variant="ghost"
-              size="sm"
-              label="Owner"
-              align="end"
-              items={[
-                {
-                  id: '',
-                  label: 'Anyone',
-                  onSelect: () => n.assignee && onMove({ op: 'move', id: n.id, assignee: null, assigneeId: null }),
-                },
-                ...people.map((name) => ({
-                  id: name,
-                  label: name,
-                  onSelect: () =>
-                    n.assignee !== name &&
-                    onMove({
-                      op: 'move',
-                      id: n.id,
-                      assignee: name,
-                      assigneeId: p.members?.find((x) => x.name === name)?.id ?? null,
-                    }),
-                })),
-              ]}
-            >
-              {n.assignee ?? 'Anyone'}
-            </Menu>
-          </Row>
-        )}
+        <Row label="Owner">
+          <Menu
+            variant="ghost"
+            size="sm"
+            label="Owner"
+            align="end"
+            items={[
+              {
+                id: '',
+                label: 'Anyone',
+                onSelect: () => n.assignee && onMove({ op: 'move', id: n.id, assignee: null, assigneeId: null }),
+              },
+              // nobody named yet, and said so: no one in Linear until it is decided
+              {
+                id: TBD,
+                label: 'To be decided',
+                onSelect: () => n.assignee !== TBD && onMove({ op: 'move', id: n.id, assignee: TBD, assigneeId: null }),
+              },
+              ...people.map((name) => ({
+                id: name,
+                label: name,
+                onSelect: () =>
+                  n.assignee !== name &&
+                  onMove({
+                    op: 'move',
+                    id: n.id,
+                    assignee: name,
+                    assigneeId: p.members?.find((x) => x.name === name)?.id ?? null,
+                  }),
+              })),
+            ]}
+          >
+            {n.assignee === TBD ? 'To be decided' : (n.assignee ?? 'Anyone')}
+          </Menu>
+        </Row>
         <Row label={cut ? 'Cut to Later' : 'In the plan'}>
           <Button variant="ghost" size="sm" onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })}>
             {cut ? 'Restore it' : 'Cut it to Later'}

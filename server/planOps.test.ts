@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apply, applyAll, BOARD, LATER, type Plan } from './planOps.ts'
+import { apply, applyAll, BOARD, LATER, TBD, type Plan } from './planOps.ts'
 
 const plan = (): Plan => ({
   id: 'p',
@@ -113,4 +113,28 @@ test('linear-write: a Linear write of its own goes in the draft, and changes not
   )
   assert.equal(p.nodes.length, 0)
   assert.ok(!apply(p, { op: 'linear-write', mutation: 'customViewCreate' } as never, 'agent')) // no input: nothing to make
+})
+
+test('to be decided: open decisions are kept as said, and an owner TBD is nobody in Linear', () => {
+  const p = plan()
+  assert.equal(
+    apply(
+      p,
+      {
+        op: 'tbd',
+        items: [
+          { what: 'Who builds it', under: 'g' },
+          { what: 'Who does the DPIA', under: 'nope' },
+        ],
+      },
+      'agent',
+    ),
+    true,
+  )
+  assert.deepEqual(p.tbd, [{ what: 'Who builds it', under: 'g' }, { what: 'Who does the DPIA' }])
+  apply(p, { op: 'tbd', items: [] }, 'agent')
+  assert.equal(p.tbd, undefined)
+  const q = applyAll(p, [{ op: 'move', id: 'L-1', assignee: TBD, assigneeId: 'u1' }])
+  const n = q.nodes.find((x) => x.id === 'L-1')!
+  assert.deepEqual([n.assignee, n.assigneeId], [TBD, undefined])
 })

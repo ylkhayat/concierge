@@ -101,7 +101,8 @@ export function planStream(
   // the rest: the people on it, named ones first (an assigned ticket waits for its own person), then as many unnamed
   // as the plan's people count leaves; whoever is free first takes the most valuable ticket that is ready for them
   const left = orderOf(tickets).filter((t) => t.state?.type !== 'completed' && t.state?.type !== 'canceled')
-  const named = [...new Set(left.map((t) => t.assignee).filter((x): x is string => !!x))]
+  // an owner to be decided (TBD) is nobody yet: anyone free takes it
+  const named = [...new Set(left.map((t) => t.assignee).filter((x): x is string => !!x && x !== 'TBD'))]
   const lanes = [
     ...named,
     ...Array.from(
@@ -113,7 +114,7 @@ export function planStream(
   const waits = (t: PlanNode) =>
     links.filter((l) => l.to === t.id && left.some((x) => x.id === l.from)).map((l) => l.from)
   const after = (t: PlanNode) => Math.max(0, ...waits(t).map((w) => slots.get(w)?.end ?? 0))
-  const fits = (t: PlanNode, lane: string) => !t.assignee || t.assignee === lane
+  const fits = (t: PlanNode, lane: string) => !t.assignee || t.assignee === 'TBD' || t.assignee === lane
   const todo = [...left]
   for (let guard = 0; todo.length && guard < 10_000; guard++) {
     const ready = todo.filter((t) => waits(t).every((w) => slots.has(w)))

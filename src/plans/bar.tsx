@@ -12,6 +12,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { Pop } from '../next/kit/Pop.tsx'
 import { Part, Stat } from './panel.tsx'
 import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
+import { mustOnly, workLeft } from './must.ts'
 
 // --- where the plan stands: brief, shape, slice, fit, Linear -----------------------------------------------------------
 export type Stage = { id: string; label: string; done: boolean; ask?: string; hint: string }
@@ -276,24 +277,31 @@ export function verdictOf(p: Plan): { verdict: string; tone: 'ok' | 'bad' | 'non
   const people = p.people ?? Math.max(1, pr?.members ?? 1),
     pace = p.pace ?? 5
   const f = forecast(p.nodes, people, pace, Date.now(), p.links)
+  // the must-haves alone: what the dates and the appetite are held to, when some of the plan is only nice to have
+  const fm = forecast(mustOnly(p.nodes), people, pace, Date.now(), p.links),
+    nice = fm.total < f.total,
+    due = nice ? fm.at : f.at
   const target = Date.parse(pr?.targetDate ?? '') || undefined
   const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
-  const late = target ? Math.ceil((f.at - target) / DAY) : undefined
-  const over = appetiteEnd ? Math.ceil((f.at - appetiteEnd) / DAY) : undefined
+  const late = target ? Math.ceil((due - target) / DAY) : undefined
+  const over = appetiteEnd ? Math.ceil((due - appetiteEnd) / DAY) : undefined
   const span = (d: number) =>
     d >= 10 ? ((w) => `${w} week${w === 1 ? '' : 's'}`)(Math.round(d / 7)) : `${d} day${d === 1 ? '' : 's'}`
   if (over !== undefined)
     return {
       verdict:
         over > 0
-          ? `${span(over)} over the ${p.appetite!.weeks}-week appetite`
-          : `Fits the ${p.appetite!.weeks}-week appetite`,
+          ? `${nice ? 'Must-haves ' : ''}${span(over)} over the ${p.appetite!.weeks}-week appetite`
+          : `${nice ? 'Must-haves fit' : 'Fits'} the ${p.appetite!.weeks}-week appetite`,
       tone: over > 0 ? 'bad' : 'ok',
     }
   if (late !== undefined)
-    return { verdict: late > 0 ? `${span(late)} late` : 'On track', tone: late > 0 ? 'bad' : 'ok' }
+    return {
+      verdict: `${nice ? 'Must-haves ' : ''}${late > 0 ? `${span(late)} late` : nice ? 'on track' : 'On track'}`,
+      tone: late > 0 ? 'bad' : 'ok',
+    }
   return {
-    verdict: `About ${Math.ceil(f.weeks)} week${Math.ceil(f.weeks) === 1 ? '' : 's'} of work left`,
+    verdict: workLeft(f.weeks, nice ? fm.weeks : undefined),
     tone: 'none',
   }
 }
@@ -343,11 +351,15 @@ export function PlanBar({
   const people = p.people ?? Math.max(1, pr?.members ?? 1),
     pace = p.pace ?? 5
   const f = forecast(p.nodes, people, pace, Date.now(), p.links)
+  // the must-haves alone: what the dates and the appetite are held to, when some of the plan is only nice to have
+  const fm = forecast(mustOnly(p.nodes), people, pace, Date.now(), p.links),
+    nice = fm.total < f.total,
+    due = nice ? fm.at : f.at
   const target = Date.parse(pr?.targetDate ?? '') || undefined
   const appetiteEnd = p.appetite ? Date.parse(p.appetite.from) + p.appetite.weeks * 7 * DAY : undefined
   // how far over, in days (exact: a day over is over), said in weeks once it is more than one
-  const late = target ? Math.ceil((f.at - target) / DAY) : undefined
-  const over = appetiteEnd ? Math.ceil((f.at - appetiteEnd) / DAY) : undefined
+  const late = target ? Math.ceil((due - target) / DAY) : undefined
+  const over = appetiteEnd ? Math.ceil((due - appetiteEnd) / DAY) : undefined
   const span = (d: number) =>
     d >= 10 ? ((w) => `${w} week${w === 1 ? '' : 's'}`)(Math.round(d / 7)) : `${d} day${d === 1 ? '' : 's'}`
   const bad = (over ?? late ?? 0) > 0,
@@ -355,13 +367,15 @@ export function PlanBar({
   const verdict =
     over !== undefined
       ? over > 0
-        ? `${span(over)} over the ${p.appetite!.weeks}-week appetite`
-        : `Fits the ${p.appetite!.weeks}-week appetite`
+        ? `${nice ? 'Must-haves ' : ''}${span(over)} over the ${p.appetite!.weeks}-week appetite`
+        : `${nice ? 'Must-haves fit' : 'Fits'} the ${p.appetite!.weeks}-week appetite`
       : late !== undefined
         ? late > 0
-          ? `${span(late)} late`
-          : 'On track'
-        : `About ${Math.ceil(f.weeks)} week${Math.ceil(f.weeks) === 1 ? '' : 's'} of work left`
+          ? `${nice ? 'Must-haves ' : ''}${span(late)} late`
+          : nice
+            ? 'Must-haves on track'
+            : 'On track'
+        : workLeft(f.weeks, nice ? fm.weeks : undefined)
   const pct = f.total ? Math.round((100 * f.done) / f.total) : 0
   // (the new design: one line each, the name at its start and the control at its end, all the controls one width)
   const line = nx
