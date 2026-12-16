@@ -27,9 +27,10 @@ ARG COPILOT_VERSION=1.0.112
 ARG GEMINI_CLI_VERSION=0.72.0
 ARG CRIT_VERSION=v0.23.0
 
+# bubblewrap, socat and ripgrep (about 7 MB) are for the opt-in agent sandbox (docs/sandbox.md); nothing uses them until it is on
 # git for worktrees, procps for the Running gauge (ps), util-linux for setpriv, curl for the healthcheck, bc for agents' shell math
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl git gnupg openssh-client procps util-linux jq python3 make bc \
+      ca-certificates curl git gnupg openssh-client procps util-linux jq python3 make bc bubblewrap socat ripgrep \
   && install -d -m 0755 /etc/apt/keyrings \
   && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
