@@ -10,6 +10,7 @@ import { LinearAgent, SharedKeys } from '../components/MachinesSettings.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { Button } from '../design/Button.tsx'
 import { api } from '../lib.ts'
+import { adv, useBasic } from '../level.ts'
 import { ago } from '../time.ts'
 import { Toggle } from '../ui/settings.tsx'
 import type { SaveConfig, SettingsTab } from './shared.ts'
@@ -86,6 +87,7 @@ function GitHub({ go }: { go: (t: SettingsTab) => void }) {
 
 function Linear({ setup, saveConfig }: { setup?: SetupView; saveConfig: SaveConfig }) {
   const x = setup?.config.exec
+  const basic = useBasic()
   return (
     <>
       <Lead
@@ -93,7 +95,7 @@ function Linear({ setup, saveConfig }: { setup?: SetupView; saveConfig: SaveConf
         writes="It moves a ticket’s status as the work moves, and comments only when you publish."
       />
       <SharedKeys only={(n) => n === 'LINEAR_API_KEY'} heading="Key" />
-      {x && (
+      {x && !basic && (
         <div className={LIST}>
           <Line
             icon={ArrowLeftRight}
@@ -113,13 +115,15 @@ function Linear({ setup, saveConfig }: { setup?: SetupView; saveConfig: SaveConf
           </Line>
         </div>
       )}
-      <LinearAgent>
-        <SharedKeys
-          only={(n) => n.startsWith('LINEAR_APP_')}
-          heading="Its three keys"
-          hint="From the application’s page in Linear."
-        />
-      </LinearAgent>
+      {!basic && (
+        <LinearAgent>
+          <SharedKeys
+            only={(n) => n.startsWith('LINEAR_APP_')}
+            heading="Its three keys"
+            hint="From the application’s page in Linear."
+          />
+        </LinearAgent>
+      )}
     </>
   )
 }
@@ -135,7 +139,9 @@ export function Integrations({
   go: (t: SettingsTab) => void
   toast: (msg: string, kind?: 'ok' | 'error') => void
 }) {
-  const [at, setAt] = useState<Page>(() => (sessionStorage.getItem(KEY) as Page | null) ?? 'github')
+  const basic = useBasic()
+  const [picked, setAt] = useState<Page>(() => (sessionStorage.getItem(KEY) as Page | null) ?? 'github')
+  const at = basic && picked === 'tools' ? 'github' : picked
   const pick = (p: Page) => {
     setAt(p)
     try {
@@ -157,7 +163,7 @@ export function Integrations({
         options={[
           { id: 'github', label: 'GitHub' },
           { id: 'linear', label: 'Linear' },
-          { id: 'tools', label: 'Agent tools' },
+          ...adv<{ id: Page; label: string }>(basic, { id: 'tools', label: 'Agent tools' }),
         ]}
       />
       {pages[at]}
