@@ -504,10 +504,13 @@ dialog.palette::backdrop {
     inset 0 0 0 1px color-mix(in oklch, var(--sel-tint, var(--accent)) 40%, transparent),
     var(--e1);
 }
-/* a stack in a list (next/inbox/Rows.tsx): one group, a line that opens it and its PRs on one spine. Its page open, the
-   whole group is the selection: one wash, no outline; a PR of it opened is its own selected row inside */
+/* a stack in a list (next/inbox/Rows.tsx): one group, a line that opens it and then its PRs. Its page open, the whole
+   group is the selection (one wash, no outline); a PR of it opened is its own selected row inside. The padding makes
+   the rows' corners concentric with the group's */
 .stack-group {
-  border-radius: var(--radius-card);
+  border-radius: calc(var(--radius-ctl) + 0.25rem);
+  padding: 0.25rem;
+  margin: 0 -0.25rem;
 }
 .stack-group[data-open] {
   background: color-mix(in oklab, var(--accent) 9%, var(--surface-1));
@@ -527,23 +530,6 @@ dialog.palette::backdrop {
 }
 .stack-group[data-open] .stack-head > svg:first-child {
   color: var(--accent-text);
-}
-.stack-spine {
-  position: relative;
-  padding-left: 0.5rem;
-}
-.stack-spine::before {
-  content: '';
-  position: absolute;
-  top: 0.625rem;
-  bottom: 0.625rem;
-  left: 0.3125rem;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--line-strong);
-}
-.stack-group[data-open] .stack-spine::before {
-  background: color-mix(in oklch, var(--accent) 55%, transparent);
 }
 /* a click lights its row at once, in the click's frame (the row it leaves still fades back) */
 .sel-row,

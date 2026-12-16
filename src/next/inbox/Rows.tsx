@@ -140,8 +140,7 @@ export function Section({
   pickOf?: (item: Shown) => Pick
   left?: string // Work: what a row that left the list says in place of its words (it can't be opened any more)
 }) {
-  // Work: a stack of two or more is one group: a line that opens the whole stack's page, then its pull requests on one
-  // spine. With its page open the group is the selection (one wash over all of it); a PR of it opened is its own row
+  // Work: a stack of two or more is one group: a line that opens the whole stack's page, then its pull requests. With its page open the group is the selection (one wash over all of it); a PR of it opened is its own row
   const out: ReactNode[] = []
   for (let at = 0; at < rows.length; at++) {
     const i = rows[at]
@@ -180,7 +179,7 @@ export function Section({
           </span>
           <ChevronRight aria-hidden className="size-3.5 shrink-0" />
         </a>
-        <ul className="stack-spine space-y-px">{group.map(row)}</ul>
+        <ul className="space-y-px">{group.map(row)}</ul>
       </li>,
     )
   }
