@@ -89,16 +89,6 @@ const KNOBS: Knob[] = [
     reset: (u) => ({ config: { providers: { ...u.providers, budgets: undefined } } }),
   },
   {
-    id: 'transport',
-    label: 'Gemini and Copilot over ACP',
-    page: 'accounts',
-    value: (u) =>
-      n(u.providers?.transport)
-        ? list(Object.entries(u.providers!.transport!).map(([a, t]) => `${a}: ${t}`))
-        : undefined,
-    reset: (u) => ({ config: { providers: { ...u.providers, transport: undefined } } }),
-  },
-  {
     id: 'pause',
     label: 'Pause agents at',
     page: 'accounts',

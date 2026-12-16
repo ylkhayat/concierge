@@ -1,17 +1,13 @@
-// OpenTelemetry for agent runs (server/otel.ts is the receiver; dev/spikes/otel/FINDINGS.md the research). OFF by
-// default: nothing listens and no child's env changes unless config `telemetry: 'on'` or CONCIERGE_OTEL=1. When on, a
-// listener of its own on 127.0.0.1 (never the app port, like hooks.ts) takes what each agent CLI reports, and
-// spawnAgent adds envForRun(runId, port)[kind] to that child's env (providers.ts).
+// OpenTelemetry for agent runs (server/otel.ts is the receiver; dev/spikes/otel/FINDINGS.md the research). Always on:
+// a listener of its own on 127.0.0.1 (never the app port, like hooks.ts), started at boot, takes what each agent CLI
+// reports (numbers only, content dropped), and spawnAgent adds envForRun(runId, port)[kind] to that child's env
+// (providers.ts). A child gets none of it only when the listener could not start.
 import { randomBytes } from 'node:crypto'
 import type { Server } from 'node:http'
 import { serve } from '@hono/node-server'
-import { config, addTokens } from './store.ts'
-import { setting } from './paths.ts'
+import { addTokens } from './store.ts'
 import { createStore, envForRun, otelApp, overBudget, type Cli, type Record_ } from './otel.ts'
 import type { ProviderId } from './providers.ts'
-
-/** On unless turned off (config telemetry 'off', or CONCIERGE_OTEL=0): numbers only, over a loopback listener. */
-export const telemetryOn = () => setting('OTEL') !== '0' && config.telemetry !== 'off'
 
 type Run = { provider: ProviderId; kind: string; capUsd?: number; abort: () => void; tripped?: boolean }
 const runs = new Map<string, Run>()
@@ -23,7 +19,7 @@ const lately: { runId: string; provider: string; usd: number; input: number; out
  * of truth wherever it is known, so OTel NEVER touches the dollars in the store.
  *  - Claude: reports cost and tokens itself. OTel's cost is only a cross-check (kept here, logged when the run ends) and
  *    the live number for the soft cap.
- *  - Copilot: its result line carries no tokens (copilotTranslator), so the tokens from its spans fill that gap through
+ *  - Copilot: its result line carries no tokens (acpTranslator: its updates carry none), so the tokens from its spans fill that gap through
  *    addTokens (tokens only: no dollars, no run count; the AIU is not money). This is the one writer into the store.
  *  - Gemini: tokens already come from its own output, and it reports no cost: the OTel numbers are cross-check only.
  *  - Codex gets no OTel env at all.
@@ -43,8 +39,8 @@ export const store = createStore(write)
 
 let server: Server | undefined
 let bound = 0
-/** Start the listener on 127.0.0.1 (once). Port: CONCIERGE_OTEL_PORT, else any free one. Resolves with the port. */
-export function startTelemetry(port = Number(setting('OTEL_PORT') ?? 0)): Promise<number> {
+/** Start the listener on 127.0.0.1 (once). Port: any free one unless given (tests). Resolves with the port. */
+export function startTelemetry(port = 0): Promise<number> {
   if (server) return Promise.resolve(bound)
   return new Promise((resolve, reject) => {
     const s = serve({ fetch: otelApp({ store }).fetch, port, hostname: '127.0.0.1' }, (info) => {
@@ -70,9 +66,9 @@ export const telemetryPort = () => (server ? bound : 0)
 export const runIdOf = (id?: string) =>
   id?.replace(/[^\w.-]/g, '_').slice(0, 64) || `a${randomBytes(6).toString('hex')}`
 
-/** What to add to this child's env: nothing at all unless it is on and listening, and nothing for a CLI without OTel env. */
+/** What to add to this child's env: nothing unless the listener is up, and nothing for a CLI without OTel env. */
 export function telemetryEnv(runId: string, kind: string): Record<string, string> {
-  if (!telemetryOn() || !server) return {}
+  if (!server) return {}
   return envForRun(runId, bound)[kind as Cli] ?? {}
 }
 

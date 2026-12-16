@@ -1,5 +1,5 @@
 // --- GitHub webhooks, set up from Settings → Machines (hooks.ts, hookSetup.ts) -----------------------------------------
-import { initSandbox, sandboxOn } from '../sandbox.ts'
+import { initSandbox } from '../sandbox.ts'
 import { linkStoreTypes, writeGate } from '../gate.ts'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
@@ -37,7 +37,7 @@ import { awayHere, repoOfPr, scopeOf } from './scopeView.ts'
 import { execBoard, pollTickets } from './ticketBoard.ts'
 import { app } from './works.ts'
 import { hookPort } from './webhookIntake.ts'
-import { startTelemetry, telemetryOn } from '../telemetry.ts'
+import { startTelemetry } from '../telemetry.ts'
 import { hooked } from './core.ts'
 import { keepKey } from './scopeView.ts'
 import { startHooks } from './webhookIntake.ts'
@@ -124,8 +124,8 @@ export const readUpdateLog = () =>
 export function startWebhookSetup() {
   // the hooks routes: server/routes/hooks.ts
   hooksRoutes(app, { hookPort, hooked, keepKey, startHooks, whoseKey })
-  if (telemetryOn()) void startTelemetry().catch(() => {}) // OpenTelemetry from agent runs, only when switched on (telemetry.ts)
-  if (sandboxOn()) void initSandbox() // the agent sandbox (sandbox.ts), only when switched on; it failing never stops a run
+  void startTelemetry().catch(() => {}) // OpenTelemetry from agent runs (telemetry.ts); failing to listen never stops a run
+  void initSandbox() // the agent sandbox (sandbox.ts); it failing never stops a run
   every('shared keys', () => sharedChanged(applyShared()), 30_000)
   void writeGate()
     .then(() => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])], Object.values(config.repos)))

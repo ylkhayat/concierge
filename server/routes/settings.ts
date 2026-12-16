@@ -72,8 +72,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       stack?: string
       workspaces?: Workspace[]
       linearDesktop?: boolean
-      telemetry?: 'off' | 'on'
-      sandbox?: 'off' | 'log' | 'on'
+      sandbox?: 'log' | 'enforce'
       sandboxHosts?: string[]
       level?: 'basic' | 'advanced'
       terminal?: string
@@ -256,12 +255,11 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       ...(b.terminal && { terminal: b.terminal as 'Terminal' | 'iTerm' }),
       ...(b.workspaces && { workspaces: [...new Set(b.workspaces)] }),
       ...(typeof b.linearDesktop === 'boolean' && { linearDesktop: b.linearDesktop }),
-      ...((b.sandbox === 'off' || b.sandbox === 'log' || b.sandbox === 'on') && { sandbox: b.sandbox }),
+      ...((b.sandbox === 'log' || b.sandbox === 'enforce') && { sandbox: b.sandbox }),
       ...(Array.isArray(b.sandboxHosts) &&
         b.sandboxHosts.every(validHost) && {
           sandboxHosts: [...new Set(b.sandboxHosts.map((h) => h.toLowerCase()))].slice(0, 100),
         }),
-      ...((b.telemetry === 'off' || b.telemetry === 'on') && { telemetry: b.telemetry }),
       ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),
       ...(b.exec && { exec: b.exec }),
