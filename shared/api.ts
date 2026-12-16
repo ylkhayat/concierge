@@ -99,6 +99,8 @@ export const ConfigBody = v.looseObject({
   stack: text,
   workspaces: v.optional(v.array(v.looseObject({}))),
   linearDesktop: flag,
+  /** OpenTelemetry from agent runs (server/telemetry.ts) */
+  telemetry: v.optional(v.picklist(['off', 'on'])),
   /** Basic or Advanced (server/level.ts) */
   level: v.optional(v.picklist(['basic', 'advanced'])),
   terminal: text,
