@@ -1,6 +1,6 @@
 // The live state read into facts (facts.ts holds every rule; this file only gathers what they need). Read, never
 // write, and nothing here waits: it is called on hot paths.
-import { busy, isTree, treeOf } from './actions.ts'
+import { busy } from './actions.ts'
 import type { Facts } from './contract.ts'
 import { isAdrPr, prFact, ticketFact } from './facts.ts'
 import { pendingFor } from './fixes.ts'
@@ -37,7 +37,6 @@ export function factsFor(keys: string[]): Facts {
             defaultBranch: trunk(p),
             busy: busy(p),
             isAdr: isAdrPr(p),
-            tree: !!p.mine && isTree(treeOf(p)), // as straighten-stack's applies asks it
           }),
         )
     } else if (k.startsWith('ticket:')) {

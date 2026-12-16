@@ -1,8 +1,6 @@
-// Publish without a checkout (git 2.44+): each PR's fixes go on through a scratch index (git apply --cached), and the PRs
-// above are restacked with `git replay`, all inside git's object store. Nothing but objects is written, so a stack of 27
-// lands in seconds instead of a checkout per PR. A fix that doesn't apply is left out and said (it goes back to its PR's
-// agent, never holding the push). A PR that conflicts when restacked stays on the old copy of the PR below (said, to rebase
-// by hand); its fixes and those above still land. No agent ever resolves anything inside a Publish.
+// Publish's fixes without a checkout: each PR's fixes go on through a scratch index (git apply --cached) inside git's object
+// store, so nothing but objects is written. A fix that doesn't apply is left out and said (it goes back to its PR's agent,
+// never holding the push). What sits above a PR that moved is restacked afterwards by gh stack (ghstack.ts rebaseStack).
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,30 +46,6 @@ const must = async (cwd: string, args: string[], o?: { env?: NodeJS.ProcessEnv; 
   const r = await run(cwd, args, o)
   if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.err.trim().split('\n').slice(-2).join(' ')}`)
   return r.out.trim()
-}
-
-// git replay came in 2.44; the image builds a newer git (Dockerfile), a machine without it lands through a worktree
-let replayable: Promise<boolean> | undefined
-export const canReplay = () =>
-  (replayable ??= run('.', ['version']).then((r) => {
-    const m = /(\d+)\.(\d+)/.exec(r.out)
-    return !!m && (Number(m[1]) > 2 || (Number(m[1]) === 2 && Number(m[2]) >= 44))
-  }))
-
-/** `from..tip` replayed onto `onto`: the new tip, or undefined on a conflict. replay only reports branches, so the range
- *  ends at a scratch one; 2.44–2.4x print the update, newer ones make it */
-async function replay(repo: string, onto: string, from: string, tip: string, tag: string): Promise<string | undefined> {
-  if (!(await must(repo, ['rev-list', '--count', `${from}..${tip}`])).match(/^[1-9]/)) return onto // nothing of its own
-  const br = `concierge-land/${tag}`
-  await must(repo, ['branch', '-f', br, tip])
-  try {
-    const r = await run(repo, ['replay', '--onto', onto, `${from}..refs/heads/${br}`])
-    if (r.code !== 0) return undefined
-    const line = r.out.split('\n').find((l) => l.startsWith(`update refs/heads/${br} `))
-    return line ? line.split(' ')[2] : await must(repo, ['rev-parse', `refs/heads/${br}`])
-  } finally {
-    await run(repo, ['branch', '-D', br])
-  }
 }
 
 /** One fix (its patch text, one or more commits) on `base`, through a scratch index: the new tip, spent when nothing of
@@ -121,8 +95,9 @@ export async function applyInMemory(
   }
 }
 
-/** Land: fixes on each PR, every PR above one that moved restacked onto it, one atomic push. Says what each step took. */
-export async function landInMemory(
+/** Land the fixes: each PR's on its own tip (a held rebase's result when there is one), then every PR that changed in one
+ *  atomic push, each branch under a lease on the sha it was built from. Says what each step took. */
+export async function landFixes(
   repo: string,
   chain: { number: number; head: string; at?: { from: string; to: string } }[],
   fixes: Fix[][],
@@ -136,30 +111,9 @@ export async function landInMemory(
   const t1 = Date.now(),
     fresh: string[] = [],
     outcomes: Outcome[] = []
-  let stuck: { number: number; why: string } | undefined
-  const contains = (a: string, b: string) => run(repo, ['merge-base', '--is-ancestor', a, b]).then((r) => r.code === 0)
-  // a PR rebased here and held (its rebase came before this Publish in a plan): built from the rebased commit, pushed over GitHub's
-  const at = old.map((o, i) => (chain[i].at?.from === o ? chain[i].at!.to : o))
   for (const [i, p] of chain.entries()) {
-    let cur = at[i]
-    if (i > 0 && !(await contains(fresh[i - 1], at[i]))) {
-      // where this PR's own commits start: the old tip below when it moved in this run; else the head below it last had
-      // (--fork-point, the clone's reflog), so the old copies of the commits below aren't replayed onto their new copies
-      const from =
-        fresh[i - 1] !== at[i - 1]
-          ? at[i - 1]
-          : (
-              await run(repo, ['merge-base', '--fork-point', `refs/remotes/origin/${chain[i - 1].head}`, at[i]])
-            ).out.trim() || (await must(repo, ['merge-base', at[i], fresh[i - 1]]))
-      const moved = await replay(repo, fresh[i - 1], from, at[i], `${chain[0].number}-${i}`)
-      // conflicts: it stays where it is (on the old #below), its fixes still land, and the ones above follow it
-      if (!moved)
-        stuck ??= {
-          number: p.number,
-          why: `#${p.number} conflicts with #${chain[i - 1].number}, so it stays on the old #${chain[i - 1].number}: the rebase takes it from there`,
-        }
-      else cur = moved
-    }
+    // a PR rebased here and held (its rebase came before this Publish in a plan): built from the rebased commit, pushed over GitHub's
+    let cur = p.at?.from === old[i] ? p.at.to : old[i]
     for (const f of fixes[i]) {
       const r = await applyInMemory(repo, cur, f)
       outcomes.push({ id: f.id, state: r.state, ...(r.why && { why: r.why }) })
@@ -168,9 +122,7 @@ export async function landInMemory(
     fresh.push(cur)
   }
   const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
-  say(
-    `Applied ${outcomes.filter((o) => o.state === 'landed').length} fix(es) and restacked ${moved.length} PR(s) in ${secs(t1)}, without a checkout`,
-  )
+  say(`Applied ${outcomes.filter((o) => o.state === 'landed').length} fix(es) in ${secs(t1)}, without a checkout`)
   if (moved.length) {
     const t2 = Date.now()
     await must(repo, [
@@ -183,5 +135,5 @@ export async function landInMemory(
     ])
     say(`Pushed ${moved.length} branch(es) in ${secs(t2)}; ${secs(t0)} in all`)
   }
-  return { old, fresh, outcomes, moved, stuck }
+  return { old, fresh, outcomes, moved }
 }

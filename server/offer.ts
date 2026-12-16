@@ -34,8 +34,8 @@ function prOf(f: Facts, key?: string, n?: number): PrFact | undefined {
 }
 
 // The actions whose registry entry (actions.ts DEFS) asks for a PR of yours, and for its repository on this machine.
-const MINE = new Set(['straighten-stack', 'smart-rebase', 'finalize', 'rerun-ci', 'fix-ci', 'ready'])
-const CLONE = new Set(['link-stack', 'straighten-stack', 'smart-rebase', 'review-stack', 'crit-restart'])
+const MINE = new Set(['merge-stack', 'smart-rebase', 'finalize', 'rerun-ci', 'fix-ci', 'ready'])
+const CLONE = new Set(['smart-rebase', 'review-stack', 'crit-restart'])
 /** Why a registry action has nothing to do on this PR as it is (undefined: it has). Mirrors each DEFS `applies`, as facts. */
 const SPENT: Record<string, (p: PrFact, n: string) => string | undefined> = {
   'smart-rebase': (p, n) =>
@@ -55,8 +55,8 @@ const SPENT: Record<string, (p: PrFact, n: string) => string | undefined> = {
   'rerun-ci': (p, n) =>
     p.ci === 'red' ? undefined : p.ci === 'pending' ? `CI is already running on ${n}` : `no check failed on ${n}`,
   ready: (p, n) => (p.draft ? undefined : `${n} isn't a draft`),
+  'merge-stack': (p, n) => (p.stacked ? undefined : `${n} isn't in a stack on GitHub`),
   'link-stack': (p, n) => (p.unlinked ? undefined : `${n} is already linked into its stack`),
-  'straighten-stack': (p, n) => (p.tree ? undefined : `${n}'s stack is already one line`),
 }
 
 /** The rebase that gets past a conflict, offered in place of the step the conflict blocks. */
@@ -306,16 +306,6 @@ export function rulesOf(f: Facts, ctx: { pr?: string }): Offered[] {
           `#${p.number} is built on another PR, but GitHub doesn't list it in that stack`,
           { act: 'action', action: 'link-stack', pr: p.number, text: `Link #${p.number} into its stack on GitHub` },
         ),
-      )
-  for (const p of prs)
-    if (p.tree)
-      out.push(
-        one(`Restack #${p.number}'s stack into one line`, 'Two of its PRs sit on the same base', {
-          act: 'action',
-          action: 'straighten-stack',
-          pr: p.number,
-          text: `Restack #${p.number}'s stack into one line`,
-        }),
       )
   // An approved ADR with nothing built on it took 20 hours to be noticed: now the approval itself offers the build.
   // Every ADR of the Work must be decided (approved or merged), yours, and with no agent on it.

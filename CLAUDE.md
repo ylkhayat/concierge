@@ -28,7 +28,7 @@ toward it.
   isn't offered again while its fix runs and shortly after; a re-run that fails again, a new head's red, or a fix that
   left nothing is red again. Order in the list: ledger (purple) > the agent needs you > red > the rest (flow.ts viewFlow).
 - **The land passes PRs that wait on you.** A question or a red PR doesn't change while it waits: the land restacks it
-  and goes on to the ready PRs above. Only one working (or about to) stops it.
+  (`gh stack rebase`) and goes on to the ready PRs above. Only one working (or about to) stops it.
 - **Publish wakes no agent.** It lands the ledger and Concierge posts the drafts itself; while they post, those PRs read
   as landing, never as still ready.
 - **A side mission is watched, not waited on.** What an agent leaves running (an eval, a build) shows on Running with
@@ -55,10 +55,17 @@ toward it.
   what older rounds left (cut patches rebuilt, unposted drafts re-listed).
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
-- **Smart publish lands fast, and only a conflict waits on an agent** (server/land.ts, actions.ts landStack): fixes and
-  restacks land in git's object store (`git replay`, a scratch index), no checkout, in seconds. A fix that doesn't apply
-  is left out and goes back to its PR's agent. A PR that conflicts with the one below is then rebased from there up, the
-  agent resolving the conflict, and pushed at the end: one button, no separate rebase to find.
+- **Smart publish lands fast, and only a conflict waits on an agent** (server/land.ts, actions.ts landStack): each PR's fixes
+  go on in git's object store (a scratch index), no checkout, in seconds, each branch pushed under a lease on the sha it was
+  built from. A fix that doesn't apply is left out and goes back to its PR's agent. What sits above a PR that changed is then
+  restacked by `gh stack rebase` (server/ghstack.ts), the agent resolving a conflict: one button, no separate rebase to find.
+- **Stacks are GitHub's.** The stack a PR is in is read from its `stack` object and the Stacks API; linking is the Stacks API
+  (`link-stack`); landing is `merge-stack` (merge-async: GitHub lands everything open below with it and retargets the PR
+  above; the uuid is kept in state so a restart polls the same merge). The cascade is `gh stack rebase` in a scratch clone of
+  Concierge's own (never your checkout's branches), a conflict (exit 3) goes to the agent with the files and the worktree,
+  then `gh stack rebase --continue`. **Never `gh stack push` or `gh stack sync`**: they force-push every branch of the stack
+  from wherever they run, over someone else's push to a middle branch. Concierge pushes each branch itself under
+  `--force-with-lease=<branch>:<sha it last saw>`; a rejected lease stops all of it and names the PR (a test reads the source for it).
 - **Agents take worktrees from the pool** (`concierge-wt <ref>`, server/gate.ts), never `git worktree add`: a reused one, the
   free one closest to the ref, leased to the run until its processes end. Disk stays bounded and packages install once.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
@@ -73,7 +80,7 @@ toward it.
 - **One driver per stack.** While the stack's agent runs, it alone works that stack: per-PR revise runs wait for it, and
   what the person says on any PR of the stack is sent to that agent (or held for it while it is queued).
 - **A stack is pushed together, never alone.** No agent pushes a stack's branches (the push gate refuses it for stacked
-  PRs and stack runs). Publish's land takes every PR's marked fixes, restacks bottom-first and pushes in one atomic push,
+  PRs and stack runs). Publish's land takes every PR's marked fixes, pushes them, restacks what sits above with gh stack, all under leases,
   up to the highest PR that is ready or behind the one below it (`behindBase`). Agents never rebase, restack or
   force-push. Always a rebase, never a merge commit (reviewed PRs too); the person is never asked how a branch
   moves (`gitAsk` hides such steps in a stack). Old `concierge/fix/*` branches on GitHub from before still land if any remain. Typechecks cover only what

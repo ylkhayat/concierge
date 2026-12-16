@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { ciOf, type Check } from './ci.ts'
 import { promisify } from 'node:util'
 import { config, save, state, type Pr, type StackRef } from './store.ts'
+import { membersOf, type StackOf } from './ghstack.ts'
 import { judge, settled, verdictOf } from './judge.ts'
 import { Lru } from './lru.ts'
 import { readFileSync } from 'node:fs'
@@ -1279,42 +1280,55 @@ const STACK_EVERY = 10 * 60_000
 const MAX_DEPTH = 30 // PRs followed each way; `seen` already stops a circle. 12 cut a 24-PR stack into windows that never grouped
 
 /**
- * How a repository's open PRs sit on each other, from ONE list of them: a PR is built on the PR whose head branch is
- * its base. That relation is a tree (several PRs can sit on the same one), so every PR gets:
- *   below  the PR it is built on (none: it sits on the default branch, or on a branch with no open PR)
- *   line   its own line through the tree, bottom to top: everything below it, itself, then up along the oldest PR
- *          built on each (a line needs one way up; the others built on the same PR have lines of their own)
- * Worked out for all of them from the same list, so the PRs of one tree always agree on what is below and above them.
+ * The stacks GitHub itself lists, as lines through the open PRs: a PR's own `stack` object says which stack it is in and
+ * where (position 1 is the bottom); the stack's members, bottom to top, come from the Stacks API. When that gives no list,
+ * the tracked PRs of the stack in the order of their positions. Every PR of one stack gets the same line.
  */
-export function stacksFrom(repo: string, pulls: OpenPull[], trunk: string) {
-  // only branches of this repository stack: a fork's branch of the same name is another branch
-  const own = pulls.filter((p) => !p.head.repo?.full_name || p.head.repo.full_name === repo)
-  const byHead = new Map(own.map((p) => [p.head.ref, p]))
-  const kids = new Map<string, OpenPull[]>()
-  for (const p of [...pulls].sort((a, b) => a.number - b.number))
-    kids.set(p.base.ref, [...(kids.get(p.base.ref) ?? []), p])
-  const out = new Map<number, { below?: number; line: StackRef[] }>()
-  for (const p of pulls) {
-    const below: OpenPull[] = [],
-      seen = new Set([p.number])
-    for (let base = p.base.ref, i = 0; base !== trunk && i < MAX_DEPTH; i++) {
-      const b = byHead.get(base)
-      if (!b || seen.has(b.number)) break // nothing open there, or branches based on each other in a circle
-      seen.add(b.number)
-      below.unshift(b)
-      base = b.base.ref
+export function linesFrom(
+  repo: string,
+  pulls: OpenPull[],
+  infos: Map<number, StackOf | null>,
+  members: Map<number, number[] | undefined>,
+) {
+  const open = new Map(pulls.map((p) => [p.number, p]))
+  const out = new Map<number, { below?: number; line: StackRef[]; gh: StackOf | null }>()
+  for (const [number, gh] of infos) {
+    if (!gh) {
+      out.set(number, { line: [], gh: null })
+      continue
     }
-    const above: OpenPull[] = []
-    for (let head = p.head.ref, i = 0; i < MAX_DEPTH && byHead.get(head)?.number === (above.at(-1) ?? p).number; i++) {
-      const k = kids.get(head)?.find((x) => !seen.has(x.number))
-      if (!k) break
-      seen.add(k.number)
-      above.push(k)
-      head = k.head.ref
-    }
-    out.set(p.number, { below: below.at(-1)?.number, line: [...below, p, ...above].map((x) => ref(repo, x)) })
+    const ordered =
+      members.get(gh.number) ??
+      [...infos]
+        .flatMap(([n, i]) => (i?.number === gh.number ? [{ n, at: i.position }] : []))
+        .sort((a, b) => a.at - b.at)
+        .map((x) => x.n)
+    const line = ordered.flatMap((n) => (open.has(n) ? [ref(repo, open.get(n)!)] : [])) // a merged one has left it
+    out.set(number, { below: line[line.findIndex((x) => x.number === number) - 1]?.number, line, gh })
   }
   return out
+}
+
+/** The open PRs a PR is built on, bottom first (each one's head is the next one's base), for a chain GitHub doesn't list as a
+ *  stack yet: what there is to link. Only branches of this repository count: a fork's branch of the same name is another branch. */
+export function builtOn(repo: string, pulls: OpenPull[], number: number, trunk: string): number[] {
+  const byHead = new Map(
+    pulls.filter((p) => !p.head.repo?.full_name || p.head.repo.full_name === repo).map((p) => [p.head.ref, p]),
+  )
+  const below: number[] = [],
+    seen = new Set([number])
+  for (
+    let base = pulls.find((p) => p.number === number)?.base.ref, i = 0;
+    base && base !== trunk && i < MAX_DEPTH;
+    i++
+  ) {
+    const b = byHead.get(base)
+    if (!b || seen.has(b.number)) break
+    seen.add(b.number)
+    below.unshift(b.number)
+    base = b.base.ref
+  }
+  return below.length ? [...below, number] : []
 }
 
 let stacking: Promise<void> | undefined
@@ -1349,24 +1363,31 @@ async function refreshStacks() {
           pulls.push(...got)
           if (got.length < 100) break
         }
-        const found = stacksFrom(repo, pulls, await defaultBranch(repo).catch(() => 'main'))
+        const trunk = await defaultBranch(repo).catch(() => 'main')
+        const infos = new Map<number, StackOf | null>()
         await Promise.all(
           prs.map(async (pr) => {
-            const f = found.get(pr.number)
-            if (!f) return // not in the list of open ones (just merged or closed): the next sync settles it
-            pr.stack = f.line.length > 1 ? f.line : undefined
-            pr.below = f.below
-            // yours: which stack GitHub itself lists it in, so one built on another PR but never linked can be put in its stack
-            if (pr.mine && pr.stack) {
-              const s = (
-                await gh<{ stack?: { number: number; position: number; size: number } }>(
-                  `/repos/${repo}/pulls/${pr.number}`,
-                )
-              ).stack
-              pr.ghStack = s ? { number: s.number, position: s.position, size: s.size } : null
-            }
+            const g = (await gh<{ stack?: StackOf }>(`/repos/${repo}/pulls/${pr.number}`)).stack
+            infos.set(pr.number, g ? { number: g.number, position: g.position, size: g.size } : null)
           }),
         )
+        const members = new Map<number, number[] | undefined>()
+        await Promise.all(
+          [...new Set([...infos.values()].flatMap((i) => (i ? [i.number] : [])))].map(async (n) =>
+            members.set(n, await membersOf(repo, n)),
+          ),
+        )
+        const found = linesFrom(repo, pulls, infos, members)
+        for (const pr of prs) {
+          const f = found.get(pr.number)
+          if (!f) continue
+          pr.stack = f.line.length > 1 ? f.line : undefined
+          pr.below = f.below
+          pr.ghStack = f.gh
+          // yours, built on another PR but in no stack on GitHub: what there is to link
+          const chain = pr.mine && !f.gh ? builtOn(repo, pulls, pr.number, trunk) : []
+          pr.builtOn = chain.length ? chain : undefined
+        }
         stacked.set(repo, { at: Date.now(), sig })
       } catch (e) {
         console.error('stacks', repo, (e as Error).message)
