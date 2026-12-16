@@ -1,4 +1,5 @@
-import { useBasic, type Level } from '../level.ts'
+import { useBasic, type Custom, type Level } from '../level.ts'
+import { useApi } from '../query.ts'
 import { Tabs } from './Tabs.tsx'
 import { useLevelSwitch } from '../next/kit/LevelSwitch.tsx'
 import { Kept } from '../settings/Kept.tsx'
@@ -195,6 +196,8 @@ export function SettingsDialog({
   // Basic (level.ts): six pages; one of Advanced's asked for (a link, the last page open) shows Workspaces instead
   const basic = useBasic()
   const levelSwitch = useLevelSwitch()
+  // Basic: the pages that hold a setting kept from Advanced, marked in the list (the Kept card says which)
+  const keptOn = new Set(useApi<{ customs: Custom[] }>('/level', { enabled: basic }).data?.customs.map((c) => c.page))
   const tab: SettingsTab = basic && !BASIC_PAGES.has(asked) ? 'repos' : asked
   const [setup, setSetup] = useState<SetupView>()
   const [q, setQ] = useState('')
@@ -422,11 +425,20 @@ export function SettingsDialog({
                       key={t.id}
                       onClick={() => go(t.id)}
                       aria-current={tab === t.id}
-                      tip={t.hint}
+                      tip={
+                        basic && keptOn.has(t.id)
+                          ? `${t.hint}. Holds a setting made in Advanced, still in effect`
+                          : t.hint
+                      }
                       className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}
                     >
                       <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />
                       {t.label}
+                      {basic && keptOn.has(t.id) && (
+                        <span className="ml-auto rounded-chip bg-accent-soft px-1.5 text-micro font-medium text-accent-text">
+                          custom
+                        </span>
+                      )}
                     </Button>
                   ))}
               </div>
