@@ -7,7 +7,7 @@ import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
 import { offDeny } from './launch.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { startChild } from './proc.ts'
+import { launch } from './sandbox.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryOn, telemetryPort, watchRun } from './telemetry.ts'
 import { acpProcess } from './acp.ts'
 import { EventEmitter } from 'node:events'
@@ -1152,7 +1152,7 @@ function llama(
     ANTHROPIC_SMALL_FAST_MODEL: modelOf(p, 'small'),
   }
   delete env.CLAUDE_CODE_OAUTH_TOKEN
-  const child = startChild('claude', llamaArgs(args, p), { cwd: opts.cwd, env, signal: opts.signal, stdio })
+  const child = launch('llama', 'claude', llamaArgs(args, p), { cwd: opts.cwd, env, signal: opts.signal, stdio })
   // Claude Code prices every run as if Claude did it: a local model costs nothing
   const out = new PassThrough()
   const proc = Object.assign(new EventEmitter(), {
@@ -1254,7 +1254,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
     if (big) a = [...a.slice(0, at + 1), ...a.slice(at + 2)]
     // its own process group, ended with it (proc.ts startChild): its MCP servers (npm exec mongodb-mcp-server…) outlive
     // `claude` otherwise, reparent to the server (pid 1 in the container) and pile up: 63 of them, 8 GB, had the machine choking
-    const child = startChild('claude', a, {
+    const child = launch('claude', 'claude', a, {
       cwd: opts.cwd,
       env: e,
       signal: opts.signal,
@@ -1282,7 +1282,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
       return acpSpawn(p, args, opts, env, publish, () => spawnProcess(p, args, { ...opts, viaCli: true }))
     const g = geminiArgs(p, args)
     // the prompt on stdin (it can be larger than one argument may be); -p only says "headless"
-    const child = startChild('gemini', g.args, {
+    const child = launch('gemini', 'gemini', g.args, {
       cwd: opts.cwd,
       env,
       signal: opts.signal,
@@ -1297,7 +1297,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
       return acpSpawn(p, args, opts, env, publish, () => spawnProcess(p, args, { ...opts, viaCli: true }))
     const c = copilotArgs(p, args)
     if (!publish && !c.args.includes('--disable-builtin-mcps')) c.args.push('--disable-builtin-mcps') // its own GitHub server writes
-    const child = startChild('copilot', c.args, {
+    const child = launch('copilot', 'copilot', c.args, {
       cwd: opts.cwd,
       env,
       signal: opts.signal,
@@ -1310,7 +1310,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
   }
   const c = codexArgs(p, args)
   const model = c.args[c.args.indexOf('-m') + 1]
-  const child = startChild('codex', c.args, {
+  const child = launch('openai', 'codex', c.args, {
     cwd: opts.cwd,
     env: c.env ? { ...env, ...c.env } : env,
     signal: opts.signal,
@@ -1396,6 +1396,7 @@ function acpSpawn(
     ...r,
     fallback,
     provider: p,
+    kind: kindOf(p),
     cwd: opts.cwd,
     env,
     signal: opts.signal,
