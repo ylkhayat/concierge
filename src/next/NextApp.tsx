@@ -11,6 +11,8 @@ import { startUsage } from './kit/usage.ts'
 import {
   Activity as Pulse,
   Check,
+  SlidersHorizontal,
+  Sparkles,
   ClipboardList,
   Component,
   Inbox as InboxIcon,
@@ -712,14 +714,14 @@ export function NextApp() {
     {
       id: 'level:basic',
       label: 'Basic',
-      icon: basic ? Check : undefined,
+      icon: basic ? Check : Sparkles,
       hint: 'Concierge decides the rest',
       onSelect: () => void levelSwitch.ask('basic'),
     },
     {
       id: 'level:advanced',
       label: 'Advanced',
-      icon: basic ? undefined : Check,
+      icon: basic ? SlidersHorizontal : Check,
       hint: 'Every control and setting',
       onSelect: () => void levelSwitch.ask('advanced'),
     },

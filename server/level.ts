@@ -92,7 +92,8 @@ const KNOBS: Knob[] = [
     id: 'pause',
     label: 'Pause agents at',
     page: 'accounts',
-    value: (u) => (u.providers?.stopAt !== undefined ? `${Math.round(u.providers.stopAt * 100)}%` : undefined),
+    value: (u) =>
+      u.providers?.stopAt !== undefined && u.providers.stopAt !== 95 ? `${u.providers.stopAt}%` : undefined, // a whole percent (routes/accounts.ts)
     reset: (u) => ({ config: { providers: { ...u.providers, stopAt: undefined } } }),
   },
   {
