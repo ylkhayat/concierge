@@ -1143,7 +1143,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   const ship = () => {
     if (runs.length) return
     WORK.forEach(([t, cmds, ask], k) => {
-      const r = { t, cmds, ask, i: 0, s: 'run', min: 1 + k * 2, m: free().id }
+      const m = free().id, r = { t, cmds, ask, i: 0, s: 'run', min: 1 + k * 2, m, home: m }
       runs.push(r)
       r.el = el('ag-r s-run', `<i></i><span>${t}</span><small>${r.min}m</small><button type="button">Answer</button>`)
       r.c = el('ag-c', cmds[0])
@@ -1164,8 +1164,10 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   }
   sleepBtn.addEventListener('click', () => {
     asleep = !asleep; sleepBtn.textContent = asleep ? 'Wake Desktop' : 'Put Desktop to sleep'
-    if (asleep) for (const r of runs) if (r.m === 'desk') r.m = (M.slice(1).find((m) => used(m) < m.wt) || M[1]).id
-    toast(asleep ? 'Desktop asleep: the Laptop took over, every run intact' : 'Desktop is back as the main server')
+    // asleep: its runs move to a machine with a free worktree; awake: they go back where they started
+    if (asleep) for (const r of runs) { if (r.m === 'desk') r.m = (M.slice(1).find((m) => used(m) < m.wt) || M[1]).id }
+    else for (const r of runs) if (r.home === 'desk') r.m = 'desk'
+    toast(asleep ? 'Desktop asleep: the Laptop took over, every run intact' : 'Desktop is back as the main server, its runs with it')
     place()
   })
 
