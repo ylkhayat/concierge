@@ -46,5 +46,8 @@
   "engines": {
     "node": ">=22.18"
   },
-  "description": "Local dashboard that runs Claude Code review skills on your GitHub review requests and explains each PR visually."
+  "description": "Local dashboard that runs Claude Code review skills on your GitHub review requests and explains each PR visually.",
+  "optionalDependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.83"
+  }
 }
