@@ -299,6 +299,13 @@ export const mockDomain = {
     p.stack = refs
     p.base = refs[i].base
   })
+  // MOCK_CONFLICT=1: the middle PR is behind the one under it, and a merge would conflict (server/conflicts.ts);
+  // MOCK_CONFLICT=behind: behind only
+  if (process.env.MOCK_CONFLICT && st[1]) {
+    st[1].behindBase = true
+    if (process.env.MOCK_CONFLICT !== 'behind')
+      st[1].predictedConflict = ['server/billing/invoice.ts', 'server/seats.ts', 'web/members/MemberRow.tsx']
+  }
   // the pipeline's read of the stack (server/pipeline.ts), for the Circuit: the bottom one worked by an agent, the next
   // waits on you, the tip is ready; MOCK_PIPE=off leaves it out (as before the next sync)
   if (process.env.MOCK_PIPE !== 'off' && st.length === 3) {
