@@ -43,9 +43,11 @@ export function Row({
   onOpen,
   pick,
   left,
+  within,
 }: {
   item: Shown
   on: boolean
+  /** Work: one of the stack whose page is open: shown as part of it */ within?: boolean
   href: string
   now: number
   onOpen: () => void
@@ -65,7 +67,7 @@ export function Row({
         role={pick ? 'checkbox' : undefined}
         aria-checked={pick ? pick.on : undefined}
         aria-disabled={dead || (pick && !pick.ok) ? true : undefined}
-        className={`flex items-start gap-3 rounded-ctl px-3 py-2.5 outline-offset-0 ${dead ? 'cursor-default' : on && !pick ? 'sel-row' : pick?.on ? 'bg-accent/10' : 'hov'} ${item.gone || (pick && !pick.ok) ? 'opacity-50' : ''}`}
+        className={`flex items-start gap-3 rounded-ctl px-3 py-2.5 outline-offset-0 ${dead ? 'cursor-default' : on && !pick ? 'sel-row' : pick?.on ? 'bg-accent/10' : within ? 'bg-fill hover:bg-hover' : 'hov'} ${item.gone || (pick && !pick.ok) ? 'opacity-50' : ''}`}
       >
         <span className="flex w-4 shrink-0 flex-col items-center gap-2.5 pt-0.5">
           {/* the type icon, or in select mode the box that replaces it: one 14px place */}
@@ -140,6 +142,15 @@ export function Section({
   pickOf?: (item: Shown) => Pick
   left?: string // Work: what a row that left the list says in place of its words (it can't be opened any more)
 }) {
+  // the open stack's rows: its page is open (stack:<one of its PRs>), so every PR of it reads as part of that selection
+  const openStack = new Set<string>()
+  if (selected?.startsWith('stack:') && !pickOf)
+    rows.forEach((i, at) => {
+      if (!(i.stack && i.stack.n === 1 && i.stack.of > 1)) return
+      const g = rows.slice(at, at + i.stack.of)
+      if (g.some((x) => selected === `stack:${x.id}` || selected === `stack:ticket:${x.id}`))
+        for (const x of g) openStack.add(x.key)
+    })
   return (
     <>
       <h2 className={`label flex h-8 items-center gap-2 px-5 text-fg-4 ${first ? '' : 'mt-2'}`}>
@@ -147,6 +158,7 @@ export function Section({
         {count !== undefined && <span className="tabular-nums text-fg-3">{count}</span>}
       </h2>
       <ul className="space-y-px px-2">
+        {/* Work: the stack whose page is open, its pull requests shown with it (each a part of the marked line above them) */}
         {rows.map((i, at) => {
           // Work: a stack of two or more starts with one line that opens the whole stack's page (its pull requests and
           // one message to all of them); it stays marked while that page is open
@@ -184,6 +196,7 @@ export function Section({
                 onOpen={() => onOpen(i)}
                 pick={pickOf?.(i)}
                 left={left}
+                within={openStack.has(i.key)}
               />
             </Fragment>
           )
