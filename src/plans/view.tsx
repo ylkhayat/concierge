@@ -31,6 +31,7 @@ import { SkeletonBox } from '../design/Skeleton.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { api, designNow } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { PageHead } from '../next/kit/PageHead.tsx'
 import { LATER } from '../../server/planOps.ts'
 import { PlanBoard } from './PlanBoard.tsx'
@@ -123,6 +124,7 @@ export function PlanView({
   /** the new design, when the view is too narrow for the panel beside the chart (under 1280px): the panel is a sheet */ asSheet?: boolean
 }) {
   const nx = designNow() === 'next'
+  const basic = useBasic()
   const [createOpen, setCreateOpen] = useState(false)
   // the new design, the panel as a sheet (the list is a pane of its own too): open or not
   const [sheet, setSheet] = useState(false)
@@ -681,24 +683,28 @@ export function PlanView({
           { separator: true as const },
         ]
       : []),
-    {
-      id: 'key',
-      label: legend ? 'Hide the key' : 'Show the key',
-      hint: 'What the marks on the map mean',
-      onSelect: () => setLegend(!legend),
-    },
-    {
-      id: 'prd',
-      label: prdOn ? 'Back to the map' : 'The agreement (PRD)',
-      hint: 'What product and engineering agreed',
-      onSelect: () => setPrdOn(!prdOn),
-    },
-    {
-      id: 'rules',
-      label: 'How this plan is made',
-      hint: 'Method, planning skill, where its tickets go, the rules',
-      onSelect: () => setCfg(cfg ? undefined : 'open'),
-    },
+    ...(basic
+      ? []
+      : [
+          {
+            id: 'key',
+            label: legend ? 'Hide the key' : 'Show the key',
+            hint: 'What the marks on the map mean',
+            onSelect: () => setLegend(!legend),
+          },
+          {
+            id: 'prd',
+            label: prdOn ? 'Back to the map' : 'The agreement (PRD)',
+            hint: 'What product and engineering agreed',
+            onSelect: () => setPrdOn(!prdOn),
+          },
+          {
+            id: 'rules',
+            label: 'How this plan is made',
+            hint: 'Method, planning skill, where its tickets go, the rules',
+            onSelect: () => setCfg(cfg ? undefined : 'open'),
+          },
+        ]),
   ]
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -795,7 +801,7 @@ export function PlanView({
               />
             )}
             <div className="relative min-h-56 flex-1">
-              {prdOn ? (
+              {prdOn && !basic ? (
                 <PrdPanel p={p} say={sayTo} />
               ) : !shown.nodes.length ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
@@ -841,7 +847,7 @@ export function PlanView({
                   draft={paced}
                   fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined}
                   onMove={p.creating ? undefined : move}
-                  colorBy={colorBy}
+                  colorBy={basic ? 'epic' : colorBy}
                   people={people}
                   pace={pace}
                   selected={selected}
@@ -850,7 +856,7 @@ export function PlanView({
                   compact={compact}
                   open={compact ? new Set() : openSet}
                   onToggle={toggle}
-                  legend={legend}
+                  legend={legend && !basic}
                 />
               )}
               {selected && (
@@ -883,8 +889,8 @@ export function PlanView({
                 <Button variant="ghost" size="sm" icon={X} label="Close" onClick={() => setSheet(false)} />
               </div>
             )}
-            {!narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
-            {p.vision && <VisionCard p={p} set={set} toast={toast} />}
+            {!basic && !narrow && !p.busy && <RulesBar p={p} toast={toast} say={sayTo} path={path} />}
+            {!basic && p.vision && <VisionCard p={p} set={set} toast={toast} />}
             <Chat
               narrow={narrow}
               shown={!narrow || sheet}

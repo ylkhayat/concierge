@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
+import { useBasic } from '../level.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -42,6 +43,7 @@ export function Repositories({
   reload: () => Promise<unknown>
 }) {
   const called = useMachineName()
+  const basic = useBasic()
   // a repository being cloned onto this machine: looked at again until it is there
   const cloning = Object.values(setup?.clones ?? {}).includes('cloning')
   useEffect(() => {
@@ -185,54 +187,56 @@ export function Repositories({
                 toast={toast}
               />
               {/* what every repository here gets unless it says otherwise */}
-              <div className="border-b border-line bg-fill/30 px-4 py-1">
-                {(setup?.machines?.length ?? 0) > 1 && (
+              {!basic && (
+                <div className="border-b border-line bg-fill/30 px-4 py-1">
+                  {(setup?.machines?.length ?? 0) > 1 && (
+                    <Setting
+                      label="Clone on"
+                      hint="Every repository here may be checked out on the machines ticked; a repository can add more of its own"
+                    >
+                      <Checks
+                        label={`Machines that may clone ${owner}'s repositories`}
+                        value={org}
+                        options={setup!.machines.map((m) => ({
+                          value: m,
+                          label: called(m),
+                          sub: m === setup?.machine ? 'this one' : undefined,
+                        }))}
+                        onToggle={(m, on) =>
+                          api('/repos/clone-on', { repo: `${owner}/*`, machine: m, on }).then(
+                            () => {
+                              toast(
+                                on
+                                  ? `${owner}'s repositories may be cloned on ${called(m)}`
+                                  : `${owner} is no longer allowed on ${called(m)} as a whole`,
+                              )
+                              return reload()
+                            },
+                            (e: Error) => toast(e.message, 'error'),
+                          )
+                        }
+                      />
+                    </Setting>
+                  )}
                   <Setting
-                    label="Clone on"
-                    hint="Every repository here may be checked out on the machines ticked; a repository can add more of its own"
+                    label="Visuals"
+                    hint="Design: its PRs' screens, before and after. Auto captures the PRs that change what people see"
                   >
-                    <Checks
-                      label={`Machines that may clone ${owner}'s repositories`}
-                      value={org}
-                      options={setup!.machines.map((m) => ({
-                        value: m,
-                        label: called(m),
-                        sub: m === setup?.machine ? 'this one' : undefined,
-                      }))}
-                      onToggle={(m, on) =>
-                        api('/repos/clone-on', { repo: `${owner}/*`, machine: m, on }).then(
-                          () => {
-                            toast(
-                              on
-                                ? `${owner}'s repositories may be cloned on ${called(m)}`
-                                : `${owner} is no longer allowed on ${called(m)} as a whole`,
-                            )
-                            return reload()
-                          },
-                          (e: Error) => toast(e.message, 'error'),
+                    <Tabs
+                      size="sm"
+                      label={`Visuals for ${owner}'s repositories`}
+                      value={orgVis}
+                      options={VIS_TABS}
+                      onChange={(m) =>
+                        saveVis(
+                          { orgs: { [owner]: m } },
+                          `${owner}: visuals ${m === 'auto' ? 'for PRs that change what people see' : m}`,
                         )
                       }
                     />
                   </Setting>
-                )}
-                <Setting
-                  label="Visuals"
-                  hint="Design: its PRs' screens, before and after. Auto captures the PRs that change what people see"
-                >
-                  <Tabs
-                    size="sm"
-                    label={`Visuals for ${owner}'s repositories`}
-                    value={orgVis}
-                    options={VIS_TABS}
-                    onChange={(m) =>
-                      saveVis(
-                        { orgs: { [owner]: m } },
-                        `${owner}: visuals ${m === 'auto' ? 'for PRs that change what people see' : m}`,
-                      )
-                    }
-                  />
-                </Setting>
-              </div>
+                </div>
+              )}
               {o?.tracker === 'linear' && setup && (
                 <div className="border-b border-line">
                   <p className="px-4 pt-2.5 label text-fg-4">Linear teams</p>
@@ -673,6 +677,7 @@ export function RepoCard({
   onVisuals: (m: VisMode | 'workspace') => void // Design's visuals, over its workspace's
 }) {
   const called = useMachineName()
+  const basic = useBasic()
   const [plan, setPlan] = useState<Plan | { error: string }>()
   const { armed, arm } = useArm() // stop watching takes a second click
   const busy = task?.state === 'running' || task?.state === 'queued'
@@ -755,182 +760,188 @@ export function RepoCard({
           </span>
         </span>
         {/* the facts that matter at a glance, quiet: what it runs on, its account, Design, its map */}
-        <span className="hidden shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 md:flex">
-          {machines.length > 1 &&
-            route &&
-            (route.order.length ? (
-              <Fact icon={Server} title={`Runs on ${route.order.join(', then ')}`}>
-                {called(route.order[0])}
+        {!basic && (
+          <span className="hidden shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 md:flex">
+            {machines.length > 1 &&
+              route &&
+              (route.order.length ? (
+                <Fact icon={Server} title={`Runs on ${route.order.join(', then ')}`}>
+                  {called(route.order[0])}
+                </Fact>
+              ) : (
+                <Fact icon={CircleAlert} tone="text-wait-text">
+                  Can't run now
+                </Fact>
+              ))}
+            {acct && (
+              <Fact icon={UserRound} title="Kept to this account">
+                {acct}
               </Fact>
-            ) : (
-              <Fact icon={CircleAlert} tone="text-wait-text">
-                Can't run now
+            )}
+            {visNow !== 'off' && (
+              <Fact icon={Images} tone="text-accent-text" title="Design's visuals">
+                Visuals {visNow}
               </Fact>
-            ))}
-          {acct && (
-            <Fact icon={UserRound} title="Kept to this account">
-              {acct}
-            </Fact>
-          )}
-          {visNow !== 'off' && (
-            <Fact icon={Images} tone="text-accent-text" title="Design's visuals">
-              Visuals {visNow}
-            </Fact>
-          )}
-          {merge && (
-            <Fact icon={GitMerge} title="Ship as one PR merges once checks pass">
-              Merges itself
-            </Fact>
-          )}
-          {mapped && mapText && (
-            <Fact icon={MapIcon} tone={busy ? 'text-run-text' : p?.toMap === 0 ? 'text-fg-3' : 'text-wait-text'}>
-              {mapText}
-            </Fact>
-          )}
-        </span>
+            )}
+            {merge && (
+              <Fact icon={GitMerge} title="Ship as one PR merges once checks pass">
+                Merges itself
+              </Fact>
+            )}
+            {mapped && mapText && (
+              <Fact icon={MapIcon} tone={busy ? 'text-run-text' : p?.toMap === 0 ? 'text-fg-3' : 'text-wait-text'}>
+                {mapText}
+              </Fact>
+            )}
+          </span>
+        )}
       </Button>
       {open && (
         <div className="animate-[rise-in_220ms_var(--ease-snappy)_both] border-t border-line px-4 pb-3 pl-[4.25rem] pt-1">
-          {machines.length > 1 && onAllow && (
-            <Setting
-              label="Machines"
-              hint="Where it may be checked out. A new machine holds none until ticked; unticking takes the checkout off, saving what is only there first"
-            >
-              <Checks
-                label={`Machines that may clone ${repo}`}
-                value={ticked}
-                options={machines.map((m) => ({
-                  value: m,
-                  label: called(m),
-                  sub:
-                    [
-                      m === machine ? 'this one' : '',
-                      byOrg.includes(m) && !allowed.includes(m) ? 'from the workspace' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || undefined,
-                }))}
-                onToggle={(m, on) => onAllow(m, on)}
-              />
-            </Setting>
-          )}
-          {machines.length > 1 && route && (
-            <Setting
-              label="Runs on"
-              hint="Its reviews, revisions and tickets: the main server when it may have it, then the machine you work on, then the others"
-            >
-              {route.order.length ? (
-                <p className="pt-1 text-small text-fg-1">
-                  <b className="font-semibold">{called(route.order[0])}</b>
-                  {route.order.length > 1 && (
-                    <span className="text-fg-3">
-                      , then{' '}
-                      {route.order
-                        .slice(1)
-                        .map((m) => called(m))
-                        .join(', ')}{' '}
-                      when it's full or offline
-                    </span>
-                  )}
-                </p>
-              ) : (
-                <p className="pt-1 text-small text-wait-text">Nowhere now: {route.why}</p>
-              )}
-            </Setting>
-          )}
-          {accounts.length > 1 && (
-            <Setting
-              label="Account"
-              hint="Kept to one account: every run here uses only it, and waits at its limit instead of moving to another"
-            >
-              <Select
-                label={`The account ${repo} runs on`}
-                value={pin ?? ''}
-                onChange={(v) => onPin(v || undefined)}
-                options={[
-                  { value: '', label: 'Any: follows the order in Accounts' },
-                  ...accounts.map((a) => ({ value: a.id, label: a.label })),
-                ]}
-              />
-            </Setting>
-          )}
-          <Setting
-            label="Visuals"
-            hint="Design: its PRs' screens, before and after. Auto captures the PRs that change what people see"
-          >
-            <Tabs
-              size="sm"
-              label={`Visuals for ${repo}`}
-              value={visuals}
-              onChange={onVisuals}
-              options={[{ id: 'workspace' as const, label: `As workspace · ${orgVisuals}` }, ...VIS_TABS]}
-            />
-          </Setting>
-          <Setting
-            label="Start in"
-            hint="A folder of the repository its runs start in, for a repository that refuses an agent at its root (e.g. fde). Empty: the root"
-          >
-            <StartIn repo={repo} value={startIn} toast={toast} />
-          </Setting>
-          <Setting
-            label="Ship as one PR"
-            hint="For your own projects: it merges its pull request itself once the checks pass. Leave off where others review"
-          >
-            <span className="flex items-center gap-2.5 pt-0.5">
-              <Toggle on={merge} onChange={onMerge} label={`Let Ship as one PR merge in ${repo}`} />
-              <span className="text-small text-fg-2">{merge ? 'Merges itself when green' : 'You merge'}</span>
-            </span>
-          </Setting>
-          {mapped && (
-            <Setting
-              label="Map"
-              hint="Its codebase map, made from this machine's checkout: what Explain and the agents read first"
-            >
-              <div className="flex items-center gap-3 pt-1">
-                <span className="flex h-1 w-24 shrink-0 overflow-hidden rounded-full bg-fill-strong">
-                  <span
-                    className={`h-full rounded-full transition-all duration-700 ease-[var(--ease-snappy)] ${busy ? 'bg-accent' : coverage === 100 ? 'bg-ok' : 'bg-accent/50'}`}
-                    style={{ width: `${busy ? Math.max(3, pct) : coverage}%` }}
+          {!basic && (
+            <>
+              {machines.length > 1 && onAllow && (
+                <Setting
+                  label="Machines"
+                  hint="Where it may be checked out. A new machine holds none until ticked; unticking takes the checkout off, saving what is only there first"
+                >
+                  <Checks
+                    label={`Machines that may clone ${repo}`}
+                    value={ticked}
+                    options={machines.map((m) => ({
+                      value: m,
+                      label: called(m),
+                      sub:
+                        [
+                          m === machine ? 'this one' : '',
+                          byOrg.includes(m) && !allowed.includes(m) ? 'from the workspace' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || undefined,
+                    }))}
+                    onToggle={(m, on) => onAllow(m, on)}
                   />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-small text-fg-2">
-                  {busy ? (
-                    `${task?.under ? `Mapping ${task.under}` : 'Mapping'} · ${task?.step ?? 'queued'}`
-                  ) : task?.state === 'failed' ? (
-                    <span className="text-fail-text">{task.error}</span>
-                  ) : p ? (
-                    p.toMap === 0 ? (
-                      `Up to date · ${p.folders} folders on ${p.branch}${meta ? ` · ${hours(meta.mappedAt)}` : ''}`
-                    ) : p.mapped ? (
-                      p.complete ? (
-                        `${p.toMap} folders changed on ${p.branch}`
-                      ) : (
-                        `${p.known} of ${p.folders} folders`
-                      )
-                    ) : (
-                      `Not mapped · ${p.folders} folders on ${p.branch}`
-                    )
-                  ) : plan ? (
-                    <span className="text-fail-text">{(plan as { error: string }).error}</span>
+                </Setting>
+              )}
+              {machines.length > 1 && route && (
+                <Setting
+                  label="Runs on"
+                  hint="Its reviews, revisions and tickets: the main server when it may have it, then the machine you work on, then the others"
+                >
+                  {route.order.length ? (
+                    <p className="pt-1 text-small text-fg-1">
+                      <b className="font-semibold">{called(route.order[0])}</b>
+                      {route.order.length > 1 && (
+                        <span className="text-fg-3">
+                          , then{' '}
+                          {route.order
+                            .slice(1)
+                            .map((m) => called(m))
+                            .join(', ')}{' '}
+                          when it's full or offline
+                        </span>
+                      )}
+                    </p>
                   ) : (
-                    <span className="text-fg-3">Checking…</span>
+                    <p className="pt-1 text-small text-wait-text">Nowhere now: {route.why}</p>
                   )}
+                </Setting>
+              )}
+              {accounts.length > 1 && (
+                <Setting
+                  label="Account"
+                  hint="Kept to one account: every run here uses only it, and waits at its limit instead of moving to another"
+                >
+                  <Select
+                    label={`The account ${repo} runs on`}
+                    value={pin ?? ''}
+                    onChange={(v) => onPin(v || undefined)}
+                    options={[
+                      { value: '', label: 'Any: follows the order in Accounts' },
+                      ...accounts.map((a) => ({ value: a.id, label: a.label })),
+                    ]}
+                  />
+                </Setting>
+              )}
+              <Setting
+                label="Visuals"
+                hint="Design: its PRs' screens, before and after. Auto captures the PRs that change what people see"
+              >
+                <Tabs
+                  size="sm"
+                  label={`Visuals for ${repo}`}
+                  value={visuals}
+                  onChange={onVisuals}
+                  options={[{ id: 'workspace' as const, label: `As workspace · ${orgVisuals}` }, ...VIS_TABS]}
+                />
+              </Setting>
+              <Setting
+                label="Start in"
+                hint="A folder of the repository its runs start in, for a repository that refuses an agent at its root (e.g. fde). Empty: the root"
+              >
+                <StartIn repo={repo} value={startIn} toast={toast} />
+              </Setting>
+              <Setting
+                label="Ship as one PR"
+                hint="For your own projects: it merges its pull request itself once the checks pass. Leave off where others review"
+              >
+                <span className="flex items-center gap-2.5 pt-0.5">
+                  <Toggle on={merge} onChange={onMerge} label={`Let Ship as one PR merge in ${repo}`} />
+                  <span className="text-small text-fg-2">{merge ? 'Merges itself when green' : 'You merge'}</span>
                 </span>
-                {busy ? (
-                  <ActBtn
-                    variant="bare"
-                    run={() => act('cancel')}
-                    className={`${link} !text-fg-3 hover:!text-fail-text`}
-                  >
-                    Stop
-                  </ActBtn>
-                ) : p && p.toMap > 0 ? (
-                  <ActBtn variant="bare" run={() => act('start')} className={link}>
-                    {p.mapped ? (p.complete ? 'Update' : 'Finish') : 'Map it'} · ~${p.estimateUsd.toFixed(2)}
-                  </ActBtn>
-                ) : null}
-              </div>
-            </Setting>
+              </Setting>
+              {mapped && (
+                <Setting
+                  label="Map"
+                  hint="Its codebase map, made from this machine's checkout: what Explain and the agents read first"
+                >
+                  <div className="flex items-center gap-3 pt-1">
+                    <span className="flex h-1 w-24 shrink-0 overflow-hidden rounded-full bg-fill-strong">
+                      <span
+                        className={`h-full rounded-full transition-all duration-700 ease-[var(--ease-snappy)] ${busy ? 'bg-accent' : coverage === 100 ? 'bg-ok' : 'bg-accent/50'}`}
+                        style={{ width: `${busy ? Math.max(3, pct) : coverage}%` }}
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-small text-fg-2">
+                      {busy ? (
+                        `${task?.under ? `Mapping ${task.under}` : 'Mapping'} · ${task?.step ?? 'queued'}`
+                      ) : task?.state === 'failed' ? (
+                        <span className="text-fail-text">{task.error}</span>
+                      ) : p ? (
+                        p.toMap === 0 ? (
+                          `Up to date · ${p.folders} folders on ${p.branch}${meta ? ` · ${hours(meta.mappedAt)}` : ''}`
+                        ) : p.mapped ? (
+                          p.complete ? (
+                            `${p.toMap} folders changed on ${p.branch}`
+                          ) : (
+                            `${p.known} of ${p.folders} folders`
+                          )
+                        ) : (
+                          `Not mapped · ${p.folders} folders on ${p.branch}`
+                        )
+                      ) : plan ? (
+                        <span className="text-fail-text">{(plan as { error: string }).error}</span>
+                      ) : (
+                        <span className="text-fg-3">Checking…</span>
+                      )}
+                    </span>
+                    {busy ? (
+                      <ActBtn
+                        variant="bare"
+                        run={() => act('cancel')}
+                        className={`${link} !text-fg-3 hover:!text-fail-text`}
+                      >
+                        Stop
+                      </ActBtn>
+                    ) : p && p.toMap > 0 ? (
+                      <ActBtn variant="bare" run={() => act('start')} className={link}>
+                        {p.mapped ? (p.complete ? 'Update' : 'Finish') : 'Map it'} · ~${p.estimateUsd.toFixed(2)}
+                      </ActBtn>
+                    ) : null}
+                  </div>
+                </Setting>
+              )}
+            </>
           )}
           <div className="flex justify-end pt-1">
             <ActBtn
@@ -972,6 +983,7 @@ export function WorkspaceTeams({
   owner: string
   saveConfig: SaveConfig
 }) {
+  const basic = useBasic()
   const x = setup.config.exec
   const teamsQ = useApi<{ teams: { id: string; key: string; name: string }[] }>(
     setup.linearKey ? '/plans/teams' : undefined,
@@ -1049,7 +1061,7 @@ export function WorkspaceTeams({
                 options={repos.map((r) => ({ value: r, mono: true, hint: r, label: r.split('/')[1] ?? r }))}
               />
             )}
-            <Toggle label={`Show ${k} in Ship`} on={on} onChange={() => showTeam(k)} />
+            {!basic && <Toggle label={`Show ${k} in Ship`} on={on} onChange={() => showTeam(k)} />}
           </div>
         )
       })}
