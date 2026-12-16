@@ -192,9 +192,9 @@ export function Update() {
       {/* one machine: no standby to build it, and the app (which runs agents) may not drive Docker: you run it */}
       {u && !u.standby && (asking || u.asked) && !busy && (
         <p className="mx-3.5 mb-3 rounded-ctl bg-fill px-3 py-2 text-small text-fg-2">
-          Updating builds the new version on your computer and restarts Concierge with it, which Concierge can’t do from
-          inside Docker. Run <code className="font-mono">bin/update</code> in its checkout (a cron line of yours with{' '}
-          <code className="font-mono">--if-asked</code> does it for this button).
+          The updater container picks this up within a minute: it builds the new version and restarts Concierge once no
+          agent is working. Nothing happening? Start it with <code className="font-mono">docker compose up -d</code> in
+          the checkout.
         </p>
       )}
       {u?.upstream && <Upstream up={u.upstream} busy={busy || asking} onMerge={() => ask({ upstream: true })} />}

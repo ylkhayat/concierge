@@ -105,7 +105,7 @@ def tailscale(everyone=False):
 def _tailscale(everyone=False):
     cmd = ts_cmd()
     if not cmd:
-        sys.exit('join: no Tailscale here: start Concierge first (bin/up: its link brings Tailscale, and the setup signs it in), '
+        sys.exit('join: no Tailscale here: start Concierge first (docker compose up -d: its link brings Tailscale, and the setup signs it in), '
                  'or install Tailscale (https://tailscale.com/download)')
     r = subprocess.run([*cmd, 'status', '--json'], capture_output=True, text=True, timeout=20)
     if r.returncode:
@@ -137,7 +137,7 @@ def my_name(me, given=None):
     """This machine's name among them: yours, else this computer's. Not the Tailscale name when that is the fleet's
     link (concierge-<something>)."""
     host = me.get('HostName') or ''
-    # in the standby's container the hostname is Docker's: HOST_NAME is this computer's (bin/up writes it to .env)
+    # in the standby's container the hostname is Docker's: HOST_NAME is this computer's (set it in .env; bin/update writes it when run on the computer)
     host = os.environ.get('HOST_NAME') or env_get('HOST_NAME') or (socket.gethostname() if not host or host.startswith('concierge-') else host)
     return (given or re.sub(r'[^a-z0-9-]', '-', host.lower().split('.')[0])).strip('-')[:31]
 
@@ -209,7 +209,7 @@ def check():
     add(os.path.exists(os.path.join(ROOT, '.env.example')), 'this Concierge checkout', 'run bin/join from a clone of the repository')
     cmd = ts_cmd()
     add(bool(cmd), "Tailscale (this machine's, or Concierge's link)" if cmd else 'Tailscale',
-        'start Concierge (bin/up: its link brings Tailscale, and the setup signs it in), or install it: https://tailscale.com/download')
+        'start Concierge (docker compose up -d: its link brings Tailscale, and the setup signs it in), or install it: https://tailscale.com/download')
     if cmd:
         st = subprocess.run([*cmd, 'status', '--json'], capture_output=True, text=True, timeout=20)
         state = json.loads(st.stdout).get('BackendState') if st.returncode == 0 and st.stdout.strip().startswith('{') else None

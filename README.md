@@ -28,6 +28,8 @@ Several machines: clone the fleet extension into `fleet/` first; `docker compose
 
 On Docker Desktop, turn on host networking once (Settings → Resources → Network → Enable host networking), or the page won't answer. Nothing to fill in first: `.env` is optional (`.env.example` lists what it can change, such as `CODE_DIR`, the folder with your clones).
 
+It keeps itself up to date: an updater container pulls `main` twice a day (and within a minute of Settings → Update now), rebuilds, and restarts Concierge once no agent is working. It drives Docker through Docker's socket; leave it out with `docker compose up -d review-deck` if you'd rather update by hand (`git pull && docker compose up -d --build`).
+
 Without Docker, run `./install.sh` instead.
 
 ## What it does
@@ -122,9 +124,9 @@ To change the code itself, fork it and point your clone at both repos:
 gh repo fork ylkhayat/concierge --clone && cd concierge   # origin is your fork, upstream is this repo
 ```
 
-`bin/update` (and the Update button) keeps updating from your fork, and only tells you when this repo has new
+The updater (and the Update button) keeps updating from your fork, and only tells you when this repo has new
 commits: Settings → Machines → Updates lists them, and an alert says so every few days. You choose when to take them:
-**Merge and update** there (or `bin/update --upstream`) merges them into yours and pushes the result to your
+**Merge and update** there merges them into yours and pushes the result to your
 fork, or set `CONCIERGE_UPSTREAM=merge` in `.env` to do that on every update. If they conflict with your changes,
 nothing is touched and it says so: run `git merge upstream/main` and resolve the conflict. Fewer conflicts: keep your changes small and in their own files, and send the general ones back as a
 pull request. Contributions are welcome.

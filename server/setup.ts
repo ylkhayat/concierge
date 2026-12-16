@@ -550,7 +550,7 @@ export async function sourceSkills() {
 export async function installSourceSkills() {
   if (!ownHomes)
     throw new Error(
-      'This install runs your own Claude Code in your ~/.claude, and Concierge never writes there: point it at commands of your own, or run it in Docker (bin/up), where its skills sit in its own folder',
+      'This install runs your own Claude Code in your ~/.claude, and Concierge never writes there: point it at commands of your own, or run it in Docker (docker compose up -d), where its skills sit in its own folder',
     )
   fetched = undefined // fetched now, not from the last ten minutes
   return sourceSkills()

@@ -320,7 +320,7 @@ export function startScopeView() {
     }),
   )
   // updating a Docker install: the container can't rebuild itself, so the button leaves a note that bin/update
-  // (run every minute by cron on the host) picks up; its log and the commit it deployed come back the same way
+  // (run every minute by the updater container, docker-compose.yml) picks up; its log and the commit it deployed come back the same way
   // where it runs: this machine, the other one, their heartbeats and the sync between them (Settings → About)
   app.get('/infra', async (c) => c.json(await infraView()))
   // the machines routes: server/routes/machines.ts

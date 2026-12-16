@@ -106,7 +106,7 @@ export const setupView = async (light = false, fresh = false) => {
     configFile: CONFIG_FILE,
     checks: slow?.checks,
     skills: slow?.skills ?? [],
-    // your skills that are links this machine can't follow (Docker: the folder they point into isn't mounted; bin/up mounts it)
+    // your skills that are links this machine can't follow (Docker: the folder they point into isn't mounted; the next update mounts it, bin/skill-links)
     brokenLinks: slow?.brokenLinks ?? [],
     skillSources: skillSources(),
     reviewIn: reviewIn(),
