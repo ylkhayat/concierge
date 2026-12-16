@@ -79,7 +79,7 @@ export function Inbox({
   hrefOf: (id: string) => string
   onOpen: (item: Item) => void
   onWork: () => void
-  onAgents: () => void
+  onAgents?: () => void // none (Basic): the line says it, and goes nowhere
   onAllRepos: () => void
 }) {
   const live = useInbox(focus),
@@ -104,6 +104,7 @@ export function Inbox({
     asked = held.rows.filter(isReview)
   const later = useMemo(() => held.rows.filter(isNext).map((r) => ({ ...r, quiet: true })), [held.rows])
 
+  const Line = onAgents ? 'a' : 'div'
   return (
     <section aria-label="Inbox" className="@container flex h-full min-h-0 flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 px-5">
@@ -173,9 +174,8 @@ export function Inbox({
         </div>
       </div>
       {/* the second and last section: the agents, as one line that goes to them (a bar of the same size until the list and the count are in) */}
-      <a
-        href="/running"
-        onClick={plainClick(onAgents)}
+      <Line
+        {...(onAgents && { href: '/running', onClick: plainClick(onAgents) })}
         className="group flex h-11 shrink-0 items-center gap-2.5 border-t border-line px-5 text-small text-fg-3 outline-offset-0 hov hover:text-fg-1"
       >
         <Bot aria-hidden className="size-4 shrink-0" />
@@ -191,9 +191,9 @@ export function Inbox({
         )}
         <ArrowRight
           aria-hidden
-          className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          className={`size-3.5 shrink-0 opacity-0 transition-opacity ${onAgents ? 'group-hover:opacity-100 group-focus-visible:opacity-100' : ''}`}
         />
-      </a>
+      </Line>
     </section>
   )
 }

@@ -43,6 +43,7 @@ import { complianceFor, orgs, planOrg, type Org } from './orgs.ts'
 import { getMe, gh, ghSend, graphql } from './github.ts'
 import { whyEnded } from './outcome.ts'
 import { initiativeText, projectsOf, PROJECT_WEEKS } from './initiative.ts'
+import { planLevelNote } from './level.ts'
 export * from './planOps.ts'
 
 const all = () => (state.plans ??= {})
@@ -652,7 +653,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const umbrella = initiativeText(p, plans())
+  const umbrella = [planLevelNote(), initiativeText(p, plans())].filter(Boolean).join('\n\n')
   const prompt = `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')

@@ -66,6 +66,8 @@ export type Config = {
   // accounts beyond the built-in Claude, OpenAI and Llama (or settings for those): each with its own sign-in (providers.ts)
   accounts?: import('./providers.ts').Account[]
   skillsRepo?: string | string[] // git checkouts of your skills (e.g. ~/.claude, ~/.claude/private): pulled every hour, so a second machine keeps up
+  // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
+  level?: 'basic' | 'advanced'
   linearDesktop?: boolean // open Linear links in the Linear desktop app (linear://) instead of the browser
   workspaces?: Workspace[] // which halves of the app you use; unset: Review, plus Exec once it has a command
   // the areas of your code and the words that point to each ({"web-app": ["frontend", "settings page"]}): a PR's area
@@ -261,7 +263,7 @@ export const DEFAULTS: Config = {
   },
 }
 
-type UserConfig = Partial<Omit<Config, 'agent' | 'exec'>> & { exec?: Partial<Config['exec']> } & {
+export type UserConfig = Partial<Omit<Config, 'agent' | 'exec'>> & { exec?: Partial<Config['exec']> } & {
   agent?: Partial<Omit<Config['agent'], 'review' | 'revise'>> & {
     review?: Partial<Config['agent']['review']>
     revise?: Partial<Config['agent']['revise']>

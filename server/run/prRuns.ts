@@ -1,3 +1,4 @@
+import { levelNote } from '../level.ts'
 // --- visuals: a PR's screens, before and after (visuals.ts) ------------------------------------------------------------
 import { slot } from '../roles.ts'
 import { reach } from '../launch.ts'
@@ -1204,6 +1205,7 @@ export function start(pr: Pr, on?: string) {
           WT_NOTE +
           DECIDE_NOTE +
           keptMethod('everyRun') +
+          levelNote() +
           devlogs +
           skillsNote() +
           accountNote(job.provider, pr.id) +

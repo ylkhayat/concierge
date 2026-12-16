@@ -1,3 +1,4 @@
+import { levelNote } from '../level.ts'
 // --- exec runs: ship Linear tickets with the configured command (e.g. /my-exec) ---------------
 import {
   ENDS,
@@ -568,6 +569,7 @@ export function startExec(run: ExecRun, on?: string) {
         (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') +
         DECIDE_NOTE +
         keptMethod('everyRun') +
+        levelNote() +
         devlogs +
         skillsNote() +
         accountNote(run.provider, key) +

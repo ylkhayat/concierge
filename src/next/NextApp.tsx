@@ -1,3 +1,5 @@
+import { adopt, adv, useBasic } from '../level.ts'
+import { useLevelSwitch } from './kit/LevelSwitch.tsx'
 import { startUsage } from './kit/usage.ts'
 // The new shell (the "next" design, behind its switch: lib.ts designNow). Home is one Inbox; Work lists everything;
 // the other views are today's, mounted as they are. A slim rail of a few places, no footer bar (its parts sit behind
@@ -162,6 +164,8 @@ export function NextApp() {
   const me = useMe()
   const [theme, setTheme] = useTheme()
   const role = useRole()
+  const basic = useBasic()
+  const levelSwitch = useLevelSwitch()
 
   // ── the setup, as the old shell reads it ────────────────────────────────────────────────────────────────────────
   const [configured, setConfigured] = useState<boolean | undefined>(() => {
@@ -219,6 +223,7 @@ export function NextApp() {
         setVisuals(s.config.visuals ?? {})
         setSpaces(s.config.workspaces)
         setLinearApp(s.config.linearDesktop)
+        adopt(s.config.level) // Basic or Advanced as the server has it (another machine may have switched)
       },
       () => setConfigured(true),
     )
@@ -401,6 +406,10 @@ export function NextApp() {
   useLayoutEffect(() => {
     if (dest === 'design' && role !== 'design') go('inbox')
   }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Basic: a view only Advanced has leaves for the inbox (the switch says so in its toast)
+  useLayoutEffect(() => {
+    if (basic && (dest === 'agents' || dest === 'skills' || dest === 'codebase')) go('inbox')
+  }, [basic]) // eslint-disable-line react-hooks/exhaustive-deps
   // Design shows where it is on: arriving on a repository where it is off moves to one where it is on (modes.ts)
   const shownIn = useRef<Dest>(undefined)
   useLayoutEffect(() => {
@@ -535,7 +544,7 @@ export function NextApp() {
   const main: Place[] = [
     place('inbox', InboxIcon, KEYS.go('i'), { badge: shell.needs }),
     place('work', Layers, KEYS.go('w')),
-    place('agents', Pulse, KEYS.go('u')),
+    ...adv(basic, place('agents', Pulse, KEYS.go('u'))), // Basic: the agents are Concierge's business
   ]
   // Plans is in every role's rail: planning a project is not one role's work
   const own: Place[] = [
@@ -549,7 +558,7 @@ export function NextApp() {
       : []),
   ]
   const designItems: MenuItem[] =
-    role !== 'design'
+    role !== 'design' || basic
       ? []
       : [
           { heading: 'Design' },
@@ -577,14 +586,15 @@ export function NextApp() {
       keys: KEYS.go(chordOf('standup') ?? ''),
       onSelect: () => go('standup'),
     },
-    {
+    // Basic: how the skills fare and the codebase's map are Advanced's
+    ...adv<MenuItem>(basic, {
       id: 'skills',
       label: 'Skills',
       icon: Library,
       keys: KEYS.go(chordOf('skills') ?? ''),
       onSelect: () => go('skills'),
-    },
-    ...(repos.length
+    }),
+    ...(repos.length && !basic
       ? [{ id: 'codebase', label: 'Codebase', icon: MapIcon, keys: KEYS.go('c'), onSelect: () => goCodebase() }]
       : []),
   ]
@@ -592,7 +602,7 @@ export function NextApp() {
   const chords: Record<string, () => void> = {
     i: () => go('inbox'),
     w: () => go('work'),
-    u: () => go('agents'),
+    ...(!basic && { u: () => go('agents') }),
     r: () => {
       setWorkKind('pr')
       go('work')
@@ -602,10 +612,12 @@ export function NextApp() {
       go('work')
     }, // the old shell's Review and Ship: Work, on that list
     s: () => go('standup'),
-    k: () => go('skills'),
-    c: () => {
-      if (repos.length) goCodebase()
-    },
+    ...(!basic && {
+      k: () => go('skills'),
+      c: () => {
+        if (repos.length) goCodebase()
+      },
+    }),
     h: () => {
       const p = shell.pr && livePrs()?.find((x) => x.id === shell.pr!.id)
       if (p?.url) window.open(p.url, '_blank')
@@ -622,7 +634,8 @@ export function NextApp() {
       ]),
     ),
     p: () => go('plans'),
-    ...(role === 'design' && { m: () => go('design', undefined, 'map'), t: () => go('design', undefined, 'tokens') }),
+    ...(role === 'design' && { m: () => go('design', undefined, 'map') }),
+    ...(role === 'design' && !basic && { t: () => go('design', undefined, 'tokens') }),
   }
   const dark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'))
   const oldDesign = () => {
@@ -694,7 +707,24 @@ export function NextApp() {
       ? [{ id: 'theme:system', label: 'Match the system theme', icon: Monitor, onSelect: () => setTheme('system') }]
       : []),
     // several machines: which repositories the lists show (this machine's, or every machine's)
-    ...(several
+    // Basic or Advanced (level.ts): how much of Concierge you tune
+    { heading: 'Level' },
+    {
+      id: 'level:basic',
+      label: 'Basic',
+      icon: basic ? Check : undefined,
+      hint: 'Concierge decides the rest',
+      onSelect: () => void levelSwitch.ask('basic'),
+    },
+    {
+      id: 'level:advanced',
+      label: 'Advanced',
+      icon: basic ? undefined : Check,
+      hint: 'Every control and setting',
+      onSelect: () => void levelSwitch.ask('advanced'),
+    },
+    { separator: true as const },
+    ...(several && !basic
       ? [
           {
             id: 'scope',
@@ -930,7 +960,7 @@ export function NextApp() {
                         hrefOf={hrefOf}
                         onOpen={openItem}
                         onWork={() => go('work')}
-                        onAgents={() => go('agents')}
+                        onAgents={basic ? undefined : () => go('agents')}
                         onAllRepos={() => setFocus(undefined)}
                       />
                     ) : (
@@ -1065,6 +1095,7 @@ export function NextApp() {
       />
 
       <KeyHints />
+      {levelSwitch.dialog}
       <PaletteLive
         selected={selected}
         onPr={goPr}
@@ -1075,9 +1106,14 @@ export function NextApp() {
           ...moreItems
             .filter((i): i is Extract<MenuItem, { id: string }> => 'id' in i)
             .map((i) => ({ id: i.id, label: `Go to ${i.label}`, run: i.onSelect })),
-          ...repos.map((r) => ({ id: `map:${r}`, label: `Codebase: ${r}`, run: () => goCodebase(r) })),
+          ...(basic ? [] : repos).map((r) => ({ id: `map:${r}`, label: `Codebase: ${r}`, run: () => goCodebase(r) })),
           { id: 'sync', label: SAY.refresh, hint: 'GitHub and Linear', run: sync },
-          { id: 'load', label: 'What is running', hint: 'agents, crit servers', run: () => go('agents') },
+          ...adv(basic, {
+            id: 'load',
+            label: 'What is running',
+            hint: 'agents, crit servers',
+            run: () => go('agents'),
+          }),
           { id: 'settings', label: 'Settings', run: openSettings },
           {
             id: 'theme',

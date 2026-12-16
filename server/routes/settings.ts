@@ -71,6 +71,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       stack?: string
       workspaces?: Workspace[]
       linearDesktop?: boolean
+      level?: 'basic' | 'advanced'
       terminal?: string
       explainBudgetUsd?: number
       exec?: Partial<typeof config.exec>
@@ -251,6 +252,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       ...(b.terminal && { terminal: b.terminal as 'Terminal' | 'iTerm' }),
       ...(b.workspaces && { workspaces: [...new Set(b.workspaces)] }),
       ...(typeof b.linearDesktop === 'boolean' && { linearDesktop: b.linearDesktop }),
+      ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),
       ...(b.exec && { exec: b.exec }),
       // the profile moves off its old key (company) on the first save

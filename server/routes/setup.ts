@@ -1,3 +1,6 @@
+import { bodyOf } from './validate.ts'
+import { LevelReset } from '../../shared/api.ts'
+import { customs, levelOf, resetOf } from '../level.ts'
 import type { Hono as App } from 'hono'
 import { FEATURES, TRACKS, skillFor, skillPath } from '../method.ts'
 
@@ -7,7 +10,7 @@ import { hasKey } from '../linear.ts'
 import { fleet } from '../fleet.ts'
 import { fleetMachines } from '../perMachine.ts'
 import { machines, matrix } from '../machines.ts'
-import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, saveConfig, workspaces } from '../config.ts'
+import { CONFIG_FILE, WORK_DIR, CODE_DIR_SET, configured, saveConfig, userConfig, workspaces } from '../config.ts'
 import {
   brokenSkillLinks,
   notHere,
@@ -139,6 +142,9 @@ export const setupView = async (light = false, fresh = false) => {
       stack: config.agent.stack ?? '',
       workspaces: workspaces(),
       linearDesktop: !!config.linearDesktop,
+      // Basic or Advanced, and the settings made in Advanced that still apply (level.ts)
+      level: levelOf(),
+      customs: customs(userConfig(), state.settings),
       terminal: config.terminal,
       compliance: config.compliance ?? {},
       orgs: config.orgs ?? {},
@@ -243,6 +249,20 @@ export function setupRoutes(app: App, { alignLater }: Deps) {
   app.post('/setup/validate', async (c) => {
     const { repo, path } = (await c.req.json()) as { repo: string; path: string }
     return c.json(await validate(String(repo), String(path)))
+  })
+  // Basic or Advanced, and the custom settings that still apply (level.ts); one taken back to automatic
+  app.get('/level', (c) => c.json({ level: levelOf(), customs: customs(userConfig(), state.settings) }))
+  app.post('/level/reset', async (c) => {
+    const a = await bodyOf(c, LevelReset)
+    if (!a.ok) return a.res
+    const r = resetOf(a.body.id, userConfig())
+    if (!r) return c.json({ error: 'No such setting' }, 404)
+    if (r.config) saveConfig(r.config as Parameters<typeof saveConfig>[0])
+    if (r.settings) {
+      Object.assign(state.settings, r.settings)
+      save()
+    }
+    return c.json({ level: levelOf(), customs: customs(userConfig(), state.settings) })
   })
   app.post('/setup/skills', async (c) => c.json(await installSourceSkills()))
   // Settings → Skills: which skill each feature uses (method.ts), its default, and whether it is installed here
