@@ -65,7 +65,7 @@ import { recordReplies, repliesIn } from '../replies.ts'
 import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
 import { limitHit, refusedForLimit } from '../usage.ts'
-import { keptMethod, skillBody, skillFor } from '../method.ts'
+import { keptMethod, missing, skillBody, skillFor } from '../method.ts'
 import { cardsIn, DECIDE_NOTE, expandResult } from '../next.ts'
 import { stackNote } from '../side.ts'
 import { sideOnlyEnv, WT_NOTE } from '../gate.ts'
@@ -184,7 +184,13 @@ export function cancelVisuals(pr: Pr) {
   children.get(visualsKey(pr))?.kill('SIGTERM')
 }
 
-/** A Design method as your skill says it (Settings → Skills), when it is installed here: else Concierge's own words. */
+/** A Design method as your skill says it (Settings → Skills), when it is installed here. */
+/** A run that can't start: failed at once, with why, and nothing spawned. */
+function failNow(t: { state: string; error?: string; endedAt?: string }, why: string) {
+  Object.assign(t, { state: 'failed', error: why, endedAt: new Date().toISOString() })
+  save()
+  bus.emit('change')
+}
 export const how = (f: 'visuals' | 'blueprint' | 'storybook') => skillBody(skillFor(f)).catch(() => undefined)
 
 export async function startVisuals(pr: Pr, on?: string) {
@@ -192,6 +198,8 @@ export async function startVisuals(pr: Pr, on?: string) {
     key = visualsKey(pr),
     now = new Date().toISOString()
   const method = await how('visuals')
+  // no skill here: the run doesn't start, and says which skill to install (as every feature does: method.ts)
+  if (!method) return failNow(t, missing('visuals'))
   const where = on ?? fleet.machine
   // your words go on in the agent's own session, where it ran before; anywhere else it starts over with them
   const again = !!t.sessionId && !!t.said && (!t.machine || t.machine === where)
@@ -339,6 +347,8 @@ export async function startSetup(repo: string, on?: string) {
   const again = !!t.sessionId && (!!t.said || !!t.board) && t.machine === where
   const last = t.board ? (await setsOf(baselineId(repo)).catch(() => []))[0]?.sha : undefined
   const [setup, map] = await Promise.all([how('storybook'), how('blueprint')])
+  if (!map) return failNow(t, missing('blueprint'))
+  if (!setup && !t.board) return failNow(t, missing('storybook'))
   const sid = again ? t.sessionId! : randomUUID()
   Object.assign(t, {
     state: 'running',
@@ -377,7 +387,7 @@ export async function startSetup(repo: string, on?: string) {
         ? boardPrompt({ repo, dir, last, said: t.said, how: map })
         : again
           ? `${t.said}\n\nGo on with the Storybook and its map with that in mind.`
-          : setupPrompt({ repo, dir, said: t.said, how: setup, map }),
+          : setupPrompt({ repo, dir, said: t.said, how: setup!, map }),
       ...(again ? ['--resume', sid] : ['--session-id', sid]),
       '--output-format',
       'stream-json',

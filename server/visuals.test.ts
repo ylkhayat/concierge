@@ -116,19 +116,14 @@ test("the capture asks for before and after, from stories when there are any, in
     out: '/s/visuals/x/bbbbbbbcccc',
     files: ['src/components/Course.tsx'],
     said: 'also at phone width',
+    how: 'HOW',
   })
-  assert.match(p, /Storybook/)
-  assert.match(p, /Playwright/)
   assert.match(p, /before-<name>-<viewport>\.png and after-<name>-<viewport>\.png/)
-  assert.match(p, /storybook-stories skill/)
-  assert.match(p, /parameters\.capture\.viewports/)
-  assert.match(p, /phone \(375 wide\) and laptop \(1280 wide\)/)
   assert.match(p, /\/s\/visuals\/x\/bbbbbbbcccc/)
   assert.match(p, /src\/components\/Course\.tsx/)
   assert.match(p, /also at phone width/)
-  assert.match(p, /Never push/)
   assert.match(
-    capturePrompt({ pr, out: '/o', files: [], said: 'the empty state', again: true }),
+    capturePrompt({ pr, out: '/o', files: [], said: 'the empty state', again: true, how: 'HOW' }),
     /^the empty state[\s\S]*Capture again/,
   )
 })
@@ -169,18 +164,14 @@ test('the impact an agent reports is kept to repository paths, and an affected p
   assert.equal(impactOf({ affected: [] }), undefined)
 })
 
-test('the capture maps the impact first, then shoots changed components in focus and affected screens whole', async () => {
+test("the capture's manifest names each shot's lens, and the impact it reports", async () => {
   const { capturePrompt } = await import('./visuals.ts')
   const p = capturePrompt({
     pr: { id: 'a/b#1', number: 1, title: 't', base: 'main', head: 'x', headSha: 'abcdef1234' },
     out: '/o',
     files: [],
+    how: 'HOW',
   })
-  assert.match(p, /First, the impact/)
-  assert.match(p, /up to three imports away/)
-  assert.match(p, /Changed, in focus/)
-  assert.match(p, /Affected, for context/)
-  assert.match(p, /locator screenshot/)
   assert.match(p, /"lens":"changed"\|"affected"/)
   assert.match(p, /"impact":\{"changed"/)
 })
@@ -209,51 +200,39 @@ test('annotations are kept to boxes inside the image, a dozen at most, each nami
   assert.equal(marksOf(Array.from({ length: 30 }, () => ({ x: 1, y: 1, w: 5, h: 5 })))!.length, 12)
 })
 
-test('setting a Storybook up goes through the three skills, as a PR, and ends with the first shot of every story', async () => {
+test("setting a Storybook up carries its method and the map's, your words, and ends with the PR", async () => {
   const { setupPrompt, baselineId, slugOf } = await import('./visuals.ts')
   const p = setupPrompt({
     repo: 'ylkhayat/elbuffeh',
     dir: '/s/visuals/repo-ylkhayat-elbuffeh',
     said: 'start with rumanna',
+    how: 'HOW',
+    map: 'MAP',
   })
-  for (const skill of ['storybook-architecture', 'storybook-stories', 'design-docs'])
-    assert.match(p, new RegExp(`${skill} skill`))
-  assert.match(p, /storybook\/setup/)
-  assert.match(p, /open the PR/)
-  assert.match(p, /there is no before: this is the baseline/)
+  assert.match(p, /HOW/)
+  assert.match(p, /MAP/)
   assert.match(p, /start with rumanna/)
   assert.match(p, /PR <url>/)
   assert.equal(slugOf(baselineId('ylkhayat/elbuffeh')), 'repo-ylkhayat-elbuffeh')
 })
 
-test('with Storybook, the capture reads its components manifest and tests the stories it writes; the setup installs the agent tooling', async () => {
+test("the capture and the setup carry the picked skill's method", async () => {
   const { capturePrompt, setupPrompt } = await import('./visuals.ts')
   const c = capturePrompt({
     pr: { id: 'a/b#1', number: 1, title: 't', base: 'main', head: 'x', headSha: 'abcdef1234' },
     out: '/o',
     files: [],
+    how: 'HOW',
   })
-  assert.match(c, /\/manifests\/components\.json/)
-  assert.match(c, /iframe\.html\?id=<story id>/)
-  assert.match(c, /vitest --project=storybook/)
-  const s = setupPrompt({ repo: 'a/b', dir: '/d' })
-  for (const x of [
-    '@storybook/addon-mcp',
-    '@storybook/addon-vitest',
-    'features.componentsManifest',
-    '@summary',
-    'prop combinations in controls',
-  ])
-    assert.ok(s.includes(x), x)
+  const s = setupPrompt({ repo: 'a/b', dir: '/d', how: 'HOW', map: 'MAP' })
+  assert.match(c, /HOW/)
+  assert.match(s, /HOW/)
 })
 
 test('the baseline carries the board: screens by domain and step, each with every component on it', async () => {
   const { setupPrompt, setsOf, shotsDir, baselineId } = await import('./visuals.ts')
-  const p = setupPrompt({ repo: 'a/b', dir: '/d' })
-  assert.match(p, /as a storyline/)
-  assert.match(p, /The blueprint is a map of the project/)
+  const p = setupPrompt({ repo: 'a/b', dir: '/d', how: 'HOW', map: 'MAP' })
   assert.match(p, /"domain":"<Domain>","screen":"<the page, a few words>","variant"/)
-  assert.match(p, /one mark per component instance/)
   const id = baselineId('ylkhayat/elbuffeh'),
     dir = shotsDir(id, 'ccccccc')
   mkdirSync(dir, { recursive: true })
@@ -328,25 +307,22 @@ test('a baseline serves its built Storybook, and nothing else: no PR capture, no
 
 test('the board alone, for a baseline set up before it: screens, the built Storybook, marks, the earlier shots kept', async () => {
   const { boardPrompt } = await import('./visuals.ts')
-  const p = boardPrompt({ repo: 'ylkhayat/elbuffeh', dir: '/d', last: '84ff594', said: 'rumanna first' })
+  const p = boardPrompt({ repo: 'ylkhayat/elbuffeh', dir: '/d', last: '84ff594', said: 'rumanna first', how: 'HOW' })
   assert.match(p, /needs its screens/)
   assert.match(p, /Save into \/d\//)
   assert.match(p, /the manifest of \/d\/84ff594\/ as it is \(copy its images too\)/)
   assert.match(p, /"book":"<package name>","story":"<story-id>"/)
-  assert.match(p, /one mark per component instance/)
   assert.match(p, /rumanna first/)
 })
 
-test("the method is a skill of yours when a machine has it: its words take the built-in ones' place, the ask and the format stay Concierge's", async () => {
-  const { capturePrompt, boardPrompt, setupPrompt, METHODS } = await import('./visuals.ts')
+test("the method is the skill's (Settings → Skills), the ask and the format Concierge's", async () => {
+  const { capturePrompt, boardPrompt, setupPrompt } = await import('./visuals.ts')
   const pr = { id: 'a/b#1', number: 1, title: 't', base: 'main', head: 'x', headSha: 'abcdef1234' }
   const mine = capturePrompt({ pr, out: '/o', files: [], how: 'MY WAY OF CAPTURING' })
   assert.match(mine, /MY WAY OF CAPTURING/)
-  assert.ok(!mine.includes(METHODS.capture.slice(0, 60))) // the skill's, not the built-in
   assert.match(mine, /pull request #1/)
   assert.match(mine, /Save into \/o/)
   assert.match(mine, /"impact":\{"changed"/) // the ask and the format, as ever
-  assert.ok(capturePrompt({ pr, out: '/o', files: [] }).includes(METHODS.capture)) // no skill here: Concierge's own words
   const b = boardPrompt({ repo: 'a/b', dir: '/d', how: 'MY WAY OF DRAWING' })
   assert.match(b, /MY WAY OF DRAWING/)
   assert.ok(!b.includes('as a storyline'))
