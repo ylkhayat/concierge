@@ -1,6 +1,7 @@
 // One plan, open: its header (name, undo, where it stands, create), the board with its bars and the Inspector, and under
 // it the chat. The writes are made here (acts.ts, useAct) and handed down; the plan itself is read from the cache the
 // live stream keeps fresh.
+import { TicketTable } from './TicketTable.tsx'
 import { pendingText } from '../../server/planSync.ts'
 import {
   ArrowLeft,
@@ -245,6 +246,8 @@ export function PlanView({
   const [paced, replayFrom] = usePaced(p?.scenario?.ops, p?.id)
   // a link can open it at a level (?detail=overview or tickets)
   const wanted = useRef(new URLSearchParams(location.search).get('detail'))
+  // the new design's Tickets level is a table (TicketTable.tsx): it stays a table while its streams fold and open
+  const [table, setTable] = useState(false)
   useEffect(() => {
     if (!p?.nodes.length || !wanted.current) return
     const l = wanted.current
@@ -254,7 +257,10 @@ export function PlanView({
       setOpen(new Set())
     }
     if (l === 'streams') setOpen(new Set())
-    if (l === 'tickets') setOpen('all')
+    if (l === 'tickets') {
+      setOpen('all')
+      setTable(true)
+    }
   }, [p?.nodes.length]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!p) return <PlanSkeleton />
   const ops = sendOps
@@ -306,13 +312,16 @@ export function PlanView({
     ? 'board'
     : compact
       ? 'overview'
-      : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x)))
+      : table && nx
         ? 'tickets'
-        : open.size === 0
-          ? 'streams'
-          : undefined
+        : open === 'all' || (open.size > 0 && streamIds.every((x) => open.has(x)))
+          ? 'tickets'
+          : open.size === 0
+            ? 'streams'
+            : undefined
   const setLevel = (l: Level) => {
     setBoardOn(l === 'board')
+    setTable(l === 'tickets')
     try {
       localStorage.setItem('plan:view', l === 'board' ? 'board' : 'chart')
     } catch {}
@@ -809,6 +818,16 @@ export function PlanView({
                     setAsking(about)
                     void quick.elsewhere(toast)({ text, about })
                   }}
+                />
+              ) : level === 'tickets' && nx ? (
+                <TicketTable
+                  p={board}
+                  people={people}
+                  pace={pace}
+                  selected={selected}
+                  onSelect={setSelected}
+                  open={openSet}
+                  onToggle={toggle}
                 />
               ) : (
                 <PlanStream

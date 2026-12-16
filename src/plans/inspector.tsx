@@ -368,6 +368,102 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
   const cut = n.parent === LATER
   const chip = (on: boolean) =>
     `rounded-full px-2.5 py-1 text-meta transition-colors ${on ? 'bg-accent-soft font-medium text-accent-text ring-1 ring-accent/40' : 'bg-fill text-fg-2 hover:bg-fill-strong hover:text-fg-1'}`
+  const earlier = () =>
+    onMove({ op: 'move', id: n.id, rank: at > 1 ? (rk(order[at - 2]) + rk(order[at - 1])) / 2 : rk(order[0]) - 1 })
+  const later = () =>
+    onMove({
+      op: 'move',
+      id: n.id,
+      rank: at + 2 < order.length ? (rk(order[at + 1]) + rk(order[at + 2])) / 2 : rk(order[at + 1]) + 1,
+    })
+  // the new design: a part of the panel, one line per move, its value (a menu) at the line's end; tried in the draft
+  if (designNow() === 'next')
+    return (
+      <div className="border-b border-line pb-2">
+        <div className="mb-1 flex min-h-5 items-center justify-between gap-3">
+          <p className="label text-fg-4">Try a move</p>
+          <span className="text-meta text-fg-4">in the draft</span>
+        </div>
+        {!cut && at >= 0 && (
+          <Row label="Order" hint={`${at + 1} of ${order.length}`}>
+            <Button variant="ghost" size="sm" disabled={at === 0} onClick={earlier}>
+              Earlier
+            </Button>
+            <Button variant="ghost" size="sm" disabled={at === order.length - 1} onClick={later}>
+              Later
+            </Button>
+          </Row>
+        )}
+        <Row label="Priority">
+          <Menu
+            variant="ghost"
+            size="sm"
+            label="Priority"
+            align="end"
+            items={([1, 2, 3, 4] as const).map((v) => ({
+              id: String(v),
+              label: PRIORITY[v],
+              onSelect: () => n.priority !== v && onMove({ op: 'move', id: n.id, priority: v }),
+            }))}
+          >
+            {PRIORITY[n.priority ?? 0] || 'None'}
+          </Menu>
+        </Row>
+        {heads.length > 1 && !cut && (
+          <Row label="Under">
+            <Menu
+              variant="ghost"
+              size="sm"
+              label="Under"
+              align="end"
+              items={heads.map((h) => ({
+                id: h.id,
+                label: h.title,
+                onSelect: () => n.parent !== h.id && onMove({ op: 'move', id: n.id, parent: h.id }),
+              }))}
+            >
+              <span className="max-w-36 truncate">{heads.find((h) => h.id === n.parent)?.title ?? 'Nothing'}</span>
+            </Menu>
+          </Row>
+        )}
+        {people.length > 0 && (
+          <Row label="Owner">
+            <Menu
+              variant="ghost"
+              size="sm"
+              label="Owner"
+              align="end"
+              items={[
+                {
+                  id: '',
+                  label: 'Anyone',
+                  onSelect: () => n.assignee && onMove({ op: 'move', id: n.id, assignee: null, assigneeId: null }),
+                },
+                ...people.map((name) => ({
+                  id: name,
+                  label: name,
+                  onSelect: () =>
+                    n.assignee !== name &&
+                    onMove({
+                      op: 'move',
+                      id: n.id,
+                      assignee: name,
+                      assigneeId: p.members?.find((x) => x.name === name)?.id ?? null,
+                    }),
+                })),
+              ]}
+            >
+              {n.assignee ?? 'Anyone'}
+            </Menu>
+          </Row>
+        )}
+        <Row label={cut ? 'Cut to Later' : 'In the plan'}>
+          <Button variant="ghost" size="sm" onClick={() => onMove({ op: 'move', id: n.id, cut: !cut })}>
+            {cut ? 'Restore it' : 'Cut it to Later'}
+          </Button>
+        </Row>
+      </div>
+    )
   return (
     <div className="space-y-2.5 rounded-ctl bg-accent-soft/40 p-2.5 ring-1 ring-accent/15">
       <p className="label text-accent-text">Try a move</p>
