@@ -355,6 +355,10 @@ export class StateDb {
     this.write(changes, at)
     return changes
   }
+  /** The connection itself, for jobs.ts: its table sits beside the entries and is read and written as SQL, not as JSON entries. */
+  get raw(): DatabaseSync {
+    return this.db
+  }
   /** The last change's number (0: none yet). */
   head(): number {
     return (this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM changes').get() as { n: number }).n
