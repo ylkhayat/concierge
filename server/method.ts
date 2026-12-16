@@ -7,60 +7,8 @@ import { config } from './config.ts'
 import { pluginSkill, skillFile } from './setup.ts'
 import { every } from './every.ts'
 
-export const FEATURES = {
-  everyRun: { skill: 'work-from-concierge', label: 'Every run', hint: 'Ground rules added to every agent run' },
-  explainChange: {
-    skill: 'explain-change',
-    label: 'Explain a PR',
-    hint: 'The map and the guided tour of a pull request',
-  },
-  explainCodebase: {
-    skill: 'explain-codebase',
-    label: 'Map a codebase',
-    hint: 'One entry per folder of the default branch',
-  },
-  explainDomain: { skill: 'explain-domain', label: 'Business lens', hint: 'A change in the language of the business' },
-  stackTour: { skill: 'stack-tour', label: 'Stack tour', hint: 'How a stack of PRs fits together' },
-  stackPlan: {
-    skill: 'simplify-stack-steps',
-    label: 'Stack answer',
-    hint: "Boiling down what a stack's agents wait on into a few decisions and steps",
-  },
-  driveStack: {
-    skill: 'drive-stack',
-    label: 'Stack run',
-    hint: 'How one agent works a whole stack of pull requests: what it reads, groups and fixes',
-  },
-  stackCheck: { skill: 'check-stack', label: 'Stack check', hint: 'Whether the PRs of a stack agree with each other' },
-  turns: { skill: 'pr-turns', label: 'PR turns', hint: 'How a PR changed direction with a push' },
-  intent: { skill: 'settle-intent', label: 'Intent', hint: 'Settling what AI-built work is meant to do' },
-  understanding: { skill: 'check-understanding', label: 'Understanding', hint: 'Making sure you understand a change' },
-  brief: { skill: 'brief-ticket', label: 'Briefs', hint: 'A ticket and its PRs in two or three sentences' },
-  standup: { skill: 'write-standup', label: 'Standup', hint: 'Your daily update' },
-  stacks: {
-    skill: 'plan-stacks',
-    label: 'Stacking tickets',
-    hint: 'Which tickets ship together, before a run of several',
-  },
-  plan: { skill: 'plan-project', label: 'Plans', hint: 'Breaking a brief down into a project' },
-  skills: { skill: 'improve-skills', label: 'Skill reviews', hint: 'Judging your skills from their runs' },
-  // Design (visuals.ts): without the skill on a machine, Concierge's own words for it are used
-  visuals: {
-    skill: 'capture-visuals',
-    label: 'Visuals',
-    hint: "A pull request's screens, before and after: the changed components in focus, where they show",
-  },
-  blueprint: {
-    skill: 'draw-blueprint',
-    label: 'Blueprint',
-    hint: 'The map of a project: its screens by domain and step, every component marked',
-  },
-  storybook: {
-    skill: 'set-up-storybook',
-    label: 'Storybook setup',
-    hint: 'Giving a repository its Storybook, as a pull request',
-  },
-} as const
+export { FEATURES, TRACKS, type Track } from './features.ts'
+import { FEATURES } from './features.ts'
 export type Feature = keyof typeof FEATURES
 
 /** The skill a feature uses: yours from Settings, else its default. */

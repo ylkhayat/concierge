@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 // The fixtures are in dev/preview/mock/ by area (plans, design, lists, cards, explain); this file keeps what changes
 // while it runs (what was said, what was pressed) and the routes.
 import http from 'node:http'
+import * as METHOD from '../../server/features.ts'
 import { day, now, t } from './mock/base.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { SCREENS, HUE, draw, PARTS, baseline, prSet, vTask, prView } from './mock/design.mjs'
@@ -2661,34 +2662,26 @@ http
           { name: 'LINEAR_APP_CLIENT_SECRET', label: 'Linear app: client secret', here: false },
           { name: 'LINEAR_APP_WEBHOOK_SECRET', label: 'Linear app: webhook secret', here: false },
         ])
+      // the real features and tracks (server/method.ts, read as it is): one changed, one not installed
       if (p === '/method')
         return json(res, {
-          features: [
-            {
-              key: 'explain',
-              label: 'Explain',
-              hint: 'Walks a PR through, section by section',
-              default: 'concierge-explain',
-              skill: 'concierge-explain',
-              found: true,
-            },
-            {
-              key: 'brief',
-              label: 'Brief',
-              hint: 'Turns a ticket into a plan of work',
-              default: 'concierge-brief',
-              skill: 'my-brief',
-              found: true,
-            },
-            {
-              key: 'plan',
-              label: 'Plan',
-              hint: 'Breaks a brief down in Plans',
-              default: 'concierge-plan',
-              skill: 'concierge-plan',
-              found: false,
-            },
-          ],
+          features: Object.entries(METHOD.FEATURES)
+            .sort(
+              ([, a], [, b]) =>
+                Object.keys(METHOD.TRACKS).indexOf(a.track) - Object.keys(METHOD.TRACKS).indexOf(b.track),
+            )
+            .map(([key, f]) => ({
+              key,
+              label: f.label,
+              hint: f.hint,
+              track: f.track,
+              trackLabel: METHOD.TRACKS[f.track].label,
+              trackHint: METHOD.TRACKS[f.track].hint,
+              why: f.why,
+              default: f.skill,
+              skill: key === 'brief' ? 'my-brief' : f.skill,
+              found: key !== 'storybook',
+            })),
         })
       if (p === '/org-skills')
         return json(res, [
