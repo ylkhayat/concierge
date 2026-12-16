@@ -1,4 +1,4 @@
-// ACP transport against a FAKE agent (testdata/fake-acp-agent.mjs): no model, no login, no network.
+// ACP (the only way Gemini and Copilot run) against a FAKE agent (testdata/fake-acp-agent.mjs): no model, no login, no network.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,9 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { acpProcess, decide, outcomeFor, type AcpRun, type Policy } from './acp.ts'
 import { chmodSync, writeFileSync } from 'node:fs'
-import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
-import { spawnAgent, acpRun, copilotArgs, geminiArgs, transportOf } from './providers.ts'
+import { spawnAgent, acpRun } from './providers.ts'
 import { config } from './store.ts'
 import { offDeny } from './launch.ts'
 
@@ -204,30 +202,6 @@ test('a missing CLI is an error result, not a hang', async () => {
   assert.notEqual(r.code, 0)
 })
 
-test('transport is ACP for Gemini and Copilot and the CLI for the rest, unless an account is pinned to the CLI', () => {
-  assert.equal(config.providers?.transport, undefined)
-  withAccounts(() => {
-    for (const p of ['claude', 'openai', 'llama']) assert.equal(transportOf(p), 'cli')
-    for (const p of ['cp', 'gm']) assert.equal(transportOf(p), 'acp')
-    // the pin reaches only the account it names, and 'acp' means nothing for a CLI that has none
-    config.providers = { ...config.providers, transport: { claude: 'acp', openai: 'acp', cp: 'cli' } }
-    try {
-      assert.equal(transportOf('claude'), 'cli')
-      assert.equal(transportOf('openai'), 'cli')
-      assert.equal(transportOf('cp'), 'cli')
-      assert.equal(transportOf('gm'), 'acp')
-    } finally {
-      config.providers = { ...config.providers, transport: undefined }
-    }
-  })
-  const args = ['-p', 'hello', '--model', 'haiku', '--resume', 'abc', '--add-dir', '/x']
-  // the CLI adapters' own argv, unchanged: -p / --output-format / --resume, and no ACP flag anywhere
-  assert.ok(!copilotArgs('copilot', args).args.includes('--acp'))
-  assert.ok(!geminiArgs('gemini', args).args.includes('--acp'))
-  assert.deepEqual(copilotArgs('copilot', args).args.slice(0, 4), ['-p', 'hello', '--output-format', 'json'])
-  assert.deepEqual(geminiArgs('gemini', args).args.slice(0, 4), ['-p', ' ', '-o', 'stream-json'])
-})
-
 test('ACP argv and policy come from the same flags as the CLI path', () =>
   withAccounts(() => {
     const g = acpRun('gm', ['-p', 'hi', '--resume', 's1', '--add-dir', '/x', '--tools', 'Read'], '/work', false)
@@ -243,8 +217,29 @@ test('ACP argv and policy come from the same flags as the CLI path', () =>
     assert.equal(c.policy.readOnly, false)
   }))
 
+test('acpRun reads the same flags the CLI adapters did: model tier, schema in words, folders, resume, built-in servers', () =>
+  withAccounts(() => {
+    const flags = ['-p', 'Decide', '--model', 'haiku', '--json-schema', '{"type":"object"}', '--output-format', 'json']
+    const c = acpRun('cp', [...flags, '--resume', 'abc', '--add-dir', '/x'], '/work', false)
+    assert.deepEqual(c.argv.slice(0, 3), ['--acp', '--stdio', '--no-ask-user'])
+    assert.match(c.prompt, /matching this JSON schema/)
+    assert.equal(c.json, true)
+    assert.equal(c.resume, 'abc')
+    assert.ok(c.argv.includes('--disable-builtin-mcps') && c.argv.includes('--no-custom-instructions')) // a small call
+    assert.deepEqual(c.argv.slice(c.argv.indexOf('--add-dir')), ['--add-dir', '/x'])
+    assert.equal(c.model, 'auto')
+    assert.ok(!c.argv.includes('-p') && !c.argv.includes('--output-format')) // nothing of the CLI's headless mode
+    // a big run that may publish keeps Copilot's built-in servers; one that may not loses them
+    assert.ok(!acpRun('cp', ['-p', 'go'], '/work', true).argv.includes('--disable-builtin-mcps'))
+    assert.ok(acpRun('cp', ['-p', 'go'], '/work', false).argv.includes('--disable-builtin-mcps'))
+    const g = acpRun('gm', ['-p', 'go', '--add-dir', '/x', '--add-dir', '/y'], '/work', true)
+    assert.deepEqual(g.argv.slice(0, 2), ['--acp', '--skip-trust'])
+    assert.deepEqual(g.argv.slice(-2), ['--include-directories', '/x,/y'])
+    assert.ok(!g.argv.includes('-p') && !g.argv.includes('-o'))
+  }))
+
 // a stand-in `copilot` that writes down the argv and the environment it was started with
-function dumpOf(transport: 'cli' | 'acp' | undefined): { argv: string[]; env: Record<string, string>; cwd: string } {
+function dump(): { argv: string[]; env: Record<string, string>; cwd: string } {
   const bin = mkdtempSync(join(tmpdir(), 'acp-bin-')),
     out = join(bin, 'dump.json')
   writeFileSync(
@@ -252,78 +247,34 @@ function dumpOf(transport: 'cli' | 'acp' | undefined): { argv: string[]; env: Re
     `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({argv: process.argv.slice(2), env: process.env, cwd: process.cwd()})); process.exit(0)\n`,
   )
   chmodSync(join(bin, 'copilot'), 0o755)
-  const prev = config.accounts,
-    prevP = config.providers
+  const prev = config.accounts
   config.accounts = [{ id: 'cp', label: 'Copilot', kind: 'copilot' }]
-  config.providers = { ...prevP, ...(transport && { transport: { cp: transport } }) }
   try {
-    spawnAgent('cp', ['-p', 'hello', '--resume', 'abc', '--add-dir', '/x'], {
+    const p = spawnAgent('cp', ['-p', 'hello', '--resume', 'abc', '--add-dir', '/x'], {
       cwd: dir,
       env: { PATH: `${bin}:${process.env.PATH}` },
       publish: false,
     })
+    p.on('error', () => {})
   } finally {
     config.accounts = prev
-    config.providers = prevP
   }
   const t0 = Date.now()
   while (!existsSync(out) && Date.now() - t0 < 5000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
   return JSON.parse(readFileSync(out, 'utf8'))
 }
 
-test("pinned to 'cli' the CLI is started with exactly the argv and env it always was; unset it is ACP", () => {
-  const unset = dumpOf(undefined),
-    cli = dumpOf('cli')
-  assert.deepEqual(unset.argv.slice(0, 2), ['--acp', '--stdio'])
-  assert.deepEqual(
-    cli.argv,
-    [...copilotArgs('cp', ['-p', 'hello', '--resume', 'abc', '--add-dir', '/x']).args, '--disable-builtin-mcps'].filter(
-      Boolean,
-    ),
-  )
-  assert.ok(!cli.argv.includes('--acp'))
-  assert.equal(cli.argv[0], '-p')
-  const strip = (e: Record<string, string>) => ({ ...e, PATH: undefined, CONCIERGE_RUN: undefined })
-  assert.deepEqual(strip(cli.env), strip(unset.env))
-  // and on, it is the ACP mode
-  const on = dumpOf('acp')
-  assert.deepEqual(on.argv.slice(0, 2), ['--acp', '--stdio'])
+test('a Copilot account is started in its ACP mode, never its headless one', () => {
+  const d = dump()
+  assert.deepEqual(d.argv.slice(0, 2), ['--acp', '--stdio'])
+  assert.ok(!d.argv.includes('-p') && !d.argv.includes('--output-format'))
 })
 
-// the stand-in for the CLI path: what spawnProcess would have started, one line and a clean end
-function cliStandIn() {
-  const out = new PassThrough(),
-    err = new PassThrough()
-  const p = Object.assign(new EventEmitter(), { stdout: out, stderr: err, stdin: null, pid: 1, kill: () => true })
-  setImmediate(() => {
-    out.write(JSON.stringify({ type: 'result', subtype: 'success', result: 'over the cli' }) + '\n')
-    out.end()
-    err.end()
-    p.emit('close', 0, null)
-  })
-  return p as unknown as ReturnType<typeof acpProcess>
-}
-
-test('ACP that cannot get as far as the prompt falls back to the CLI, with a note; a crash after it does not', async () => {
-  let started = 0
-  const r = await run('early', {
-    fallback: () => {
-      started++
-      return cliStandIn()
-    },
-  })
-  assert.equal(started, 1)
-  assert.equal(r.code, 0)
-  assert.equal(r.result.result, 'over the cli')
-  assert.match(r.err, /ACP setup failed .*running over the CLI instead/)
-  // once the session is up (a line was written) the run is the agent's own: no second start
-  let again = 0
-  const c = await run('crash', {
-    fallback: () => {
-      again++
-      return cliStandIn()
-    },
-  })
-  assert.equal(again, 0)
-  assert.notEqual(c.code, 0)
+test('ACP that cannot get as far as the prompt ends the run with an error result, not a hang and not a second start', async () => {
+  const r = await run('early')
+  assert.equal(r.result.type, 'result')
+  assert.equal(r.result.is_error, true)
+  assert.ok(r.result.result)
+  assert.notEqual(r.code, 0)
+  assert.doesNotMatch(r.err, /running over the CLI/)
 })

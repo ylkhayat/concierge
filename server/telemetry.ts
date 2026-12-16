@@ -19,7 +19,7 @@ const lately: { runId: string; provider: string; usd: number; input: number; out
  * of truth wherever it is known, so OTel NEVER touches the dollars in the store.
  *  - Claude: reports cost and tokens itself. OTel's cost is only a cross-check (kept here, logged when the run ends) and
  *    the live number for the soft cap.
- *  - Copilot: its result line carries no tokens (copilotTranslator), so the tokens from its spans fill that gap through
+ *  - Copilot: its result line carries no tokens (acpTranslator: its updates carry none), so the tokens from its spans fill that gap through
  *    addTokens (tokens only: no dollars, no run count; the AIU is not money). This is the one writer into the store.
  *  - Gemini: tokens already come from its own output, and it reports no cost: the OTel numbers are cross-check only.
  *  - Codex gets no OTel env at all.
