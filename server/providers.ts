@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
-import { codexBank, copilotBank } from './bank.ts'
+import { codexBank } from './bank.ts'
 import { agentSkills, CLAUDE_HOME, claudeSkills, CODEX_HOME, CONCIERGE_SKILLS, link, USER_CLAUDE } from './agentHome.ts'
 import { join } from 'node:path'
 import { PassThrough, type Readable, type Writable } from 'node:stream'
@@ -720,152 +720,6 @@ const copilotWorked = () => {
 }
 setTimeout(checkCopilot, 3_000).unref() // at start, not only when something asks
 
-export function copilotArgs(
-  p: ProviderId,
-  claudeArgs: string[],
-): { args: string[]; json: boolean; model: string; session?: string } {
-  const o = parse(claudeArgs)
-  const small = !!o.schema || o.readOnly || o.model === 'haiku'
-  const model = modelOf(p, small ? 'small' : 'large') ?? 'auto'
-  // no slash commands and no schema flag: the skill goes in as its text, the schema as an instruction
-  const prompt =
-    forCodex(o.prompt ?? '', [o.system, o.append].filter(Boolean).join('\n\n') || undefined) +
-    (o.schema
-      ? `\n\nAnswer with only one JSON object, nothing before or after it, matching this JSON schema:\n${o.schema}`
-      : '')
-  const args = [
-    '-p',
-    prompt,
-    '--output-format',
-    'json',
-    '--no-ask-user',
-    '--no-color',
-    '--model',
-    model,
-    // what it does before it answers, cut to what a run needs: no update check or telemetry at every start, and for a
-    // quick call (no tools to speak of) no built-in GitHub servers to connect to, no instruction files (a reasoning effort fails with the auto model)
-    '--no-auto-update',
-    '--disable-client-telemetry',
-    ...(small ? ['--disable-builtin-mcps', '--no-custom-instructions'] : []),
-    // a run works like Claude's (no one is there to approve): every tool, and files outside its folder too (the skill
-    // it is told to read lives in ~/.claude). Read-only: reading only, anywhere
-    ...(o.readOnly ? ['--allow-tool=read', '--allow-all-paths'] : ['--allow-all']),
-    ...o.addDirs.flatMap((d) => ['--add-dir', d]),
-    ...(o.mcp ? ['--additional-mcp-config', `@${copilotBank(o.mcp)}`] : []), // the connection bank, as Copilot reads it
-    ...(o.resume ? ['--resume', o.resume] : o.session ? ['--session-id', o.session] : []),
-  ]
-  return { args, json: o.json, model, session: o.resume ?? o.session }
-}
-
-// Copilot's tools by Claude Code's names, so the feed and the refusals read the same
-const COPILOT_TOOL: Record<string, (a: any) => [string, object]> = {
-  bash: (a) => ['Bash', { command: a.command ?? a.cmd }],
-  shell: (a) => ['Bash', { command: a.command ?? a.cmd }],
-  view: (a) => ['Read', { file_path: a.path }],
-  read: (a) => ['Read', { file_path: a.path }],
-  edit: (a) => ['Edit', { file_path: a.path }],
-  str_replace: (a) => ['Edit', { file_path: a.path }],
-  create: (a) => ['Write', { file_path: a.path }],
-  grep: (a) => ['Grep', { pattern: a.pattern }],
-  glob: (a) => ['Glob', { pattern: a.pattern }],
-}
-
-/** Copilot's events as Claude Code's stream lines, and one result at the end (its premium requests as the cost). */
-export function copilotTranslator(p: ProviderId, model: string, json: boolean, sessionArg?: string) {
-  let session = sessionArg,
-    last = '',
-    error = '',
-    turns = 0,
-    used: string | undefined
-  const usage: Usage = { input: 0, cached: 0, output: 0, premium: 0 }
-  const toolUse = (id: string, name: string, input: object) => ({
-    type: 'assistant',
-    message: { content: [{ type: 'tool_use', id, name, input }] },
-  })
-  const toolResult = (id: string, content: string, isError = false) => ({
-    type: 'user',
-    message: {
-      content: [{ type: 'tool_result', tool_use_id: id, content: content.slice(0, 4000), is_error: isError }],
-    },
-  })
-  const result = () => {
-    const r = {
-      type: 'result',
-      subtype: error && !last ? 'error_during_execution' : 'success',
-      is_error: !!error && !last,
-      result: last || error,
-      num_turns: turns,
-      session_id: session,
-      provider: p,
-      model: (sawCopilotModel(used), used ?? model),
-      usage: { input_tokens: 0, output_tokens: 0 },
-      total_cost_usd: costOf(p, model, usage),
-      structured_output: undefined as unknown,
-    }
-    // a structured answer: the JSON object in its last message (it may come fenced)
-    const m = last.match(/\{[\s\S]*\}/)
-    try {
-      if (m) r.structured_output = JSON.parse(m[0])
-    } catch {
-      /* not JSON: a plain answer */
-    }
-    return r
-  }
-  const one = (e: any): object[] => {
-    const d = e.data ?? {}
-    switch (e.type) {
-      case 'session.start':
-        session = d.sessionId ?? session
-        return [{ type: 'system', subtype: 'init', session_id: session, model, provider: p }]
-      case 'session.resume':
-        return [{ type: 'system', subtype: 'init', session_id: session, model, provider: p }]
-      case 'session.auto_mode_resolved':
-        used = d.chosenModel
-        return []
-      case 'tool.execution_start': {
-        const [name, input] = (COPILOT_TOOL[d.toolName] ?? ((a: any): [string, object] => [d.toolName, a ?? {}]))(
-          d.arguments ?? {},
-        )
-        return [toolUse(d.toolCallId, name, input)]
-      }
-      case 'tool.execution_complete':
-        return [toolResult(d.toolCallId, String(d.result?.content ?? d.error?.message ?? ''), d.success === false)]
-      case 'assistant.message':
-        if (!d.content) return []
-        last = String(d.content)
-        return [{ type: 'assistant', message: { content: [{ type: 'text', text: last }] } }]
-      case 'assistant.turn_end':
-        turns++
-        return []
-      case 'session.usage_checkpoint':
-        usage.premium = d.totalPremiumRequests ?? usage.premium
-        return []
-      case 'session.error':
-        error = String(d.message ?? 'Copilot failed')
-        return []
-      default:
-        return []
-    }
-  }
-  return {
-    line: (raw: string): string[] => {
-      let e: any
-      try {
-        e = JSON.parse(raw)
-      } catch {
-        return []
-      }
-      const out = one(e)
-      return json ? [] : out.map((m) => JSON.stringify(m))
-    },
-    end: (): string[] => [JSON.stringify(result())],
-    usage,
-    get session() {
-      return session
-    },
-  }
-}
-
 // --- Gemini: a Google account's plan through the Gemini CLI (`gemini -p`), Claude Code's flags translated and its
 // stream-json events read back as Claude's. Its folder is the account's (GEMINI_CLI_HOME): sign-in, sessions, skills
 export const GEMINI_MODELS = [
@@ -883,159 +737,6 @@ export const geminiSignedIn = (p: ProviderId) => {
     return !!JSON.parse(readFileSync(geminiCreds(p), 'utf8')).refresh_token
   } catch {
     return false
-  }
-}
-
-export function geminiArgs(
-  p: ProviderId,
-  claudeArgs: string[],
-): { args: string[]; prompt: string; json: boolean; model?: string } {
-  const o = parse(claudeArgs)
-  const small = !!o.schema || o.readOnly || o.model === 'haiku'
-  const model = modelOf(p, small ? 'small' : 'large')
-  const prompt =
-    forCodex(o.prompt ?? '', [o.system, o.append].filter(Boolean).join('\n\n') || undefined) +
-    (o.schema
-      ? `\n\nAnswer with only one JSON object, nothing before or after it, matching this JSON schema:\n${o.schema}`
-      : '')
-  // no one is there to approve: every tool (yolo), or reading only (plan); the run's folder is trusted
-  const args = [
-    '-p',
-    ' ',
-    '-o',
-    'stream-json',
-    '--skip-trust',
-    '--approval-mode',
-    o.readOnly ? 'plan' : 'yolo',
-    ...(model ? ['-m', model] : []),
-    ...(o.addDirs.length ? ['--include-directories', o.addDirs.join(',')] : []),
-    ...(o.resume ? ['--resume', o.resume] : o.session ? ['--session-id', o.session] : []),
-  ]
-  // ponytail: the connection bank (bank.ts) isn't handed to Gemini runs yet; add a settings.json mcpServers per run when needed
-  return { args, prompt, json: o.json, model }
-}
-
-const GEMINI_TOOL: Record<string, (a: any) => [string, object]> = {
-  run_shell_command: (a) => ['Bash', { command: a.command }],
-  read_file: (a) => ['Read', { file_path: a.absolute_path ?? a.file_path ?? a.path }],
-  replace: (a) => ['Edit', { file_path: a.file_path ?? a.absolute_path }],
-  write_file: (a) => ['Write', { file_path: a.file_path ?? a.absolute_path }],
-  search_file_content: (a) => ['Grep', { pattern: a.pattern }],
-  grep_search: (a) => ['Grep', { pattern: a.pattern }],
-  glob: (a) => ['Glob', { pattern: a.pattern }],
-}
-/** Gemini's stream-json events as Claude Code's stream lines, and one result at the end (a Google plan costs nothing per token). */
-export function geminiTranslator(p: ProviderId, model: string | undefined, json: boolean) {
-  let session: string | undefined,
-    text = '',
-    last = '',
-    error = '',
-    turns = 0,
-    used = model
-  const usage: Usage = { input: 0, cached: 0, output: 0 }
-  const flush = (): object[] => {
-    if (!text) return []
-    last = text
-    text = ''
-    turns++
-    return [{ type: 'assistant', message: { content: [{ type: 'text', text: last }] } }]
-  }
-  const result = () => {
-    const r = {
-      type: 'result',
-      subtype: error && !last ? 'error_during_execution' : 'success',
-      is_error: !!error && !last,
-      result: last || error,
-      num_turns: turns,
-      session_id: session,
-      provider: p,
-      model: used,
-      usage: {
-        input_tokens: usage.input - usage.cached,
-        cache_read_input_tokens: usage.cached,
-        output_tokens: usage.output,
-      },
-      total_cost_usd: 0,
-      structured_output: undefined as unknown,
-    }
-    const m = last.match(/\{[\s\S]*\}/)
-    try {
-      if (m) r.structured_output = JSON.parse(m[0])
-    } catch {
-      /* not JSON: a plain answer */
-    }
-    return r
-  }
-  const one = (e: any): object[] => {
-    switch (e.type) {
-      case 'init':
-        session = e.session_id
-        used = e.model ?? used
-        return [{ type: 'system', subtype: 'init', session_id: session, model: used, provider: p }]
-      case 'message':
-        if (e.role !== 'assistant') return []
-        text += String(e.content ?? '')
-        if (!e.delta) return flush()
-        return []
-      case 'tool_use': {
-        const [name, input] = (GEMINI_TOOL[e.tool_name] ?? ((a: any): [string, object] => [e.tool_name, a ?? {}]))(
-          e.parameters ?? {},
-        )
-        return [
-          ...flush(),
-          { type: 'assistant', message: { content: [{ type: 'tool_use', id: e.tool_id, name, input }] } },
-        ]
-      }
-      case 'tool_result':
-        return [
-          {
-            type: 'user',
-            message: {
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: e.tool_id,
-                  content: String(e.output ?? e.error?.message ?? '').slice(0, 4000),
-                  is_error: e.status === 'error',
-                },
-              ],
-            },
-          },
-        ]
-      case 'error':
-        error = String(e.message ?? 'Gemini failed')
-        return []
-      case 'result': {
-        const s = e.stats ?? {}
-        Object.assign(usage, { input: s.input_tokens ?? 0, cached: s.cached ?? 0, output: s.output_tokens ?? 0 })
-        if (e.status === 'error') error = String(e.error?.message ?? 'Gemini failed')
-        return flush()
-      }
-      default:
-        return []
-    }
-  }
-  return {
-    line: (raw: string): string[] => {
-      // a lapsed or revoked Google sign-in: the CLI asks to open a browser (and takes the prompt as the answer)
-      if (/Opening authentication page|Authentication cancelled|Manual authorization is required/.test(raw)) {
-        error = 'The Google sign-in lapsed: sign in again in Settings → Accounts'
-        return []
-      }
-      let e: any
-      try {
-        e = JSON.parse(raw)
-      } catch {
-        return []
-      }
-      const out = one(e)
-      return json ? [] : out.map((m) => JSON.stringify(m))
-    },
-    end: (): string[] => [...(json ? [] : flush().map((m) => JSON.stringify(m))), JSON.stringify((flush(), result()))],
-    usage,
-    get session() {
-      return session
-    },
   }
 }
 
@@ -1220,7 +921,6 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   return child
 }
 type AgentOpts = {
-  viaCli?: boolean // the ACP fallback: this run goes over the CLI whatever the transport says
   cwd: string
   env?: NodeJS.ProcessEnv
   stdin?: boolean
@@ -1277,37 +977,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
     return child
   }
   if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio)
-  if (kind === 'gemini') {
-    if (!opts.viaCli && transportOf(p) === 'acp')
-      return acpSpawn(p, args, opts, env, publish, () => spawnProcess(p, args, { ...opts, viaCli: true }))
-    const g = geminiArgs(p, args)
-    // the prompt on stdin (it can be larger than one argument may be); -p only says "headless"
-    const child = launch('gemini', 'gemini', g.args, {
-      cwd: opts.cwd,
-      env,
-      signal: opts.signal,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
-    child.stdin!.on('error', () => {})
-    child.stdin!.end(g.prompt)
-    return translated(child, geminiTranslator(p, g.model, g.json))
-  }
-  if (kind === 'copilot') {
-    if (!opts.viaCli && transportOf(p) === 'acp')
-      return acpSpawn(p, args, opts, env, publish, () => spawnProcess(p, args, { ...opts, viaCli: true }))
-    const c = copilotArgs(p, args)
-    if (!publish && !c.args.includes('--disable-builtin-mcps')) c.args.push('--disable-builtin-mcps') // its own GitHub server writes
-    const child = launch('copilot', 'copilot', c.args, {
-      cwd: opts.cwd,
-      env,
-      signal: opts.signal,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    child.on('close', (code) => {
-      if (code === 0) copilotWorked()
-    })
-    return translated(child, copilotTranslator(p, c.model, c.json, c.session))
-  }
+  if (kind === 'gemini' || kind === 'copilot') return acpSpawn(p, args, opts, env, publish)
   const c = codexArgs(p, args)
   const model = c.args[c.args.indexOf('-m') + 1]
   const child = launch('openai', 'codex', c.args, {
@@ -1322,20 +992,8 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
 }
 
 /**
- * How an account's agent is spoken to: its CLI's own headless mode (every provider, by default), or ACP (acp.ts), which
- * only Gemini and Copilot have: `config.providers.transport[account]`, off until set.
- */
-export type Transport = 'cli' | 'acp'
-export const ACP_KINDS = ['gemini', 'copilot']
-/** ACP for Gemini and Copilot unless that account is pinned to 'cli' (POST /providers {transport: {id: 'cli'}}). */
-export function transportOf(p: ProviderId): Transport {
-  return ACP_KINDS.includes(kindOf(p)) && config.providers?.transport?.[p] !== 'cli' ? 'acp' : 'cli'
-}
-
-/**
- * The same run over ACP: Claude Code's flags read as for the CLI path (the prompt, the model, the folders, resume), the
- * agent started in its ACP mode, and what it may do decided here (acp.ts decide) from the same facts the CLI path hands
- * it as flags: read-only or not, may it publish (offDeny), the folders it may write in.
+ * A Gemini or Copilot run, over ACP (acp.ts) and nothing else: Claude Code's flags read for the prompt, the model, the
+ * folders and resume, the agent started in its ACP mode, and what it may do decided here (acp.ts decide) from: read-only or not, may it publish (offDeny), the folders it may write in.
  */
 export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish: boolean) {
   const o = parse(claudeArgs),
@@ -1389,12 +1047,10 @@ function acpSpawn(
   opts: { cwd: string; signal?: AbortSignal },
   env: NodeJS.ProcessEnv,
   publish: boolean,
-  fallback: () => AgentProcess,
 ): AgentProcess {
   const r = acpRun(p, args, opts.cwd, publish)
   const proc = acpProcess({
     ...r,
-    fallback,
     provider: p,
     kind: kindOf(p),
     cwd: opts.cwd,
@@ -1402,10 +1058,12 @@ function acpSpawn(
     signal: opts.signal,
     price: (u) => costOf(p, r.model, u),
   })
-  if (kindOf(p) === 'copilot')
+  if (kindOf(p) === 'copilot') {
+    sawCopilotModel(r.model)
     proc.on('close', (code) => {
       if (code === 0) copilotWorked()
     })
+  }
   return proc
 }
 

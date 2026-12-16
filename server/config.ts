@@ -61,7 +61,6 @@ export type Config = {
       string,
       { large?: string; small?: string; reading?: string; planner?: string; advisor?: string; subagents?: string }
     > // per account: agents (large), quick calls (small), and for Claude the deeper reads and plans; unset: inherit
-    transport?: Record<string, 'cli' | 'acp'> // per account: its CLI's own headless mode (default) or ACP, for Gemini and Copilot (providers.ts transportOf)
     stopAt?: number // how full (percent) a Claude plan window may get before its agents pause; 100: until Claude refuses
   }
   // accounts beyond the built-in Claude, OpenAI and Llama (or settings for those): each with its own sign-in (providers.ts)

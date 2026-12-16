@@ -151,8 +151,6 @@ export function bankArgs(p: ProviderId): string[] {
     ...(bankOnly() && accountOf(p).kind === 'claude' ? ['--strict-mcp-config'] : []),
   ]
 }
-/** The same file, as Copilot reads it. */
-export const copilotBank = (claudeFile: string) => claudeFile.replace(/\.claude\.json$/, '.copilot.json')
 /** The servers behind a bank file, for Codex (it takes them as overrides, not a file). */
 export const codexBank = (p: ProviderId) => forCodex(pick(p).servers)
 /** The names in the bank now, with how each signs in: the Connections page. */
