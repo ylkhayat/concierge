@@ -1183,13 +1183,13 @@ function Canvas({
                 variant="bare"
                 onClick={openAllChanged}
                 className={ghost}
-                title="Open every box that has changes inside"
+                tip="Open every box that has changes inside"
               >
                 <Maximize2 className="size-3" />
                 <span className="hidden xl:inline">Open all changes</span>
               </Button>
               {anyOpen && (
-                <Button variant="bare" onClick={() => setOpen(new Set())} className={ghost} title="Close every box">
+                <Button variant="bare" onClick={() => setOpen(new Set())} className={ghost} tip="Close every box">
                   <Minimize2 className="size-3" />
                   <span className="hidden xl:inline">Close all</span>
                 </Button>

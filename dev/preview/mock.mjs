@@ -1264,6 +1264,13 @@ http
       res.writeHead(204)
       return res.end()
     }
+    // Basic or Advanced and the settings kept from Advanced (server/level.ts); one back to automatic
+    if (p === '/level') return json(res, { level: setupMock.config.level, customs: setupMock.config.customs })
+    if (p === '/level/reset' && req.method === 'POST') {
+      const id = (await bodyOf(req))?.id
+      setupMock.config.customs = setupMock.config.customs.filter((c) => c.id !== id)
+      return json(res, { level: setupMock.config.level, customs: setupMock.config.customs })
+    }
     // settings saved: kept in memory (the company profile and the rest of config)
     if (p === '/config' && req.method === 'POST') {
       let b = ''

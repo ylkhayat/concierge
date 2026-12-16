@@ -1,3 +1,7 @@
+import { useBasic, type Level } from '../level.ts'
+import { Tabs } from './Tabs.tsx'
+import { useLevelSwitch } from '../next/kit/LevelSwitch.tsx'
+import { Kept } from '../settings/Kept.tsx'
 import {
   ArrowLeft,
   BookOpen,
@@ -151,6 +155,9 @@ const NAV: { group: string; pages: Page[] }[] = [
 ]
 
 const PAGES = NAV.flatMap((g) => g.pages)
+// Basic (level.ts): the pages it keeps; the rest are Advanced's, named under the pages
+const BASIC_PAGES = new Set<SettingsTab>(['repos', 'accounts', 'connections', 'spend', 'appearance', 'about'])
+const ADVANCED_ONLY = PAGES.map((p) => p.id).filter((t) => !BASIC_PAGES.has(t))
 // inside the new shell the list has three headings, not four: how it works sits with the work it explains
 const GROUPS_NEXT: typeof NAV = [{ group: 'Work', pages: [...NAV[0].pages, ...NAV[1].pages] }, ...NAV.slice(2)]
 
@@ -184,7 +191,11 @@ export function SettingsDialog({
   toast: Toast
   onSetup: () => void
 }) {
-  const [tab, setTabState] = useState<SettingsTab>(ALIAS[initial] ?? initial)
+  const [asked, setTabState] = useState<SettingsTab>(ALIAS[initial] ?? initial)
+  // Basic (level.ts): six pages; one of Advanced's asked for (a link, the last page open) shows Workspaces instead
+  const basic = useBasic()
+  const levelSwitch = useLevelSwitch()
+  const tab: SettingsTab = basic && !BASIC_PAGES.has(asked) ? 'repos' : asked
   const [setup, setSetup] = useState<SetupView>()
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
@@ -239,6 +250,8 @@ export function SettingsDialog({
   }, [open, onClose])
   if (!open) return null
   const go = (t: SettingsTab) => {
+    // a setting of Advanced's, asked for in Basic (the search, Kept from Advanced): Advanced first, then its page
+    if (basic && !BASIC_PAGES.has(t)) void levelSwitch.ask('advanced')
     setTabState(t)
     onTab?.(t)
     setQ('')
@@ -325,6 +338,11 @@ export function SettingsDialog({
                 className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-body hov"
               >
                 <span className="min-w-0 flex-1 truncate">{x.say}</span>
+                {basic && !BASIC_PAGES.has(x.page) && (
+                  <span className="rounded-chip bg-accent-soft px-1.5 text-micro font-medium text-accent-text">
+                    Advanced
+                  </span>
+                )}
                 <span className="text-meta text-fg-4">{SETTINGS[x.page]}</span>
               </Button>
             </li>
@@ -366,34 +384,62 @@ export function SettingsDialog({
               {search}
             </div>
           )}
-          {(embedded ? GROUPS_NEXT : NAV).map((g) => (
-            <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
-              {embedded ? (
-                <h2 className={`label h-8 items-center px-2.5 text-fg-4 md:flex ${list ? 'flex' : 'hidden'}`}>
-                  {g.group}
-                </h2>
-              ) : (
-                <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>
-                  {g.group}
-                </p>
-              )}
-              {g.pages
-                .filter((t) => t.id !== 'workflows' || uses('review') || uses('exec'))
-                .map((t) => (
-                  <Button
-                    variant="bare"
-                    key={t.id}
-                    onClick={() => go(t.id)}
-                    aria-current={tab === t.id}
-                    tip={t.hint}
-                    className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}
-                  >
-                    <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />
-                    {t.label}
-                  </Button>
-                ))}
+          {levelSwitch.dialog}
+          {embedded && (
+            <div className={`${single ? 'block' : 'hidden md:block'} shrink-0 px-1 pb-1`}>
+              <Tabs
+                full
+                size="sm"
+                label="Basic or Advanced"
+                value={basic ? 'basic' : 'advanced'}
+                onChange={(l: Level) => void levelSwitch.ask(l)}
+                options={[
+                  { id: 'basic', label: 'Basic' },
+                  { id: 'advanced', label: 'Advanced' },
+                ]}
+              />
             </div>
-          ))}
+          )}
+          {(embedded ? GROUPS_NEXT : NAV)
+            .map((g) => ({ ...g, pages: basic ? g.pages.filter((t) => BASIC_PAGES.has(t.id)) : g.pages }))
+            .filter((g) => g.pages.length)
+            .map((g) => (
+              <div key={g.group} className={`flex shrink-0 gap-1 md:flex-col md:gap-0.5 ${list ? 'flex-col' : ''}`}>
+                {embedded ? (
+                  <h2 className={`label h-8 items-center px-2.5 text-fg-4 md:flex ${list ? 'flex' : 'hidden'}`}>
+                    {g.group}
+                  </h2>
+                ) : (
+                  <p className={`px-2.5 pb-1 text-meta font-medium text-fg-4 md:block ${list ? '' : 'hidden'}`}>
+                    {g.group}
+                  </p>
+                )}
+                {g.pages
+                  .filter((t) => t.id !== 'workflows' || uses('review') || uses('exec'))
+                  .map((t) => (
+                    <Button
+                      variant="bare"
+                      key={t.id}
+                      onClick={() => go(t.id)}
+                      aria-current={tab === t.id}
+                      tip={t.hint}
+                      className={`flex shrink-0 items-center gap-2.5 rounded-chip px-2.5 py-1.5 text-left text-body transition-colors ${list ? (embedded ? 'set-row' : 'min-h-11') : ''} ${tab === t.id && !list ? 'sel font-medium' : 'text-fg-2 hov hover:text-fg-1'}`}
+                    >
+                      <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />
+                      {t.label}
+                    </Button>
+                  ))}
+              </div>
+            ))}
+          {/* Basic: what Advanced adds, named once under the pages, one click away */}
+          {basic && embedded && (
+            <p className={`${single ? 'block' : 'hidden md:block'} px-2.5 pt-2 text-meta text-fg-4`}>
+              In Advanced: {ADVANCED_ONLY.map((t) => PAGES.find((p) => p.id === t)!.label).join(', ')}.{' '}
+              <Button variant="ghost" size="sm" onClick={() => void levelSwitch.ask('advanced')} className="!px-1">
+                Switch
+              </Button>
+            </p>
+          )}
         </nav>
         <main
           ref={main}
@@ -433,6 +479,18 @@ export function SettingsDialog({
                   </header>
                   {/* the page's parts read their own data: shown together once they are in, not one after another */}
                   <Settled className="space-y-6">
+                    {basic && (
+                      <Kept
+                        onOpen={(c) => {
+                          if (c.sub) {
+                            const u = new URL(location.href)
+                            u.searchParams.set('sub', c.sub)
+                            history.replaceState(history.state, '', u)
+                          }
+                          go(c.page as SettingsTab)
+                        }}
+                      />
+                    )}
                     {tab === 'overview' && <HowItWorks setup={setup} health={health} go={go} />}
                     {tab === 'workflows' && (
                       <>

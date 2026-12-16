@@ -210,6 +210,20 @@ export const setupMock = {
       : { 'acme/app': '/code/app' },
     workspaces: ['review', 'exec'],
     linearDesktop: false,
+    // Basic or Advanced (server/level.ts): MOCK_LEVEL=advanced, else Basic; three settings kept from Advanced
+    level: process.env.MOCK_LEVEL === 'advanced' ? 'advanced' : 'basic',
+    customs: [
+      {
+        id: 'skills',
+        label: 'Features on a skill you picked',
+        page: 'skills',
+        sub: 'features',
+        value: 'brief: my-brief',
+        resettable: true,
+      },
+      { id: 'routing', label: 'Who does what', page: 'accounts', value: 'review on openai', resettable: true },
+      { id: 'replan', label: 'Re-planning, per piece of work', page: 'limits', value: '$10', resettable: true },
+    ],
     terminal: 'Terminal',
     review: '/review-pr {number}',
     revise: '/revise {number}',
