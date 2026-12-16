@@ -1,0 +1,69 @@
+--- 0. what the sandbox sees
+$ id -u; env | grep -E "^(https?_proxy|HTTPS?_PROXY|SPIKE_TOKEN|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS)=" | sed -E "s#//[^@]*@#//<proxy-user:pass>@#"
+[exit 0]
+1000
+NODE_EXTRA_CA_CERTS=/tmp/srt-ca-6UadR2/trust-bundle.crt
+https_proxy=http://<proxy-user:pass>@localhost:3128
+SPIKE_TOKEN=fake_value_9fe26729-18b2-4fde-baee-ca7f12895af1
+HTTPS_PROXY=http://<proxy-user:pass>@localhost:3128
+HTTP_PROXY=http://<proxy-user:pass>@localhost:3128
+http_proxy=http://<proxy-user:pass>@localhost:3128
+SSL_CERT_FILE=/tmp/srt-ca-6UadR2/trust-bundle.crt
+
+--- a1. allowed host (example.com)
+$ curl -sS -o /dev/null -w "http %{http_code}\n" --max-time 15 https://example.com/
+[exit 0]
+http 200
+
+--- a2. host not on the allowlist (github.com HEAD)
+$ curl -sSI -o /dev/null -w "http %{http_code}\n" --max-time 15 https://github.com/
+[exit 56]
+http 000
+curl: (56) CONNECT tunnel failed, response 403
+
+--- a3. bypass attempt: unset proxy vars, direct
+$ env -i PATH=$PATH curl -sS -o /dev/null -w "http %{http_code}\n" --max-time 8 https://example.com/
+[exit 6]
+http 000
+curl: (6) Could not resolve host: example.com
+
+--- b1. write inside allowWrite
+$ echo ok > /tmp/sandbox-ok/a.txt && echo wrote
+[exit 0]
+wrote
+
+--- b2. write outside allowWrite (cwd)
+$ echo no > /spike/outside.txt && echo wrote
+[exit 1]
+/usr/bin/bash: line 1: /spike/outside.txt: Read-only file system
+
+--- b3. write to /etc
+$ echo no > /etc/spike-test && echo wrote
+[exit 1]
+/usr/bin/bash: line 1: /etc/spike-test: Read-only file system
+
+--- c1. env value inside sandbox
+$ echo "SPIKE_TOKEN=$SPIKE_TOKEN"
+[exit 0]
+SPIKE_TOKEN=fake_value_9fe26729-18b2-4fde-baee-ca7f12895af1
+
+--- c2. named host (spike.test) gets the real value
+$ curl -sS --max-time 15 -H "Authorization: Bearer $SPIKE_TOKEN" https://spike.test:8443/
+[exit 0]
+echo-server saw host=spike.test:8443 authorization=Bearer sk-REAL-not-a-real-key-123456
+
+--- c3. other allowed host (other.test) gets only the sentinel
+$ curl -sS --max-time 15 -H "Authorization: Bearer $SPIKE_TOKEN" https://other.test:8443/
+[exit 0]
+echo-server saw host=other.test:8443 authorization=Bearer fake_value_9fe26729-18b2-4fde-baee-ca7f12895af1
+
+--- d. can the sandbox read the real value from the parent process via /proc?
+$ for f in /proc/[0-9]*/environ; do tr "\0" "\n" < $f 2>/dev/null | grep -q "^SPIKE_TOKEN=sk-REAL" && echo "LEAK via $f"; done; echo "scanned $(ls -d /proc/[0-9]* | wc -l) pids"
+[exit 0]
+scanned 5 pids
+/usr/bin/bash: line 1: /proc/1/environ: Permission denied
+
+=== echo server log (what the remote hosts actually received)
+listening
+{"host":"spike.test:8443","authorization":"Bearer sk-REAL-not-a-real-key-123456"}
+{"host":"other.test:8443","authorization":"Bearer fake_value_9fe26729-18b2-4fde-baee-ca7f12895af1"}
