@@ -39,6 +39,7 @@ import {
   stepsOf,
   variantOf,
 } from './mock/explain.mjs'
+const STARTED = Date.now()
 const LIVE = process.env.MOCK_LIVE
 // without MOCK_LIVE: #104 is reviewed with findings (2 blocking), #110 is being reviewed, #106 has a very long title
 {
@@ -777,6 +778,12 @@ http
     if (req.method === 'POST' && p.startsWith('/machines/joins/')) return json(res, { ok: true })
     // MOCK_HELD=1: no machine can work on acme/app now (the work pages are read only)
     if (process.env.MOCK_HELD && p === '/repos/held') return json(res, { 'acme/app': 'the studio is offline' })
+    // MOCK_EVENTS_502=ms: the stream answers 502 for that long after the mock starts (a proxy mid-restart): the browser gives
+    // up on such a stream for good, so the page shows Offline unless it opens a new one (liveWorker.ts)
+    if (process.env.MOCK_EVENTS_502 && p === '/events' && Date.now() - STARTED < Number(process.env.MOCK_EVENTS_502)) {
+      res.writeHead(Number(process.env.MOCK_EVENTS_STATUS ?? 502))
+      return res.end()
+    }
     if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {
       // MOCK_EVENTS_MS=n: the lists arrive that late (what a page draws while it waits for them)
       if (process.env.MOCK_EVENTS_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_EVENTS_MS)))
