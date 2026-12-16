@@ -1,6 +1,7 @@
 // The Inbox: home. One list of everything that waits on you, pull requests and tickets together, ranked (waiting.ts),
 // one row each, and one quiet line for the agents at work. It holds still while you read it (hold.ts): what the live
 // lists would add or move waits behind a pill at the top, out of the flow, until you press it or look away.
+import { LevelIntro } from '../kit/LevelIntro.tsx'
 import { ArrowRight, Bot, Check, RotateCw, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../design/Button.tsx'
@@ -137,6 +138,7 @@ export function Inbox({
           </Button>
         )}
       </header>
+      <LevelIntro />
       <div className="relative min-h-0 flex-1" {...bind}>
         <div className="h-full overflow-y-auto pb-3" style={{ scrollbarGutter: 'stable' }}>
           {!live ? (
