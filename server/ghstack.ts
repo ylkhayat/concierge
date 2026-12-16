@@ -140,14 +140,19 @@ export async function landMerge(
   let uuid = keep.get()
   if (uuid) say(`#${number}: a merge is already in flight on GitHub, waiting for it`)
   else {
-    const r = await api<{ details?: { uuid?: string } }>('PUT', `repos/${repo}/pulls/${number}/merge-async`, {
-      merge_method: method,
-    })
+    const r = await api<{ details?: { uuid?: string; message?: string } }>(
+      'PUT',
+      `repos/${repo}/pulls/${number}/merge-async`,
+      {
+        merge_method: method,
+      },
+    )
     if (r.status === 200) return `#${number} is already merged or in the merge queue`
-    if (r.status === 400) throw new Error(`#${number} can't be merged: ${r.body.message ?? 'closed or a draft'}`)
+    if (r.status === 400)
+      throw new Error(`#${number} can't be merged: ${r.body.details?.message ?? r.body.message ?? 'closed or a draft'}`)
     if (r.status === 409) throw new Error(`#${number}: a merge is already pending on GitHub; wait for it`)
     if (r.status !== 202 || !r.body.details?.uuid)
-      throw new Error(`GitHub: merging #${number}: ${r.body.message ?? r.status}`)
+      throw new Error(`GitHub: merging #${number}: ${r.body.details?.message ?? r.body.message ?? r.status}`)
     uuid = r.body.details.uuid
     keep.set(uuid)
     say(`#${number}: merge started on GitHub (everything open below it lands with it)`)
@@ -230,7 +235,11 @@ export const conflictOf = (out: string): Conflict => {
       .slice(at + 'Conflicted files:'.length)
       .split('\n')
       .slice(1)) {
-      const f = l.replace(/^\s*[-*•]?\s*/, '').trim()
+      // real output: "  C f2.txt (lines 1–5)": a status letter, the path, the conflicted lines
+      const f = l
+        .replace(/^\s*[-*•]?\s*(?:[A-Z]\s+(?=\S))?/, '')
+        .replace(/\s+\(lines? [^)]*\)\s*$/, '')
+        .trim()
       if (!f || /^[A-Z][\w ]*:/.test(f)) {
         if (files.length || f) break
         continue
@@ -243,8 +252,7 @@ export const conflictOf = (out: string): Conflict => {
 export type Rebased = { old: string[]; fresh: string[]; dir: string }
 /**
  * These PRs (bottom to top, each on the one below, the bottom on `base`) rebased by `gh stack rebase`, in `dir` (a scratchClone):
- * the branches are made from what GitHub has, `gh stack init` adopts them as one stack (its local record needs nothing from the
- * remote, so a PR on its own, or a chain GitHub doesn't list yet, rebases the same way), then the cascade.
+ * the branches are made from what GitHub has, `gh stack init` adopts them as one stack (it looks the PRs up, but needs no stack on GitHub, so a PR on its own, or a chain GitHub doesn't list yet, rebases the same way), then the cascade.
  * A conflict (exit 3) goes to `onConflict` with the files and the worktree git stopped in; when that returns the rebase is
  * continued, and again for the next conflict. Nothing is pushed here; any failure aborts, leaving every branch as it was.
  * `trunk`: also onto the latest trunk (Smart rebase); off, only each branch onto the one below it (Publish never moves the base).
@@ -270,6 +278,8 @@ export async function rebaseStack(
   await must('git', ['fetch', '-q', 'origin', chain[0].base, ...chain.map((p) => p.head)], dir)
   const old = await Promise.all(chain.map((p) => must('git', ['rev-parse', `refs/remotes/origin/${p.head}`], dir)))
   for (const [i, p] of chain.entries()) await must('git', ['branch', '-f', p.head, old[i]], dir)
+  // gh stack finds its stack from the branch it is on and refuses a detached HEAD ("not on any branch")
+  await must('git', ['checkout', '-q', '-f', chain[0].head], dir)
   const set = await gh(['stack', 'init', '--base', chain[0].base, ...chain.map((p) => p.head)])
   if (set.code !== 0) throw new Error(`gh stack couldn't set the stack up here: ${explain(set)}`)
   const abort = async () => void (await gh(['stack', 'rebase', '--abort']))
