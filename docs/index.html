@@ -483,15 +483,40 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .d-toast.on { opacity: 1; transform: translate(-50%, 0); }
 .lnk { color: var(--accent-text); font-weight: 600; text-decoration: none; } .lnk:hover { text-decoration: underline; }
 @media (max-width: 760px) { .d-app { grid-template-columns: 1fr; grid-template-rows: 1fr 58px; height: 600px; } .d-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; } .d-rail button { flex: 1; } .d-cards { grid-template-columns: 1fr; } .d-card { min-height: 0; } .d-bars, .adr, .d-orb { display: none; } .story { display: none; } .d-h small { display: none; } }
+/* what it does: six tiles, a drawing and a few words each; one opens its view in the demo above. Calm until hovered */
+.tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.tile { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 18px; background: var(--s2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 4px; transition: background .25s; }
+.tile:hover { background: color-mix(in oklch, var(--s2) 80%, var(--accent) 8%); }
+.tile:focus-visible { outline: 2px solid var(--fg3); outline-offset: 2px; }
+.tile b { font-size: 15px; font-weight: 600; margin-top: 10px; }
+.tile small { color: var(--fg3); font-size: 12.5px; line-height: 1.4; }
+.tile .viz { height: 74px; border-radius: 12px; background: var(--bg); position: relative; overflow: hidden; display: grid; place-items: center; }
+.tile .viz i { display: block; }
+.v-bars { width: 70%; display: flex; flex-direction: column; gap: 6px; } .v-bars i { height: 7px; border-radius: 4px; background: var(--line-2); transition: width .5s var(--ease); }
+.v-bars i:nth-child(1) { width: 85%; background: oklch(0.64 0.2 25 / .8); } .v-bars i:nth-child(2) { width: 60%; } .v-bars i:nth-child(3) { width: 72%; } .v-bars i:nth-child(4) { width: 40%; }
+.tile:hover .v-bars i:nth-child(2) { width: 30%; } .tile:hover .v-bars i:nth-child(4) { width: 70%; }
+.v-stack { position: relative; width: 60%; height: 46px; } .v-stack i { position: absolute; left: 0; right: 0; height: 14px; border-radius: 5px; background: oklch(from var(--run) l c h / .35); transition: transform .5s var(--ease); }
+.v-stack i:nth-child(1) { top: 0; } .v-stack i:nth-child(2) { top: 16px; transform: translateX(8px); } .v-stack i:nth-child(3) { top: 32px; transform: translateX(16px); background: oklch(from var(--ok) l c h / .5); }
+.tile:hover .v-stack i { transform: none; }
+.v-tree { position: relative; width: 76%; height: 54px; } .v-tree svg { position: absolute; inset: 0; width: 100%; height: 100%; } .v-tree path { fill: none; stroke: var(--line-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.v-tree i { position: absolute; width: 26%; height: 11px; border-radius: 4px; background: var(--s1); box-shadow: 0 0 0 1px oklch(0.62 0.2 var(--h) / .5); right: 0; transition: opacity .4s; }
+.v-tree i.g { left: 0; right: auto; width: 22%; top: 21px; background: var(--accent); box-shadow: none; } .v-tree i:nth-child(2) { top: 1px; } .v-tree i:nth-child(3) { top: 21px; } .v-tree i.n { top: 42px; box-shadow: none; background: var(--line-2); opacity: .7; }
+.tile:hover .v-tree i.n { opacity: .15; }
+.v-inbox { position: relative; } .v-inbox i { width: 46px; height: 32px; border-radius: 8px; background: var(--s1); box-shadow: var(--e1); }
+.v-inbox b { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 10.5px; line-height: 18px; text-align: center; transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
+.tile:hover .v-inbox b { transform: scale(1.25); }
+.v-grid { width: 70%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; } .v-grid i { height: 18px; border-radius: 4px; background: var(--s1); box-shadow: var(--e1); transition: opacity .4s, background .4s; }
+.tile:hover .v-grid i:not(.on) { opacity: .3; } .tile:hover .v-grid i.on { background: oklch(0.65 0.2 335 / .45); }
+.v-fleet { width: 72%; display: flex; align-items: center; } .v-fleet i { width: 26px; height: 20px; border-radius: 5px; background: var(--s1); box-shadow: var(--e1); flex: none; } .v-fleet span { flex: 1; height: 2px; margin: 0 6px; background-image: linear-gradient(90deg, var(--run) 40%, transparent 0); background-size: 8px 2px; opacity: .6; }
+.tile:hover .v-fleet span { animation: flow-x .8s linear infinite; } @keyframes flow-x { to { background-position: 8px 0; } }
+.tiles-note { margin-top: 18px; color: var(--fg3); font-size: 13.5px; text-align: center; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 .excl { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .04em; color: var(--accent-text); background: var(--accent-soft); vertical-align: 1px; }
 .access { margin-top: 14px; color: var(--fg2); font-size: 14.5px; }
 .access a { color: var(--accent-text); font-weight: 600; margin-left: 6px; text-decoration: none; }
 .access a:hover { text-decoration: underline; }
-.mini-grid { margin-top: 28px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 28px; }
-.mini-grid h3 { font-size: 15px; font-weight: 600; }
-.mini-grid p { margin-top: 4px; color: var(--fg2); font-size: 14px; line-height: 1.5; }
-@media (max-width: 900px) { .mini-grid { grid-template-columns: repeat(2, 1fr); } }
-.fork { margin: 112px 0 0; padding: 48px; border-radius: 22px; background: var(--s1); box-shadow: var(--e3); position: relative; overflow: hidden; display: flex; gap: 32px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 900px) { .fork { margin: 112px 0 0; padding: 48px; border-radius: 22px; background: var(--s1); box-shadow: var(--e3); position: relative; overflow: hidden; display: flex; gap: 32px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .fork { padding: 28px 22px; } }
 .fork::after { content: ""; position: absolute; right: -80px; top: -80px; width: 320px; height: 320px; border-radius: 50%; background: var(--glow); filter: blur(60px); pointer-events: none; }
 .fork > div { flex: 1 1 360px; position: relative; z-index: 1; }
@@ -617,21 +642,15 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
 <main>
   <section id="features" class="wrap">
-    <div class="reveal">
-      <p class="kicker">What it does</p>
-      <h2>Agents do the legwork.</h2>
+    <div class="tiles reveal">
+      <button type="button" class="tile" data-go="work"><div class="viz"><div class="v-bars"><i></i><i></i><i></i><i></i></div></div><b>Review</b><small>Ranked findings. You post.</small></button>
+      <button type="button" class="tile" data-go="agents"><div class="viz"><div class="v-stack"><i></i><i></i><i></i></div></div><b>Ship</b><small>Tickets become stacked PRs.</small></button>
+      <button type="button" class="tile" data-go="plans"><div class="viz"><div class="v-tree"><i class="g"></i><i></i><i></i><i class="n"></i><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path d="M22 30 C40 30 40 12 58 12M22 30 L58 30M22 30 C40 30 40 48 58 48"/></svg></div></div><b>Plan</b><small>Must-haves first.</small></button>
+      <button type="button" class="tile" data-go="inbox"><div class="viz"><div class="v-inbox"><i></i><b>1</b></div></div><b>Ask</b><small>Decisions wait for you.</small></button>
+      <button type="button" class="tile" data-go="design"><div class="viz"><div class="v-grid"><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i><i class="on"></i><i class="on"></i></div></div><b>See</b><small>Every screen it touches.</small></button>
+      <button type="button" class="tile" data-go="agents"><div class="viz"><div class="v-fleet"><i></i><span></span><i></i></div></div><b>Fleet</b><small>Every machine. By access.</small></button>
     </div>
-    <div class="mini-grid reveal">
-      <div><h3>Reviews</h3><p>Ranked findings on every PR you are asked to review; post with one click.</p></div>
-      <div><h3>Your PRs</h3><p>Works through review comments, pushes, and replies to each thread.</p></div>
-      <div><h3>Ship</h3><p>Tickets from Linear or GitHub, shipped by agents as stacked PRs.</p></div>
-      <div><h3>Plans</h3><p>A brief becomes a roadmap: must-haves first, open questions left open.</p></div>
-      <div><h3>Explain</h3><p>What a change does for users, on a living map of the code.</p></div>
-      <div><h3>Design</h3><p>Every screen on one board; what each PR changes, and where.</p></div>
-      <div><h3>Standup</h3><p>What shipped, what is in review, what waits on you.</p></div>
-      <div><h3>Fleet <span class="excl">By access</span></h3><p>Agents on every machine you have; a standby takes over when one sleeps. <a class="lnk" href="https://github.com/ylkhayat/concierge/issues/new?title=Fleet%20access" target="_blank" rel="noreferrer">Ask for access</a></p></div>
-      <div><h3>Basic or Advanced</h3><p>Concierge decides the setup, or you tune every control.</p></div>
-    </div>
+    <p class="tiles-note">Free and open source. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Fleet: <a class="lnk" href="https://github.com/ylkhayat/concierge/issues/new?title=Fleet%20access" target="_blank" rel="noreferrer">ask for access</a>.</p>
   </section>
 
   <section id="install" class="wrap">
@@ -1215,6 +1234,13 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     go(k === 3 ? 'work' : 'design')
   }))
 
+  document.querySelectorAll('.tile[data-go]').forEach((t) => t.addEventListener('click', () => {
+    const v = t.dataset.go; stopAuto()
+    if (v !== 'plans' && !runs.length) { if (!drawn) { clearTimeline(); drawn = true } ship() }
+    if (v === 'inbox' && runs[0]?.ask && runs[0].s !== 'ask') { runs[0].i = 2; runs[0].s = 'ask'; runs[0].el.className = 'ag-r s-ask'; place() }
+    if ((v === 'work' || v === 'design') && runs[0] && runs[0].s !== 'done') { const r = runs[0]; r.ask = null; r.s = 'done'; r.i = r.cmds.length - 1; r.c.textContent = 'Ready for review'; r.el.className = 'ag-r s-done'; workRun = r; place() }
+    D.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' }); go(v)
+  }))
   setInterval(() => { if (!document.hidden && runs.length) tick() }, still ? 1e9 : 1900)
   addEventListener('resize', place)
   setRole(1); go('plans')
