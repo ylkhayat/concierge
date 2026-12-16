@@ -9,6 +9,10 @@ if [ "$(id -u)" = 0 ] && [ "$uid" != 0 ]; then
   sock=$(stat -c %g /var/run/docker.sock 2>/dev/null || echo "$gid")
   exec /bin/setpriv --reuid="$uid" --regid="$gid" --groups="$sock" env HOME="$HOME" "$0" "$@"
 fi
+# a fleet machine: its standby updates it. Compose leaves this service out there only when it read .env.fleet, which a
+# plain `docker compose up` doesn't: so it checks again here, and idles rather than race the standby
+role=$(grep -h '^DECK_ROLE=' .env .env.fleet 2>/dev/null | tail -1 | cut -d= -f2-)
+if [ -n "$role" ]; then echo "a fleet machine ($role): its standby updates it, so this updater idles"; exec sleep infinity; fi
 dir="${CONCIERGE_DIRNAME:-concierge}"
 [ -d "$HOME/.local/state/review-deck" ] && [ ! -d "$HOME/.local/state/$dir" ] && dir=review-deck
 state="$HOME/.local/state/$dir"
