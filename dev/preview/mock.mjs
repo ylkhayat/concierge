@@ -40,6 +40,9 @@ import {
   variantOf,
 } from './mock/explain.mjs'
 const STARTED = Date.now()
+const DROPPED = { at: 0 } // MOCK_EVENTS_DROP: when the streams were cut (-1: armed)
+const EVENT_SEQ = { n: 1 } // the stream's ids, as the server numbers its patches
+const nextId = () => `mock:${++EVENT_SEQ.n}`
 const LIVE = process.env.MOCK_LIVE
 // without MOCK_LIVE: #104 is reviewed with findings (2 blocking), #110 is being reviewed, #106 has a very long title
 {
@@ -784,23 +787,54 @@ http
       res.writeHead(Number(process.env.MOCK_EVENTS_STATUS ?? 502))
       return res.end()
     }
+    // MOCK_EVENTS_DROP=ms: that long after the mock starts, every open stream is cut once (a proxy closing it, a network
+    // blip). The browser reconnects by itself, saying the last id (as it does against the real server); MOCK_EVENTS_DROP_GAP=ms
+    // keeps answering 502 for that long after the cut, so the shared worker has to open a new stream saying ?last=
+    if (process.env.MOCK_EVENTS_DROP && !DROPPED.at) {
+      setTimeout(
+        () => {
+          DROPPED.at = Date.now()
+          for (const r of [...pages]) r.end()
+        },
+        Math.max(0, Number(process.env.MOCK_EVENTS_DROP) - (Date.now() - STARTED)),
+      )
+      DROPPED.at = -1 // armed
+    }
+    if (
+      process.env.MOCK_EVENTS_DROP_GAP &&
+      p === '/events' &&
+      DROPPED.at > 0 &&
+      Date.now() - DROPPED.at < Number(process.env.MOCK_EVENTS_DROP_GAP)
+    ) {
+      res.writeHead(502)
+      return res.end()
+    }
     if ((LIST || process.env.MOCK_EMPTY) && p === '/events') {
       // MOCK_EVENTS_MS=n: the lists arrive that late (what a page draws while it waits for them)
       if (process.env.MOCK_EVENTS_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_EVENTS_MS)))
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
       pages.add(res)
       req.on('close', () => pages.delete(res))
-      const ev = (name, v) => res.write(`event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
-      ev('prs', listPrs)
-      ev('exec', {
-        actions: [],
-        missing: [],
-        tickets: listTickets,
-        at: new Date().toISOString(),
-        polling: false,
-        configured: true,
-        hasKey: true,
-      })
+      // ids as the server numbers them (boot:n): a reconnect that says the last one it got and finds nothing missed is sent
+      // no lists (the page keeps what it has); another id gets 'resync' and the lists whole
+      const ev = (name, v, id) => res.write(`${id ? `id: ${id}\n` : ''}event: ${name}\ndata: ${JSON.stringify(v)}\n\n`)
+      res.write('retry: 1000\n\n') // as the server asks, so a drop is tried again in 1 s
+      const last = new URL(req.url, 'http://x').searchParams.get('last') ?? req.headers['last-event-id']
+      const resumed = last === `mock:${EVENT_SEQ.n}`
+      if (process.env.MOCK_EVENTS_DROP)
+        console.log(`events: last=${last ?? '-'} ${resumed ? 'resumed' : last ? 'resync' : 'fresh'}`)
+      if (last && !resumed) ev('resync', 'mock restarted')
+      if (!resumed) ev('prs', listPrs, `mock:${EVENT_SEQ.n}`)
+      if (!resumed)
+        ev('exec', {
+          actions: [],
+          missing: [],
+          tickets: listTickets,
+          at: new Date().toISOString(),
+          polling: false,
+          configured: true,
+          hasKey: true,
+        })
       ev('alerts', alertsNow())
       if (/^(running|failed|nofail)$/.test(process.env.MOCK_CODEBASE ?? ''))
         ev('health', {
@@ -852,7 +886,7 @@ http
             if (!p) return
             listPrs[1] = { ...p, additions: p.additions + 1 }
             k++
-            ev('prs-patch', { set: [listPrs[1]], del: [], order: listPrs.map((x) => x.id) })
+            ev('prs-patch', { set: [listPrs[1]], del: [], order: listPrs.map((x) => x.id) }, nextId())
           }, Number(process.env.MOCK_PATCH_MS)),
         )
       }
@@ -868,10 +902,10 @@ http
               status: p.status === 'ready' ? 'reviewed' : 'ready',
               updatedAt: new Date().toISOString(),
             }
-            ev('prs-patch', { set: [listPrs[4]], del: [], order: listPrs.map((x) => x.id) })
+            ev('prs-patch', { set: [listPrs[4]], del: [], order: listPrs.map((x) => x.id) }, nextId())
             const t = listTickets[0]
             listTickets[0] = { ...t, bucket: t.bucket === 'needs-you' ? 'in-progress' : 'needs-you' }
-            ev('exec-patch', { set: [listTickets[0]], del: [], order: listTickets.map((x) => x.id) })
+            ev('exec-patch', { set: [listTickets[0]], del: [], order: listTickets.map((x) => x.id) }, nextId())
           }, Number(process.env.MOCK_INBOX_MS)),
         )
       }
@@ -887,6 +921,7 @@ http
           }, Number(process.env.MOCK_TALK_MS)),
         )
       }
+      timers.push(setInterval(() => ev('ping', ''), 20000)) // as the server says it, so a quiet stream is not taken for gone
       req.on('close', () => {
         for (const t of timers) clearInterval(t)
       })
