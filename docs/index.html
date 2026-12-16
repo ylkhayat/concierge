@@ -521,7 +521,14 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .tile:hover .v-grid i:not(.on) { opacity: .3; } .tile:hover .v-grid i.on { background: oklch(0.65 0.2 335 / .45); }
 .v-fleet { width: 72%; display: flex; align-items: center; } .v-fleet i { width: 26px; height: 20px; border-radius: 5px; background: var(--s1); box-shadow: var(--e1); flex: none; } .v-fleet span { flex: 1; height: 2px; margin: 0 6px; background-image: linear-gradient(90deg, var(--run) 40%, transparent 0); background-size: 8px 2px; opacity: .6; }
 .tile:hover .v-fleet span { animation: flow-x .8s linear infinite; } @keyframes flow-x { to { background-position: 8px 0; } }
-.tiles-note { margin-top: 18px; color: var(--fg3); font-size: 13.5px; text-align: center; }
+/* integrations: one quiet line of names, lit on hover (nothing moves) */
+.works { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; }
+.works ul { display: contents; list-style: none; }
+.works li { padding: 3px 9px; border-radius: 6px; background: rgba(255,255,255,.035); color: var(--fg3); font-size: 12.5px; letter-spacing: .01em; transition: color .15s, background .15s; }
+.works li:hover { color: var(--fg); background: rgba(255,255,255,.07); }
+.works-k { color: var(--fg3); font-size: 11px; text-transform: uppercase; letter-spacing: .12em; margin-right: 4px; opacity: .7; }
+.works-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--fg3); opacity: .5; }
+.tiles-note { margin-top: 14px; color: var(--fg3); font-size: 13.5px; text-align: center; }
 @media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 /* the popover and the cursor on the Agents board */
@@ -681,7 +688,13 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       <button type="button" class="tile" data-go="design" aria-label="See every screen a change touches"><div class="viz"><div class="v-grid"><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i><i class="on"></i><i class="on"></i></div></div><h3>See</h3><small>Every screen it touches.</small></button>
       <a class="tile fleet" href="mailto:yousseftarekkh@gmail.com?subject=Concierge%20Fleet%20access"><div class="viz"><div class="v-fleet"><i></i><span></span><i></i></div></div><h3>Fleet</h3><small>Every machine. <u>Ask for access →</u></small></a>
     </div>
-    <p class="tiles-note">Free and open source. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Fleet is by access.</p>
+    <div class="works" aria-label="Integrations">
+      <span class="works-k">Works with</span>
+      <ul aria-label="Agents"><li>Claude Code</li><li>Codex</li><li>Copilot</li><li>Gemini</li><li>Ollama</li></ul>
+      <span class="works-sep" aria-hidden="true"></span>
+      <ul aria-label="Connects to"><li>GitHub</li><li>Linear</li><li>Sentry</li><li>Tailscale</li></ul>
+    </div>
+    <p class="tiles-note">Free and open source, on the plans you already pay for. Fleet is by access.</p>
   </section>
 
   <section id="install" class="wrap">
