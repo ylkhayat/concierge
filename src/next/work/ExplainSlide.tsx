@@ -164,7 +164,7 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
           />
         )}
       </div>
-      {full && o && !basic ? (
+      {full && o ? (
         <div className="xs-full">
           <Explain
             key={`${viewKey}:${developer}`}
