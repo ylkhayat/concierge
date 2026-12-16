@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
 import { designNow } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { useApi } from '../query.ts'
 import { Settled } from '../ui/Settled.tsx'
@@ -20,6 +21,7 @@ import { OPEN_PLAN } from '../plans/ties.tsx'
 const SHEET = 1280
 
 export function PlansWorkspace({ toast }: { toast: Toast }) {
+  const basic = useBasic()
   const list = useApi<{ plans: Summary[] }>('/plans') // a saved plan refreshes it at once (live.ts)
   const [open, setOpen] = useState<string | 'new' | 'map' | undefined>(
     () => new URLSearchParams(location.search).get('plan') ?? undefined,
@@ -80,7 +82,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
             primary={<Button variant="ghost" size="sm" icon={Plus} label="New plan" onClick={() => choose('new')} />}
           />
           <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-            {plans.length > 1 && (
+            {!basic && plans.length > 1 && (
               <Button
                 variant="ghost"
                 data-nav
@@ -140,7 +142,7 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
               )}
               <NewPlan onMade={choose} toast={toast} />
             </>
-          ) : current === 'map' ? (
+          ) : current === 'map' && !basic ? (
             <>
               {!beside && (
                 <div className="shrink-0 px-3 pt-2">

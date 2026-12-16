@@ -6,6 +6,7 @@ import { LATER } from '../../server/planOps.ts'
 import { Button } from '../design/Button.tsx'
 import { Menu } from '../design/Menu.tsx'
 import { designNow } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { Row } from './panel.tsx'
 import { orderOf, ranksOf } from '../planStream.ts'
 import { refineOf } from '../planLook.tsx'
@@ -26,6 +27,7 @@ export function Inspector({
   onMove: (m: Move) => void
   onClose: () => void
 }) {
+  const basic = useBasic()
   const n = p.nodes.find((x) => x.id === id)
   const [title, setTitle] = useState(n?.title ?? ''),
     [desc, setDesc] = useState(n?.description ?? '')
@@ -133,37 +135,41 @@ export function Inspector({
                   </Menu>
                 </Row>
               )}
-              <Row label="Estimate">
-                <Menu
-                  variant="ghost"
-                  size="sm"
-                  label="Estimate"
-                  align="end"
-                  items={[0, 1, 2, 3, 5, 8, 13].map((v) => ({
-                    id: String(v),
-                    label: v ? `${v} pt` : 'None',
-                    onSelect: () => set({ estimate: v || undefined }),
-                  }))}
-                >
-                  {n.estimate ? `${n.estimate} pt` : 'None'}
-                </Menu>
-              </Row>
-              <Row label="Kind">
-                <Menu
-                  variant="ghost"
-                  size="sm"
-                  label="Kind"
-                  align="end"
-                  items={(Object.keys(KIND) as Kind[]).map((k) => ({
-                    id: k,
-                    label: KIND[k].label,
-                    onSelect: () => set({ kind: k }),
-                  }))}
-                >
-                  {KIND[n.kind].label}
-                </Menu>
-              </Row>
-              {n.kind !== 'ticket' && (
+              {!basic && (
+                <>
+                  <Row label="Estimate">
+                    <Menu
+                      variant="ghost"
+                      size="sm"
+                      label="Estimate"
+                      align="end"
+                      items={[0, 1, 2, 3, 5, 8, 13].map((v) => ({
+                        id: String(v),
+                        label: v ? `${v} pt` : 'None',
+                        onSelect: () => set({ estimate: v || undefined }),
+                      }))}
+                    >
+                      {n.estimate ? `${n.estimate} pt` : 'None'}
+                    </Menu>
+                  </Row>
+                  <Row label="Kind">
+                    <Menu
+                      variant="ghost"
+                      size="sm"
+                      label="Kind"
+                      align="end"
+                      items={(Object.keys(KIND) as Kind[]).map((k) => ({
+                        id: k,
+                        label: KIND[k].label,
+                        onSelect: () => set({ kind: k }),
+                      }))}
+                    >
+                      {KIND[n.kind].label}
+                    </Menu>
+                  </Row>
+                </>
+              )}
+              {!basic && n.kind !== 'ticket' && (
                 <Row label="Under">
                   <Menu
                     variant="ghost"
@@ -354,6 +360,7 @@ const Dep = ({ label, onRemove }: { label: string; onRemove: () => void }) => (
 
 /** A ticket's moves, tried in the scenario: earlier or later, under which epic, how urgent, who works it, or cut. */
 function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move) => void }) {
+  const basic = useBasic()
   const ranks = ranksOf(p.nodes),
     order = orderOf(p.nodes).filter((x) => x.state?.type !== 'completed' && x.parent !== LATER)
   const at = order.findIndex((x) => x.id === n.id)
@@ -384,7 +391,7 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
           <p className="label text-fg-4">Try a move</p>
           <span className="text-meta text-fg-4">in the draft</span>
         </div>
-        {!cut && at >= 0 && (
+        {!basic && !cut && at >= 0 && (
           <Row label="Order" hint={`${at + 1} of ${order.length}`}>
             <Button variant="ghost" size="sm" disabled={at === 0} onClick={earlier}>
               Earlier
@@ -409,7 +416,7 @@ function MoveControls({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move
             {PRIORITY[n.priority ?? 0] || 'None'}
           </Menu>
         </Row>
-        {heads.length > 1 && !cut && (
+        {!basic && heads.length > 1 && !cut && (
           <Row label="Under">
             <Menu
               variant="ghost"

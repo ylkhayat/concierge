@@ -6,6 +6,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { SkeletonBox } from '../design/Skeleton.tsx'
 import { api, designNow } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
 import { Chips, fmt, type LinearProject, type Org, type Toast } from './shared.tsx'
@@ -21,6 +22,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
   // the new design: a project ships fast (3 weeks unless you say otherwise; Longer: none set), and bigger work is an
   // initiative of projects (server/initiative.ts)
   const nx = designNow() === 'next'
+  const basic = useBasic()
   const [appetite, setAppetite] = useState(nx ? 3 : 0) // weeks the work is worth; 0: none set
   const [kind, setKind] = useState<'project' | 'initiative'>('project')
   const initiative = nx && kind === 'initiative'
@@ -154,15 +156,17 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
               </div>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <Tabs
-                label="Method"
-                value={method}
-                onChange={setMethod}
-                options={[
-                  { id: 'agile', label: 'Agile' },
-                  { id: 'waterfall', label: 'Waterfall' },
-                ]}
-              />
+              {!basic && (
+                <Tabs
+                  label="Method"
+                  value={method}
+                  onChange={setMethod}
+                  options={[
+                    { id: 'agile', label: 'Agile' },
+                    { id: 'waterfall', label: 'Waterfall' },
+                  ]}
+                />
+              )}
               <Btn
                 variant="primary"
                 size="lg"
