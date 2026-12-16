@@ -185,6 +185,8 @@ export function WorkflowCards({
     account?: string
     onSave: (v: string) => void
     optional?: boolean
+    unset?: string
+    lost?: string
   }[] = [
     ...(uses('review')
       ? [
@@ -230,6 +232,18 @@ export function WorkflowCards({
             optional: true,
             trigger: 'From Tools on a stack; opens in your terminal',
             onSave: (v: string) => saveConfig({ stack: v }, 'Stack command saved'),
+          },
+          {
+            // how a stack's own agent works it (server/stackSkill.ts): a skill, never Concierge's own steering
+            work: 'drive-stack',
+            title: 'How a stack is worked',
+            icon: Layers,
+            value: setup.config.driveStack ?? '',
+            optional: true,
+            unset: 'Not set: /drive-stack, yours if you have one, else the one Concierge ships',
+            lost: 'Not found on this setup: the run follows the drive-stack Concierge ships',
+            trigger: 'The skill the stack’s agent follows when it works every PR at once',
+            onSave: (v: string) => saveConfig({ driveStack: v }, 'Stack skill saved'),
           },
         ]
       : []),
@@ -281,6 +295,8 @@ export function WorkflowCard({
   account,
   onSave,
   optional,
+  unset,
+  lost,
   go,
   inherited,
   suggested,
@@ -298,6 +314,8 @@ export function WorkflowCard({
   inherited?: string // what runs when it has none of its own (a role's slot: the developer's)
   suggested?: string // a skill on this machine that looks like the one for this work: offered while it has none
   onFound?: (work: string, found: boolean | undefined) => void // the page says once what is not found; the card only marks its dot
+  unset?: string // what an empty value means, when it is more than "the action is hidden"
+  lost?: string // what a value that is no skill here comes to, when it doesn't run as typed
 }) {
   const [text, setText] = useState(value ?? '')
   const [all, setAll] = useState<FoundSkill[]>()
@@ -359,7 +377,11 @@ export function WorkflowCard({
                 <span
                   className={`size-1.5 shrink-0 rounded-full ${!all ? 'bg-fg-4' : skill ? 'bg-ok' : 'bg-wait'}`}
                   title={
-                    !all ? 'Checking' : skill ? `Found: ${skill.source}` : 'Not found on this setup: it runs as typed'
+                    !all
+                      ? 'Checking'
+                      : skill
+                        ? `Found: ${skill.source}`
+                        : (lost ?? 'Not found on this setup: it runs as typed')
                   }
                 />
                 <span className="truncate">{value}</span>
@@ -384,7 +406,7 @@ export function WorkflowCard({
               </Button>
             </span>
           ) : (
-            <span className="text-fg-3">{optional ? 'Not set: the action is hidden' : 'Not set'}</span>
+            <span className="text-fg-3">{unset ?? (optional ? 'Not set: the action is hidden' : 'Not set')}</span>
           )}
           {account && go && (
             <Button

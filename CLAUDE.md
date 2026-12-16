@@ -66,6 +66,10 @@ toward it.
 - **One state per PR.** The stack's agent says how each PR stands (`PR #N: marked <sha>`, `checked`, `needs you: …`); that
   goes into the PR's own state (`byStack`) and its history, and the stack's view is its PRs combined. No second state. Work on a PR alone counts the same way: whichever came
   last wins (its own run since, or a push or land that moved its head, makes the stack's word history: `stackWordHolds`).
+- **How a stack is worked is a skill, not Concierge's.** The stack's run follows `drive-stack` (Settings → Workflows can
+  name another): the user's own when they have one, else the one in `skills/drive-stack`, pasted into the prompt when the
+  agents can't load it (`stackSkill.ts`). Concierge's prompt keeps only facts and its contract (`stackContract`: how fixes
+  are marked for Publish, replies drafted, each PR's state line, how the run ends). Strategy goes in the skill.
 - **One driver per stack.** While the stack's agent runs, it alone works that stack: per-PR revise runs wait for it, and
   what the person says on any PR of the stack is sent to that agent (or held for it while it is queued).
 - **A stack is pushed together, never alone.** No agent pushes a stack's branches (the push gate refuses it for stacked

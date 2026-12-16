@@ -108,6 +108,9 @@ export type Config = {
     worktree?: string
     // Optional: your stack command, opened in the terminal from a stacked PR. {stack} is GitHub's stack number. e.g. "/review-stack {stack}"
     stack?: string
+    // Optional: the skill a stack's run follows (how it works the stack as one). Unset: drive-stack, yours if you have
+    // one, else the one Concierge ships (skills/drive-stack). Concierge itself keeps only the rules it reads the run by
+    driveStack?: string
   }
 }
 

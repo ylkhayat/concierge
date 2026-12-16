@@ -91,6 +91,7 @@ export const ConfigBody = v.looseObject({
   review: text,
   revise: text,
   stack: text,
+  driveStack: text, // the skill a stack's run follows (stackSkill.ts); empty: drive-stack
   workspaces: v.optional(v.array(v.looseObject({}))),
   linearDesktop: flag,
   terminal: text,
