@@ -513,18 +513,36 @@ export function layoutMap(t: Tree, view: View, area: { w: number; h: number }, o
       HR = H - BOX - FAN
     const side = Math.max(MING, Math.min(240, W * 0.2))
     const mid = W - 2 * side - 2 * AG
-    if (ps.length === 3 && mid >= 3 * MINC + 2 * AG) {
+    // the stack the work is part of: a band across the whole width under the three, never a fourth column
+    const band = ps.includes('stack') ? 'stack' : undefined,
+      three = ps.filter((c) => c !== band)
+    const bandCfg = band ? fit(band, W, Math.max(BOX, HR * 0.3), 2) : undefined,
+      bandH = band ? lay(band, 0, 0, W, bandCfg!.d, bandCfg!, false) + AG : 0
+    if (three.length === 3 && mid >= 3 * MINC + 2 * AG && HR - bandH >= 3 * BOX) {
       // side by side: Problem → Solution → Outcome, the root fanning to each
-      const ws = opened ? ps.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20)) : [side, mid, side]
-      let cx = PAD
-      ps.forEach((c, i) => {
-        const cfg = fit(c, ws[i], HR, 2)
-        lay(c, cx, yR, ws[i], cfg.d, cfg, true)
+      const ws = three.includes(opened ?? '')
+        ? three.map((c) => (c === opened ? W - 2 * (MINC + 20) - 2 * AG : MINC + 20))
+        : [side, mid, side]
+      let cx = PAD,
+        low = yR
+      three.forEach((c, i) => {
+        const cfg = fit(c, ws[i], HR - bandH, 2)
+        low = Math.max(low, yR + lay(c, cx, yR, ws[i], cfg.d, cfg, true))
         // right-angled: out of the root's bottom centre, along the gutter between the root and its children (low in it, so the pointer's tag fits above the line), down into the child's top centre
         wires.push({ id: `fan:${c}`, d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${cx + ws[i] / 2} V ${yR - 1}` })
-        if (i < ps.length - 1) arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
+        if (i < three.length - 1)
+          arrow(`seq:${c}`, `M ${cx + ws[i] + 3} ${yR + 13} L ${cx + ws[i] + AG - 3} ${yR + 13}`)
         cx += ws[i] + AG
       })
+      if (band) {
+        const y = low + AG
+        lay(band, PAD, y, W, bandCfg!.d, bandCfg!, true)
+        // from the root's bottom centre down the gutter left of the three, into the band's head
+        wires.push({
+          id: `fan:${band}`,
+          d: `M ${rx + rw / 2} ${y0 + BOX} V ${yR - 9} H ${PAD - 8} V ${y + 13} H ${PAD - 1}`,
+        })
+      }
     } else {
       // one under the other on the root's trunk: Problem at the top, Outcome at the bottom, the Solution the room between
       const x = PAD + IND,

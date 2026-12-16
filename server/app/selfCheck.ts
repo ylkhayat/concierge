@@ -458,6 +458,51 @@ export function startSelfCheck() {
     )
     return c.json({ ok: true })
   })
+  // a whole stack's product lens: one, written from all its PRs (the key is its bottom's: `stack:<repo>#<n>`)
+  const stackOf = (id: string) => {
+    const p = pr(id)
+    if (!p) return undefined
+    const line = p.stack && p.stack.length > 1 ? p.stack : [p]
+    const ps = line.flatMap((s) => {
+      const q = Object.values(state.prs).find((x) => x.repo === s.repo && x.number === s.number)
+      return q ? [q] : []
+    })
+    return { key: `stack:${line[0].repo}#${line[0].number}`, ps, sha: ps.map((q) => q.headSha.slice(0, 12)).join('.') }
+  }
+  app.get('/stacks/domain', async (c) => {
+    const s = stackOf(c.req.query('pr') ?? '')
+    if (!s) return c.json({ error: 'unknown PR' }, 404)
+    const d = await domainOf(s.key)
+    return c.json({ domain: d ?? null, stale: !!d && d.headSha !== s.sha, writing: writingDomain(s.key) })
+  })
+  app.post('/stacks/domain', async (c) => {
+    const s = stackOf(((await c.req.json().catch(() => ({}))) as { pr?: string }).pr ?? '')
+    if (!s) return c.json({ error: 'unknown PR' }, 404)
+    const parts = await Promise.all(
+      s.ps.map(async (p, i) => {
+        const tickets = ticketsOf(p)
+          .map((t) => `- ${t.id} ${t.title}\n${t.description.slice(0, 1200)}`)
+          .join('\n')
+        return (
+          `${i + 1}. "${p.title}" (#${p.number})\n${(p.body ?? '').slice(0, 2000) || '(no description)'}` +
+          `${tickets ? `\nTickets:\n${tickets}` : ''}\nExplained:\n${(await explainedOf(p.id)).slice(0, 2500)}`
+        )
+      }),
+    )
+    const context = `A stack of ${s.ps.length} changes in ${s.ps[0]?.repo}, bottom first, read as one piece of work:\n\n${parts.join('\n\n')}`
+    writeDomain(
+      s.key,
+      s.sha,
+      context,
+      (r) => {
+        addSpend(r.costUsd, r.provider, r.tokens)
+        save()
+        bus.emit('health')
+      },
+      (e) => console.error(`domain ${s.key}: ${e.message}`),
+    )
+    return c.json({ ok: true })
+  })
   app.get('/exec/tickets/:id/domain', async (c) => {
     const t = ticketViews().find((x) => x.id === c.req.param('id'))
     if (!t) return c.json({ error: 'No such ticket' }, 404)
