@@ -13,7 +13,6 @@
 <meta name="twitter:card" content="summary">
 <meta name="keywords" content="AI code review, free AI code review, open source AI code review, self-hosted AI code review, coding agent orchestrator, AI agent orchestration, multi-agent dashboard, parallel coding agents, Claude Code, Codex, GitHub Copilot, Ollama, git worktrees, AI pull request review, stacked PRs, Linear integration, AI project planning, AI roadmap, agentic workflow, developer productivity">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Concierge", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux, Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/licenses/MIT", "url": "https://ylkhayat.github.io/concierge/", "codeRepository": "https://github.com/ylkhayat/concierge", "description": "Concierge is a free, open-source AI code review tool and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as stacked PRs and plan projects with you, while a live board shows every parallel agent, worktree and command across your machines. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click."}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Concierge a free AI code review tool?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is MIT-licensed and runs on your own machine. An agent reviews each pull request you are asked to look at, ranks its findings so you see what to check first, and you decide what is posted. There is no per-review price: it uses the Claude, ChatGPT or Copilot plan you already have, or a local model."}}, {"@type": "Question", "name": "Which coding agents does it run?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex, GitHub Copilot's CLI and local models through Ollama. Add several accounts and it spreads the work across them, in parallel, each run in its own git worktree."}}, {"@type": "Question", "name": "Is it an agent orchestrator?", "acceptedAnswer": {"@type": "Answer", "text": "Yes: it queues work, runs agents in parallel on your machine (on several with Fleet, by access), and brings every run back to one inbox. The difference is where it stops: each decision (post, approve, push, merge) waits for your click."}}, {"@type": "Question", "name": "Does it give a guided walkthrough of a pull request?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each PR is explained from two angles (what changes for users, which parts of the code it touches), drawn as a map you can ask questions on; the agent answers by walking you through the change step by step."}}, {"@type": "Question", "name": "Does it integrate with Linear and GitHub?", "acceptedAnswer": {"@type": "Answer", "text": "Both. GitHub pull requests, reviews, checks and webhooks are read live. Linear tickets appear as a board, a ticket's status follows the work (In Progress, In Review, Done), and you can delegate a ticket to Concierge from inside Linear: it runs on your machine and reports back in Linear's agent panel."}}, {"@type": "Question", "name": "Where does my code go?", "acceptedAnswer": {"@type": "Answer", "text": "It stays on your machine. Only what an agent run needs is sent to the provider account that runs it, the same as when you use that agent yourself."}}, {"@type": "Question", "name": "Can I see what all my AI coding agents are doing?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The Agents board shows every agent running in parallel, on every machine: the git worktree each one works in, the run on it, the commands it is running right now, and what is queued, failed or waiting on you. One click opens any of them."}}, {"@type": "Question", "name": "Can it plan a project with AI?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Write a brief and an agent breaks it into epics and user stories with you, drawn live as a roadmap. It keeps the must-haves apart from the nice-to-haves, leaves open what nobody decided yet, like who builds it, and writes the plan to Linear or GitHub only when you apply it."}}]}</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b5cf6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='18' cy='18' r='3'/><circle cx='6' cy='6' r='3'/><path d='M13 6h3a2 2 0 0 1 2 2v7'/><path d='M6 9v12'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -88,7 +87,7 @@ nav .links a:hover { color: var(--fg1); }
 .btn svg { width: 15px; height: 15px; }
 
 /* hero */
-.hero { position: relative; padding: 96px 0 40px; text-align: center; }
+.hero { position: relative; padding: 72px 0 24px; text-align: center; }
 .aurora { position: absolute; inset: -120px 0 auto; height: 720px; pointer-events: none; z-index: -1;
   background: radial-gradient(40% 50% at 30% 30%, oklch(0.7 0.18 293 / .22), transparent 70%), radial-gradient(35% 45% at 70% 25%, oklch(0.75 0.15 235 / .18), transparent 70%), radial-gradient(30% 40% at 55% 60%, oklch(0.8 0.15 55 / .12), transparent 70%);
   filter: blur(20px); animation: drift 18s ease-in-out infinite alternate; }
@@ -112,7 +111,7 @@ h1 em { font-style: normal; background: linear-gradient(100deg, oklch(0.6 0.2 29
 .term .c { color: var(--fg4); }
 
 /* app mock */
-.stage { position: relative; margin: 72px auto 0; max-width: 1040px; perspective: 1800px; }
+.stage { position: relative; margin: 48px auto 0; max-width: 1040px; perspective: 1800px; }
 .app { border-radius: 16px; background: var(--bg); box-shadow: var(--e3), 0 40px 120px -40px var(--glow); overflow: hidden; display: grid; grid-template-columns: 56px 280px 1fr; height: 520px; transform: rotateX(8deg) scale(.98); transform-origin: 50% 0; transition: transform 1.2s var(--ease); font-size: 12.5px; text-align: left; }
 .app.in { transform: none; }
 @media (max-width: 860px) { .app { grid-template-columns: 48px 1fr; height: auto; } .app .list { display: none; } .detail { padding: 16px; gap: 12px; } }
@@ -224,7 +223,7 @@ h1 em { font-style: normal; background: linear-gradient(100deg, oklch(0.6 0.2 29
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 /* sections */
-section.wrap { padding-top: 120px; }
+section.wrap { padding-top: 72px; }
 .kicker { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
 h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.1; font-weight: 700; margin-top: 10px; max-width: 22ch; }
 .sub { color: var(--fg2); max-width: 60ch; margin-top: 14px; font-size: 16px; }
@@ -243,8 +242,8 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .mswitch button[aria-selected="true"] { color: var(--on-accent); }
 .mswitch button small { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
 .mswitch button[aria-selected="true"] small { background: oklch(1 0 0 / .22); color: inherit; }
-.mstage { display: grid; grid-template-columns: 200px 1fr; gap: 18px; margin-top: 20px; min-height: 300px; }
-@media (max-width: 760px) { .mstage { grid-template-columns: 1fr; } .mrail { display: none; } .mswitch button { padding: 9px 12px; font-size: 14px; } }
+.mstage { display: grid; grid-template-columns: 200px 1fr; gap: 18px; margin-top: 20px; height: 330px; }
+.mstage > * { min-height: 0; }
 .mrail { border-radius: 18px; background: var(--bg); box-shadow: var(--e1); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .mrail .who { display: flex; align-items: center; gap: 10px; padding: 4px 4px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
 .mrail .who i { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), oklch(0.5 0.2 calc(var(--h) + 40))); box-shadow: 0 6px 16px -6px var(--glow); }
@@ -253,6 +252,7 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .mrail span:first-of-type { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .mscene { border-radius: 18px; background: var(--bg); box-shadow: var(--e1); padding: 18px; position: relative; overflow: hidden; animation: rise .45s both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (max-width: 760px) { .mstage { grid-template-columns: 1fr; } .mrail { display: none; } .mswitch button { padding: 9px 12px; font-size: 14px; } }
 /* developer: the one box, its lane read as you type */
 .box { border-radius: 14px; box-shadow: inset 0 0 0 1.5px oklch(0.62 0.2 var(--lh, 276) / .55); padding: 12px 14px; transition: box-shadow 400ms; margin-top: 14px; }
 .lanes { display: inline-grid; grid-template-columns: repeat(3, auto); position: relative; padding: 3px; border-radius: 10px; background: var(--s2, oklch(0.5 0 0 / .06)); font-size: 12px; font-weight: 600; }
@@ -279,10 +279,10 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .notes span { font-size: 12px; padding: 7px 10px; border-radius: 3px; box-shadow: 0 6px 14px -8px rgb(0 0 0 / .4); animation: pop .5s both; color: #2a1d05; }
 .notes .ev { background: #fdba74; } .notes .en { background: #fde047; } .notes .ru { background: #c4b5fd; color: #1e1240; } .notes .st { background: #7dd3fc; color: #062033; }
 /* design: soon */
-.bp { display: grid; gap: 10px; padding: 18px; height: 100%; min-height: 260px; align-content: center; background-image: linear-gradient(var(--line, #8881) 1px, transparent 1px), linear-gradient(90deg, var(--line, #8881) 1px, transparent 1px); background-size: 22px 22px; border-radius: 14px; }
+.bp { display: grid; gap: 10px; padding: 12px 18px; height: 100%; align-content: center; background-image: linear-gradient(var(--line, #8881) 1px, transparent 1px), linear-gradient(90deg, var(--line, #8881) 1px, transparent 1px); background-size: 22px 22px; border-radius: 14px; }
 .bp .row { display: grid; grid-template-columns: 64px repeat(3, 1fr); gap: 10px; align-items: center; }
 .bp .row b { font-size: 12px; opacity: .75; }
-.bp .scr { position: relative; aspect-ratio: 16/10; border-radius: 8px; background: var(--s1); box-shadow: var(--e1); overflow: hidden; transition: opacity .3s; }
+.bp .scr { position: relative; height: 62px; border-radius: 8px; background: var(--s1); box-shadow: var(--e1); overflow: hidden; transition: opacity .3s; }
 .bp .scr i { position: absolute; border-radius: 3px; background: oklch(0.7 0.02 var(--h) / .35); transition: background .3s, box-shadow .3s; }
 .bp.lit .scr:not(.on) { opacity: .3; }
 .bp.lit .scr i.c { background: oklch(0.65 0.2 var(--h)); box-shadow: 0 0 0 2px oklch(0.65 0.2 var(--h) / .35); }
@@ -295,13 +295,13 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 /* before you trust it: two panels, each a title, a line and a small live picture */
 .pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 44px; }
 @media (max-width: 760px) { .pillars { grid-template-columns: 1fr; } }
-.pillar { position: relative; overflow: hidden; border-radius: 24px; padding: 30px 30px 0; min-height: 340px; display: flex; flex-direction: column; gap: 8px;
+.pillar { position: relative; overflow: hidden; border-radius: 24px; padding: 30px 30px 0; min-height: 300px; display: flex; flex-direction: column; gap: 8px;
   background: radial-gradient(110% 80% at 0% 0%, oklch(0.62 0.2 var(--h) / .2), transparent 60%), radial-gradient(80% 60% at 100% 100%, oklch(0.62 0.2 var(--h) / .1), transparent 70%), var(--s1);
   box-shadow: var(--e3); }
 .pillar h3 { font-size: clamp(30px, 3.6vw, 40px); letter-spacing: -0.035em; font-weight: 700; line-height: 1.05;
   background: linear-gradient(100deg, var(--fg1) 30%, oklch(0.72 0.16 var(--h))); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .pillar p { color: var(--fg2); font-size: 16px; max-width: 28ch; }
-.pillar .viz { margin-top: auto; height: 190px; position: relative; display: grid; place-items: center; }
+.pillar .viz { margin-top: auto; height: 160px; position: relative; display: grid; place-items: center; }
 /* intent: a decision record turning from proposed to accepted */
 .rec { width: min(320px, 90%); border-radius: 16px; background: var(--bg); box-shadow: var(--e1), 0 20px 50px -20px oklch(0.6 0.2 var(--h) / .45); padding: 16px; display: flex; flex-direction: column; gap: 9px; transform: translateY(18px); }
 .rec-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -379,84 +379,118 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .chips a { font-size: 12.5px; font-weight: 500; padding: 4px 10px; border-radius: 8px; background: color-mix(in oklch, var(--fg1) 6%, transparent); color: var(--fg2); transition: background .2s, color .2s; }
 .chips a:hover { background: var(--accent-soft); color: var(--accent-text); }
-/* the fleet, drawn: the two that can be the main server, the sync between them, the workers, the lease above, the link below */
-/* the Agents board (src/next/agents): machines and their worktree pools at the left, a run on each, the commands it runs
-   branching off it; the queue and what waits on you under them. Pure CSS, its pulses only when motion is welcome */
-.aboard { margin-top: 44px; padding: 22px; border-radius: 20px; background: var(--s2); box-shadow: var(--e3), 0 40px 120px -50px var(--glow); display: grid; grid-template-columns: 200px 1fr; gap: 14px 22px; font-size: 13px; }
-.ab-mach { border-radius: 12px; background: var(--s1); box-shadow: var(--e1); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.ab-mach b { font-weight: 600; color: var(--fg1); display: flex; align-items: center; gap: 6px; }
-.ab-mach b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.ab-mach.down b::before { background: var(--fail); }
-.ab-mach small { color: var(--fg3); }
-.ab-pool { font: 12px var(--mono); color: var(--fg3); display: flex; justify-content: space-between; }
-.ab-lane { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
-.ab-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ab-run { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; border-radius: 9px; background: var(--s1); box-shadow: var(--e1); padding: 6px 10px; color: var(--fg1); white-space: nowrap; }
-.ab-run i { width: 8px; height: 8px; border-radius: 50%; background: var(--run); }
-.ab-run.ask i { background: var(--wait); } .ab-run.fail i { background: var(--fail); } .ab-run.done i { background: var(--ok); }
-.ab-run em { display: inline-block; font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
-.ab-run.ask em { color: oklch(from var(--wait) calc(l - 0.2) c h); background: oklch(from var(--wait) l c h / 0.16); }
-.ab-run.fail em { color: var(--fail); background: oklch(from var(--fail) l c h / 0.12); }
-.ab-run small { color: var(--fg3); font: 11px var(--mono); }
-.ab-cmd { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 4px 9px; font: 12px var(--mono); color: var(--fg2); background: var(--s1); box-shadow: var(--e1); white-space: nowrap; }
-.ab-cmd::before { content: ""; width: 14px; height: 1px; background: var(--line-2); margin-left: -18px; }
-.ab-side { grid-column: 1 / -1; display: flex; gap: 18px; flex-wrap: wrap; color: var(--fg3); border-top: 1px solid var(--line); padding-top: 12px; }
-.ab-side span { display: inline-flex; align-items: center; gap: 6px; }
-.ab-side i { width: 7px; height: 7px; border-radius: 50%; }
-@media (prefers-reduced-motion: no-preference) { .ab-run:not(.done):not(.fail) i { animation: ab-pulse 1.6s ease-in-out infinite; } }
-@keyframes ab-pulse { 50% { opacity: .35; } }
-@media (max-width: 720px) { .aboard { grid-template-columns: 1fr; } .ab-cmd { display: none; } }
+/* the Agents board: machines wired to their runs, runs to the command they run; it plays by itself, and you can answer
+   a waiting run or put the main machine to sleep. Fixed height, every move a transform, so nothing on the page shifts */
+.ag { position: relative; margin-top: 36px; height: 420px; border-radius: 20px; background: var(--s2); box-shadow: var(--e3), 0 40px 120px -50px var(--glow); overflow: hidden; font-size: 13px; user-select: none; }
+.ag svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ag path { fill: none; stroke: var(--line-2); stroke-width: 1.5; transition: stroke .4s, opacity .4s; }
+.ag path.s-run { stroke: oklch(from var(--run) l c h / .7); stroke-dasharray: 4 6; animation: ag-flow 1s linear infinite; }
+.ag path.s-ask { stroke: oklch(from var(--wait) l c h / .8); }
+.ag path.s-done { stroke: oklch(from var(--ok) l c h / .7); }
+.ag path.dim { opacity: .15; }
+@keyframes ag-flow { to { stroke-dashoffset: -20; } }
+.ag-m, .ag-r, .ag-c { position: absolute; left: 0; top: 0; transition: transform .7s var(--ease), opacity .5s, box-shadow .3s; }
+.ag-m { width: 23%; height: 104px; border-radius: 14px; background: var(--s1); box-shadow: var(--e1); padding: 12px; cursor: default; }
+.ag-m b { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.ag-m b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); transition: background .4s; }
+.ag-m em { display: block; font-style: normal; font-size: 11px; color: var(--fg3); margin-top: 2px; }
+.ag-m .wt { display: flex; gap: 5px; margin-top: 12px; }
+.ag-m .wt i { flex: 1; height: 6px; border-radius: 3px; background: var(--line-2); transition: background .4s; }
+.ag-m .wt i.on { background: var(--run); }
+.ag-m.main em { color: var(--accent-text); }
+.ag-m.off { opacity: .45; } .ag-m.off b::before { background: var(--fg4); }
+.ag-r { width: 36%; height: 44px; border-radius: 11px; background: var(--s1); box-shadow: var(--e1); display: flex; align-items: center; gap: 9px; padding: 0 12px; white-space: nowrap; }
+.ag-r i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--run); transition: background .3s; }
+.ag-r span { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.ag-r small { font: 11px var(--mono); color: var(--fg3); }
+.ag-r button { display: none; font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 7px; padding: 4px 9px; cursor: pointer; }
+.ag-r.s-ask i { background: var(--wait); } .ag-r.s-ask button { display: inline-block; } .ag-r.s-ask small { display: none; }
+.ag-r.s-done i { background: var(--ok); }
+.ag-c { width: 22%; height: 30px; border-radius: 8px; background: var(--s1); box-shadow: var(--e1); font: 12px/30px var(--mono); color: var(--fg2); padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-top: 1px solid var(--line); color: var(--fg3); }
+.ag-foot span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.ag-foot span i { width: 7px; height: 7px; border-radius: 50%; }
+.ag-foot button { margin-left: auto; font: 500 12.5px var(--sans); color: var(--fg1); background: var(--s1); box-shadow: var(--e1); border: 0; border-radius: 9px; padding: 7px 12px; cursor: pointer; min-width: 150px; }
+.ag-foot button:hover { background: var(--bg); }
+.ag-hot .ag-r:not(.hot), .ag-hot .ag-c:not(.hot) { opacity: .35; }
+@media (max-width: 720px) { .ag { height: 470px; } .ag-m { width: 34%; } .ag-r { width: 58%; } .ag-c { display: none; } .ag-foot { flex-wrap: wrap; height: 84px; gap: 6px 12px; } .ag-foot button { margin-left: 0; } }
+/* the demo: the app as it is now, every view on one shared state. Plans ships runs to Agents, a run that asks lands in
+   the Inbox, an answer resumes it, a finished run opens in Work, approving it lights its screens in Design. It plays
+   the story by itself until you touch it. Fixed size; views cross-fade in place, so the page never shifts */
+.demo { margin: 44px auto 0; max-width: 1080px; text-align: left; }
+.d-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.demo .mswitch { width: min(100%, 380px); }
+.demo .mswitch button { font-size: 13.5px; padding: 8px 10px; }
+.story { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); box-shadow: var(--e1); }
+.story button { position: relative; overflow: hidden; border: 0; background: none; font: 500 12.5px var(--sans); color: var(--fg3); padding: 6px 11px; border-radius: 8px; cursor: pointer; }
+.story button.on { color: var(--fg1); background: var(--accent-soft); }
+.story button::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent); }
+.story.auto button.on::after { animation: st-fill var(--dur, 6s) linear forwards; }
+@keyframes st-fill { to { width: 100%; } }
+.d-app { position: relative; margin-top: 14px; height: 540px; display: grid; grid-template-columns: 74px 1fr; border-radius: 18px; background: var(--bg); box-shadow: var(--e1); overflow: hidden; }
+.d-rail { display: flex; flex-direction: column; gap: 4px; padding: 10px 7px; background: var(--s2); }
+.d-rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 7px; border: 0; background: none; color: var(--fg3); font: 500 11px var(--sans); border-radius: 11px; cursor: pointer; transition: color .2s, background .2s; }
+.d-rail button svg { width: 18px; height: 18px; }
+.d-rail button:hover { color: var(--fg1); }
+.d-rail button.on { color: var(--fg1); background: var(--accent-soft); }
+.d-rail button.hide { display: none; }
+.badge { position: absolute; top: 3px; right: 10px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 10px/17px var(--sans); transform: scale(0); transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
+.badge.on { transform: scale(1); } .badge.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+.d-views { position: relative; min-width: 0; }
+.d-v { position: absolute; inset: 0; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; opacity: 0; visibility: hidden; transform: translateY(8px) scale(.995); transition: opacity .35s, transform .5s var(--ease), visibility 0s .35s; }
+.d-v.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.d-h { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.d-h b { font-size: 16.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-h small { color: var(--fg3); font-size: 13px; white-space: nowrap; }
+.d-h > :last-child:not(b):not(small) { margin-left: auto; }
+.d-btn { font: 600 12.5px var(--sans); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 9px; padding: 7px 13px; cursor: pointer; box-shadow: 0 6px 18px -8px var(--glow); transition: opacity .3s, transform .2s; white-space: nowrap; }
+.d-btn:disabled { opacity: .35; cursor: default; }
+.d-btn.press { transform: scale(.94); }
+.d-v .pmap { height: 300px; margin-top: 28px; }
+.pmap .n.t.nice { opacity: .5; } .pmap .n.t.nice::after { content: " · nice to have"; font-weight: 500; color: var(--fg3); }
+.pmap .n.t.must { box-shadow: var(--e1), 0 0 0 1px oklch(0.62 0.2 var(--h) / .5); }
+.pmap .n.t.sent { background: oklch(from var(--run) l c h / .18); }
+.d-tbd { display: flex; align-items: center; gap: 10px; font-size: 13px; color: oklch(from var(--wait) calc(l + .05) c h); margin-top: auto; }
+.d-tbd span { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 11px; background: oklch(from var(--wait) l c h / .18); }
+.d-tbd em { font-style: normal; color: var(--fg2); padding: 3px 9px; border-radius: 7px; background: var(--s2); }
+.d-v .ag { margin-top: 0; flex: 1; height: auto; box-shadow: none; background: var(--s2); }
+.d-asks { display: flex; flex-direction: column; gap: 10px; }
+.d-ask { border-radius: 14px; background: var(--s2); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; animation: rise .45s both; transition: opacity .35s, transform .45s var(--ease); }
+.d-ask.gone { opacity: 0; transform: translateX(30px); }
+.d-ask .who { font-size: 12px; color: var(--fg3); display: flex; align-items: center; gap: 7px; } .d-ask .who i { width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+.d-ask .q { font-weight: 600; font-size: 14.5px; }
+.d-ask .opts { display: flex; gap: 6px; align-items: center; }
+.d-ask .opts span { padding: 5px 11px; border-radius: 8px; font-size: 12.5px; background: var(--bg); color: var(--fg2); cursor: pointer; transition: background .2s, color .2s; }
+.d-ask .opts span.on { background: var(--accent); color: var(--on-accent); }
+.d-ask .opts .d-btn { margin-left: auto; }
+.d-empty { color: var(--fg3); font-size: 14px; padding: 40px 0; text-align: center; }
+.d-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.d-card { border-radius: 14px; padding: 14px; background: radial-gradient(120% 90% at 0 0, oklch(0.62 0.17 var(--ch) / .16), transparent 60%), var(--s2); display: flex; flex-direction: column; gap: 3px; height: 220px; overflow: hidden; }
+.d-card em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: oklch(0.72 0.14 var(--ch)); }
+.d-card b { font-size: 15px; font-weight: 600; transition: opacity .25s; } .d-card small { color: var(--fg2); font-size: 12.5px; }
+.d-bars { margin-top: auto; margin-bottom: 6px; display: flex; flex-direction: column; gap: 5px; } .d-bars i { height: 6px; border-radius: 3px; background: oklch(0.62 0.17 var(--ch) / .35); } .d-bars i:first-child { background: oklch(0.65 0.2 25 / .7); }
+.adr { margin-top: auto; display: flex; gap: 6px; } .adr i { font-style: normal; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; color: var(--fg3); background: var(--bg); transition: background .4s, color .4s; }
+.adr i.on { color: oklch(0.25 0.05 var(--ch)); background: oklch(0.78 0.15 var(--ch)); } .adr i.ok.on { color: oklch(0.25 0.06 155); background: var(--ok); }
+.d-orb { margin-top: auto; height: 90px; position: relative; } .d-orb i { position: absolute; top: 40px; margin-left: -5px; left: 50%; width: 10px; height: 10px; border-radius: 50%; background: oklch(0.7 0.15 var(--ch)); animation: orb 4s linear infinite; }
+.d-orb i:nth-child(2) { animation-delay: -1s; } .d-orb i:nth-child(3) { animation-delay: -2s; } .d-orb i:nth-child(4) { animation-delay: -3s; }
+@keyframes orb { from { transform: rotate(0) translateX(46px) rotate(0) scaleY(.5); } to { transform: rotate(360deg) translateX(46px) rotate(-360deg) scaleY(.5); } }
+.d-v .box { margin-top: auto; }
+.d-v .bp { flex: 1; border-radius: 14px; }
+.d-v .bp .scr { transition: opacity .6s; }
+.d-v .bp.lit .scr i.c { animation: litp 1.8s ease-in-out infinite; }
+@keyframes litp { 50% { box-shadow: 0 0 0 5px oklch(0.65 0.2 var(--h) / .15); } }
+.d-toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -20px); opacity: 0; padding: 9px 16px; border-radius: 11px; background: var(--s1); box-shadow: var(--e3); font-size: 13px; white-space: nowrap; transition: opacity .3s, transform .45s var(--ease); pointer-events: none; }
+.d-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.lnk { color: var(--accent-text); font-weight: 600; text-decoration: none; } .lnk:hover { text-decoration: underline; }
+@media (max-width: 760px) { .d-app { grid-template-columns: 1fr; grid-template-rows: 1fr 58px; height: 600px; } .d-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; } .d-rail button { flex: 1; } .d-cards { grid-template-columns: 1fr; } .d-card { min-height: 0; } .d-bars, .adr, .d-orb { display: none; } .story { display: none; } .d-h small { display: none; } }
 .excl { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .04em; color: var(--accent-text); background: var(--accent-soft); vertical-align: 1px; }
 .access { margin-top: 14px; color: var(--fg2); font-size: 14.5px; }
 .access a { color: var(--accent-text); font-weight: 600; margin-left: 6px; text-decoration: none; }
 .access a:hover { text-decoration: underline; }
-.fleet { margin-top: 44px; padding: 28px; border-radius: 20px; background: var(--s2); box-shadow: var(--e3), 0 40px 120px -50px var(--glow); display: flex; flex-direction: column; align-items: center; gap: 18px; }
-@media (max-width: 640px) { .fleet { padding: 18px 14px; } }
-.lease, .link { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--s1); box-shadow: var(--e1); font-size: 12.5px; color: var(--fg2); }
-.lease b, .link b { color: var(--fg1); font-weight: 600; transition: opacity .3s; }
-.lease .pin { width: 8px; height: 8px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 4px color-mix(in oklch, var(--wait) 22%, transparent); }
-.link svg { width: 14px; height: 14px; color: var(--accent-text); }
-.link .arrow { color: var(--fg4); }
-.fleet-row { display: grid; grid-template-columns: 1fr minmax(90px, 160px) 1fr; align-items: center; width: 100%; gap: 0; }
-@media (max-width: 640px) { .fleet-row { grid-template-columns: 1fr; gap: 10px; } .wire { height: 64px; } .wire .dots { transform: rotate(90deg); } }
-.mach { border-radius: 14px; background: var(--s1); box-shadow: var(--e1); padding: 12px; transition: opacity .6s var(--ease), box-shadow .6s, transform .6s var(--ease); }
-.mach-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-.mach-head svg { width: 16px; height: 16px; color: var(--fg3); }
-.mach .st { margin-left: auto; font-style: normal; font-size: 10.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; }
-.mach .st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.mach-foot { margin-top: 10px; font: 10.5px var(--mono); color: var(--fg4); }
-.mini { margin-top: 10px; height: 92px; border-radius: 9px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); display: grid; grid-template-columns: 18px 1fr 1.4fr; gap: 8px; padding: 8px; transition: filter .6s, opacity .6s; }
-.mini > i { border-radius: 5px; background: color-mix(in oklch, var(--fg1) 6%, transparent); }
-.mini > div { display: flex; flex-direction: column; gap: 6px; }
-.mini b { height: 10px; border-radius: 4px; background: color-mix(in oklch, var(--fg1) 9%, transparent); }
-.mini b.w { width: 60%; }
-.mini > div:first-of-type b:first-child { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 30%, transparent); }
-.wire { position: relative; height: 2px; margin: 0 10px; background: repeating-linear-gradient(90deg, var(--line-2) 0 6px, transparent 6px 11px); }
-.wire .dots { position: absolute; inset: -3px 0; display: block; }
-.wire .dots i { position: absolute; top: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--run); box-shadow: 0 0 10px var(--run); animation: flow 2.4s linear infinite; }
-.wire .dots i:nth-child(2) { animation-delay: .8s; } .wire .dots i:nth-child(3) { animation-delay: 1.6s; animation-direction: reverse; }
-@keyframes flow { from { left: 0; opacity: 0; } 15%, 85% { opacity: 1; } to { left: calc(100% - 8px); opacity: 0; } }
-.wire-label { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); text-align: center; font-size: 11.5px; font-weight: 600; color: var(--fg2); white-space: nowrap; }
-.wire-label small { display: block; font-weight: 400; color: var(--fg4); font-size: 10.5px; }
-@media (max-width: 640px) { .wire-label { top: 50%; left: calc(50% + 24px); transform: translateY(-50%); text-align: left; } }
-.workers { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
-.workers-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg4); margin-right: 4px; }
-.worker { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 10px; background: var(--s1); box-shadow: var(--e1); font-size: 12.5px; font-weight: 500; color: var(--fg1); }
-.worker i { width: 7px; height: 7px; border-radius: 50%; background: var(--run); animation: blink 1.6s steps(2) infinite; }
-.worker small { font-weight: 400; color: var(--fg3); font-size: 11.5px; }
-.worker.more { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--fg3); font-weight: 400; }
-.fleet-cap { min-height: 1.6em; font-size: 13.5px; color: var(--fg2); text-align: center; transition: opacity .3s; }
-/* who runs it: on, standing by, asleep, taking over, catching up */
-.mach.on { box-shadow: var(--e3), 0 0 0 1px color-mix(in oklch, var(--ok) 45%, transparent), 0 16px 50px -20px color-mix(in oklch, var(--ok) 55%, transparent); }
-.mach.on .st { color: var(--ok); background: color-mix(in oklch, var(--ok) 14%, transparent); }
-.mach.by .st { color: var(--fg3); background: color-mix(in oklch, var(--fg1) 6%, transparent); }
-.mach.by .mini { opacity: .55; }
-.mach.off { opacity: .45; transform: scale(.98); }
-.mach.off .st { color: var(--fg4); background: color-mix(in oklch, var(--fg1) 5%, transparent); }
-.mach.off .mini { filter: grayscale(1); opacity: .4; }
-.mach.go .st { color: var(--run); background: color-mix(in oklch, var(--run) 14%, transparent); }
-.mach.go .st::before { animation: blink 1s steps(2) infinite; }
-.fleet[data-s="1"] .wire .dots i, .fleet[data-s="2"] .wire .dots i { animation-play-state: paused; opacity: 0; }
+.mini-grid { margin-top: 28px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 28px; }
+.mini-grid h3 { font-size: 15px; font-weight: 600; }
+.mini-grid p { margin-top: 4px; color: var(--fg2); font-size: 14px; line-height: 1.5; }
+@media (max-width: 900px) { .mini-grid { grid-template-columns: repeat(2, 1fr); } }
 .fork { margin: 112px 0 0; padding: 48px; border-radius: 22px; background: var(--s1); box-shadow: var(--e3); position: relative; overflow: hidden; display: flex; gap: 32px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .fork { padding: 28px 22px; } }
 .fork::after { content: ""; position: absolute; right: -80px; top: -80px; width: 320px; height: 320px; border-radius: 50%; background: var(--glow); filter: blur(60px); pointer-events: none; }
@@ -517,11 +551,8 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   <div class="wrap">
     <a class="brand" href="#"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg></span>Concierge</a>
     <div class="links">
-      <a class="hide-sm" href="#why">Why</a>
+      <a class="hide-sm" href="#demo">Demo</a>
       <a class="hide-sm" href="#features">What it does</a>
-      <a class="hide-sm" href="#trust">Intent</a>
-      <a class="hide-sm" href="#agents">Agents</a>
-      <a class="hide-sm" href="#fleet">Fleet</a>
       <a class="hide-sm" href="#install">Install</a>
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">GitHub</a>
     </div>
@@ -534,49 +565,50 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   <div class="wrap">
     <span class="eyebrow"><b>Concierge</b><span class="shiny">An agent orchestrator. You take the wheel.</span></span>
     <h1>The legwork, done by agents. <em>Every decision, yours.</em></h1>
-    <p class="lede">One place for your working day: your code, your tickets and your agents together. Agents on your own machine do the work around a change (reviews, feedback on your PRs, tickets, plans) and stop wherever a decision is yours. Nothing reaches your repositories or tickets until you click.</p>
+    <p class="lede">Free, open-source AI code review and agent orchestration, on your own machine. Watch it work:</p>
     <div class="cta">
       <span class="star"><a class="btn btn-primary" href="#install">Get started
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></span>
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">View the code</a>
     </div>
 
-    <div class="stage">
-      <div class="app" id="app" aria-hidden="true">
-        <div class="rail">
-          <i class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg></i>
-          <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></i>
-          <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></i>
-          <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></i>
-          <span class="gauge"></span>
-        </div>
-        <div class="list">
-          <h4>To review</h4>
-          <div class="row on"><span class="dot" style="background:var(--ok)"></span><div><div class="t">Retry webhooks with backoff</div><div class="m">payments · ready to read</div></div></div>
-          <div class="row"><span class="dot" style="background:var(--run)"></span><div><div class="t">Split the onboarding flow</div><div class="m">web · reviewing now</div></div></div>
-          <div class="row"><span class="dot" style="background:var(--wait)"></span><div><div class="t">Cache search results</div><div class="m">api · waits on you</div></div></div>
-          <h4 style="margin-top:10px">My PRs</h4>
-          <div class="row"><span class="dot" style="background:var(--run)"></span><div><div class="t">Move auth to the edge</div><div class="m">3 threads · fixing</div></div></div>
-          <div class="row"><span class="dot" style="background:var(--ok)"></span><div><div class="t">Typed config loader</div><div class="m">approved · green</div></div></div>
-        </div>
-        <div class="detail">
-          <div><div class="crumb">payments #482</div><h3>Retry webhooks with backoff</h3></div>
-          <div class="vitals">
-            <div class="vt busy"><div class="n">Shipping</div><div class="s">Writing the review</div><div class="f"><b>now</b> · read the retry policy</div></div>
-            <div class="vt i"><div class="n">Intent</div><div class="s">1 open question</div><div class="f"><b>2m</b> · answered: fail a 4xx at once</div></div>
-            <div class="vt u idle"><div class="n">Understanding</div><div class="s">Not written yet</div><div class="f">click to write it</div></div>
-          </div>
-          <div class="chat">
-            <div>Found an unbounded retry on 4xx responses. Writing the review.</div>
-            <div class="lane i"><b>Intent · answered</b>The ticket asks for retries on timeouts only, so 4xx should fail at once. Agree?</div>
-            <div class="lane u"><b>Understanding · answered</b>Retries run in the queue worker; the backoff doubles up to 5 tries.</div>
-          </div>
-          <div class="card ask">
-            <div class="q">Retry a 4xx?</div>
-            <div class="opts"><span class="on">✓ Never: fail at once</span><span>Only on 429</span></div>
-            <div class="sugg"><span class="i">For the agent: stop retrying 4xx</span><span class="u">Take the tour</span></div>
-            <span class="chip go send">Send · 2 picked</span>
-          </div>
+    <div class="demo modes" id="demo" style="--h:150">
+      <div class="d-top">
+        <div class="mswitch" role="tablist" aria-label="Work as"><span class="mpill" aria-hidden="true"></span><button role="tab" aria-selected="false" data-r="0">Developer</button><button role="tab" aria-selected="true" data-r="1">Product</button><button role="tab" aria-selected="false" data-r="2">Design</button></div>
+        <div class="story" id="story"><button data-s="0">Plan</button><button data-s="1">Ship</button><button data-s="2">Answer</button><button data-s="3">Review</button><button data-s="4">See it</button></div>
+      </div>
+      <div class="d-app">
+        <nav class="d-rail"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="work"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg>Work</button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Agents</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Design</button></nav>
+        <div class="d-views">
+          <section class="d-v" data-v="plans">
+            <div class="d-h"><b>Seat pausing</b><small id="d-verdict">Drafting…</small><button type="button" class="d-btn" id="d-ship" disabled>Ship the must-haves</button></div>
+            <div class="pmap" id="d-pmap"><svg aria-hidden="true"></svg></div>
+            <div class="d-tbd"><span>?</span>To be decided<em>Who builds it</em><em>Who owns the DPIA</em></div>
+          </section>
+          <section class="d-v" data-v="agents">
+            <div class="d-h"><b>Agents</b><small id="d-agsum">Nothing running</small><span class="excl">Fleet · by access</span></div>
+            <div class="ag" id="ag"><svg aria-hidden="true"></svg>
+              <div class="ag-foot"><span><i style="background:var(--wait)"></i><b data-n="ask">0</b> need you</span><span><i style="background:var(--run)"></i><b data-n="run">0</b> working</span><span><i style="background:var(--ok)"></i><b data-n="done">0</b> ready</span><button type="button" id="ag-sleep">Put Desktop to sleep</button></div>
+            </div>
+          </section>
+          <section class="d-v" data-v="inbox">
+            <div class="d-h"><b>Inbox</b><small id="d-insum">Nothing waits on you</small></div>
+            <div class="d-asks" id="d-asks"></div>
+          </section>
+          <section class="d-v" data-v="work">
+            <div class="d-h"><b id="d-wt">#6001 Pause a seat, keep its data</b><small id="d-ws">ready for review</small><button type="button" class="d-btn" id="d-approve">Approve</button></div>
+            <div class="d-cards">
+              <div class="d-card" style="--ch:276"><em>Review</em><b id="d-c0">4 findings</b><small>1 to check first</small><div class="d-bars"><i style="width:80%"></i><i style="width:55%"></i><i style="width:65%"></i></div></div>
+              <div class="d-card" style="--ch:70"><em>Intent</em><b id="d-c1">Proposed</b><small>Paused seats keep their data and are not billed</small><div class="adr"><i class="on">proposed</i><i>accepted</i></div></div>
+              <div class="d-card" style="--ch:230"><em>Understanding</em><b id="d-c2">Users · Code · Tour</b><small>Billing skips a paused seat in one place</small><div class="d-orb"><i></i><i></i><i></i><i></i></div></div>
+            </div>
+            <div class="box"><span class="lanes" id="d-lanes"><span class="lp"></span><b>Build</b><b>Intent</b><b>Understanding</b></span><div class="typed" id="d-typed"></div><div class="sounds" id="d-sounds">One box: it reads where your words belong.</div></div>
+          </section>
+          <section class="d-v" data-v="design">
+            <div class="d-h"><b>What it changes</b><small>The seat badge, lit wherever it is used</small></div>
+            <div class="bp" id="d-bp"></div>
+          </section>
+          <div class="d-toast" id="d-toast"></div>
         </div>
       </div>
     </div>
@@ -584,221 +616,35 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 </header>
 
 <main>
-  <section id="why" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Why it exists</p>
-      <h2>Agents can do the work. Deciding stays with you.</h2>
-      <p class="sub">Most of what surrounds a change, reading it, answering feedback, rebasing a stack, turning a ticket into a PR, an agent can now do. What it shouldn't do is decide for you. Concierge is the orchestration layer for that work: a local control plane that decides which agent runs, when and on what, with you in the loop. It brings back only what needs you: a finding to post, an answer to give, a push to approve.</p>
-    </div>
-  </section>
-
-  <section id="modes" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Modes</p>
-      <h2>One place, for whoever you are today.</h2>
-      <p class="sub">Work as a developer, a product manager, a designer, or all three. Each mode has its own views, skills and setup, and switching takes one click.</p>
-    </div>
-    <div class="modes reveal" id="modes-demo" style="--h:276">
-      <div class="mswitch" role="tablist" aria-label="Modes">
-        <span class="mpill" aria-hidden="true"></span>
-        <button role="tab" aria-selected="true" data-m="0">Developer</button>
-        <button role="tab" aria-selected="false" data-m="1">Product</button>
-        <button role="tab" aria-selected="false" data-m="2">Design</button>
-      </div>
-      <div class="mstage" aria-live="polite">
-        <div class="mrail" id="mrail"></div>
-        <div class="mscene" id="mscene"></div>
-      </div>
-    </div>
-  </section>
-
   <section id="features" class="wrap">
     <div class="reveal">
       <p class="kicker">What it does</p>
-      <h2>What it does.</h2>
+      <h2>Agents do the legwork.</h2>
     </div>
-    <div class="grid" style="margin-top:28px">
-      <div class="feat reveal" style="--h:293">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg></span>
-        <h3>Reviews</h3>
-        <p>AI code review on your own machine: when someone requests your review, an agent prepares it. The findings come ranked, with what to check first on top; you keep or drop each one, then post or approve with one click.</p>
-      </div>
-      <div class="feat reveal" style="--h:268">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-        <h3>Your PRs</h3>
-        <p>On your own PRs, one click works through the review comments. Another pushes and replies to each thread.</p>
-      </div>
-      <div class="feat reveal" style="--h:235">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg></span>
-        <h3>Explain</h3>
-        <p>What changes for users, and which systems it touches, drawn on a living map of the whole codebase.</p>
-      </div>
-      <div class="feat reveal" style="--h:55">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-        <h3>Ship</h3>
-        <p>The tickets assigned to you, wherever they live, on one board. Pick a few, and agents ship them as stacked or parallel PRs.</p>
-      </div>
-      <div class="feat reveal" style="--h:185">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
-        <h3>Standup</h3>
-        <p>What shipped, what's in review and what waits on you, gathered from the day's work.</p>
-      </div>
-      <div class="feat reveal" style="--h:150">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg></span>
-        <h3>Plans</h3>
-        <p>Write a brief, and an agent breaks it into epics and stories with you, drawn live as a roadmap. Must-haves apart from nice-to-haves, open decisions left open, big goals split into two-to-three-week projects; applied to your tracker when you say so.</p>
-      </div>
-      <div class="feat reveal" style="--h:268">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
-        <h3>Basic or Advanced</h3>
-        <p>Basic is the default: a condensed app where Concierge decides the setup for you. Advanced shows every control: which skill each feature runs, which account takes which work, budgets, tools and roles. Switch any time; what you set in Advanced keeps working in Basic.</p>
-      </div>
-      <div class="feat reveal" style="--h:335">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>
-        <h3>Design</h3>
-        <p>Every screen of the app on one live board, each PR's changed components and the screens they reach, and Storybook set up for a repository as a pull request.</p>
-      </div>
-      <div class="feat reveal" style="--h:250">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span>
-        <h3>GitHub and Linear, live</h3>
-        <p>PRs and checks arrive by webhook, ticket status follows the work, and you can delegate a Linear ticket to it. They stay the source of truth; it writes only what you approve.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="trust" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Before you trust it</p>
-      <h2>Know what it does, and why.</h2>
-      <p class="sub">Every pull request gets two cards beside its board, so AI-built work is checked against what it was meant to do, and nothing is approved that nobody understood. Ask either one in the same box you give the agent instructions: they answer, and change nothing.</p>
-    </div>
-    <div class="pillars">
-      <div class="pillar reveal" style="--h:70">
-        <h3>Intent</h3>
-        <p>What the work is meant to do, settled with you as a decision record, then held against every push.</p>
-        <div class="viz" aria-hidden="true">
-          <div class="rec">
-            <div class="rec-head"><b>Decision record</b><i class="adr"><em>proposed</em><em>accepted</em></i></div>
-            <span></span><span class="w"></span><span></span><span class="s"></span>
-          </div>
-        </div>
-      </div>
-      <div class="pillar reveal" style="--h:230">
-        <h3>Understanding</h3>
-        <p>The change from every angle, users, code, conventions, until you could explain it yourself.</p>
-        <div class="viz" aria-hidden="true">
-          <div class="orbit">
-            <span class="core"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg></span>
-            <span class="ring"><b style="--a:0deg">Users</b><b style="--a:90deg">Code</b><b style="--a:180deg">Conventions</b><b style="--a:270deg">Tour</b></span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="agents" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Agents</p>
-      <h2>Every agent, on one board.</h2>
-      <p class="sub">A live dashboard of the coding agents you run in parallel: each machine and its git worktrees, the run on each, the commands it is running now, and what waits on you, failed or is queued.</p>
-    </div>
-    <div class="aboard reveal" aria-hidden="true">
-      <div class="ab-mach"><b>Desktop</b><small>3 of 4 worktrees in use</small><span class="ab-pool"><span>pool 1</span><span>web</span></span><span class="ab-pool"><span>pool 2</span><span>api</span></span></div>
-      <div class="ab-lane">
-        <div class="ab-row"><span class="ab-run"><i></i>#6001 Pause a seat without losing data<small>1h 13m</small></span><span class="ab-cmd">pnpm vitest run billing</span><span class="ab-cmd">Read the billing logs</span></div>
-        <div class="ab-row"><span class="ab-run ask"><i></i>#102 Proration on resume<em>asks you</em></span><span class="ab-cmd">pnpm storybook --ci</span></div>
-      </div>
-      <div class="ab-mach"><b>Laptop</b><small>1 of 3 worktrees in use</small><span class="ab-pool"><span>pool 1</span><span>web</span></span></div>
-      <div class="ab-lane">
-        <div class="ab-row"><span class="ab-run"><i></i>AI-1114 Paused member still gets product emails<small>29m</small></span><span class="ab-cmd">pnpm dev --port 4400</span></div>
-        <div class="ab-row"><span class="ab-run fail"><i></i>#5980 Billing eval suite<em>failed</em></span><span class="ab-cmd">pnpm eval --suite billing</span></div>
-      </div>
-      <div class="ab-side"><span><i style="background:var(--wait)"></i>3 need you</span><span><i style="background:var(--run)"></i>3 working</span><span><i style="background:var(--fg4)"></i>1 queued</span><span><i style="background:var(--ok)"></i>1 finished</span><span>Claude Code · Codex · Copilot · local models</span></div>
-    </div>
-  </section>
-
-  <section id="fleet" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Fleet <span class="excl">By access</span></p>
-      <h2>Any number of machines.</h2>
-      <p class="sub">Run agents on every machine you have, all online at once. One is the main server your link opens; a standby follows it over your tailnet, a few kilobytes per change, and takes over within minutes when it sleeps, with every run intact. A new machine joins as soon as it is on your tailnet.</p>
-      <p class="access">Fleet is not part of the open-source build: it is given by access. <a href="https://github.com/ylkhayat/concierge/issues/new?title=Fleet%20access" target="_blank" rel="noreferrer">Ask for access</a></p>
-    </div>
-    <div class="fleet reveal" id="fleetDemo" data-s="0" aria-hidden="true">
-      <div class="lease"><span class="pin"></span>Tailscale sees it online · runs on <b class="who">Desktop</b></div>
-      <div class="fleet-row">
-        <div class="mach" data-m="a">
-          <div class="mach-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Desktop</span><em class="st"></em></div>
-          <div class="mini"><i></i><div><b></b><b></b><b class="w"></b></div><div><b></b><b class="w"></b><b></b></div></div>
-          <div class="mach-foot"><span class="ver">v528 · up to date</span></div>
-        </div>
-        <div class="wire">
-          <span class="dots"><i></i><i></i><i></i></span>
-          <span class="wire-label">Changes, not files<small>a few KB per update</small></span>
-        </div>
-        <div class="mach" data-m="b">
-          <div class="mach-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10"/><path d="M2 20h20l-2-4H4z"/></svg><span>Laptop</span><em class="st"></em></div>
-          <div class="mini"><i></i><div><b></b><b></b><b class="w"></b></div><div><b></b><b class="w"></b><b></b></div></div>
-          <div class="mach-foot"><span class="ver">v528 · up to date</span></div>
-        </div>
-      </div>
-      <div class="workers"><span class="workers-label">Workers</span>
-        <span class="worker"><i></i>Old laptop<small>2 agents</small></span>
-        <span class="worker"><i></i>Mac mini<small>1 agent</small></span>
-        <span class="worker more">+ any number</span>
-      </div>
-      <div class="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>concierge.your-tailnet <span class="arrow">→</span> <b class="to">Desktop</b></div>
-      <p class="fleet-cap"></p>
-    </div>
-  </section>
-
-  <section id="careful" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Before you start</p>
-      <h2>What to be careful with.</h2>
-      <p class="sub">Everything stays on your machine, in plain files your user account can read. The agents run as you, so they can read them too.</p>
-    </div>
-    <div class="steps notes">
-      <div class="step reveal"><h3>Keys are plain text</h3><p>In <code>~/.config/concierge/secrets.json</code> and your own <code>mcp.env</code>, scrubbed from logs but readable by the agents. Use the narrowest keys that work, keep disk encryption on, and rotate a key the moment it shows up where it shouldn't.</p></div>
-      <div class="step reveal"><h3>Runs go to their provider</h3><p>Code, tickets, PR discussions and whatever a connection returns are sent to the account that runs the agent. Use accounts your organisation has approved, and be careful with production data.</p></div>
-      <div class="step reveal"><h3>Agents act as you</h3><p>They push, comment and update tickets with your access, and their sessions keep what was said in <code>~/.local/state/concierge</code>. Nothing goes public without your click.</p></div>
-    </div>
-  </section>
-
-  <section id="faq" class="wrap">
-    <div class="reveal">
-      <p class="kicker">Questions</p>
-      <h2>Common questions.</h2>
-    </div>
-    <div class="grid" style="margin-top:28px">
-      <div class="feat reveal" style="--h:268"><h3>Is Concierge a free AI code review tool?</h3><p>Yes. It is MIT-licensed and runs on your own machine. An agent reviews each pull request you are asked to look at, ranks its findings so you see what to check first, and you decide what is posted. There is no per-review price: it uses the Claude, ChatGPT or Copilot plan you already have, or a local model.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Which coding agents does it run?</h3><p>Claude Code, Codex, GitHub Copilot's CLI and local models through Ollama. Add several accounts and it spreads the work across them, in parallel, each run in its own git worktree.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Is it an agent orchestrator?</h3><p>Yes: it queues work, runs agents in parallel on your machine (on several with Fleet, by access), and brings every run back to one inbox. The difference is where it stops: each decision (post, approve, push, merge) waits for your click.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Can I see what all my AI coding agents are doing?</h3><p>Yes. The Agents board shows every agent running in parallel, on every machine: the git worktree each one works in, the run on it, the commands it is running right now, and what is queued, failed or waiting on you. One click opens any of them.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Can it plan a project with AI?</h3><p>Yes. Write a brief and an agent breaks it into epics and user stories with you, drawn live as a roadmap. It keeps the must-haves apart from the nice-to-haves, leaves open what nobody decided yet, like who builds it, and writes the plan to Linear or GitHub only when you apply it.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Does it give a guided walkthrough of a pull request?</h3><p>Yes. Each PR is explained from two angles (what changes for users, which parts of the code it touches), drawn as a map you can ask questions on; the agent answers by walking you through the change step by step.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Does it integrate with Linear and GitHub?</h3><p>Both. GitHub pull requests, reviews, checks and webhooks are read live. Linear tickets appear as a board, a ticket's status follows the work (In Progress, In Review, Done), and you can delegate a ticket to Concierge from inside Linear: it runs on your machine and reports back in Linear's agent panel.</p></div>
-      <div class="feat reveal" style="--h:268"><h3>Where does my code go?</h3><p>It stays on your machine. Only what an agent run needs is sent to the provider account that runs it, the same as when you use that agent yourself.</p></div>
+    <div class="mini-grid reveal">
+      <div><h3>Reviews</h3><p>Ranked findings on every PR you are asked to review; post with one click.</p></div>
+      <div><h3>Your PRs</h3><p>Works through review comments, pushes, and replies to each thread.</p></div>
+      <div><h3>Ship</h3><p>Tickets from Linear or GitHub, shipped by agents as stacked PRs.</p></div>
+      <div><h3>Plans</h3><p>A brief becomes a roadmap: must-haves first, open questions left open.</p></div>
+      <div><h3>Explain</h3><p>What a change does for users, on a living map of the code.</p></div>
+      <div><h3>Design</h3><p>Every screen on one board; what each PR changes, and where.</p></div>
+      <div><h3>Standup</h3><p>What shipped, what is in review, what waits on you.</p></div>
+      <div><h3>Fleet <span class="excl">By access</span></h3><p>Agents on every machine you have; a standby takes over when one sleeps. <a class="lnk" href="https://github.com/ylkhayat/concierge/issues/new?title=Fleet%20access" target="_blank" rel="noreferrer">Ask for access</a></p></div>
+      <div><h3>Basic or Advanced</h3><p>Concierge decides the setup, or you tune every control.</p></div>
     </div>
   </section>
 
   <section id="install" class="wrap">
     <div class="reveal">
       <p class="kicker">Install</p>
-      <h2>Getting started.</h2>
-    </div>
-    <div class="steps">
-      <div class="step reveal"><h3>Clone and run one command</h3><p><code>bin/up</code> asks for the folder with your clones, builds and starts it. No tokens in files.</p></div>
-      <div class="step reveal"><h3>It opens by itself</h3><p>At <code>127.0.0.1:4747</code>. On Docker Desktop it checks host networking and walks you through turning it on.</p></div>
-      <div class="step reveal"><h3>Pick repos, sign in</h3><p>A short setup signs you in to GitHub and an agent, finds your repos, and clones the ones you don't have yet.</p></div>
+      <h2>Two commands.</h2>
     </div>
     <div class="term reveal">
       <div class="term-bar"><i></i><i></i><i></i><span>Terminal</span><button id="copy" type="button">Copy</button></div>
 <pre id="cmd"><span class="p">$ </span>gh repo clone ylkhayat/concierge &amp;&amp; cd concierge
 <span class="p">$ </span>bin/up                 <span class="c"># sign-ins happen in the app</span></pre>
     </div>
-    <p class="sub reveal" style="margin:16px auto 0;text-align:center;font-size:14px">Need skills to start with? <a href="https://github.com/ylkhayat/skills">ylkhayat/skills</a> has review-pr, revise, ship-tickets and the rest Concierge runs: paste its link in the setup's Skills step. Bring your own repositories of skills the same way, as many as you like.</p>
-    <p class="sub reveal" style="margin:16px auto 0;text-align:center;font-size:14px">No Docker? Run <code>./install.sh</code> instead.</p>
+    <p class="sub reveal" style="margin:16px auto 0;text-align:center;font-size:14px">It opens at <code>127.0.0.1:4747</code> and signs you in there. No Docker? <code>./install.sh</code>. Agents act as you, with your keys, on your machine.</p>
   </section>
 
   <div class="wrap">
@@ -851,31 +697,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied' } catch { e.target.textContent = 'Select and copy' }
     setTimeout(() => (e.target.textContent = 'Copy'), 1600)
   })
-  // the fleet, playing a hand-over on a loop: the desktop sleeps, the laptop takes over and the link follows; the
-  // desktop wakes, catches up, and takes it back
-  const fleet = document.getElementById('fleetDemo')
-  if (fleet) {
-    const STEPS = [
-      { a: ['on', 'Main server'], b: ['by', 'Standby'], who: 'Desktop', to: 'Desktop', va: 'v528 · up to date', vb: 'v528 · up to date', cap: 'The desktop is the main server; the laptop stands by. Every machine, workers too, runs agents.' },
-      { a: ['off', 'Asleep'], b: ['go', 'Taking over'], who: 'Desktop', to: 'Desktop', va: 'last seen 3 min ago', vb: 'v528 · up to date', cap: 'The desktop goes to sleep, and Tailscale sees it go offline.' },
-      { a: ['off', 'Asleep'], b: ['on', 'Main server'], who: 'Laptop', to: 'Laptop', va: 'last seen 9 min ago', vb: 'v528 · up to date', cap: 'Two minutes later the laptop becomes the main server; the link follows it. Runs continue where they left off.' },
-      { a: ['go', 'Updating'], b: ['on', 'Main server'], who: 'Laptop', to: 'Laptop', va: 'v527 → v528', vb: 'v528 · up to date', cap: 'The desktop wakes and updates to the latest before taking anything back.' },
-      { a: ['on', 'Main server'], b: ['by', 'Standby'], who: 'Desktop', to: 'Desktop', va: 'v528 · up to date', vb: 'v528 · up to date', cap: 'Ready again: once the desktop has every change from the laptop, the laptop hands the main server back.' },
-    ]
-    const m = { a: fleet.querySelector('[data-m=a]'), b: fleet.querySelector('[data-m=b]') }
-    let i = 0
-    const show = () => {
-      const x = STEPS[i]
-      fleet.dataset.s = String(i)
-      for (const k of ['a', 'b']) { m[k].className = 'mach ' + x[k][0]; m[k].querySelector('.st').textContent = x[k][1]; m[k].querySelector('.ver').textContent = x['v' + k] }
-      fleet.querySelector('.who').textContent = x.who
-      fleet.querySelector('.to').textContent = x.to
-      fleet.querySelector('.fleet-cap').textContent = x.cap
-    }
-    show()
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => { i = (i + 1) % STEPS.length; show() }, 3200)
-  }
-
   // ---- React Bits, adapted (MIT + Commons Clause, Copyright (c) 2026 David Haz, https://reactbits.dev) ----
   {
   const MAX_STOPS = 5;
@@ -1185,104 +1006,225 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   })
   }
 
-// modes: the switch, its scenes, and the colour; it plays by itself until you pick one
+// the demo: one state behind every view. It tells one story by itself (plan, ship, answer, review, see it), one thing
+// moving at a time, until you touch it; then every control is yours and the views still feed each other
 ;(() => {
-  const host = document.getElementById('modes-demo'); if (!host) return
-  const rail = document.getElementById('mrail'), scene = document.getElementById('mscene'), pill = host.querySelector('.mpill')
-  const tabs = [...host.querySelectorAll('.mswitch button')]
+  const D = document.getElementById('demo'); if (!D) return
+  const $ = (q) => D.querySelector(q), $$ = (q) => [...D.querySelectorAll(q)]
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const MODES = [
-    { h: 276, who: 'Developer', rail: ['Desk', 'Review', 'Ship', 'Standup', 'Skills'] },
-    { h: 150, who: 'Product', rail: ['Plans', 'Skills'] },
-    { h: 335, who: 'Design', rail: ['Design', 'Review', 'Skills'] },
-  ]
-  const LANES = [['Build', 276], ['Intent', 70], ['Understanding', 230]]
-  const SAID = [['Add a test for the retry', 0, 'an instruction: the agent acts on it'], ['Is this supposed to cover archived users?', 1, 'what it is meant to do'], ['Why does it retry three times?', 2, 'what it does: read-only']]
-  let timers = [], at = 0, auto = true
-  const later = (f, ms) => timers.push(setTimeout(f, ms))
-  const clear = () => { timers.forEach(clearTimeout); timers = [] }
-  const developer = () => {
-    scene.innerHTML = `<div class="turns">
-        <div class="turn" style="--th:276"><i>Build</i>Fixed the pagination and pushed.</div>
-        <div class="turn" style="--th:70"><i>Intent</i>Agreed: archived users stay out of the export.</div>
-      </div>
-      <div class="box" id="mbox"><span class="lanes" id="mlanes"><span class="lp"></span>${LANES.map(([l]) => `<b>${l}</b>`).join('')}</span>
-      <div class="typed" id="mtyped"></div><div class="sounds" id="msounds">One box. Send, and it reads where your words belong.</div></div>`
-    const lanes = scene.querySelector('#mlanes'), lp = lanes.querySelector('.lp'), bs = [...lanes.querySelectorAll('b')], typed = scene.querySelector('#mtyped'), sounds = scene.querySelector('#msounds'), box = scene.querySelector('#mbox')
-    const lane = (k) => { const b = bs[k]; lp.style.left = b.offsetLeft + 'px'; lp.style.width = b.offsetWidth + 'px'; box.style.setProperty('--lh', LANES[k][1]); lanes.style.setProperty('--lh', LANES[k][1]); bs.forEach((x, i) => x.classList.toggle('on', i === k)) }
-    requestAnimationFrame(() => lane(0))
-    let t = 0
-    const say = (i) => {
-      const [text, k, why] = SAID[i % SAID.length]
-      typed.textContent = ''
-      for (let c = 1; c <= text.length; c++) later(() => { typed.textContent = text.slice(0, c); if (c === text.length) later(() => { lane(k); sounds.textContent = `Sent to ${LANES[k][0]}: ${why}` }, 500) }, c * (still ? 0 : 38))
-      later(() => say(i + 1), text.length * 38 + 1800)
-    }
-    say(t)
+  const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0, work: 0 }
+  const pill = $('.mpill'), roles = $$('.mswitch button'), story = $('#story'), steps = $$('#story button')
+  const toastEl = $('#d-toast')
+  let auto = !still, timers = [], view = '', role = 1
+  const later = (f, ms) => { const t = setTimeout(f, still ? 0 : ms); timers.push(t); return t }
+  const clearTimeline = () => { timers.forEach(clearTimeout); timers = [] }
+  let tt
+  const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('on'), 2400) }
+  const press = (b) => { b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 180) }
+
+  const setRole = (r) => { role = r; D.style.setProperty('--h', HUES[r]); pill.style.transform = `translateX(${r * 100}%)`; roles.forEach((b, i) => b.setAttribute('aria-selected', String(i === r))) }
+  const go = (v) => {
+    view = v; setRole(ROLE_OF[v])
+    $$('.d-rail button').forEach((b) => b.classList.toggle('on', b.dataset.v === v))
+    $$('.d-v').forEach((s) => s.classList.toggle('on', s.dataset.v === v))
+    if (v === 'agents') place()
+    if (v === 'inbox') renderInbox()
+    if (v === 'work') openWork()
+    if (v === 'design') lightDesign()
   }
-  const product = () => {
-    const N = [['g', 'Seat pausing', 0, 92], ['e', 'Admins pause seats', 34, 30], ['e', 'Billing follows', 34, 150], ['t', 'Pause from team page', 66, 4], ['t', 'Resume a seat', 66, 56], ['t', 'Not billed next cycle', 66, 124], ['t', 'Prorate on resume', 66, 176]]
-    const P = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]]
-    scene.innerHTML = `<div class="pmap" id="pmap"><svg aria-hidden="true"></svg></div><div class="notes" id="pnotes"></div>`
-    const map = scene.querySelector('#pmap'), svg = map.querySelector('svg'), notes = scene.querySelector('#pnotes')
-    const W = () => map.clientWidth
-    const xy = (i) => [N[i][2] / 100 * W(), N[i][3]]
+  const mark = (k, dur) => { steps.forEach((b, i) => b.classList.toggle('on', i === k)); steps[k].style.setProperty('--dur', dur + 's'); const b = steps[k]; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on') }
+
+  // ---- Plans: the plan draws itself; must-haves ringed, nice-to-haves quiet, open decisions left open
+  const N = [['g', 'Seat pausing', 0, 140], ['e', 'Admins pause seats', 27, 60], ['e', 'Billing follows', 27, 220],
+    ['t must', 'Admin pauses a seat', 58, 0], ['t must', 'Resume a seat', 58, 60], ['t nice', 'Pause from the team page', 58, 120],
+    ['t must', 'Billing skips paused seats', 58, 190], ['t nice', 'Email the admin', 58, 250]]
+  const P = [[0, 1], [0, 2], [1, 3], [1, 4], [1, 5], [2, 6], [2, 7]]
+  const map = $('#d-pmap'), msvg = map.querySelector('svg'), shipBtn = $('#d-ship'), verdict = $('#d-verdict')
+  let drawn = false
+  const drawPlan = () => {
+    drawn = false; shipBtn.disabled = true; verdict.textContent = 'Drafting…'
+    map.querySelectorAll('.n').forEach((n) => n.remove()); msvg.innerHTML = ''
+    const xy = (i) => [N[i][2] / 100 * map.clientWidth, N[i][3]]
     N.forEach(([k, label], i) => later(() => {
       const el = document.createElement('span'); el.className = `n ${k}`; el.textContent = label
       el.style.left = xy(i)[0] + 'px'; el.style.top = xy(i)[1] + 'px'; map.appendChild(el)
-      P.filter(([, b]) => b === i).forEach(([a, b]) => { const [x1, y1] = xy(a), [x2, y2] = xy(b), w = map.children[a + 1]?.offsetWidth ?? 120; svg.insertAdjacentHTML('beforeend', `<path d="M${x1 + w} ${y1 + 15} C ${x1 + w + 30} ${y1 + 15}, ${x2 - 30} ${y2 + 15}, ${x2} ${y2 + 15}"/>`) })
-    }, still ? 0 : 250 + i * 420))
-    later(() => { const [x1, y1] = xy(5), [x2, y2] = xy(6), a = map.children[6]?.offsetWidth ?? 130, b = map.children[7]?.offsetWidth ?? 130; svg.insertAdjacentHTML('beforeend', `<path class="dep" d="M${x1 + a} ${y1 + 15} C ${x1 + a + 46} ${y1 + 15}, ${x2 + b + 46} ${y2 + 15}, ${x2 + b + 4} ${y2 + 15}"/>`) }, still ? 0 : 250 + N.length * 420)
-    ;[['ev', 'Seat paused'], ['en', 'Seat'], ['ru', 'A paused seat isn’t billed'], ['st', 'Admin resumes it']].forEach(([c, t], i) => later(() => notes.insertAdjacentHTML('beforeend', `<span class="${c}">${t}</span>`), still ? 0 : 3400 + i * 300))
+      P.filter(([, b]) => b === i).forEach(([a]) => { const [x1, y1] = xy(a), [x2, y2] = xy(i), w = map.querySelectorAll('.n')[a].offsetWidth
+        msvg.insertAdjacentHTML('beforeend', `<path d="M${x1 + w} ${y1 + 15} C ${x1 + w + 30} ${y1 + 15}, ${x2 - 30} ${y2 + 15}, ${x2} ${y2 + 15}"/>`) })
+    }, 200 + i * 260))
+    later(() => { drawn = true; shipBtn.disabled = false; verdict.textContent = 'About 1 week for the must-haves, 2 with the rest' }, 200 + N.length * 260)
   }
-  // Design: the blueprint, every screen by domain and step; the lit component shows wherever it is used
-  const design = () => {
-    const rows = [['Courses', [1, 1, 0]], ['Board', [0, 1, 1]], ['Settings', [1, 0, 0]]]
-    const scr = (on) => `<span class="scr${on ? ' on' : ''}"><i style="left:6%;top:8%;width:14%;height:84%"></i><i style="left:26%;top:14%;width:40%;height:28%"></i><i class="${on ? 'c' : ''}" style="left:26%;top:52%;width:22%;height:14%"></i><i style="left:72%;top:14%;width:22%;height:60%"></i></span>`
-    scene.innerHTML = `<div class="bp" id="bp">${rows.map(([d, on]) => `<div class="row"><b>${d}</b>${on.map(scr).join('')}</div>`).join('')}<p>The blueprint: every screen, small and live, by domain and step. Point at a component and it lights up wherever it is used.</p></div>`
-    const bp = scene.querySelector('#bp'); let t = setInterval(() => bp && bp.classList.toggle('lit'), 1600)
-    const stop = new MutationObserver(() => { if (!document.body.contains(bp)) { clearInterval(t); stop.disconnect() } }); stop.observe(scene, { childList: true })
-  }
-  const SCENES = [developer, product, design]
-  const show = (m) => {
-    clear(); at = m
-    const M = MODES[m]
-    host.style.setProperty('--h', M.h)
-    tabs.forEach((b, i) => b.setAttribute('aria-selected', String(i === m)))
-    pill.style.transform = `translateX(${m * 100}%)`
-    rail.innerHTML = `<div class="who"><i></i><div><em>Working as</em><b>${M.who}</b></div></div>` + M.rail.map((w, i) => `<span style="animation-delay:${i * 60}ms">${w}</span>`).join('')
-    scene.style.animation = 'none'; void scene.offsetWidth; scene.style.animation = ''
-    SCENES[m]()
-    if (auto && !still) later(() => show((m + 1) % 3), m === 2 ? 4000 : 9000)
-  }
-  tabs.forEach((b, i) => b.addEventListener('click', () => { auto = false; show(i) }))
-  let started = false
-  new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !started) { started = true; show(0) } }).observe(host)
-})()
 
-  // the vitals section: the three cards go through a PR's life, one step every few seconds
-  ;(() => {
-    const el = document.getElementById('vitalsDemo'); if (!el) return
-    const cards = [...el.querySelectorAll('.vt')]
-    const STEPS = [
-      [['The agent is reviewing', '<b>now</b> · reading the diff', 1], ['Not written yet', 'click to write it', 0], ['Not written yet', 'click to write it', 0]],
-      [['The review is ready', '<b>1m</b> · 1 blocking finding, 3 suggestions', 0], ['1 open question', '<b>now</b> · should a 4xx ever be retried?', 1], ['Not written yet', 'click to write it', 0]],
-      [['The review is ready', '<b>2m</b> · 1 blocking finding, 3 suggestions', 0], ['Decision proposed', '<b>1m</b> · retry timeouts only', 0], ['Retry path, five parts', '<b>now</b> · drawing the map', 1]],
-      [['Post the review', '<b>now</b> · your findings, as inline comments', 0], ['Intent agreed', '<b>2m</b> · its steer went to the agent', 0], ['Retry path, five parts', '<b>1m</b> · written · 2 asked', 0]],
-    ]
-    let at = 0
-    const show = () => {
-      STEPS[at].forEach(([s, f, busy], k) => {
-        const c = cards[k], S = c.querySelector('.s'), F = c.querySelector('.f')
-        S.style.opacity = F.style.opacity = 0
-        setTimeout(() => { S.textContent = s; F.innerHTML = f; S.style.opacity = F.style.opacity = 1 }, 250)
-        c.classList.toggle('busy', !!busy); c.classList.toggle('idle', s === 'Not written yet')
-      })
-      at = (at + 1) % STEPS.length
+  // ---- Agents: machines wired to runs, runs to the command they run
+  const ag = $('#ag'), asvg = ag.querySelector('svg'), foot = ag.querySelector('.ag-foot'), sleepBtn = $('#ag-sleep')
+  const M = [{ id: 'desk', name: 'Desktop', wt: 2 }, { id: 'lap', name: 'Laptop', wt: 2 }, { id: 'mini', name: 'Mac mini', wt: 1 }]
+  const WORK = [
+    ['Admin pauses a seat', ['git worktree add pool-1', 'pnpm vitest run seats', 'gh pr create --draft'], { q: 'Keep a paused seat’s data for how long?', opts: ['90 days', 'Until deleted'] }],
+    ['Resume a seat', ['rg "resumeSeat"', 'pnpm test billing', 'git push']],
+    ['Billing skips paused seats', ['pnpm eval --suite billing', 'Compare with main', 'git push']],
+  ]
+  let runs = [], asleep = false, onAsk = null, onDone = null
+  const el = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; ag.insertBefore(d, foot); return d }
+  for (const m of M) m.el = el('ag-m', `<b>${m.name}</b><em></em><div class="wt">${'<i></i>'.repeat(m.wt)}</div>`)
+  const narrow = () => ag.clientWidth < 640
+  const used = (m) => runs.filter((r) => r.m === m.id).length
+  const free = () => M.filter((m) => !(asleep && m.id === 'desk')).find((m) => used(m) < m.wt) || M[1]
+  const place = () => {
+    const w = ag.clientWidth, h = ag.clientHeight - 52; if (!w) return
+    const mx = 16, mw = w * (narrow() ? 0.34 : 0.22), rx = mx + mw + w * (narrow() ? 0.04 : 0.07), rw = w * (narrow() ? 0.58 : 0.38), cx = rx + rw + w * 0.04
+    const mh = 96, mg = (h - 3 * mh) / 4
+    M.forEach((m, k) => { m.y = mg + k * (mh + mg); m.el.style.transform = `translate(${mx}px,${m.y}px)`; m.el.style.height = mh + 'px'
+      const main = asleep ? 'lap' : 'desk'
+      m.el.classList.toggle('main', m.id === main); m.el.classList.toggle('off', asleep && m.id === 'desk')
+      m.el.querySelector('em').textContent = asleep && m.id === 'desk' ? 'asleep' : m.id === main ? 'main server' : m.id === 'lap' ? 'standby' : 'worker'
+      m.el.querySelectorAll('.wt i').forEach((i, n) => i.classList.toggle('on', n < used(m))) })
+    const sh = 44, sg = (h - 3 * sh) / 4
+    const d = []
+    runs.forEach((r, k) => { r.y = sg + k * (sh + sg); r.el.style.transform = `translate(${rx}px,${r.y}px)`; r.c.style.transform = `translate(${cx}px,${r.y + 7}px)`
+      const m = M.find((x) => x.id === r.m), y1 = m.y + mh / 2, y2 = r.y + 22, x1 = mx + mw
+      d.push(`<path class="s-${r.s}" d="M${x1} ${y1} C ${x1 + 50} ${y1}, ${rx - 50} ${y2}, ${rx} ${y2}"/>`)
+      if (!narrow() && r.s === 'run') d.push(`<path class="s-run" d="M${rx + rw} ${y2} L ${cx} ${y2}"/>`) })
+    asvg.innerHTML = d.join('')
+    const n = { ask: runs.filter((r) => r.s === 'ask').length, run: runs.filter((r) => r.s === 'run').length, done: runs.filter((r) => r.s === 'done').length }
+    for (const k in n) ag.querySelector(`[data-n=${k}]`).textContent = n[k]
+    $('#d-agsum').textContent = runs.length ? `${runs.length} runs on ${new Set(runs.map((r) => r.m)).size} machines` : 'Nothing running'
+    const badge = $('.badge'), was = badge.textContent
+    badge.textContent = n.ask || ''; badge.classList.toggle('on', n.ask > 0)
+    if (n.ask && String(n.ask) !== was) { badge.classList.remove('pop'); void badge.offsetWidth; badge.classList.add('pop') }
+  }
+  const ship = () => {
+    if (runs.length) return
+    WORK.forEach(([t, cmds, ask], k) => {
+      const r = { t, cmds, ask, i: 0, s: 'run', min: 1 + k * 2, m: free().id }
+      runs.push(r)
+      r.el = el('ag-r s-run', `<i></i><span>${t}</span><small>${r.min}m</small><button type="button">Answer</button>`)
+      r.c = el('ag-c', cmds[0])
+      r.el.querySelector('button').addEventListener('click', () => { stopAuto(); go('inbox') })
+      r.el.addEventListener('click', (e) => { if (e.target.tagName !== 'BUTTON' && r.s === 'done') { stopAuto(); workRun = r; go('work') } })
+    })
+    map.querySelectorAll('.n.must').forEach((n) => n.classList.add('sent'))
+    place()
+  }
+  const tick = () => {
+    for (const r of runs) {
+      if (r.s !== 'run') continue
+      r.min += 2; r.el.querySelector('small').textContent = `${r.min}m`
+      if (r.i < r.cmds.length - 1) { r.i++; r.c.textContent = r.cmds[r.i]; if (r.ask && r.i === 2) { r.s = 'ask'; onAsk?.(r) } }
+      else { r.s = 'done'; r.c.textContent = 'Ready for review'; onDone?.(r) }
+      r.el.className = `ag-r s-${r.s}`
     }
-    show()
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(show, 3200)
-  })()
+    place()
+  }
+  sleepBtn.addEventListener('click', () => {
+    asleep = !asleep; sleepBtn.textContent = asleep ? 'Wake Desktop' : 'Put Desktop to sleep'
+    if (asleep) for (const r of runs) if (r.m === 'desk') r.m = (M.slice(1).find((m) => used(m) < m.wt) || M[1]).id
+    toast(asleep ? 'Desktop asleep: the Laptop took over, every run intact' : 'Desktop is back as the main server')
+    place()
+  })
+
+  // ---- Inbox: what waits on you; an answer resumes the run on the board
+  const renderInbox = () => {
+    const asks = runs.filter((r) => r.s === 'ask')
+    $('#d-insum').textContent = asks.length ? `${asks.length} waits on you` : 'Nothing waits on you'
+    $('#d-asks').innerHTML = asks.length ? '' : '<div class="d-empty">All clear. Agents ask here when a decision is yours.</div>'
+    for (const r of asks) {
+      const c = document.createElement('div'); c.className = 'd-ask'
+      c.innerHTML = `<span class="who"><i></i>${r.t} · asks you</span><span class="q">${r.ask.q}</span><span class="opts">${r.ask.opts.map((o, i) => `<span class="${i ? '' : 'on'}">${o}</span>`).join('')}<button type="button" class="d-btn">Send</button></span>`
+      c.querySelectorAll('.opts > span').forEach((o) => o.addEventListener('click', () => { c.querySelectorAll('.opts > span').forEach((x) => x.classList.toggle('on', x === o)) }))
+      c.querySelector('.d-btn').addEventListener('click', (e) => answer(r, c, e.target))
+      r.card = c; $('#d-asks').appendChild(c)
+    }
+  }
+  const answer = (r, c, b) => {
+    press(b); c.classList.add('gone')
+    r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'
+    toast('Sent. The agent picks it up'); place()
+    setTimeout(renderInbox, 450)
+  }
+
+  // ---- Work: the finished run, its review, intent and understanding; one box routes what you say
+  let workRun = null
+  const LANES = [['Build', 276], ['Intent', 70], ['Understanding', 230]]
+  const SAID = [['Is a paused seat still billed?', 1, 'a question about what it should do'], ['Where does billing skip it?', 2, 'a question about what it does'], ['Add a test for resume', 0, 'an instruction: the agent acts on it']]
+  const lanes = $('#d-lanes'), lp = lanes.querySelector('.lp'), bs = [...lanes.querySelectorAll('b')], box = lanes.closest('.box'), typed = $('#d-typed'), sounds = $('#d-sounds')
+  const lane = (k) => { const b = bs[k]; lp.style.left = b.offsetLeft + 'px'; lp.style.width = b.offsetWidth + 'px'; box.style.setProperty('--lh', LANES[k][1]); lanes.style.setProperty('--lh', LANES[k][1]); bs.forEach((x, i) => x.classList.toggle('on', i === k)) }
+  let sayT = []
+  const say = (i) => {
+    sayT.forEach(clearTimeout); sayT = []
+    if (view !== 'work') return
+    const [text, k, why] = SAID[i % SAID.length]
+    typed.textContent = ''
+    for (let c = 1; c <= text.length; c++) sayT.push(setTimeout(() => { typed.textContent = text.slice(0, c) }, still ? 0 : c * 40))
+    sayT.push(setTimeout(() => { lane(k); sounds.textContent = `Sent to ${LANES[k][0]}: ${why}` }, still ? 0 : text.length * 40 + 300))
+    if (!still) sayT.push(setTimeout(() => say(i + 1), text.length * 40 + 2600))
+  }
+  const openWork = () => {
+    const r = workRun || runs.find((x) => x.s === 'done')
+    $('#d-wt').textContent = r ? r.t : 'Admin pauses a seat'
+    $('#d-ws').textContent = r ? 'ready for review' : 'waiting for a run'
+    $('#d-approve').disabled = !r
+    $$('.adr i').forEach((x, i) => { x.classList.toggle('on', i === 0); x.classList.add(i ? 'ok' : 'p') })
+    $('#d-c1').textContent = 'Proposed'
+    requestAnimationFrame(() => lane(0)); say(0)
+  }
+  const approve = () => {
+    const b = $('#d-approve'); if (b.disabled) return
+    press(b); b.disabled = true
+    $$('.adr i').forEach((x, i) => x.classList.toggle('on', i === 1)); $('#d-c1').textContent = 'Accepted'
+    $('#d-ws').textContent = 'approved'
+    toast('Approved. See what it changes in Design')
+  }
+  $('#d-approve').addEventListener('click', () => { stopAuto(); approve(); setTimeout(() => go('design'), 1200) })
+
+  // ---- Design: the changed component, lit wherever it is used
+  const rows = [['Team', [1, 1, 0]], ['Billing', [0, 1, 1]], ['Settings', [1, 0, 0]]]
+  const scr = (on) => `<span class="scr${on ? ' on' : ''}"><i style="left:6%;top:8%;width:14%;height:84%"></i><i style="left:26%;top:14%;width:40%;height:28%"></i><i class="${on ? 'c' : ''}" style="left:26%;top:52%;width:22%;height:14%"></i><i style="left:72%;top:14%;width:22%;height:52%"></i></span>`
+  const bp = $('#d-bp'); bp.innerHTML = rows.map(([d, on]) => `<div class="row"><b>${d}</b>${on.map(scr).join('')}</div>`).join('')
+  const lightDesign = () => { bp.classList.remove('lit'); void bp.offsetWidth; setTimeout(() => bp.classList.add('lit'), still ? 0 : 500) }
+
+  // ---- controls
+  $$('.d-rail button').forEach((b) => b.addEventListener('click', () => { stopAuto(); go(b.dataset.v) }))
+  roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); go(['work', 'plans', 'design'][i]) }))
+  shipBtn.addEventListener('click', () => { stopAuto(); doShip(); setTimeout(() => go('agents'), 700) })
+  const doShip = () => { if (!drawn) return; press(shipBtn); shipBtn.disabled = true; ship(); toast('3 must-haves sent to agents. The nice-to-haves wait') }
+
+  // ---- the story, told by itself: one step at a time
+  const reset = () => {
+    runs.forEach((r) => { r.el.remove(); r.c.remove() }); runs = []; workRun = null
+    if (asleep) sleepBtn.click()
+    $('#d-approve').disabled = false; place(); drawPlan()
+  }
+  const STORY = [
+    () => { mark(0, 7); reset(); go('plans'); later(() => { doShip(); later(() => STORY[1](), 1200) }, 200 + N.length * 260 + 2600) },
+    () => { mark(1, 6); go('agents'); const next = () => { onAsk = null; later(() => STORY[2](), 2200) }; if (runs.some((r) => r.s === 'ask')) next(); else onAsk = next },
+    () => { mark(2, 5); go('inbox'); later(() => { const r = runs.find((x) => x.s === 'ask'); const o = r?.card?.querySelectorAll('.opts > span')[1]; o?.click() }, 1400)
+      later(() => { const r = runs.find((x) => x.s === 'ask'); if (r) answer(r, r.card, r.card.querySelector('.d-btn')); later(() => go('agents'), 900) }, 2800)
+      onDone = (r) => { if (r === runs[0]) { onDone = null; workRun = r; later(() => STORY[3](), 1800) } } },
+    () => { mark(3, 8); go('work'); later(() => approve(), 6500); later(() => STORY[4](), 7800) },
+    () => { mark(4, 6); go('design'); later(() => STORY[0](), 6000) },
+  ]
+  const stopAuto = () => { if (!auto) return; auto = false; clearTimeline(); onAsk = onDone = null; story.classList.remove('auto'); if (!drawn) { drawPlan() } }
+  steps.forEach((b, k) => b.addEventListener('click', () => {
+    stopAuto(); clearTimeline(); steps.forEach((x, i) => x.classList.toggle('on', i === k))
+    if (k === 0) { reset(); go('plans'); return }
+    if (!drawn) { N.forEach(() => {}); }
+    if (!runs.length) ship()
+    if (k === 1) return go('agents')
+    const first = runs[0]
+    if (k === 2) { if (first.ask) { first.i = 1; first.s = 'ask'; first.el.className = 'ag-r s-ask' } place(); return go('inbox') }
+    if (k >= 3) { if (first.s !== 'done') { first.ask = null; first.s = 'done'; first.i = first.cmds.length - 1; first.c.textContent = 'Ready for review'; first.el.className = 'ag-r s-done' } workRun = first; place() }
+    go(k === 3 ? 'work' : 'design')
+  }))
+
+  setInterval(() => { if (!document.hidden && runs.length) tick() }, still ? 1e9 : 1900)
+  addEventListener('resize', place)
+  setRole(1); go('plans')
+  let started = false
+  new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting) || started) return
+    started = true
+    if (auto) { story.classList.add('auto'); STORY[0]() } else { drawPlan() }
+  }, { threshold: 0.35 }).observe(D)
+})()
 </script>
 </body>
 </html>
