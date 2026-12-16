@@ -734,3 +734,57 @@ dialog.modal[data-edge='right']:not([open]) {
     opacity: 1;
   }
 }
+
+/* --- the new design's one overlay material: tooltips, menus, popovers and dialogs are the same lifted glass ---------
+   A step above the page (--overlay), one quiet hairline, a lit top edge and a deep soft drop; rows in it light with a
+   neutral wash (no accent tint, no ring); a dialog's page dims and blurs behind it */
+:root[data-design='next'] {
+  --overlay: color-mix(in oklab, var(--surface-2) 94%, transparent);
+  --overlay-row: oklch(0.2 0.01 var(--n-h) / 0.055);
+  --e2:
+    0 0 0 1px oklch(0.2 0.01 var(--n-h) / 0.09), 0 12px 32px -10px oklch(0.2 0.02 var(--n-h) / 0.2),
+    0 3px 8px -3px oklch(0.2 0.02 var(--n-h) / 0.1);
+  --e3:
+    0 0 0 1px oklch(0.2 0.01 var(--n-h) / 0.09), 0 32px 80px -20px oklch(0.2 0.02 var(--n-h) / 0.32),
+    0 6px 16px -6px oklch(0.2 0.02 var(--n-h) / 0.12);
+}
+:root.dark[data-design='next'] {
+  --overlay: color-mix(in oklab, oklch(calc(var(--d) + 0.075) var(--n-c) var(--n-h)) 92%, transparent);
+  --overlay-row: oklch(1 0 0 / 0.065);
+  --e2:
+    0 0 0 1px oklch(1 0 0 / 0.075), inset 0 1px 0 oklch(1 0 0 / 0.07), 0 16px 40px -12px oklch(0 0 0 / 0.6),
+    0 4px 12px -4px oklch(0 0 0 / 0.4);
+  --e3:
+    0 0 0 1px oklch(1 0 0 / 0.075), inset 0 1px 0 oklch(1 0 0 / 0.07), 0 40px 96px -24px oklch(0 0 0 / 0.75),
+    0 8px 24px -8px oklch(0 0 0 / 0.45);
+}
+html[data-design='next'] .pop.tip,
+html[data-design='next'] .menu-pop,
+html[data-design='next'] .pop.bg-surface-2,
+html[data-design='next'] .rail-pop,
+html[data-design='next'] dialog.modal {
+  background: var(--overlay);
+}
+html[data-design='next'] dialog.modal {
+  box-shadow: var(--e3);
+}
+html[data-design='next'] dialog.modal::backdrop {
+  background: oklch(0.1 0.01 var(--n-h) / 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+html[data-design='next'] .menu-item:hover:not([aria-disabled='true']),
+html[data-design='next'] .menu-item:focus-visible {
+  background: var(--overlay-row);
+  box-shadow: none;
+}
+/* the keyboard's place: a neutral ring, never the accent */
+html[data-design='next'] :where(button, a, [tabindex]:not(input, textarea), select):focus-visible {
+  outline-color: color-mix(in oklch, var(--fg-1) 35%, transparent);
+}
+/* a dialog's footer sits on the same glass: no rule above it, the body's last line and its buttons kept apart by air */
+html[data-design='next'] dialog.modal footer.border-t {
+  border-top-color: transparent;
+  padding-top: 0.25rem;
+  padding-bottom: 1.25rem;
+}

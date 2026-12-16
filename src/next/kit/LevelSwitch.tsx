@@ -1,7 +1,7 @@
 // Switching between Basic and Advanced, the same from everywhere it is offered (Settings' head, the You menu, the
 // first-visit line). To Advanced: at once, the controls coming in place, a toast with Undo. To Basic with settings made
 // in Advanced: a dialog first, saying they stay and keep working, and naming them; then the same fold, and Undo.
-import { Sparkles, Undo2 } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../../design/Button.tsx'
 import { Dialog } from '../../design/Dialog.tsx'
@@ -9,6 +9,7 @@ import { api } from '../../lib.ts'
 import { setLevel, type Custom, type Level } from '../../level.ts'
 import { refresh } from '../../query.ts'
 import { toast } from '../../toast.ts'
+import { KeptList } from '../../settings/Kept.tsx'
 
 /** The level's switch: `ask(l)` asks for it (with the dialog when it must), `dialog` is to be rendered once. */
 export function useLevelSwitch(onBasic?: () => void) {
@@ -40,9 +41,8 @@ export function useLevelSwitch(onBasic?: () => void) {
     <Dialog
       open={!!kept}
       onClose={() => setKept(undefined)}
-      size="sm"
       title="Switch to Basic"
-      description={`Concierge decides the rest. Your ${kept?.length ?? 0} custom setting${kept?.length === 1 ? '' : 's'} from Advanced stay and keep working.`}
+      description={`Concierge decides whatever you haven't set. The ${kept?.length ?? 0} setting${kept?.length === 1 ? '' : 's'} you made in Advanced stay and keep working; any of them can go back to automatic later, in Settings.`}
       footer={
         <>
           <Button variant="ghost" onClick={() => setKept(undefined)}>
@@ -61,18 +61,7 @@ export function useLevelSwitch(onBasic?: () => void) {
         </>
       }
     >
-      <ul className="space-y-1.5">
-        {kept?.map((c) => (
-          <li key={c.id} className="flex items-baseline gap-3 text-small">
-            <span className="shrink-0 text-fg-1">{c.label}</span>
-            <span className="min-w-0 flex-1 truncate text-right text-fg-3">{c.value}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 flex items-center gap-1.5 text-meta text-fg-3">
-        <Undo2 aria-hidden className="size-3" />
-        Each one can go back to automatic from Settings, under Kept from Advanced.
-      </p>
+      {kept && <KeptList customs={kept} />}
     </Dialog>
   )
   return { ask, dialog }

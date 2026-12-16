@@ -16,7 +16,7 @@ test('settings made in Advanced are listed with their value and where they are s
   const cs = customs(
     {
       skills: { brief: 'my-brief', plan: '' },
-      providers: { use: { review: 'openai' }, stopAt: 0.8 },
+      providers: { use: { review: 'openai' }, stopAt: 80 },
       repoAccounts: { 'acme/web': 'work' },
       explainBudgetUsd: 4,
       exec: { syncStatus: false },
@@ -36,11 +36,11 @@ test('settings made in Advanced are listed with their value and where they are s
 })
 
 test('a custom setting goes back to automatic, and only that one', () => {
-  const u = { providers: { use: { review: 'openai' }, stopAt: 0.8, models: { claude: { large: 'x' } } } }
+  const u = { providers: { use: { review: 'openai' }, stopAt: 80, models: { claude: { large: 'x' } } } }
   const r = resetOf('routing', u)!
   const providers = (r.config as { providers: Record<string, unknown> }).providers
   assert.equal(providers.use, undefined)
-  assert.equal(providers.stopAt, 0.8)
+  assert.equal(providers.stopAt, 80)
   assert.deepEqual(providers.models, { claude: { large: 'x' } })
   assert.deepEqual(resetOf('replan', {}), { settings: { replanCapUsd: undefined } })
   assert.equal(resetOf('nope', {}), undefined)
