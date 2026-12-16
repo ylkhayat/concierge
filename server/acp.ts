@@ -318,6 +318,8 @@ export type AcpRun = {
   policy: Policy
   price: (u: Usage) => number
   signal?: AbortSignal
+  /** the same run over the agent's normal CLI: used when ACP can't get as far as the prompt (the agent has no ACP mode, or the handshake fails) */
+  fallback?: () => AgentProcess
 }
 
 const GRACE_MS = 3000
@@ -351,7 +353,8 @@ export function acpProcess(r: AcpRun): AgentProcess {
   let sessionId: string | undefined,
     replaying = false,
     ended = false,
-    cancelling = false
+    cancelling = false,
+    started = false // the session is up and its first line written: past this a failure is the run's own
   const conn = client({ name: 'concierge' })
     .onNotification(methods.client.session.update, ({ params }) => {
       if (replaying || params.sessionId !== sessionId) return
@@ -423,6 +426,7 @@ export function acpProcess(r: AcpRun): AgentProcess {
       sessionId = (await conn.agent.request(methods.agent.session.new, { cwd: resolve(r.cwd), mcpServers: [] }))
         .sessionId
     }
+    started = true
     emit(t.start(sessionId))
     if (cancelling) return t.done({ stopReason: 'cancelled' })
     t.done(
@@ -439,6 +443,20 @@ export function acpProcess(r: AcpRun): AgentProcess {
     try {
       await Promise.race([turn(), died])
     } catch (e) {
+      // ACP never got as far as the prompt: nothing was said or done yet, so the run goes on over the CLI as it did before
+      if (!started && r.fallback && !cancelling && !r.signal?.aborted) {
+        note(`ACP setup failed (${e instanceof Error ? e.message : String(e)}): running over the CLI instead`)
+        child.stdin!.end()
+        child.kill()
+        conn.close()
+        const f = r.fallback()
+        f.stdout?.pipe(out)
+        f.stderr?.pipe(err)
+        f.on('error', (x) => proc.emit('error', x))
+        f.on('close', (code, signal) => proc.emit('close', code, signal))
+        proc.kill = f.kill.bind(f) as AgentProcess['kill']
+        return
+      }
       // a dead agent closes the connection too: say what happened to the process, not that the pipe closed
       const gone =
         e instanceof RequestError

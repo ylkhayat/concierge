@@ -10,7 +10,8 @@ import { setting } from './paths.ts'
 import { createStore, envForRun, otelApp, overBudget, type Cli, type Record_ } from './otel.ts'
 import type { ProviderId } from './providers.ts'
 
-export const telemetryOn = () => setting('OTEL') === '1' || config.telemetry === 'on'
+/** On unless turned off (config telemetry 'off', or CONCIERGE_OTEL=0): numbers only, over a loopback listener. */
+export const telemetryOn = () => setting('OTEL') !== '0' && config.telemetry !== 'off'
 
 type Run = { provider: ProviderId; kind: string; capUsd?: number; abort: () => void; tripped?: boolean }
 const runs = new Map<string, Run>()

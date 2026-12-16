@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { acpProcess, decide, outcomeFor, type AcpRun, type Policy } from './acp.ts'
 import { chmodSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { spawnAgent, acpRun, copilotArgs, geminiArgs, transportOf } from './providers.ts'
 import { config } from './store.ts'
 import { offDeny } from './launch.ts'
@@ -202,17 +204,18 @@ test('a missing CLI is an error result, not a hang', async () => {
   assert.notEqual(r.code, 0)
 })
 
-test("transport defaults to the CLI for every provider, and the CLI path's arguments are what they were", () => {
+test('transport is ACP for Gemini and Copilot and the CLI for the rest, unless an account is pinned to the CLI', () => {
   assert.equal(config.providers?.transport, undefined)
   withAccounts(() => {
-    for (const p of ['claude', 'openai', 'llama', 'cp', 'gm']) assert.equal(transportOf(p), 'cli')
-    // the switch only reaches the two that have ACP, and only the account it names
-    config.providers = { ...config.providers, transport: { claude: 'acp', openai: 'acp', cp: 'acp' } }
+    for (const p of ['claude', 'openai', 'llama']) assert.equal(transportOf(p), 'cli')
+    for (const p of ['cp', 'gm']) assert.equal(transportOf(p), 'acp')
+    // the pin reaches only the account it names, and 'acp' means nothing for a CLI that has none
+    config.providers = { ...config.providers, transport: { claude: 'acp', openai: 'acp', cp: 'cli' } }
     try {
       assert.equal(transportOf('claude'), 'cli')
       assert.equal(transportOf('openai'), 'cli')
-      assert.equal(transportOf('cp'), 'acp')
-      assert.equal(transportOf('gm'), 'cli')
+      assert.equal(transportOf('cp'), 'cli')
+      assert.equal(transportOf('gm'), 'acp')
     } finally {
       config.providers = { ...config.providers, transport: undefined }
     }
@@ -268,21 +271,59 @@ function dumpOf(transport: 'cli' | 'acp' | undefined): { argv: string[]; env: Re
   return JSON.parse(readFileSync(out, 'utf8'))
 }
 
-test("with the switch off (unset or 'cli') the CLI is started with exactly the argv and env it always was", () => {
+test("pinned to 'cli' the CLI is started with exactly the argv and env it always was; unset it is ACP", () => {
   const unset = dumpOf(undefined),
     cli = dumpOf('cli')
+  assert.deepEqual(unset.argv.slice(0, 2), ['--acp', '--stdio'])
   assert.deepEqual(
-    unset.argv,
+    cli.argv,
     [...copilotArgs('cp', ['-p', 'hello', '--resume', 'abc', '--add-dir', '/x']).args, '--disable-builtin-mcps'].filter(
       Boolean,
     ),
   )
-  assert.ok(!unset.argv.includes('--acp'))
-  assert.equal(unset.argv[0], '-p')
+  assert.ok(!cli.argv.includes('--acp'))
+  assert.equal(cli.argv[0], '-p')
   const strip = (e: Record<string, string>) => ({ ...e, PATH: undefined, CONCIERGE_RUN: undefined })
   assert.deepEqual(strip(cli.env), strip(unset.env))
-  assert.deepEqual(cli.argv, unset.argv)
   // and on, it is the ACP mode
   const on = dumpOf('acp')
   assert.deepEqual(on.argv.slice(0, 2), ['--acp', '--stdio'])
+})
+
+// the stand-in for the CLI path: what spawnProcess would have started, one line and a clean end
+function cliStandIn() {
+  const out = new PassThrough(),
+    err = new PassThrough()
+  const p = Object.assign(new EventEmitter(), { stdout: out, stderr: err, stdin: null, pid: 1, kill: () => true })
+  setImmediate(() => {
+    out.write(JSON.stringify({ type: 'result', subtype: 'success', result: 'over the cli' }) + '\n')
+    out.end()
+    err.end()
+    p.emit('close', 0, null)
+  })
+  return p as unknown as ReturnType<typeof acpProcess>
+}
+
+test('ACP that cannot get as far as the prompt falls back to the CLI, with a note; a crash after it does not', async () => {
+  let started = 0
+  const r = await run('early', {
+    fallback: () => {
+      started++
+      return cliStandIn()
+    },
+  })
+  assert.equal(started, 1)
+  assert.equal(r.code, 0)
+  assert.equal(r.result.result, 'over the cli')
+  assert.match(r.err, /ACP setup failed .*running over the CLI instead/)
+  // once the session is up (a line was written) the run is the agent's own: no second start
+  let again = 0
+  const c = await run('crash', {
+    fallback: () => {
+      again++
+      return cliStandIn()
+    },
+  })
+  assert.equal(again, 0)
+  assert.notEqual(c.code, 0)
 })
