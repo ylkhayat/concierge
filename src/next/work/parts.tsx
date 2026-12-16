@@ -12,7 +12,7 @@ import { Skeleton, SkeletonBox } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
-import { useBasic } from '../../level.ts'
+import { basicNow, useBasic } from '../../level.ts'
 import { api, isTyping } from '../../lib.ts'
 import { COST, pairAction, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
@@ -121,7 +121,7 @@ export function CardTab({
           </p>
           {card.write && (
             <Btn variant="outline" size="sm" icon={RotateCcw} act={card.write} onClick={() => void card.write.run()}>
-              Try again · {COST}
+              Try again{!basicNow() && ` · ${COST}`}
             </Btn>
           )}
         </div>
@@ -158,7 +158,7 @@ export function CardTab({
                 size="sm"
                 icon={RotateCcw}
                 className="work-startover"
-                confirm={`Confirm: start both over (${COST})`}
+                confirm={basicNow() ? 'Confirm: start both over' : `Confirm: start both over (${COST})`}
                 run={() => card.write.run(true)}
                 detail="Forgets both cards and what was asked, and writes both from scratch. Your remarks stay."
               >
