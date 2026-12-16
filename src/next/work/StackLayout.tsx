@@ -13,6 +13,7 @@ import { useArm } from '../../arm.tsx'
 import { ActivityFeed } from '../../components/ActivityFeed.tsx'
 import type { MenuItem } from '../../design/Menu.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
+import { useBasic } from '../../level.ts'
 import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
 import { explainPath, refresh, useApi } from '../../query.ts'
@@ -75,6 +76,7 @@ export function StackLayout<Id extends string>({
   toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
   const [frame] = useFrame()
+  const basic = useBasic()
   const bottom = members[0]
   // --- the slides and the sheets, in the URL as a PR's are
   const [slide, setSlide0] = useState<Slide>(() => (param('pane') === 'board' ? 'board' : 'activity'))
@@ -155,7 +157,9 @@ export function StackLayout<Id extends string>({
       forward: [],
       stack: members.map((p, i) => ({ number: p.number, title: p.title, here: false, role: roles.all[i].role })),
       write: {
-        business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() },
+        business: dom.data?.writing
+          ? undefined
+          : { label: basic ? 'Write it' : `Write it (${COST})`, go: () => void writeDomain.run() },
         technical: { label: 'Write it', go: () => void write.run() },
       },
     })
@@ -176,7 +180,7 @@ export function StackLayout<Id extends string>({
             : []
       return prs.length ? { ...n, prs } : n
     })
-  }, [lens, name, intent, understanding, members, dom.data, roles]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [basic, lens, name, intent, understanding, members, dom.data, roles]) // eslint-disable-line react-hooks/exhaustive-deps
   const send = useSend()
   const pair = useArm()
   const card = {
