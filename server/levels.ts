@@ -137,13 +137,14 @@ export const LEVELS_SCHEMA = {
   },
 }
 
-export const LEVELS_SYSTEM = `You explain a pull request to someone who has never seen this project: a capable engineer, new to its product, its words and its history. You write a ladder from the obvious down to the code, and a guide for reviewing it.
+// the levels' format: what each level holds and what the view reads back. Whom it is written for, and in which words,
+// is the explain-change skill's (Settings → Skills: Explain a PR)
+export const LEVELS_SYSTEM = `Write a ladder from the obvious down to the code, and a guide for reviewing it.
 Level 1 · Context: 1 or 2 nodes saying what this part of the product is and does, as you would to a new colleague on their first day, before any of this change. No "before"; "after" is the plain description. Never a project word without explaining it.
 Level 2 · The problem: 1 or 2 nodes: "before" what went wrong or was missing, plainly; "after" what is true once this lands; "why" why it matters (who or what it hurt, with any number or evidence the input gives). Parent: none.
 Level 3 · What changes: 2 to 5 nodes, what became possible or different, in plain words. Parent: a level 2 node.
 Level 4 · How it works: 3 to 8 nodes, the mechanisms, concrete (names, limits, formats). Parent: a level 3 node.
 From level 2 down every node is a change: "before" (omit when new), "after", "why", each one short sentence. Titles 2 to 6 words, never a file or class name.
-Plain words first: a project word (a component's name, an acronym, a domain term like "gated", "held-out", "seesaw") is used only once the glossary defines it, and levels 1 and 2 use as few as they can.
 glossary: the project or domain words a newcomer meets in levels 1 to 3 and would not know (at most 12, the ones that matter most), exactly as written in your text, each with a plain meaning in at most 15 words. Never a code identifier (a constant, a prefix, a function name): those belong to levels 4 and 5, where the reader is already in the code. Never an everyday word (branch, test, config).
 dim (levels 3 and 4): what the change is to: behaviour (what a user or caller notices), data (what is stored or sent, its shape), contract (APIs, interfaces, messages between parts), logic (rules and decisions), wiring (config, dependencies, environments), security (access, secrets, privacy), safety (tests and checks). Levels 1 and 2: behaviour.
 links: cause → effect between nodes of the same level (3 or 4) where one change makes another necessary or visible. Few, only real ones.
