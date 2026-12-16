@@ -1820,12 +1820,51 @@ http
       messages: [{ who: 'you', text: 'Break this down.', at: new Date().toISOString() }],
     }
     if (p === '/plans/p3') return json(res, drafting)
+    // an initiative (server/initiative.ts): its epics stand for projects; the first is Seat pausing (p1), two to split
+    const initiative = {
+      ...plan,
+      id: 'p4',
+      title: 'Teams manage their own seats',
+      kind: 'initiative',
+      brief: 'Admins run seats, billing and upgrades themselves, without writing to support.',
+      appetite: undefined,
+      scenario: undefined,
+      asks: [],
+      split: { e1: 'p1' },
+      nodes: [
+        { id: 'g', kind: 'goal', title: 'Teams manage their own seats' },
+        { id: 'e1', kind: 'epic', title: 'Seat pausing', parent: 'g' },
+        { id: 'e2', kind: 'epic', title: 'Usage reports for admins', parent: 'g' },
+        { id: 't21', kind: 'ticket', title: 'Admin sees seats used this month', parent: 'e2', estimate: 3 },
+        { id: 'e3', kind: 'epic', title: 'Self-serve upgrades', parent: 'g' },
+        { id: 't31', kind: 'ticket', title: 'Admin upgrades the plan from settings', parent: 'e3', estimate: 5 },
+      ],
+      links: [],
+      messages: [],
+    }
+    if (p === '/plans/p4') return json(res, initiative)
+    if (p === '/plans/p4/split') return json(res, { made: [{ id: 'p5', title: 'Usage reports for admins' }] })
+    if (p === '/plans/p4/initiative') return json(res, { url: '#', waiting: [] })
     if (p === '/plans' && process.env.MOCK_PLANS === 'none') return json(res, { plans: [] })
     if (p === '/plans')
       return json(res, {
-        plans: [plan, big, ...(process.env.MOCK_PLANS === 'more' ? [drafting] : [])].map((x) => ({
+        plans: [
+          {
+            id: 'p4',
+            title: 'Teams manage their own seats',
+            method: 'agile',
+            kind: 'initiative',
+            nodes: [],
+            at: plan.at,
+          },
+          plan,
+          big,
+          ...(process.env.MOCK_PLANS === 'more' ? [drafting] : []),
+        ].map((x) => ({
           id: x.id,
           title: x.title,
+          ...(x.kind && { kind: x.kind }),
+          ...(x.id === 'p1' && { within: 'p4', weeks: 3 }),
           method: x.method,
           count: x.nodes.length,
           made: x.id === 'p3' ? 0 : 8,
@@ -1871,6 +1910,7 @@ http
     if (p === '/plans/p1')
       return json(res, {
         ...plan,
+        within: 'p4',
         // what Linear does not have yet (server/planSync.ts): the header's Write says how many
         pending: [
           { kind: 'create', id: 't9', title: 'Pause and resume show in the activity log', what: ['new'] },

@@ -2,7 +2,7 @@
 // the right one map of the project (PlanStream): where it stands, what is done, going on, still to refine, and the
 // angles not explored yet, faint, one click from the planner. Not another Linear: the tickets themselves live there.
 // The parts are in src/plans/: this file is the list of plans and the choice between them; one plan is plans/view.tsx.
-import { ArrowLeft, Plus, Waypoints } from 'lucide-react'
+import { ArrowLeft, Plus, Target, Waypoints } from 'lucide-react'
 import { PlansMap } from '../plans/PlansMap.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Button } from '../design/Button.tsx'
@@ -26,6 +26,16 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
   )
   const plans = useMemo(() => list.data?.plans ?? [], [list.data])
   const current = open ?? (list.data ? (plans[0]?.id ?? 'new') : undefined)
+  // each initiative with its projects under it, then the plans that are part of none (server/initiative.ts)
+  const ordered = useMemo(() => {
+    const isIn = (x: Summary) => !!x.within && plans.some((y) => y.id === x.within && y.kind === 'initiative')
+    return plans
+      .filter((x) => !isIn(x))
+      .flatMap((x) => [
+        { x, under: false },
+        ...(x.kind === 'initiative' ? plans.filter((y) => y.within === x.id).map((y) => ({ x: y, under: true })) : []),
+      ])
+  }, [plans])
   // the new design: the list as the inbox's column; when the view is too narrow for it beside the plan it is a pane of its own
   const nx = designNow() === 'next'
   const root = useRef<HTMLDivElement>(null)
@@ -82,17 +92,20 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                 How they are tied
               </Button>
             )}
-            {plans.map((x) => (
+            {ordered.map(({ x, under }) => (
               <Button
                 variant="ghost"
                 key={x.id}
                 data-nav
                 onClick={() => choose(x.id)}
                 aria-current={current === x.id && (beside || pane === 'detail')}
-                className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !px-5 !py-2 text-left ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}
+                className={`flex w-full flex-col !items-start !justify-start gap-0.5 rounded-none !py-2 text-left ${under ? '!pl-10 !pr-5' : '!px-5'} ${current === x.id && beside ? 'bg-accent-soft/50' : ''}`}
               >
                 <span className="flex w-full items-center gap-1.5 text-small font-medium text-fg-1">
                   {(x.busy || x.creating) && <Spinner size="xs" className="text-run-text" />}
+                  {x.kind === 'initiative' && !(x.busy || x.creating) && (
+                    <Target aria-hidden className="size-3.5 shrink-0 text-accent-text" />
+                  )}
                   <span className="truncate">{x.title}</span>
                 </span>
                 <span
@@ -104,7 +117,11 @@ export function PlansWorkspace({ toast }: { toast: Toast }) {
                       : x.count
                         ? 'Replanning…'
                         : 'Drafting…'
-                    : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''} · ${x.method}`}
+                    : x.kind === 'initiative'
+                      ? ((n) => `Initiative · ${n} project${n === 1 ? '' : 's'}`)(
+                          plans.filter((y) => y.within === x.id).length,
+                        )
+                      : `${x.count} items${x.made ? ` · ${x.made} in Linear` : ''}${x.weeks ? ` · ${x.weeks} wk` : ''} · ${x.method}`}
                 </span>
               </Button>
             ))}

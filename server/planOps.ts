@@ -72,6 +72,14 @@ export type Plan = {
   trackedAt?: string // when its tickets' states were last read from the tracker
   waited?: string[] // the plans it was last seen waiting for: one that is done since is announced once
   ghProject?: { id: string; url: string; added: string[] } // on GitHub: the project its issues are in, and which nodes are added
+  // an initiative (initiative.ts): a plan that umbrellas projects, each epic of its map one project; `split`: the epics
+  // already made projects (epic → plan). A project inside one says so in `within`. In Linear an initiative is a Linear
+  // initiative (`linearInitiative`, `linked`: the projects linked to it); on GitHub, `ghProject` holds every project's issues
+  kind?: 'initiative'
+  within?: string
+  split?: Record<string, string>
+  linearInitiative?: { id: string; url: string }
+  linked?: string[]
   // an existing Linear project the plan contributes to: its vision and timeline, and whether you lead it (then the
   // plan may rewrite its vision; otherwise it only adds tickets)
   project?: {

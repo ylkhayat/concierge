@@ -47,6 +47,10 @@ export const NewPlanBody = v.looseObject({
   method: v.nullish(v.picklist(['agile', 'waterfall'])),
   appetite: v.nullish(v.number()),
   org: v.nullish(v.string()),
+  /** an initiative: a plan that umbrellas projects (server/initiative.ts); none: a project */
+  kind: v.nullish(v.picklist(['initiative'])),
+  /** a project made inside an initiative (its id) */
+  within: v.nullish(v.string()),
 })
 /** POST /plans/:id: a change to a plan's own fields (appetite: weeks, or null for none). Only these are kept. */
 export const PlanFields = v.looseObject({
@@ -62,6 +66,8 @@ export const PlanFields = v.looseObject({
   appetite: v.nullish(v.number()),
   /** the other plans it is tied to (server/planTies.ts): the whole list, replacing the one kept */
   ties: v.optional(v.array(v.looseObject({ to: v.string(), kind: v.string() }))),
+  /** the initiative it is part of (its id), or null or '' for none */
+  within: v.nullish(v.string()),
 })
 /** POST /plans/:id/project: the Linear project (or GitHub Project) a plan contributes to. */
 export const PlanProject = v.looseObject({ project: text })

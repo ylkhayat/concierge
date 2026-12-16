@@ -47,6 +47,7 @@ import { PrdPanel } from './prd.tsx'
 import { Plays, Readiness, RulesBar, withObligations } from './readiness.tsx'
 import { ApplyDraft, ScenarioBar, VisionCard } from './scenario.tsx'
 import { Chips, DAY, forecast, InlineList, type Level, type Org, type SetPlan, type Toast } from './shared.tsx'
+import { InitiativeLine } from './initiative.tsx'
 
 /** At least xl wide (the conversation's side columns show): read again as the window changes. */
 function useWide() {
@@ -723,7 +724,8 @@ export function PlanView({
               ) : undefined
             }
             primary={
-              p.creating ? (
+              // an initiative's tickets are made by its projects (initiative.tsx: Split, then Put in its tracker)
+              p.kind === 'initiative' ? undefined : p.creating ? (
                 create
               ) : tried.length ? (
                 <ApplyDraft p={p} whatIf={whatIf} people={people} pace={pace} toast={toast} gh={gh} />
@@ -779,6 +781,7 @@ export function PlanView({
                 {chatButton}
               </div>
             )}
+            <InitiativeLine p={p} set={set} where={where} toast={toast} />
             {tried.length > 0 && (
               <ScenarioBar
                 line

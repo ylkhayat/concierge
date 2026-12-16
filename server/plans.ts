@@ -42,6 +42,7 @@ import { coverage, obligations } from './readiness.ts'
 import { complianceFor, orgs, planOrg, type Org } from './orgs.ts'
 import { getMe, gh, ghSend, graphql } from './github.ts'
 import { whyEnded } from './outcome.ts'
+import { initiativeText, projectsOf, PROJECT_WEEKS } from './initiative.ts'
 export * from './planOps.ts'
 
 const all = () => (state.plans ??= {})
@@ -114,7 +115,11 @@ export function newPlan(
   method: Plan['method'] = 'agile',
   appetite?: number,
   org?: string,
+  kind?: 'initiative',
+  within?: string,
 ): Plan {
+  // a project inside an initiative: only an initiative that exists holds one
+  const holder = within ? planOf(within) : undefined
   const p: Plan = {
     id: randomUUID().slice(0, 8),
     title: title || 'New plan',
@@ -127,6 +132,8 @@ export function newPlan(
     at: new Date().toISOString(),
     ...(appetite && appetite > 0 && { appetite: { weeks: Math.min(52, appetite), from: new Date().toISOString() } }),
     ...(org && /^[\w.-]{1,100}$/.test(org) && { org }),
+    ...(kind === 'initiative' && { kind }),
+    ...(kind !== 'initiative' && holder?.kind === 'initiative' && { within: holder.id }),
   }
   all()[p.id] = p
   save()
@@ -137,10 +144,20 @@ export function setPlan(
   v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & {
     appetite?: number | null
     ties?: unknown
+    within?: string | null
   },
 ) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
+  // the initiative it is part of: another plan that is one; none (null or '') takes it out
+  if (v.within !== undefined) {
+    if (v.within) {
+      if (p.kind === 'initiative') throw new Error('An initiative is not part of another')
+      if (planOf(v.within)?.kind !== 'initiative') throw new Error('Not an initiative')
+      p.within = v.within
+    } else p.within = undefined
+    delete v.within
+  }
   if (v.org !== undefined && !/^[\w.-]{1,100}$/.test(v.org)) throw new Error('Not an organization')
   // an appetite in weeks, counted from when it is set; none (0 or null) takes it away
   if (v.appetite !== undefined) {
@@ -635,7 +652,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
-  const prompt = `${earlier}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
+  const umbrella = initiativeText(p, plans())
+  const prompt = `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${told}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   const provider = providerFor('review')
   const child = spawnAgent(
@@ -1538,4 +1556,73 @@ export async function applyVision(id: string) {
   p.vision = undefined
   save()
   return p
+}
+
+// --- initiatives (initiative.ts) ---------------------------------------------------------------------------------
+
+/** Each epic of an initiative's map not made a project yet becomes one: a plan inside it, carrying its tickets, with a
+ *  project's appetite. Returns the plans made. */
+export function splitIntoProjects(id: string): Plan[] {
+  const i = planOf(id)
+  if (!i) throw new Error('No such plan')
+  if (i.kind !== 'initiative') throw new Error('Only an initiative splits into projects')
+  if (i.busy) throw new Error('Wait for the planner to finish')
+  const made = projectsOf(i).map((x) => {
+    const p = newPlan(x.title, x.brief, i.method, PROJECT_WEEKS, i.org, undefined, i.id)
+    Object.assign(p, { nodes: x.nodes, links: x.links, ...(i.team && { team: i.team }) })
+    i.split = { ...i.split, [x.from]: p.id }
+    return p
+  })
+  save()
+  return made
+}
+
+/** The initiative in its tracker: in Linear a Linear initiative, its projects that are made linked to it; on GitHub one
+ *  Project board with every project's issues. Again later: what was made since is linked or added. */
+export async function putInitiative(id: string): Promise<{ url?: string; waiting: string[] }> {
+  const i = planOf(id)
+  if (!i) throw new Error('No such plan')
+  if (i.kind !== 'initiative') throw new Error('Not an initiative')
+  const members = plans().filter((x) => x.within === i.id)
+  const org = await planOrg(i),
+    o = (await orgs().catch(() => [] as Org[])).find((x) => x.owner === org)
+  if (o?.tracker === 'github') {
+    const repo = o.repos[0]
+    if (!repo) throw new Error(`${o.owner} has no repository here: add one in Settings → Workspaces`)
+    // its board holds the projects' issues: each one its project's goal and epics and tickets, added once
+    const view = {
+      ...i,
+      nodes: members.flatMap((m) => m.nodes.map((n) => ({ ...n, id: `${m.id}:${n.id}` }))),
+    } as Plan
+    await intoProject(view, repo, i.title)
+    i.ghProject = view.ghProject
+    save()
+    return {
+      url: i.ghProject?.url,
+      waiting: members.filter((m) => !m.nodes.some((n) => n.created)).map((m) => m.title),
+    }
+  }
+  if (!i.linearInitiative) {
+    const r = await gql<{ initiativeCreate: { initiative: { id: string; url: string } } }>(
+      'mutation($i: InitiativeCreateInput!) { initiativeCreate(input: $i) { initiative { id url } } }',
+      { i: { name: i.title.slice(0, 250), description: i.brief.slice(0, 5000) || undefined } },
+    )
+    i.linearInitiative = r.initiativeCreate.initiative
+    save()
+  }
+  const waiting: string[] = []
+  for (const m of members) {
+    const project = m.project?.id ?? m.nodes.find((n) => n.kind === 'goal')?.created?.id
+    if (!project) {
+      waiting.push(m.title)
+      continue
+    }
+    if (i.linked?.includes(project)) continue
+    await gql('mutation($i: InitiativeToProjectCreateInput!) { initiativeToProjectCreate(input: $i) { success } }', {
+      i: { initiativeId: i.linearInitiative.id, projectId: project },
+    })
+    i.linked = [...(i.linked ?? []), project]
+    save()
+  }
+  return { url: i.linearInitiative.url, waiting }
 }
