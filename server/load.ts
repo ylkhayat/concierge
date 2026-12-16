@@ -15,7 +15,7 @@ import {
   waitReason,
   STOPPED,
 } from './runner.ts'
-import { state } from './store.ts'
+import { jobs, state } from './store.ts'
 import { capped, hosted, machines } from './machines.ts'
 import { accountOf } from './providers.ts'
 import { fleet } from './fleet.ts'
@@ -193,21 +193,27 @@ export async function load() {
   const up = [...machines.values()].flatMap((m) => (m.status ? [m.status] : []))
   const add = (k: 'cpu' | 'usedMb' | 'cores' | 'mb' | 'freeMb') => up.reduce((n, s) => n + (s[k] ?? 0), 0)
   const here = await machine()
+  const tools =
+    Object.values(state.ops ?? {}).filter((o) => o.state === 'running').length +
+    Object.values(state.watches ?? {}).filter(
+      (w) =>
+        w.job &&
+        (!w.on ||
+          w.on === fleet.machine ||
+          (w.on === 'vpn' && (state.settings.jobMachine ?? fleet.machine) === fleet.machine)),
+    ).length +
+    busyNow.reduce((n, f) => n + f(), 0)
+  const live = [...children.keys()].length + [...hosted().values()].length
   return {
+    // what bin/update waits for (one number, from here): a job this machine holds (jobs.ts: the runs hold one each, and
+    // the wakes being told), a run under way (also counted on its own: one a restart-recovery hasn't leased yet), a
+    // hosted run, or a tool. Nothing else decides whether a swap may cut in
+    busy: jobs.busy() + live + tools,
     // tool runs under way (a land, an align: git work between processes): bin/update waits for these too, or a restart
     // cuts a land between its rebases and its push
     // and a job running here (a restart kills it mid-way: an eval lost at 80%), and what busyNow names (replies being
     // posted: a swap split one posting loop over two containers)
-    tools:
-      Object.values(state.ops ?? {}).filter((o) => o.state === 'running').length +
-      Object.values(state.watches ?? {}).filter(
-        (w) =>
-          w.job &&
-          (!w.on ||
-            w.on === fleet.machine ||
-            (w.on === 'vpn' && (state.settings.jobMachine ?? fleet.machine) === fleet.machine)),
-      ).length +
-      busyNow.reduce((n, f) => n + f(), 0),
+    tools,
     // this machine's own, and the ones it runs for another machine's control plane (bin/update waits for both)
     runs: [
       ...[...children.keys()].map((k) => ({

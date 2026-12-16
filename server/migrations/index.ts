@@ -39,4 +39,38 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX events_entity ON events (entity, ent, at);
       CREATE INDEX events_at ON events (at);`),
   },
+  {
+    // Work that must survive a restart and must not be done twice (jobs.ts): the wakes owed to agents (they were the
+    // entries `outbox/<id>`, moved here in this transaction) and the lease each live run holds. Beside the entries and
+    // not in the change log: followers get its rows in the replica answer (replica.ts), so an older machine never sees them.
+    n: 3,
+    name: 'a jobs table, for work that must survive a restart',
+    up: (db) => {
+      db.exec(`CREATE TABLE jobs (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL,
+        run_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL,
+        backoff_ms INTEGER NOT NULL, owner TEXT, lease_until INTEGER, error TEXT,
+        created INTEGER NOT NULL, updated INTEGER NOT NULL, expires INTEGER) STRICT;
+      CREATE UNIQUE INDEX jobs_active_key ON jobs (kind, key) WHERE state IN ('queued', 'running');
+      CREATE INDEX jobs_ready ON jobs (state, run_at);
+      CREATE INDEX jobs_updated ON jobs (updated);`)
+      const ins = db.prepare(
+        `INSERT OR IGNORE INTO jobs (id, kind, key, payload, state, run_at, max_attempts, backoff_ms, created, updated, expires)
+         VALUES (?, 'wake', ?, ?, 'queued', ?, 100000, 60000, ?, ?, ?)`,
+      )
+      for (const r of db.prepare("SELECT key, value FROM entries WHERE key LIKE 'outbox/%'").all() as {
+        key: string
+        value: string
+      }[]) {
+        try {
+          const o = JSON.parse(r.value) as { id: string; key: string; text: string; at: string }
+          const t = Date.parse(o.at) || Date.now()
+          ins.run(`wake-${o.id}`, o.id, JSON.stringify({ key: o.key, text: o.text }), t, t, t, t + 86_400_000)
+        } catch {
+          /* an entry that can't be read was owed to nobody */
+        }
+      }
+      db.exec("DELETE FROM entries WHERE key LIKE 'outbox/%'")
+    },
+  },
 ]
