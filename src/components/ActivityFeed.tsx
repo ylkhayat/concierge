@@ -24,6 +24,7 @@ import {
   GitPullRequest,
   Ticket,
 } from 'lucide-react'
+import { answersSaid } from '../answersSaid.ts'
 import { goSaid, type GoSaid } from '../goSaid.ts'
 import { useOnce } from '../once.ts'
 import { hrefOf, linkTo } from '../links.ts'
@@ -926,6 +927,8 @@ function GoSaidBubble({ g }: { g: GoSaid }) {
 function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
   const go = goSaid(a.text),
     g = clamp ? undefined : go
+  // your answers to its questions: each question quiet, your answer under it, then what you added
+  const ans = clamp ? undefined : answersSaid(a.text)
   if (g)
     return (
       <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
@@ -942,9 +945,26 @@ function YouSaid({ a, clamp }: { a: Activity; clamp?: boolean }) {
     <li className="group/you flex list-none flex-col items-end gap-0.5 py-0.5">
       {/* the clamp on the text, not the bubble: on the bubble the next line shows through its padding */}
       <p className="max-w-[85%] rounded-card rounded-br-chip bg-accent-soft px-3.5 py-2 text-body leading-relaxed text-fg-1">
-        <span className={`block whitespace-pre-wrap break-words ${clamp ? 'line-clamp-3' : ''}`}>
-          {go ? `You chose: ${go.title}` : a.text}
-        </span>
+        {ans ? (
+          <span className="block space-y-2.5">
+            {ans.pairs.map((x, i) => (
+              <span key={i} className="block">
+                <span className="block text-small leading-snug text-fg-3">{x.q}</span>
+                <span className="block font-medium leading-snug">{x.a}</span>
+              </span>
+            ))}
+            {ans.notes && (
+              <span className="block">
+                <span className="label block text-fg-4">Notes</span>
+                <span className="block whitespace-pre-wrap break-words">{ans.notes}</span>
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className={`block whitespace-pre-wrap break-words ${clamp ? 'line-clamp-3' : ''}`}>
+            {go ? `You chose: ${go.title}` : a.text}
+          </span>
+        )}
       </p>
       <time
         className="font-mono text-micro tabular-nums text-fg-4 opacity-0 transition-opacity group-hover/you:opacity-100 group-focus-within/you:opacity-100"

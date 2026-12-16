@@ -16,6 +16,7 @@ import { Part, Row } from './panel.tsx'
 import { Ties } from './ties.tsx'
 import type { Stage } from './bar.tsx'
 import type { Toast } from './shared.tsx'
+import { answersText } from '../answersSaid.ts'
 
 /** The brief as you wrote it, as a card: its paragraphs spaced, six lines of it until you ask for all. */
 function Brief({ text }: { text?: string }) {
@@ -169,10 +170,9 @@ export function Chat({
     ),
     ...(p.busy && p.live ? [{ at: p.at, kind: 'text' as const, text: p.live }] : []),
   ]
-  const answers = asks
-    .map((a, i) => (picks[i] !== undefined ? `${a.q} ${a.options[picks[i]]}` : undefined))
-    .filter(Boolean) as string[]
-  const answer = () => send([...answers, text.trim()].filter(Boolean).join('\n'))
+  const answers = asks.flatMap((a, i) => (picks[i] !== undefined ? [{ q: a.q, a: a.options[picks[i]] }] : []))
+  // the answers as one message, each question with its pick, then what you added (the feed shows them as a list)
+  const answer = () => send(answersText(answers, text))
   // the new design: each question a part of the panel, its choices under it, and the answer on the last line, its
   // count at the start and the button at the end
   const questionsNx = asks.length > 0 && (

@@ -92,6 +92,12 @@ export const plan = {
       at: new Date(now - 10e3).toISOString(),
       turn: 'tA',
     },
+    // your answers to its questions, and what you added (src/answersSaid.ts): the bubble shows them as a list
+    {
+      who: 'you',
+      text: 'Q: What appetite should the first release fit?\nA: 6 weeks\n\nQ: Should a paused seat count toward the plan limit?\nA: No, it frees the seat\n\nNotes: Keep it minimal for now; deliver it quick and precise, and keep it open to extend.',
+      at: new Date(now - 5e3).toISOString(),
+    },
   ],
   // a drafted turn: changes the planner made, with what they rest on (MOCK_NODRAFT=1 for none)
   ...(!process.env.MOCK_NODRAFT && {
