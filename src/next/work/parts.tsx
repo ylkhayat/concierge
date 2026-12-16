@@ -12,6 +12,7 @@ import { Skeleton, SkeletonBox } from '../../design/Skeleton.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { plain, type NavItem } from '../../components/StackNav.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
+import { useBasic } from '../../level.ts'
 import { api, isTyping } from '../../lib.ts'
 import { COST, pairAction, tileOf } from '../../thread/cards.ts'
 import type { Discussions, Topic } from '../../thread/Discussion.tsx'
@@ -100,6 +101,7 @@ export function CardTab({
 }) {
   // one cause is said once: the two cards fail together (a budget reached, a machine gone), so one line says why and one
   // button writes both again; the card is told to be quiet about it (TopicCard's `quiet`: no alert, no retry, no bars)
+  const basic = useBasic()
   const failed = [d?.intent, d?.understanding].filter((c) => tileOf(c).state === 'failed')
   const why = [
     ...new Set(failed.map((c) => tileOf(c).why?.replace(/^The card couldn.t be written:\s*/i, '')).filter(Boolean)),
@@ -124,7 +126,7 @@ export function CardTab({
           )}
         </div>
       )}
-      {scope && (
+      {scope && !basic && (
         <div className="flex h-7 items-center gap-2 text-small">
           <span className="text-fg-3">Intent and Understanding of</span>
           <Tabs

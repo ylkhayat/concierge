@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import {
   Children,
+  cloneElement,
   isValidElement,
   useEffect,
   useMemo,
@@ -50,6 +51,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
+import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
@@ -99,6 +101,7 @@ export function NextTicketThread(given: TicketThreadProps) {
   const nextQ = useNext(nextUrl)
   const said = nextQ.data?.now?.line ? nextQ.data.now : undefined
   const x = useTicketThread({ ...props, said })
+  const basic = useBasic()
   const {
     t,
     toast,
@@ -190,7 +193,7 @@ export function NextTicketThread(given: TicketThreadProps) {
       hint: p.title,
       run: () => openItem(p),
     })),
-    ...(run
+    ...(run && !basic
       ? [
           {
             id: 'resume',
@@ -467,7 +470,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     [
       'This ticket',
       [
-        {
+        ...adv(basic, {
           id: 'ways',
           label: directions.length
             ? `Next: ${directions.length} way${directions.length === 1 ? '' : 's'} forward`
@@ -475,8 +478,8 @@ export function NextTicketThread(given: TicketThreadProps) {
           icon: Split,
           onSelect: () => setDlg('ways'),
           ...off,
-        },
-        ...(!t.busy
+        }),
+        ...(!t.busy && !basic
           ? [
               {
                 id: 'step',
@@ -529,7 +532,7 @@ export function NextTicketThread(given: TicketThreadProps) {
             ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }]
             : []),
         ]),
-        ...(t.prs.length
+        ...(t.prs.length && !basic
           ? [
               {
                 id: 'stack',
@@ -539,7 +542,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               },
             ]
           : []),
-        ...(siblings ?? [])
+        ...(basic ? [] : (siblings ?? []))
           .filter((id) => id !== t.id)
           .map((id) => ({
             id: `sib:${id}`,
@@ -559,7 +562,7 @@ export function NextTicketThread(given: TicketThreadProps) {
           icon: ArrowUpRight,
           onSelect: () => open_(t.url),
         },
-        ...(run
+        ...(run && !basic
           ? [
               {
                 id: 'resume',
@@ -664,7 +667,18 @@ export function NextTicketThread(given: TicketThreadProps) {
     },
     ...chipList
       .filter((c) => nameOfChip(labelOf(c)) !== 'Linear state')
-      .map((c) => ({ name: nameOfChip(labelOf(c)), text: labelOf(c), node: c })),
+      .map((c) => {
+        const label = labelOf(c)
+        if (!basic || !isValidElement(c) || !/\$\d/.test(label))
+          return { name: nameOfChip(label), text: label, node: c }
+        // the run's chip keeps its time and drops the dollars
+        const said = label.replace(/\s·\s\$\d[\d.]*/, '')
+        return {
+          name: nameOfChip(label),
+          text: said,
+          node: cloneElement(c as ReactElement<Record<string, unknown>>, { label: said }),
+        }
+      }),
     ...(stackNav && (siblings || !names)
       ? [
           {
@@ -736,7 +750,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     pair,
   }
   // --- the picture: where it stands, the ticket in a line, and Intent and Understanding side by side ------------------
-  const facts = ticketFacts(asked ? { ...t, agentWaiting: false, lastComment: undefined } : t)
+  const facts = ticketFacts(asked ? { ...t, agentWaiting: false, lastComment: undefined } : t, basic)
   const first = t.description
     .replace(/[#*_`>]+/g, '')
     .replace(/\s+/g, ' ')
@@ -1062,7 +1076,7 @@ const open_ = (url: string) => {
 }
 
 /** Where a ticket stands, in a few words each (what the overview said): its agent, Linear, its pull requests. */
-function ticketFacts(t: TicketThreadProps['t']): Fact[] {
+function ticketFacts(t: TicketThreadProps['t'], basic: boolean): Fact[] {
   const run = t.run,
     said = t.lastComment
   const done = !!run && !t.busy && !t.queued && run.state !== 'failed'
@@ -1085,7 +1099,7 @@ function ticketFacts(t: TicketThreadProps['t']): Fact[] {
           : run?.state === 'failed'
             ? 'Its run failed'
             : done
-              ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
+              ? `${run!.label ?? 'Ship'} ${run!.state}${run!.costUsd && !basic ? ` · $${run!.costUsd.toFixed(2)}` : ''}`
               : 'No run yet',
     },
     ...(t.waitsOn ? [{ k: 'Stack', tone: 'wait', text: `Waits on ${t.waitsOn}` } as Fact] : []),

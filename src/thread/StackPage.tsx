@@ -31,6 +31,7 @@ import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
 import { ActBtn, Btn, Why } from '../design/Btn.tsx'
 import type { Say } from '../toast.ts'
+import { useBasic } from '../level.ts'
 import { api, type Activity, designNow, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
 import { StackLayout } from '../next/work/StackLayout.tsx'
 import { refresh, remember, useApi } from '../query.ts'
@@ -143,7 +144,10 @@ export function StackPage({
     del = members.reduce((n, p) => n + p.deletions, 0)
   const [tabPicked, setTab] = useState<'answer' | 'flow' | 'check' | 'tickets'>()
   // the pipeline's circuit by default: where each PR stands and what lands next; what waits on you comes first when anything does
-  const tab = tabPicked === 'answer' && !card ? 'flow' : (tabPicked ?? (card ? 'answer' : 'flow'))
+  const basic = useBasic()
+  const tabAsked = tabPicked === 'answer' && !card ? 'flow' : (tabPicked ?? (card ? 'answer' : 'flow'))
+  // (Basic has no Circuit or Agreement: it opens on what waits, else on the tickets)
+  const tab = basic && (tabAsked === 'flow' || tabAsked === 'check') ? (card ? 'answer' : 'tickets') : tabAsked
   // the stack's own chat: one message, sent to each PR's agent in its own conversation (each told it is one of several).
   // What was said and what came back is read from the PRs themselves, so there is nothing to keep for the stack
   const [words, setWords] = useState('')
@@ -1008,8 +1012,12 @@ export function StackPage({
               },
             ]
           : []),
-        { id: 'flow' as const, label: 'Circuit', rail: true },
-        { id: 'check' as const, label: 'Agreement', rail: true },
+        ...(basic
+          ? []
+          : [
+              { id: 'flow' as const, label: 'Circuit', rail: true },
+              { id: 'check' as const, label: 'Agreement', rail: true },
+            ]),
         {
           id: 'tickets' as const,
           label: 'Tickets',

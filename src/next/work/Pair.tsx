@@ -33,6 +33,7 @@ import type { CardView } from '../../../server/discussions.ts'
 import { Btn, Button } from '../../design/Button.tsx'
 import { hide, showAt } from '../../design/pop.ts'
 import { HoverCard, Tip } from '../../design/Tip.tsx'
+import { useBasic } from '../../level.ts'
 import { COST, tileOf } from '../../thread/cards.ts'
 import type { Discussions } from '../../thread/Discussion.tsx'
 import { Noted, Remarks } from '../../thread/Remarks.tsx'
@@ -137,6 +138,7 @@ function useSize() {
 /** The picture of Intent and Understanding, in every state the two cards can be in. `still`: drawn only (the peek
  *  beside the Activity, which is one link to the Board as a whole). */
 export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardProps; still?: boolean }) {
+  const basic = useBasic()
   const ti = tileOf(d?.intent),
     tu = tileOf(d?.understanding)
   const i = viewOf<Intent>(d?.intent),
@@ -184,7 +186,7 @@ export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardPr
               focusable
               side="bottom"
               align="start"
-              text={`${status}${cost > 0 ? ` · $${cost.toFixed(2)} so far` : ''}`}
+              text={`${status}${cost > 0 && !basic ? ` · $${cost.toFixed(2)} so far` : ''}`}
               className="pp-status-tip"
             >
               <span className="pp-status">{status}</span>
@@ -217,7 +219,7 @@ export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardPr
                 size="sm"
                 icon={RotateCcw}
                 act={write}
-                label={`Write both again · ${COST}`}
+                label={basic ? 'Write both again' : `Write both again · ${COST}`}
                 tipSide="left"
                 className="pp-note-act"
                 onClick={() => void write.run()}
@@ -255,12 +257,12 @@ export function PairPicture({ d, card, still }: { d?: Discussions; card?: CardPr
               (failed ? (
                 <Tip text={why || undefined}>
                   <Btn variant="outline" size="sm" icon={RotateCcw} act={write} onClick={() => void write.run()}>
-                    Try again · {COST}
+                    Try again{!basic && ` · ${COST}`}
                   </Btn>
                 </Tip>
               ) : (
                 <Btn variant="primary" size="sm" icon={Sparkles} act={write} onClick={() => void write.run()}>
-                  Write both · {COST}
+                  Write both{!basic && ` · ${COST}`}
                 </Btn>
               ))}
           </div>
