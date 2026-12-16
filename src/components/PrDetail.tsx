@@ -1,3 +1,4 @@
+import { basicNow } from '../level.ts'
 import {
   ArrowUpRight,
   Bot,
@@ -359,7 +360,7 @@ export function usePrThread({
                 {duration(job.startedAt, job.endedAt) || '–'}
               </span>
             </Meta>
-            {job.costUsd != null && (
+            {job.costUsd != null && !basicNow() && (
               <Meta label="Cost">
                 <span className="flex items-center gap-0.5 font-mono tabular-nums">
                   <DollarSign className="size-3.5 text-fg-3" />

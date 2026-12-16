@@ -33,7 +33,7 @@ import type { CardView } from '../../../server/discussions.ts'
 import { Btn, Button } from '../../design/Button.tsx'
 import { hide, showAt } from '../../design/pop.ts'
 import { HoverCard, Tip } from '../../design/Tip.tsx'
-import { useBasic } from '../../level.ts'
+import { basicNow, useBasic } from '../../level.ts'
 import { COST, tileOf } from '../../thread/cards.ts'
 import type { Discussions } from '../../thread/Discussion.tsx'
 import { Noted, Remarks } from '../../thread/Remarks.tsx'
@@ -539,7 +539,7 @@ function Drawn({
           tight={!!b.tight}
           still={still}
           draw={still ? undefined : card?.write}
-          drawCost={COST}
+          drawCost={basicNow() ? undefined : COST}
           nodeOf={nodeOfMsg}
           card={cardOfMsg}
           lit={lit}
@@ -816,7 +816,8 @@ function GapNode({ b, topic, state, card }: { b: Box; topic: Topic; state: strin
             className="pp-gap-act"
             onClick={() => void write.run()}
           >
-            {state === 'failed' ? 'Try again' : 'Write'} · {COST}
+            {state === 'failed' ? 'Try again' : 'Write'}
+            {!basicNow() && ` · ${COST}`}
           </Btn>
         )}
       </span>
