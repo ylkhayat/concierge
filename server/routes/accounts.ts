@@ -10,6 +10,7 @@ import { accountConnections } from '../connections.ts'
 import { saveConfig, userConfig } from '../config.ts'
 import {
   accountOf,
+  ACP_KINDS,
   accounts,
   modelsOf,
   spawnAgent,
@@ -177,6 +178,7 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
       budgets?: Record<string, number | null>
       models?: Record<string, { large?: string; small?: string }>
       stopAt?: number
+      transport?: Record<string, 'cli' | 'acp' | null>
     }
     if (b.stopAt !== undefined && !(Number.isInteger(b.stopAt) && b.stopAt >= 50 && b.stopAt <= 100))
       return c.json({ error: 'Pause agents at 50% to 100% of a plan window' }, 400)
@@ -199,7 +201,22 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
       )
     )
       return c.json({ error: 'Model names are short strings' }, 400)
+    // ACP (acp.ts) exists for Gemini and Copilot only; null puts an account back on its CLI
+    if (
+      b.transport &&
+      Object.entries(b.transport).some(
+        ([p, v]) =>
+          !isAccount(p) ||
+          (v !== null && v !== 'cli' && v !== 'acp') ||
+          (v === 'acp' && !ACP_KINDS.includes(accountOf(p).kind)),
+      )
+    )
+      return c.json({ error: 'ACP is for Gemini and Copilot accounts; the rest run on their CLI' }, 400)
     const prev = userConfig().providers ?? {}
+    const transport: Record<string, 'cli' | 'acp'> = { ...prev.transport }
+    for (const [k, v] of Object.entries(b.transport ?? {}))
+      if (v == null || v === 'cli') delete transport[k]
+      else transport[k] = v
     const budgets: Record<string, number> = { ...prev.budgets }
     for (const [k, v] of Object.entries(b.budgets ?? {}))
       if (v == null) delete budgets[k]
@@ -217,6 +234,7 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
         ...(b.fallback && { fallback: b.fallback }),
         ...(b.budgets && { budgets }),
         ...(b.models && { models }),
+        ...(b.transport && { transport }),
         ...(b.stopAt !== undefined && { stopAt: b.stopAt }),
       },
     })
