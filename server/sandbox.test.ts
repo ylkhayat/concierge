@@ -34,10 +34,9 @@ const done = (c: import('node:child_process').ChildProcess) =>
     c.stdin?.end('in')
     c.on('close', (code) => res({ out, err, code }))
   })
-const set = (sandbox?: 'off' | 'log' | 'on', hosts?: string[]) => {
+const set = (sandbox?: 'log' | 'enforce', hosts?: string[]) => {
   config.sandbox = sandbox
   config.sandboxHosts = hosts
-  delete process.env.CONCIERGE_SANDBOX
   resetSandboxForTest()
 }
 
@@ -74,8 +73,21 @@ function fakeManager(calls: Call[], lists: Map<string, string[]>, asks: string[]
   }
 }
 
-test('off: launch IS startChild: the same argv, env and signal, and the same child behaviour', async () => {
-  set('off')
+test('the default is log mode, and it always goes through the sandbox: launch never skips the wrapper', async () => {
+  set(undefined)
+  assert.equal(sandboxMode(), 'log')
+  const calls: Call[] = []
+  deps.load = async () => fakeManager(calls, new Map()) as any
+  const r = await done(launch('claude', process.execPath, [CLI, 'x'], { env: {}, stdio: ['pipe', 'pipe', 'pipe'] }))
+  assert.equal(calls.length, 1)
+  assert.match(r.err, /\[sandbox\] log mode/)
+})
+
+test('an unsandboxed run (init failed) is startChild as it is: the same argv, env and signal, the note aside', async () => {
+  set('log')
+  deps.load = async () => {
+    throw new Error('no bubblewrap')
+  }
   const seen: unknown[][] = []
   const real = deps.startChild
   deps.startChild = ((...a: Parameters<typeof startChild>) => (seen.push(a), real(...a))) as typeof startChild
@@ -84,16 +96,14 @@ test('off: launch IS startChild: the same argv, env and signal, and the same chi
     const env = { PATH: process.env.PATH, TAG: 'x' }
     const o = { cwd: dir, env, signal: ac.signal, stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'] }
     const args = [CLI, 'a b', "it's"]
-    const child = launch('claude', process.execPath, args, o)
-    const viaLaunch = await done(child)
+    const viaLaunch = await done(launch('claude', process.execPath, args, o))
     assert.equal(seen.length, 1)
     assert.equal(seen[0][0], process.execPath)
     assert.equal(seen[0][1], args) // the very same array, untouched
-    assert.equal(seen[0][2], o) // the very same options object
-    const direct = await done(startChild(process.execPath, args, o))
-    assert.deepEqual(viaLaunch, direct)
+    assert.equal((seen[0][2] as typeof o).env, env)
+    assert.equal((seen[0][2] as typeof o).signal, ac.signal)
     assert.deepEqual(JSON.parse(viaLaunch.out), { argv: ['a b', "it's"], tag: 'x', i: 'in' })
-    assert.equal(viaLaunch.err, '') // not a word of its own
+    assert.match(viaLaunch.err, /NOT sandboxed/)
     // a signal ends it the same way
     const sl = launch('claude', process.execPath, ['-e', 'setInterval(()=>{},1000)'], o)
     const closed = new Promise((r) => sl.once('close', (c, s) => r([c, s])))
@@ -104,21 +114,19 @@ test('off: launch IS startChild: the same argv, env and signal, and the same chi
   }
 })
 
-test('config and CONCIERGE_SANDBOX: off unless set; the env wins; junk is off', () => {
+test('config `sandbox`: log unless it is enforce; junk is log', () => {
   set(undefined)
-  assert.equal(sandboxMode(), 'off')
-  set('on')
-  assert.equal(sandboxMode(), 'on')
-  process.env.CONCIERGE_SANDBOX = 'log'
   assert.equal(sandboxMode(), 'log')
-  process.env.CONCIERGE_SANDBOX = 'nonsense'
-  assert.equal(sandboxMode(), 'on')
+  set('enforce')
+  assert.equal(sandboxMode(), 'enforce')
+  set('on' as any)
+  assert.equal(sandboxMode(), 'log')
   set('nonsense' as any)
-  assert.equal(sandboxMode(), 'off')
+  assert.equal(sandboxMode(), 'log')
 })
 
-test('on: the wrapped argv runs, the original does not, with the policy for this run', async () => {
-  set('on', ['example.org'])
+test('enforce: the wrapped argv runs, the original does not, with the policy for this run', async () => {
+  set('enforce', ['example.org'])
   const calls: Call[] = [],
     lists = new Map<string, string[]>()
   const m = fakeManager(calls, lists)
@@ -133,7 +141,7 @@ test('on: the wrapped argv runs, the original does not, with the policy for this
   const r = await done(c)
   assert.equal(r.code, 0)
   assert.deepEqual(JSON.parse(r.out), { argv: ['wrapped'], i: 'in' }) // the wrapper's child ran
-  assert.match(r.err, /\[sandbox\] on:/)
+  assert.match(r.err, /\[sandbox\] enforce:/)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].command, `'${missing}' '-p' 'a '\\''quoted'\\'' prompt' '--add-dir' '/work/other'`)
   // this run's list was registered under an unguessable id, then removed at its end
@@ -145,8 +153,8 @@ test('on: the wrapped argv runs, the original does not, with the policy for this
   assert.ok(calls[0].custom.filesystem.denyRead.includes('/var/run/docker.sock'))
 })
 
-test('on: the host list of this run is registered, with config sandboxHosts added; a refused host is recorded', async () => {
-  set('on', ['example.org'])
+test('enforce: the host list of this run is registered, with config sandboxHosts added; a refused host is recorded', async () => {
+  set('enforce', ['example.org'])
   const calls: Call[] = [],
     lists = new Map<string, string[]>()
   const m = fakeManager(calls, lists)
@@ -163,7 +171,7 @@ test('on: the host list of this run is registered, with config sandboxHosts adde
 })
 
 test('failed init: the run goes on unsandboxed, and its stderr says so', async () => {
-  set('on')
+  set('enforce')
   deps.load = async () => {
     throw new Error('bwrap: no permissions to create new namespace')
   }
@@ -178,7 +186,7 @@ test('failed init: the run goes on unsandboxed, and its stderr says so', async (
 })
 
 test('a command that cannot be wrapped runs unsandboxed with a note', async () => {
-  set('on')
+  set('enforce')
   const m = fakeManager([], new Map())
   m.wrapWithSandboxArgv = async () => {
     throw new Error('boom')
@@ -237,7 +245,7 @@ test('the policy: one table, never the Docker socket, secrets unreadable, hosts 
 test('ACP: the agent started by acpProcess goes through the sandbox too, and its prompt still completes', async () => {
   const { acpProcess } = await import('./acp.ts')
   const { offDeny } = await import('./launch.ts')
-  set('on')
+  set('enforce')
   const calls: Call[] = []
   const m = fakeManager(calls, new Map())
   const fake = join(import.meta.dirname, 'testdata', 'fake-acp-agent.mjs')

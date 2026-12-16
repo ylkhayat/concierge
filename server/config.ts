@@ -68,7 +68,7 @@ export type Config = {
   skillsRepo?: string | string[] // git checkouts of your skills (e.g. ~/.claude, ~/.claude/private): pulled every hour, so a second machine keeps up
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
   level?: 'basic' | 'advanced'
-  sandbox?: 'off' | 'log' | 'on' // agents in a sandbox (sandbox.ts, docs/sandbox.md): egress allowlist and write confinement; unset: off
+  sandbox?: 'log' | 'enforce' // the agent sandbox's mode (sandbox.ts, docs/sandbox.md): log hosts and confine nothing, or enforce the host list and write confinement; unset: log
   sandboxHosts?: string[] // hosts the sandbox lets agents reach, beyond its table (sandbox.ts HOSTS)
   linearDesktop?: boolean // open Linear links in the Linear desktop app (linear://) instead of the browser
   workspaces?: Workspace[] // which halves of the app you use; unset: Review, plus Exec once it has a command

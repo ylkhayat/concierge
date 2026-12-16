@@ -23,6 +23,7 @@ const run = (args: string[], o: { runId?: string } = {}) =>
   new Promise<{ out: string; code: number | null; signal: string | null }>((resolve) => {
     const child = spawnAgent('claude', args, { cwd: tmpdir(), env: base, ...o })
     let out = ''
+    child.on('error', () => {}) // an abort (the soft cap) is an 'error' on the child
     child.stdout.on('data', (c: Buffer) => (out += c))
     child.on('close', (code: number | null, signal: string | null) => resolve({ out, code, signal }))
   })

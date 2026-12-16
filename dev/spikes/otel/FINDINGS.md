@@ -1,6 +1,6 @@
 # OTLP receiver spike
 
-Code: `server/otel.ts`, tests `server/otel.test.ts`. Not wired in. Docs were read on 2026-12-16; nothing was run against a real CLI (no logins, no model calls). Installed here: Claude Code 2.1.347, Copilot CLI 1.0.65 (`copilot --help` lists a "Monitoring with OpenTelemetry" topic); `codex` and `gemini` are not installed.
+Code: `server/otel.ts`, tests `server/otel.test.ts`. Since wired in (server/telemetry.ts, always on). Docs were read on 2026-12-16; nothing was run against a real CLI (no logins, no model calls). Installed here: Claude Code 2.1.347, Copilot CLI 1.0.65 (`copilot --help` lists a "Monitoring with OpenTelemetry" topic); `codex` and `gemini` are not installed.
 
 ## Per CLI
 

@@ -1,5 +1,5 @@
 // --- GitHub webhooks, set up from Settings → Machines (hooks.ts, hookSetup.ts) -----------------------------------------
-import { initSandbox, sandboxOn } from '../sandbox.ts'
+import { initSandbox } from '../sandbox.ts'
 import { linkStoreTypes, writeGate } from '../gate.ts'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { watch as fsWatch } from 'node:fs'
@@ -125,7 +125,7 @@ export function startWebhookSetup() {
   // the hooks routes: server/routes/hooks.ts
   hooksRoutes(app, { hookPort, hooked, keepKey, startHooks, whoseKey })
   void startTelemetry().catch(() => {}) // OpenTelemetry from agent runs (telemetry.ts); failing to listen never stops a run
-  if (sandboxOn()) void initSandbox() // the agent sandbox (sandbox.ts), only when switched on; it failing never stops a run
+  void initSandbox() // the agent sandbox (sandbox.ts); it failing never stops a run
   every('shared keys', () => sharedChanged(applyShared()), 30_000)
   void writeGate()
     .then(() => linkStoreTypes([WORK_DIR, STATE_DIR, ...(CLONES ? [CLONES] : [])], Object.values(config.repos)))
