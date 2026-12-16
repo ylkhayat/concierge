@@ -1144,7 +1144,6 @@ export function NextPrThread(given: PrThreadProps) {
         recommended: d.recommended,
         steps: (d.steps ?? []).map((s) => s.text),
       })),
-      stack: stack?.map((s) => ({ number: s.number, title: s.title, here: s.number === pr.number })),
       write: {
         business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() },
         technical: { label: 'Write it', go: () => void write.run() },
