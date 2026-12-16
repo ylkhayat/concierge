@@ -1,16 +1,15 @@
 // Worktrees across the watched repos: what each one is, whether it can go, and one call to remove those that can.
 // Never loses work: anything with uncommitted changes, commits not on a remote (whose changes haven't landed another way), recent activity, a running crit or an
 // open PR's review stays. Only the folder goes; branches are kept, and a detached HEAD is kept under refs/concierge/kept/.
-import { execFile } from 'node:child_process'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 import { CRIT_DIR } from './crit.ts'
 import { fill, formerRepos, WT_DIR } from './config.ts'
 import { config, state, type Pr } from './store.ts'
 import { STATE_DIR } from './paths.ts'
 
-const run = promisify(execFile)
+const run = capture
 const git = (cwd: string, ...args: string[]) =>
   run('git', ['-C', cwd, ...args], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).then(
     (r) => r.stdout,

@@ -1,19 +1,18 @@
 // First-run onboarding: check the tools, find local checkouts, suggest repos, install the skills from the skill source.
 import { fleet } from './fleet.ts'
 import { assertCommand } from './publish.ts'
-import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { access, lstat, mkdir, readdir, readFile, readlink, rm, stat, symlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 import { config, configured, repoPath, WORK_DIR } from './config.ts'
 import { STATE_DIR } from './paths.ts'
 import { CONCIERGE_SKILLS, ownHomes, refreshSkills } from './agentHome.ts'
 import { forgetSkillScan } from './skillScan.ts'
 import { getMe, myRepos, repoByName, searchRepos, type RepoHit } from './github.ts'
 
-const run = promisify(execFile)
+const run = capture
 import { CLAUDE_HOME } from './agentHome.ts'
 const SKILLS_DIR = join(homedir(), '.claude', 'skills')
 

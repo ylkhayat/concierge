@@ -1,10 +1,9 @@
 // Who the agents commit as, when nobody said (GIT_AUTHOR_NAME/EMAIL, or a git config of your own): the GitHub account
 // you signed in with, with its private noreply address. Set once the token is there (onboarding's sign-in, or a key
 // another machine set), never over a name or email already configured.
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 
-const run = promisify(execFile)
+const run = capture
 const get = (k: string) =>
   run('git', ['config', '--global', '--get', k], { timeout: 5000 }).then(
     (r) => r.stdout.trim(),

@@ -1,9 +1,8 @@
 // The agents' worktree pool as it is now (gate.ts POOL_SCRIPT keeps it): which worktree each one is, what it holds and
 // whether a run has it, on this machine and every other one, so the Circuit can show where each PR is being worked.
-import { execFile } from 'node:child_process'
 import { readdir, readFile, readlink, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 import { WT_DIR } from './config.ts'
 import { fleet } from './fleet.ts'
 import { BOOT } from './gate.ts'
@@ -24,7 +23,7 @@ export type Slot = {
   for?: string[]
   adhoc?: boolean
 } // adhoc: a worktree the agent made itself (a review skill's), outside the pool; for: the branches it's taken for (a Publish: the stack's)
-const run = promisify(execFile)
+const run = capture
 
 // the runs with a process on this machine: every CONCIERGE_RUN in /proc (Linux, where agents run). Elsewhere none is
 // known, so a lease counts as held (what the script does too, for 12 hours)

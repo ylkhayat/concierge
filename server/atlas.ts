@@ -1,10 +1,9 @@
 // Deterministic facts about a repo at a commit: tree, diff, import graph. No LLM here.
-import { execFile } from 'node:child_process'
 import { existsSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 
-const run = promisify(execFile)
+const run = capture
 // never wait on a prompt, and never hang: a fetch of a branch deleted on merge once held a slot for an hour
 const gitOnce = async (repo: string, args: string[]) =>
   (
