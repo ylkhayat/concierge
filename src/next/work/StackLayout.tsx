@@ -7,6 +7,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
 import type { CardView } from '../../../server/discussions.ts'
+import type { Domain } from '../../../server/domain.ts'
 import { useAct } from '../../act.ts'
 import { useArm } from '../../arm.tsx'
 import { ActivityFeed } from '../../components/ActivityFeed.tsx'
@@ -14,7 +15,8 @@ import type { MenuItem } from '../../design/Menu.tsx'
 import type { StatusTone } from '../../design/StateBadge.tsx'
 import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
 import { useFeed } from '../../live.ts'
-import { explainPath, useApi } from '../../query.ts'
+import { explainPath, refresh, useApi } from '../../query.ts'
+import { COST } from '../../thread/cards.ts'
 import { useDiscussions, useWork, useWorkFeed, withTurns, type Discussions } from '../../thread/Discussion.tsx'
 import { Board } from './Board.tsx'
 import { concernsOf } from './feedback.ts'
@@ -111,6 +113,12 @@ export function StackLayout<Id extends string>({
   const write = useAct((fresh?: boolean) =>
     (api('/discussions/refresh', { target, member, fresh: !!fresh }) as Promise<Discussions>).then(talks.set),
   )
+  // the product lens of the whole stack, one for all its PRs (written on request)
+  const domainPath = bottom && `/stacks/domain?pr=${enc(bottom.id)}`
+  const dom = useApi<{ domain: Domain | null; writing?: boolean }>(lens === 'business' ? domainPath : undefined)
+  const writeDomain = useAct(() => api('/stacks/domain', { pr: bottom?.id }), {
+    onDone: () => domainPath && refresh(domainPath),
+  })
   const intent = viewOf<Intent>(talks.d?.intent),
     understanding = viewOf<Understanding>(talks.d?.understanding)
   const nodes = useMemo(() => {
@@ -122,19 +130,23 @@ export function StackLayout<Id extends string>({
       title: name,
       intent,
       understanding,
+      domain: dom.data?.domain,
       checks: red,
       ci: red.length ? 'fail' : members.every((p) => p.ci?.state === 'success') ? 'ok' : undefined,
       forwardPanel: true,
       forward: [],
       stack: members.map((p) => ({ number: p.number, title: p.title, here: false })),
-      write: { technical: { label: 'Write it', go: () => void write.run() } },
+      write: {
+        business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() },
+        technical: { label: 'Write it', go: () => void write.run() },
+      },
     })
     // each PR's open threads, named by their PR so two PRs' threads never read as one
     const concerns = members.flatMap((p) =>
       concernsOf(p).map((c) => ({ ...c, key: `${p.number}:${c.key}`, words: `#${p.number} ${c.words}` })),
     )
     return mapNodes(root, concerns, lens).nodes
-  }, [lens, name, intent, understanding, members]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lens, name, intent, understanding, members, dom.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const send = useSend()
   const pair = useArm()
   const card = {

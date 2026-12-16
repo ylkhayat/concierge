@@ -724,3 +724,31 @@ test('r37: a card is one rectangle: its head and body fit in it, siblings never 
       }
     }
 })
+
+test('a stacked work keeps Problem → Solution → Outcome side by side, its stack a band under them', () => {
+  const stack = [
+    { number: 1, title: 'feat: a', here: true },
+    { number: 2, title: 'feat: b', here: false },
+  ]
+  const r = mapOf({
+    lens: 'technical',
+    title: 'feat: x',
+    intent: intent as never,
+    understanding: understanding as never,
+    stack,
+  })
+  for (const w of [900, 1250, 1700]) {
+    const l = layoutMap(
+      treeOf(mapNodes(r, [], 'technical').nodes),
+      { open: new Set(), closed: new Set() },
+      { w, h: 820 },
+    )
+    const at = (k: string) => l.items.find((i) => i.id === k)!
+    assert.equal(at('problem').y, at('solution').y, `${w}: one row`)
+    assert.equal(at('solution').y, at('outcome').y, `${w}: one row`)
+    assert.ok(at('problem').x < at('solution').x && at('solution').x < at('outcome').x, `${w}: in order`)
+    const low = Math.max(...['problem', 'solution', 'outcome'].map((k) => at(k).y + at(k).h))
+    assert.ok(at('stack').y >= low, `${w}: the stack under them`)
+    assert.ok(at('stack').y + at('stack').h <= 820, `${w}: on the board`)
+  }
+})

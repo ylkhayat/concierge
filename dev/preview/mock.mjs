@@ -1575,6 +1575,14 @@ http
         explained: true,
       })
     if (/^\/prs\/[^/]+\/domain$/.test(p) && req.method === 'POST') return json(res, { ok: true })
+    // a whole stack's product lens: written (MOCK_NODOMAIN=1: none yet)
+    if (p === '/stacks/domain')
+      return json(
+        res,
+        req.method === 'POST'
+          ? { ok: true }
+          : { domain: process.env.MOCK_NODOMAIN ? null : mockDomain, stale: false, writing: false },
+      )
     if (p === '/visuals')
       return json(res, {
         joined: true,
