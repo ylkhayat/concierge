@@ -1,27 +1,18 @@
-// How a stack's run works is a skill's, not Concierge's: drive-stack (or the one Settings names), yours when you have
-// it, else the one Concierge ships in skills/drive-stack. Concierge keeps only what it reads the run by (stackContract).
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { skillExists } from './setup.ts'
+// How a stack's run works is a skill's (Settings → Skills: Stack run, drive-stack unless you pick another), as for
+// every feature (method.ts). Concierge keeps only what it reads the run by and lands its work with (stackContract).
 import { REPLIES_NOTE } from './replies.ts'
-import { config } from './store.ts'
-
-export const BUNDLED = join(import.meta.dirname, '..', 'skills', 'drive-stack', 'SKILL.md')
-export const stackSkillName = () => config.agent?.driveStack?.trim().replace(/^\//, '') || 'drive-stack'
-/** A skill's text without its front matter. */
-export const bodyOf = (md: string) => md.replace(/^---\n[\s\S]*?\n---\n/, '').trim()
+import { skillBody, skillFor } from './method.ts'
 
 /**
- * The line that tells the run how to work: use the skill when the agents can load it; else (a skill the machine
- * doesn't have, a native install without it) the shipped skill's own text, so the run never goes without one.
+ * How the run works: the picked skill's own instructions. Missing on this machine, one line says what the skill would,
+ * and the run still goes (Settings → Skills names it as missing).
  */
-export async function stackSkillLine(has = skillExists, read = (f: string) => readFile(f, 'utf8')): Promise<string> {
-  const name = stackSkillName()
-  if (await has(`/${name}`)) return `Use the ${name} skill.`
-  const text = await read(BUNDLED).then(bodyOf, () => '')
+export async function stackSkillLine(body = (n: string) => skillBody(n)): Promise<string> {
+  const name = skillFor('driveStack')
+  const text = await body(name).catch(() => '')
   return text
-    ? `Work the stack this way (the drive-stack skill Concierge ships):\n\n${text}`
-    : 'Work the stack as one group: every PR read first, its feedback grouped and checked for contradictions, each PR fixed once.'
+    ? `How to work this stack (the ${name} skill):\n\n${text}`
+    : `Work the stack as one group (the ${name} skill isn't installed here): the PRs' own open items first, filtered and grouped so no two changes contradict, each PR fixed once, no branch moved before the land.`
 }
 
 /**
@@ -37,5 +28,5 @@ export const stackContract = () =>
     "- Say how each PR stands the moment it changes, on a line of its own, exactly one of: `PR #<n>: working`, `PR #<n>: marked <sha>`, `PR #<n>: checked <sha>`, `PR #<n>: check failed: <why>`, `PR #<n>: nothing to change`, `PR #<n>: needs you: <the question>? (a) <option>, or (b) <option>. My pick: <option>`. Your final message repeats each PR's last line.",
     "- You drive every PR of this stack: work said for #N's agent is yours (never a HANDOVER line). New work that isn't a fix of these PRs (a feature, new branches) is never refused: hand it over, one line per ticket, `HANDOVER <TICKET-ID>: <the brief>` (the brief on the next lines until a blank one), in build order.",
     "- Helpers' reports wake you: never sleep, poll or start a background command to wait for them. Claude Code runs at most 20 helpers at once.",
-    "- Publish is the person's button, always offered: never ask them to publish, push, merge or rebase. When only Publish is left, end with `STACK done`. Then close with your next moves (the deck-next directions in your instructions): each a step from the set (the stack's Smart publish is a publish step; link-stack, smart-rebase and straighten-stack are action steps for the whole stack; a PR beside the line, two on one base, is straighten-stack); a question for the person is a decide step, never only prose.",
+    "- Publish is the person's button, always offered: never ask them to publish, push, merge or rebase. End with exactly one line of its own: `STACK done` (every PR with work is checked and marked; only Publish is left) or `STACK needs you: <one question, its options and your pick>`. Someone else's PR is never changed: draft a comment for its author instead. Then close with your next moves (the deck-next directions in your instructions): each a step from the set (the stack's Smart publish is a publish step; link-stack, smart-rebase and straighten-stack are action steps for the whole stack; a PR beside the line, two on one base, is straighten-stack); a question for the person is a decide step, never only prose.",
   ].join('\n')

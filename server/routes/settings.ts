@@ -69,7 +69,6 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       review?: string
       revise?: string
       stack?: string
-      driveStack?: string
       workspaces?: Workspace[]
       linearDesktop?: boolean
       terminal?: string
@@ -265,10 +264,9 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
         skillSources: [...new Set(b.skillSources.map((u) => u.trim().replace(/\/$/, '')))],
         skillSource: undefined,
       }),
-      ...((b.review || b.revise || b.stack !== undefined || b.driveStack !== undefined) && {
+      ...((b.review || b.revise || b.stack !== undefined) && {
         agent: {
           ...(b.stack !== undefined && { stack: b.stack.trim() }),
-          ...(b.driveStack !== undefined && { driveStack: b.driveStack.trim() || undefined }),
           ...(b.review && { review: { ...prev?.review, command: b.review.trim() } }),
           ...(b.revise && { revise: { ...prev?.revise, command: b.revise.trim() } }),
         },

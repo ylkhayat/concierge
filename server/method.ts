@@ -26,6 +26,11 @@ export const FEATURES = {
     label: 'Stack answer',
     hint: "Boiling down what a stack's agents wait on into a few decisions and steps",
   },
+  driveStack: {
+    skill: 'drive-stack',
+    label: 'Stack run',
+    hint: 'How one agent works a whole stack of pull requests: what it reads, groups and fixes',
+  },
   stackCheck: { skill: 'check-stack', label: 'Stack check', hint: 'Whether the PRs of a stack agree with each other' },
   turns: { skill: 'pr-turns', label: 'PR turns', hint: 'How a PR changed direction with a push' },
   intent: { skill: 'settle-intent', label: 'Intent', hint: 'Settling what AI-built work is meant to do' },

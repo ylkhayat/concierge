@@ -1,36 +1,30 @@
-// How a stack is worked is a skill's: Concierge names it when the agents have it, ships its own otherwise, and keeps
-// only the rules it reads the run by.
+// How a stack is worked is a skill's (Settings → Skills: Stack run); Concierge keeps only the rules it reads the run by.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { config } from './config.ts'
-import { BUNDLED, bodyOf, stackContract, stackSkillLine } from './stackSkill.ts'
+import { FEATURES } from './method.ts'
+import { stackContract, stackSkillLine } from './stackSkill.ts'
 
-test('a skill the agents have is named, not pasted', async () => {
-  assert.equal(await stackSkillLine(async (c) => c === '/drive-stack'), 'Use the drive-stack skill.')
+test('the stack run is a feature of Settings → Skills, drive-stack by default', () => {
+  assert.equal(FEATURES.driveStack.skill, 'drive-stack')
 })
 
-test('the skill Settings names is the one used', async () => {
-  const was = config.agent.driveStack
-  config.agent.driveStack = '/our-stacks'
+test("the picked skill's own instructions go in the prompt", async () => {
+  const was = config.skills
+  config.skills = { ...was, driveStack: 'our-stacks' }
   try {
-    assert.equal(await stackSkillLine(async (c) => c === '/our-stacks'), 'Use the our-stacks skill.')
+    const line = await stackSkillLine(async (n) => (n === 'our-stacks' ? 'Read the PRs first.' : ''))
+    assert.equal(line, 'How to work this stack (the our-stacks skill):\n\nRead the PRs first.')
   } finally {
-    config.agent.driveStack = was
+    config.skills = was
   }
 })
 
-test("without one, the shipped skill's own text goes in the prompt, front matter left out", async () => {
-  const line = await stackSkillLine(async () => false)
-  assert.match(line, /^Work the stack this way/)
-  assert.match(line, /## 2\. Filter/)
-  assert.doesNotMatch(line, /^name: drive-stack/m)
-})
-
-test('the shipped skill is a skill: front matter with its name and a description', () => {
-  const md = readFileSync(BUNDLED, 'utf8')
-  assert.match(md, /^---\nname: drive-stack\ndescription: .+\n---\n/)
-  assert.ok(bodyOf(md).startsWith('# Drive a stack'))
+test('without the skill on this machine, the run still goes, told the gist and that the skill is missing', async () => {
+  const line = await stackSkillLine(async () => {
+    throw new Error('missing')
+  })
+  assert.match(line, /drive-stack skill isn't installed here/)
 })
 
 test("the contract keeps what Concierge reads, and none of the skill's way of working", () => {
@@ -41,8 +35,9 @@ test("the contract keeps what Concierge reads, and none of the skill's way of wo
     'deck-replies',
     'PR #<n>: marked <sha>',
     'STACK done',
+    'STACK needs you:',
     'HANDOVER <TICKET-ID>',
   ])
     assert.ok(c.includes(must), must)
-  for (const not of ['Fan out', 'checker helper', 'nx affected']) assert.ok(!c.includes(not), not)
+  for (const not of ['Fan out', 'checker', 'nx affected', 'lowest PR']) assert.ok(!c.includes(not), not)
 })
