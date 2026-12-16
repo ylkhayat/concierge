@@ -7,7 +7,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { LiveUpdates } from '../components/LiveUpdates.tsx'
 import { MachinesSettings } from '../components/MachinesSettings.tsx'
 import { SETTINGS_SUB } from '../settingsIndex.ts'
-import { Access, JoinRequests, MachineKey, Machines, Tailnet, Update } from './Machines.tsx'
+import { Access, BackupKey, JoinRequests, MachineKey, Machines, Tailnet, Update } from './Machines.tsx'
 import type { Toast } from './shared.ts'
 
 const SUBS = ['machines', 'access', 'updates', 'live', 'network'] as const
@@ -57,6 +57,7 @@ export function MachinesPage({ toast }: { toast: Toast }) {
         <>
           <Machines />
           <MachineKey />
+          <BackupKey />
           <Tailnet />
         </>
       )}

@@ -1,6 +1,7 @@
 import { bodyOf } from './validate.ts'
 import { LevelReset } from '../../shared/api.ts'
 import { customs, levelOf, resetOf } from '../level.ts'
+import { recipientOf, secretsNote } from '../secretsBackup.ts'
 import type { Hono as App } from 'hono'
 import { FEATURES, TRACKS, skillFor, skillPath } from '../method.ts'
 
@@ -144,6 +145,9 @@ export const setupView = async (light = false, fresh = false) => {
       linearDesktop: !!config.linearDesktop,
       // Basic or Advanced, and the settings made in Advanced that still apply (level.ts)
       level: levelOf(),
+      // a public age key the keys file is encrypted to in backups, and the quiet note while there is none (secretsBackup.ts)
+      secretsRecipient: recipientOf(userConfig()) ?? '',
+      secretsNote: secretsNote(userConfig()),
       customs: customs(userConfig(), state.settings),
       terminal: config.terminal,
       compliance: config.compliance ?? {},

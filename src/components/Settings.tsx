@@ -46,7 +46,7 @@ import { Skills } from '../settings/Skills.tsx'
 import { Workflows, WorkflowCards, RolesSettings } from '../settings/Workflows.tsx'
 import { ComplianceSettings } from '../settings/Compliance.tsx'
 import { DailyBudget, Exec, Usage } from '../settings/Limits.tsx'
-import { Access, Update, JoinRequests, MachineKey, Machines, Tailnet } from '../settings/Machines.tsx'
+import { Access, Update, JoinRequests, MachineKey, BackupKey, Machines, Tailnet } from '../settings/Machines.tsx'
 import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
 import { HowItWorksNext } from '../settings/HowItWorksNext.tsx'
@@ -610,6 +610,7 @@ export function SettingsDialog({
                             <JoinRequests />
                             <Machines />
                             <MachineKey />
+                            <BackupKey />
                             <Tailnet />
                           </div>
                         </details>

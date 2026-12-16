@@ -110,6 +110,8 @@ export const ConfigBody = v.looseObject({
   ),
   /** Basic or Advanced (server/level.ts) */
   level: v.optional(v.picklist(['basic', 'advanced'])),
+  /** A public age key (age1...) the keys file is encrypted to in backups; empty takes it away (server/secretsBackup.ts) */
+  secretsRecipient: v.optional(v.pipe(v.string(), v.regex(/^(age1[a-z0-9]+)?$/), v.maxLength(2000))),
   terminal: text,
   explainBudgetUsd: v.optional(v.number()),
   exec: some,
