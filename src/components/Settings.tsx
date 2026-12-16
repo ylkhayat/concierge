@@ -44,7 +44,7 @@ import { Repositories } from '../settings/Repos.tsx'
 import { Skills } from '../settings/Skills.tsx'
 import { Workflows, WorkflowCards, RolesSettings } from '../settings/Workflows.tsx'
 import { ComplianceSettings } from '../settings/Compliance.tsx'
-import { Exec, Usage } from '../settings/Limits.tsx'
+import { DailyBudget, Exec, Usage } from '../settings/Limits.tsx'
 import { Access, Update, JoinRequests, MachineKey, Machines, Tailnet } from '../settings/Machines.tsx'
 import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
@@ -518,6 +518,8 @@ export function SettingsDialog({
                     {tab === 'roles' && <RolesSettings />}
                     {tab === 'accounts' && <Agents toast={toast} onConnections={() => go('connections')} />}
                     {tab === 'compliance' && <ComplianceSettings setup={setup} saveConfig={saveConfig} toast={toast} />}
+                    {/* Basic: the one limit it keeps, beside what the runs cost */}
+                    {tab === 'spend' && basic && <DailyBudget health={health} save={save} alone />}
                     {tab === 'spend' && (
                       <Usage part="numbers" health={health} setup={setup} save={save} saveConfig={saveConfig} />
                     )}

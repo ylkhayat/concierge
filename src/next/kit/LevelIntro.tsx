@@ -3,8 +3,7 @@
 import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../../design/Button.tsx'
-import { useBasic, type Custom } from '../../level.ts'
-import { useApi } from '../../query.ts'
+import { useBasic } from '../../level.ts'
 import { useLevelSwitch } from './LevelSwitch.tsx'
 
 const SEEN = 'level-intro'
@@ -19,7 +18,6 @@ const seen = () => {
 export function LevelIntro() {
   const basic = useBasic()
   const [gone, setGone] = useState(seen)
-  const kept = useApi<{ customs: Custom[] }>('/level', { enabled: basic && !gone }).data?.customs.length ?? 0
   const done = () => {
     try {
       localStorage.setItem(SEEN, '1')
@@ -33,13 +31,8 @@ export function LevelIntro() {
       <p className="flex gap-2.5 text-fg-1">
         <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" />
         <span>
-          Concierge starts in Basic now: it decides the rest.
-          {kept > 0 && (
-            <span className="text-fg-3">
-              {' '}
-              Your {kept} custom setting{kept === 1 ? '' : 's'} still apply.
-            </span>
-          )}
+          Concierge starts in Basic now: it decides the rest.{' '}
+          <span className="text-fg-3">Anything you set in Advanced still applies.</span>
         </span>
       </p>
       <div className="mt-1.5 flex justify-end gap-1">
