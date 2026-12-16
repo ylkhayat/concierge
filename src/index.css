@@ -504,6 +504,47 @@ dialog.palette::backdrop {
     inset 0 0 0 1px color-mix(in oklch, var(--sel-tint, var(--accent)) 40%, transparent),
     var(--e1);
 }
+/* a stack in a list (next/inbox/Rows.tsx): one group, a line that opens it and its PRs on one spine. Its page open, the
+   whole group is the selection: one wash, no outline; a PR of it opened is its own selected row inside */
+.stack-group {
+  border-radius: var(--radius-card);
+}
+.stack-group[data-open] {
+  background: color-mix(in oklab, var(--accent) 9%, var(--surface-1));
+}
+.stack-head {
+  color: var(--fg-3);
+}
+.stack-head:hover {
+  background: var(--color-hover);
+  color: var(--fg-1);
+}
+.stack-head-sub {
+  color: var(--fg-4);
+}
+.stack-group[data-open] .stack-head {
+  color: var(--fg-1);
+}
+.stack-group[data-open] .stack-head > svg:first-child {
+  color: var(--accent-text);
+}
+.stack-spine {
+  position: relative;
+  padding-left: 0.5rem;
+}
+.stack-spine::before {
+  content: '';
+  position: absolute;
+  top: 0.625rem;
+  bottom: 0.625rem;
+  left: 0.3125rem;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+.stack-group[data-open] .stack-spine::before {
+  background: color-mix(in oklch, var(--accent) 55%, transparent);
+}
 /* a click lights its row at once, in the click's frame (the row it leaves still fades back) */
 .sel-row,
 .sel-row .transition-colors {
