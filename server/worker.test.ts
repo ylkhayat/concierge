@@ -1,4 +1,4 @@
-process.env.DECK_BEAT_MS = '40' // beats every 40ms here, silence after 180ms
+import './worker-fast-beat.ts' // must stay first: sets the beat before worker.ts reads it
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
