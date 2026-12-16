@@ -8,6 +8,7 @@ import { mayPublish, offEnv } from './publish.ts'
 import { offDeny } from './launch.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { startChild } from './proc.ts'
+import { capOf, runIdOf, telemetryEnv, telemetryOn, telemetryPort, watchRun } from './telemetry.ts'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -1201,18 +1202,32 @@ export type AgentProcess = Pick<ChildProcess, 'kill' | 'pid'> &
  * the prompt (a slash command turned into its skill's file, the system prompt in front) on stdin, and its events as
  * Claude's stream lines; `close` comes only after the last of them.
  */
-export function spawnAgent(
-  p: ProviderId,
-  args: string[],
-  opts: {
-    cwd: string
-    env?: NodeJS.ProcessEnv
-    stdin?: boolean
-    signal?: AbortSignal
-    purpose?: string
-    publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
-  },
-): AgentProcess {
+export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): AgentProcess {
+  // OpenTelemetry (telemetry.ts), only when switched on and listening, and only for a CLI that has env for it: that
+  // child's env gains envForRun's, and the run is watched so its live cost can stop it past its own cap. Otherwise
+  // this is spawnProcess, untouched (no env change, no signal change).
+  const run = telemetryRunEnv(opts.runId, kindOf(p))
+  if (!run) return spawnProcess(p, args, opts)
+  const ctrl = new AbortController()
+  const child = spawnProcess(p, args, {
+    ...opts,
+    env: { ...(opts.env ?? process.env), ...run.env },
+    signal: opts.signal ? AbortSignal.any([opts.signal, ctrl.signal]) : ctrl.signal,
+  })
+  const stop = watchRun(run.id, { provider: p, kind: kindOf(p), capUsd: capOf(args), abort: () => ctrl.abort() })
+  child.once('close', stop)
+  return child
+}
+type AgentOpts = {
+  cwd: string
+  env?: NodeJS.ProcessEnv
+  stdin?: boolean
+  signal?: AbortSignal
+  purpose?: string
+  publish?: boolean // whether this run may publish (publish.ts); left out: what the switch says now (no click's grant)
+  runId?: string // the run this child works for (telemetry.ts tags its numbers with it); left out: a new one
+}
+function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProcess {
   // stdin stays open only for a run that takes messages mid-way (runAgent): `claude -p` otherwise waits for it to end
   const stdio: ['pipe' | 'ignore', 'pipe', 'pipe'] = [opts.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe']
   // publishing (publish.ts): without the right, gh and git that never send, its pre-push refusing, no service key it would
@@ -1454,4 +1469,12 @@ export async function readCodexWindows() {
       }
     }
   }
+}
+
+/** The id and env to run a child under OpenTelemetry; nothing when it is off, not listening, or the CLI has no env for it. */
+function telemetryRunEnv(runId: string | undefined, kind: string) {
+  if (!telemetryOn() || !telemetryPort()) return
+  const id = runIdOf(runId),
+    env = telemetryEnv(id, kind)
+  return Object.keys(env).length ? { id, env } : undefined
 }

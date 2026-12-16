@@ -71,6 +71,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       stack?: string
       workspaces?: Workspace[]
       linearDesktop?: boolean
+      telemetry?: 'off' | 'on'
       level?: 'basic' | 'advanced'
       terminal?: string
       explainBudgetUsd?: number
@@ -252,6 +253,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       ...(b.terminal && { terminal: b.terminal as 'Terminal' | 'iTerm' }),
       ...(b.workspaces && { workspaces: [...new Set(b.workspaces)] }),
       ...(typeof b.linearDesktop === 'boolean' && { linearDesktop: b.linearDesktop }),
+      ...((b.telemetry === 'off' || b.telemetry === 'on') && { telemetry: b.telemetry }),
       ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),
       ...(b.exec && { exec: b.exec }),
