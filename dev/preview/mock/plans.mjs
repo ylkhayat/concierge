@@ -46,6 +46,11 @@ export const plan = {
     },
     { q: 'Can the owner pause their own seat?', options: ['Yes', 'No'], pick: 1 },
   ],
+  // the decisions still open (server/planOps.ts tbd)
+  tbd: [
+    { what: 'Who builds it', under: 'g' },
+    { what: 'Who owns the GDPR review', under: 'e3' },
+  ],
   suggest: [
     'Fit it to the 3-week appetite',
     'Add acceptance criteria to the billing tickets',
@@ -66,7 +71,7 @@ export const plan = {
       state: { name: 'In Progress', type: 'started' },
       assignee: 'Mira Okafor',
     }),
-    t('t3', 'Admin filters paused members in the team list', 'e1', { priority: 2, estimate: 2 }),
+    t('t3', 'Admin filters paused members in the team list', 'e1', { priority: 2, estimate: 2, moscow: 'could' }),
     { id: 'e2', kind: 'epic', title: 'Billing follows the pause', parent: 'g', priority: 1 },
     t('t4', "Paused seat isn't billed from the next cycle", 'e2', { priority: 1, estimate: 5 }),
     t('t5', 'Resuming mid-cycle charges a prorated amount', 'e2', {
@@ -75,8 +80,8 @@ export const plan = {
       refine: 'Proration rule not decided',
     }),
     { id: 'e3', kind: 'epic', title: 'Everyone knows what happened', parent: 'g', priority: 3 },
-    t('t6', 'Member is emailed when paused or resumed', 'e3', { priority: 3 }),
-    t('t7', 'Pause and resume show in the activity history', 'e3', { priority: 3, estimate: 1 }),
+    t('t6', 'Member is emailed when paused or resumed', 'e3', { priority: 3, moscow: 'should', assignee: 'TBD' }),
+    t('t7', 'Pause and resume show in the activity history', 'e3', { priority: 3, estimate: 1, moscow: 'could' }),
   ],
   messages: [
     { who: 'you', text: 'Break this down.', at: new Date(now - 60e3).toISOString() },

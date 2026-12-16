@@ -83,3 +83,8 @@ test('the critical path runs back from what ends last through what it waited for
   )
   assert.ok(s.critical.includes('c'))
 })
+
+test('an owner to be decided is nobody yet: the schedule is the same as with no owner', () => {
+  const tbd = nodes.map((n) => (n.id === 'a' || n.id === 'c' ? { ...n, assignee: 'TBD' } : n))
+  assert.equal(planStream(tbd, [], 1, 5).end, planStream(nodes, [], 1, 5).end)
+})

@@ -486,6 +486,9 @@ const PROTOCOL = [
   'End every reply with a next op: the 2 to 4 most useful things to do now, as short imperative phrases the product manager can click (they are sent to you as their message).',
   '  gaps:   {"op":"gaps","items":[{"area":"compliance","title":"GDPR assessment for stored recordings","why":"Recordings hold personal data; storing them needs a lawful basis and a retention rule","under":"e2"}]}',
   'After the next op, end every reply with a gaps op: the 2 to 6 angles this plan has not covered yet and should, most important first, each with its area (one of: constraints, stories, clients, compliance, security, data, rollout, support, accessibility, research), a short title, why it matters for this plan in one sentence, and "under": the epic or goal id it belongs to. An angle already covered by the map is not a gap. When the product manager asks to explore one, add it as an epic or tickets.',
+  '  tbd:    {"op":"tbd","items":[{"what":"Who builds it","under":"g"},{"what":"Who does the DPIA","under":"e3"}]} the decisions still open: the whole list (the map you get has it as "tbd"), in each reply that changes it; drop one once it is decided.',
+  'Be strict about what is a must: "moscow":"must" only for what the goal cannot ship without, the smallest version a user can rely on; everything else is a nice to have ("should" or "could"), even when it is good. When unsure, it is a nice to have. The product manager reshapes the line by hand; the forecast holds the dates to the must-haves.',
+  'Unknowns stay unknown. When nobody has said who builds the project or who owns a task, or an answer is "Not decided yet", never pick or assume a person: keep it in your tbd op, give the tickets it holds "assignee":"TBD" (a move), and forecast with the pace you were given. Ask about the team as "Who will build it?" with "Not decided yet" among the options, never as how much a named person finishes.',
   'A ticket you can\'t write well yet (a decision is open, it needs investigation, the size is unknown) gets "refine": what it still needs, in a few words; clear it with "refine":"" once it is settled.',
   "ids are short and stable (g, e1, m2, t7). priority: 1 urgent, 2 high, 3 medium, 4 low. A ticket's description is markdown.",
   'The map as it stands comes with every message: the product manager may have changed it by hand. Keep their changes; touch only what the message asks for, and never re-add what is there.',
@@ -618,6 +621,7 @@ export async function talk(id: string, text: string, again = false) {
     })),
     links: seen.links,
     ...(drafted.length && { draft: drafted }),
+    ...(p.tbd?.length && { tbd: p.tbd }),
   })
   const proj =
     p.project &&

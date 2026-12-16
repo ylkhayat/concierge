@@ -15,6 +15,7 @@ import {
   Trash2,
   Undo2,
   X,
+  CircleHelp,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
@@ -799,6 +800,28 @@ export function PlanView({
                 onSet={setTried}
                 gh={gh}
               />
+            )}
+            {/* the decisions still open (the planner keeps them, server/planOps.ts tbd): said, not guessed; each opens
+                what it hangs over */}
+            {!!p.tbd?.length && (
+              <div className="flex shrink-0 items-center gap-x-3 overflow-hidden whitespace-nowrap border-b border-line px-4 py-1.5 text-small">
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-wait-text">
+                  <CircleHelp aria-hidden className="size-3.5" />
+                  To be decided
+                </span>
+                {p.tbd.map((t) => (
+                  <Button
+                    key={t.what}
+                    variant="ghost"
+                    size="sm"
+                    disabled={!t.under}
+                    onClick={() => t.under && setSelected(t.under)}
+                    className="min-w-0 truncate"
+                  >
+                    {t.what}
+                  </Button>
+                ))}
+              </div>
             )}
             <div className="relative min-h-56 flex-1">
               {prdOn && !basic ? (

@@ -102,6 +102,9 @@ export type Plan = {
   asks?: { q: string; options: string[]; pick?: number }[]
   suggest?: string[]
   gaps?: Gap[]
+  // the decisions still open, as the planner keeps them (who builds it, who owns a task, a choice nobody made): an
+  // unknown stays one, said and listed, instead of a guess. Each with the goal or epic it hangs over
+  tbd?: { what: string; under?: string }[]
   people?: number
   pace?: number // the forecast's: people on it, and points each finishes a week
   appetite?: { weeks: number; from: string } // how much time the work is worth (Shape Up): the plan fits its scope into it
@@ -140,6 +143,7 @@ export type Op = { turn?: string; because?: Because[] } & (
   | { op: 'ask'; q: string; options: string[]; pick?: number } // a question for the product manager, with its options
   | { op: 'next'; items: string[] } // what the product manager could do next
   | { op: 'gaps'; items: Omit<Gap, 'id'>[] } // the angles not covered yet (the whole list, each reply)
+  | { op: 'tbd'; items: { what: string; under?: string }[] } // the decisions still open (the whole list)
   // a strategic move: where it sits in the order, under which epic, how urgent, who works it, or cut to Later (and
   // back). Unlike update it also moves what is already in Linear (Apply writes it there)
   // a scenario the planner proposes: moves for the product manager to try (never applied by it)
@@ -165,6 +169,8 @@ export type Op = { turn?: string; because?: Because[] } & (
   | { op: 'decision'; text: string }
 )
 export const LINEAR_STATES = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'] as const
+/** An owner nobody has named yet: the item's assignee, said as such, and no one in Linear. */
+export const TBD = 'TBD'
 export type LinearState = (typeof LINEAR_STATES)[number]
 const STATE_NAME: Record<LinearState, string> = {
   triage: 'Triage',
@@ -259,6 +265,17 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
       .filter(Boolean)
       .slice(0, 4)
       .map((x) => x.slice(0, 90))
+    return true
+  }
+  if (o.op === 'tbd') {
+    p.tbd = (Array.isArray(o.items) ? o.items : [])
+      .filter((x) => x?.what)
+      .slice(0, 8)
+      .map((x) => ({
+        what: String(x.what).slice(0, 90),
+        ...(x.under && p.nodes.some((n) => n.id === x.under) && { under: String(x.under) }),
+      }))
+    if (!p.tbd.length) delete p.tbd
     return true
   }
   if (o.op === 'gaps') {
@@ -430,7 +447,9 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
       if (o.assignee !== undefined) {
         if (o.assignee) {
           n.assignee = o.assignee
-          if (o.assigneeId) n.assigneeId = o.assigneeId
+          // to be decided (TBD) is no one in Linear: nothing is assigned there
+          if (o.assigneeId && o.assignee !== TBD) n.assigneeId = o.assigneeId
+          else delete n.assigneeId
         } else {
           delete n.assignee
           delete n.assigneeId

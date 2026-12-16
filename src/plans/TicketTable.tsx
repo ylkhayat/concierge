@@ -167,6 +167,9 @@ export function TicketTable({
                         {n?.short ?? n?.title ?? x.id}
                       </span>
                       {x.refine && <span className="shrink-0 text-meta text-wait-text">to refine</span>}
+                      {n?.moscow && n.moscow !== 'must' && (
+                        <span className="shrink-0 text-meta text-fg-4">nice to have</span>
+                      )}
                     </span>
                     <span role="cell">{bar(x, h, false)}</span>
                     <span role="cell" className="text-right tabular-nums text-fg-2">
@@ -174,7 +177,10 @@ export function TicketTable({
                       {x.points}
                     </span>
                     {anyWho && (
-                      <span role="cell" className={`truncate ${who ? 'text-fg-2' : 'text-fg-4'}`}>
+                      <span
+                        role="cell"
+                        className={`truncate ${who === 'TBD' ? 'text-wait-text' : who ? 'text-fg-2' : 'text-fg-4'}`}
+                      >
                         {who ?? 'Anyone'}
                       </span>
                     )}
