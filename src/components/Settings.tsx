@@ -50,6 +50,7 @@ import { Access, Update, JoinRequests, MachineKey, Machines, Tailnet } from '../
 import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
 import { HowItWorksNext } from '../settings/HowItWorksNext.tsx'
+import { MachinesPage } from '../settings/MachinesPage.tsx'
 export type { SettingsTab, SaveConfig } from '../settings/shared.ts'
 export { Agents, blocked, type AccountView, type ProvidersView } from '../settings/Accounts.tsx'
 export { Exec } from '../settings/Limits.tsx'
@@ -594,7 +595,8 @@ export function SettingsDialog({
                           <Connections toast={toast} />
                         </>
                       ))}
-                    {tab === 'machines' && (
+                    {tab === 'machines' && embedded && <MachinesPage toast={toast} />}
+                    {tab === 'machines' && !embedded && (
                       <>
                         <Access toast={toast} />
                         <MachinesSettings />
