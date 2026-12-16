@@ -72,7 +72,6 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       stack?: string
       workspaces?: Workspace[]
       linearDesktop?: boolean
-      telemetry?: 'off' | 'on'
       sandbox?: 'off' | 'log' | 'on'
       sandboxHosts?: string[]
       level?: 'basic' | 'advanced'
@@ -261,7 +260,6 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
         b.sandboxHosts.every(validHost) && {
           sandboxHosts: [...new Set(b.sandboxHosts.map((h) => h.toLowerCase()))].slice(0, 100),
         }),
-      ...((b.telemetry === 'off' || b.telemetry === 'on') && { telemetry: b.telemetry }),
       ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),
       ...(b.exec && { exec: b.exec }),

@@ -99,8 +99,6 @@ export const ConfigBody = v.looseObject({
   stack: text,
   workspaces: v.optional(v.array(v.looseObject({}))),
   linearDesktop: flag,
-  /** OpenTelemetry from agent runs (server/telemetry.ts) */
-  telemetry: v.optional(v.picklist(['off', 'on'])),
   /** Agents in a sandbox: off, log (hosts logged) or on (server/sandbox.ts) */
   sandbox: v.optional(v.picklist(['off', 'log', 'on'])),
   /** Hosts the sandbox lets agents reach, beyond its table */
