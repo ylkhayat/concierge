@@ -17,7 +17,7 @@ else { process.stdout.write(JSON.stringify(process.env)); }
 `,
 )
 chmodSync(join(bin, 'claude'), 0o755)
-const base = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+const base: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
 delete base.CONCIERGE_OTEL
 delete base.REVIEW_DECK_OTEL
 
