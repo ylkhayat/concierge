@@ -36,6 +36,9 @@ services:
       # crit's folder as the container sees it (the volume below). .env's CRIT_DIR is the host side of that mount, and
       # env_file passed it in as is: the server read findings from a path that only exists on the host, and found none
       CRIT_DIR: ${DECK_HOME:-${HOME}}/.crit
+      # where the encrypted backups of your keys are written (server/secretsSchedule.ts): the volume below, or the folder .env's
+      # BACKUP_DIR names (a synced one, say). Always /backups in here; .env's BACKUP_DIR is the host side of that mount
+      BACKUP_DIR: /backups
       # each agent tool keeps its own folder (sign-in, connectors, sessions, Claude's plugins) in Concierge's state, per
       # machine: it reads your ~/.claude and ~/.codex (skills, commands, settings) and never writes its own files into
       # them (agentHome.ts)
@@ -83,6 +86,9 @@ services:
       # crit reviews: kept in a volume, not your host ~/.crit (its session files hold pids that mean
       # nothing across the container boundary); CRIT_DIR puts them in a folder instead, so they can sync
       - ${CRIT_DIR:-crit}:${DECK_HOME:-${HOME}}/.crit
+      # encrypted backups of your keys (Settings, Machines, Backup key): kept in a volume so a rebuild keeps them. To have them
+      # land in a cloud-synced folder instead, put its full path in .env as BACKUP_DIR=/Users/you/Dropbox/concierge-backups
+      - ${BACKUP_DIR:-backups}:/backups
       # caches that survive a rebuild: without them every redeploy re-downloads the agents' connectors (npm) and
       # tools (~/.cache), and the first runs after it are slow
       - npm-cache:${DECK_HOME:-${HOME}}/.npm
@@ -162,6 +168,7 @@ services:
 volumes:
   clones:
   crit:
+  backups:
   npm-cache:
   tool-cache:
   atlas-config:

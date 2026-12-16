@@ -17,6 +17,7 @@ import { setCompliance } from '../orgs.ts'
 import type { Hono as App } from 'hono'
 import { bodyOf } from './validate.ts'
 import { validRecipient } from '../secretsBackup.ts'
+import { backups, secretsBackupRoutes, startBackups } from '../secretsSchedule.ts'
 import { AccessBody, ConfigBody, SettingsBody } from '../../shared/api.ts'
 
 // what these routes use that lives in index.ts
@@ -59,6 +60,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
     saveConfig({ access: { logins: [...new Set(logins.map((l) => l.trim()))] } })
     return c.json({ logins: allowedLogins(), you })
   })
+  secretsBackupRoutes(app)
+  startBackups()
   app.post('/config', async (c) => {
     const checked = await bodyOf(c, ConfigBody)
     if (!checked.ok) return checked.res
@@ -298,6 +301,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
     if (b.orgCompliance)
       setCompliance(b.orgCompliance.owner, b.orgCompliance.compliance && withoutName(b.orgCompliance.compliance))
     if (b.repos || b.skillSources !== undefined || b.skillSource !== undefined) alignLater() // every machine follows (clones, skill sources)
+    // a key just set: the first backup exists at once
+    if (b.secretsRecipient) await backups.run().catch((e) => console.warn(`secrets backup: ${e.message}`))
     return c.json(await setupView())
   })
   app.post('/settings', async (c) => {

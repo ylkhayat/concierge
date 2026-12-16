@@ -8,7 +8,7 @@ import { reachable, reachableIn, serverHost, type Reach } from './hosts.ts'
 export type { Activity, ExecView, Health, Me, PrView, TicketView }
 
 // the role this page reads as (role.ts): what a request starts runs that role's commands
-const roleHeader = (): Record<string, string> => {
+export const roleHeader = (): Record<string, string> => {
   const s = chosen() // this machine or the fleet, when picked in this tab (scope.ts); else the server's default
   try {
     const r = localStorage.getItem('role')
