@@ -160,7 +160,7 @@ export async function alignAll(only?: string) {
         machine: m,
         what: `can't follow its skill links ${r.brokenLinks.join(', ')}`,
         state: 'needs-you',
-        fix: 'Run bin/up on that machine: it mounts the folder they point into',
+        fix: 'The updater mounts the folder they point into at its next update; Update now does it at once',
       })
     for (const a of r.accounts) {
       if (!used.has(a.id)) continue

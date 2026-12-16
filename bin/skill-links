@@ -6,7 +6,7 @@ nor Concierge can read that skill. This finds the one folder holding every link'
 docker-compose.yml mounts at the same path (SKILL_LINKS).
 
   bin/skill-links          print it (nothing: no such links)
-  bin/skill-links --write  and keep it in .env as SKILL_LINKS (bin/up and bin/update do this)
+  bin/skill-links --write  and keep it in .env as SKILL_LINKS (bin/update does this, run by the updater)
 
 It never mounts your whole home or more: links spread that wide are named instead, to move or mount yourself."""
 import os

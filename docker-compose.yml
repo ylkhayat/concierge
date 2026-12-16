@@ -1,4 +1,5 @@
-# Concierge in Docker, from a fresh clone: docker compose up -d --build, then open http://127.0.0.1:4747
+# Concierge in Docker, from a fresh clone: docker compose up -d --build, then open http://127.0.0.1:4747. It keeps
+# itself up to date (the updater below); nothing to run on your computer but Docker.
 # Nothing to fill first: sign-ins happen in the app. .env is optional (see .env.example for what it can change).
 # Docker Desktop: turn on host networking once (Settings → Resources → Network → Enable host networking).
 services:
@@ -69,7 +70,7 @@ services:
       # Skills page (install, remove). each tool's own files go to its folder above, not here
       - ${HOME}/.claude:${DECK_HOME:-${HOME}}/.claude
       # the folder your skills' links point into (a skills repository you keep elsewhere, whichever tool they are for), at
-      # the same path so they work here: bin/skill-links finds it (bin/up, bin/update). None: an empty folder, out of the way
+      # the same path so they work here: bin/skill-links finds it (bin/update, run by the updater). None: an empty folder, out of the way
       - ${SKILL_LINKS:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/no-links}:${SKILL_LINKS:-/.no-skill-links}
       - ${SKILL_LINKS:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/no-links}:${SKILL_LINKS_AT:-/.no-skill-links-at}
       # your Codex config and skills, read the same way
@@ -85,6 +86,44 @@ services:
       - gh-extensions:${DECK_HOME:-${HOME}}/.local/share/gh # gh stack
       - azure-config:${DECK_HOME:-${HOME}}/.azure # your Azure sign-in survives rebuilds
       - atlas-config:${DECK_HOME:-${HOME}}/.config/atlascli # your Atlas sign-in survives rebuilds
+
+  # Updates, from inside Docker: pulls main, rebuilds the image while Concierge keeps running, and swaps it once no agent
+  # is working (bin/update). Every minute for Settings → Update now, every 12h on its own (DECK_UPDATE_HOURS). It drives
+  # Docker through its socket, which is as much as root on this computer: it runs only the checkout's own bin/update.
+  # Off with the fleet's standby, which updates its machines itself (DECK_ROLE set)
+  updater:
+    profiles: ["${DECK_ROLE:+fleet-updates}"]
+    build: { context: docker, dockerfile: updater.Dockerfile }
+    image: concierge-updater:local
+    container_name: concierge-updater
+    restart: unless-stopped
+    network_mode: host
+    init: true
+    environment:
+      HOME: ${HOME}
+      DECK_APP: ${DECK_APP:-${PWD}}
+      CONCIERGE_DIRNAME: ${CONCIERGE_DIRNAME:-concierge}
+      DECK_UPDATE_HOURS: ${DECK_UPDATE_HOURS:-12}
+      # git pulls over HTTPS with the GitHub token you signed in with in the app, read at each pull (none in .env)
+      GIT_CONFIG_COUNT: "4"
+      GIT_CONFIG_KEY_0: "url.https://github.com/.insteadOf"
+      GIT_CONFIG_VALUE_0: "git@github.com:"
+      GIT_CONFIG_KEY_1: safe.directory
+      GIT_CONFIG_VALUE_1: "*"
+      GIT_CONFIG_KEY_2: credential.https://github.com.helper
+      GIT_CONFIG_VALUE_2: ""
+      GIT_CONFIG_KEY_3: credential.https://github.com.helper
+      GIT_CONFIG_VALUE_3: >-
+        !f() { [ "$$1" = get ] || exit 0; t=$$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["shared"]["GITHUB_TOKEN"]["value"])' "$$HOME/.config/${CONCIERGE_DIRNAME:-concierge}/secrets.json" 2>/dev/null) || exit 0; echo username=x-access-token; echo "password=$$t"; }; f
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # the checkout, at its own path: Compose run from in here resolves every path as it does on your computer
+      - ${DECK_APP:-${PWD}}:${DECK_APP:-${PWD}}
+      - ${HOME}/.config/${CONCIERGE_DIRNAME:-concierge}:${HOME}/.config/${CONCIERGE_DIRNAME:-concierge}
+      - ${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}:${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}
+      # read only: where your skills' links point, so an update mounts that folder for the agents (bin/skill-links)
+      - ${HOME}/.claude:${HOME}/.claude:ro
+      - ${HOME}/.codex:${HOME}/.codex:ro
 
   # Llama's models, in a container (COMPOSE_PROFILES=ollama): it runs wherever Concierge does, so a second machine has
   # it too. Models stay in your ~/.ollama (shared with the Ollama app, which must be closed: they use the same port).

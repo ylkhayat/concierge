@@ -618,8 +618,8 @@ export function Onboarding({
                     <p className="mt-1 text-fg-3">
                       {setup.brokenLinks.map((l) => l.name).join(', ')} point into{' '}
                       {[...new Set(setup.brokenLinks.map((l) => l.to.replace(/\/[^/]+\/?$/, '')))].join(', ')}, which
-                      the container doesn&apos;t see. Run <code className="font-mono">bin/up</code> again: it mounts
-                      that folder. Nothing of yours is changed meanwhile.
+                      the container doesn&apos;t see. Update now (Settings → Machines) mounts that folder; the updater
+                      does it by itself at its next update. Nothing of yours is changed meanwhile.
                     </p>
                   </div>
                 )}
