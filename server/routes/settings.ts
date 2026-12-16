@@ -16,6 +16,7 @@ import { validHost } from '../sandbox.ts'
 import { setCompliance } from '../orgs.ts'
 import type { Hono as App } from 'hono'
 import { bodyOf } from './validate.ts'
+import { validRecipient } from '../secretsBackup.ts'
 import { AccessBody, ConfigBody, SettingsBody } from '../../shared/api.ts'
 
 // what these routes use that lives in index.ts
@@ -75,6 +76,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       sandbox?: 'log' | 'enforce'
       sandboxHosts?: string[]
       level?: 'basic' | 'advanced'
+      secretsRecipient?: string
       terminal?: string
       explainBudgetUsd?: number
       exec?: Partial<typeof config.exec>
@@ -107,6 +109,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
         ))
     )
       errors.push('Each repository takes one of your accounts')
+    if (b.secretsRecipient && !validRecipient(b.secretsRecipient))
+      errors.push('That is not an age public key (it starts with age1; never paste the private one)')
     for (const k of ['review', 'revise'] as const) {
       const v = b[k]
       if (v !== undefined && (typeof v !== 'string' || !v.trim() || v.length > 200))
@@ -261,6 +265,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
           sandboxHosts: [...new Set(b.sandboxHosts.map((h) => h.toLowerCase()))].slice(0, 100),
         }),
       ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
+      ...(b.secretsRecipient !== undefined && { secretsRecipient: b.secretsRecipient || undefined }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),
       ...(b.exec && { exec: b.exec }),
       // the profile moves off its old key (company) on the first save

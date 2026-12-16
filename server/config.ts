@@ -68,6 +68,7 @@ export type Config = {
   skillsRepo?: string | string[] // git checkouts of your skills (e.g. ~/.claude, ~/.claude/private): pulled every hour, so a second machine keeps up
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
   level?: 'basic' | 'advanced'
+  secretsRecipient?: string // a PUBLIC age key (age1...): backups of the keys file are encrypted to it (secretsBackup.ts); the private half is never here
   sandbox?: 'log' | 'enforce' // the agent sandbox's mode (sandbox.ts, docs/sandbox.md): log hosts and confine nothing, or enforce the host list and write confinement; unset: log
   sandboxHosts?: string[] // hosts the sandbox lets agents reach, beyond its table (sandbox.ts HOSTS)
   linearDesktop?: boolean // open Linear links in the Linear desktop app (linear://) instead of the browser

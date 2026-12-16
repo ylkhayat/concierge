@@ -1,4 +1,15 @@
-import { Network, CircleAlert, Plus, Download, PlugZap, Server, ShieldAlert, Trash2, UsersRound } from 'lucide-react'
+import {
+  Network,
+  CircleAlert,
+  Plus,
+  Download,
+  PlugZap,
+  Server,
+  ShieldAlert,
+  Trash2,
+  UsersRound,
+  Lock,
+} from 'lucide-react'
 import { label, sha, VERSION } from '../version.ts'
 import { useEffect, useState } from 'react'
 import type { InfraView } from '../../server/infra.ts'
@@ -366,6 +377,49 @@ export function MachineKey() {
         >
           New key
         </ActBtn>
+      </Row>
+    </Group>
+  )
+}
+
+/**
+ * The public key your backups of the keys file are encrypted to (age). Only the public half is kept here: the private
+ * one stays with you (docs: Encrypting your backups). Without it the keys file is backed up as it is, and a quiet note says so.
+ */
+export function BackupKey() {
+  const q = useApi<{ config: { secretsRecipient?: string }; secretsNote?: string }>('/setup?light=1')
+  const [draft, setDraft] = useState<string>()
+  const set = q.data?.config.secretsRecipient ?? ''
+  const save = (secretsRecipient: string) =>
+    api('/config', { secretsRecipient }).then(() => {
+      setDraft(undefined)
+      return q.refetch()
+    })
+  if (!q.data) return null
+  return (
+    <Group
+      title="Backup key"
+      hint="A public age key (age1…). Backups of your keys file are encrypted to it; only its private half, which you keep off synced folders, can open them."
+    >
+      <Row icon={Lock} title={set ? 'Backups of keys are encrypted' : 'Secrets are not encrypted in backups'}>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <input
+            value={draft ?? set}
+            onChange={(e) => setDraft(e.target.value.trim())}
+            placeholder="age1…"
+            aria-label="Backup public key"
+            spellCheck={false}
+            className={`${input} min-w-0 flex-1 font-mono`}
+          />
+          <ActBtn
+            variant="outline"
+            run={() => save(draft ?? '')}
+            disabled={draft === undefined || draft === set}
+            className="shrink-0"
+          >
+            Save
+          </ActBtn>
+        </div>
       </Row>
     </Group>
   )
