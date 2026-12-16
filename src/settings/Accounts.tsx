@@ -22,6 +22,7 @@ import { ClaudeAccount, Skeleton } from '../components/Connections.tsx'
 import { AccountMachinesFor, notReadyOn, useAccountMachines } from '../components/AccountMachines.tsx'
 import { AccountSecurity } from '../components/AccountSecurity.tsx'
 import { inSettings } from '../copy.ts'
+import { useBasic } from '../level.ts'
 import { Group, input, More, Row } from '../ui/settings.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -165,6 +166,7 @@ export function Agents({
   onConnections: () => void
   compact?: boolean
 }) {
+  const basic = useBasic()
   const [drag, setDrag] = useState<{ from: number; over: number }>()
   const { armed, arm } = useArm() // removing an account takes its sign-in with it: a second click
   const [v, setV] = useState<ProvidersView>()
@@ -305,15 +307,23 @@ export function Agents({
   if (openA) {
     const a = openA,
       keyed = !!a.fallbackToken?.everywhere
+    const signable = a.kind === 'claude' || a.kind === 'openai'
+    // Basic: Overview, plus Machines only while this account still needs signing in (that is where it happens)
     const SUBS = [
       { id: 'overview' as const, label: 'Overview' },
-      { id: 'models' as const, label: 'Models' },
-      ...(a.kind === 'claude' || a.kind === 'openai'
-        ? [
-            { id: 'machines' as const, label: 'Machines' },
-            { id: 'security' as const, label: 'Sync & security' },
-          ]
-        : []),
+      ...(basic
+        ? signable && (signedOut(a) || (notReady[a.id]?.length ?? 0) > 0)
+          ? [{ id: 'machines' as const, label: 'Machines' }]
+          : []
+        : [
+            { id: 'models' as const, label: 'Models' },
+            ...(signable
+              ? [
+                  { id: 'machines' as const, label: 'Machines' },
+                  { id: 'security' as const, label: 'Sync & security' },
+                ]
+              : []),
+          ]),
     ]
     const at = SUBS.some((x) => x.id === sub) ? sub : 'overview'
     return (
@@ -401,7 +411,9 @@ export function Agents({
           </p>
         )}
         {signing?.id === a.id && <div className="card px-4 pb-3 pt-1">{signingSteps(a)}</div>}
-        <Tabs size="sm" label="Account section" value={at} onChange={(x) => setSub(x)} options={SUBS} />
+        {SUBS.length > 1 && (
+          <Tabs size="sm" label="Account section" value={at} onChange={(x) => setSub(x)} options={SUBS} />
+        )}
         {at === 'overview' && (
           <div className="card space-y-2.5 px-4 py-3.5 text-meta text-fg-3">
             {a.who?.samePlanAs && (
@@ -412,29 +424,31 @@ export function Agents({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <AccountConnections a={a} first={byId.get('claude')} onMore={onConnections} />
               <Spent s={a.today} />
-              <label className="ml-auto flex items-center gap-1.5">
-                Daily budget
-                <span className="flex items-center rounded-chip ring-1 ring-line focus-within:ring-accent/50">
-                  <span className="pl-1.5 text-fg-4">$</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    defaultValue={v.budgets[a.id] ?? ''}
-                    placeholder="none"
-                    aria-label={`${a.label} daily budget in dollars`}
-                    onBlur={(e) => {
-                      const n = e.target.value === '' ? null : Number(e.target.value)
-                      if (n !== (v.budgets[a.id] ?? null))
-                        void set(
-                          { budgets: { [a.id]: n } },
-                          n == null ? `${a.label}: no budget` : `${a.label}: $${n} a day`,
-                        )
-                    }}
-                    className="w-14 bg-transparent px-1 py-0.5 text-right tabular-nums text-fg-1 outline-none placeholder:text-fg-4"
-                  />
-                </span>
-              </label>
+              {!basic && (
+                <label className="ml-auto flex items-center gap-1.5">
+                  Daily budget
+                  <span className="flex items-center rounded-chip ring-1 ring-line focus-within:ring-accent/50">
+                    <span className="pl-1.5 text-fg-4">$</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      defaultValue={v.budgets[a.id] ?? ''}
+                      placeholder="none"
+                      aria-label={`${a.label} daily budget in dollars`}
+                      onBlur={(e) => {
+                        const n = e.target.value === '' ? null : Number(e.target.value)
+                        if (n !== (v.budgets[a.id] ?? null))
+                          void set(
+                            { budgets: { [a.id]: n } },
+                            n == null ? `${a.label}: no budget` : `${a.label}: $${n} a day`,
+                          )
+                      }}
+                      className="w-14 bg-transparent px-1 py-0.5 text-right tabular-nums text-fg-1 outline-none placeholder:text-fg-4"
+                    />
+                  </span>
+                </label>
+              )}
             </div>
           </div>
         )}
@@ -497,87 +511,89 @@ export function Agents({
               )
             )
           })()}
-          <section className="space-y-2">
-            <header className="px-0.5">
-              <h3 className="text-small font-semibold text-fg-1">Who does what</h3>
-              <p className="text-meta text-fg-3">
-                The account each kind of work runs on. A continued session stays where it started.
-              </p>
-            </header>
-            <div className="card overflow-x-auto">
-              <table className="w-full table-fixed border-collapse text-small">
-                <thead>
-                  <tr className="border-b border-line">
-                    <th className="w-[34%] px-4 py-2.5 text-left font-normal text-fg-4" />
-                    {v.accounts.map((a) => (
-                      <th key={a.id} className="min-w-0 px-1 py-2.5 text-center font-medium text-fg-2">
-                        <span className="inline-flex max-w-full flex-col items-center gap-1">
-                          <span
-                            className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
-                          >
-                            {KINDS.find(([k]) => k === a.kind)![1][0]}
+          {!basic && (
+            <section className="space-y-2">
+              <header className="px-0.5">
+                <h3 className="text-small font-semibold text-fg-1">Who does what</h3>
+                <p className="text-meta text-fg-3">
+                  The account each kind of work runs on. A continued session stays where it started.
+                </p>
+              </header>
+              <div className="card overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-small">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className="w-[34%] px-4 py-2.5 text-left font-normal text-fg-4" />
+                      {v.accounts.map((a) => (
+                        <th key={a.id} className="min-w-0 px-1 py-2.5 text-center font-medium text-fg-2">
+                          <span className="inline-flex max-w-full flex-col items-center gap-1">
+                            <span
+                              className={`flex size-6 items-center justify-center rounded-chip text-micro font-semibold ring-1 ring-inset ${KIND_TONE[a.kind]}`}
+                            >
+                              {KINDS.find(([k]) => k === a.kind)![1][0]}
+                            </span>
+                            <span className="max-w-full truncate text-meta" title={a.label}>
+                              {a.label}
+                            </span>
+                            <span
+                              className={`size-1.5 rounded-full ${blocked(a) ? 'bg-wait' : 'bg-ok'}`}
+                              title={blocked(a) || 'Can take work'}
+                            />
                           </span>
-                          <span className="max-w-full truncate text-meta" title={a.label}>
-                            {a.label}
-                          </span>
-                          <span
-                            className={`size-1.5 rounded-full ${blocked(a) ? 'bg-wait' : 'bg-ok'}`}
-                            title={blocked(a) || 'Can take work'}
-                          />
-                        </span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {WORKS.map(([w, title, hint]) => {
-                    const chosen = v.use[w] ?? v.fallback[0] ?? 'claude',
-                      r = v.routing.find((x) => x.work === w)
-                    return (
-                      <tr key={w} className="hover:bg-hover/50">
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium text-fg-1">{title}</div>
-                          <div className="text-meta text-fg-3">
-                            {r && r.using !== r.chosen ? (
-                              <span className="text-wait-text">Runs on {r.label} for now</span>
-                            ) : (
-                              hint
-                            )}
-                          </div>
-                        </td>
-                        {v.accounts.map((a) => {
-                          const on = chosen === a.id,
-                            off = a.kind === 'openai' && a.openai === 'none' && !on
-                          return (
-                            <td key={a.id} className="px-2 py-2.5 text-center">
-                              <Button
-                                variant="bare"
-                                role="radio"
-                                aria-checked={on}
-                                disabled={off}
-                                aria-label={`${title} on ${a.label}`}
-                                tip={
-                                  off
-                                    ? 'Sign it in first'
-                                    : on
-                                      ? `${title} runs on ${a.label}`
-                                      : `Run ${title.toLowerCase()} on ${a.label}`
-                                }
-                                onClick={() => !on && set({ use: { [w]: a.id } }, `${title}: ${a.label}`)}
-                                className={`inline-flex size-5 items-center justify-center rounded-full transition-all disabled:opacity-25 ${on ? 'bg-accent text-on-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'ring-1 ring-line-strong hover:ring-accent/60'}`}
-                              >
-                                {on && <Check className="size-3" />}
-                              </Button>
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {WORKS.map(([w, title, hint]) => {
+                      const chosen = v.use[w] ?? v.fallback[0] ?? 'claude',
+                        r = v.routing.find((x) => x.work === w)
+                      return (
+                        <tr key={w} className="hover:bg-hover/50">
+                          <td className="px-4 py-2.5">
+                            <div className="font-medium text-fg-1">{title}</div>
+                            <div className="text-meta text-fg-3">
+                              {r && r.using !== r.chosen ? (
+                                <span className="text-wait-text">Runs on {r.label} for now</span>
+                              ) : (
+                                hint
+                              )}
+                            </div>
+                          </td>
+                          {v.accounts.map((a) => {
+                            const on = chosen === a.id,
+                              off = a.kind === 'openai' && a.openai === 'none' && !on
+                            return (
+                              <td key={a.id} className="px-2 py-2.5 text-center">
+                                <Button
+                                  variant="bare"
+                                  role="radio"
+                                  aria-checked={on}
+                                  disabled={off}
+                                  aria-label={`${title} on ${a.label}`}
+                                  tip={
+                                    off
+                                      ? 'Sign it in first'
+                                      : on
+                                        ? `${title} runs on ${a.label}`
+                                        : `Run ${title.toLowerCase()} on ${a.label}`
+                                  }
+                                  onClick={() => !on && set({ use: { [w]: a.id } }, `${title}: ${a.label}`)}
+                                  className={`inline-flex size-5 items-center justify-center rounded-full transition-all disabled:opacity-25 ${on ? 'bg-accent text-on-accent shadow-[0_0_0_4px_var(--accent-soft)]' : 'ring-1 ring-line-strong hover:ring-accent/60'}`}
+                                >
+                                  {on && <Check className="size-3" />}
+                                </Button>
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </>
       )}
 
@@ -827,7 +843,7 @@ export function Agents({
         </div>
       </section>
 
-      {!compact && (
+      {!compact && !basic && (
         <>
           <Group
             title="The order"

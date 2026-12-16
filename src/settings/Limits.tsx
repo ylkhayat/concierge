@@ -94,6 +94,55 @@ export function Exec({ setup, saveConfig }: { setup?: SetupView; saveConfig: Sav
 
 // --- Usage --------------------------------------------------------------------------------------------
 
+/** The daily budget row alone (Basic's Spend page); `alone` puts it in a card of its own. */
+export function DailyBudget({ health, save, alone }: { health?: Health; save: Save; alone?: boolean }) {
+  const budget = health?.settings?.dailyBudgetUsd ?? null
+  const today = health?.spentToday ?? 0
+  const [draft, setDraft] = useState(budget?.toString() ?? '')
+  useEffect(() => setDraft(budget?.toString() ?? ''), [budget])
+  const pct = budget ? Math.min(100, (today / budget) * 100) : 0
+  const tone = pct >= 100 ? 'bg-fail' : pct >= 75 ? 'bg-wait' : 'bg-accent'
+  const saveBudget = () => {
+    const v = draft.trim() === '' ? null : Number(draft)
+    if (v === budget || (v !== null && (!Number.isFinite(v) || v < 0))) return
+    save('/settings', { dailyBudgetUsd: v }, v === null ? 'Daily budget removed' : `Daily budget set to $${v}`).catch(
+      () => {},
+    )
+  }
+  const row = (
+    <>
+      <Row
+        icon={Wallet}
+        title="Daily budget"
+        hint={budget != null ? `$${today.toFixed(2)} spent today` : 'Empty means no cap'}
+      >
+        <label className={`flex w-28 items-center gap-1 ${input}`}>
+          <span className="text-fg-3">$</span>
+          <input
+            inputMode="decimal"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={saveBudget}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            className="w-full bg-transparent tabular-nums outline-none"
+          />
+        </label>
+      </Row>
+      {budget != null && (
+        <div className="px-4 pb-3.5">
+          <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
+            <span
+              className={`h-full rounded-full transition-all duration-700 ${tone}`}
+              style={{ width: `${Math.max(2, pct)}%` }}
+            />
+          </span>
+        </div>
+      )}
+    </>
+  )
+  return alone ? <div className="divide-y divide-line overflow-hidden card">{row}</div> : row
+}
+
 export function Usage({
   part,
   health,
@@ -110,10 +159,8 @@ export function Usage({
   const budget = health?.settings?.dailyBudgetUsd ?? null
   const today = health?.spentToday ?? 0
   const days = health?.spendDays ?? []
-  const [draft, setDraft] = useState(budget?.toString() ?? '')
   const [perRun, setPerRun] = useState(String(setup?.config.explainBudgetUsd ?? ''))
   const [bases, setBases] = useState<BaseInfo[]>([])
-  useEffect(() => setDraft(budget?.toString() ?? ''), [budget])
   useEffect(() => {
     if (setup) setPerRun(String(setup.config.explainBudgetUsd ?? ''))
   }, [setup])
@@ -127,13 +174,6 @@ export function Usage({
   const mapped = bases.filter((b) => b.meta)
   const pct = budget ? Math.min(100, (today / budget) * 100) : 0
   const tone = pct >= 100 ? 'bg-fail' : pct >= 75 ? 'bg-wait' : 'bg-accent'
-  const saveBudget = () => {
-    const v = draft.trim() === '' ? null : Number(draft)
-    if (v === budget || (v !== null && (!Number.isFinite(v) || v < 0))) return
-    save('/settings', { dailyBudgetUsd: v }, v === null ? 'Daily budget removed' : `Daily budget set to $${v}`).catch(
-      () => {},
-    )
-  }
   const stats: [string, number, string][] = [
     ['Today', today, budget != null ? `of a $${budget} budget` : 'no daily budget'],
     ['Last 7 days, all accounts', week, `$${(week / 7).toFixed(2)} a day on average`],
@@ -155,33 +195,7 @@ export function Usage({
           title="Budgets"
           hint="When one is reached, new runs wait instead of starting. An account can have a daily budget of its own (Accounts): a run stops at whichever is reached first."
         >
-          <Row
-            icon={Wallet}
-            title="Daily budget"
-            hint={budget != null ? `$${today.toFixed(2)} spent today` : 'Empty means no cap'}
-          >
-            <label className={`flex w-28 items-center gap-1 ${input}`}>
-              <span className="text-fg-3">$</span>
-              <input
-                inputMode="decimal"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={saveBudget}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                className="w-full bg-transparent tabular-nums outline-none"
-              />
-            </label>
-          </Row>
-          {budget != null && (
-            <div className="px-4 pb-3.5">
-              <span className="flex h-1.5 overflow-hidden rounded-full bg-fill">
-                <span
-                  className={`h-full rounded-full transition-all duration-700 ${tone}`}
-                  style={{ width: `${Math.max(2, pct)}%` }}
-                />
-              </span>
-            </div>
-          )}
+          <DailyBudget health={health} save={save} />
           <Row
             icon={Wallet}
             title="Re-planning, per piece of work"

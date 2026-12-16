@@ -8,6 +8,7 @@ import { Btn, Button } from '../design/Button.tsx'
 import { Tip } from '../design/Tip.tsx'
 import { Menu } from '../design/Menu.tsx'
 import { api, designNow } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { refresh, remember, useApi } from '../query.ts'
 
 /**
@@ -49,6 +50,7 @@ export function TurnChanges({
   /** the new design: no hover to reveal Replay and Discard, so they are in a menu of the reply's own */ narrow?: boolean
 }) {
   const nx = designNow() === 'next'
+  const basic = useBasic()
   const p = useApi<Plan>(`/plans/${id}`).data
   // Discard writes the draft without this reply's changes; the board shows it at once, and is put back when it failed
   const drop = useAct((rest: Op[]) => api(`/plans/${id}/scenario`, { ops: rest }) as Promise<Plan>, {
@@ -137,6 +139,7 @@ export function TurnChanges({
       {/* the new design: on hover or focus of the reply; where there is no hover (a narrow window, a touch screen) one menu of its own */}
       {!p.busy &&
         nx &&
+        !basic &&
         (narrow ? (
           <Menu
             variant="ghost"

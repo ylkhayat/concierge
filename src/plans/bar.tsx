@@ -5,6 +5,7 @@ import { ActBtn, Button } from '../design/Button.tsx'
 import { anchorTo, hide, showAt } from '../design/pop.ts'
 import { Tip } from '../design/Tip.tsx'
 import { api, designNow } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { remember } from '../query.ts'
 import { PickPill } from '../ui/Pick.tsx'
 import { Tabs } from '../components/Tabs.tsx'
@@ -337,6 +338,7 @@ export function PlanBar({
   tools?: ReactNode
 }) {
   const nx = designNow() === 'next'
+  const basic = useBasic()
   const pr = p.project
   const people = p.people ?? Math.max(1, pr?.members ?? 1),
     pace = p.pace ?? 5
@@ -445,12 +447,16 @@ export function PlanBar({
           size="sm"
           as="tab"
           label="How much to show"
-          value={level ?? 'streams'}
+          value={basic && level !== 'board' ? 'tickets' : (level ?? 'streams')}
           onChange={onLevel}
           options={[
             { id: 'board', label: 'Board', title: 'The goal, its streams and the plans around it' },
-            { id: 'overview', label: 'Overview', title: 'Every stream as one line of progress' },
-            { id: 'streams', label: 'Streams', title: 'Each stream with its tickets along it' },
+            ...(basic
+              ? []
+              : [
+                  { id: 'overview' as const, label: 'Overview', title: 'Every stream as one line of progress' },
+                  { id: 'streams' as const, label: 'Streams', title: 'Each stream with its tickets along it' },
+                ]),
             { id: 'tickets', label: 'Tickets', title: 'Every ticket by name' },
           ]}
         />
@@ -472,12 +478,14 @@ export function PlanBar({
               due: target ? fmt(target) : undefined,
             }}
             settings={
-              <>
-                {controls}
-                {tools}
-              </>
+              basic ? undefined : (
+                <>
+                  {controls}
+                  {tools}
+                </>
+              )
             }
-            ready={status}
+            ready={basic ? undefined : status}
           />
         ) : (
           <>
@@ -490,9 +498,9 @@ export function PlanBar({
                 <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>
                 {target ? ` · due ${fmt(target)}` : ''}
               </span>
-              {status}
-              {controls}
-              {tools}
+              {!basic && status}
+              {!basic && controls}
+              {!basic && tools}
             </TunePanel>
           </>
         )}
