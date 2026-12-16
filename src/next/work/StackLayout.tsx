@@ -1,15 +1,32 @@
-// A whole stack's page in the new design: the frame of a PR's page (WorkLayout: its two header rows, its message box
-// under the page) around what a stack has: its pull requests in order, what the stack agent said, and beside them the
-// circuit, the agreement and the tickets. The stack's own logic stays where it is (thread/StackPage.tsx); this is only
-// where its parts sit.
-import { ArrowLeft, MoreHorizontal } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Tabs } from '../../components/Tabs.tsx'
-import { Button } from '../../design/Button.tsx'
-import { Menu, type MenuItem } from '../../design/Menu.tsx'
-import { StateBadge, type StatusTone } from '../../design/StateBadge.tsx'
-import { Tip } from '../../design/Tip.tsx'
+// A whole stack's page in the new design: a PR's page (WorkLayout), only of several pull requests. The same Activity and
+// Board, the same agent pointer on the board and the same Intent and Understanding beside it, read for the stack as a
+// whole: one feed across its PRs and its agent, one map of every PR's open threads and red checks, the stack's cards.
+// What only a stack has (what waits on you, the circuit, the agreement, the tickets) hangs over the page as a PR's
+// sheets do. The stack's own logic stays where it is (thread/StackPage.tsx); this is where its parts sit.
+import type { LucideIcon } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { cardOf, type Intent, type Understanding } from '../../../server/card.ts'
+import type { CardView } from '../../../server/discussions.ts'
+import { useAct } from '../../act.ts'
+import { useArm } from '../../arm.tsx'
+import { ActivityFeed } from '../../components/ActivityFeed.tsx'
+import type { MenuItem } from '../../design/Menu.tsx'
+import type { StatusTone } from '../../design/StateBadge.tsx'
+import { api, enc, param, setParam, type Activity, type PrView } from '../../lib.ts'
+import { useFeed } from '../../live.ts'
+import { explainPath, useApi } from '../../query.ts'
+import { useDiscussions, useWork, useWorkFeed, withTurns, type Discussions } from '../../thread/Discussion.tsx'
+import { Board } from './Board.tsx'
+import { concernsOf } from './feedback.ts'
+import { mapNodes, mapOf, type Lens } from './mindmap.ts'
+import { useSend } from './parts.tsx'
+import { Vitals } from './Picture.tsx'
+import type { Slide } from './slides.ts'
+import { useFrame, WorkLayout } from './WorkLayout.tsx'
 import './work.css'
+
+const viewOf = <T extends Intent | Understanding>(c?: CardView): T | undefined =>
+  c?.brief ? ((c.brief.view ?? cardOf(c.topic, c.brief)) as T) : undefined
 
 export function StackLayout<Id extends string>({
   subject,
@@ -28,82 +45,166 @@ export function StackLayout<Id extends string>({
   pane,
   next,
   box,
+  members,
+  drive,
+  onSteer,
+  toast,
 }: {
   subject: string
   back?: { label: string; go: () => void }
-  crumb: string // what it is and where: "Stack of 3 · app"
+  crumb: { text: string; href: string; tip: string } // what it is and where: "Stack of 3 · app"
   name: string
   chip: { tone: StatusTone; label: string }
   say: { lead: string; rest?: string } // who has the move, then the counts
   meta?: ReactNode
   more: MenuItem[]
-  rows: ReactNode // its pull requests, bottom first (or its tickets, when it has no pull request yet)
-  children?: ReactNode // what the stack agent did and said
-  tabs: { id: Id; label: string }[]
+  rows: ReactNode // its tickets, shown while it has no pull request yet (its pull requests are the list's rows)
+  children?: ReactNode // what you told the stack, and its agent's run
+  tabs: { id: Id; label: string; icon?: LucideIcon }[] // what only a stack has: each a sheet over the page
   tab: Id
   onTab: (t: Id) => void
-  pane: ReactNode // the open tab
-  next?: ReactNode // now and next, under the tab
+  pane: ReactNode // the open sheet's body
+  next?: ReactNode // now and next: the board's lane when nothing is picked
   box?: ReactNode // the message to the whole stack
+  members: PrView[] // its pull requests, bottom first
+  drive?: { id: string; live: boolean; since?: string } // the stack agent's run: the pointer follows it while it works
+  onSteer: (text: string) => Promise<unknown> // words for the whole stack (its agent)
+  toast: (m: string, tone?: 'ok' | 'error') => void
 }) {
-  return (
-    <div className="work work-whole flat" data-work={subject}>
-      <header className="work-head">
-        <div className="work-row1">
-          {back && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ArrowLeft}
-              label={back.label}
-              tipSide="bottom"
-              className="work-back"
-              onClick={back.go}
-            />
-          )}
-          <span className="work-crumb">{crumb}</span>
-          <Tip focusable text={name} side="bottom" align="start" className="work-name">
-            <h1>{name}</h1>
-          </Tip>
-          {more.length > 0 && (
-            <Menu
-              variant="ghost"
-              size="sm"
-              icon={MoreHorizontal}
-              label="More actions"
-              tipSide="bottom"
-              align="end"
-              items={more}
-            />
-          )}
-        </div>
-        <div className="work-row2">
-          <StateBadge tone={chip.tone} label={chip.label} className="work-chip" />
-          <p role="status" className="work-say">
-            <b>{say.lead}</b>
-            {say.rest && ` · ${say.rest}`}
-          </p>
-          <div className="work-meta">{meta}</div>
-        </div>
-      </header>
-      <div className="work-whole-stage">
-        <div className="work-whole-main">
-          <div className="work-whole-rows">{rows}</div>
-          {children}
-        </div>
-        <aside className="work-whole-side">
-          <div className="work-whole-tabs">
-            <Tabs as="tab" size="sm" full label="About the stack" value={tab} onChange={onTab} options={tabs} />
-          </div>
-          <div className="work-whole-pane">{pane}</div>
-          {next && <div className="work-whole-next">{next}</div>}
-        </aside>
-      </div>
-      {box && (
-        <footer className="work-foot">
-          <div className="work-foot-in">{box}</div>
-        </footer>
-      )}
+  const [frame] = useFrame()
+  const bottom = members[0]
+  // --- the slides and the sheets, in the URL as a PR's are
+  const [slide, setSlide0] = useState<Slide>(() => (param('pane') === 'board' ? 'board' : 'activity'))
+  const setSlide = (s: Slide) => {
+    setSlide0(s)
+    setParam('pane', s === 'board' ? 'board' : null)
+  }
+  const [sheet, setSheet] = useState<string>()
+  // --- the stack's cards (Intent and Understanding of the whole stack), its feed, its agent's run
+  const target = bottom && `stack:${bottom.repo}#${bottom.number}`
+  const member = bottom ? `pr:${bottom.id}` : ''
+  const talks = useDiscussions(target)
+  const work = useWork(member)
+  const own = useFeed(bottom?.id)
+  const feed = useWorkFeed(member, work, withTurns(own, talks.d))
+  // (the same read as the run's feed below it: the live stream refreshes it at each step)
+  const run = useApi<Activity[]>(drive ? `/exec/${drive.id}/activity?end=${drive.live ? 0 : 1}` : undefined).data
+  const working = !!drive?.live || members.some((p) => p.status === 'preparing' || p.status === 'posting')
+  // the pointer on the board walks with the stack agent's run while it works, else with the stack's feed
+  const pointed = drive?.live && run ? run : feed
+  // --- the map: the stack as one piece of work, every PR's open threads pinned to it, every red check on it
+  const [lens, setLens0] = useState<Lens>(() => {
+    try {
+      return localStorage.getItem('board-lens') === 'business' ? 'business' : 'technical'
+    } catch {
+      return 'technical'
+    }
+  })
+  const setLens = (l: Lens) => {
+    setLens0(l)
+    try {
+      localStorage.setItem('board-lens', l)
+    } catch {
+      /* kept for this visit */
+    }
+  }
+  const write = useAct((fresh?: boolean) =>
+    (api('/discussions/refresh', { target, member, fresh: !!fresh }) as Promise<Discussions>).then(talks.set),
+  )
+  const intent = viewOf<Intent>(talks.d?.intent),
+    understanding = viewOf<Understanding>(talks.d?.understanding)
+  const nodes = useMemo(() => {
+    const red = members.flatMap((p) =>
+      (p.ci?.failing ?? []).map((f) => ({ name: `#${p.number} ${f}`, tone: 'fail' as const })),
+    )
+    const root = mapOf({
+      lens,
+      title: name,
+      intent,
+      understanding,
+      checks: red,
+      ci: red.length ? 'fail' : members.every((p) => p.ci?.state === 'success') ? 'ok' : undefined,
+      forwardPanel: true,
+      forward: [],
+      stack: members.map((p) => ({ number: p.number, title: p.title, here: false })),
+      write: { technical: { label: 'Write it', go: () => void write.run() } },
+    })
+    // each PR's open threads, named by their PR so two PRs' threads never read as one
+    const concerns = members.flatMap((p) =>
+      concernsOf(p).map((c) => ({ ...c, key: `${p.number}:${c.key}`, words: `#${p.number} ${c.words}` })),
+    )
+    return mapNodes(root, concerns, lens).nodes
+  }, [lens, name, intent, understanding, members]) // eslint-disable-line react-hooks/exhaustive-deps
+  const send = useSend()
+  const pair = useArm()
+  const card = {
+    target: target ?? '',
+    onChange: talks.set,
+    onSteer,
+    onSteerPr: (n: number, text: string) => {
+      const p = members.find((x) => x.number === n)
+      if (!p) return Promise.reject(new Error(`#${n} isn't in this stack`))
+      return send(`/prs/${enc(p.id)}/reply`, { text })
+    },
+    toast,
+    here: bottom?.number ?? 0,
+    prId: bottom?.id ?? '',
+    explainPath: bottom ? explainPath(bottom) : '',
+    write,
+    pair,
+  }
+  const picture = (
+    <div className="work-boardcols">
+      <Board
+        nodes={nodes}
+        map={{ lens, setLens }}
+        feed={pointed}
+        working={working}
+        since={drive?.live ? drive.since : undefined}
+        subject={subject}
+        rest={next}
+        restKey="outcome/next"
+        onGo={() => setSlide('activity')}
+      />
+      <Vitals d={talks.d} card={card} />
     </div>
+  )
+  const count = feed.filter((a) => a.kind !== 'section').length
+  return (
+    <WorkLayout
+      frame={frame}
+      subject={subject}
+      back={back}
+      crumb={crumb}
+      name={name}
+      more={more}
+      chip={chip}
+      say={{ lead: say.lead, rest: say.rest ?? '', time: '' }}
+      sayTip={[say.lead, say.rest].filter(Boolean).join(' · ')}
+      meta={meta}
+      slide={slide === 'explain' ? 'activity' : slide}
+      onSlide={setSlide}
+      picture={picture}
+      picturePeek={<p className="text-meta text-fg-3">The stack’s map, its intent and its understanding</p>}
+      live={{ feed, working, since: drive?.live ? drive.since : undefined, tone: chip.tone, label: chip.label }}
+      sheets={tabs.map((t) => ({
+        id: t.id,
+        label: t.label,
+        title: t.label,
+        icon: t.icon,
+        button: true,
+        body: sheet === t.id ? pane : null,
+      }))}
+      sheet={sheet}
+      onSheet={(id) => {
+        setSheet(id)
+        if (id) onTab(id as Id)
+      }}
+      box={box}
+    >
+      {members.length === 0 && <div className="work-whole-rows">{rows}</div>}
+      {count > 0 && <ActivityFeed here={member} places={work?.members} feed={feed} live={working} toast={toast} />}
+      {children}
+    </WorkLayout>
   )
 }
