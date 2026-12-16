@@ -3,17 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concierge: free, open-source AI code review and coding agent orchestrator</title>
-<meta name="description" content="Concierge is a free, open-source AI code review tool and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as stacked PRs and plan projects with you, while a live board shows every parallel agent, worktree and command across your machines. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click.">
+<title>Concierge: free, open-source AI code review and agent orchestrator</title>
+<meta name="description" content="Free, open-source AI code review and coding agent orchestrator. Run Claude Code, Codex and Copilot in parallel on your own machine, and approve every decision.">
+<meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://ylkhayat.github.io/concierge/">
+<meta name="theme-color" content="#16131f">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Concierge: free, open-source AI code review and coding agent orchestrator">
-<meta property="og:description" content="Concierge is a free, open-source AI code review tool and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as stacked PRs and plan projects with you, while a live board shows every parallel agent, worktree and command across your machines. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click.">
+<meta property="og:site_name" content="Concierge">
+<meta property="og:title" content="Concierge: free, open-source AI code review and agent orchestrator">
+<meta property="og:description" content="Agents review your pull requests, ship tickets as stacked PRs and plan projects with you, on your own machine. Watch the live demo.">
 <meta property="og:url" content="https://ylkhayat.github.io/concierge/">
-<meta name="twitter:card" content="summary">
-<meta name="keywords" content="AI code review, free AI code review, open source AI code review, self-hosted AI code review, coding agent orchestrator, AI agent orchestration, multi-agent dashboard, parallel coding agents, Claude Code, Codex, GitHub Copilot, Ollama, git worktrees, AI pull request review, stacked PRs, Linear integration, AI project planning, AI roadmap, agentic workflow, developer productivity">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Concierge", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux, Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/licenses/MIT", "url": "https://ylkhayat.github.io/concierge/", "codeRepository": "https://github.com/ylkhayat/concierge", "description": "Concierge is a free, open-source AI code review tool and coding agent orchestrator that runs on your own machine. Agents prepare pull request reviews, answer review feedback, ship Linear tickets as stacked PRs and plan projects with you, while a live board shows every parallel agent, worktree and command across your machines. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Nothing reaches GitHub or Linear until you click."}</script>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b5cf6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='18' cy='18' r='3'/><circle cx='6' cy='6' r='3'/><path d='M13 6h3a2 2 0 0 1 2 2v7'/><path d='M6 9v12'/></svg>">
+<meta property="og:image" content="https://ylkhayat.github.io/concierge/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Concierge: agents running on several machines, wired to their runs and commands, on one board">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Concierge: free, open-source AI code review and agent orchestrator">
+<meta name="twitter:description" content="Agents review your pull requests, ship tickets as stacked PRs and plan projects with you, on your own machine. Watch the live demo.">
+<meta name="twitter:image" content="https://ylkhayat.github.io/concierge/og.png">
+<meta name="keywords" content="AI code review, free AI code review, open source AI code review, self-hosted AI code review, AI pull request review, coding agent orchestrator, AI agent orchestration, parallel coding agents, multi-agent dashboard, Claude Code, Codex, GitHub Copilot, Ollama, git worktrees, stacked PRs, Linear integration, AI project planning, developer productivity">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "@id": "https://ylkhayat.github.io/concierge/#app", "name": "Concierge", "url": "https://ylkhayat.github.io/concierge/", "description": "Free, open-source AI code review and coding agent orchestrator. Run Claude Code, Codex and Copilot in parallel on your own machine, and approve every decision.", "applicationCategory": "DeveloperApplication", "applicationSubCategory": "AI code review", "operatingSystem": "macOS, Linux, Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": true, "codeRepository": "https://github.com/ylkhayat/concierge", "downloadUrl": "https://github.com/ylkhayat/concierge", "image": "https://ylkhayat.github.io/concierge/og.png", "screenshot": "https://ylkhayat.github.io/concierge/og.png", "featureList": ["AI code review of pull requests, findings ranked", "Answers review comments and pushes fixes", "Ships Linear and GitHub tickets as stacked pull requests", "Runs Claude Code, Codex, GitHub Copilot and local models in parallel", "Live board of every agent, git worktree and command", "AI project planning: must-haves first, open decisions kept open", "Design review: every screen a change touches", "Self-hosted: runs on your own machine"], "keywords": "AI code review, coding agent orchestrator, Claude Code, Codex, GitHub Copilot, stacked PRs, AI project planning, self-hosted"}, {"@type": "WebSite", "@id": "https://ylkhayat.github.io/concierge/#site", "url": "https://ylkhayat.github.io/concierge/", "name": "Concierge", "inLanguage": "en"}]}</script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="alternate icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b5cf6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='18' cy='18' r='3'/><circle cx='6' cy='6' r='3'/><path d='M13 6h3a2 2 0 0 1 2 2v7'/><path d='M6 9v12'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -488,7 +499,8 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .tile { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 18px; background: var(--s2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 4px; transition: background .25s; }
 .tile:hover { background: color-mix(in oklch, var(--s2) 80%, var(--accent) 8%); }
 .tile:focus-visible { outline: 2px solid var(--fg3); outline-offset: 2px; }
-.tile b { font-size: 15px; font-weight: 600; margin-top: 10px; }
+.tile h3 { font-size: 15px; font-weight: 600; margin-top: 10px; }
+.tiles-h { font-size: 15px; font-weight: 500; color: var(--fg3); letter-spacing: 0; text-align: center; max-width: none; margin: 0 auto 18px; }
 .tile small { color: var(--fg3); font-size: 12.5px; line-height: 1.4; }
 .tile .viz { height: 74px; border-radius: 12px; background: var(--bg); position: relative; overflow: hidden; display: grid; place-items: center; }
 .tile .viz i { display: block; }
@@ -512,6 +524,33 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .tiles-note { margin-top: 18px; color: var(--fg3); font-size: 13.5px; text-align: center; }
 @media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+/* the popover and the cursor on the Agents board */
+.ag-pop { position: absolute; left: 0; top: 0; z-index: 3; width: 280px; border-radius: 14px; background: var(--s1); box-shadow: var(--e3); padding: 12px; display: flex; flex-direction: column; gap: 10px; opacity: 0; pointer-events: none; transform-origin: top left; transition: opacity .25s; }
+.ag-pop.on { opacity: 1; pointer-events: auto; animation: pop-in .35s cubic-bezier(.3,1.4,.5,1); }
+@keyframes pop-in { from { opacity: 0; scale: .92; } }
+.ag-pop .ph { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ag-pop .ph i { width: 7px; height: 7px; border-radius: 50%; flex: none; } .ag-pop .ph i.w { background: var(--wait); } .ag-pop .ph i.ok { background: var(--ok); }
+.ag-pop .ph em { font-style: normal; font-weight: 500; color: var(--fg3); }
+.ag-pop .x { margin-left: auto; border: 0; background: none; color: var(--fg3); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.ag-pop .msg { font-size: 13.5px; padding: 9px 11px; border-radius: 11px 11px 11px 4px; background: var(--s2); }
+.ag-pop .chips { display: flex; gap: 6px; } .ag-pop .chips span { padding: 5px 10px; border-radius: 8px; font-size: 12.5px; background: var(--s2); color: var(--fg2); cursor: pointer; transition: background .2s, color .2s; }
+.ag-pop .chips span.on { background: var(--accent); color: var(--on-accent); }
+.ag-pop .rows { display: flex; flex-direction: column; gap: 6px; font-size: 13px; } .ag-pop .rows div { display: flex; align-items: center; gap: 8px; }
+.ag-pop .rows b { width: 8px; height: 8px; border-radius: 3px; } .ag-pop .rows b.f { background: oklch(0.64 0.2 25); } .ag-pop .rows b.it { background: oklch(0.75 0.15 70); } .ag-pop .rows b.un { background: oklch(0.68 0.14 230); }
+.ag-pop .rows small { margin-left: auto; color: var(--fg3); font-size: 12px; transition: color .3s; } .ag-pop .rows small.ok { color: var(--ok); font-weight: 600; }
+.ag-pop .reply { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 11px; border-radius: 10px; background: var(--s2); font-size: 12.5px; color: var(--fg4); } .ag-pop .reply .d-btn { margin-left: auto; }
+.ag-cur { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; opacity: 0; transition: transform .9s cubic-bezier(.45,0,.2,1), opacity .3s; }
+.ag-cur.on { opacity: 1; }
+.ag-cur svg { width: 18px; height: 18px; fill: var(--fg1); stroke: var(--bg); stroke-width: 1.5; filter: drop-shadow(0 2px 4px oklch(0 0 0 / .4)); }
+.ag-cur span { position: absolute; left: 14px; top: 16px; padding: 2px 8px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
+.ag-cur.click::after { content: ""; position: absolute; left: -8px; top: -8px; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); animation: ripple .5s ease-out forwards; }
+@keyframes ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.ag-r.s-done { cursor: pointer; } .ag-r.s-ask { cursor: pointer; }
+/* Fleet is by access: its own material, a deep gradient, and the tile asks by email */
+.tile.fleet { background: radial-gradient(120% 100% at 100% 0%, oklch(0.55 0.2 300 / .45), transparent 60%), radial-gradient(100% 90% at 0% 100%, oklch(0.6 0.16 220 / .35), transparent 60%), oklch(0.2 0.04 285); color: oklch(0.97 0.01 285); box-shadow: inset 0 1px 0 oklch(1 0 0 / .08); }
+.tile.fleet:hover { background: radial-gradient(120% 100% at 100% 0%, oklch(0.6 0.22 300 / .55), transparent 60%), radial-gradient(100% 90% at 0% 100%, oklch(0.65 0.17 220 / .4), transparent 60%), oklch(0.22 0.05 285); }
+.tile.fleet small { color: oklch(0.85 0.03 285); } .tile.fleet small u { text-decoration: none; font-weight: 600; color: oklch(0.9 0.08 300); }
+.tile.fleet .viz { background: oklch(0.12 0.03 285 / .55); }
 .excl { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .04em; color: var(--accent-text); background: var(--accent-soft); vertical-align: 1px; }
 .access { margin-top: 14px; color: var(--fg2); font-size: 14.5px; }
 .access a { color: var(--accent-text); font-weight: 600; margin-left: 6px; text-decoration: none; }
@@ -590,20 +629,20 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   <div class="wrap">
     <span class="eyebrow"><b>Concierge</b><span class="shiny">An agent orchestrator. You take the wheel.</span></span>
     <h1>The legwork, done by agents. <em>Every decision, yours.</em></h1>
-    <p class="lede">Free, open-source AI code review and agent orchestration, on your own machine. Watch it work:</p>
+    <p class="lede">Free, open-source AI code review and coding agent orchestration. Claude Code, Codex and Copilot, in parallel on your own machine. Watch it work:</p>
     <div class="cta">
       <span class="star"><a class="btn btn-primary" href="#install">Get started
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></span>
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">View the code</a>
     </div>
 
-    <div class="demo modes" id="demo" style="--h:150">
+    <div class="demo modes" id="demo" role="region" aria-label="Interactive demo: plan a project, ship it with agents, answer them, review and see the change" style="--h:150">
       <div class="d-top">
         <div class="mswitch" role="tablist" aria-label="Work as"><span class="mpill" aria-hidden="true"></span><button role="tab" aria-selected="false" data-r="0">Developer</button><button role="tab" aria-selected="true" data-r="1">Product</button><button role="tab" aria-selected="false" data-r="2">Design</button></div>
         <div class="story" id="story"><button data-s="0">Plan</button><button data-s="1">Ship</button><button data-s="2">Answer</button><button data-s="3">Review</button><button data-s="4">See it</button></div>
       </div>
       <div class="d-app">
-        <nav class="d-rail"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="work"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg>Work</button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Agents</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Design</button></nav>
+        <nav class="d-rail"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Agents</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Design</button></nav>
         <div class="d-views">
           <section class="d-v" data-v="plans">
             <div class="d-h"><b>Seat pausing</b><small id="d-verdict">Drafting…</small><button type="button" class="d-btn" id="d-ship" disabled>Ship the must-haves</button></div>
@@ -620,15 +659,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
             <div class="d-h"><b>Inbox</b><small id="d-insum">Nothing waits on you</small></div>
             <div class="d-asks" id="d-asks"></div>
           </section>
-          <section class="d-v" data-v="work">
-            <div class="d-h"><b id="d-wt">#6001 Pause a seat, keep its data</b><small id="d-ws">ready for review</small><button type="button" class="d-btn" id="d-approve">Approve</button></div>
-            <div class="d-cards">
-              <div class="d-card" style="--ch:276"><em>Review</em><b id="d-c0">4 findings</b><small>1 to check first</small><div class="d-bars"><i style="width:80%"></i><i style="width:55%"></i><i style="width:65%"></i></div></div>
-              <div class="d-card" style="--ch:70"><em>Intent</em><b id="d-c1">Proposed</b><small>Paused seats keep their data and are not billed</small><div class="adr"><i class="on">proposed</i><i>accepted</i></div></div>
-              <div class="d-card" style="--ch:230"><em>Understanding</em><b id="d-c2">Users · Code · Tour</b><small>Billing skips a paused seat in one place</small><div class="d-orb"><i></i><i></i><i></i><i></i></div></div>
-            </div>
-            <div class="box"><span class="lanes" id="d-lanes"><span class="lp"></span><b>Build</b><b>Intent</b><b>Understanding</b></span><div class="typed" id="d-typed"></div><div class="sounds" id="d-sounds">One box: it reads where your words belong.</div></div>
-          </section>
           <section class="d-v" data-v="design">
             <div class="d-h"><b>What it changes</b><small>The seat badge, lit wherever it is used</small></div>
             <div class="bp" id="d-bp"></div>
@@ -641,16 +671,17 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 </header>
 
 <main>
-  <section id="features" class="wrap">
+  <section id="features" class="wrap" aria-labelledby="features-h">
+    <h2 id="features-h" class="tiles-h">AI code review, coding agents and planning, in one free app</h2>
     <div class="tiles reveal">
-      <button type="button" class="tile" data-go="work"><div class="viz"><div class="v-bars"><i></i><i></i><i></i><i></i></div></div><b>Review</b><small>Ranked findings. You post.</small></button>
-      <button type="button" class="tile" data-go="agents"><div class="viz"><div class="v-stack"><i></i><i></i><i></i></div></div><b>Ship</b><small>Tickets become stacked PRs.</small></button>
-      <button type="button" class="tile" data-go="plans"><div class="viz"><div class="v-tree"><i class="g"></i><i></i><i></i><i class="n"></i><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path d="M22 30 C40 30 40 12 58 12M22 30 L58 30M22 30 C40 30 40 48 58 48"/></svg></div></div><b>Plan</b><small>Must-haves first.</small></button>
-      <button type="button" class="tile" data-go="inbox"><div class="viz"><div class="v-inbox"><i></i><b>1</b></div></div><b>Ask</b><small>Decisions wait for you.</small></button>
-      <button type="button" class="tile" data-go="design"><div class="viz"><div class="v-grid"><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i><i class="on"></i><i class="on"></i></div></div><b>See</b><small>Every screen it touches.</small></button>
-      <button type="button" class="tile" data-go="agents"><div class="viz"><div class="v-fleet"><i></i><span></span><i></i></div></div><b>Fleet</b><small>Every machine. By access.</small></button>
+      <button type="button" class="tile" data-go="review" aria-label="AI code review: ranked findings on every pull request, opened in the demo"><div class="viz"><div class="v-bars"><i></i><i></i><i></i><i></i></div></div><h3>Review</h3><small>Ranked findings. You post.</small></button>
+      <button type="button" class="tile" data-go="agents" aria-label="Ship tickets as stacked pull requests with parallel coding agents"><div class="viz"><div class="v-stack"><i></i><i></i><i></i></div></div><h3>Ship</h3><small>Tickets become stacked PRs.</small></button>
+      <button type="button" class="tile" data-go="plans" aria-label="AI project planning with must-haves first"><div class="viz"><div class="v-tree"><i class="g"></i><i></i><i></i><i class="n"></i><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path d="M22 30 C40 30 40 12 58 12M22 30 L58 30M22 30 C40 30 40 48 58 48"/></svg></div></div><h3>Plan</h3><small>Must-haves first.</small></button>
+      <button type="button" class="tile" data-go="inbox" aria-label="Agents ask you when a decision is yours"><div class="viz"><div class="v-inbox"><i></i><b>1</b></div></div><h3>Ask</h3><small>Decisions wait for you.</small></button>
+      <button type="button" class="tile" data-go="design" aria-label="See every screen a change touches"><div class="viz"><div class="v-grid"><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i><i class="on"></i><i class="on"></i></div></div><h3>See</h3><small>Every screen it touches.</small></button>
+      <a class="tile fleet" href="mailto:yousseftarekkh@gmail.com?subject=Concierge%20Fleet%20access"><div class="viz"><div class="v-fleet"><i></i><span></span><i></i></div></div><h3>Fleet</h3><small>Every machine. <u>Ask for access →</u></small></a>
     </div>
-    <p class="tiles-note">Free and open source. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Fleet: <a class="lnk" href="https://github.com/ylkhayat/concierge/issues/new?title=Fleet%20access" target="_blank" rel="noreferrer">ask for access</a>.</p>
+    <p class="tiles-note">Free and open source. Runs Claude Code, Codex, Copilot or local models on the plans you already pay for. Fleet is by access.</p>
   </section>
 
   <section id="install" class="wrap">
@@ -1031,7 +1062,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   const D = document.getElementById('demo'); if (!D) return
   const $ = (q) => D.querySelector(q), $$ = (q) => [...D.querySelectorAll(q)]
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0, work: 0 }
+  const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0 }
   const pill = $('.mpill'), roles = $$('.mswitch button'), story = $('#story'), steps = $$('#story button')
   const toastEl = $('#d-toast')
   let auto = !still, timers = [], view = '', role = 1
@@ -1048,7 +1079,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     $$('.d-v').forEach((s) => s.classList.toggle('on', s.dataset.v === v))
     if (v === 'agents') place()
     if (v === 'inbox') renderInbox()
-    if (v === 'work') openWork()
     if (v === 'design') lightDesign()
   }
   const mark = (k, dur) => { steps.forEach((b, i) => b.classList.toggle('on', i === k)); steps[k].style.setProperty('--dur', dur + 's'); const b = steps[k]; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on') }
@@ -1117,8 +1147,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       runs.push(r)
       r.el = el('ag-r s-run', `<i></i><span>${t}</span><small>${r.min}m</small><button type="button">Answer</button>`)
       r.c = el('ag-c', cmds[0])
-      r.el.querySelector('button').addEventListener('click', () => { stopAuto(); go('inbox') })
-      r.el.addEventListener('click', (e) => { if (e.target.tagName !== 'BUTTON' && r.s === 'done') { stopAuto(); workRun = r; go('work') } })
+      r.el.addEventListener('click', () => { if (r.s === 'ask' || r.s === 'done') { stopAuto(); openPop(r) } })
     })
     map.querySelectorAll('.n.must').forEach((n) => n.classList.add('sent'))
     place()
@@ -1140,6 +1169,54 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     place()
   })
 
+  // ---- the chat popover: opens beside a run on the board. A run that asks gets its question and a reply; a finished
+  // run gets its review, intent and understanding, and Approve. The cursor drives it in the story; a click does too
+  const pop = document.createElement('div'); pop.className = 'ag-pop'; ag.appendChild(pop)
+  const cur = document.createElement('div'); cur.className = 'ag-cur'
+  cur.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.6-3.6 6.9z"/></svg><span>You</span>'; ag.appendChild(cur)
+  let popRun = null
+  const rel = (node) => { const a = ag.getBoundingClientRect(), b = node.getBoundingClientRect(); return { x: b.left - a.left, y: b.top - a.top, w: b.width, h: b.height } }
+  const closePop = () => { pop.classList.remove('on'); popRun = null }
+  const openPop = (r) => {
+    popRun = r
+    const ask = r.s === 'ask'
+    pop.innerHTML = ask
+      ? `<div class="ph"><i class="w"></i>${r.t}<em>asks you</em><button class="x" type="button" aria-label="Close">×</button></div>
+         <div class="msg">${r.ask.q}</div>
+         <div class="chips">${r.ask.opts.map((o, i) => `<span class="${i ? '' : 'on'}">${o}</span>`).join('')}</div>
+         <div class="reply"><span>Reply to the agent…</span><button class="d-btn" type="button">Send</button></div>`
+      : `<div class="ph"><i class="ok"></i>${r.t}<em>ready</em><button class="x" type="button" aria-label="Close">×</button></div>
+         <div class="rows"><div><b class="f"></b>4 findings<small>1 to check first</small></div><div><b class="it"></b>Intent<small class="iv">proposed</small></div><div><b class="un"></b>Understanding<small>users · code · tour</small></div></div>
+         <div class="reply"><span>Ask about it…</span><button class="d-btn" type="button">Approve</button></div>`
+    pop.querySelector('.x').addEventListener('click', (e) => { e.stopPropagation(); stopAuto(); closePop() })
+    pop.querySelectorAll('.chips span').forEach((c) => c.addEventListener('click', () => { stopAuto(); pick(c) }))
+    pop.querySelector('.d-btn').addEventListener('click', () => { stopAuto(); ask ? send(r) : approve(r, true) })
+    const b = rel(r.el), W = ag.clientWidth, H = ag.clientHeight - 52
+    let x = Math.min(b.x + b.w - 40, W - 290), y = b.y + b.h + 6
+    if (y + 170 > H) y = Math.max(8, b.y - 176)
+    pop.style.transform = `translate(${Math.max(8, x)}px,${y}px)`
+    pop.classList.remove('on'); void pop.offsetWidth; pop.classList.add('on')
+  }
+  const pick = (c) => pop.querySelectorAll('.chips span').forEach((x) => x.classList.toggle('on', x === c))
+  const send = (r) => {
+    press(pop.querySelector('.d-btn'))
+    r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'
+    setTimeout(closePop, 250); toast('Sent. The agent picks it up'); place()
+  }
+  const approve = (r, thenDesign) => {
+    press(pop.querySelector('.d-btn'))
+    const iv = pop.querySelector('.iv'); if (iv) { iv.textContent = 'accepted'; iv.classList.add('ok') }
+    r.c.textContent = 'Approved'
+    setTimeout(closePop, 700); toast('Approved. See what it changes')
+    if (thenDesign) setTimeout(() => go('design'), 1400)
+  }
+  // the cursor: glides to a point on the board and clicks
+  const curAt = (x, y) => { cur.classList.add('on'); cur.style.transform = `translate(${x}px,${y}px)` }
+  const click = () => { cur.classList.remove('click'); void cur.offsetWidth; cur.classList.add('click') }
+  const wait = (ms) => new Promise((res) => later(res, ms))
+  const glide = async (node, dx = 0.7, dy = 0.5) => { const b = rel(node); curAt(b.x + b.w * dx, b.y + b.h * dy); await wait(950); click(); await wait(250) }
+  const hideCur = () => cur.classList.remove('on')
+
   // ---- Inbox: what waits on you; an answer resumes the run on the board
   const renderInbox = () => {
     const asks = runs.filter((r) => r.s === 'ask')
@@ -1149,50 +1226,10 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
       const c = document.createElement('div'); c.className = 'd-ask'
       c.innerHTML = `<span class="who"><i></i>${r.t} · asks you</span><span class="q">${r.ask.q}</span><span class="opts">${r.ask.opts.map((o, i) => `<span class="${i ? '' : 'on'}">${o}</span>`).join('')}<button type="button" class="d-btn">Send</button></span>`
       c.querySelectorAll('.opts > span').forEach((o) => o.addEventListener('click', () => { c.querySelectorAll('.opts > span').forEach((x) => x.classList.toggle('on', x === o)) }))
-      c.querySelector('.d-btn').addEventListener('click', (e) => answer(r, c, e.target))
-      r.card = c; $('#d-asks').appendChild(c)
+      c.querySelector('.d-btn').addEventListener('click', () => { c.classList.add('gone'); r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'; toast('Sent. The agent picks it up'); place(); setTimeout(renderInbox, 450) })
+      $('#d-asks').appendChild(c)
     }
   }
-  const answer = (r, c, b) => {
-    press(b); c.classList.add('gone')
-    r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'
-    toast('Sent. The agent picks it up'); place()
-    setTimeout(renderInbox, 450)
-  }
-
-  // ---- Work: the finished run, its review, intent and understanding; one box routes what you say
-  let workRun = null
-  const LANES = [['Build', 276], ['Intent', 70], ['Understanding', 230]]
-  const SAID = [['Is a paused seat still billed?', 1, 'a question about what it should do'], ['Where does billing skip it?', 2, 'a question about what it does'], ['Add a test for resume', 0, 'an instruction: the agent acts on it']]
-  const lanes = $('#d-lanes'), lp = lanes.querySelector('.lp'), bs = [...lanes.querySelectorAll('b')], box = lanes.closest('.box'), typed = $('#d-typed'), sounds = $('#d-sounds')
-  const lane = (k) => { const b = bs[k]; lp.style.left = b.offsetLeft + 'px'; lp.style.width = b.offsetWidth + 'px'; box.style.setProperty('--lh', LANES[k][1]); lanes.style.setProperty('--lh', LANES[k][1]); bs.forEach((x, i) => x.classList.toggle('on', i === k)) }
-  let sayT = []
-  const say = (i) => {
-    sayT.forEach(clearTimeout); sayT = []
-    if (view !== 'work') return
-    const [text, k, why] = SAID[i % SAID.length]
-    typed.textContent = ''
-    for (let c = 1; c <= text.length; c++) sayT.push(setTimeout(() => { typed.textContent = text.slice(0, c) }, still ? 0 : c * 40))
-    sayT.push(setTimeout(() => { lane(k); sounds.textContent = `Sent to ${LANES[k][0]}: ${why}` }, still ? 0 : text.length * 40 + 300))
-    if (!still) sayT.push(setTimeout(() => say(i + 1), text.length * 40 + 2600))
-  }
-  const openWork = () => {
-    const r = workRun || runs.find((x) => x.s === 'done')
-    $('#d-wt').textContent = r ? r.t : 'Admin pauses a seat'
-    $('#d-ws').textContent = r ? 'ready for review' : 'waiting for a run'
-    $('#d-approve').disabled = !r
-    $$('.adr i').forEach((x, i) => { x.classList.toggle('on', i === 0); x.classList.add(i ? 'ok' : 'p') })
-    $('#d-c1').textContent = 'Proposed'
-    requestAnimationFrame(() => lane(0)); say(0)
-  }
-  const approve = () => {
-    const b = $('#d-approve'); if (b.disabled) return
-    press(b); b.disabled = true
-    $$('.adr i').forEach((x, i) => x.classList.toggle('on', i === 1)); $('#d-c1').textContent = 'Accepted'
-    $('#d-ws').textContent = 'approved'
-    toast('Approved. See what it changes in Design')
-  }
-  $('#d-approve').addEventListener('click', () => { stopAuto(); approve(); setTimeout(() => go('design'), 1200) })
 
   // ---- Design: the changed component, lit wherever it is used
   const rows = [['Team', [1, 1, 0]], ['Billing', [0, 1, 1]], ['Settings', [1, 0, 0]]]
@@ -1202,47 +1239,57 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
   // ---- controls
   $$('.d-rail button').forEach((b) => b.addEventListener('click', () => { stopAuto(); go(b.dataset.v) }))
-  roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); go(['work', 'plans', 'design'][i]) }))
+  roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); go(['agents', 'plans', 'design'][i]) }))
   shipBtn.addEventListener('click', () => { stopAuto(); doShip(); setTimeout(() => go('agents'), 700) })
   const doShip = () => { if (!drawn) return; press(shipBtn); shipBtn.disabled = true; ship(); toast('3 must-haves sent to agents. The nice-to-haves wait') }
+  const forceAsk = (r) => { if (r.ask && r.s !== 'ask') { r.i = 2; r.s = 'ask'; r.c.textContent = r.cmds[2]; r.el.className = 'ag-r s-ask'; place() } }
+  const forceDone = (r) => { if (r.s !== 'done') { r.ask = null; r.s = 'done'; r.i = r.cmds.length - 1; r.c.textContent = 'Ready for review'; r.el.className = 'ag-r s-done'; place() } }
 
   // ---- the story, told by itself: one step at a time
   const reset = () => {
-    runs.forEach((r) => { r.el.remove(); r.c.remove() }); runs = []; workRun = null
+    closePop(); hideCur()
+    runs.forEach((r) => { r.el.remove(); r.c.remove() }); runs = []
     if (asleep) sleepBtn.click()
-    $('#d-approve').disabled = false; place(); drawPlan()
+    place(); drawPlan()
   }
   const STORY = [
     () => { mark(0, 7); reset(); go('plans'); later(() => { doShip(); later(() => STORY[1](), 1200) }, 200 + N.length * 260 + 2600) },
-    () => { mark(1, 6); go('agents'); const next = () => { onAsk = null; later(() => STORY[2](), 2200) }; if (runs.some((r) => r.s === 'ask')) next(); else onAsk = next },
-    () => { mark(2, 5); go('inbox'); later(() => { const r = runs.find((x) => x.s === 'ask'); const o = r?.card?.querySelectorAll('.opts > span')[1]; o?.click() }, 1400)
-      later(() => { const r = runs.find((x) => x.s === 'ask'); if (r) answer(r, r.card, r.card.querySelector('.d-btn')); later(() => go('agents'), 900) }, 2800)
-      onDone = (r) => { if (r === runs[0]) { onDone = null; workRun = r; later(() => STORY[3](), 1800) } } },
-    () => { mark(3, 8); go('work'); later(() => approve(), 6500); later(() => STORY[4](), 7800) },
+    () => { mark(1, 6); go('agents'); const next = () => { onAsk = null; later(() => STORY[2](), 1400) }; if (runs.some((r) => r.s === 'ask')) next(); else onAsk = next },
+    async () => {
+      mark(2, 7); go('agents'); const r = runs.find((x) => x.s === 'ask'); if (!r) return
+      curAt(ag.clientWidth - 120, ag.clientHeight - 90); await wait(500)
+      await glide(r.el.querySelector('button'), 0.5, 0.5); openPop(r); await wait(1300)
+      await glide(pop.querySelectorAll('.chips span')[1]); pick(pop.querySelectorAll('.chips span')[1]); await wait(600)
+      await glide(pop.querySelector('.d-btn')); send(r); await wait(700); hideCur()
+      onDone = (d) => { if (d === runs[0]) { onDone = null; later(() => STORY[3](), 1200) } }
+      if (runs[0].s === 'done') { onDone = null; later(() => STORY[3](), 1200) }
+    },
+    async () => {
+      mark(3, 7); go('agents'); const r = runs[0]
+      await glide(r.el, 0.45, 0.5); openPop(r); await wait(2200)
+      await glide(pop.querySelector('.d-btn')); approve(r, false); await wait(900); hideCur(); await wait(700); STORY[4]()
+    },
     () => { mark(4, 6); go('design'); later(() => STORY[0](), 6000) },
   ]
-  const stopAuto = () => { if (!auto) return; auto = false; clearTimeline(); onAsk = onDone = null; story.classList.remove('auto'); if (!drawn) { drawPlan() } }
-  steps.forEach((b, k) => b.addEventListener('click', () => {
-    stopAuto(); clearTimeline(); steps.forEach((x, i) => x.classList.toggle('on', i === k))
+  const stopAuto = () => { if (!auto) return; auto = false; clearTimeline(); onAsk = onDone = null; hideCur(); story.classList.remove('auto'); if (!drawn) drawPlan() }
+  const jump = (k) => {
+    closePop(); hideCur()
     if (k === 0) { reset(); go('plans'); return }
-    if (!drawn) { N.forEach(() => {}); }
-    if (!runs.length) ship()
+    if (!runs.length) { drawn = true; ship() }
     if (k === 1) return go('agents')
-    const first = runs[0]
-    if (k === 2) { if (first.ask) { first.i = 1; first.s = 'ask'; first.el.className = 'ag-r s-ask' } place(); return go('inbox') }
-    if (k >= 3) { if (first.s !== 'done') { first.ask = null; first.s = 'done'; first.i = first.cmds.length - 1; first.c.textContent = 'Ready for review'; first.el.className = 'ag-r s-done' } workRun = first; place() }
-    go(k === 3 ? 'work' : 'design')
-  }))
-
+    if (k === 2) { forceAsk(runs[0]); go('agents'); return setTimeout(() => openPop(runs[0]), 400) }
+    forceDone(runs[0])
+    if (k === 3) { go('agents'); return setTimeout(() => openPop(runs[0]), 400) }
+    go('design')
+  }
+  steps.forEach((b, k) => b.addEventListener('click', () => { stopAuto(); clearTimeline(); steps.forEach((x, i) => x.classList.toggle('on', i === k)); jump(k) }))
   document.querySelectorAll('.tile[data-go]').forEach((t) => t.addEventListener('click', () => {
-    const v = t.dataset.go; stopAuto()
-    if (v !== 'plans' && !runs.length) { if (!drawn) { clearTimeline(); drawn = true } ship() }
-    if (v === 'inbox' && runs[0]?.ask && runs[0].s !== 'ask') { runs[0].i = 2; runs[0].s = 'ask'; runs[0].el.className = 'ag-r s-ask'; place() }
-    if ((v === 'work' || v === 'design') && runs[0] && runs[0].s !== 'done') { const r = runs[0]; r.ask = null; r.s = 'done'; r.i = r.cmds.length - 1; r.c.textContent = 'Ready for review'; r.el.className = 'ag-r s-done'; workRun = r; place() }
-    D.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' }); go(v)
+    stopAuto(); clearTimeline()
+    D.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+    jump({ plans: 0, agents: 1, inbox: 2, review: 3, design: 4 }[t.dataset.go] ?? 1)
   }))
-  setInterval(() => { if (!document.hidden && runs.length) tick() }, still ? 1e9 : 1900)
-  addEventListener('resize', place)
+  setInterval(() => { if (!document.hidden && runs.length && !popRun) tick() }, still ? 1e9 : 1900)
+  addEventListener('resize', () => { place(); closePop() })
   setRole(1); go('plans')
   let started = false
   new IntersectionObserver((es) => {
