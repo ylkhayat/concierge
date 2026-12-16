@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
 import { readdir, readFile, statfs } from 'node:fs/promises'
 import { availableParallelism, freemem, homedir, totalmem } from 'node:os'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 import { basename, join } from 'node:path'
 import { CRIT_DIR } from './crit.ts'
 import { reviewIn } from './setup.ts'
@@ -22,7 +21,7 @@ import { accountOf } from './providers.ts'
 import { fleet } from './fleet.ts'
 import { every } from './every.ts'
 
-const run = promisify(execFile)
+const run = capture
 
 /**
  * What is running on this machine because of Concierge or crit, and what it costs: agent runs, crit servers,

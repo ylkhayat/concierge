@@ -37,7 +37,13 @@ import { startHandoff } from './app/handoff.ts'
 import { startStackMoves } from './app/stackMoves.ts'
 import { startStream } from './app/stream.ts'
 import { startAlign } from './app/align.ts'
+import { sweepStale } from './proc.ts'
 
+// children a server that died without cleaning up left running (proc.ts): before anything starts new ones
+sweepStale().then(
+  (k) => k.length && console.warn(`swept ${k.length} leftover agent process group(s): ${k.join(', ')}`),
+  () => {},
+)
 startCore()
 startWebhookIntake()
 startAlertsFeed()

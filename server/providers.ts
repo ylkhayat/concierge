@@ -6,7 +6,8 @@ import { measure } from './context.ts'
 import { gateEnv } from './gate.ts'
 import { mayPublish, offEnv } from './publish.ts'
 import { offDeny } from './launch.ts'
-import { spawn, execFile, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { startChild } from './proc.ts'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -1149,7 +1150,7 @@ function llama(
     ANTHROPIC_SMALL_FAST_MODEL: modelOf(p, 'small'),
   }
   delete env.CLAUDE_CODE_OAUTH_TOKEN
-  const child = spawn('claude', llamaArgs(args, p), { cwd: opts.cwd, env, signal: opts.signal, stdio })
+  const child = startChild('claude', llamaArgs(args, p), { cwd: opts.cwd, env, signal: opts.signal, stdio })
   // Claude Code prices every run as if Claude did it: a local model costs nothing
   const out = new PassThrough()
   const proc = Object.assign(new EventEmitter(), {
@@ -1234,22 +1235,14 @@ export function spawnAgent(
       prompt = at >= 0 ? a[at + 1] : undefined
     const big = !opts.stdin && prompt !== undefined && !prompt.startsWith('--') && Buffer.byteLength(prompt) > 100_000
     if (big) a = [...a.slice(0, at + 1), ...a.slice(at + 2)]
-    // its own process group, ended with it: its MCP servers (npm exec mongodb-mcp-server…) outlive `claude` otherwise,
-    // reparent to the server (pid 1 in the container) and pile up: 63 of them, 8 GB, had the machine choking
-    const child = spawn('claude', a, {
+    // its own process group, ended with it (proc.ts startChild): its MCP servers (npm exec mongodb-mcp-server…) outlive
+    // `claude` otherwise, reparent to the server (pid 1 in the container) and pile up: 63 of them, 8 GB, had the machine choking
+    const child = startChild('claude', a, {
       cwd: opts.cwd,
       env: e,
       signal: opts.signal,
-      detached: true,
       stdio: [big ? 'pipe' : stdio[0], 'pipe', 'pipe'],
     }) as AgentProcess
-    child.on('exit', () => {
-      try {
-        if (child.pid) process.kill(-child.pid, 'SIGTERM')
-      } catch {
-        /* the group is gone already */
-      }
-    })
     if (big) {
       child.stdin!.on('error', () => {})
       child.stdin!.end(prompt)
@@ -1270,7 +1263,12 @@ export function spawnAgent(
   if (kind === 'gemini') {
     const g = geminiArgs(p, args)
     // the prompt on stdin (it can be larger than one argument may be); -p only says "headless"
-    const child = spawn('gemini', g.args, { cwd: opts.cwd, env, signal: opts.signal, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = startChild('gemini', g.args, {
+      cwd: opts.cwd,
+      env,
+      signal: opts.signal,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
     child.stdin!.on('error', () => {})
     child.stdin!.end(g.prompt)
     return translated(child, geminiTranslator(p, g.model, g.json))
@@ -1278,7 +1276,7 @@ export function spawnAgent(
   if (kind === 'copilot') {
     const c = copilotArgs(p, args)
     if (!publish && !c.args.includes('--disable-builtin-mcps')) c.args.push('--disable-builtin-mcps') // its own GitHub server writes
-    const child = spawn('copilot', c.args, {
+    const child = startChild('copilot', c.args, {
       cwd: opts.cwd,
       env,
       signal: opts.signal,
@@ -1291,7 +1289,7 @@ export function spawnAgent(
   }
   const c = codexArgs(p, args)
   const model = c.args[c.args.indexOf('-m') + 1]
-  const child = spawn('codex', c.args, {
+  const child = startChild('codex', c.args, {
     cwd: opts.cwd,
     env: c.env ? { ...env, ...c.env } : env,
     signal: opts.signal,

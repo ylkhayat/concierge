@@ -2,9 +2,8 @@
 // or a command detached by hand (nohup, setsid, a trailing &). The feed shows only the launch, so each is kept here
 // per run key (a PR's id, exec:<run>): what it runs, where its output goes, whether it is still going, and it can be
 // stopped. Read from the agent's own stream (watch) and from the process table when you look (view).
-import { execFile } from 'node:child_process'
 import { open, readlink, stat } from 'node:fs/promises'
-import { promisify } from 'node:util'
+import { capture } from './proc.ts'
 import { save, state } from './store.ts'
 import { brief } from './brief.ts'
 
@@ -300,7 +299,7 @@ export const openTasks = (key: string) =>
   (state.background?.[key] ?? []).filter((t) => !t.endedAt && !t.stoppedAt && !t.parent).length
 
 type Proc = { pid: number; ppid: number; cpu: number; mb: number; cmd: string }
-const run = promisify(execFile)
+const run = capture
 const ps = async (): Promise<Proc[]> =>
   (await run('ps', ['-axo', 'pid=,ppid=,%cpu=,rss=,command='], { maxBuffer: 16 * 1024 * 1024 })).stdout
     .trim()
