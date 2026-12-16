@@ -17,6 +17,11 @@ services:
     # typecheck, as a rule) instead of starving the machine: Tailscale, the standby and the server's own host stay up.
     # Unset: no limit
     mem_limit: ${DECK_MEMORY:-0}
+    # The agent sandbox (docs/sandbox.md) needs bubblewrap to create namespaces, which Docker's default seccomp profile
+    # forbids: this is that profile plus unshare, setns, clone, clone3, mount, umount2 and pivot_root. No capability is added.
+    # Without it the sandbox cannot start and runs go on unsandboxed, with a note in their stderr.
+    security_opt:
+      - seccomp=./docker/seccomp-bwrap.json
     # your settings, then the fleet's (.env.fleet: several machines, written by its bin/sync-setup) when there is one
     env_file:
       - path: .env

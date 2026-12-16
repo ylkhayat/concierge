@@ -1,7 +1,6 @@
-// SPIKE (dev/spikes/otel/FINDINGS.md): a small in-process OTLP/HTTP receiver, so the agent CLIs report their own cost and
-// tokens per run with no platform running. Not wired in. It would be mounted where the server builds its Hono app:
-//     app.route('/', otelApp({ store: otelStore }))   // and the same app must be reachable on the port envForRun gets
-// and envForRun(run.id, port) would be merged into the `env` that spawnAgent (providers.ts) takes in its opts.
+// A small in-process OTLP/HTTP receiver (research: dev/spikes/otel/FINDINGS.md), so the agent CLIs report their own cost
+// and tokens per run with no platform running. telemetry.ts mounts it on a loopback listener of its own at boot, and
+// merges envForRun(run.id, port) into the env that spawnAgent (providers.ts) gives each child.
 //
 // What is kept: numbers (tokens, USD, AIU), the model name and the run id. Everything else in a payload (prompts, tool
 // input, responses, commands) is read past and dropped, never copied: a field is stored only if it is listed here.

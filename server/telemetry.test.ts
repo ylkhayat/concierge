@@ -1,9 +1,9 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
-const { config, state, today } = await import('./store.ts')
+const { state, today } = await import('./store.ts')
 const { spawnAgent } = await import('./providers.ts')
 const t = await import('./telemetry.ts')
 
@@ -18,13 +18,12 @@ else { process.stdout.write(JSON.stringify(process.env)); }
 )
 chmodSync(join(bin, 'claude'), 0o755)
 const base: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
-delete base.CONCIERGE_OTEL
-delete base.REVIEW_DECK_OTEL
 
 const run = (args: string[], o: { runId?: string } = {}) =>
   new Promise<{ out: string; code: number | null; signal: string | null }>((resolve) => {
     const child = spawnAgent('claude', args, { cwd: tmpdir(), env: base, ...o })
     let out = ''
+    child.on('error', () => {}) // an abort (the soft cap) is an 'error' on the child
     child.stdout.on('data', (c: Buffer) => (out += c))
     child.on('close', (code: number | null, signal: string | null) => resolve({ out, code, signal }))
   })
@@ -59,30 +58,21 @@ const metricCost = (usd: number) => ({
 
 after(() => t.stopTelemetry())
 
-test('off: no listener, and the child gets the very same env', async () => {
-  config.telemetry = 'off'
-  assert.equal(t.telemetryOn(), false)
-  const off = await envOfRun()
+test('before the listener is up a child gets the plain env; once it is up, the env is merged per CLI', async () => {
   assert.equal(t.telemetryPort(), 0)
+  const plain = await envOfRun()
   assert.deepEqual(
-    Object.keys(off).filter((k) => /^OTEL_|^CLAUDE_CODE_ENABLE_TELEMETRY$/.test(k)),
+    Object.keys(plain).filter((k) => /^OTEL_|^CLAUDE_CODE_ENABLE_TELEMETRY$/.test(k)),
     [],
   )
-  // switched on in config but nothing listening yet: still no change
-  config.telemetry = 'on'
-  assert.deepEqual(differ(await envOfRun(), off), [])
-  config.telemetry = 'off'
-  assert.deepEqual(differ(await envOfRun(), off), [])
-})
-
-test('on: the env is merged per CLI; Codex gets nothing; the listener is loopback only', async () => {
-  config.telemetry = 'on'
+  assert.deepEqual(t.telemetryEnv('r1', 'claude'), {}) // not listening: nothing to merge
   const port = await t.startTelemetry(0)
   assert.ok(port > 0)
+  assert.equal(t.telemetryPort(), port)
   const on = await run(['-p', 'hi'], { runId: 'run-a' }).then((r) => clean(JSON.parse(r.out) as Record<string, string>))
   assert.equal(on.CLAUDE_CODE_ENABLE_TELEMETRY, '1')
   assert.equal(on.OTEL_EXPORTER_OTLP_ENDPOINT, `http://127.0.0.1:${port}/r/run-a`)
-  assert.equal(on.OTEL_LOG_USER_PROMPTS, '0')
+  assert.equal(on.OTEL_LOG_USER_PROMPTS, '0') // numbers only: content stays off
   // an id with odd characters is cleaned; none given: a fresh one the receiver accepts
   assert.equal(t.runIdOf('a b/c'), 'a_b_c')
   assert.match(t.runIdOf(), /^[\w.-]{1,64}$/)
@@ -90,27 +80,20 @@ test('on: the env is merged per CLI; Codex gets nothing; the listener is loopbac
   assert.equal(t.telemetryEnv('r1', 'copilot').COPILOT_OTEL_ENABLED, 'true')
   assert.deepEqual(t.telemetryEnv('r1', 'codex'), {})
   assert.deepEqual(t.telemetryEnv('r1', 'llama'), {})
-  // nothing else changed: the on env is the off env plus the OTel keys
-  config.telemetry = 'off'
-  const off = await envOfRun()
-  const changed = differ(on, off)
+  // nothing else changed: the env is the plain env plus the OTel keys
+  const changed = differ(on, plain)
   assert.ok(
     changed.every((k) => /^OTEL_|^CLAUDE_CODE_ENABLE_TELEMETRY$/.test(k)),
     `only OTel keys differ: ${changed}`,
   )
-  assert.deepEqual(t.telemetryEnv('r1', 'claude'), {}) // off again: nothing merged, though still listening
 })
 
-test('on by default; config off or CONCIERGE_OTEL=0 turns it off', () => {
-  delete config.telemetry
-  assert.equal(t.telemetryOn(), true)
-  config.telemetry = 'off'
-  assert.equal(t.telemetryOn(), false)
-  delete config.telemetry
-  process.env.CONCIERGE_OTEL = '0'
-  assert.equal(t.telemetryOn(), false)
-  delete process.env.CONCIERGE_OTEL
-  assert.equal(t.telemetryOn(), true)
+test('the listener is on loopback only: another interface of this machine cannot reach it', async (c) => {
+  const other = Object.values(networkInterfaces())
+    .flat()
+    .find((i) => i && i.family === 'IPv4' && !i.internal)
+  if (!other) return c.skip('no non-loopback interface')
+  await assert.rejects(fetch(`http://${other.address}:${t.telemetryPort()}/r/x/v1/metrics`, { method: 'POST' }))
 })
 
 test('the writer: Claude is cross-check only, Copilot tokens fill the gap once, dollars are never added', async () => {
@@ -163,7 +146,6 @@ test('the writer: Claude is cross-check only, Copilot tokens fill the gap once, 
 })
 
 test('over budget: the run is aborted once its OTel cost passes the cap it already carries', async () => {
-  config.telemetry = 'on'
   assert.equal(t.capOf(['-p', 'x', '--max-budget-usd', '2.5']), 2.5)
   assert.equal(t.capOf(['-p', 'x']), undefined) // no flag, no soft cap
   const port = t.telemetryPort()
@@ -175,7 +157,6 @@ test('over budget: the run is aborted once its OTel cost passes the cap it alrea
   const r = await Promise.race([pending, new Promise<null>((res) => setTimeout(() => res(null), 8000))])
   assert.ok(r, 'the child was stopped')
   assert.ok(r.signal === 'SIGTERM' || r.code === 143 || r.code === null, `ended by the abort: ${r.code} ${r.signal}`)
-  config.telemetry = 'off'
 })
 
 test('a run without a cap is never aborted by cost', async () => {
