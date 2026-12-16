@@ -1,5 +1,7 @@
 import type { Hono as App } from 'hono'
-import { FEATURES, skillFor, skillPath } from '../method.ts'
+import { FEATURES, TRACKS, skillFor, skillPath } from '../method.ts'
+
+const trackAt = (t: keyof typeof TRACKS) => Object.keys(TRACKS).indexOf(t)
 import { stale } from '../live.ts'
 import { hasKey } from '../linear.ts'
 import { fleet } from '../fleet.ts'
@@ -248,14 +250,22 @@ export function setupRoutes(app: App, { alignLater }: Deps) {
     c.json({
       source: skillSources().join(', '),
       features: await Promise.all(
-        (Object.keys(FEATURES) as (keyof typeof FEATURES)[]).map(async (k) => ({
-          key: k,
-          label: FEATURES[k].label,
-          hint: FEATURES[k].hint,
-          default: FEATURES[k].skill,
-          skill: skillFor(k),
-          found: !!(await skillPath(skillFor(k))),
-        })),
+        (Object.keys(FEATURES) as (keyof typeof FEATURES)[])
+          // by track, in the order the tracks are listed (the page groups them as they come)
+          .sort((a, b) => trackAt(FEATURES[a].track) - trackAt(FEATURES[b].track))
+          .map(async (k) => ({
+            key: k,
+            label: FEATURES[k].label,
+            hint: FEATURES[k].hint,
+            // its track and why it exists (Settings → Skills groups by track); an older page reads neither
+            track: FEATURES[k].track,
+            trackLabel: TRACKS[FEATURES[k].track].label,
+            trackHint: TRACKS[FEATURES[k].track].hint,
+            why: FEATURES[k].why,
+            default: FEATURES[k].skill,
+            skill: skillFor(k),
+            found: !!(await skillPath(skillFor(k))),
+          })),
       ),
     }),
   )

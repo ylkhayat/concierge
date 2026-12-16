@@ -3,7 +3,10 @@
 // setting renamed or removed can't stay in the search under its old name.
 import type { SettingsPage } from './copy.ts'
 
-export type Found = { say: string; page: SettingsPage; has: string }
+/** `sub`: the tab of its page it is on (Settings → Skills), opened before it is looked for */
+export type Found = { say: string; page: SettingsPage; has: string; sub?: string }
+/** Fired when a search result picks a page's tab (the address's `sub`): the page opens that tab. */
+export const SETTINGS_SUB = 'concierge:settings-sub'
 
 export const SETTINGS_INDEX: Found[] = [
   { say: 'Review command or skill', page: 'workflows', has: 'Review someone’s PR' },
@@ -17,14 +20,15 @@ export const SETTINGS_INDEX: Found[] = [
     page: 'workflows',
     has: 'Where you read and answer reviews',
   },
-  { say: 'Organization skills', page: 'skills', has: 'Organization skills' },
-  { say: 'Skill sources: where skills come from', page: 'skills', has: 'Skill sources' },
+  { say: 'Organization skills', page: 'skills', has: 'Organization skills', sub: 'org' },
+  { say: 'Skill sources: where skills come from', page: 'skills', has: 'Skill sources', sub: 'sources' },
   {
     say: 'Which skill each feature runs: explain, brief, standup, plans',
     page: 'skills',
     has: 'What each feature runs',
+    sub: 'features',
   },
-  { say: 'Skills this setup runs', page: 'skills', has: 'Skills this setup runs' },
+  { say: 'Skills this setup runs', page: 'skills', has: 'Skills this setup runs', sub: 'sources' },
   { say: 'Parallel runs: how many agents at once', page: 'limits', has: 'Parallel runs' },
   { say: 'Daily budget: the most all runs may spend in a day', page: 'limits', has: 'Daily budget' },
   { say: 'Per explanation: the most one Explain run may spend (budget)', page: 'limits', has: 'Per explanation' },

@@ -1,9 +1,20 @@
-import { Search, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 'lucide-react'
+import {
+  Building2,
+  GitBranch,
+  Search,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  Plus,
+  Sparkles,
+  Wand,
+  X,
+} from 'lucide-react'
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
 import { refresh, useApi } from '../query.ts'
 import { ago } from '../time.ts'
 import { Skeleton } from '../components/Connections.tsx'
@@ -12,12 +23,29 @@ import { Group, input } from '../ui/settings.tsx'
 import { ActBtn, Btn, Button, Why } from '../design/Button.tsx'
 import { useAct } from '../act.ts'
 import { type Toast, type SaveConfig } from './shared.ts'
+import { SETTINGS_SUB } from '../settingsIndex.ts'
 
-/** What each thing Concierge writes for you runs: a skill you pick (method.ts), shown with whether it is installed. */
-export function FeatureSkills({ saveConfig }: { saveConfig: SaveConfig }) {
-  const q = useApi<{
-    features: { key: string; label: string; hint: string; default: string; skill: string; found: boolean }[]
-  }>('/method')
+const FLAT_HINT =
+  'How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method.'
+
+type Feat = {
+  key: string
+  label: string
+  hint: string
+  default: string
+  skill: string
+  found: boolean
+  // its track and why it exists (server/method.ts); an older server sends neither: listed under one heading
+  track?: string
+  trackLabel?: string
+  trackHint?: string
+  why?: string
+}
+
+/** What each thing Concierge writes for you runs, by track: why each feature exists, and the skill it runs (method.ts),
+ *  changed in place from the skill's name. */
+export function FeatureSkills({ saveConfig, flat }: { saveConfig: SaveConfig; flat?: boolean }) {
+  const q = useApi<{ features: Feat[] }>('/method')
   const [open, setOpen] = useState<string>()
   const [all, setAll] = useState<FoundSkill[]>()
   const [filter, setFilter] = useState('')
@@ -37,19 +65,19 @@ export function FeatureSkills({ saveConfig }: { saveConfig: SaveConfig }) {
         x.description?.toLowerCase().includes(filter.toLowerCase()),
     )
     .slice(0, 40)
-  return (
-    <Group
-      title="What each feature runs"
-      hint="How Concierge explains, briefs, plans and writes is a skill of yours. It brings the facts and the format its pages read; the skill brings the method."
-    >
-      {!q.data && (
-        <div className="px-4 py-3">
-          <Skeleton rows={3} />
-        </div>
-      )}
-      {q.data?.features.map((f) => (
-        <div key={f.key} className="border-t border-line first:border-t-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5">
+  // the current design (flat): one list, its skill a pill beside Change, as before the tracks
+  if (!q.data && !flat) return <Skeleton rows={4} />
+  const features = q.data?.features ?? []
+  const tracks = flat ? [''] : [...new Set(features.map((f) => f.track ?? ''))]
+  const row = (f: Feat) => (
+    <div key={f.key} data-row className="border-t border-line first:border-t-0">
+      <div
+        className={
+          flat ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5' : 'flex items-center gap-3 px-3.5 py-2.5'
+        }
+      >
+        {flat ? (
+          <>
             <div className="min-w-0 flex-1 basis-48">
               <div className="text-body font-medium text-fg-1">{f.label}</div>
               <div className="text-meta text-fg-3">{f.hint}</div>
@@ -81,46 +109,104 @@ export function FeatureSkills({ saveConfig }: { saveConfig: SaveConfig }) {
             >
               {open === f.key ? 'Close' : 'Change'}
             </Button>
-          </div>
-          {open === f.key && (
-            <div className="border-t border-line bg-fill/30 px-3.5 py-2.5">
-              <span className="mb-1.5 inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
-                <Search className="size-3.5 text-fg-4" />
-                <input
-                  autoFocus
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Filter"
-                  aria-label="Filter skills"
-                  className="w-40 bg-transparent text-small outline-none placeholder:text-fg-4"
-                />
-              </span>
-              <ul className="max-h-64 space-y-0.5 overflow-y-auto">
-                {!all && <li className="px-2 py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
-                {shown.map((x) => (
-                  <li key={x.invoke}>
-                    <Button
-                      variant="bare"
-                      onClick={() => void set(f.key, x.name, f.label)}
-                      className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}
-                    >
-                      <span className="shrink-0 font-mono text-small text-fg-1">{x.name}</span>
-                      <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
-                      <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
-                    </Button>
-                  </li>
-                ))}
-                {all && !shown.length && (
-                  <li className="px-2 py-1.5 text-small text-fg-3">
-                    {filter ? 'No skill matches.' : 'No skills found on this setup.'}
-                  </li>
-                )}
-              </ul>
+          </>
+        ) : (
+          <>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="shrink-0 text-body font-medium text-fg-1">{f.label}</span>
+                <span className="truncate text-meta text-fg-3">{f.hint}</span>
+              </div>
+              {f.why && <p className="text-small text-fg-2">{f.why}</p>}
             </div>
-          )}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={open === f.key}
+              aria-label={`${f.label}: runs ${f.skill}${f.found ? '' : ', not installed'}. Change it`}
+              onClick={() => {
+                setOpen(open === f.key ? undefined : f.key)
+                setFilter('')
+              }}
+              className={`shrink-0 font-mono ${f.found ? '' : 'text-fail-text'}`}
+            >
+              {f.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
+              {f.skill}
+              <ChevronDown className={`size-3 text-fg-4 transition-transform ${open === f.key ? 'rotate-180' : ''}`} />
+            </Button>
+          </>
+        )}
+      </div>
+      {open === f.key && (
+        <div className="border-t border-line bg-fill/30 px-3.5 py-2.5">
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-ctl bg-fill px-2 py-1">
+              <Search className="size-3.5 text-fg-4" />
+              <input
+                autoFocus
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Filter"
+                aria-label="Filter skills"
+                className="w-40 bg-transparent text-small outline-none placeholder:text-fg-4"
+              />
+            </span>
+            {!flat && !f.found && (
+              <span className="text-meta text-fail-text">Not installed: it fails until it is, or you pick another</span>
+            )}
+            <span className="flex-1" />
+            {!flat && f.skill !== f.default && (
+              <Button variant="ghost" size="sm" onClick={() => void set(f.key, '', f.label)}>
+                Back to {f.default}
+              </Button>
+            )}
+          </div>
+          <ul className="max-h-64 space-y-0.5 overflow-y-auto">
+            {!all && <li className="px-2 py-1.5 text-small text-fg-3">Reading the skills on this setup…</li>}
+            {shown.map((x) => (
+              <li key={x.invoke}>
+                <Button
+                  variant="bare"
+                  onClick={() => void set(f.key, x.name, f.label)}
+                  className={`flex w-full items-start gap-3 rounded-ctl px-2.5 py-1.5 text-left transition-colors ${x.name === f.skill ? 'sel' : 'hover:bg-hover'}`}
+                >
+                  <span className="shrink-0 font-mono text-small text-fg-1">{x.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-meta text-fg-3">{x.description}</span>
+                  <span className="shrink-0 text-micro text-fg-4">{x.source}</span>
+                </Button>
+              </li>
+            ))}
+            {all && !shown.length && (
+              <li className="px-2 py-1.5 text-small text-fg-3">
+                {filter ? 'No skill matches.' : 'No skills found on this setup.'}
+              </li>
+            )}
+          </ul>
         </div>
-      ))}
-    </Group>
+      )}
+    </div>
+  )
+  return (
+    <>
+      {tracks.map((t) => {
+        const fs = flat ? features : features.filter((f) => (f.track ?? '') === t)
+        return (
+          <Group
+            key={t || 'all'}
+            title={flat || !fs[0]?.trackLabel ? 'What each feature runs' : fs[0].trackLabel}
+            hint={flat || !fs[0]?.trackLabel ? FLAT_HINT : fs[0].trackHint}
+          >
+            {q.data ? (
+              fs.map(row)
+            ) : (
+              <div className="px-4 py-3">
+                <Skeleton rows={3} />
+              </div>
+            )}
+          </Group>
+        )
+      })}
+    </>
   )
 }
 
@@ -230,6 +316,12 @@ export function SkillSources({
   )
 }
 
+type SkillsTab = 'features' | 'sources' | 'org'
+const tabNow = (): SkillsTab => {
+  const t = new URLSearchParams(location.search).get('sub')
+  return t === 'sources' || t === 'org' ? t : 'features'
+}
+
 export function Skills({
   setup,
   toast,
@@ -241,6 +333,20 @@ export function Skills({
   saveConfig: SaveConfig
   reload: () => void
 }) {
+  // one context at a time (a tab each), kept in the address so a reload or a search result lands on it
+  const [tab, setTab] = useState<SkillsTab>(tabNow)
+  useEffect(() => {
+    const on = () => setTab(tabNow())
+    addEventListener(SETTINGS_SUB, on)
+    return () => removeEventListener(SETTINGS_SUB, on)
+  }, [])
+  const pick = (t: SkillsTab) => {
+    const u = new URL(location.href)
+    u.searchParams.set('sub', t)
+    history.replaceState(history.state, '', u)
+    setTab(t)
+  }
+  const nx = designNow() === 'next'
   if (!setup) return <Skeleton rows={4} />
   const install = () =>
     api('/setup/skills', {}).then(() => {
@@ -249,86 +355,117 @@ export function Skills({
       refresh('/method')
     })
   const missing = (setup.skills ?? []).filter((s) => !s.installed)
+  const lacking = setup.needed.filter((s) => s.from === 'settings' || setup.needed.some((t) => t.name === s.from))
+  const short = missing.length + lacking.filter((s) => !s.found).length
 
   return (
     <>
-      <OrgSkills toast={toast} />
-      <Group
-        title="Skill sources"
-        hint="Git repositories of skills, kept in Concierge's own folder: on the same name yours wins. Nothing is written into ~/.claude."
-      >
-        <div className="p-3">
-          <SkillSources
-            list={setup.skillSources}
-            skills={setup.skills}
-            onSave={(list) =>
-              Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => {
-                forgetSkills()
-                refresh('/method')
-              })
-            }
-          />
-          {setup.skillSources.length > 0 && (
-            <span className="mt-2 flex items-center gap-2">
-              <ActBtn variant="outline" icon={Sparkles} run={install} className="shrink-0">
-                {missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}
-              </ActBtn>
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5 px-3.5 pb-3">
-          {setup.skills.map((s) => (
-            <span
-              key={s.name}
-              title={
-                s.yours
-                  ? 'Yours (~/.claude/skills): the agents use it'
-                  : s.installed
-                    ? "Concierge's copy, in its own folder"
-                    : 'Not available to the agents here'
-              }
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text ring-1 ring-wait/30'}`}
+      {nx && (
+        <Tabs
+          label="Skills"
+          value={tab}
+          onChange={pick}
+          options={[
+            { id: 'features', label: 'Features', icon: Wand },
+            { id: 'sources', label: 'Sources', icon: GitBranch, ...(short ? { dot: 'warn' as const } : {}) },
+            { id: 'org', label: 'Organization', icon: Building2 },
+          ]}
+        />
+      )}
+      {!nx && <OrgSkills toast={toast} quiet />}
+      {nx && tab === 'features' && (
+        <>
+          <h3 className="text-body font-semibold text-fg-1">What each feature runs</h3>
+          <p className="-mt-4 text-small text-fg-3">
+            Each feature runs a skill of yours: Concierge brings the facts and the format its pages read, the skill
+            brings the method. Pick another from its skill's name.
+          </p>
+          <FeatureSkills saveConfig={saveConfig} />
+        </>
+      )}
+      {nx && tab === 'org' && <OrgSkills toast={toast} />}
+      {(!nx || tab === 'sources') && (
+        <>
+          <Group
+            title="Skill sources"
+            hint="Git repositories of skills, kept in Concierge's own folder: on the same name yours wins. Nothing is written into ~/.claude."
+          >
+            <div className="p-3">
+              <SkillSources
+                list={setup.skillSources}
+                skills={setup.skills}
+                onSave={(list) =>
+                  Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => {
+                    forgetSkills()
+                    refresh('/method')
+                  })
+                }
+              />
+              {setup.skillSources.length > 0 && (
+                <span className="mt-2 flex items-center gap-2">
+                  <ActBtn variant="outline" icon={Sparkles} run={install} className="shrink-0">
+                    {missing.length ? `Get ${missing.length} missing` : 'Fetch them again now'}
+                  </ActBtn>
+                </span>
+              )}
+            </div>
+            <div
+              className={`flex flex-wrap gap-1.5 px-3.5 ${nx && !setup.skills.length && !setup.skillSources.length ? '' : 'pb-3'}`}
             >
-              {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
-              {s.name}
-            </span>
-          ))}
-          {!setup.skills.length && setup.skillSources.length > 0 && (
-            <span className="text-small text-fg-3">
-              Can't read {setup.skillSources.length === 1 ? 'this source' : 'these sources'} right now.
-            </span>
-          )}
-        </div>
-      </Group>
-      <FeatureSkills saveConfig={saveConfig} />
-      {setup.needed.some((s) => s.from === 'settings') && (
-        <Group
-          title="Skills this setup runs"
-          hint="Every skill your settings name, and the ones they use. Each must exist on every machine."
-        >
-          {setup.needed
-            .filter((s) => s.from === 'settings')
-            .map((top) => {
-              const uses = setup.needed.filter((s) => s.from === top.name)
-              const pill = (s: typeof top, main?: boolean) => (
+              {setup.skills.map((s) => (
                 <span
                   key={s.name}
-                  title={s.found ? 'On this machine' : 'Missing on this machine'}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}
+                  title={
+                    s.yours
+                      ? 'Yours (~/.claude/skills): the agents use it'
+                      : s.installed
+                        ? "Concierge's copy, in its own folder"
+                        : 'Not available to the agents here'
+                  }
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${s.installed ? 'bg-fill text-fg-2' : 'bg-wait/10 text-wait-text ring-1 ring-wait/30'}`}
                 >
-                  {s.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}/
+                  {s.installed ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}
                   {s.name}
                 </span>
-              )
-              return (
-                <div key={top.name} className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5">
-                  {pill(top, true)}
-                  {uses.length > 0 && <span className="px-1 text-meta text-fg-4">uses</span>}
-                  {uses.map((u) => pill(u))}
-                </div>
-              )
-            })}
-        </Group>
+              ))}
+              {!setup.skills.length && setup.skillSources.length > 0 && (
+                <span className="text-small text-fg-3">
+                  Can't read {setup.skillSources.length === 1 ? 'this source' : 'these sources'} right now.
+                </span>
+              )}
+            </div>
+          </Group>
+          {!nx && <FeatureSkills saveConfig={saveConfig} flat />}
+          {setup.needed.some((s) => s.from === 'settings') && (
+            <Group
+              title="Skills this setup runs"
+              hint="Every skill your settings name, and the ones they use. Each must exist on every machine."
+            >
+              {setup.needed
+                .filter((s) => s.from === 'settings')
+                .map((top) => {
+                  const uses = setup.needed.filter((s) => s.from === top.name)
+                  const pill = (s: typeof top, main?: boolean) => (
+                    <span
+                      key={s.name}
+                      title={s.found ? 'On this machine' : 'Missing on this machine'}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-meta ${main ? 'font-semibold text-fg-1' : 'text-fg-2'} ${s.found ? 'bg-fill' : 'bg-fail/10 text-fail-text ring-1 ring-fail/30'}`}
+                    >
+                      {s.found ? <CircleCheck className="size-3 text-ok-text" /> : <CircleAlert className="size-3" />}/
+                      {s.name}
+                    </span>
+                  )
+                  return (
+                    <div key={top.name} className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5">
+                      {pill(top, true)}
+                      {uses.length > 0 && <span className="px-1 text-meta text-fg-4">uses</span>}
+                      {uses.map((u) => pill(u))}
+                    </div>
+                  )
+                })}
+            </Group>
+          )}
+        </>
       )}
     </>
   )
@@ -343,14 +480,16 @@ export const MODES: [Mode, string, string][] = [
 ]
 
 /** Your organization's skills from claude.ai: on which machines, how the agents use them, and how often they did. */
-export function OrgSkills({ toast }: { toast: Toast }) {
+export function OrgSkills({ toast, quiet }: { toast: Toast; quiet?: boolean }) {
   const called = useMachineName()
   const [skills, setSkills] = useState<OrgSkill[]>()
   const [more, setMore] = useState(false)
   useEffect(() => {
     api('/org-skills?fresh=1').then(setSkills, () => setSkills([]))
   }, [])
-  if (!skills?.length) return null
+  // quiet (the current design): nothing until there are some, as before the tabs
+  if (quiet && !skills?.length) return null
+  if (!skills) return <Skeleton rows={3} />
   const setMode = (s: OrgSkill, mode: Mode) => {
     setSkills(skills.map((x) => (x.name === s.name ? { ...x, mode } : x)))
     api(`/org-skills/${encodeURIComponent(s.name)}/mode`, { mode }).then(
@@ -416,8 +555,11 @@ export function OrgSkills({ toast }: { toast: Toast }) {
   return (
     <Group
       title="Organization skills"
-      hint={`From your organization on claude.ai, kept in sync on every machine that runs Concierge. ${on} of ${skills.length} reach the agents${runs ? `; runs loaded them ${runs} time${runs === 1 ? '' : 's'}` : ''}.`}
+      hint={`From your organization on claude.ai, kept in sync on every machine that runs Concierge.${skills.length ? ` ${on} of ${skills.length} reach the agents${runs ? `; runs loaded them ${runs} time${runs === 1 ? '' : 's'}` : ''}.` : ''}`}
     >
+      {!skills.length && (
+        <p className="px-3.5 py-3 text-small text-fg-3">Your organization on claude.ai has no skills here yet.</p>
+      )}
       {ours.map(card)}
       {theirs.length > 0 &&
         (more ? (

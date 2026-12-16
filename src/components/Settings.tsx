@@ -28,7 +28,7 @@ import { LinearAgent, MachinesSettings, SharedKeys } from './MachinesSettings.ts
 import { Integrations } from '../settings/Integrations.tsx'
 import { LiveUpdates } from './LiveUpdates.tsx'
 import { SETTINGS } from '../copy.ts'
-import { SETTINGS_INDEX, type Found } from '../settingsIndex.ts'
+import { SETTINGS_INDEX, SETTINGS_SUB, type Found } from '../settingsIndex.ts'
 import { Caught } from '../ui/Caught.tsx'
 import { Settled } from '../ui/Settled.tsx'
 import { Button } from '../design/Button.tsx'
@@ -272,6 +272,13 @@ export function SettingsDialog({
   // a result opens its page and shows where the setting is: scrolled to, and lit for a moment
   const find = (x: Found) => {
     go(x.page)
+    // on a tab of its page: that tab first (settings/Skills.tsx)
+    if (x.sub) {
+      const u = new URL(location.href)
+      u.searchParams.set('sub', x.sub)
+      history.replaceState(history.state, '', u)
+      dispatchEvent(new Event(SETTINGS_SUB))
+    }
     setTimeout(() => {
       const el = [...(main.current?.querySelectorAll<HTMLElement>('h3, p, span, label') ?? [])].find(
         (e) => e.childElementCount === 0 && e.textContent?.trim() === x.has,
