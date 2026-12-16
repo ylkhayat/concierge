@@ -18,6 +18,7 @@ import { canReplay, landInMemory, type Outcome } from './land.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend, heldRebase } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
+import { predictConflict } from './conflicts.ts'
 import { authFailed, checkClaudeAuth } from './claudeLogin.ts'
 import { transition } from './lifecycle.ts'
 import { dropStaleNext, restack } from './github.ts'
@@ -1825,7 +1826,7 @@ export async function markBehind(prs: Pr[]) {
       () => false,
     )
     if (!ok) continue
-    for (const p of mine)
+    for (const p of mine) {
       p.behindBase = !(await sh(
         'git',
         ['merge-base', '--is-ancestor', `origin/${p.base}`, `origin/${p.head}`],
@@ -1834,6 +1835,14 @@ export async function markBehind(prs: Pr[]) {
         () => true,
         () => false,
       ))
+      // a rebase onto the moved base is coming: say now, before any agent starts, whether it will conflict
+      const guess = p.behindBase ? await predictConflict(dir, `origin/${p.head}`, `origin/${p.base}`) : undefined
+      p.predictedConflict = guess && 'files' in guess ? guess.files : undefined
+    }
   }
-  for (const p of prs) if (!stacked.includes(p)) p.behindBase = false
+  for (const p of prs)
+    if (!stacked.includes(p)) {
+      p.behindBase = false
+      p.predictedConflict = undefined
+    }
 }
