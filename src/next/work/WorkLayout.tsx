@@ -64,7 +64,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, nextSlide, type Slide } from './slides.ts'
-import { useBasic } from '../../level.ts'
+import { basicNow, useBasic } from '../../level.ts'
 import { BesideAsk, BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
@@ -443,7 +443,7 @@ function Checkpoints({
   const said = [
     ageOf(totals.since),
     totals.exchanges ? `${totals.exchanges} exchange${totals.exchanges === 1 ? '' : 's'}` : '',
-    totals.cost ? `$${totals.cost.toFixed(2)}` : '',
+    totals.cost && !basicNow() ? `$${totals.cost.toFixed(2)}` : '', // Basic: what it cost is Advanced's
   ]
     .filter(Boolean)
     .join(' · ')
