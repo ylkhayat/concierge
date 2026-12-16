@@ -8,7 +8,7 @@ import { mayPublish, offEnv } from './publish.ts'
 import { offDeny } from './launch.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { launch } from './sandbox.ts'
-import { capOf, runIdOf, telemetryEnv, telemetryOn, telemetryPort, watchRun } from './telemetry.ts'
+import { capOf, runIdOf, telemetryEnv, telemetryPort, watchRun } from './telemetry.ts'
 import { acpProcess } from './acp.ts'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -1204,7 +1204,7 @@ export type AgentProcess = Pick<ChildProcess, 'kill' | 'pid'> &
  * Claude's stream lines; `close` comes only after the last of them.
  */
 export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): AgentProcess {
-  // OpenTelemetry (telemetry.ts), only when switched on and listening, and only for a CLI that has env for it: that
+  // OpenTelemetry (telemetry.ts), when the listener is up, and only for a CLI that has env for it: that
   // child's env gains envForRun's, and the run is watched so its live cost can stop it past its own cap. Otherwise
   // this is spawnProcess, untouched (no env change, no signal change).
   const run = telemetryRunEnv(opts.runId, kindOf(p))
@@ -1565,9 +1565,9 @@ export async function readCodexWindows() {
   }
 }
 
-/** The id and env to run a child under OpenTelemetry; nothing when it is off, not listening, or the CLI has no env for it. */
+/** The id and env to run a child under OpenTelemetry; nothing when not listening or when the CLI has no env for it. */
 function telemetryRunEnv(runId: string | undefined, kind: string) {
-  if (!telemetryOn() || !telemetryPort()) return
+  if (!telemetryPort()) return
   const id = runIdOf(runId),
     env = telemetryEnv(id, kind)
   return Object.keys(env).length ? { id, env } : undefined
