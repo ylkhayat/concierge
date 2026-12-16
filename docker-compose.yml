@@ -90,9 +90,8 @@ services:
   # Updates, from inside Docker: pulls main, rebuilds the image while Concierge keeps running, and swaps it once no agent
   # is working (bin/update). Every minute for Settings → Update now, every 12h on its own (DECK_UPDATE_HOURS). It drives
   # Docker through its socket, which is as much as root on this computer: it runs only the checkout's own bin/update.
-  # Off with the fleet's standby, which updates its machines itself (DECK_ROLE set)
+  # On a fleet machine it stands aside (the standby updates it), and takes over if the machine leaves the fleet
   updater:
-    profiles: ["${DECK_ROLE:+fleet-updates}"]
     build: { context: docker, dockerfile: updater.Dockerfile }
     image: concierge-updater:local
     container_name: concierge-updater

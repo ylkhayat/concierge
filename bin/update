@@ -198,6 +198,8 @@ swap() {
   # recreating stops it for a few seconds: whatever starts it (fleet/) leaves it alone while this file is fresh
   touch .swapping
   docker compose up -d --quiet-pull review-deck || { rm -f .swapping; return 1; }
+  # the updater beside it (docker-compose.yml): started once on machines from before it, rebuilt with each update
+  docker compose up -d --quiet-pull updater >/dev/null 2>&1 || true
   # Llama's Ollama (profile ollama), when it runs here: a changed image or setting reaches it too. On the NVIDIA GPU when
   # Docker can reach one (its runtime or CDI devices), else on the CPU, so a missing GPU never takes Llama down
   # (profile ollama-windows: the Ollama app on Windows runs the models, bin/ollama-windows.ps1; only the passage to it
