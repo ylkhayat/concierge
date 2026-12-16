@@ -56,6 +56,14 @@ const send = (method, params = {}) =>
   })
 await send('Runtime.enable')
 await send('Page.enable')
+// SHOT_DPR: the screen's pixel ratio (2 for a retina screen), so what painting costs there can be measured
+if (process.env.SHOT_DPR)
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: Number(w),
+    height: Number(h),
+    deviceScaleFactor: Number(process.env.SHOT_DPR),
+    mobile: false,
+  })
 if (process.env.SHOT_FOCUS) await send('Emulation.setFocusEmulationEnabled', { enabled: true }) // a headless page isn't focused: document.hasFocus() is false without it
 await send('Page.addScriptToEvaluateOnNewDocument', {
   source: `try { localStorage.setItem('role', ${JSON.stringify(role)}); for (const [k, v] of Object.entries(${process.env.SHOT_LS ?? '{}'})) localStorage.setItem(k, v); for (const [k, v] of Object.entries(${process.env.SHOT_SS ?? '{}'})) sessionStorage.setItem(k, v) } catch {}`,

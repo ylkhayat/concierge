@@ -11,10 +11,11 @@ import { inSettings } from '../copy.ts'
 import { ActBtn, Btn, Button } from '../design/Button.tsx'
 import { Menu, type MenuItem } from '../design/Menu.tsx'
 import { Tip } from '../design/Tip.tsx'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
 import { impact } from '../planDiff.ts'
 import { playsFor } from '../planPlays.ts'
 import { refresh, remember, useApi } from '../query.ts'
+import { PlanRow } from './bar.tsx'
 import type { Toast } from './shared.tsx'
 
 /**
@@ -92,6 +93,30 @@ export function Plays({
       onSelect: () => onAsk(text),
     })),
   ]
+  // the new design's Plan panel: a line each, the control at the line's end (bar.tsx PlanRow)
+  if (designNow() === 'next')
+    return (
+      <>
+        <PlanRow label="Colour by">
+          <Tabs
+            size="sm"
+            label="Colour the tickets by"
+            value={colorBy}
+            onChange={onColorBy}
+            options={[
+              { id: 'epic', label: 'Epic' },
+              { id: 'owner', label: 'Owner' },
+              { id: 'moscow', label: 'Priority' },
+            ]}
+          />
+        </PlanRow>
+        <PlanRow label="Moves" hint="tried in the draft">
+          <Menu variant="outline" size="sm" icon={Zap} items={items} align="end">
+            Try one
+          </Menu>
+        </PlanRow>
+      </>
+    )
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-small">
       <Menu variant="bare" items={items} align="end" className={chip}>
@@ -206,10 +231,33 @@ export function Readiness({
       hint: risks[0] ? risks[0].risk!.note || risks[0].title : 'Ask the planner for the riskiest assumptions',
     },
   ]
+  const nx = designNow() === 'next'
   return (
     <div className="relative">
       {/* one line: each area with how much is covered; a click opens what it misses (over the map, under the bar) */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      {nx && (
+        // the new design's Plan panel: two columns of lines, each area at its line's start and how it stands at its end
+        <div className="-mx-1.5 grid grid-cols-2 gap-x-4">
+          {pills.map((x) => (
+            <Button
+              variant="ghost"
+              size="sm"
+              key={x.id}
+              onClick={() => setOpen(open === x.id ? undefined : x.id)}
+              aria-expanded={open === x.id}
+              tip={x.hint}
+              className={`flex w-full !justify-between gap-2 !px-1.5 font-normal ${open === x.id ? 'bg-fill' : ''}`}
+            >
+              <span className="flex min-w-0 items-center gap-2 text-fg-2">
+                <span className="size-1.5 shrink-0 rounded-full" style={{ background: x.color }} />
+                <span className="truncate">{x.name}</span>
+              </span>
+              <span className="shrink-0 font-medium tabular-nums text-fg-1">{x.status}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className={nx ? 'hidden' : 'flex flex-wrap items-center gap-1.5'}>
         <span className="label mr-1 text-fg-4">Readiness</span>
         {pills.map((x) => (
           <Button
@@ -227,7 +275,13 @@ export function Readiness({
         ))}
       </div>
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-2 max-h-72 w-[min(560px,80vw)] overflow-y-auto rounded-card bg-surface-1 p-3 shadow-e3 ring-1 ring-line animate-[detail-in_180ms_var(--ease-out)]">
+        <div
+          className={
+            nx
+              ? 'mt-2 max-h-72 overflow-y-auto rounded-ctl bg-fill p-3'
+              : 'absolute right-0 top-full z-30 mt-2 max-h-72 w-[min(560px,80vw)] overflow-y-auto rounded-card bg-surface-1 p-3 shadow-e3 ring-1 ring-line animate-[detail-in_180ms_var(--ease-out)]'
+          }
+        >
           {open === 'off' ? (
             <p className="text-small text-fg-2">
               Compliance checks are off for <b className="text-fg-1">{org ?? 'this organization'}</b>: nothing in this

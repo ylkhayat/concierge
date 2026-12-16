@@ -1,3 +1,4 @@
+import { Part, Row } from './panel.tsx'
 import { Check, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -222,7 +223,60 @@ export function ScenarioBar({
           </span>
         )}
       </div>
-      {open && (
+      {open && line && (
+        // the new design: the draft's effects as parts of one panel, a line each, the change at the line's end
+        <div className="absolute left-4 top-full z-20 mt-1 max-h-144 w-120 max-w-full overflow-y-auto rounded-ctl bg-surface-2 py-1 text-small shadow-e2">
+          <Part first name="Finishing later" aside={i.later.length || undefined}>
+            {i.later.length ? (
+              i.later.slice(0, 8).map((x) => (
+                <Row
+                  key={x.id}
+                  label={<span className="text-fg-1">{x.title}</span>}
+                  under={x.because && `Waits for ${x.because}`}
+                >
+                  <span className="font-medium tabular-nums text-wait-text">+{x.days}d</span>
+                </Row>
+              ))
+            ) : (
+              <p className="text-fg-3">Nothing</p>
+            )}
+          </Part>
+          <Part name="Cut and back" aside={i.cut.length + i.back.length || undefined}>
+            {i.cut.length || i.back.length ? (
+              <>
+                {i.cut.map((x) => (
+                  <Row key={x.id} label={<span className="text-fg-1">{x.title}</span>} hint="cut">
+                    <span className="tabular-nums text-fg-3">−{x.points} pt</span>
+                  </Row>
+                ))}
+                {i.back.map((x) => (
+                  <Row key={x.id} label={<span className="text-fg-1">{x.title}</span>} hint="back">
+                    <span className="tabular-nums text-ok-text">+{x.points} pt</span>
+                  </Row>
+                ))}
+              </>
+            ) : (
+              <p className="text-fg-3">Nothing</p>
+            )}
+          </Part>
+          <Part name={`${gh ? 'On GitHub' : 'In Linear'}, on Apply`} aside={i.writes.length || undefined}>
+            {i.writes.length ? (
+              i.writes.map((x) => (
+                <Row key={x.id} label={<span className="font-mono text-fg-1">{x.identifier}</span>}>
+                  <span className="text-fg-2">{x.changes.join(', ')}</span>
+                </Row>
+              ))
+            ) : (
+              <p className="text-fg-3">
+                {p.pending
+                  ? 'Nothing yet: Apply changes the plan, Write sends it'
+                  : 'Nothing: these are only in the plan'}
+              </p>
+            )}
+          </Part>
+        </div>
+      )}
+      {open && !line && (
         <div
           className={`absolute inset-x-0 top-full grid gap-3 border-b border-line bg-surface-2 px-4 py-3 text-meta shadow-e2 ${line ? '' : 'md:grid-cols-3'}`}
         >

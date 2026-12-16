@@ -12,6 +12,7 @@ import { Tabs } from '../components/Tabs.tsx'
 import { areaOf } from '../planLook.tsx'
 import { Pick } from '../ui/Pick.tsx'
 import { TurnChanges } from './history.tsx'
+import { Part, Row } from './panel.tsx'
 import { Ties } from './ties.tsx'
 import type { Stage } from './bar.tsx'
 import type { Toast } from './shared.tsx'
@@ -23,6 +24,28 @@ function Brief({ text }: { text?: string }) {
     .split(/\n\s*\n|\n/)
     .map((x) => x.trim())
     .filter(Boolean)
+  const more = (paras.length > 1 || (paras[0]?.length ?? 0) > 260) && (
+    <Button variant="ghost" size="sm" onClick={() => setAll(!all)} className="!text-accent-text">
+      {all ? 'Show less' : 'Show all'}
+    </Button>
+  )
+  // the new design: the first part of the panel, its Show all at the label's end
+  if (designNow() === 'next')
+    return (
+      <Part first name="Brief" aside={more}>
+        {!paras.length ? (
+          <p className="text-small text-fg-3">No brief yet: tell it in the chat what the project is for.</p>
+        ) : (
+          <div className="space-y-2 text-small leading-relaxed text-fg-2">
+            {(all ? paras : paras.slice(0, 1)).map((x, i) => (
+              <p key={i} className={all ? '' : 'line-clamp-6'}>
+                {x.replace(/^#+\s*/, '')}
+              </p>
+            ))}
+          </div>
+        )}
+      </Part>
+    )
   return (
     <section className="card px-3.5 py-3">
       <p className="label mb-1.5 text-fg-4">Brief</p>
@@ -150,6 +173,53 @@ export function Chat({
     .map((a, i) => (picks[i] !== undefined ? `${a.q} ${a.options[picks[i]]}` : undefined))
     .filter(Boolean) as string[]
   const answer = () => send([...answers, text.trim()].filter(Boolean).join('\n'))
+  // the new design: each question a part of the panel, its choices under it, and the answer on the last line, its
+  // count at the start and the button at the end
+  const questionsNx = asks.length > 0 && (
+    <div className="-mx-4">
+      {asks.map((a, i) => (
+        <Part
+          key={i}
+          first={i === 0}
+          name={asks.length === 1 ? 'A question' : `Question ${i + 1} of ${asks.length}`}
+          aside={picks[i] !== undefined && <span className="text-ok-text">Answered</span>}
+        >
+          <p className="mb-2 text-small font-medium text-fg-1">{a.q}</p>
+          <Pick
+            wrap
+            ink
+            label={a.q}
+            value={picks[i]}
+            onChange={(j) => setPicks((x) => ({ ...x, [i]: j }))}
+            options={a.options.map((o, j) => ({
+              value: j,
+              label: (
+                <>
+                  {o}
+                  {a.pick === j && <span className="ml-1 text-micro opacity-70">its pick</span>}
+                </>
+              ),
+            }))}
+          />
+        </Part>
+      ))}
+      <div className="border-t border-line px-4 pt-3">
+        <Row label={`${answers.length} of ${asks.length} answered`}>
+          <Btn
+            variant={calm ? 'outline' : 'primary'}
+            size="sm"
+            icon={Send}
+            act={say}
+            why="none"
+            onClick={() => void answer()}
+            disabled={!answers.length}
+          >
+            Answer{answers.length > 1 ? ` all ${answers.length}` : ''}
+          </Btn>
+        </Row>
+      </div>
+    </div>
+  )
   const questions = asks.length > 0 && (
     <div className={nx ? 'space-y-3 py-1' : 'space-y-2.5 rounded-card bg-surface-1 p-3 shadow-e1 ring-1 ring-line'}>
       <p className="label text-fg-3">{asks.length === 1 ? 'A question' : `${asks.length} questions`}</p>
@@ -335,7 +405,11 @@ export function Chat({
             {view === 'asks' && (
               <div className="px-4 pb-3">
                 {asks.length > 0 ? (
-                  questions
+                  nx ? (
+                    questionsNx
+                  ) : (
+                    questions
+                  )
                 ) : (
                   <div className="space-y-1.5 pt-1">
                     <p className="px-1 text-small text-fg-3">
@@ -359,7 +433,48 @@ export function Chat({
                 )}
               </div>
             )}
-            {view === 'brief' && (
+            {view === 'brief' && nx && (
+              <div className="pb-3">
+                <Brief text={p.brief || p.project?.vision} />
+                <Ties p={p} />
+                {notes.length > 0 && (
+                  <Part name="Not explored yet" aside={notes.length}>
+                    <div className="-mx-2">
+                      {notes.map((g) => {
+                        const ar = areaOf(g),
+                          I = ar.icon
+                        return (
+                          <Button
+                            variant="ghost"
+                            key={g.id}
+                            onClick={() => onExplore?.(g)}
+                            disabled={p.busy}
+                            tip={`Take it on: ${g.why}`}
+                            className="flex h-auto w-full !items-stretch !justify-start !px-2 !py-1 text-left font-normal"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <Row
+                                lead={
+                                  <I className="size-3.5 shrink-0" style={{ color: `oklch(0.7 0.13 ${ar.hue})` }} />
+                                }
+                                label={<span className="whitespace-normal text-fg-1">{g.title}</span>}
+                                under={
+                                  <span className="line-clamp-2 whitespace-normal">
+                                    <span className="text-fg-4">{ar.label} · </span>
+                                    {g.why}
+                                  </span>
+                                }
+                              />
+                            </span>
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  </Part>
+                )}
+              </div>
+            )}
+            {view === 'brief' && !nx && (
               <div className="space-y-4 px-4 pb-3">
                 <Brief text={p.brief || p.project?.vision} />
                 <Ties p={p} />
