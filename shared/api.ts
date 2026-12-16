@@ -101,6 +101,15 @@ export const ConfigBody = v.looseObject({
   linearDesktop: flag,
   /** OpenTelemetry from agent runs (server/telemetry.ts) */
   telemetry: v.optional(v.picklist(['off', 'on'])),
+  /** Agents in a sandbox: off, log (hosts logged) or on (server/sandbox.ts) */
+  sandbox: v.optional(v.picklist(['off', 'log', 'on'])),
+  /** Hosts the sandbox lets agents reach, beyond its table */
+  sandboxHosts: v.optional(
+    v.pipe(
+      v.array(v.pipe(v.string(), v.regex(/^(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i), v.maxLength(253))),
+      v.maxLength(100),
+    ),
+  ),
   /** Basic or Advanced (server/level.ts) */
   level: v.optional(v.picklist(['basic', 'advanced'])),
   terminal: text,

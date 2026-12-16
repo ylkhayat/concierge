@@ -12,6 +12,7 @@ import { allowed as allowedLogins, whoFrom } from '../access.ts'
 import { notHere, ensureClones, validate } from '../setup.ts'
 import { config, save, state, type Settings } from '../store.ts'
 import { setting } from '../paths.ts'
+import { validHost } from '../sandbox.ts'
 import { setCompliance } from '../orgs.ts'
 import type { Hono as App } from 'hono'
 import { bodyOf } from './validate.ts'
@@ -72,6 +73,8 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       workspaces?: Workspace[]
       linearDesktop?: boolean
       telemetry?: 'off' | 'on'
+      sandbox?: 'off' | 'log' | 'on'
+      sandboxHosts?: string[]
       level?: 'basic' | 'advanced'
       terminal?: string
       explainBudgetUsd?: number
@@ -253,6 +256,11 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       ...(b.terminal && { terminal: b.terminal as 'Terminal' | 'iTerm' }),
       ...(b.workspaces && { workspaces: [...new Set(b.workspaces)] }),
       ...(typeof b.linearDesktop === 'boolean' && { linearDesktop: b.linearDesktop }),
+      ...((b.sandbox === 'off' || b.sandbox === 'log' || b.sandbox === 'on') && { sandbox: b.sandbox }),
+      ...(Array.isArray(b.sandboxHosts) &&
+        b.sandboxHosts.every(validHost) && {
+          sandboxHosts: [...new Set(b.sandboxHosts.map((h) => h.toLowerCase()))].slice(0, 100),
+        }),
       ...((b.telemetry === 'off' || b.telemetry === 'on') && { telemetry: b.telemetry }),
       ...((b.level === 'basic' || b.level === 'advanced') && { level: b.level }),
       ...(b.explainBudgetUsd !== undefined && { explainBudgetUsd: b.explainBudgetUsd }),

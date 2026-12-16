@@ -70,6 +70,8 @@ export type Config = {
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
   level?: 'basic' | 'advanced'
   telemetry?: 'off' | 'on' // agents report their own cost and tokens over OpenTelemetry to a loopback listener (telemetry.ts); unset: off
+  sandbox?: 'off' | 'log' | 'on' // agents in a sandbox (sandbox.ts, docs/sandbox.md): egress allowlist and write confinement; unset: off
+  sandboxHosts?: string[] // hosts the sandbox lets agents reach, beyond its table (sandbox.ts HOSTS)
   linearDesktop?: boolean // open Linear links in the Linear desktop app (linear://) instead of the browser
   workspaces?: Workspace[] // which halves of the app you use; unset: Review, plus Exec once it has a command
   // the areas of your code and the words that point to each ({"web-app": ["frontend", "settings page"]}): a PR's area
