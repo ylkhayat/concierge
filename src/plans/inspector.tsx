@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import type { Kind, Op, Plan, PlanNode } from '../../server/plans.ts'
 import { LATER } from '../../server/planOps.ts'
 import { Button } from '../design/Button.tsx'
+import { Menu } from '../design/Menu.tsx'
+import { designNow } from '../lib.ts'
+import { Row } from './panel.tsx'
 import { orderOf, ranksOf } from '../planStream.ts'
 import { refineOf } from '../planLook.tsx'
 import type { Move } from '../components/PlanStream.tsx'
@@ -110,7 +113,82 @@ export function Inspector({
             className={`${field} font-semibold`}
             aria-label="Title"
           />
-          <div className="space-y-2.5">
+          {/* the new design: one line each, the name at the start and its value, a menu, at the end */}
+          {designNow() === 'next' && (
+            <div className="-mt-1">
+              {n.kind !== 'ticket' && (
+                <Row label="Priority">
+                  <Menu
+                    variant="ghost"
+                    size="sm"
+                    label="Priority"
+                    align="end"
+                    items={PRIORITY.map((l, i) => ({
+                      id: String(i),
+                      label: l || 'None',
+                      onSelect: () => set({ priority: (i || undefined) as PlanNode['priority'] }),
+                    }))}
+                  >
+                    {PRIORITY[n.priority ?? 0] || 'None'}
+                  </Menu>
+                </Row>
+              )}
+              <Row label="Estimate">
+                <Menu
+                  variant="ghost"
+                  size="sm"
+                  label="Estimate"
+                  align="end"
+                  items={[0, 1, 2, 3, 5, 8, 13].map((v) => ({
+                    id: String(v),
+                    label: v ? `${v} pt` : 'None',
+                    onSelect: () => set({ estimate: v || undefined }),
+                  }))}
+                >
+                  {n.estimate ? `${n.estimate} pt` : 'None'}
+                </Menu>
+              </Row>
+              <Row label="Kind">
+                <Menu
+                  variant="ghost"
+                  size="sm"
+                  label="Kind"
+                  align="end"
+                  items={(Object.keys(KIND) as Kind[]).map((k) => ({
+                    id: k,
+                    label: KIND[k].label,
+                    onSelect: () => set({ kind: k }),
+                  }))}
+                >
+                  {KIND[n.kind].label}
+                </Menu>
+              </Row>
+              {n.kind !== 'ticket' && (
+                <Row label="Under">
+                  <Menu
+                    variant="ghost"
+                    size="sm"
+                    label="Under"
+                    align="end"
+                    items={[
+                      { id: '', label: 'Nothing', onSelect: () => set({ parent: '' }) },
+                      ...p.nodes
+                        .filter((x) => x.id !== id && x.kind !== 'ticket')
+                        .map((x) => ({
+                          id: x.id,
+                          label: x.title,
+                          hint: KIND[x.kind].label,
+                          onSelect: () => set({ parent: x.id }),
+                        })),
+                    ]}
+                  >
+                    <span className="max-w-36 truncate">{n.parent ? name(n.parent) : 'Nothing'}</span>
+                  </Menu>
+                </Row>
+              )}
+            </div>
+          )}
+          <div className={designNow() === 'next' ? 'hidden' : 'space-y-2.5'}>
             {/* a ticket's priority and parent are moves (above: tried in the draft first); the same control twice, one of them writing at once, was one too many */}
             {n.kind !== 'ticket' && (
               <div>
@@ -190,7 +268,22 @@ export function Inspector({
           />
         </fieldset>
         <div className="space-y-1 text-small">
-          <p className="label text-fg-4">Waits on</p>
+          {designNow() === 'next' ? (
+            <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+              <p className="label text-fg-4">Waits on</p>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={openList === 'wait' ? undefined : Plus}
+                onClick={() => setOpenList(openList === 'wait' ? undefined : 'wait')}
+                className="!text-accent-text"
+              >
+                {openList === 'wait' ? 'Done' : 'Add'}
+              </Button>
+            </div>
+          ) : (
+            <p className="label text-fg-4">Waits on</p>
+          )}
           {waitsOn.length ? (
             waitsOn.map((l) => (
               <Dep key={l.from} label={name(l.from)} onRemove={() => onOps([{ op: 'unlink', from: l.from, to: id }])} />
@@ -198,13 +291,15 @@ export function Inspector({
           ) : (
             <p className="text-meta text-fg-4">Nothing</p>
           )}
-          <Button
-            variant="bare"
-            onClick={() => setOpenList(openList === 'wait' ? undefined : 'wait')}
-            className="text-meta font-medium text-accent-text hover:underline"
-          >
-            {openList === 'wait' ? 'Done' : '+ Has to wait for…'}
-          </Button>
+          {designNow() !== 'next' && (
+            <Button
+              variant="bare"
+              onClick={() => setOpenList(openList === 'wait' ? undefined : 'wait')}
+              className="text-meta font-medium text-accent-text hover:underline"
+            >
+              {openList === 'wait' ? 'Done' : '+ Has to wait for…'}
+            </Button>
+          )}
           {openList === 'wait' && (
             <InlineList
               options={p.nodes

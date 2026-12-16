@@ -9,6 +9,7 @@ import { remember } from '../query.ts'
 import { PickPill } from '../ui/Pick.tsx'
 import { Tabs } from '../components/Tabs.tsx'
 import { Pop } from '../next/kit/Pop.tsx'
+import { Part, Stat } from './panel.tsx'
 import { DAY, fmt, forecast, type Level, type SetPlan } from './shared.tsx'
 
 // --- where the plan stands: brief, shape, slice, fit, Linear -----------------------------------------------------------
@@ -60,24 +61,32 @@ export function stagesOf(p: Plan, fits: boolean | undefined, github = false): St
     },
   ]
 }
-/** The new design's one "Plan" chip: where the plan stands (the five steps), the forecast it rests on (Tune) and the work cut from it, in one panel. */
+export { Row as PlanRow } from './panel.tsx'
+/**
+ * The new design's one "Plan" chip: where the plan stands (the five steps, as one rail), the forecast in three numbers,
+ * what the forecast rests on and how the map is drawn (one line each, the control at the line's end), how ready the
+ * plan is, and the work cut from it.
+ */
 export function PlanChip({
   stages,
   onStep,
-  tune,
+  numbers,
+  settings,
+  ready,
   cut,
   onRestore,
   onSelect,
 }: {
   stages: Stage[]
   onStep: (s: Stage) => void
-  tune?: ReactNode
+  numbers?: { pct: number; done: number; total: number; points: number; guessed: number; lands: string; due?: string }
+  settings?: ReactNode
+  ready?: ReactNode
   cut?: { id: string; title: string }[]
   onRestore?: (id: string) => void
   onSelect?: (id: string) => void
 }) {
   const current = stages.findIndex((s) => !s.done)
-  const head = (t: string) => <p className="label px-3 pb-1 pt-2 text-fg-4">{t}</p>
   return (
     <Pop
       wide
@@ -88,54 +97,71 @@ export function PlanChip({
       }
       place={{ side: 'bottom', align: 'end' }}
     >
-      {head(current < 0 ? `All ${stages.length} steps done` : `Step ${current + 1} of ${stages.length}`)}
-      <ol aria-label="Where the plan stands" className="flex flex-col">
-        {stages.map((s, i) => (
-          <li key={s.id}>
-            <Button
-              variant="ghost"
-              onClick={(e) => {
-                const pop = e.currentTarget.closest<HTMLElement>('[popover]')
-                if (pop) hide(pop)
-                onStep(s)
-              }}
-              aria-current={i === current ? 'step' : undefined}
-              aria-label={`${s.label}${s.done ? ', done' : ''}`}
-              className={`flex w-full !items-start !justify-start gap-2 rounded-none !px-3 !py-1.5 text-left ${i === current ? 'bg-fill' : ''}`}
-            >
-              <span
-                className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-micro ${s.done ? 'bg-ok/15 text-ok-text' : 'ring-1 ring-fg-4/40'}`}
+      <Part first name={current < 0 ? `All ${stages.length} steps done` : `Step ${current + 1} of ${stages.length}`}>
+        <ol aria-label="Where the plan stands" className="grid grid-cols-5 gap-1">
+          {stages.map((s, i) => (
+            <li key={s.id} className="min-w-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                tip={s.hint}
+                onClick={(e) => {
+                  const pop = e.currentTarget.closest<HTMLElement>('[popover]')
+                  if (pop) hide(pop)
+                  onStep(s)
+                }}
+                aria-current={i === current ? 'step' : undefined}
+                aria-label={`${s.label}${s.done ? ', done' : ''}`}
+                className="flex h-auto w-full flex-col !items-stretch gap-1.5 !px-0 !py-1 hover:bg-transparent"
               >
-                {s.done ? <Check aria-hidden className="size-3" /> : i + 1}
-              </span>
-              <span className="min-w-0">
-                <span className={`block text-small ${i === current ? 'font-semibold text-fg-1' : 'text-fg-2'}`}>
+                <span
+                  aria-hidden
+                  className={`h-1 rounded-full ${s.done ? 'bg-ok' : i === current ? 'bg-accent' : 'bg-fill-strong'}`}
+                />
+                <span
+                  className={`flex items-center gap-1 truncate text-meta ${i === current ? 'font-semibold text-fg-1' : s.done ? 'text-fg-2' : 'text-fg-4'}`}
+                >
+                  {s.done && <Check aria-hidden className="size-3 shrink-0 text-ok-text" />}
                   {s.label}
                 </span>
-                {i === current && (
-                  <span className="block whitespace-normal text-meta font-normal text-fg-3">{s.hint}</span>
-                )}
-              </span>
-            </Button>
-          </li>
-        ))}
-      </ol>
-      {tune && (
-        <>
-          {head('Tune the forecast')}
-          <div className="flex flex-col items-start gap-3 px-3 pb-2 text-small">{tune}</div>
-        </>
+              </Button>
+            </li>
+          ))}
+        </ol>
+        {current >= 0 && <p className="mt-1.5 text-meta text-fg-3">Next: {stages[current].hint}</p>}
+      </Part>
+      {numbers && (
+        <Part name="Forecast">
+          <div className="flex items-start justify-between gap-3">
+            <Stat value={`${numbers.pct}%`} what={`done · ${numbers.done}/${numbers.total}`} />
+            <Stat
+              at="center"
+              value={`${numbers.points} pt`}
+              what={numbers.guessed ? `left · ${numbers.guessed} guessed` : 'left'}
+            />
+            <Stat at="end" value={`~${numbers.lands}`} what={numbers.due ? `lands · due ${numbers.due}` : 'lands'} />
+          </div>
+          <div aria-hidden className="mt-2.5 h-1 overflow-hidden rounded-full bg-fill-strong">
+            <span className="block h-full rounded-full bg-ok" style={{ width: `${numbers.pct}%` }} />
+          </div>
+        </Part>
       )}
+      {settings && (
+        <Part name="Tune">
+          <div className="flex flex-col gap-1">{settings}</div>
+        </Part>
+      )}
+      {ready && <Part name="Readiness">{ready}</Part>}
       {cut && cut.length > 0 && (
-        <>
-          {head(`Cut from this plan · ${cut.length}`)}
-          <ul>
+        <Part name={`Cut from this plan · ${cut.length}`}>
+          <ul className="-mx-1.5">
             {cut.map((n) => (
-              <li key={n.id} className="flex items-center gap-2 px-3 py-1 hover:bg-hover">
+              <li key={n.id} className="flex items-center justify-between gap-2">
                 <Button
-                  variant="bare"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onSelect?.(n.id)}
-                  className="min-w-0 flex-1 truncate text-left text-small text-fg-1"
+                  className="min-w-0 flex-1 !justify-start truncate text-left text-fg-1"
                 >
                   {n.title}
                 </Button>
@@ -151,7 +177,7 @@ export function PlanChip({
               </li>
             ))}
           </ul>
-        </>
+        </Part>
       )}
     </Pop>
   )
@@ -335,8 +361,12 @@ export function PlanBar({
           : 'On track'
         : `About ${Math.ceil(f.weeks)} week${Math.ceil(f.weeks) === 1 ? '' : 's'} of work left`
   const pct = f.total ? Math.round((100 * f.done) / f.total) : 0
+  // (the new design: one line each, the name at its start and the control at its end, all the controls one width)
+  const line = nx
+    ? 'flex min-h-8 w-full items-center justify-between gap-3 text-fg-2'
+    : 'inline-flex items-center gap-1.5 text-fg-3'
   const stepper = (v: number, on: (n: number) => void, label: string, unit: string) => (
-    <span className="inline-flex items-center gap-1.5 text-fg-3">
+    <span className={line}>
       {label}
       <span className="inline-flex items-center rounded-ctl bg-fill">
         <Button
@@ -347,7 +377,7 @@ export function PlanBar({
         >
           −
         </Button>
-        <b className="min-w-5 text-center font-semibold tabular-nums text-fg-1">{v}</b>
+        <b className={`${nx ? 'min-w-12' : 'min-w-5'} text-center font-semibold tabular-nums text-fg-1`}>{v}</b>
         <Button
           variant="bare"
           onClick={() => on(v + 1)}
@@ -364,8 +394,8 @@ export function PlanBar({
       {stepper(people, (n) => void set({ people: n }), 'People', 'people')}
       {stepper(pace, (n) => void set({ pace: n }), 'Pace (pt/wk)', 'points a week')}
       {/* appetite: a stepper like People and Pace, a week a step; below one week it has none */}
-      <Tip text="How much time the work is worth: the plan fits its scope into it">
-        <span className="inline-flex items-center gap-1.5 text-fg-3">
+      <Tip text="How much time the work is worth: the plan fits its scope into it" className={nx ? 'w-full' : ''}>
+        <span className={line}>
           Appetite
           <span className="inline-flex items-center rounded-ctl bg-fill">
             <Button
@@ -432,20 +462,22 @@ export function PlanBar({
             cut={chip.cut}
             onRestore={chip.onRestore}
             onSelect={chip.onSelect}
-            tune={
+            numbers={{
+              pct,
+              done: f.done,
+              total: f.total,
+              points: f.points,
+              guessed: f.guessed ?? 0,
+              lands: fmt(f.at),
+              due: target ? fmt(target) : undefined,
+            }}
+            settings={
               <>
-                <span className="text-fg-2">
-                  <b className="font-semibold text-fg-1">{pct}%</b> done · {f.done}/{f.total} ·{' '}
-                  <b className="font-semibold text-fg-1">{f.points}</b> pt left
-                  {f.guessed ? ` (${f.guessed} guessed)` : ''} · lands{' '}
-                  <b className="font-semibold text-fg-1">~{fmt(f.at)}</b>
-                  {target ? ` · due ${fmt(target)}` : ''}
-                </span>
-                {status}
                 {controls}
                 {tools}
               </>
             }
+            ready={status}
           />
         ) : (
           <>
