@@ -1,6 +1,16 @@
 // The plans routes, out of server/index.ts: mounted on the API there.
 import { saveConfig, userConfig } from '../config.ts'
-import { announceFlow, quickAsk, prdView, refreshTracker, rulesCheck, rulesFix, tiedView } from '../plans.ts'
+import {
+  announceFlow,
+  putInitiative,
+  splitIntoProjects,
+  quickAsk,
+  prdView,
+  refreshTracker,
+  rulesCheck,
+  rulesFix,
+  tiedView,
+} from '../plans.ts'
 import { flowOf, tiesOf } from '../planFlow.ts'
 import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
@@ -67,6 +77,10 @@ export function plansRoutes(app: App) {
           method,
           count: nodes.length,
           made: nodes.filter((n) => n.created).length,
+          // an initiative and its projects (server/initiative.ts); a project's weeks
+          ...(p.kind && { kind: p.kind }),
+          ...(p.within && { within: p.within }),
+          ...(p.appetite && { weeks: p.appetite.weeks }),
           busy,
           creating,
           at,
@@ -79,7 +93,15 @@ export function plansRoutes(app: App) {
     if (!a.ok) return a.res
     const b = a.body
     return c.json(
-      newPlan(b.title ?? '', b.brief ?? '', b.method ?? undefined, b.appetite ?? undefined, b.org ?? undefined),
+      newPlan(
+        b.title ?? '',
+        b.brief ?? '',
+        b.method ?? undefined,
+        b.appetite ?? undefined,
+        b.org ?? undefined,
+        b.kind ?? undefined,
+        b.within ?? undefined,
+      ),
     )
   })
   // which organization a plan is for, and the compliance profile it is checked against (its own, the shared one, or off)
@@ -196,14 +218,30 @@ export function plansRoutes(app: App) {
     const a = await bodyOf(c, PlanFields)
     if (!a.ok) return a.res
     // only a plan's own fields: the body is no way to write the rest of it (its nodes, its messages)
-    const { title, brief, method, skill, team, vision, org, people, pace, appetite, ties } = a.body
+    const { title, brief, method, skill, team, vision, org, people, pace, appetite, ties, within } = a.body
     const fields = Object.fromEntries(
-      Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite, ties }).filter(
+      Object.entries({ title, brief, method, skill, team, vision, org, people, pace, appetite, ties, within }).filter(
         ([, x]) => x !== undefined,
       ),
     )
     try {
       return c.json(withHistory(setPlan(c.req.param('id'), fields)))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // an initiative's epics made projects inside it (plans.ts splitIntoProjects)
+  app.post('/plans/:id/split', (c) => {
+    try {
+      return c.json({ made: splitIntoProjects(c.req.param('id')).map((p) => ({ id: p.id, title: p.title })) })
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // an initiative in its tracker: a Linear initiative with its projects linked, or a GitHub Project with their issues
+  app.post('/plans/:id/initiative', async (c) => {
+    try {
+      return c.json(await putInitiative(c.req.param('id')))
     } catch (e) {
       return planErr(c, e)
     }

@@ -24,6 +24,10 @@ export type Summary = {
   standing?: import('../../server/planFlow.ts').Standing
   now?: import('../../server/planFlow.ts').Flow['now']
   waits?: string[]
+  /** an initiative, or the initiative it is part of (server/initiative.ts); a project's appetite in weeks */
+  kind?: 'initiative'
+  within?: string
+  weeks?: number
 }
 
 export const KIND: Record<Kind, { label: string; cls: string; w: number; h: number }> = {

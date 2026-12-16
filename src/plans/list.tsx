@@ -5,7 +5,7 @@ import { useAct } from '../act.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { SkeletonBox } from '../design/Skeleton.tsx'
-import { api } from '../lib.ts'
+import { api, designNow } from '../lib.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { Pick } from '../ui/Pick.tsx'
 import { Chips, fmt, type LinearProject, type Org, type Toast } from './shared.tsx'
@@ -18,7 +18,12 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
   const [title, setTitle] = useState(''),
     [brief, setBrief] = useState(''),
     [method, setMethod] = useState<Plan['method']>('agile')
-  const [appetite, setAppetite] = useState(0) // weeks the work is worth; 0: none set
+  // the new design: a project ships fast (3 weeks unless you say otherwise; Longer: none set), and bigger work is an
+  // initiative of projects (server/initiative.ts)
+  const nx = designNow() === 'next'
+  const [appetite, setAppetite] = useState(nx ? 3 : 0) // weeks the work is worth; 0: none set
+  const [kind, setKind] = useState<'project' | 'initiative'>('project')
+  const initiative = nx && kind === 'initiative'
   const [which, setWhich] = useState<string>() // 'new', or the project being planned into
   // Three writes in a row: the plan, its project, the planner's first words. If one fails the plan that was made is still
   // opened, with what did not go through said; only when the plan itself was not made does the page stay, the reason beside the button
@@ -63,11 +68,11 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
         title,
         brief,
         method,
-        appetite,
+        ...(initiative ? { kind: 'initiative' } : { appetite }),
         org: new URLSearchParams(location.search).get('focus')?.split('/')[0] || undefined,
       },
       undefined,
-      'Break this down.',
+      initiative ? 'Shape this into projects that each ship on their own in 2 to 4 weeks.' : 'Break this down.',
     )
   const field =
     'w-full rounded-ctl bg-surface-1 px-3 py-2 text-body text-fg-1 outline-none ring-1 ring-line transition-shadow placeholder:text-fg-4 focus:ring-2 focus:ring-accent/40'
@@ -81,7 +86,9 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
                 <Sparkles className="size-5" />
               </span>
               <div>
-                <h2 className="text-title font-semibold tracking-tight text-fg-1">Pitch a new project</h2>
+                <h2 className="text-title font-semibold tracking-tight text-fg-1">
+                  {initiative ? 'Pitch a new initiative' : 'Pitch a new project'}
+                </h2>
                 <p className="text-small text-fg-3">
                   Write the brief. An agent breaks it down into a map while you watch; you shape it together, and it
                   goes to Linear when you say so.
@@ -91,7 +98,7 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Name the project"
+              placeholder={initiative ? 'Name the initiative' : 'Name the project'}
               className={`${field} font-semibold`}
             />
             <textarea
@@ -101,27 +108,51 @@ export function NewPlan({ onMade, toast }: { onMade: (id: string) => void; toast
               placeholder="The problem, who has it, what success looks like, the constraints and the deadline."
               className={`${field} resize-y`}
             />
-            <div className="space-y-1.5">
-              <p className="text-small font-medium text-fg-1">
-                Appetite{' '}
-                <span className="font-normal text-fg-3">
-                  · how much time it is worth; the plan fits its scope into it
-                </span>
-              </p>
-              <Chips
-                label="Appetite"
-                value={appetite}
+            {nx && (
+              <Tabs
+                label="What it is"
+                value={kind}
+                onChange={setKind}
                 options={[
-                  [0, 'Not set'],
-                  [1, '1 week'],
-                  [2, '2 weeks'],
-                  [4, '4 weeks'],
-                  [6, '6 weeks'],
-                  [12, 'A quarter'],
+                  { id: 'project', label: 'A project' },
+                  { id: 'initiative', label: 'An initiative of projects' },
                 ]}
-                onChange={setAppetite}
               />
-            </div>
+            )}
+            {!initiative && (
+              <div className="space-y-1.5">
+                <p className="text-small font-medium text-fg-1">
+                  Appetite{' '}
+                  <span className="font-normal text-fg-3">
+                    {nx
+                      ? '· a project ships in 2 to 4 weeks; bigger work is an initiative of projects'
+                      : '· how much time it is worth; the plan fits its scope into it'}
+                  </span>
+                </p>
+                <Chips
+                  label="Appetite"
+                  value={appetite}
+                  options={
+                    nx
+                      ? [
+                          [2, '2 weeks'],
+                          [3, '3 weeks'],
+                          [4, '4 weeks'],
+                          [0, 'Longer'],
+                        ]
+                      : [
+                          [0, 'Not set'],
+                          [1, '1 week'],
+                          [2, '2 weeks'],
+                          [4, '4 weeks'],
+                          [6, '6 weeks'],
+                          [12, 'A quarter'],
+                        ]
+                  }
+                  onChange={setAppetite}
+                />
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Tabs
                 label="Method"
