@@ -346,20 +346,10 @@ export function cancelExec(id: string) {
 // work for another ticket gets that ticket's own run, so its progress shows there and not on this one
 export const handoverNote = (ids: string[]) => `
 
-Where a build goes: one Work is one linear stack on GitHub, never a tree. Its ADR PRs first, in their order, then the
-builds, each new PR on top of the stack's current top (the last PR in it), never on the default branch and never beside
-a PR that already sits on the same base. Two tickets with an ADR each, already stacked ADR → ADR: the first build goes on
-the second ADR, the next build on that build. Then link the whole line on GitHub (gh stack link <every PR, bottom first>)
-so it shows as one stack. A PR you find beside the line (based on an ADR another PR also sits on) is restacked onto the
-top (rebase, push with --force-with-lease, retarget its base) and linked. Don't ask which base: the top is the base.
-A pre-push check that fails in code your change doesn't touch (it fails on the base too) is not a reason to stop: fix
-it in a commit of its own when it's small, else end with directions past it (the push as a publish step, a handover
-to fix the base). Never stop at "say so and I'll do it".
-A build that needs another part of the Work (its schema, its module) is never failed for it: build on your own ADR
-anyway, bringing that part in. When its build branch is pushed (see where the parts stand), base on it or merge it in
-and go on. While it is still being made, do what doesn't need it, then end with directions: a watch step until its branch
-is pushed ({"act":"watch","check":"git ls-remote --exit-code origin <its branch>"}), then the agent step that builds on
-it. An approved ADR PR is a fine base to build on; say which parts the stack holds, in order.
+How the builds of a Work are placed (one linear stack, ADRs first) is the exec skill's. When a build waits for another
+part of the Work that is still being made, end with directions: a watch step until its branch is pushed
+({"act":"watch","check":"git ls-remote --exit-code origin <its branch>"}), then the agent step that builds on it; when
+the push is all that's left, the push as a publish step. Never stop at "say so and I'll do it".
 
 This run is for ${ids.join(', ')}. When you are asked (or about to) build, fix or ship work that belongs to another
 ticket, one with its own id (a follow-up you filed, one the person names, "stack it now"), don't do that work here.
