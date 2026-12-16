@@ -67,6 +67,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { appendDraft } from '../../draft.ts'
 import { useHeld } from '../../held.ts'
+import { adv, useBasic } from '../../level.ts'
 import { api, enc, param, setParam, useFeedLoading, useWholeTicket } from '../../lib.ts'
 import { useMine } from '../../mine.ts'
 import { asksOf } from '../../now.ts'
@@ -139,6 +140,7 @@ export function NextPrThread(given: PrThreadProps) {
   const nextQ = useNext(nextUrl)
   const said = nextQ.data?.now?.line ? nextQ.data.now : undefined
   const x = usePrThread({ ...props, openPane: (t) => openTab.current?.(t), said })
+  const basic = useBasic()
   const {
     pr,
     toast,
@@ -205,13 +207,21 @@ export function NextPrThread(given: PrThreadProps) {
   openTab.current = () => setSlide('explain')
   // a sheet this PR or this role doesn't have: none
   const has = (p?: Sheet) =>
-    p === 'domain' ? role !== 'developer' : p === 'stack' ? !!stack : p === 'ticket' ? !!props.ticket : true
+    p === 'domain'
+      ? role !== 'developer'
+      : p === 'stack'
+        ? !!stack
+        : p === 'ticket'
+          ? !!props.ticket
+          : p === 'turns'
+            ? !basic
+            : true
   const slide = place.slide,
     sheet = has(place.sheet) ? place.sheet : undefined
 
   // a PR in a stack can talk about itself or the whole stack: one decision, mapped to each PR
   const [wholeState, setWhole] = useState(() => lastWhole)
-  const whole = !!stack && wholeState
+  const whole = !!stack && wholeState && !basic
   const work = useWork(`pr:${pr.id}`)
   const prTalks = useDiscussions(`pr:${pr.id}`),
     stackTalks = useDiscussions(stackTarget)
@@ -291,7 +301,7 @@ export function NextPrThread(given: PrThreadProps) {
           ...(pr.mine && pr.awaiting
             ? [{ id: 'finalize', group: 'Next', label: 'Finish the last comments', run: runFinalize }]
             : []),
-          ...(pr.mine && job
+          ...(pr.mine && job && !basic
             ? [
                 {
                   id: 'smart-publish',
@@ -321,7 +331,7 @@ export function NextPrThread(given: PrThreadProps) {
                 },
               ]
             : []),
-          ...(pr.behindBase && below
+          ...(pr.behindBase && below && !basic
             ? [{ id: 'rebase', group: 'Next', label: `Smart rebase onto #${below.number}`, run: smartRebase }]
             : []),
           ...(pr.mine && pr.awaiting
@@ -344,12 +354,12 @@ export function NextPrThread(given: PrThreadProps) {
       run: () => setSlide('explain'),
     },
     { id: 'description', group: 'Read', label: 'Description', run: () => setOpen('description') },
-    { id: 'turns', group: 'Read', label: 'How it changed direction', run: () => setOpen('turns') },
+    ...adv(basic, { id: 'turns', group: 'Read', label: 'How it changed direction', run: () => setOpen('turns') }),
     ...(url ? [{ id: 'crit', group: 'Open', label: 'Open crit', run: () => out(url) }] : []),
-    ...(critDown
+    ...(critDown && !basic
       ? [{ id: 'restart-crit', group: 'Open', label: 'Restart crit', hint: 'Your comments are kept', run: restartCrit }]
       : []),
-    ...(resumeCmd
+    ...(resumeCmd && !basic
       ? [
           {
             id: 'resume',
@@ -736,8 +746,9 @@ export function NextPrThread(given: PrThreadProps) {
           ...(critDown ? ['restart-crit'] : []),
         ]),
   ]
+  const HIDDEN = new Set(['rebase', 'restart-crit', 'publish']) // Advanced only
   const moves = [...new Set(at2)]
-    .filter((id) => id !== chosen.id)
+    .filter((id) => id !== chosen.id && !(basic && HIDDEN.has(id)))
     .map((id) => MOVE[id])
     .filter((r): r is Row => !!r)
     .map((r) => (held ? { ...r, ...off } : r))
@@ -745,7 +756,7 @@ export function NextPrThread(given: PrThreadProps) {
     [
       'This PR',
       [
-        {
+        ...adv(basic, {
           id: 'ways',
           label: directions.length
             ? `Next: ${directions.length} way${directions.length === 1 ? '' : 's'} forward`
@@ -753,7 +764,7 @@ export function NextPrThread(given: PrThreadProps) {
           icon: Split,
           onSelect: () => setDlg('ways'),
           ...off,
-        },
+        }),
         ...(stackNext
           ? [
               {
@@ -766,7 +777,7 @@ export function NextPrThread(given: PrThreadProps) {
             ]
           : []),
         ...moves,
-        ...(busy && !steps && next && MOVE[next] && !moves.some((m) => m.id === next)
+        ...(busy && !steps && next && MOVE[next] && !moves.some((m) => m.id === next) && !(basic && HIDDEN.has(next))
           ? [held ? { ...MOVE[next]!, ...off } : MOVE[next]!]
           : []),
         { id: 'description', label: 'Read the description', icon: FileText, onSelect: () => setOpen('description') },
@@ -781,14 +792,19 @@ export function NextPrThread(given: PrThreadProps) {
               },
             ]
           : []),
-        { id: 'turns', label: 'How it changed direction', icon: History, onSelect: () => setOpen('turns') },
+        ...adv(basic, {
+          id: 'turns',
+          label: 'How it changed direction',
+          icon: History,
+          onSelect: () => setOpen('turns'),
+        }),
       ],
     ],
     [
       'Stack',
       stack
         ? [
-            ...(down
+            ...(down && !basic
               ? [
                   {
                     id: 'down',
@@ -799,7 +815,7 @@ export function NextPrThread(given: PrThreadProps) {
                   },
                 ]
               : []),
-            ...(up
+            ...(up && !basic
               ? [
                   {
                     id: 'up',
@@ -816,13 +832,13 @@ export function NextPrThread(given: PrThreadProps) {
               icon: Layers,
               onSelect: () => setOpen('stack'),
             },
-            {
+            ...adv(basic, {
               id: 'stack-page',
               label: "The stack's own page",
               icon: Layers,
               hint: 'All its pull requests, and one message to all of them',
               onSelect: () => props.onSelect(`stack:${pr.id}`),
-            },
+            }),
           ]
         : [],
     ],
@@ -850,7 +866,7 @@ export function NextPrThread(given: PrThreadProps) {
               ]
             : []),
         ]),
-        ...(pr.threads?.length || pr.waitingRefs?.length
+        ...((pr.threads?.length || pr.waitingRefs?.length) && !basic
           ? [
               {
                 id: 'feedback',
@@ -864,7 +880,7 @@ export function NextPrThread(given: PrThreadProps) {
               },
             ]
           : []),
-        ...(resumeCmd
+        ...(resumeCmd && !basic
           ? [
               {
                 id: 'resume',
@@ -931,6 +947,15 @@ export function NextPrThread(given: PrThreadProps) {
         name,
         text: said,
         node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, tone, label: said }),
+      }
+    }
+    if (basic && isValidElement(c) && /\$\d/.test(label)) {
+      // the run's chip keeps its time and drops the dollars
+      const said = label.replace(/\s·\s\$\d[\d.]*/, '')
+      return {
+        name,
+        text: said,
+        node: cloneElement(c as ReactElement<Record<string, unknown>>, { key: `c${i}`, label: said }),
       }
     }
     if (name === 'Size') {
@@ -1073,7 +1098,7 @@ export function NextPrThread(given: PrThreadProps) {
             tip: marks.find((m) => m.dot)!.tip,
           }
         : undefined
-  const scopeSwitch = scope && (
+  const scopeSwitch = scope && !basic && (
     <Tabs
       size="sm"
       label="Intent and Understanding of"
@@ -1145,7 +1170,9 @@ export function NextPrThread(given: PrThreadProps) {
         steps: (d.steps ?? []).map((s) => s.text),
       })),
       write: {
-        business: dom.data?.writing ? undefined : { label: `Write it (${COST})`, go: () => void writeDomain.run() },
+        business: dom.data?.writing
+          ? undefined
+          : { label: basic ? 'Write it' : `Write it (${COST})`, go: () => void writeDomain.run() },
         technical: { label: 'Write it', go: () => void write.run() },
       },
     })
@@ -1161,6 +1188,7 @@ export function NextPrThread(given: PrThreadProps) {
         : n,
     )
   }, [
+    basic,
     lens,
     pr.title,
     iView,
@@ -1375,7 +1403,7 @@ export function NextPrThread(given: PrThreadProps) {
           },
         ]
       : []),
-    {
+    ...adv(basic, {
       id: 'turns',
       label: 'How it changed direction',
       icon: History,
@@ -1384,7 +1412,7 @@ export function NextPrThread(given: PrThreadProps) {
           <Turns pr={pr} />
         </SubView>
       ),
-    },
+    }),
   ]
 
   // --- Explain, the third slide: opening it starts the explanation when there is none (ExplainSlide.tsx) ------------------
@@ -1413,7 +1441,7 @@ export function NextPrThread(given: PrThreadProps) {
           active={slide === 'explain'}
           developer={role === 'developer'}
           viewKey={explainKey}
-          onTurns={() => setOpen('turns')}
+          onTurns={basic ? undefined : () => setOpen('turns')}
         />
       </Suspense>
     ),

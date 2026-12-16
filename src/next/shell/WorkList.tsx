@@ -17,6 +17,7 @@ import { grouped, type Tab } from '../../components/PrList.tsx'
 import { Tabs } from '../../components/Tabs.tsx'
 import { Button } from '../../design/Button.tsx'
 import { useHeld } from '../../held.ts'
+import { useBasic } from '../../level.ts'
 import { api, useNow } from '../../lib.ts'
 import { reviewPlan } from '../../plan.ts'
 import { toast } from '../../toast.ts'
@@ -129,8 +130,10 @@ export function WorkList({
     wide = useBoxWidth(box) >= 560
 
   // select mode: rows become boxes, and one bar at the foot runs the ticked ones together
-  const [selecting, setSelecting] = useState(false),
+  const basic = useBasic()
+  const [selectOn, setSelecting] = useState(false),
     [picked, setPicked] = useState<string[]>([])
+  const selecting = selectOn && !basic // (Basic has no bulk run)
   const leave = () => {
     setSelecting(false)
     setPicked([])
@@ -281,7 +284,7 @@ export function WorkList({
           )}
         </div>
         {/* narrow: the icon, with its words in a Tip (hover and keyboard focus); with room (the list is the whole width) the word beside it */}
-        {wide ? (
+        {basic ? null : wide ? (
           <Button
             variant={selecting ? 'quiet' : 'ghost'}
             size="sm"

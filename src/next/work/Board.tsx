@@ -74,6 +74,7 @@ import { Md } from '../../components/Md.tsx'
 import { Btn, Button } from '../../design/Button.tsx'
 import { Menu } from '../../design/Menu.tsx'
 import { Spinner } from '../../design/Spinner.tsx'
+import { useBasic } from '../../level.ts'
 import { calm, useNow, type Activity } from '../../lib.ts'
 import { clock as ticking } from './slides.ts'
 import { clock } from '../../time.ts'
@@ -1782,6 +1783,7 @@ export function Board({
     prev.current = now
   }, [laid]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const basic = useBasic()
   const at = (p: Placed) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h })
   const keepMenu = (n: WNode) => (
     <Menu
@@ -1823,7 +1825,7 @@ export function Board({
   )
   const pinPill = (k: string) => {
     const xs = pins.get(k)
-    if (!xs?.length) return null
+    if (basic || !xs?.length) return null
     const current = !!talk && xs.some((x) => x.key === talk.key)
     if (xs.length === 1)
       return (
@@ -2189,7 +2191,7 @@ export function Board({
             </span>
           )}
           {toneOn && <i className="xb-tone" aria-hidden />}
-          {n.kind === 'drawn' && keepMenu(n)}
+          {n.kind === 'drawn' && !basic && keepMenu(n)}
           {n.open && p.type !== 'row' && (
             <Button
               variant="ghost"
