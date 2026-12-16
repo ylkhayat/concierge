@@ -10,12 +10,17 @@ import {
   ChevronRight,
   CircleCheck,
   Compass,
+  Inbox,
   GitCompareArrows,
   Layers,
   Pencil,
   RefreshCw,
+  Scale,
   Send,
+  Ticket,
   TriangleAlert,
+  Workflow,
+  type LucideIcon,
 } from 'lucide-react'
 import { Fragment, useEffect, useState, type ComponentProps } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
@@ -54,18 +59,22 @@ function Frame<Id extends string>({
   nx,
   ...p
 }: ComponentProps<typeof ThreadLayout<Id>> & {
-  nx?: Pick<ComponentProps<typeof StackLayout>, 'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more'> & {
+  nx?: Pick<
+    ComponentProps<typeof StackLayout>,
+    'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more' | 'members' | 'drive' | 'onSteer' | 'toast'
+  > & {
     labels: Partial<Record<string, string>>
+    icons: Partial<Record<string, LucideIcon>>
   }
 }) {
   if (!nx) return <ThreadLayout {...p} />
-  const { labels, ...head } = nx
+  const { labels, icons, ...head } = nx
   return (
     <StackLayout
       {...head}
       subject={p.subject ?? ''}
       rows={p.vitals}
-      tabs={p.tabs.map((t) => ({ id: t.id, label: labels[t.id] ?? String(t.label) }))}
+      tabs={p.tabs.map((t) => ({ id: t.id, label: labels[t.id] ?? String(t.label), icon: icons[t.id] }))}
       tab={p.tab}
       onTab={p.onTab}
       pane={p.pane}
@@ -147,7 +156,7 @@ export function StackPage({
     { staleTime: 300_000 },
   ).data
   const driven = useApi<{
-    run: { id: string; state: string; summary?: string; costUsd?: number; helpers?: boolean } | null
+    run: { id: string; state: string; summary?: string; costUsd?: number; helpers?: boolean; at?: string } | null
   }>(drivePath, { refetchInterval: 60_000 }) // its run's changes refresh it at once (query.ts staleNow)
   const driveRun = driven.data?.run,
     driving = driveRun?.state === 'running' || driveRun?.state === 'queued'
@@ -406,13 +415,22 @@ export function StackPage({
       nx={
         nx
           ? {
-              crumb: `${
-                all.length === 0
-                  ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
-                  : all.length === 1
-                    ? 'Stack of one'
-                    : `Stack of ${all.length}`
-              } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
+              crumb: {
+                href: onGitHub?.url ?? members[0]?.url ?? '',
+                tip: 'Open on GitHub',
+                text: `${
+                  all.length === 0
+                    ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
+                    : all.length === 1
+                      ? 'Stack of one'
+                      : `Stack of ${all.length}`
+                } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
+              },
+              members,
+              drive: driveRun ? { id: driveRun.id, live: driving, since: driveRun.at } : undefined,
+              onSteer: driveTo,
+              toast,
+              icons: { answer: Inbox, flow: Workflow, check: Scale, tickets: Ticket },
               name: plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
               chip: asks.length
                 ? { tone: 'wait', label: 'Your move' }
