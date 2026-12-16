@@ -19,7 +19,26 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: git config --global user.name ci && git config --global user.email ci@example.invalid && git config --global init.defaultBranch main
       - run: pnpm format:check
       - run: pnpm typecheck
-      - run: pnpm test
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    name: test (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid && git config --global init.defaultBranch main
+      # slices are balanced by test-durations.json (pnpm test:profile rewrites it); every file lands in exactly one slice
+      - run: pnpm test:shard ${{ matrix.shard }}
