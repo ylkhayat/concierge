@@ -36,11 +36,11 @@ On the first poll, PRs already waiting for you are listed but not started. Auto-
 
 ## Run with Docker
 
-Everything (Node, pnpm, `gh`, `claude`, `crit`, `uv`) comes in the image. You fill one env file.
+Everything (Node, pnpm, `gh`, `claude`, `crit`, `uv`) comes in the image. Nothing to fill in first; `.env` is optional.
 
 ```bash
 gh repo clone ylkhayat/concierge && cd concierge
-bin/up                      # .env (CODE_DIR, HOST_UID/GID), the folders it mounts, build, start, host networking check, open
+docker compose up -d --build   # then open http://127.0.0.1:4747 (Docker Desktop: turn on host networking once)
 ```
 
 - **Sign-ins happen in the app, never in `.env`.** Onboarding signs you in to GitHub (a code at github.com/login/device, or a pasted token), Tailscale when the fleet is loaded, and your agents (claude.ai, ChatGPT, Copilot, Ollama). The keys are kept in `~/.config/concierge/secrets.json` (readable only by you), shared by every machine, and handed to Concierge, `gh` and `git push` from there. The Linear key for Ship is set the same way (onboarding, or Settings → Machines).

@@ -692,9 +692,9 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     <div class="term reveal">
       <div class="term-bar"><i></i><i></i><i></i><span>Terminal</span><button id="copy" type="button">Copy</button></div>
 <pre id="cmd"><span class="p">$ </span>gh repo clone ylkhayat/concierge &amp;&amp; cd concierge
-<span class="p">$ </span>bin/up                 <span class="c"># sign-ins happen in the app</span></pre>
+<span class="p">$ </span>docker compose up -d --build   <span class="c"># sign-ins happen in the app</span></pre>
     </div>
-    <p class="sub reveal" style="margin:16px auto 0;text-align:center;font-size:14px">It opens at <code>127.0.0.1:4747</code> and signs you in there. No Docker? <code>./install.sh</code>. Agents act as you, with your keys, on your machine.</p>
+    <p class="sub reveal" style="margin:16px auto 0;text-align:center;font-size:14px">Open <code>127.0.0.1:4747</code>; it signs you in there. On Docker Desktop, turn on host networking once (Settings → Resources → Network). No Docker? <code>./install.sh</code>. Agents act as you, with your keys, on your machine.</p>
   </section>
 
   <div class="wrap">

@@ -1,5 +1,6 @@
-# Concierge in Docker. Copy .env.example to .env, fill it, then: docker compose up -d
-# Dashboard: http://127.0.0.1:4747 (or CONCIERGE_PORT).
+# Concierge in Docker, from a fresh clone: docker compose up -d --build, then open http://127.0.0.1:4747
+# Nothing to fill first: sign-ins happen in the app. .env is optional (see .env.example for what it can change).
+# Docker Desktop: turn on host networking once (Settings → Resources → Network → Enable host networking).
 services:
   review-deck:
     build: { context: ., args: { DECK_VERSION: '${DECK_VERSION:-}', DECK_FLEET: '${DECK_FLEET:-}', DECK_REPOS: '${DECK_REPOS:-}' } } # bin/update passes the commits built
@@ -17,7 +18,8 @@ services:
     mem_limit: ${DECK_MEMORY:-0}
     # your settings, then the fleet's (.env.fleet: several machines, written by its bin/sync-setup) when there is one
     env_file:
-      - .env
+      - path: .env
+        required: false
       - path: .env.fleet
         required: false
     environment:
@@ -50,6 +52,8 @@ services:
       UV_CACHE_DIR: ${DECK_CODE:-${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}}/.uv-cache
       UV_LINK_MODE: hardlink
     volumes:
+      # this checkout, read-only: whoever owns it is who the container runs as, so no HOST_UID to set (.env still wins)
+      - .:/.checkout:ro
       # your clones, at the SAME absolute path, so config.json's repo paths and agent worktrees line up
       # CODE_DIR empty: Concierge's own folder for clones, in its state (setup says so, and where)
       - ${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}:${DECK_CODE:-${CODE_DIR:-${HOME}/.local/state/${CONCIERGE_DIRNAME:-concierge}/codebases}}
