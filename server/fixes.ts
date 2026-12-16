@@ -2,14 +2,11 @@
 // state), holding the change as patch text, made once from what an agent committed. Agents still leave their commits
 // marked with `git update-ref refs/concierge/fix/<head>`, but that ref is only a drop box: when a run ends, on the
 // machine it ran on, every mark in that clone is collected into the ledger (`drain`) and the ref is deleted. Publish
-// never reads refs; it applies the ledger's pending fixes (`applyFixes`). So which machine a run used, an old worktree
+// never reads refs; it applies the ledger's pending fixes (land.ts `applyInMemory`). So which machine a run used, an old worktree
 // marking again, or a restack since, can't make a fix vanish or land twice: a fix whose change is already in the PR is
 // spent, decided by content, never by author, date or subject (CLAUDE.md "A fix is a record").
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 export const MAILBOX = 'refs/concierge/fix/'
@@ -287,50 +284,4 @@ export async function fixTipIn(
     return { from: 'none', gone: `the fix commit ${tip.sha!.slice(0, 9)} is no longer in the clone` }
   await git(['update-ref', ref, tip.sha!]).catch(() => {}) // put back; a clone that can't take it still has the commit
   return tip
-}
-
-/** Apply these fixes, oldest first, on the commit checked out in `dir`. A fix whose change is already there is spent
- *  (`git am --empty=drop` drops what changes nothing); a conflict goes to `onConflict` (an `am` stopped mid-way), or,
- *  with none, leaves the fix out. */
-export async function applyFixes(
-  git: Git,
-  dir: string,
-  list: Fix[],
-  onConflict?: () => Promise<void>,
-): Promise<{ id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[]> {
-  const out: { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }[] = []
-  const tmp = mkdtempSync(join(tmpdir(), 'fix-'))
-  try {
-    for (const f of list) {
-      const before = await git(['rev-parse', 'HEAD'], dir)
-      const file = join(tmp, `${f.id}.patch`)
-      writeFileSync(file, f.patch.endsWith('\n') ? f.patch : `${f.patch}\n`)
-      const ok = await git(['-c', 'core.editor=true', 'am', '-3', '--empty=drop', '--keep-cr', file], dir).then(
-        () => true,
-        () => false,
-      )
-      if (!ok) {
-        // stopped with files in conflict: the agent resolves them; stopped with none (the patch can't even be
-        // three-way merged here): said, and the fix stays out
-        const conflicted = (await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => '')).trim()
-        // no one to resolve it (Publish: the push never waits on an agent): left out, and said
-        if (!conflicted || !onConflict) {
-          await git(['am', '--abort'], dir).catch(() => {})
-          out.push({
-            id: f.id,
-            state: 'failed',
-            why: conflicted
-              ? `it conflicts with the PR as it is now (${conflicted.split('\n').slice(0, 3).join(', ')})`
-              : "its patch doesn't apply to the PR as it is now (no conflict to resolve)",
-          })
-          continue
-        }
-        await onConflict()
-      }
-      out.push({ id: f.id, state: (await git(['rev-parse', 'HEAD'], dir)) === before ? 'spent' : 'landed' })
-    }
-  } finally {
-    rmSync(tmp, { recursive: true, force: true })
-  }
-  return out
 }

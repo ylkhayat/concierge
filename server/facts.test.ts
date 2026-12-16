@@ -36,7 +36,6 @@ const env = (over: Partial<PrEnv> = {}): PrEnv => ({
   defaultBranch: 'main',
   busy: false,
   isAdr: false,
-  tree: false,
   ...over,
 })
 const fact = (over: Partial<PrFact> = {}): PrFact => ({ ...prFact(pr(), env()), ...over })
@@ -70,7 +69,6 @@ test('a PR record reads as a fact: an open PR of yours on the default branch, no
     drafts: 0,
     stacked: false,
     unlinked: false,
-    tree: false,
     checkedOut: true,
     adr: false,
     busy: false,
@@ -124,7 +122,7 @@ test('review, waiting, stack and what the caller knows all land in their fields'
       mine: false,
       stack: [ref(11), ref(12)],
     }),
-    env({ fixes: 2, drafts: 3, checkedOut: false, busy: true, isAdr: true, tree: true }),
+    env({ fixes: 2, drafts: 3, checkedOut: false, busy: true, isAdr: true }),
   )
   assert.deepEqual(
     [
@@ -140,9 +138,8 @@ test('review, waiting, stack and what the caller knows all land in their fields'
       f.checkedOut,
       f.busy,
       f.adr,
-      f.tree,
     ],
-    [false, true, 'CONFLICTING', true, true, false, true, 2, 3, false, true, true, true],
+    [false, true, 'CONFLICTING', true, true, false, true, 2, 3, false, true, true],
   )
   assert.equal(prFact(pr({ stack: [ref(12)] }), env()).stacked, false)
 })
@@ -208,7 +205,6 @@ test('every field an offer can depend on moves the signature', () => {
     { fixes: 1 },
     { drafts: 1 },
     { unlinked: true },
-    { tree: true },
   ]
   const seen = new Set([base])
   for (const f of flips) {

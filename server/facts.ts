@@ -19,7 +19,6 @@ export type PrEnv = {
   defaultBranch: string // its repository's default branch
   busy: boolean // an agent or an action of Concierge's is at work on it
   isAdr: boolean // isAdrPr(p), or a better answer when the caller has one
-  tree: boolean // two PRs on one base in its line (actions.ts isTree(treeOf(p))): it needs the other PRs, so the caller says
 }
 
 const CI = { success: 'green', failure: 'red', pending: 'pending' } as const
@@ -52,7 +51,6 @@ export function prFact(p: Pr, env: PrEnv): PrFact {
     drafts: env.drafts,
     stacked: (p.stack?.length ?? 0) > 1,
     unlinked: !!p.unlinked,
-    tree: env.tree,
     checkedOut: env.checkedOut,
     adr: env.isAdr,
     busy: env.busy,
@@ -112,7 +110,6 @@ export function sigOf(f: Facts): string {
     p.drafts,
     !!p.rebased,
     p.unlinked,
-    p.tree,
   ])
   const tickets = by(f.tickets).map((t) => [t.key, t.state])
   return createHash('sha1')

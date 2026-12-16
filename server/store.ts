@@ -271,10 +271,11 @@ export type Pr = {
   rebased?: { from: string; to: string } // rebased here and not pushed yet (a plan's rebase before its Publish): from GitHub's head to the rebased commit
   behindBase?: boolean // stacked on another PR whose branch moved past this one (it was pushed or rebased): needs a smart rebase
   predictedConflict?: string[] // behind its base and a merge of the two (git merge-tree, nothing checked out) conflicts in these files: the smart rebase will hit them. Absent: none predicted or not checked
-  stack?: StackRef[] // its line through the open PRs it is stacked with, bottom (on the default branch) to top: what is below it, itself, and up along the oldest PR built on each; absent when alone. PRs built on the same one have different lines with the same bottom
+  stack?: StackRef[] // GitHub's stack it is in (its `stack` object, the Stacks API), bottom (on the default branch) to top, the open PRs only; absent when alone
   lastSaid?: { summary: string; at: string; kind: string } // the last thing an agent said when a run on it ended: outlives the job slot, which the next run takes
-  below?: number // the PR it is built on: the one relation everything about stacks follows from (a tree, since several can sit on one)
-  ghStack?: { number: number; position: number; size: number } | null // the stack GitHub lists it in (yours only): null when none, absent until read
+  below?: number // the PR below it in its stack
+  ghStack?: { number: number; position: number; size: number } | null // the stack GitHub lists it in: null when none, absent until read
+  builtOn?: number[] // yours, on another PR's branch, in no stack on GitHub: the open PRs it is built on and itself, bottom first (what Link into stack puts in one)
   unlinked?: boolean // built on another PR, but GitHub doesn't list it in that stack, and linking it is not clear-cut
   job?: Job
   // what the stack's agent did on this PR (its "PR #N: …" lines, runner.ts): the PR's own state while it is newer than
@@ -339,6 +340,7 @@ type State = {
   autoPublish?: Record<string, boolean> // removed ("publish by itself"): cleared from saved state at the next drive tick
   driven?: Record<string, { at: string; runs: number }> // PRs Concierge drives to ready-to-publish on its own (index.ts driveTick)
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
+  merges?: Record<string, string> // PR id → the uuid of its merge in flight on GitHub (ghstack.ts landMerge): a restart polls the same one
   effects?: Record<string, string> // acts that left the machine, by key, and when: one is not done twice (index.ts once)
   outbox?: import('./outbox.ts').Outbox // what Concierge owes an agent (a watch's or a job's result), until a session takes it (outbox.ts)
   goes?: Record<string, import('./moves.ts').Go> // the direction you chose last, per PR or run, step by step (moves.ts)

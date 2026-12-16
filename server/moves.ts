@@ -181,8 +181,8 @@ export const toChecklist = (ds: Direction[]): Step[] =>
 /** The action registry's ids (actions.ts DEFS, kept equal by a test): an action step names one of these. */
 export const ACTIONS = [
   'link-stack',
-  'straighten-stack',
   'smart-rebase',
+  'merge-stack',
   'finalize',
   'rerun-ci',
   'fix-ci',
@@ -205,7 +205,7 @@ export function condOf(m: Move, pr?: number): import('./conds.ts').Cond | undefi
  *  yours (oldest first), a stack run's PRs (bottom to top). All by number, in the run's repository. */
 export type StepCtx = { pr?: number; prs?: number[]; stack?: number[] }
 /** The actions that act on a stack as a whole, whichever of its PRs they are run from. */
-export const STACK_ACTIONS = ['link-stack', 'straighten-stack', 'smart-rebase', 'review-stack']
+export const STACK_ACTIONS = ['link-stack', 'smart-rebase', 'merge-stack', 'review-stack']
 /**
  * The PR a publish or action step is for, from any run, and the scope it runs with. A step that names one (`pr`, or
  * the only #N in its text that the run holds) gets it; a stack run's publish and its stack-wide actions go to its top
