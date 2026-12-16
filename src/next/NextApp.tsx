@@ -349,7 +349,11 @@ export function NextApp() {
   }
   /** To a place, with nothing open (or `sel`). */
   const go = (d: Dest, sel?: string, view: DesignView = designView) => {
-    if (d === dest && sel === selected && view === designView) return
+    if (d === dest && sel === selected && view === designView) {
+      // already there, behind Settings: the click leaves Settings for it
+      if (settingsOpen) setSettingsOpen(false)
+      return
+    }
     write({ dest: d, selected: sel, design: view }, 'push')
   }
   /** Opens an item in the place you are in (the inbox or Work), or shuts it. The first one opened is a step Back
