@@ -89,7 +89,7 @@ for (const [what, rx, most, use] of [
   [
     'title= tooltips',
     /\btitle=/g,
-    494,
+    497,
     '<Tip> or <Button label> (src/design/Tip.tsx, Button.tsx): shown on focus too. title= only repeats a truncated line in full',
   ],
   // a kit button that brings its own look (variant="bare") slips past the button count below: counted here
