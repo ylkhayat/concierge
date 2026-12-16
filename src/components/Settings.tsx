@@ -49,6 +49,7 @@ import { DailyBudget, Exec, Usage } from '../settings/Limits.tsx'
 import { Access, Update, JoinRequests, MachineKey, Machines, Tailnet } from '../settings/Machines.tsx'
 import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
+import { HowItWorksNext } from '../settings/HowItWorksNext.tsx'
 export type { SettingsTab, SaveConfig } from '../settings/shared.ts'
 export { Agents, blocked, type AccountView, type ProvidersView } from '../settings/Accounts.tsx'
 export { Exec } from '../settings/Limits.tsx'
@@ -160,7 +161,19 @@ const PAGES = NAV.flatMap((g) => g.pages)
 const BASIC_PAGES = new Set<SettingsTab>(['repos', 'accounts', 'connections', 'spend', 'appearance', 'about'])
 const ADVANCED_ONLY = PAGES.map((p) => p.id).filter((t) => !BASIC_PAGES.has(t))
 // inside the new shell the list has three headings, not four: how it works sits with the work it explains
-const GROUPS_NEXT: typeof NAV = [{ group: 'Work', pages: [...NAV[0].pages, ...NAV[1].pages] }, ...NAV.slice(2)]
+// and Roles is part of How it works (HowItWorksNext.tsx: a tab per role), so it has no page of its own
+const GROUPS_NEXT: typeof NAV = [
+  { group: 'Work', pages: [...NAV[0].pages, ...NAV[1].pages].filter((p) => p.id !== 'roles') },
+  ...NAV.slice(2),
+]
+// the new design's own words for the pages whose content moved (How it works took Roles and Skills' Features)
+const HINT_NEXT: Partial<Record<SettingsTab, string>> = {
+  overview: 'Per role: what it sees, what it runs, with which skill, on which account',
+  skills: "Where the skills come from: your repositories, and your organization's",
+}
+// in the new design, what moved into How it works: Roles, and Skills' Features tab (an old link or search lands there)
+const merged = (t: SettingsTab, sub?: string): SettingsTab =>
+  designNow() === 'next' && (t === 'roles' || (t === 'skills' && sub === 'features')) ? 'overview' : t
 
 /** Settings as a modal with tabs: a native <dialog>, so it sits above everything and Esc / backdrop close it. */
 /**
@@ -198,7 +211,10 @@ export function SettingsDialog({
   const levelSwitch = useLevelSwitch()
   // Basic: the pages that hold a setting kept from Advanced, marked in the list (the Kept card says which)
   const keptOn = new Set(useApi<{ customs: Custom[] }>('/level', { enabled: basic }).data?.customs.map((c) => c.page))
-  const tab: SettingsTab = basic && !BASIC_PAGES.has(asked) ? 'repos' : asked
+  const tab: SettingsTab =
+    basic && !BASIC_PAGES.has(asked)
+      ? 'repos'
+      : merged(asked, new URLSearchParams(location.search).get('sub') ?? undefined)
   const [setup, setSetup] = useState<SetupView>()
   const [q, setQ] = useState('')
   const main = useRef<HTMLElement>(null)
@@ -252,7 +268,8 @@ export function SettingsDialog({
     return () => removeEventListener('keydown', k)
   }, [open, onClose])
   if (!open) return null
-  const go = (t: SettingsTab) => {
+  const go = (to: SettingsTab, sub?: string) => {
+    const t = merged(to, sub)
     // a setting of Advanced's, asked for in Basic (the search, Kept from Advanced): Advanced first, then its page
     if (basic && !BASIC_PAGES.has(t)) void levelSwitch.ask('advanced')
     setTabState(t)
@@ -287,7 +304,7 @@ export function SettingsDialog({
     : []
   // a result opens its page and shows where the setting is: scrolled to, and lit for a moment
   const find = (x: Found) => {
-    go(x.page)
+    go(x.page, x.sub)
     // on a tab of its page: that tab first (settings/Skills.tsx)
     if (x.sub) {
       const u = new URL(location.href)
@@ -482,7 +499,7 @@ export function SettingsDialog({
                     )}
                     <div className="min-w-0">
                       <h2 className="text-display font-semibold">{current.label}</h2>
-                      <p className="mt-1 text-body text-fg-3">{current.hint}</p>
+                      <p className="mt-1 text-body text-fg-3">{(embedded && HINT_NEXT[current.id]) || current.hint}</p>
                     </div>
                   </header>
                   {/* the page's parts read their own data: shown together once they are in, not one after another */}
@@ -495,11 +512,16 @@ export function SettingsDialog({
                             u.searchParams.set('sub', c.sub)
                             history.replaceState(history.state, '', u)
                           }
-                          go(c.page as SettingsTab)
+                          go(c.page as SettingsTab, c.sub)
                         }}
                       />
                     )}
-                    {tab === 'overview' && <HowItWorks setup={setup} health={health} go={go} />}
+                    {tab === 'overview' &&
+                      (embedded ? (
+                        <HowItWorksNext saveConfig={saveConfig} go={go} />
+                      ) : (
+                        <HowItWorks setup={setup} health={health} go={go} />
+                      ))}
                     {tab === 'workflows' && (
                       <>
                         <WorkflowCards setup={setup} health={health} save={save} saveConfig={saveConfig} go={go} />

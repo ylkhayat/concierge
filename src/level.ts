@@ -26,6 +26,8 @@ export const isAdvanced = () => stored() === 'advanced'
 /** The condensed app: the new design, in Basic. The one test every gate uses. */
 export const basicNow = () => designNow() === 'next' && !isAdvanced()
 
+let booted = false
+setTimeout(() => (booted = true), 1500)
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Put a level on the page: at once, controls fading in or folding away in place (a view transition) where the
@@ -38,9 +40,14 @@ function apply(l: Level) {
     mark(l)
     flushSync(() => dispatchEvent(new CustomEvent(EVENT)))
   }
-  const vt = (document as Document & { startViewTransition?: (f: () => void) => unknown }).startViewTransition
-  if (vt && !reduced() && designNow() === 'next') vt.call(document, put)
-  else put()
+  type VT = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> }
+  const vt = (document as Document & { startViewTransition?: (f: () => void) => VT }).startViewTransition
+  // only when the page is shown and settled (a boot's adopt is not a switch); a transition cut short by the next one
+  // is no failure, so its promises are caught
+  if (vt && !reduced() && designNow() === 'next' && document.visibilityState === 'visible' && booted) {
+    const t = vt.call(document, put)
+    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
+  } else put()
 }
 
 /** The server's level, as the boot read has it: taken when it differs from this browser's copy. An older server
