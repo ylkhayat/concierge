@@ -239,7 +239,7 @@ test('acpRun reads the same flags the CLI adapters did: model tier, schema in wo
   }))
 
 // a stand-in `copilot` that writes down the argv and the environment it was started with
-function dump(): { argv: string[]; env: Record<string, string>; cwd: string } {
+async function dump(): Promise<{ argv: string[]; env: Record<string, string>; cwd: string }> {
   const bin = mkdtempSync(join(tmpdir(), 'acp-bin-')),
     out = join(bin, 'dump.json')
   writeFileSync(
@@ -260,12 +260,12 @@ function dump(): { argv: string[]; env: Record<string, string>; cwd: string } {
     config.accounts = prev
   }
   const t0 = Date.now()
-  while (!existsSync(out) && Date.now() - t0 < 5000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+  while (!existsSync(out) && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 20))
   return JSON.parse(readFileSync(out, 'utf8'))
 }
 
-test('a Copilot account is started in its ACP mode, never its headless one', () => {
-  const d = dump()
+test('a Copilot account is started in its ACP mode, never its headless one', async () => {
+  const d = await dump()
   assert.deepEqual(d.argv.slice(0, 2), ['--acp', '--stdio'])
   assert.ok(!d.argv.includes('-p') && !d.argv.includes('--output-format'))
 })

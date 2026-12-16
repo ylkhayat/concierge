@@ -4,3 +4,6 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 process.env.XDG_STATE_HOME ??= mkdtempSync(join(tmpdir(), 'rd-test-'))
+// The sandbox (sandbox.ts) is always on; a test that is not about it must not start the real sandbox-runtime (bubblewrap or
+// sandbox-exec) around its fake children. server/sandbox.test.ts swaps in its own fake manager.
+process.env.CONCIERGE_SANDBOX_RUNTIME ??= 'none'

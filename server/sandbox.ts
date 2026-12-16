@@ -1,16 +1,16 @@
 // Agent sandboxing, stage 1 (docs/sandbox.md): an egress allowlist and write confinement for the agent CLIs, with
-// Anthropic's sandbox-runtime (bubblewrap on Linux). OPT-IN and OFF by default: config `sandbox: 'off' | 'log' | 'on'`
-// (CONCIERGE_SANDBOX overrides it). Off, `launch` IS `startChild`: the same argv, env and signals, nothing else runs.
+// Anthropic's sandbox-runtime (bubblewrap on Linux). Always on: every `launch` goes through it, in config `sandbox`
+// mode 'log' (the default) or 'enforce'.
 //
-//   on   the agent starts inside the sandbox: only the hosts in HOSTS (+ config `sandboxHosts`) are reachable through
-//        sandbox-runtime's proxy, only the run's folders, the agent's own home and /tmp are writable, secrets.json and the
-//        Docker socket are unreadable.
-//   log  sandbox-runtime cannot only watch: a proxy either lets a host through or it doesn't. So 'log' is "every host
-//        allowed through the proxy, and each one logged", the filesystem left open. Writes are NOT logged (sandbox-runtime
-//        reports denied writes only; a log mode that denied nothing would see none). Use it to learn each CLI's hosts,
-//        then add what is missing to `sandboxHosts` and switch to 'on'.
+//   log      sandbox-runtime cannot only watch: a proxy either lets a host through or it doesn't. So 'log' is "every host
+//            allowed through the proxy, and each one logged", the filesystem left open. Writes are NOT logged
+//            (sandbox-runtime reports denied writes only; a log mode that denied nothing would see none). Use it to learn
+//            each CLI's hosts, then add what is missing to `sandboxHosts` and switch to 'enforce'.
+//   enforce  the agent starts inside the sandbox: only the hosts in HOSTS (+ config `sandboxHosts`) are reachable through
+//            sandbox-runtime's proxy, only the run's folders, the agent's own home and /tmp are writable, secrets.json
+//            and the Docker socket are unreadable.
 //
-// A sandbox that cannot start never stops a run: the run goes on unsandboxed and its stderr says so.
+// A sandbox that cannot start (a failure, not a switch) never stops a run: the run goes on unsandboxed and its stderr says so.
 // Stage 2 (masking secrets) is not here.
 import { EventEmitter } from 'node:events'
 import { appendFileSync, mkdirSync } from 'node:fs'
@@ -23,17 +23,10 @@ import { config } from './store.ts'
 import { CONFIG_DIR, STATE_DIR, setting } from './paths.ts'
 import { capture, startChild } from './proc.ts'
 
-export type SandboxMode = 'off' | 'log' | 'on'
-export const SANDBOX_MODES: SandboxMode[] = ['off', 'log', 'on']
+export type SandboxMode = 'log' | 'enforce'
 
-/** The mode: CONCIERGE_SANDBOX when it is one of the three, else config `sandbox`, else off. */
-export function sandboxMode(): SandboxMode {
-  const e = setting('SANDBOX')
-  if (e && (SANDBOX_MODES as string[]).includes(e)) return e as SandboxMode
-  const c = config.sandbox
-  return c === 'on' || c === 'log' ? c : 'off'
-}
-export const sandboxOn = () => sandboxMode() !== 'off'
+/** The mode: config `sandbox` when it is 'enforce', else 'log'. */
+export const sandboxMode = (): SandboxMode => (config.sandbox === 'enforce' ? 'enforce' : 'log')
 
 // --- the policy: one table ---------------------------------------------------------------------------------------
 // Derived from the spike (dev/spikes/sandbox) and each CLI's docs; a first answer, not a measured one. Run once in 'log'
@@ -133,8 +126,11 @@ type Manager = {
 export const deps = {
   startChild,
   capture,
-  load: async (): Promise<Manager> =>
-    (await import('@anthropic-ai/sandbox-runtime')).SandboxManager as unknown as Manager,
+  load: async (): Promise<Manager> => {
+    // for tests only (server/test-env.ts sets it): runs start as plain children, as when sandbox-runtime is missing
+    if (setting('SANDBOX_RUNTIME') === 'none') throw new Error('sandbox-runtime is switched off for this test run')
+    return (await import('@anthropic-ai/sandbox-runtime')).SandboxManager as unknown as Manager
+  },
 }
 
 let manager: Manager | undefined
@@ -164,7 +160,6 @@ const mode = sandboxMode
  * namespaces. Never throws: a run goes on without it.
  */
 export function initSandbox(): Promise<boolean> {
-  if (!sandboxOn()) return Promise.resolve(false)
   if (manager) return Promise.resolve(true)
   starting ??= (async () => {
     try {
@@ -207,12 +202,10 @@ export const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const MAX_COMMAND = 100_000 // one -c argument may be 128 KB on Linux, and the sandbox wraps the command in more of it
 
 /**
- * `startChild`, through the sandbox when it is on. Off: exactly `startChild(file, args, o)`. On or log: a ChildProcess that
- * starts once the wrapped argv is ready (wrapping is async, spawning is not), its streams, events and `kill` those of the
+ * `startChild`, through the sandbox: a ChildProcess that starts once the wrapped argv is ready (wrapping is async, spawning is not), its streams, events and `kill` those of the
  * real child. `kind` is the CLI's kind (providers.ts kindOf).
  */
 export function launch(kind: string, file: string, args: readonly string[], o: LaunchOpts = {}): ChildProcess {
-  if (!sandboxOn()) return deps.startChild(file, args, o)
   const stdio = o.stdio ?? []
   const shim = new EventEmitter() as ChildProcess & { pid?: number }
   const out = new PassThrough(),
@@ -241,20 +234,20 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
       else {
         const env = o.env ?? process.env
         const git = o.cwd ? await gitFolder(o.cwd) : undefined
-        const on = mode() === 'on'
+        const enforce = mode() === 'enforce'
         const command = [file, ...args].map(shq).join(' ')
         if (command.length > MAX_COMMAND)
           throw new Error(`the command is ${command.length} characters, too long to wrap`)
         id = randomBytes(16).toString('base64url')
         let extra: string[] = []
         if (kind === 'llama') extra = ollamaHost(env)
-        if (on) manager!.registerCommandNetworkLists(id, { allowedDomains: allowedHosts(kind, extra) })
+        if (enforce) manager!.registerCommandNetworkLists(id, { allowedDomains: allowedHosts(kind, extra) })
         const w = await manager!.wrapWithSandboxArgv(
           command,
           undefined,
           {
-            // log mode: the filesystem stays open (see the top of this file); on: confined
-            filesystem: on
+            // log mode: the filesystem stays open (see the top of this file); enforce: confined
+            filesystem: enforce
               ? {
                   denyRead: deniedReads(),
                   allowWrite: writablePaths(kind, args, o.cwd, env, git),
@@ -270,7 +263,7 @@ export function launch(kind: string, file: string, args: readonly string[], o: L
         note(
           mode() === 'log'
             ? 'log mode: every host allowed and logged, files not confined.'
-            : "on: egress limited to the host list, writes to the run's folders.",
+            : "enforce: egress limited to the host list, writes to the run's folders.",
         )
       }
     } catch (e) {
