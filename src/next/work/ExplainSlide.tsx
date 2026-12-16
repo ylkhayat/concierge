@@ -9,6 +9,7 @@ import type { Overlay, Skeleton } from '../../../server/explain.ts'
 import { Button } from '../../design/Button.tsx'
 import { Tip } from '../../design/Tip.tsx'
 import { useAct } from '../../act.ts'
+import { useBasic } from '../../level.ts'
 import { api, enc, type PrView } from '../../lib.ts'
 import { explainPath, keepSame, useApi } from '../../query.ts'
 import Explain, { readableStep, type Data } from '../../components/Explain.tsx'
@@ -41,6 +42,7 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
   const loaded = q.data !== undefined || q.isError
   const parts = partsOf(o),
     complete = parts.users && parts.code && parts.turns
+  const basic = useBasic()
   const [full, setFull] = useState(false)
   const [pick, setPick] = useState<Pick>()
   // a view the discussion points to opens the whole Explain on it
@@ -150,7 +152,7 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
             Update
           </Button>
         )}
-        {o && (
+        {o && !basic && (
           <Button
             variant="ghost"
             size="sm"
@@ -162,7 +164,7 @@ export default function ExplainSlide({ pr, toast, prs, onSelect, active, develop
           />
         )}
       </div>
-      {full && o ? (
+      {full && o && !basic ? (
         <div className="xs-full">
           <Explain
             key={`${viewKey}:${developer}`}

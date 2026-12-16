@@ -64,6 +64,7 @@ import { Spinner } from '../../design/Spinner.tsx'
 import { openRepoSettings } from '../../away.ts'
 import { clock as hhmm } from '../../time.ts'
 import { clock, newSince, nextSlide, type Slide } from './slides.ts'
+import { useBasic } from '../../level.ts'
 import { BesideAsk, BesideSend, InsteadOfSend } from '../../components/NextSteps.tsx'
 import { PUBLISH_KEY, PublishSwitch } from '../../components/PublishSwitch.tsx'
 import './work.css'
@@ -641,6 +642,7 @@ export function WorkLayout({
       : undefined
   // a finger: a sideways swipe on the stage goes to the other slide
   const touch = useRef<{ x: number; y: number }>(undefined)
+  const basic = useBasic()
   const open = sheets.find((s) => s.id === sheet)
   const sheetKeys = sheets.filter((s) => s.keys).map((s) => ({ key: s.keys!, id: s.id }))
   const quoteFromSheet =
@@ -694,7 +696,7 @@ export function WorkLayout({
               {say.rest && ` · ${say.rest}`}
             </p>
           </Tip>
-          {ledger && (
+          {ledger && !basic && (
             <StopAbove.Provider value={!!canStop}>
               <Pop label={ledger.label} icon={ListChecks} tip="The run’s plan, its steps and what it left running">
                 {ledger.body}
@@ -940,7 +942,7 @@ export function WorkLayout({
 
       <footer className="work-foot">
         <InsteadOfSend.Provider value={stop}>
-          <BesideSend.Provider value={<PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
+          <BesideSend.Provider value={basic ? null : <PublishSwitch keys={PUBLISH_KEY} className="work-publish" />}>
             <BesideAsk.Provider
               value={
                 ask ? (
