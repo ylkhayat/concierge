@@ -299,6 +299,37 @@ export const mockDomain = {
     p.stack = refs
     p.base = refs[i].base
   })
+  // the pipeline's read of the stack (server/pipeline.ts), for the Circuit: the bottom one worked by an agent, the next
+  // waits on you, the tip is ready; MOCK_PIPE=off leaves it out (as before the next sync)
+  if (process.env.MOCK_PIPE !== 'off' && st.length === 3) {
+    const lanes = { [st[0].id]: 'busy', [st[1].id]: 'yours', [st[2].id]: 'ready' }
+    const at = (m) => new Date(Date.now() - m * 60_000).toISOString()
+    const plan = {
+      lanes,
+      start: [],
+      land: { ids: [st[0].id, st[1].id], post: [], fixes: 1 },
+      landing: [],
+      counts: { busy: 1, todo: 0, yours: 1, ready: 1, done: 0 },
+      goal: 3,
+      alignable: false,
+      sides: [st[0].id],
+      stop: { id: st[1].id, lane: 'yours' },
+    }
+    st.forEach((p) => {
+      p.plan = plan
+      p.lane = lanes[p.id]
+    })
+    st[0].stackHelper = {
+      state: 'working',
+      what: 'Revise #' + st[0].number,
+      at: at(4),
+      kids: [{ state: 'working', what: 'pnpm typecheck', at: at(1), kids: [] }],
+    }
+    st[0].stackRoot = {
+      since: at(9),
+      branches: [{ state: 'working', what: 'Revise #' + st[0].number, at: at(4), kids: [] }],
+    }
+  }
 }
 export const listTickets = Array.from({ length: LIST }, (_, i) => ({
   id: `AC-${200 + i}`,
