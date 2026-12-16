@@ -114,7 +114,12 @@ RUN pnpm build
 COPY <<'EOF' /usr/local/bin/review-deck-entrypoint
 #!/bin/sh
 set -eu
-uid="${HOST_UID:-1000}" gid="${HOST_GID:-1000}"
+# who to run as: HOST_UID/HOST_GID when .env sets them, else whoever owns the checkout (mounted read-only), so a
+# fresh clone needs no .env. Never root: agents refuse to run as root, so 1000 when nothing better is known
+uid="${HOST_UID:-}" gid="${HOST_GID:-}"
+if [ -z "$uid" ] && [ -d /.checkout ]; then uid=$(stat -c %u /.checkout); gid=$(stat -c %g /.checkout); fi
+[ -n "$uid" ] && [ "$uid" != 0 ] || { uid=1000; gid=1000; }
+[ -n "$gid" ] && [ "$gid" != 0 ] || gid=$uid
 mkdir -p "$HOME" && chown "$uid:$gid" "$HOME"
 getent group "$gid" >/dev/null || groupadd -o -g "$gid" deck
 getent passwd "$uid" >/dev/null || useradd -o -u "$uid" -g "$gid" -M -d "$HOME" -s /bin/sh deck
@@ -161,7 +166,8 @@ as gh auth setup-git --hostname github.com --force >/dev/null 2>&1 || echo "gh a
 # gh stack, which exec runs open their PRs with (kept in a volume; installed once)
 GH_STACK_VERSION="${GH_STACK_VERSION:-v0.1.0}"
 # mount points Docker made as root: the parents of the bind mounts, and the crit volume
-for d in "$HOME/.claude" "$HOME/.codex" "$HOME/.local" "$HOME/.local/state" "$HOME/.local/state/review-pr" "$HOME/.local/state/revise" "$HOME/.config" "$HOME/.crit" "$HOME/.npm" "$HOME/.cache" "$HOME/.config/atlascli" "$HOME/.azure" "$HOME/.local/share" "$HOME/.local/share/gh" "$HOME/.local/share/clones"; do mkdir -p "$d" && chown "$uid:$gid" "$d"; done
+dir="${CONCIERGE_DIRNAME:-concierge}"
+for d in "$HOME/.config/$dir" "$HOME/.local/state/$dir" "$HOME/.local/state/$dir/codebases" "$HOME/.claude" "$HOME/.codex" "$HOME/.local" "$HOME/.local/state" "$HOME/.local/state/review-pr" "$HOME/.local/state/revise" "$HOME/.config" "$HOME/.crit" "$HOME/.npm" "$HOME/.cache" "$HOME/.config/atlascli" "$HOME/.azure" "$HOME/.local/share" "$HOME/.local/share/gh" "$HOME/.local/share/clones"; do mkdir -p "$d" && chown "$uid:$gid" "$d"; done
 # the Atlas sign-in is yours even if something ran atlas as root
 chown -R "$uid:$gid" "$HOME/.config/atlascli" "$HOME/.azure"
 if [ -n "${GH_TOKEN:-}" ]; then
