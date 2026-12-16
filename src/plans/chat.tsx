@@ -8,6 +8,7 @@ import { ActivityFeed } from '../components/ActivityFeed.tsx'
 import { GithubSignIn } from '../components/MachinesSettings.tsx'
 import { Btn, Button, Why } from '../design/Button.tsx'
 import { designNow, sendKey } from '../lib.ts'
+import { useBasic } from '../level.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { areaOf } from '../planLook.tsx'
 import { Pick } from '../ui/Pick.tsx'
@@ -112,6 +113,7 @@ export function Chat({
   const [text, setText] = useState('')
   const [picks, setPicks] = useState<Record<number, number>>({})
   const nx = designNow() === 'next'
+  const basic = useBasic()
   const [ownTab, setOwnTab] = useState<'chat' | 'asks' | 'brief'>()
   const tab = onTab ? shownTab : ownTab,
     setTab = onTab ?? setOwnTab
@@ -437,7 +439,7 @@ export function Chat({
             {view === 'brief' && nx && (
               <div className="pb-3">
                 <Brief text={p.brief || p.project?.vision} />
-                <Ties p={p} />
+                {!basic && <Ties p={p} />}
                 {notes.length > 0 && (
                   <Part name="Not explored yet" aside={notes.length}>
                     <div className="-mx-2">
