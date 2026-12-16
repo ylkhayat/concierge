@@ -135,6 +135,7 @@ export const setupView = async (light = false, fresh = false) => {
       review: config.agent.review.command,
       revise: config.agent.revise.command,
       stack: config.agent.stack ?? '',
+      driveStack: config.agent.driveStack ?? '',
       workspaces: workspaces(),
       linearDesktop: !!config.linearDesktop,
       terminal: config.terminal,
