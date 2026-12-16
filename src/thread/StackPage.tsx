@@ -17,7 +17,7 @@ import {
   Send,
   TriangleAlert,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ComponentProps } from 'react'
 import { askLine, optionsOf } from '../../server/reply.ts'
 import { useNext } from '../components/Moves.tsx'
 import { sayNow, settle, useMineList } from '../mine.ts'
@@ -26,7 +26,8 @@ import { ArmBar, ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'
 import { ActBtn, Btn, Why } from '../design/Btn.tsx'
 import type { Say } from '../toast.ts'
-import { api, type Activity, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
+import { api, type Activity, designNow, type PrView, type TicketView, sendKey, useNow } from '../lib.ts'
+import { StackLayout } from '../next/work/StackLayout.tsx'
 import { refresh, remember, useApi } from '../query.ts'
 import { StatusBadge } from '../components/StatusBadge.tsx'
 import { plain } from '../components/StackNav.tsx'
@@ -45,6 +46,36 @@ import { Spinner } from '../design/Spinner.tsx'
 const askOf = (p: PrView) =>
   p.job && p.job.state !== 'running' && p.job.state !== 'queued' ? askLine(p.job.next) : undefined
 const busy = (p: PrView) => p.status === 'preparing' || p.status === 'queued' || p.status === 'posting'
+/**
+ * Where the stack's parts sit: the chat's layout, or in the new design the PR page's frame (next/work/StackLayout.tsx),
+ * given the same parts and its head in that page's terms.
+ */
+function Frame<Id extends string>({
+  nx,
+  ...p
+}: ComponentProps<typeof ThreadLayout<Id>> & {
+  nx?: Pick<ComponentProps<typeof StackLayout>, 'crumb' | 'name' | 'chip' | 'say' | 'meta' | 'more'> & {
+    labels: Partial<Record<string, string>>
+  }
+}) {
+  if (!nx) return <ThreadLayout {...p} />
+  const { labels, ...head } = nx
+  return (
+    <StackLayout
+      {...head}
+      subject={p.subject ?? ''}
+      rows={p.vitals}
+      tabs={p.tabs.map((t) => ({ id: t.id, label: labels[t.id] ?? String(t.label) }))}
+      tab={p.tab}
+      onTab={p.onTab}
+      pane={p.pane}
+      next={p.next}
+      box={p.composer}
+    >
+      {p.children}
+    </StackLayout>
+  )
+}
 export function StackPage({
   stack,
   prs,
@@ -364,11 +395,65 @@ export function StackPage({
     </Pill>
   )
   const cell = 'whitespace-nowrap px-2 py-1.5 text-right tabular-nums'
+  const nx = designNow() === 'next'
+  // (the new design's foot is the box's frame already)
+  const Box = nx ? Fragment : Composer
 
   return (
     // the chat's own layout, so a stack reads like a PR: its header, the PRs where the conversation is, what waits on
     // you docked under them, and a panel beside. The page itself never scrolls: each part scrolls inside its place
-    <ThreadLayout
+    <Frame
+      nx={
+        nx
+          ? {
+              crumb: `${
+                all.length === 0
+                  ? `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}, no PR yet`
+                  : all.length === 1
+                    ? 'Stack of one'
+                    : `Stack of ${all.length}`
+              } · ${(members[0]?.repo ?? tickets[0]?.repo)?.split('/')[1] ?? ''}`,
+              name: plain(all[0]?.title ?? members[0]?.title ?? stack.title ?? ''),
+              chip: asks.length
+                ? { tone: 'wait', label: 'Your move' }
+                : working.length
+                  ? { tone: 'run', label: 'Working' }
+                  : { tone: 'idle', label: 'Nothing waits' },
+              say: {
+                lead: asks.length
+                  ? `${asks.length} wait${asks.length === 1 ? 's' : ''} on you`
+                  : working.length
+                    ? `${working.length} agent${working.length === 1 ? '' : 's'} working`
+                    : 'Nothing waits on you',
+                rest: [
+                  asks.length && working.length ? `${working.length} working` : '',
+                  fresh.length ? `${fresh.length} not started` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              },
+              meta: (
+                <span className="text-meta tabular-nums text-fg-3">
+                  <span className="text-ok-text">+{add}</span> <span className="text-fail-text">−{del}</span>
+                </span>
+              ),
+              more: onGitHub?.url
+                ? [
+                    {
+                      id: 'github',
+                      label: 'This stack on GitHub',
+                      icon: ArrowUpRight,
+                      onSelect: () => void window.open(onGitHub.url!, '_blank', 'noreferrer'),
+                    },
+                  ]
+                : [],
+              labels: {
+                answer: `Waits on you ${asks.length}`,
+                tickets: tickets.length ? `Tickets ${tickets.length}` : 'Tickets',
+              },
+            }
+          : undefined
+      }
       subject={stack.key}
       tab={tab}
       onTab={setTab}
@@ -816,7 +901,7 @@ export function StackPage({
       }
       composer={
         members.length > 0 && (
-          <Composer>
+          <Box>
             {/* the stack agent's next moves, the same live panel as a PR's or a ticket's: Go runs them */}
             <div className="flex items-end gap-2">
               <textarea
@@ -847,7 +932,7 @@ export function StackPage({
               </Btn>
             </div>
             <Why className="mt-1">{saying.error}</Why>
-          </Composer>
+          </Box>
         )
       }
       tabs={[
@@ -955,7 +1040,7 @@ export function StackPage({
             </p>
           </div>
         ))}
-    </ThreadLayout>
+    </Frame>
   )
 }
 

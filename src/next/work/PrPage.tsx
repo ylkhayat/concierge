@@ -816,6 +816,13 @@ export function NextPrThread(given: PrThreadProps) {
               icon: Layers,
               onSelect: () => setOpen('stack'),
             },
+            {
+              id: 'stack-page',
+              label: "The stack's own page",
+              icon: Layers,
+              hint: 'All its pull requests, and one message to all of them',
+              onSelect: () => props.onSelect(`stack:${pr.id}`),
+            },
           ]
         : [],
     ],
