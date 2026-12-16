@@ -24,7 +24,6 @@ const fact = (over: Partial<PrFact> = {}): PrFact => ({
   drafts: 0,
   stacked: false,
   unlinked: false,
-  tree: false,
   checkedOut: true,
   adr: false,
   busy: false,

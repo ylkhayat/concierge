@@ -42,7 +42,6 @@ const pr = (over: Partial<PrFact> = {}): PrFact => {
     drafts: 0,
     stacked: false,
     unlinked: false,
-    tree: false,
     checkedOut: true,
     adr: false,
     busy: false,
@@ -576,7 +575,6 @@ test('the fixture PR is what facts.ts reads from a record: a replay that drifts 
     defaultBranch: 'main',
     busy: false,
     isAdr: false,
-    tree: false,
   }
   assert.deepEqual(prFact(rec, env), pr())
 })

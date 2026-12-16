@@ -4,18 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import {
-  applyFixes,
-  drain,
-  fixTip,
-  fixTipIn,
-  harvest,
-  pendingFor,
-  record,
-  repair,
-  shortHunks,
-  type Fix,
-} from './fixes.ts'
+import { drain, fixTip, fixTipIn, harvest, pendingFor, record, repair, shortHunks, type Fix } from './fixes.ts'
 
 const git = (cwd: string, ...a: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], {
@@ -28,10 +17,6 @@ const commit = (cwd: string, f: string, s: string, msg = f) => {
   git(cwd, 'add', f)
   git(cwd, 'commit', '-qm', msg)
 }
-const gitP =
-  (cwd: string) =>
-  async (args: string[], at = cwd) =>
-    git(at, ...args)
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'fixes-test-')),
@@ -89,34 +74,6 @@ test('a cherry-picked fix (same author, date and subject as a commit already the
   git(work, 'commit', '-q', '-C', landed)
   const h = await harvest(work, 'a', git(work, 'rev-parse', 'HEAD'))
   assert.ok('patch' in h, JSON.stringify(h))
-})
-
-test('applying fixes lands new ones, drops ones already there, and leaves the rest to the conflict step', async () => {
-  const { work } = setup()
-  commit(work, 'fix.txt', 'f\n')
-  const fixSha = git(work, 'rev-parse', 'HEAD')
-  const h = await harvest(work, 'a', fixSha)
-  const ledger: Record<string, Fix> = {}
-  const f = record(ledger, 'o/r#1', 'a', h) as Fix
-  git(work, 'checkout', '-q', '--detach', 'origin/a')
-  const r1 = await applyFixes(gitP(work), work, [f], async () => {
-    throw new Error('no conflict expected')
-  })
-  assert.deepEqual(
-    r1.map((x) => x.state),
-    ['landed'],
-  )
-  assert.equal(git(work, 'show', 'HEAD:fix.txt'), 'f')
-  // the same fix again on top of itself: spent, nothing changes
-  const head = git(work, 'rev-parse', 'HEAD')
-  const r2 = await applyFixes(gitP(work), work, [f], async () => {
-    throw new Error('no conflict expected')
-  })
-  assert.deepEqual(
-    r2.map((x) => x.state),
-    ['spent'],
-  )
-  assert.equal(git(work, 'rev-parse', 'HEAD'), head)
 })
 
 test("a fix marked on the PR's head from before a restack is only the agent's commits, not the PR's old copies", async () => {

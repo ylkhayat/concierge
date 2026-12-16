@@ -32,7 +32,6 @@ export type PrFact = {
   drafts: number // replies drafted, not posted
   stacked: boolean
   unlinked: boolean
-  tree: boolean // in a stack; built on another PR GitHub doesn't list; two PRs on one base
   checkedOut: boolean // its repository is on this machine
   adr: boolean // an ADR pull request: a decision, not a build
   busy: boolean // an agent or an action of Concierge's is at work on it

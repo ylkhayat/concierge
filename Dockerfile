@@ -4,8 +4,8 @@ ARG UV_VERSION=0.13.4
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 # every version pinned: two machines building on their own must build the same thing (a floating tag stays frozen
 # in each machine's build cache, at whatever it was when that machine first built). Bump them here, on purpose.
-# git 2.56, built here: Debian 12 ships 2.39, and Publish restacks a stack in git's object store with `git replay` (2.44+:
-# seconds, not a checkout per PR, server/land.ts). Only git's own files are copied over; the Debian git stays for its libraries
+# git 2.56, built here: Debian 12 ships 2.39, and the rebases gh stack runs (server/ghstack.ts) go through a clone's worktrees,
+# which a newer git handles better. Only git's own files are copied over; the Debian git stays for its libraries
 FROM node:26.12.1-bookworm-slim AS git
 ARG GIT_VERSION=2.56.1
 ARG GIT_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
@@ -164,15 +164,16 @@ as git config --global url."https://github.com/".insteadOf "git@github.com:"
 as git config --global --add safe.directory '*'
 # git asks gh for the token at each push, which reads the app's GH_TOKEN: set up before any sign-in (--force)
 as gh auth setup-git --hostname github.com --force >/dev/null 2>&1 || echo "gh auth setup-git failed" >&2
-# gh stack, which exec runs open their PRs with (kept in a volume; installed once)
-GH_STACK_VERSION="${GH_STACK_VERSION:-v0.1.0}"
+# gh stack, which exec runs open their PRs with and Concierge rebases stacks with (kept in a volume; installed once, and again
+# when the pinned version changes: the volume outlives images)
+GH_STACK_VERSION="${GH_STACK_VERSION:-v0.3.0}"
 # mount points Docker made as root: the parents of the bind mounts, and the crit volume
 dir="${CONCIERGE_DIRNAME:-concierge}"
 for d in "$HOME/.config/$dir" "$HOME/.local/state/$dir" "$HOME/.local/state/$dir/codebases" "$HOME/.claude" "$HOME/.codex" "$HOME/.local" "$HOME/.local/state" "$HOME/.local/state/review-pr" "$HOME/.local/state/revise" "$HOME/.config" "$HOME/.crit" "$HOME/.npm" "$HOME/.cache" "$HOME/.config/atlascli" "$HOME/.azure" "$HOME/.local/share" "$HOME/.local/share/gh" "$HOME/.local/share/clones"; do mkdir -p "$d" && chown "$uid:$gid" "$d"; done
 # the Atlas sign-in is yours even if something ran atlas as root
 chown -R "$uid:$gid" "$HOME/.config/atlascli" "$HOME/.azure"
 if [ -n "${GH_TOKEN:-}" ]; then
-  as sh -c "gh extension list 2>/dev/null | grep -q gh-stack || gh extension install github/gh-stack --pin $GH_STACK_VERSION >/dev/null" || echo "gh stack could not be installed" >&2
+  as sh -c "gh extension list 2>/dev/null | grep gh-stack | grep -q \"$GH_STACK_VERSION\" || gh extension install github/gh-stack --force --pin $GH_STACK_VERSION >/dev/null" || echo "gh stack could not be installed" >&2
 else echo "gh stack: installed at the next start, once you sign in to GitHub" >&2; fi
 # Ownership, kept right by the one process here that can: anything in the clones that isn't yours (left by a command
 # run as root, or by an install from before) is given back at every start, and again whenever the app meets a
