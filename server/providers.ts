@@ -9,6 +9,7 @@ import { offDeny } from './launch.ts'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { startChild } from './proc.ts'
 import { capOf, runIdOf, telemetryEnv, telemetryOn, telemetryPort, watchRun } from './telemetry.ts'
+import { acpProcess } from './acp.ts'
 import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -1276,6 +1277,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
   }
   if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio)
   if (kind === 'gemini') {
+    if (transportOf(p) === 'acp') return acpSpawn(p, args, opts, env, publish)
     const g = geminiArgs(p, args)
     // the prompt on stdin (it can be larger than one argument may be); -p only says "headless"
     const child = startChild('gemini', g.args, {
@@ -1289,6 +1291,7 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
     return translated(child, geminiTranslator(p, g.model, g.json))
   }
   if (kind === 'copilot') {
+    if (transportOf(p) === 'acp') return acpSpawn(p, args, opts, env, publish)
     const c = copilotArgs(p, args)
     if (!publish && !c.args.includes('--disable-builtin-mcps')) c.args.push('--disable-builtin-mcps') // its own GitHub server writes
     const child = startChild('copilot', c.args, {
@@ -1313,6 +1316,90 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
   child.stdin!.on('error', () => {})
   child.stdin!.end(c.stdin)
   return translated(child, translator(p, model, c.json))
+}
+
+/**
+ * How an account's agent is spoken to: its CLI's own headless mode (every provider, by default), or ACP (acp.ts), which
+ * only Gemini and Copilot have: `config.providers.transport[account]`, off until set.
+ */
+export type Transport = 'cli' | 'acp'
+export const ACP_KINDS = ['gemini', 'copilot']
+export function transportOf(p: ProviderId): Transport {
+  return config.providers?.transport?.[p] === 'acp' && ACP_KINDS.includes(kindOf(p)) ? 'acp' : 'cli'
+}
+
+/**
+ * The same run over ACP: Claude Code's flags read as for the CLI path (the prompt, the model, the folders, resume), the
+ * agent started in its ACP mode, and what it may do decided here (acp.ts decide) from the same facts the CLI path hands
+ * it as flags: read-only or not, may it publish (offDeny), the folders it may write in.
+ */
+export function acpRun(p: ProviderId, claudeArgs: string[], cwd: string, publish: boolean) {
+  const o = parse(claudeArgs),
+    kind = kindOf(p)
+  const small = !!o.schema || o.readOnly || o.model === 'haiku'
+  const model = modelOf(p, small ? 'small' : 'large') ?? (kind === 'copilot' ? 'auto' : undefined)
+  const prompt =
+    forCodex(o.prompt ?? '', [o.system, o.append].filter(Boolean).join('\n\n') || undefined) +
+    (o.schema
+      ? `\n\nAnswer with only one JSON object, nothing before or after it, matching this JSON schema:\n${o.schema}`
+      : '')
+  const argv =
+    kind === 'copilot'
+      ? [
+          '--acp',
+          '--stdio',
+          '--no-ask-user',
+          '--no-auto-update',
+          '--disable-client-telemetry',
+          ...(model ? ['--model', model] : []),
+          ...(small || !publish ? ['--disable-builtin-mcps'] : []),
+          ...(small ? ['--no-custom-instructions'] : []),
+          ...o.addDirs.flatMap((d) => ['--add-dir', d]),
+        ]
+      : [
+          '--acp',
+          '--skip-trust',
+          ...(model ? ['-m', model] : []),
+          ...(o.addDirs.length ? ['--include-directories', o.addDirs.join(',')] : []),
+        ]
+  return {
+    file: kind,
+    argv,
+    prompt,
+    model,
+    resume: o.resume,
+    json: o.json,
+    policy: {
+      readOnly: o.readOnly,
+      publish,
+      roots: [cwd, ...o.addDirs],
+      deny: publish ? [] : offDeny(),
+      allow: [] as string[],
+    },
+  }
+}
+
+function acpSpawn(
+  p: ProviderId,
+  args: string[],
+  opts: { cwd: string; signal?: AbortSignal },
+  env: NodeJS.ProcessEnv,
+  publish: boolean,
+): AgentProcess {
+  const r = acpRun(p, args, opts.cwd, publish)
+  const proc = acpProcess({
+    ...r,
+    provider: p,
+    cwd: opts.cwd,
+    env,
+    signal: opts.signal,
+    price: (u) => costOf(p, r.model, u),
+  })
+  if (kindOf(p) === 'copilot')
+    proc.on('close', (code) => {
+      if (code === 0) copilotWorked()
+    })
+  return proc
 }
 
 /**
