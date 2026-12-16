@@ -16,6 +16,7 @@ const schemas = {
   '/lane': api.LaneBody,
   '/auto-start': api.AutoStartBody,
   '/config': api.ConfigBody,
+  '/level/reset': api.LevelReset,
 }
 const app = new Hono()
 for (const [path, schema] of Object.entries(schemas))

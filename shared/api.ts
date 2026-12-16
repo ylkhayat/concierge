@@ -99,6 +99,8 @@ export const ConfigBody = v.looseObject({
   stack: text,
   workspaces: v.optional(v.array(v.looseObject({}))),
   linearDesktop: flag,
+  /** Basic or Advanced (server/level.ts) */
+  level: v.optional(v.picklist(['basic', 'advanced'])),
   terminal: text,
   explainBudgetUsd: v.optional(v.number()),
   exec: some,
@@ -147,3 +149,6 @@ export const Usage = v.looseObject({
     v.maxLength(200),
   ),
 })
+
+/** POST /level/reset: one custom setting back to automatic (server/level.ts). */
+export const LevelReset = v.looseObject({ id: v.string() })
