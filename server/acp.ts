@@ -13,7 +13,7 @@ import { EventEmitter } from 'node:events'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { client, methods, ndJsonStream, RequestError } from '@agentclientprotocol/sdk'
 import type { AgentProcess, ProviderId, Usage } from './providers.ts'
-import { startChild } from './proc.ts'
+import { launch } from './sandbox.ts'
 
 // --- the permission policy ---------------------------------------------------------------------------------------
 
@@ -307,6 +307,7 @@ export function acpTranslator(p: ProviderId, model: string | undefined, json: bo
 
 export type AcpRun = {
   provider: ProviderId
+  kind?: string // the CLI's kind (providers.ts kindOf), which picks the sandbox's host list; left out: the provider's id
   file: string // the CLI
   argv: string[] // its ACP mode's arguments
   cwd: string
@@ -330,7 +331,11 @@ const GRACE_MS = 3000
  * `close` after the last line, `kill` asks the agent to cancel and then ends it.
  */
 export function acpProcess(r: AcpRun): AgentProcess {
-  const child = startChild(r.file, r.argv, { cwd: r.cwd, env: r.env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = launch(r.kind ?? r.provider, r.file, r.argv, {
+    cwd: r.cwd,
+    env: r.env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
   const out = new PassThrough(),
     err = new PassThrough()
   child.stderr!.pipe(err, { end: false })

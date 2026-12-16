@@ -1,0 +1,9 @@
+# OPT-IN agent sandbox (docs/sandbox.md). Not part of the default install. Linux hosts only.
+# Adds one thing to the concierge container: a seccomp profile that lets bubblewrap create namespaces
+# (docker/seccomp-bwrap.json, Docker's default profile plus unshare, setns, clone, clone3, mount, umount2, pivot_root).
+# Start with both files:   docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
+# Then set `sandbox` to "on" (or "log" first) in Concierge's config. Back to normal: start with docker-compose.yml alone.
+services:
+  review-deck:
+    security_opt:
+      - seccomp=./docker/seccomp-bwrap.json
