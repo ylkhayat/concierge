@@ -263,6 +263,10 @@ type Thing = { state: RunState; error?: string }
  */
 /** Bumped on every state change: what is worked out from the runs' states can be kept until it moves. */
 export let stateEpoch = 0
+/** Told of each move (store.ts: a run that is going holds a job, jobs.ts, until it leaves `running`). */
+export const onTransition: Array<
+  (entity: Entity, id: string, run: string, from: RunState | undefined, to: RunState) => void
+> = []
 export function transition<T extends Thing>(
   entity: Entity,
   id: string,
@@ -290,6 +294,7 @@ export function transition<T extends Thing>(
     ...(to === 'failed' || to === 'interrupted' ? { error: thing.error?.slice(0, 300) } : {}),
     ...(ok ? {} : { illegal: true as const }),
   })
+  for (const f of onTransition) f(entity, id, run, from, to)
   return thing
 }
 

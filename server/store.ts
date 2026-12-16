@@ -7,6 +7,7 @@ import { config } from './config.ts'
 import {
   atBoot,
   lastWords,
+  onTransition,
   runEventKey,
   transition,
   useEventsTable,
@@ -18,6 +19,7 @@ import { mine } from './perMachine.ts'
 import { drop, emptyMeta, entriesOf, merge, put, type Meta } from './merge.ts'
 import { Saver } from './saves.ts'
 import { StateDb } from './db.ts'
+import { Jobs } from './jobs.ts'
 export { config }
 
 export { STATE_DIR } from './paths.ts'
@@ -342,7 +344,6 @@ type State = {
   ops?: Record<string, import('./actions.ts').Op> // the latest tool run per PR (Smart rebase, re-run checks…)
   merges?: Record<string, string> // PR id → the uuid of its merge in flight on GitHub (ghstack.ts landMerge): a restart polls the same one
   effects?: Record<string, string> // acts that left the machine, by key, and when: one is not done twice (index.ts once)
-  outbox?: import('./outbox.ts').Outbox // what Concierge owes an agent (a watch's or a job's result), until a session takes it (outbox.ts)
   goes?: Record<string, import('./moves.ts').Go> // the direction you chose last, per PR or run, step by step (moves.ts)
   replans?: Record<
     string,
@@ -514,6 +515,36 @@ try {
 }
 // the event log is read from this database from here on (lifecycle.ts): the files stay what is written and what travels
 useEventsTable(db)
+/**
+ * Durable work (jobs.ts): the wakes owed to agents, and a lease for each run that is going. A run holds a 'run' job from
+ * `running` until it leaves it, kept alive by a beat, so what holds work here (the updater's busy, a takeover's check)
+ * reads one table. Only the lease holder works: a follower's rows are the holder's, applied by replica.ts.
+ */
+export const jobs = new Jobs(db, () => fleet.machine ?? 'local')
+const runKey = (entity: string, id: string, run: string) => runEventKey(entity as never, id, run)
+onTransition.push((entity, id, run, from, to) => {
+  if (!fleet.mayWrite()) return
+  try {
+    const key = runKey(entity, id, run)
+    if (to === 'running') {
+      jobs.enqueue('run', key, { entity, id, run }, { maxAttempts: 100_000 })
+      jobs.claim({ kinds: ['run'], key })
+    } else if (from === 'running') {
+      const j = jobs.byKey('run', key)
+      if (j?.state === 'running') jobs.complete(j.id)
+    }
+  } catch (e) {
+    console.warn(`jobs: couldn't record ${entity} ${id}: ${(e as Error).message}`) // the run goes on: its state is the truth
+  }
+})
+setInterval(() => {
+  try {
+    jobs.beat()
+    if (fleet.mayWrite()) jobs.sweep()
+  } catch (e) {
+    console.warn(`jobs: ${(e as Error).message}`)
+  }
+}, 15_000).unref()
 /** Write changes where each belongs: the entries (and the change log the other machines follow), or the cache. */
 function write(changes: { key: string; value: string | null }[]) {
   const cached = changes.filter((c) => isCached(c.key))
@@ -664,6 +695,10 @@ export function applyRemote(got: { key: string; value: string | null }[], full?:
   // into the cache here, never into the entries. That such an entry went there is not followed (a newer machine moved
   // it to its own cache, or dropped what it no longer needed: this one reads it again when it needs it).
   let cached: { key: string; value: string | null }[] = []
+  // wakes are jobs now (jobs.ts): a machine on the version before still sends them as entries, which are not taken
+  const owed = (k: string) => k.startsWith('outbox/')
+  if (full) full = new Map([...full].filter(([k]) => !owed(k)))
+  else got = got.filter((c) => !owed(c.key))
   if (full) {
     const rest = new Map<string, string>()
     for (const [k, v] of full)
@@ -763,7 +798,13 @@ const anyRunning =
   Object.values(state.prs).some((p) => p.job?.state === 'running') ||
   Object.values(state.execs).some((r) => r.state === 'running')
 const said = anyRunning ? lastWords() : new Map<string, LastWord>()
+// what this machine held before it stopped is nobody's now: the leases are let go at once (each restore below, or the
+// run's next start, takes a new one) instead of after they run out
+jobs.recover(['run'], 'done')
 function restore(entity: 'job' | 'exec', id: string, runId: string, run: Job | ExecRun) {
+  // another machine holds this run's lease and beats it: it is working on it, and this one leaves it as loaded
+  const held = jobs.byKey('run', runEventKey(entity, id, runId))
+  if (held?.state === 'running' && held.owner !== jobs.machine() && (held.leaseUntil ?? 0) > Date.now()) return
   const b = atBoot(run, said.get(runEventKey(entity, id, runId)))
   if (b.how === 'pick-up') return pickUp(entity, id, runId, run)
   if (b.how === 'elsewhere') return // left as loaded: the entry another machine wrote since replaces it (replica.ts), and a change here would win over that

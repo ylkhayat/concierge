@@ -13,7 +13,11 @@ import { atBoot } from './lifecycle.ts'
 import { condOf, directionsOf, planGo, prForStep } from './moves.ts'
 import { nowOf } from './now.ts'
 import { fitOf, offerOf, rulesOf, type OfferInput } from './offer.ts'
-import { add, due as owed, taken, type Outbox } from './outbox.ts'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { StateDb } from './db.ts'
+import { Jobs } from './jobs.ts'
 import { decide, due, replanPrompt, spend } from './replan.ts'
 import type { Pr } from './store.ts'
 import { driverOf, ordered, twoDrivers } from './work.ts'
@@ -416,26 +420,37 @@ test('11. one Work, two pages: the newer PR run drives, a live ticket run drives
 
 // --- 12 -------------------------------------------------------------------------------------------------------------
 test("12. a watch's result arrives when the session is gone: it is kept until taken, once, and for a day", () => {
-  const box: Outbox = {},
-    text = 'CI is green on #12',
-    t = '2026-01-05T10:00:00.000Z',
-    ms = Date.parse(t)
-  const id = add(box, KEY, text, t)
-  assert.deepEqual(
-    owed(box, KEY, ms + 6.5 * 3_600_000).map((o) => o.text),
-    [text],
-  ) // six and a half hours on, still owed
-  assert.equal(add(box, KEY, text, '2026-01-05T11:00:00.000Z'), id) // the watch read again after a restart: the same debt
-  assert.equal(owed(box, KEY, ms + 2 * 3_600_000).length, 1)
-  assert.equal(owed(box, KEY, ms + 2 * 3_600_000)[0].at, t)
-  assert.deepEqual(owed(box, prKey('o/r', 13), ms), []) // another member is owed nothing
-  assert.equal(taken(box, id), true)
-  assert.deepEqual(owed(box, KEY, ms + 1000), [])
-  assert.equal(taken(box, id), false)
+  const text = 'CI is green on #12',
+    ms = Date.parse('2026-01-05T10:00:00.000Z')
+  let now = ms
+  const store = new StateDb(join(mkdtempSync(join(tmpdir(), 'rd-replay-')), 'state.db'))
+  const jobs = new Jobs(
+    store,
+    () => 'm',
+    () => now,
+  )
+  const owe = () =>
+    jobs.enqueue('wake', 'w1', { key: KEY, text }, { ttlMs: 86_400_000, maxAttempts: 100_000, backoffMs: 60_000 })
+  const id = owe().job.id
+  now = ms + 6.5 * 3_600_000
+  assert.equal(jobs.claim({ kinds: ['wake'] }).length, 1) // six and a half hours on, still owed
+  assert.equal(jobs.defer(id, 60_000), true) // its ticket is busy: not a failed attempt
+  now = ms + 7 * 3_600_000
+  const again = owe() // the watch read again after a restart: the same debt
+  assert.equal(again.created, false)
+  assert.equal(again.job.id, id)
+  assert.equal(jobs.claim({ kinds: ['wake'], key: 'other' }).length, 0) // another member is owed nothing
+  assert.equal(jobs.claim({ kinds: ['wake'] }).length, 1)
+  assert.equal(jobs.complete(id), true) // a session took it
+  assert.equal(jobs.claim({ kinds: ['wake'] }).length, 0)
+  assert.equal(jobs.complete(id), false) // taken once
   // nobody took it for a day: it is about a state of things long gone
-  add(box, KEY, text, t)
-  assert.equal(owed(box, undefined, ms + 23 * 3_600_000).length, 1)
-  assert.deepEqual(owed(box, undefined, ms + 25 * 3_600_000), [])
+  now = ms + 8 * 3_600_000
+  const id2 = owe().job.id
+  now = ms + 8 * 3_600_000 + 25 * 3_600_000
+  assert.equal(jobs.claim({ kinds: ['wake'] }).length, 0)
+  assert.equal(jobs.get(id2)?.state, 'failed')
+  store.close()
 })
 
 // --- 13 -------------------------------------------------------------------------------------------------------------
