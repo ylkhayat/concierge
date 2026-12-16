@@ -109,6 +109,7 @@ import {
   type View,
   type WNode,
 } from './whiteboard.ts'
+import { ROLE_WORD } from './stackRoles.ts'
 import { layoutMap, MAP_HEAD, SETTLED, TILE_HEAD, TILE_LH, TILE_PAD } from './mapLayout.ts'
 import { holdsOf, lensOf, resolveKey, tileOf, type Lens, type Term, type TermKind } from './mindmap.ts'
 import {
@@ -2099,6 +2100,22 @@ export function Board({
                     ))}
                   </span>
                 )}
+                {n.prs &&
+                  n.prs.length > 0 &&
+                  (() => {
+                    // the PRs that serve it, each its number in its role's colour (as many as the box has room for)
+                    const most = Math.max(1, Math.floor((p.w - 150) / 34))
+                    return (
+                      <span className="xb-prs">
+                        {n.prs.slice(0, most).map((x) => (
+                          <i key={x.n} data-role={x.role} aria-label={`#${x.n} ${ROLE_WORD[x.role].toLowerCase()}`}>
+                            {x.n}
+                          </i>
+                        ))}
+                        {n.prs.length > most && <span className="xb-more-faces">+{n.prs.length - most}</span>}
+                      </span>
+                    )
+                  })()}
                 {n.people && p.type !== 'row' && p.type !== 'line' && p.w > 260 && (
                   <span className="xb-faces">
                     {n.people.slice(0, 4).map((w) => (
