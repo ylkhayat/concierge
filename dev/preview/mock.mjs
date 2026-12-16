@@ -565,6 +565,7 @@ function cardsView(target) {
 }
 const standupNotes = {}
 let standupWritten
+const mockBackups = []
 const json = (res, v, code = 200) => {
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(JSON.stringify(v))
@@ -1313,6 +1314,9 @@ http
       setupMock.config.customs = setupMock.config.customs.filter((c) => c.id !== id)
       return json(res, { level: setupMock.config.level, customs: setupMock.config.customs })
     }
+    // the encrypted keys backups: listed, and a restore says what it took (nothing is written here)
+    if (p === '/secrets/backups') return json(res, { files: mockBackups, last: mockBackups[0]?.at, folder: '/backups' })
+    if (p.startsWith('/secrets/backups/')) return json(res, { error: 'No such backup' }, 404)
     // settings saved: kept in memory (the company profile and the rest of config)
     if (p === '/config' && req.method === 'POST') {
       let b = ''
@@ -1322,6 +1326,8 @@ http
       req.on('end', () => {
         const v = JSON.parse(b || '{}')
         Object.assign(setupMock.config, v)
+        if (v.secretsRecipient)
+          mockBackups.unshift({ name: 'secrets-20260101-000000.json.age', at: Date.now(), size: 400 }) // the first backup, at once
         json(res, setupMock)
       })
       return

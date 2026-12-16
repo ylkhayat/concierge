@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { execFileSync } from 'node:child_process'
 import { generateX25519Identity, identityToRecipient } from 'age-encryption'
-import {
-  backupSecrets,
-  decryptWith,
-  encryptFor,
-  NOT_ENCRYPTED,
-  recipientOf,
-  secretsNote,
-  validRecipient,
-} from './secretsBackup.ts'
+import { decryptWith } from '../shared/ageKeys.ts'
+import { backupSecrets, encryptFor, NOT_ENCRYPTED, recipientOf, secretsNote, validRecipient } from './secretsBackup.ts'
 
 const CANARY = 'canary-sk-1234567890-DO-NOT-LEAK'
 // throwaway keys, made here and thrown away: never a real one
@@ -36,7 +28,7 @@ test('a wrong identity fails, and so does a file with none', async () => {
     b = await keys()
   const sealed = await encryptFor(a.recipient, 'x')
   await assert.rejects(decryptWith(b.identity, sealed))
-  await assert.rejects(decryptWith('# nothing here', sealed), /no age identity/)
+  await assert.rejects(decryptWith('# nothing here', sealed), /not a backup key/)
 })
 
 test('recipient validation decodes the key and never takes a private one', async () => {
@@ -64,7 +56,7 @@ test('unset recipient: no encrypted backup, plain is never written, and the setu
   assert.equal(recipientOf({ secretsRecipient: recipient }), recipient)
 })
 
-test('a backup holds no plaintext, is private, and restores through the CLI', async () => {
+test('a backup holds no plaintext, is private, and opens with the browser code', async () => {
   const { identity, recipient } = await keys()
   const dir = tmp(),
     file = join(dir, 'secrets.json')
@@ -74,20 +66,8 @@ test('a backup holds no plaintext, is private, and restores through the CLI', as
   assert.equal(statSync(out).mode & 0o777, 0o600)
   assert.equal(readFileSync(out).includes(CANARY), false)
   assert.equal(readdirSync(join(dir, 'bk')).length, 1) // no temp file left
-  const idFile = join(dir, 'id.txt'),
-    back = join(dir, 'back.json')
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(idFile, `# created: test\n# public key: ${recipient}\n${identity}\n`)
-  execFileSync('node', [join(import.meta.dirname, 'restore-secrets.ts'), out, idFile, back], { stdio: 'pipe' })
-  assert.equal(JSON.parse(readFileSync(back, 'utf8')).shared.GITHUB_TOKEN.value, CANARY)
-  assert.equal(statSync(back).mode & 0o777, 0o600)
-  // the wrong identity restores nothing
-  const other = await keys()
-  writeFileSync(idFile, other.identity)
-  assert.throws(() =>
-    execFileSync('node', [join(import.meta.dirname, 'restore-secrets.ts'), out, idFile, join(dir, 'no.json')], {
-      stdio: 'pipe',
-    }),
-  )
-  assert.equal(readdirSync(dir).includes('no.json'), false)
+  // opened with the browser's code, given the key file as saved (comments and all)
+  const plain = await decryptWith(`# created: test\n# public key: ${recipient}\n${identity}\n`, readFileSync(out))
+  assert.equal(JSON.parse(Buffer.from(plain).toString()).shared.GITHUB_TOKEN.value, CANARY)
+  await assert.rejects(decryptWith((await keys()).identity, readFileSync(out))) // the wrong key opens nothing
 })
