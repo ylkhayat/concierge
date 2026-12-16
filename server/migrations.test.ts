@@ -224,3 +224,24 @@ test('the version before still opens a database that took every step (machines u
   assert.equal(b.schema, MIGRATIONS.length)
   b.close()
 })
+
+test('step 3 moves the wakes owed (entries outbox/*) into the jobs table, and keeps everything else', () => {
+  const file = join(dir(), 'state.db')
+  const a = new StateDb(file, 20_000, { migrations: MIGRATIONS.filter((m) => m.n < 3) })
+  const o = { id: 'abc', key: 'exec:r1', text: 'CI is green', at: '2026-01-05T10:00:00.000Z' }
+  a.write([
+    { key: `outbox/${o.id}`, value: JSON.stringify(o) },
+    { key: 'settings', value: '{}' },
+  ])
+  a.close()
+  const b = new StateDb(file)
+  assert.equal(b.failed, undefined)
+  assert.deepEqual([...b.all().keys()], ['settings'])
+  const rows = b.raw.prepare('SELECT kind, key, payload, state FROM jobs').all() as Record<string, string>[]
+  assert.equal(rows.length, 1)
+  assert.deepEqual(
+    { ...rows[0], payload: JSON.parse(rows[0].payload) },
+    { kind: 'wake', key: 'abc', payload: { key: 'exec:r1', text: o.text }, state: 'queued' },
+  )
+  b.close()
+})

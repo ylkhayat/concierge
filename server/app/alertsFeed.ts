@@ -36,12 +36,12 @@ import { children, tell, planSpent, bus, note, cancelExec, enqueueExec, ticketBu
 import { onceIn } from '../effects.ts'
 import { spentText } from '../usage.ts'
 import { fixTipIn, pendingFor } from '../fixes.ts'
-import { add as owe, due as owed, taken as took } from '../outbox.ts'
 import { addWatches, jobText, runCheck, startJob, tickWatches, wakeText, type Asked, type Watch } from '../watch.ts'
 import { condEnding, condFromCheck, condLabel, factsOf } from '../conds.ts'
 import { condOf, goWake, planGo, prForStep, type Direction, type Go, type GoState, type StepCtx } from '../moves.ts'
 import { slot } from '../roles.ts'
-import { config, save, state, type ExecRun, type Job, type Pr, STATE_DIR } from '../store.ts'
+import { config, jobs, save, state, type ExecRun, type Job, type Pr, STATE_DIR } from '../store.ts'
+import { createHash } from 'node:crypto'
 import { every } from '../every.ts'
 import { assertCommand, gateOn, publishOn } from '../publish.ts'
 import { ASK, continueExec, pushGrant, stepsFor } from './answers.ts'
@@ -319,10 +319,23 @@ export async function handOver(from: ExecRun | { src: string; key: string }, hs:
 export function wakeKey(key: string, text: string): boolean {
   // owed until a session takes it (outbox.ts): written first, removed only once it reached a session or started a run.
   // What couldn't be delivered now (its ticket busy for a moment) is tried again, never dropped
-  const id = owe((state.outbox ??= {}), key, text)
-  if (deliverTo(key, text)) took(state.outbox, id)
-  save()
+  const job = jobs.enqueue('wake', wakeId(key, text), { key, text } satisfies Wake, {
+    ttlMs: WAKE_KEEP,
+    ...WAKE_RETRY,
+  }).job
+  const [mine] = jobs.claim({ kinds: ['wake'], key: job.key })
+  if (mine) settleWake(mine.id, key, text)
   return true
+}
+type Wake = { key: string; text: string }
+// owed for a day (what nobody took by then is about a state of things long gone); tried again every minute, never given up on before that
+const WAKE_KEEP = 86_400_000
+const WAKE_RETRY = { maxAttempts: 100_000, backoffMs: 60_000 }
+const wakeId = (key: string, text: string) => createHash('sha256').update(`${key}\n${text}`).digest('hex').slice(0, 16)
+/** A claimed wake: told (done), or put back for a minute when its ticket is busy (that is not a failed attempt). */
+function settleWake(id: string, key: string, text: string) {
+  if (deliverTo(key, text)) jobs.complete(id)
+  else jobs.defer(id, 60_000)
 }
 /** Deliver a wake: true when a session has it (told, or held for one that is queued) or a run started with it. */
 export function deliverTo(key: string, text: string): boolean {
@@ -340,16 +353,19 @@ export function deliverTo(key: string, text: string): boolean {
 }
 /** What is still owed is tried again: the ticket that was busy is free now. One with nobody left to tell is dropped. */
 export function flushOutbox() {
-  const box = state.outbox
-  if (!box || !Object.keys(box).length || fleet.elsewhere()) return
-  for (const o of owed(box)) {
-    const r = o.key.startsWith('exec:') ? state.execs[o.key.slice(5)] : undefined
-    if (o.key.startsWith('exec:') ? !r : !state.prs[o.key]) {
-      took(box, o.id)
+  if (fleet.elsewhere()) return
+  for (const j of jobs.claim({ kinds: ['wake'], limit: 100 })) {
+    const { key, text } = j.payload as Wake
+    const r = key.startsWith('exec:') ? state.execs[key.slice(5)] : undefined
+    if (key.startsWith('exec:') ? !r : !state.prs[key]) {
+      jobs.complete(j.id) // nobody left to tell
       continue
     }
-    if (r && r.state !== 'queued' && !children.has(o.key) && r.ids.some(ticketBusy)) continue // no agent of its own to tell and its ticket is held by a run: after that one
-    if (deliverTo(o.key, o.text)) took(box, o.id)
+    if (r && r.state !== 'queued' && !children.has(key) && r.ids.some(ticketBusy)) {
+      jobs.defer(j.id, 60_000) // no agent of its own to tell and its ticket is held by a run: after that one
+      continue
+    }
+    settleWake(j.id, key, text)
   }
   save()
 }
