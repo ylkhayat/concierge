@@ -44,7 +44,16 @@ type Feat = {
 
 /** What each thing Concierge writes for you runs, by track: why each feature exists, and the skill it runs (method.ts),
  *  changed in place from the skill's name. */
-export function FeatureSkills({ saveConfig, flat }: { saveConfig: SaveConfig; flat?: boolean }) {
+export function FeatureSkills({
+  saveConfig,
+  flat,
+  only,
+}: {
+  saveConfig: SaveConfig
+  flat?: boolean
+  /** only these tracks (How it works lists a role's) */
+  only?: readonly string[]
+}) {
   const q = useApi<{ features: Feat[] }>('/method')
   const [open, setOpen] = useState<string>()
   const [all, setAll] = useState<FoundSkill[]>()
@@ -68,7 +77,7 @@ export function FeatureSkills({ saveConfig, flat }: { saveConfig: SaveConfig; fl
   // the current design (flat): one list, its skill a pill beside Change, as before the tracks
   if (!q.data && !flat) return <Skeleton rows={4} />
   const features = q.data?.features ?? []
-  const tracks = flat ? [''] : [...new Set(features.map((f) => f.track ?? ''))]
+  const tracks = flat ? [''] : [...new Set(features.map((f) => f.track ?? ''))].filter((t) => !only || only.includes(t))
   const row = (f: Feat) => (
     <div key={f.key} data-row className="border-t border-line first:border-t-0">
       <div
@@ -316,10 +325,11 @@ export function SkillSources({
   )
 }
 
-type SkillsTab = 'features' | 'sources' | 'org'
+// what each feature runs lives in How it works (HowItWorksNext.tsx), per role; Skills is where they come from
+type SkillsTab = 'sources' | 'org'
 const tabNow = (): SkillsTab => {
   const t = new URLSearchParams(location.search).get('sub')
-  return t === 'sources' || t === 'org' ? t : 'features'
+  return t === 'org' ? t : 'sources'
 }
 
 export function Skills({
@@ -366,23 +376,12 @@ export function Skills({
           value={tab}
           onChange={pick}
           options={[
-            { id: 'features', label: 'Features', icon: Wand },
             { id: 'sources', label: 'Sources', icon: GitBranch, ...(short ? { dot: 'warn' as const } : {}) },
             { id: 'org', label: 'Organization', icon: Building2 },
           ]}
         />
       )}
       {!nx && <OrgSkills toast={toast} quiet />}
-      {nx && tab === 'features' && (
-        <>
-          <h3 className="text-body font-semibold text-fg-1">What each feature runs</h3>
-          <p className="-mt-4 text-small text-fg-3">
-            Each feature runs a skill of yours: Concierge brings the facts and the format its pages read, the skill
-            brings the method. Pick another from its skill's name.
-          </p>
-          <FeatureSkills saveConfig={saveConfig} />
-        </>
-      )}
       {nx && tab === 'org' && <OrgSkills toast={toast} />}
       {(!nx || tab === 'sources') && (
         <>
