@@ -1,8 +1,8 @@
 // The list's one row, its heading and its skeleton: the Inbox and Work both draw their lists from these, so the two
 // places look like one product. A row is a link: a type icon, the title (one line or two, as it is), then its why in
 // words, its id and its age. It is as tall as what it says (the padding is fixed), and its dot is its one colour.
-import { Check, CircleDot, GitPullRequest, Layers } from 'lucide-react'
-import type { MouseEvent } from 'react'
+import { Check, ChevronRight, CircleDot, GitPullRequest, Layers } from 'lucide-react'
+import { Fragment, type MouseEvent } from 'react'
 import { short } from '../../time.ts'
 import type { Tone } from './waiting.ts'
 
@@ -147,18 +147,47 @@ export function Section({
         {count !== undefined && <span className="tabular-nums text-fg-3">{count}</span>}
       </h2>
       <ul className="space-y-px px-2">
-        {rows.map((i) => (
-          <Row
-            key={i.key}
-            item={i}
-            on={i.id === selected}
-            href={hrefOf(i.id)}
-            now={now}
-            onOpen={() => onOpen(i)}
-            pick={pickOf?.(i)}
-            left={left}
-          />
-        ))}
+        {rows.map((i, at) => {
+          // Work: a stack of two or more starts with one line that opens the whole stack's page (its pull requests and
+          // one message to all of them); it stays marked while that page is open
+          const group =
+            i.stack && i.stack.n === 1 && i.stack.of > 1 && !pickOf ? rows.slice(at, at + i.stack.of) : undefined
+          const stackId = group && (i.kind === 'pr' ? `stack:${i.id}` : `stack:ticket:${i.id}`)
+          const open =
+            !!group &&
+            !!selected?.startsWith('stack:') &&
+            group.some((x) => selected === `stack:${x.id}` || selected === `stack:ticket:${x.id}`)
+          return (
+            <Fragment key={i.key}>
+              {group && stackId && (
+                <li>
+                  <a
+                    href={hrefOf(stackId)}
+                    aria-current={open ? 'true' : undefined}
+                    onClick={plainClick(() => onOpen({ ...i, id: stackId }))}
+                    className={`flex h-7 items-center gap-2 rounded-ctl px-3 text-meta ${open ? 'sel-row text-fg-1' : 'text-fg-3 hover:bg-hover hover:text-fg-1'}`}
+                  >
+                    <Layers aria-hidden className="size-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">
+                      Stack of {i.stack!.of}
+                      <span className="text-fg-4"> · the whole stack, one message to all</span>
+                    </span>
+                    <ChevronRight aria-hidden className="size-3.5 shrink-0 text-fg-4" />
+                  </a>
+                </li>
+              )}
+              <Row
+                item={i}
+                on={i.id === selected}
+                href={hrefOf(i.id)}
+                now={now}
+                onOpen={() => onOpen(i)}
+                pick={pickOf?.(i)}
+                left={left}
+              />
+            </Fragment>
+          )
+        })}
       </ul>
     </>
   )
