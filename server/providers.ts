@@ -1220,6 +1220,7 @@ export function spawnAgent(p: ProviderId, args: string[], opts: AgentOpts): Agen
   return child
 }
 type AgentOpts = {
+  viaCli?: boolean // the ACP fallback: this run goes over the CLI whatever the transport says
   cwd: string
   env?: NodeJS.ProcessEnv
   stdin?: boolean
@@ -1277,7 +1278,8 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
   }
   if (kind === 'llama') return llama(p, args, { ...opts, env }, stdio)
   if (kind === 'gemini') {
-    if (transportOf(p) === 'acp') return acpSpawn(p, args, opts, env, publish)
+    if (!opts.viaCli && transportOf(p) === 'acp')
+      return acpSpawn(p, args, opts, env, publish, () => spawnProcess(p, args, { ...opts, viaCli: true }))
     const g = geminiArgs(p, args)
     // the prompt on stdin (it can be larger than one argument may be); -p only says "headless"
     const child = startChild('gemini', g.args, {
@@ -1291,7 +1293,8 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
     return translated(child, geminiTranslator(p, g.model, g.json))
   }
   if (kind === 'copilot') {
-    if (transportOf(p) === 'acp') return acpSpawn(p, args, opts, env, publish)
+    if (!opts.viaCli && transportOf(p) === 'acp')
+      return acpSpawn(p, args, opts, env, publish, () => spawnProcess(p, args, { ...opts, viaCli: true }))
     const c = copilotArgs(p, args)
     if (!publish && !c.args.includes('--disable-builtin-mcps')) c.args.push('--disable-builtin-mcps') // its own GitHub server writes
     const child = startChild('copilot', c.args, {
@@ -1324,8 +1327,9 @@ function spawnProcess(p: ProviderId, args: string[], opts: AgentOpts): AgentProc
  */
 export type Transport = 'cli' | 'acp'
 export const ACP_KINDS = ['gemini', 'copilot']
+/** ACP for Gemini and Copilot unless that account is pinned to 'cli' (POST /providers {transport: {id: 'cli'}}). */
 export function transportOf(p: ProviderId): Transport {
-  return config.providers?.transport?.[p] === 'acp' && ACP_KINDS.includes(kindOf(p)) ? 'acp' : 'cli'
+  return ACP_KINDS.includes(kindOf(p)) && config.providers?.transport?.[p] !== 'cli' ? 'acp' : 'cli'
 }
 
 /**
@@ -1385,10 +1389,12 @@ function acpSpawn(
   opts: { cwd: string; signal?: AbortSignal },
   env: NodeJS.ProcessEnv,
   publish: boolean,
+  fallback: () => AgentProcess,
 ): AgentProcess {
   const r = acpRun(p, args, opts.cwd, publish)
   const proc = acpProcess({
     ...r,
+    fallback,
     provider: p,
     cwd: opts.cwd,
     env,

@@ -59,8 +59,8 @@ const metricCost = (usd: number) => ({
 
 after(() => t.stopTelemetry())
 
-test('off (the default): no listener, and the child gets the very same env', async () => {
-  delete config.telemetry
+test('off: no listener, and the child gets the very same env', async () => {
+  config.telemetry = 'off'
   assert.equal(t.telemetryOn(), false)
   const off = await envOfRun()
   assert.equal(t.telemetryPort(), 0)
@@ -101,12 +101,16 @@ test('on: the env is merged per CLI; Codex gets nothing; the listener is loopbac
   assert.deepEqual(t.telemetryEnv('r1', 'claude'), {}) // off again: nothing merged, though still listening
 })
 
-test('CONCIERGE_OTEL=1 turns it on without config', () => {
+test('on by default; config off or CONCIERGE_OTEL=0 turns it off', () => {
   delete config.telemetry
-  process.env.CONCIERGE_OTEL = '1'
   assert.equal(t.telemetryOn(), true)
-  delete process.env.CONCIERGE_OTEL
+  config.telemetry = 'off'
   assert.equal(t.telemetryOn(), false)
+  delete config.telemetry
+  process.env.CONCIERGE_OTEL = '0'
+  assert.equal(t.telemetryOn(), false)
+  delete process.env.CONCIERGE_OTEL
+  assert.equal(t.telemetryOn(), true)
 })
 
 test('the writer: Claude is cross-check only, Copilot tokens fill the gap once, dollars are never added', async () => {
