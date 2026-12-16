@@ -99,6 +99,7 @@ import { groups } from './menu.ts'
 import { Tabs } from '../../components/Tabs.tsx'
 import { cardMark, Details, named, StackList, SubView, usePin, useSend, useVia } from './parts.tsx'
 import { PicturePeek, Vitals, type Fact, type Minute } from './Picture.tsx'
+import { behindText } from './conflictText.ts'
 import { Board, boardFocus, boardKeys, boardShow } from './Board.tsx'
 import type { Known } from './board.ts'
 import { type WNode } from './whiteboard.ts'
@@ -1619,7 +1620,7 @@ function prFacts(pr: PrThreadProps['pr'], ci: { tone: Fact['tone']; text: string
       tone: ci.tone,
       text: ci.tone === 'fail' ? `CI ${ci.text.replace(/^Red/, 'red')}` : `CI ${ci.text.toLowerCase()}`,
     },
-    ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: 'Behind the PR below' } as Fact] : []),
+    ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact] : []),
     { k: 'Into', tone: 'idle', text: `into ${pr.base}` },
   ]
 }
