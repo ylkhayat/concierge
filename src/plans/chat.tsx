@@ -387,7 +387,8 @@ export function Chat({
                   />
                 ) : (
                   <p className="px-5 pt-3 text-small text-fg-3">
-                    Nothing said yet: tell it below what the project is for.
+                    Nothing said yet: tell it below what the {p.kind === 'initiative' ? 'initiative' : 'project'} is
+                    for.
                   </p>
                 )}
                 {p.error && (

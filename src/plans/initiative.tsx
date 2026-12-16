@@ -60,6 +60,13 @@ export function InitiativeLine({
             projects.map((x) => (
               <Button key={x.id} variant="ghost" size="sm" onClick={() => openPlan(x.id)} className="shrink-0 bg-fill">
                 {x.title}
+                {/* how far it is in its tracker, then its appetite */}
+                {x.standing?.total ? (
+                  <span className="text-fg-3">
+                    {' '}
+                    · {x.standing.done}/{x.standing.total}
+                  </span>
+                ) : null}
                 {x.weeks ? <span className="text-fg-3"> · {x.weeks} wk</span> : null}
               </Button>
             ))
