@@ -54,10 +54,20 @@ if (args[0] === 'api') {
 
 if (args[0] === 'stack') {
   const common = must(['rev-parse', '--path-format=absolute', '--git-common-dir'])
-  const recFile = join(common, 'fake-gh-stack.json')
+  const recFile = join(common, 'gh-stack') // the real record's name: scratchClone clears it
   const save = (r) => writeFileSync(recFile, JSON.stringify(r))
   const sub = args[1]
   if (sub === 'init') {
+    // the real gh stack: it finds the stack from the branch it is on, and a branch of a recorded stack can't start another
+    const here = git(['symbolic-ref', '-q', '--short', 'HEAD'])
+    if (here.code) {
+      process.stderr.write('✗ finding current branch: git: not on any branch\n')
+      process.exit(2)
+    }
+    if (existsSync(recFile)) {
+      process.stderr.write(`✗ current branch "${here.out}" is already part of a stack\n`)
+      process.exit(3)
+    }
     const base = args[args.indexOf('--base') + 1],
       names = args.slice(2).filter((a, i, l) => !a.startsWith('--') && l[i - 1] !== '--base')
     const branches = names.map((name, i) => ({
@@ -90,8 +100,9 @@ if (args[0] === 'stack') {
       rec.at = k
       save(rec)
       const files = git(['diff', '--name-only', '--diff-filter=U']).out.split('\n').filter(Boolean)
-      process.stdout.write(
-        `Conflicted files:\n${files.map((f) => `  ${f}`).join('\n')}\n\nConflict worktree: ${process.cwd()}\n`,
+      // what the real one prints, on stderr (stdout stays empty): the worktree first, then "  C path (lines a–b)" per file
+      process.stderr.write(
+        `⚠ Rebasing ${rec.branches[k].name} onto ${k ? rec.branches[k - 1].name : rec.base} — conflict\nConflict worktree: ${process.cwd()}\nResolve and stage files in that worktree; continuation may be run from any worktree.\n\nConflicted files:\n${files.map((f) => `  C ${f} (lines 1–5)`).join('\n')}\n\nTo resolve:\n  1. Open each conflicted file and look for conflict markers:\n  4. Continue:  \`gh stack rebase --continue\`\n\nResolve conflicts on ${rec.branches[k].name}, then run \`gh stack rebase --continue\`\nOr abort this operation with \`gh stack rebase --abort\`\n`,
       )
       process.exit(3)
     }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { restackChain } from './actions.ts'
-import { landMerge, linkStack, pushLeased, rebaseStack, scratchClone, type Conflict } from './ghstack.ts'
+import { conflictOf, landMerge, linkStack, pushLeased, rebaseStack, scratchClone, type Conflict } from './ghstack.ts'
 import { state, type Pr } from './store.ts'
 // these pushes and writes are a person's click (to local bare repos and a fake gh): the switch on lets them out
 ;(state.settings as { publish?: boolean }).publish = true
@@ -97,8 +97,12 @@ test('link: a new stack from PRs in none, or the missing PRs added on top of the
   assert.ok(post.includes('2026-03-10') || post.some((x) => x.includes('2026-03-10')), 'the Stacks API version')
 
   const h = fakeGh({
-    'GET repos/o/r/pulls/1': [{ status: 200, body: { stack: { number: 7, position: 1, size: 2 } } }],
-    'GET repos/o/r/pulls/2': [{ status: 200, body: { stack: { number: 7, position: 2, size: 2 } } }],
+    'GET repos/o/r/pulls/1': [
+      { status: 200, body: { stack: { id: 1, number: 7, position: 1, size: 2, base: { ref: 'develop', sha: 'x' } } } },
+    ],
+    'GET repos/o/r/pulls/2': [
+      { status: 200, body: { stack: { id: 1, number: 7, position: 2, size: 2, base: { ref: 'develop', sha: 'x' } } } },
+    ],
     'GET repos/o/r/pulls/3': none,
     'POST repos/o/r/stacks/7/add': [{ status: 200, body: {} }],
   })
@@ -139,8 +143,11 @@ test('land: merge-async answers pending, the poll goes pending then merged; the 
       { status: 202, body: { status: 'pending', details: { uuid: 'u1', expected_head_sha: 'x' } } },
     ],
     'GET repos/o/r/pulls/3/merge-async/u1': [
-      { status: 200, body: { status: 'pending' } },
-      { status: 200, body: { status: 'merged', sha: 'abcdef1234567' } },
+      { status: 200, body: { status: 'pending', details: { message: 'Merge request is in progress.', uuid: 'u1' } } },
+      {
+        status: 200,
+        body: { status: 'merged', details: { message: 'Pull request was merged.', sha: 'abcdef1234567' } },
+      },
     ],
   })
   const { k, keep: kp } = keep()
@@ -155,7 +162,7 @@ test('land: merge-async answers pending, the poll goes pending then merged; the 
 test('land: a failed merge says why, and a restart polls the kept uuid instead of asking GitHub again', async () => {
   const g = fakeGh({
     'GET repos/o/r/pulls/3/merge-async/u9': [
-      { status: 200, body: { status: 'failed', message: 'required check failed' } },
+      { status: 200, body: { status: 'failed', details: { message: 'required check failed' } } },
     ],
   })
   const { k, keep: kp } = keep()
@@ -167,11 +174,19 @@ test('land: a failed merge says why, and a restart polls the kept uuid instead o
 
 test('land: closed or a draft, already pending, already merged and queued are each said as what they are', async () => {
   const { keep: kp } = keep()
-  fakeGh({ 'PUT repos/o/r/pulls/3/merge-async': [{ status: 400, body: { message: 'Pull request is a draft' } }] })
-  await assert.rejects(landMerge('o/r', 3, 'merge', kp), /can't be merged: Pull request is a draft/)
+  fakeGh({
+    'PUT repos/o/r/pulls/3/merge-async': [
+      { status: 400, body: { status: 'failed', details: { message: 'Pull request is in draft.' } } },
+    ],
+  })
+  await assert.rejects(landMerge('o/r', 3, 'merge', kp), /can't be merged: Pull request is in draft\./)
   fakeGh({ 'PUT repos/o/r/pulls/3/merge-async': [{ status: 409, body: {} }] })
   await assert.rejects(landMerge('o/r', 3, 'merge', kp), /already pending on GitHub/)
-  fakeGh({ 'PUT repos/o/r/pulls/3/merge-async': [{ status: 200, body: {} }] })
+  fakeGh({
+    'PUT repos/o/r/pulls/3/merge-async': [
+      { status: 200, body: { status: 'merged', details: { message: 'Pull request is already merged.', sha: 's' } } },
+    ],
+  })
   assert.match(await landMerge('o/r', 3, 'merge', kp), /already merged or in the merge queue/)
   fakeGh({
     'PUT repos/o/r/pulls/3/merge-async': [{ status: 202, body: { details: { uuid: 'q' } } }],
@@ -361,4 +376,19 @@ test('a guard: Concierge never runs `gh stack push` or `gh stack sync`, which fo
       .join('\n')
     assert.ok(!bad.test(code), `${f} runs gh stack push or sync`)
   }
+})
+
+test('conflictOf reads what the real gh stack prints on stderr: the worktree first, then "  C path (lines a–b)" per file', () => {
+  const real = `⚠ Rebasing s2 onto s1 — conflict
+Conflict worktree: /tmp/a b/scratch
+Resolve and stage files in that worktree; continuation may be run from any worktree.
+
+Conflicted files:
+  C f2.txt (lines 1–5)
+  C src/with space.ts (lines 10–12)
+
+To resolve:
+  1. Open each conflicted file and look for conflict markers:
+`
+  assert.deepEqual(conflictOf(real), { worktree: '/tmp/a b/scratch', files: ['f2.txt', 'src/with space.ts'] })
 })
