@@ -26,7 +26,6 @@ const pr = (over: Partial<PrFact> = {}): PrFact => {
     drafts: 0,
     stacked: false,
     unlinked: false,
-    tree: false,
     checkedOut: true,
     adr: false,
     busy: false,
@@ -180,8 +179,6 @@ test('an action is checked against the facts: ready on a PR that is no draft is 
   assert.equal(fit('rerun-ci', { ci: 'none' }).fit, 'obsolete')
   assert.equal(fit('link-stack').fit, 'obsolete')
   assert.equal(fit('link-stack', { unlinked: true }).fit, 'ok')
-  assert.equal(fit('straighten-stack').fit, 'obsolete')
-  assert.equal(fit('straighten-stack', { tree: true }).fit, 'ok')
   assert.equal(fit('explain').fit, 'ok')
   assert.match((fit('teleport') as { why: string }).why, /Concierge has no action called teleport/)
 })
@@ -253,10 +250,9 @@ test("Concierge's rules, in order, three at most, only on your open PRs nothing 
     'Fix CI on #12',
     'Publish: post 1 reply on #12',
   ])
-  assert.deepEqual(titles(pr({ draft: true, review: 'approved', unlinked: true, tree: true })), [
+  assert.deepEqual(titles(pr({ draft: true, review: 'approved', unlinked: true })), [
     'Mark #12 ready',
     'Link #12 into its stack',
-    "Restack #12's stack into one line",
   ])
   assert.deepEqual(
     titles(

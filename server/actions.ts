@@ -4,17 +4,17 @@ import { ciAsk } from './ci.ts'
 import { reach } from './launch.ts'
 import { checkedOut, missingError, missingFor, reviewIn } from './setup.ts'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { dirname, join, resolve as resolvePath } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { critOfPr, refreshCrit } from './crit.ts'
 import { fill, WT_DIR } from './config.ts'
-import { applyFixes, pendingFor } from './fixes.ts'
+import { pendingFor } from './fixes.ts'
 import { Classed, classify, retryOrStop, type Kind, type Remedy } from './errors.ts'
 import { onceIn } from './effects.ts'
-import { BOOT, HOOKS_DIR } from './gate.ts'
-import { canReplay, landInMemory, type Outcome } from './land.ts'
+import { landFixes, type Outcome } from './land.ts'
+import { landMerge, linkStack, pushLeased, rebaseStack, scratchClone, type Conflict } from './ghstack.ts'
 import { bus, cancel, children, enqueue, enqueueExplain, note, parseLine, type Activity } from './runner.ts'
 import { config, save, state, STATE_DIR, type Pr, type StackRef, addSpend, heldRebase } from './store.ts'
 import { providerFor, spawnAgent, tokensOf } from './providers.ts'
@@ -46,29 +46,6 @@ const step = (log: Log, cmd: string, args: string[], cwd?: string) => {
   log({ kind: 'tool', tool: 'Bash', text: [cmd, ...args].join(' ').slice(0, 300) })
   return sh(cmd, args, cwd)
 }
-/**
- * Our own worktree for a rebase or an alignment, made fresh. One stopped halfway (a restart, a crash) leaves git's lock
- * and its unfinished merge or rebase in it: cleared first, so the next run doesn't fail on "remove the file manually".
- */
-async function abortStopped(git: (args: string[], cwd?: string) => Promise<string>, dir: string) {
-  const gitdir = await git(['rev-parse', '--absolute-git-dir'], dir).then(
-    (t) => t.trim(),
-    () => '',
-  )
-  if (gitdir)
-    await Promise.all(['index.lock', 'HEAD.lock', 'AUTO_MERGE.lock'].map((f) => rm(join(gitdir, f), { force: true })))
-  for (const op of ['merge', 'rebase', 'am']) await git([op, '--abort'], dir).catch(() => {})
-}
-async function clearWorktree(git: (args: string[], cwd?: string) => Promise<string>, dir: string) {
-  // a main checkout (its .git a folder, not a worktree's file) is never ours to clear
-  if (existsSync(join(dir, '.git')) && statSync(join(dir, '.git')).isDirectory())
-    throw new Error(`${dir} is a checkout, not a worktree of ours`)
-  if (existsSync(dir)) await abortStopped(git, dir)
-  await git(['worktree', 'remove', '--force', '--force', dir]).catch(() => {})
-  await rm(dir, { recursive: true, force: true })
-  await git(['worktree', 'prune']).catch(() => {})
-}
-
 export type Scope = 'this' | 'stack' | 'all'
 // last: its latest step while it runs ("#5848 rebased onto #5847"), so a long one never looks stuck
 export type Op = {
@@ -131,6 +108,7 @@ export const ops = new Ops(
 export const RESUMABLE: Record<string, string> = {
   'smart-rebase': 'Concierge restarted while it was rebasing: nothing was pushed. It runs again now.',
   'align-stack': 'Concierge restarted while it was aligning the stack: nothing was pushed. It runs again now.',
+  'merge-stack': 'Concierge restarted while GitHub was merging the stack. It picks the same merge up again now.',
   publish: 'Concierge restarted while it was publishing. It runs again now, and lands only what is still left.',
 }
 /**
@@ -174,7 +152,7 @@ export function interruptedRuns(
  * `run`: how to run it again (index.ts: runAction, and Publish through its own plan). Returns how many it started.
  */
 // the actions that leave the machine (a push, a write to GitHub)
-const SENDS = new Set(['publish', 'smart-rebase', 'straighten-stack', 'link-stack', 'rerun-ci', 'ready', 'align-stack'])
+const SENDS = new Set(['publish', 'smart-rebase', 'merge-stack', 'link-stack', 'rerun-ci', 'ready', 'align-stack'])
 export function resumeInterrupted(
   run: (prId: string, action: string, scope: Scope) => void,
   say: (prId: string, text: string) => void,
@@ -213,7 +191,7 @@ const critDown = (p: Pr) => {
   const c = critOfPr(p)
   return !!p.job?.reviewDone && !busy(p) && !!c?.port && !!c.sessionKey && !c.live
 }
-const tracked = (s: StackRef) => state.prs[`${s.repo}#${s.number}`]
+const tracked = (s: Pick<StackRef, 'repo' | 'number'>) => state.prs[`${s.repo}#${s.number}`]
 /** Your whole stack, bottom to top, when every PR in it is yours (the only ones a rebase may force-push). */
 const myStack = (p: Pr) => (p.mine && p.stack?.every((s) => s.author === p.author.login) ? p.stack : undefined)
 
@@ -235,35 +213,19 @@ const DEFS: Def[] = [
     group: 'Stack',
     label: 'Link into stack',
     scopes: ['this'],
-    hint: 'It is built on another PR, but GitHub does not list it in that stack, so reviewers see it on its own. Links the whole chain into one stack (gh stack link).',
+    hint: 'It is built on another PR, but GitHub does not list it in that stack, so reviewers see it on its own. Links the whole chain into one stack on GitHub (the Stacks API).',
     confirm: 'Link this chain of PRs into one stack on GitHub? Nothing in the code changes.',
-    applies: (p) => !!p.unlinked && !!p.stack && checkedOut(p.repo) && !busy(p),
+    applies: (p) => !!p.unlinked && !!p.builtOn && !busy(p),
     go: (targets) =>
       Promise.all(
         targets.map((p) =>
           linkChain(
             p,
-            p.stack!.map(tracked).filter((x): x is Pr => !!x && !x.closed),
+            p.builtOn!.map((n) => tracked({ repo: p.repo, number: n })).filter((x): x is Pr => !!x && !x.closed),
             'Link into stack',
           ),
         ),
       ),
-  },
-  {
-    id: 'straighten-stack',
-    group: 'Stack',
-    label: 'Restack into one line',
-    scopes: ['this', 'stack'],
-    hint: 'Two of your PRs sit on the same base: each goes on top of the one before it (by number), pushed with lease, its base set on GitHub, and the line linked as one stack.',
-    confirm: 'Restack {n} into one line: rebase, force-push with lease and change their bases on GitHub. Continue?',
-    applies: (p) => !!p.mine && checkedOut(p.repo) && !busy(p) && isTree(treeOf(p)),
-    go: (targets, _, mirror) => {
-      const line = treeOf(targets[0])
-      const working = line.filter((x) => x.job?.state === 'running' || x.job?.state === 'queued')
-      if (working.length)
-        throw new Error(`${working.map((x) => `#${x.number}`).join(', ')} still working: restack once done`)
-      return straighten(line, mirror)
-    },
   },
   {
     id: 'smart-rebase',
@@ -292,6 +254,44 @@ const DEFS: Def[] = [
         )
       for (const chain of chains.values()) void smartRebase(chain, mirror, !hold)
     },
+  },
+  {
+    id: 'merge-stack',
+    group: 'Stack',
+    label: 'Merge the stack',
+    scopes: ['this'],
+    hint: 'Lands this PR on GitHub together with every open PR below it, in order and all or none (GitHub merges a stack as one); the PR above is retargeted to the base. Squash. Concierge waits for GitHub to finish, even across a restart.',
+    confirm: 'Merge this PR and every open PR below it into their base on GitHub? It cannot be undone from here.',
+    applies: (p) => !!p.mine && !!p.ghStack && !p.draft && !p.closed && !busy(p),
+    go: ([p], _, mirror) =>
+      track(
+        p,
+        'merge-stack',
+        p.ghStack && p.ghStack.position > 1 ? `Merge the stack up to #${p.number}` : `Merge #${p.number}`,
+        (log) =>
+          landMerge(
+            p.repo,
+            p.number,
+            'squash',
+            {
+              get: () => state.merges?.[p.id],
+              set: (uuid) => {
+                state.merges = { ...state.merges, [p.id]: uuid }
+                save()
+              },
+              clear: () => {
+                if (state.merges) delete state.merges[p.id]
+                save()
+              },
+            },
+            { say: (text) => log({ kind: 'text', text }) },
+          ).then((r) => {
+            // GitHub changed what is open and what sits on what: read the stacks again at the next sync
+            for (const x of p.stack ?? []) restack(`${x.repo}#${x.number}`)
+            return r
+          }),
+        [...(p.stack ?? []).filter((x) => x.number !== p.number).map((x) => `${x.repo}#${x.number}`), ...mirror],
+      ),
   },
   {
     id: 'finalize',
@@ -801,24 +801,10 @@ export async function restartCrit(p: Pr, log: Log = () => {}) {
   throw new Error('crit did not come back; try Resume to restart it from the session')
 }
 
-const RESOLVE =
-  'A git rebase in this directory stopped on conflicts. Resolve them: keep the intent of both sides (the base moved; ' +
-  "this branch's change must still do what it did), `git add` the files, and `git rebase --continue` (with GIT_EDITOR=true). " +
-  'Repeat until the rebase finishes. Do not push, do not run `git rebase --abort`, and do not change anything beyond the conflicts. ' +
-  'When the base rewrote the code a commit changed (renamed helpers, moved files, a new design for the same thing), resolving it means ' +
-  "porting that commit's change onto the base's new code: do what the commit did, the way the new code does things, and no more than it " +
-  'did. That is resolving, not new work, so do it; a large conflict is not a reason to stop. Stop (leave the rebase where it is) only when ' +
-  'the base deliberately removed what the commit builds on, so there is nothing to port it onto; then say exactly why. ' +
-  'If git stops on a commit whose change is already in the history (an empty pick, or "nothing to commit"), run `git rebase --skip`; ' +
-  'never edit the rebase todo file. To keep one side of a file, edit the file and remove the conflict markers: `git checkout --ours/--theirs` ' +
-  'is refused here. End with one line per conflict you resolved, and one line starting PORTED <short sha>: per commit you had to port ' +
-  'onto rewritten code, saying what it does now and what you could not check (tests you could not run).'
-
 // Docker's file sharing on a Mac reports inode and ctime inconsistently, so git takes a clean file for a changed one
 // ("Your local changes would be overwritten"). In rebase worktrees, compare only mtime and size, which it reports reliably.
 // No hooks either: the repo's commit hooks (husky) guard commits someone writes, and need an install a throwaway
 // worktree never has; a rebase or a merge here only moves commits that were already made, so it runs without them.
-const STAT_SAFE = ['-c', 'core.checkStat=minimal', '-c', 'core.trustctime=false', '-c', 'core.hooksPath=/dev/null']
 const STAT_SAFE_ENV = {
   GIT_CONFIG_COUNT: '3',
   GIT_CONFIG_KEY_0: 'core.checkStat',
@@ -843,36 +829,6 @@ const soon = () => {
   }, 500)
 }
 
-// a tool run's worktree (a Publish, an align, a smart rebase) comes from the agents' pool too (gate.ts concierge-wt), taken
-// for every branch of the chain, so the Circuit shows it on each PR it holds; given back when the run ends
-const inPool = (dir: string) => dir.startsWith(join(WT_DIR, 'pool') + '/')
-async function pooled<T>(repo: string, chain: { head: string }[], fn: (dir: string) => Promise<T>): Promise<T> {
-  const tool = join(HOOKS_DIR, 'bin', 'concierge-wt')
-  // its lease is this server's life (srv-<boot>): it holds until given back, or until the server restarts
-  const env = {
-    ...process.env,
-    CONCIERGE_RUN: `srv-${BOOT}`,
-    CONCIERGE_WT_FOR: chain.map((p) => p.head).join(','),
-    CONCIERGE_WT_NOINSTALL: '1',
-  }
-  const dir = (
-    await promisify(execFile)(tool, [`origin/${chain[0].head}`], {
-      cwd: repo,
-      env,
-      timeout: 1_800_000,
-      maxBuffer: 1 << 24,
-    })
-  ).stdout
-    .trim()
-    .split('\n')
-    .pop()!
-  try {
-    return await fn(dir)
-  } finally {
-    await promisify(execFile)(tool, ['done', dir], { cwd: repo }).catch(() => {})
-  }
-}
-
 /** Rebase (and, in a stack, land) a chain: the op it ended with, once every branch moved or nothing did. */
 export function smartRebase(chain: Pr[], mirror: string[] = [], push = true) {
   const top = chain.at(-1)!
@@ -882,33 +838,22 @@ export function smartRebase(chain: Pr[], mirror: string[] = [], push = true) {
   const others = chain.slice(0, -1)
   for (const p of others)
     ops.set(p.id, { action: 'smart-rebase', label, state: 'running', at: new Date().toISOString() })
-  let dir = ''
   return track(
     top,
     'smart-rebase',
     label,
     (log) =>
-      pooled(repo, chain, (d) =>
-        rebaseChain(
-          repo,
-          (dir = d),
-          chain,
-          (n) => {
-            log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
-            return resolveConflicts(dir, top.id, log)
-          },
-          log,
-          (i, s) => {
-            const o = ops.get(chain[i].id)
-            if (o?.state === 'running' && o.phase !== s) {
-              o.phase = s
-              soon()
-            }
-          },
-          false,
-          push,
-        ),
-      ),
+      restackChain(repo, chain, log, {
+        trunk: true,
+        push,
+        phase: (i, s) => {
+          const o = ops.get(chain[i].id)
+          if (o?.state === 'running' && o.phase !== s) {
+            o.phase = s
+            soon()
+          }
+        },
+      }),
     [...others.map((p) => p.id), ...mirror],
   ).then((op) => {
     // in a stack, even one PR lands its side branch
@@ -944,10 +889,9 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
   const repo = config.repos[top.repo]
   const others = chain.slice(0, -1)
   for (const p of others) ops.set(p.id, { action: 'publish', label, state: 'running', at: new Date().toISOString() })
-  let dir = ''
   const fixes = chain.map((p) => pendingFor(state.fixes, p.id))
   const outcomes: Outcome[] = []
-  const shape = chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false, at: heldRebase(x) }))
+  const shape = chain.map((x) => ({ number: x.number, head: x.head, at: heldRebase(x) }))
   return track(
     top,
     'publish',
@@ -957,91 +901,34 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
       // nothing to do: said at once, no fetch, no worktree
       if (!fixes.some((f) => f.length) && !chain.some((p) => p.behindBase || heldRebase(p)))
         return 'nothing to land: no fix waits and every PR sits on the one below'
-      let r: string | undefined
-      // in git's object store when this git can (seconds). A restack conflict stops the land at that PR: never an agent
-      if (await canReplay()) {
-        const got = await landInMemory(repo, shape, fixes, say)
-        outcomes.push(...got.outcomes)
-        movedTo(repo, got.moved)
-        r = [
-          got.moved.length ? `${got.moved.map((m) => `#${m.p.number}`).join(', ')} pushed` : 'nothing moved',
-          got.stuck?.why,
-        ]
-          .filter(Boolean)
-          .join('; ')
-        // your local branches and gh stack's record follow after: the push is what you wait for
-        const git = (args: string[], cwd = repo) => step(() => {}, 'git', args, cwd)
-        void syncLocal(
-          repo,
-          chain.map((p, i) => ({ branch: p.head, from: got.old[i], to: got.fresh[i] })),
-          git,
-          () => {},
-        ).catch(() => {})
-        void syncGhStack(repo, shape, got.fresh, git, () => {}).catch(() => {})
-        // Smart publish: a PR that conflicted is rebased from there up, the agent resolving the conflict, and pushed at the
-        // end (its fixes and those above already landed, on the old copies). The fast land never waits; only this does
-        const k = got.stuck ? chain.findIndex((p) => p.number === got.stuck!.number) : -1
-        if (k > 0) {
-          say(
-            `#${chain[k].number} conflicts with #${chain[k - 1].number}: rebasing from there up, the agent resolving the conflict`,
-          )
-          const up = chain.slice(k - 1)
-          const moved = await pooled(repo, up, async (d) => {
-            dir = d
-            return alignChain(
-              repo,
-              d,
-              shape.slice(k - 1),
-              (n, how) => {
-                say(`#${n} has conflicts: the agent is resolving them`)
-                return resolveConflicts(d, top.id, log, how)
-              },
-              log,
-            )
-          })
-          r = [
-            got.moved.length ? `${got.moved.map((m) => `#${m.p.number}`).join(', ')} pushed` : '',
-            `rebased from #${chain[k].number} up: ${moved}`,
-          ]
-            .filter(Boolean)
-            .join('; ')
-        }
-      }
-      // a git without replay (before 2.44): through a worktree, a conflict there stops it, nothing pushed
-      r ??= await pooled(repo, chain, async (d) => {
-        dir = d
-        const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
-        return alignChain(
-          repo,
-          dir,
-          shape,
-          (n) => {
-            throw new Error(`#${n} conflicts with the PR below it as it is now; nothing was pushed`)
-          },
-          log,
-          {
-            has: (i) => fixes[i].length > 0,
-            go: async (i) => {
-              say(
-                `#${chain[i].number}: applying ${fixes[i].length} fix${fixes[i].length === 1 ? '' : 'es'} from the ledger (${fixes[
-                  i
-                ]
-                  .flatMap((f) => f.subjects)
-                  .join('; ')
-                  .slice(0, 200)})`,
-              )
-              // a fix that conflicts is left out (it goes back to its PR's agent): never the push waiting on an agent
-              outcomes.push(...(await applyFixes(git, dir, fixes[i])))
-            },
-          },
-        )
-      })
+      // each PR's fixes go on in git's object store (seconds, no checkout) and are pushed under a lease on what they were built from
+      const got = await landFixes(repo, shape, fixes, say)
+      outcomes.push(...got.outcomes)
+      movedTo(repo, got.moved)
+      // your local branches follow after: the push is what you wait for
+      void syncLocal(
+        repo,
+        chain.map((p, i) => ({ branch: p.head, from: got.old[i], to: got.fresh[i] })),
+        (args: string[], cwd = repo) => step(() => {}, 'git', args, cwd),
+        () => {},
+      ).catch(() => {})
       // pushed (or nothing to push): the ledger says what happened to each fix
       const at = new Date().toISOString()
       for (const o of outcomes) {
         const f = state.fixes?.[o.id]
         if (f) Object.assign(f, { state: o.state, endedAt: at, ...(o.why && { why: o.why }) })
       }
+      // what sits above a PR that changed (or already sat behind the one below it) is rebased onto it by gh stack, the agent
+      // resolving a conflict. The base stays where it is
+      const cascade =
+        chain.length > 1 && (got.moved.some((m) => m.p.number !== top.number) || chain.some((p) => p.behindBase))
+      const rebased = cascade ? await restackChain(repo, chain, log, { trunk: false, push: true }) : undefined
+      const r = [
+        got.moved.length ? `${got.moved.map((m) => `#${m.p.number}`).join(', ')} pushed` : 'nothing moved',
+        rebased,
+      ]
+        .filter(Boolean)
+        .join('; ')
       const landedIn = chain
         .filter((_, i) => fixes[i].some((f) => outcomes.find((o) => o.id === f.id)?.state === 'landed'))
         .map((p) => `#${p.number}`)
@@ -1065,34 +952,35 @@ export function landStack(chain: Pr[], mirror: string[] = []) {
   })
 }
 
-const RESOLVE_MERGE =
-  'A git merge in this directory stopped on conflicts: the branch below this one in a stack moved, and this branch ' +
-  'is taking its new commits in. Resolve them: keep the intent of both sides, `git add` the files, and `git commit --no-edit`. ' +
-  'Do not push, do not run `git merge --abort`, and do not change anything beyond the conflicts. To keep one side of a file, edit the file ' +
-  'and remove the conflict markers: `git checkout --ours/--theirs` is refused here. End with one line per conflict you resolved.'
-
+// gh stack rebase owns the rebase: the agent resolves the files and stages them, Concierge continues (GIT_EDITOR=true gh stack rebase --continue)
+const RESOLVE_STACK =
+  'A git rebase in this directory stopped on conflicts: it is one branch of a stack being rebased, and the branch below it moved. ' +
+  "Resolve the conflicted files: keep the intent of both sides (this branch's change must still do what it did) and `git add` them. " +
+  'Do not run `git rebase --continue`, `--skip` or `--abort`, do not commit, do not push, and do not change anything beyond the conflicts: ' +
+  'the tool that started the rebase continues it. To keep one side of a file, edit the file and remove the conflict markers: ' +
+  '`git checkout --ours/--theirs` is refused here. When the branch below rewrote the code a commit changed, resolving means porting that ' +
+  "commit's change onto the new code: do what the commit did, the way the new code does things, and no more. End with one line per conflict " +
+  'you resolved, and one line starting PORTED <short sha>: per commit you had to port, saying what it does now and what you could not check.\n\n'
 // an agent that ends its turn with the rebase still open (Codex often stops after saying what it will do) gets another
 // go from where it is; only one that makes no progress over several goes fails the land
 const TRIES = 5
 const AGAIN =
   '\n\nAn earlier go ended with this still in progress: carry on from where it is (`git status` says), resolve what is left and continue until it finishes. Do the work now, in this turn.'
-/** Hand a stopped rebase (or merge) to a lean agent: files and git only, nothing else. Goes again while it is still open;
+/** Hand a stopped rebase to a lean agent: files and git only, nothing else. Goes again while it is still open;
  *  throws when several goes leave it stuck. */
-async function resolveConflicts(dir: string, feedId: string, log: Log, how: 'rebase' | 'merge' = 'rebase') {
+async function resolveConflicts(dir: string, feedId: string, log: Log) {
   for (let i = 0; ; i++) {
     const errs: string[] = []
-    const r = await resolveOnce(dir, feedId, log, how, i ? AGAIN : '', errs)
+    const r = await resolveOnce(dir, feedId, log, i ? AGAIN : '', errs)
     if (r === 'done') return
     // classified before it goes again: only a conflict is worth another go (errors.ts). What the agent's own commands
     // failed with, and whether git can write here at all: a .git it couldn't write to went to the agent five times as a
     // conflict ("could not resolve the conflicts in 5 goes") before anyone looked
     const d = r === 'signed-out' ? undefined : retryOrStop([...errs, await cantWrite(dir)].join('\n'))
     if (d && !d.retry) {
-      await sh('git', [how, '--abort'], dir).catch(() => {})
       throw new Classed(d, `${d.why}; nothing was pushed`)
     }
     if (r === 'signed-out' || i + 1 >= TRIES) {
-      await sh('git', [how, '--abort'], dir).catch(() => {})
       throw new Error(
         r === 'signed-out'
           ? "the agent couldn't sign in to Claude, so the conflicts are as they were; nothing was pushed. Sign in again under Settings → Connections, then rerun"
@@ -1111,20 +999,7 @@ const cantWrite = (dir: string) => {
     (e: Error & { stderr?: string }) => String(e.stderr || e.message),
   )
 }
-/** A git step that may stop on a conflict (false): any other kind of failure in its words is thrown as what it is, never handed on as a conflict. */
-const orConflict = (e: Error & { stderr?: string }): false => {
-  const c = classify(String(e.stderr || e.message))
-  if (c.kind !== 'conflict' && c.kind !== 'unknown') throw new Classed(c, `${c.why}; nothing was pushed`)
-  return false
-}
-function resolveOnce(
-  dir: string,
-  feedId: string,
-  log: Log,
-  how: 'rebase' | 'merge',
-  extra: string,
-  errs: string[] = [],
-) {
+function resolveOnce(dir: string, feedId: string, log: Log, extra: string, errs: string[] = []) {
   return new Promise<'done' | 'stuck' | 'signed-out'>((resolve, reject) => {
     const provider = providerFor('review') // conflicts are a code reader's work
     // ponytail: $15 a stop covers porting a big commit onto rewritten code; one that needs more fails, nothing pushed
@@ -1132,7 +1007,7 @@ function resolveOnce(
       provider,
       [
         '-p',
-        (how === 'merge' ? RESOLVE_MERGE : RESOLVE) + extra,
+        RESOLVE_STACK + extra,
         '--output-format',
         'stream-json',
         '--verbose',
@@ -1176,13 +1051,9 @@ function resolveOnce(
     child.on('error', reject)
     child.on('close', async () => {
       children.delete(`${feedId}:rebase`)
-      // a worktree's .git is a file: ask git where its rebase state lives
-      const paths = await Promise.all(
-        (how === 'merge' ? ['MERGE_HEAD'] : ['rebase-merge', 'rebase-apply']).map((d) =>
-          sh('git', ['rev-parse', '--git-path', d], dir).catch(() => ''),
-        ),
-      )
-      const stuck = paths.some((x) => x && existsSync(resolvePath(dir, x)))
+      // the rebase stays open until Concierge continues it: resolved is no unmerged file left
+      const left = await sh('git', ['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')
+      const stuck = !!left.trim()
       resolve(!stuck ? 'done' : signedOut ? 'signed-out' : 'stuck')
     })
   })
@@ -1254,334 +1125,81 @@ async function syncLocal(
   }
 }
 
+// one rebase at a time per repository: they share a scratch clone (ghstack.ts scratchClone), and a branch is checked out once
+const rebasing = new Map<string, Promise<unknown>>()
 /**
- * gh stack keeps its own record of each branch's head and base (.git/gh-stack); after a rebase elsewhere it points at
- * commits the branches no longer contain and `gh stack sync` gives up ("could not determine the previous base").
- * Write in the new heads and bases (atomically). Left alone when gh stack isn't used.
- */
-async function syncGhStack(
-  repo: string,
-  chain: { base: string; head: string }[],
-  fresh: string[],
-  git: (args: string[], cwd?: string) => Promise<string>,
-  log: Log,
-) {
-  const dir = await git(['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => '')
-  const file = join(dir, 'gh-stack')
-  // (its lock files stay on disk between runs, empty: their presence doesn't mean gh stack is busy)
-  if (!dir || !existsSync(file)) return
-  const d = JSON.parse(readFileSync(file, 'utf8')) as {
-    stacks: { branches: { branch: string; head: string; base: string }[] }[]
-  }
-  let changed = 0
-  for (const [i, p] of chain.entries()) {
-    // the bottom sits on its base branch where the rebase put it; each next one on the branch below
-    const base = i === 0 ? await git(['merge-base', fresh[0], `origin/${p.base}`]).catch(() => '') : fresh[i - 1]
-    for (const s of d.stacks)
-      for (const b of s.branches) {
-        if (b.branch !== p.head || !base || (b.head === fresh[i] && b.base === base)) continue
-        b.head = fresh[i]
-        b.base = base
-        changed++
-      }
-  }
-  if (!changed) return
-  writeFileSync(`${file}.tmp`, JSON.stringify(d, null, 2))
-  renameSync(`${file}.tmp`, file)
-  log({
-    kind: 'text',
-    text: `gh stack's record of the stack updated (${changed} branch${changed === 1 ? '' : 'es'}), so gh stack sync works again`,
-  })
-}
-
-/**
- * The cascade itself: in a detached worktree at `dir`, rebase the bottom of `chain` onto origin/<its base> and each
- * next one onto the new tip below it (only its own commits move), then push every moved branch atomically with lease.
+ * Rebase a stack (`chain`, bottom to top, tracked PRs) with `gh stack rebase`, in the scratch clone of its repository. A
+ * conflict goes to the agent with the files and the worktree git stopped in; the rebase is continued from there. What it made
+ * is pushed one branch at a time, each under a lease on the sha Concierge last saw (a branch someone else pushed meanwhile
+ * stops all of it, nothing pushed), or, held, kept in the clone for the Publish that follows in the same plan.
+ * `trunk`: onto the latest base too (Smart rebase); off, only each branch onto the one below it (what Publish does).
  */
 // phase: where each PR of the chain is (queued, rebasing, resolving, rebased, pushing, landed), for the page
-export async function rebaseChain(
+export function restackChain(
   repo: string,
-  dir: string,
-  chain: { number: number; base: string; head: string }[],
-  onConflict: (n: number) => Promise<void>,
-  log: Log = () => {},
-  phase: (i: number, s: string) => void = () => {},
-  keepBottom = false,
-  push = true,
-) {
-  const all = (s: string) => chain.forEach((_, i) => phase(i, s))
-  all('queued')
-  const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
-  await git(['fetch', '-q', 'origin', ...new Set(chain.flatMap((p) => [p.base, p.head]))])
-  const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
-  const isAnc = (a: string, b: string) =>
-    git(['merge-base', '--is-ancestor', a, b]).then(
-      () => true,
-      () => false,
+  chain: Pr[],
+  log: Log,
+  o: { trunk: boolean; push: boolean; phase?: (i: number, s: string) => void },
+): Promise<string> {
+  const phase = o.phase ?? (() => {}),
+    all = (s: string) => chain.forEach((_, i) => phase(i, s)),
+    top = chain.at(-1)!
+  const go = async () => {
+    all('queued')
+    const git = (args: string[], cwd = repo) => step(log, 'git', args, cwd)
+    const dir = await scratchClone(repo, join(WT_DIR, 'gh-stack', repo.replace(/[^\w.-]+/g, '_')))
+    all('rebasing')
+    const { old, fresh } = await rebaseStack(
+      dir,
+      chain,
+      (c: Conflict) => {
+        all('resolving')
+        log({ kind: 'text', text: `Conflicts in ${c.files.join(', ') || 'the rebase'}: the agent is resolving them` })
+        return resolveConflicts(c.worktree, top.id, log)
+      },
+      { trunk: o.trunk, log: (text) => log({ kind: 'tool', tool: 'Bash', text }) },
     )
-  // a pure restack: Publish lands fixes from the ledger (landStack), never from here
-  const tip = old
-  if (inPool(dir)) {
-    await abortStopped(git, dir)
-    await git(['checkout', '-q', '-f', '--detach', old[0]], dir)
-  } else {
-    mkdirSync(dirname(dir), { recursive: true })
-    await clearWorktree(git, dir)
-    await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
-  }
-  try {
-    let fresh: string[] = []
-    // one rebase at the tip: when each branch sits on the one below it (a restacked stack does), rebasing the top onto the
-    // base with --update-refs moves every branch in between in the same pass: one checkout, each conflict met once, not
-    // once per branch. Otherwise, branch by branch below
-    const linear =
-      chain.length > 2 && (await Promise.all(chain.slice(1).map((_, i) => isAnc(tip[i], tip[i + 1])))).every(Boolean)
-    if (linear) fresh = await oneRebase()
-    async function oneRebase() {
-      const names = chain.map((_, i) => `concierge-land/${chain[0].number}/${i}`),
-        base = `origin/${chain[0].base}`
-      try {
-        for (const [i, n] of names.entries()) await git(['branch', '-f', n, tip[i]])
-        await git(['checkout', '-q', names.at(-1)!], dir)
-        log({ kind: 'text', text: `Rebasing all ${chain.length} in one pass at the tip, #${chain.at(-1)!.number}` })
-        all('rebasing')
-        let ok = await git(['-c', 'core.editor=true', 'rebase', '--update-refs', '--onto', base, base], dir).then(
-          () => true,
-          orConflict,
-        )
-        for (
-          let tries = 0;
-          !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim();
-          tries++
-        ) {
-          await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
-          ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, orConflict)
-        }
-        if (!ok) {
-          phase(chain.length - 1, 'resolving')
-          await onConflict(chain.at(-1)!.number)
-        }
-        const out = await Promise.all(names.map((n) => git(['rev-parse', n])))
-        // the result must be a chain on the new base, or nothing is pushed
-        if (
-          !(await isAnc(base, out[0])) ||
-          !(await Promise.all(out.slice(1).map((o, i) => isAnc(out[i], o)))).every(Boolean)
-        )
-          throw new Error('the one-pass rebase did not leave a chain on the base; nothing was pushed')
-        for (const [i, p] of chain.entries()) {
-          log({ kind: 'text', text: `#${p.number} ${out[i] === old[i] ? 'already on its base' : 'rebased'}` })
-          phase(i, out[i] === old[i] ? 'unchanged' : 'rebased')
-        }
-        return out
-      } finally {
-        await git(['checkout', '-q', '--detach'], dir).catch(() => {})
-        for (const n of names) await git(['branch', '-D', n]).catch(() => {})
-      }
-    }
-    if (!linear)
-      for (const [i, p] of chain.entries()) {
-        phase(i, 'rebasing')
-        await git(['checkout', '-q', '--detach', tip[i]], dir)
-        const onto = i === 0 ? (keepBottom ? old[0] : `origin/${p.base}`) : fresh[i - 1]
-        // its own commits start where it was built: the PR below as on GitHub, or (restacked) that PR's side branch
-        // (a PR beside the line, being straightened: from its own base on GitHub, the PR whose branch it sits on)
-        const below = chain.findIndex((x) => x.head === p.base)
-        const upstream =
-          i === 0 ? (keepBottom ? old[0] : `origin/${p.base}`) : old[below >= 0 && below < i ? below : i - 1]
-        let ok = await git(['-c', 'core.editor=true', 'rebase', '--onto', onto, upstream], dir).then(
-          () => true,
-          orConflict,
-        )
-        // stopped with nothing actually conflicted: a stale view of the files, not a conflict. Refresh and go on, a few times.
-        for (
-          let tries = 0;
-          !ok && tries < 3 && !(await git(['diff', '--name-only', '--diff-filter=U'], dir).catch(() => 'x')).trim();
-          tries++
-        ) {
-          log({
-            kind: 'text',
-            text: `#${p.number}: git stopped without a conflict; refreshing its view of the files and continuing`,
-          })
-          await git(['update-index', '-q', '--refresh'], dir).catch(() => {})
-          ok = await git(['-c', 'core.editor=true', 'rebase', '--continue'], dir).then(() => true, orConflict)
-        }
-        if (!ok) {
-          phase(i, 'resolving')
-          await onConflict(p.number)
-        }
-        // whatever happened above, the result must sit on its new base, or nothing is pushed
-        if (
-          !(await git(['merge-base', '--is-ancestor', onto, 'HEAD'], dir).then(
-            () => true,
-            () => false,
-          ))
-        )
-          throw new Error(`#${p.number} did not end up on its base; nothing was pushed`)
-        fresh.push(await git(['rev-parse', 'HEAD'], dir))
-        phase(i, fresh[i] === old[i] ? 'unchanged' : 'rebased')
-        log({
-          kind: 'text',
-          text: `#${p.number} ${fresh[i] === old[i] ? 'already on its base' : `rebased onto ${i === 0 ? `origin/${p.base}` : `#${chain[i - 1].number}`}`}`,
-        })
-      }
+    chain.forEach((_, i) => phase(i, fresh[i] === old[i] ? 'unchanged' : 'rebased'))
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
-    if (moved.length && !push) {
-      // held: the rebased commits stay in the clone under a ref of their own, and Publish pushes them (landStack starts from them)
+    if (moved.length && !o.push) {
+      // held: the rebased commits stay in the clone under a ref of their own, and Publish pushes them (landFixes starts from them)
       for (const m of moved) {
-        await git(['update-ref', `refs/concierge/rebased/${m.p.number}`, m.to])
+        await git(['fetch', '-q', '-f', dir, `refs/heads/${m.p.head}:refs/concierge/rebased/${m.p.number}`])
         for (const x of Object.values(state.prs))
           if (config.repos[x.repo] === repo && x.number === m.p.number) x.rebased = { from: m.from, to: m.to }
       }
       save()
     } else if (moved.length) {
       all('pushing')
-      await git([
-        'push',
-        '-q',
-        '--atomic',
-        'origin',
-        ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
-        ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`),
-      ])
+      // the lease is the head Concierge last saw; the rebase started from what GitHub has now (old): they differ when someone pushed in between
+      await pushLeased(
+        dir,
+        chain,
+        chain.map((p, i) => p.headSha || old[i]),
+        fresh,
+      )
       movedTo(repo, moved)
     }
     all('landed')
     // your checkout follows GitHub even when nothing moved now (an earlier rebase may have left it behind)
+    await git(['fetch', '-q', 'origin', ...chain.map((p) => p.head)])
     await syncLocal(
       repo,
       chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })),
       git,
       log,
     )
-    await syncGhStack(repo, chain, fresh, git, log)
     // where each branch was: a port you'd rather not keep goes back with git push --force-with-lease origin <old>:<branch>
-    if (moved.length && !push)
+    if (moved.length && !o.push)
       return `rebased here, not pushed yet: ${moved.map((m) => `#${m.p.number}`).join(', ')}. Publish pushes ${moved.length === 1 ? 'it' : 'them'}`
     return moved.length
       ? `rebased and pushed ${moved.map((m) => `#${m.p.number} (was ${m.from.slice(0, 9)})`).join(', ')}`
       : 'already up to date'
-  } finally {
-    if (!inPool(dir)) await git(['worktree', 'remove', '--force', dir]).catch(() => {})
   }
+  const run = (rebasing.get(repo) ?? Promise.resolve()).catch(() => {}).then(go)
+  rebasing.set(repo, run)
+  return run
 }
-
-/** Has anyone reviewed this PR? Then its history is someone's reference point: it takes new commits by merge, never a rewrite. */
-export const reviewed = (p: Pick<Pr, 'seenReviews' | 'reviewDecision'>) =>
-  (p.seenReviews?.length ?? 0) > 0 || p.reviewDecision === 'APPROVED' || p.reviewDecision === 'CHANGES_REQUESTED'
-
-/**
- * After a push into a stack: every branch above the one that moved must contain the new tip below it. The bottom
- * stays where it is. A reviewed PR merges the branch below in (a plain fast-forward push, so its reviewers keep their
- * history); one nobody reviewed yet is rebased onto it. Works in a detached throwaway worktree, then pushes every moved
- * branch in one atomic push with lease, and brings your checkout and gh stack's record along.
- */
-// apply: Publish's step on a PR once it has the branch below (landStack): its pending fixes go on top
-export async function alignChain(
-  repo: string,
-  dir: string,
-  chain: { number: number; base: string; head: string; merge: boolean }[],
-  onConflict: (n: number, how: 'rebase' | 'merge') => Promise<void>,
-  log: Log = () => {},
-  apply?: { has: (i: number) => boolean; go: (i: number) => Promise<void> },
-) {
-  const git = (args: string[], cwd = repo) => step(log, 'git', cwd === dir ? [...STAT_SAFE, ...args] : args, cwd)
-  const contains = (a: string, b: string) =>
-    git(['merge-base', '--is-ancestor', a, b], dir).then(
-      () => true,
-      () => false,
-    )
-  await git(['fetch', '-q', 'origin', ...new Set(chain.map((p) => p.head))])
-  const old = await Promise.all(chain.map((p) => git(['rev-parse', `origin/${p.head}`])))
-  if (inPool(dir)) {
-    await abortStopped(git, dir)
-    await git(['checkout', '-q', '-f', '--detach', old[0]], dir)
-  } else {
-    mkdirSync(dirname(dir), { recursive: true })
-    await clearWorktree(git, dir)
-    await git(['worktree', 'add', '-q', '--detach', dir, old[0]])
-  }
-  try {
-    const fresh: string[] = []
-    for (const [i, p] of chain.entries()) {
-      const below = fresh[i - 1],
-        fixes = !!apply?.has(i)
-      const settled = i === 0 || (await contains(below, old[i]))
-      if (settled && !fixes) {
-        fresh.push(old[i])
-        continue
-      }
-      await git(['checkout', '-q', '--detach', old[i]], dir)
-      if (settled) {
-        await apply!.go(i)
-        fresh.push(await git(['rev-parse', 'HEAD'], dir))
-        continue
-      }
-      const how = p.merge ? 'merge' : 'rebase'
-      // where this branch's own commits start: the tip of the branch below from before it moved. Moved in this run: its
-      // old tip. Moved before (the push that started this): the remote's reflog knows its earlier tip (--fork-point).
-      // A plain merge-base would reach back past the old copies of the commits below and replay them on their new copies.
-      const from = async () =>
-        fresh[i - 1] !== old[i - 1]
-          ? old[i - 1]
-          : (await git(['merge-base', '--fork-point', `refs/remotes/origin/${chain[i - 1].head}`, old[i]]).catch(
-              () => '',
-            )) || (await git(['merge-base', old[i], below], dir))
-      // (a merge's message is the one git writes itself, which commit linters let through)
-      const ok = await (
-        p.merge
-          ? git(
-              [
-                '-c',
-                'core.editor=true',
-                'merge',
-                '--no-ff',
-                '--no-edit',
-                '-m',
-                `Merge branch '${chain[i - 1].head}' into ${p.head}`,
-                below,
-              ],
-              dir,
-            )
-          : git(['-c', 'core.editor=true', 'rebase', '--onto', below, await from()], dir)
-      ).then(() => true, orConflict)
-      if (!ok) await onConflict(p.number, how)
-      if (!(await contains(below, 'HEAD')))
-        throw new Error(`#${p.number} did not end up with the branch below it; nothing was pushed`)
-      if (fixes) await apply!.go(i)
-      fresh.push(await git(['rev-parse', 'HEAD'], dir))
-      log({
-        kind: 'text',
-        text: `#${p.number} ${p.merge ? 'merged' : 'rebased onto'} #${chain[i - 1].number}${p.merge ? ' in (it has reviews, so its history stays)' : ' (nobody reviewed it yet)'}`,
-      })
-    }
-    const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
-    if (moved.length) {
-      await git([
-        'push',
-        '-q',
-        '--atomic',
-        'origin',
-        ...moved.map((m) => `--force-with-lease=refs/heads/${m.p.head}:${m.from}`),
-        ...moved.map((m) => `${m.to}:refs/heads/${m.p.head}`),
-      ])
-      movedTo(repo, moved)
-    }
-    // your local branches follow before it returns (a ref move each); gh stack's record (network) after
-    await syncLocal(
-      repo,
-      chain.map((p, i) => ({ branch: p.head, from: old[i], to: fresh[i] })),
-      git,
-      log,
-    )
-    void syncGhStack(repo, chain, fresh, git, log).catch(() => {})
-    return moved.length
-      ? `${moved.map((m) => `#${m.p.number}`).join(', ')} now ${moved.length === 1 ? 'has' : 'have'} the branch below`
-      : 'already aligned'
-  } finally {
-    if (!inPool(dir)) await git(['worktree', 'remove', '--force', dir]).catch(() => {})
-  }
-}
-
 // whether the pipeline lets the align move a stack (index.ts sets it: pipeline.ts alignable, on a fresh look at its side
 // branches). Until it is set, nothing aligns
 let mayAlign: (chain: Pr[]) => Promise<boolean> = async () => false
@@ -1620,20 +1238,7 @@ export function alignStacks(prs: Pr[]) {
             top,
             'align-stack',
             'Aligning the stack after a push',
-            (log) =>
-              pooled(config.repos[top.repo], chain, (dir) =>
-                alignChain(
-                  config.repos[top.repo],
-                  dir,
-                  // always a rebase, never a merge commit, reviewed or not: the person's rule for every branch (gh stack's way)
-                  chain.map((x) => ({ number: x.number, base: x.base, head: x.head, merge: false })),
-                  (n, how) => {
-                    log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
-                    return resolveConflicts(dir, top.id, log, how)
-                  },
-                  log,
-                ),
-              ),
+            (log) => restackChain(config.repos[top.repo], chain, log, { trunk: false, push: true }),
             others,
           ).then(() => {
             save()
@@ -1643,69 +1248,6 @@ export function alignStacks(prs: Pr[]) {
   }
 }
 
-/**
- * What a chain of PRs built on each other needs on GitHub's side: nothing when GitHub lists them all in one stack;
- * `link` when some aren't in any stack and the rest are in one at most, and every PR is yours (clear-cut); `ask`
- * otherwise (someone else's PR in it, or two stacks). `wait` until each one's GitHub stack has been read.
- */
-export function stackLink(chain: Pick<Pr, 'ghStack'>[], allMine: boolean): 'ok' | 'link' | 'ask' | 'wait' {
-  if (chain.some((p) => p.ghStack === undefined)) return 'wait'
-  const stacks = new Set(chain.flatMap((p) => (p.ghStack ? [p.ghStack.number] : [])))
-  if (chain.every((p) => p.ghStack) && stacks.size === 1) return 'ok'
-  if (!chain.some((p) => !p.ghStack)) return 'ask' // every one is in a stack, just not the same one
-  return allMine && stacks.size <= 1 ? 'link' : 'ask'
-}
-
-/** The PRs of a tree that grew from one bottom (two PRs on one base): yours, open, ordered into one line by number
- *  (ADRs, opened first, then the builds). ponytail: by number; a hand-picked order when a tree needs one. */
-export function treeOf(p: Pr): Pr[] {
-  const bottom = p.stack?.[0]?.number
-  if (!bottom) return []
-  return Object.values(state.prs)
-    .filter((x) => x.repo === p.repo && x.mine && !x.closed && x.stack?.[0]?.number === bottom)
-    .sort((a, b) => a.number - b.number)
-}
-export const isTree = (line: Pr[]) => line.slice(1).some((x, i) => x.base !== line[i].head)
-
-/** Straighten a tree into one line: each PR rebased onto the one before it (the bottom stays), pushed with lease in one
- *  atomic push, each PR's base set to the one below on GitHub, then the line linked as one stack. You confirmed it. */
-const straighten = (line: Pr[], mirror: string[]) =>
-  track(
-    line.at(-1)!,
-    'straighten-stack',
-    `Restack into one line (${line.length})`,
-    async (log) => {
-      const repo = config.repos[line[0].repo],
-        top = line.at(-1)!
-      const r = await pooled(repo, line, (d) =>
-        rebaseChain(
-          repo,
-          d,
-          line,
-          (n) => {
-            log({ kind: 'text', text: `#${n} has conflicts: the agent is resolving them` })
-            return resolveConflicts(d, top.id, log)
-          },
-          log,
-          () => {},
-          true,
-        ),
-      )
-      for (const [i, x] of line.entries())
-        if (i && x.base !== line[i - 1].head) {
-          await step(log, 'gh', ['pr', 'edit', String(x.number), '-R', x.repo, '--base', line[i - 1].head])
-          x.base = line[i - 1].head
-        }
-      await step(log, 'gh', ['stack', 'link', ...line.map((x) => String(x.number))], repo)
-      for (const x of line) {
-        restack(x.id)
-        x.unlinked = false
-      }
-      return `${r}; ${line.map((x) => `#${x.number}`).join(' → ')} are one stack`
-    },
-    [...line.slice(0, -1).map((x) => x.id), ...mirror],
-  )
-
 const linkTried = new Map<string, string>()
 const linkChain = (top: Pr, chain: Pr[], label: string) =>
   track(
@@ -1713,54 +1255,56 @@ const linkChain = (top: Pr, chain: Pr[], label: string) =>
     'link-stack',
     label,
     async (log) => {
-      // PR numbers, bottom to top: gh stack adds the missing ones to the stack (creating it when there is none) and never removes any
-      await step(log, 'gh', ['stack', 'link', ...chain.map((x) => String(x.number))], config.repos[top.repo])
+      // PR numbers, bottom to top: the Stacks API makes the stack, or adds the missing ones on top of the one that holds the lower PRs
+      const said = await linkStack(
+        top.repo,
+        chain.map((x) => x.number),
+      )
       for (const x of chain) {
         restack(x.id)
         x.unlinked = false
       } // read the stack again on the next sync
-      return `${chain.map((x) => `#${x.number}`).join(', ')} are one stack on GitHub`
+      return said
     },
     chain.slice(0, -1).map((x) => x.id),
   )
 
 /**
- * Your PRs built on each other that GitHub doesn't list as one stack: linked now when it is clear-cut, else marked
- * `unlinked` (an alert and a "Link into stack" action). Returns the ones newly marked. Called after each poll.
+ * Your PRs built on each other that GitHub doesn't list as one stack (`builtOn`, read with the stacks): linked now when
+ * every PR in the chain is yours, else marked `unlinked` (an alert and a "Link into stack" action). Returns the ones newly
+ * marked. Called after each poll.
  */
 export function linkStacks(prs: Pr[]): Pr[] {
   const asked: Pr[] = [],
-    done = new Set<string>()
-  for (const p of prs) {
-    if (!p.mine || p.closed || !p.stack || !config.repos[p.repo]) continue
-    const key = `${p.repo}:${p.stack[0].number}`
-    if (done.has(key)) continue
-    done.add(key)
-    const chain = p.stack.map(tracked).filter((x): x is Pr => !!x && !x.closed)
-    if (chain.length !== p.stack.length) continue
-    const need = stackLink(chain, !!myStack(p))
-    if (need === 'ok') for (const x of chain) x.unlinked = false // linked since, here or elsewhere
-    if (need === 'ask') {
-      for (const x of chain)
-        if (!x.ghStack && !x.unlinked) {
-          x.unlinked = true
-          asked.push(x)
-        }
+    ask = (x: Pr) => {
+      if (!x.unlinked) {
+        x.unlinked = true
+        asked.push(x)
+      }
     }
-    if (need !== 'link' || chain.some(busy) || !checkedOut(p.repo)) continue // linking runs in the checkout
-    const heads = chain.map((x) => x.number).join()
-    if (linkTried.get(key) === heads) continue
+  for (const p of prs) if (!p.builtOn) p.unlinked = false // linked since, here or elsewhere
+  // a chain is worked from its top: a PR lower in it is the same chain
+  for (const p of prs.filter(
+    (x) => x.builtOn && !prs.some((q) => q !== x && q.builtOn?.includes(x.number) && q.repo === x.repo),
+  )) {
+    if (!p.mine || p.closed || !config.repos[p.repo]) continue
+    const chain = p.builtOn!.map((n) => tracked({ repo: p.repo, number: n }))
+    if (chain.some((x) => !x || x.closed)) continue // a PR we don't track: not guessed at
+    const full = chain as Pr[],
+      key = `${p.repo}:${full[0].number}`,
+      heads = full.map((x) => x.number).join()
+    if (!full.every((x) => x.mine) || linkTried.get(key) === heads) {
+      for (const x of full) if (x.builtOn) ask(x)
+      continue
+    }
+    if (full.some(busy)) continue
     // linking writes to GitHub: while publishing is off it is offered (Link into stack, your click) instead of done
     if (!mayAuto(`link:${key}`, `linking the stack ${key} on GitHub`)) {
-      for (const x of chain)
-        if (!x.ghStack && !x.unlinked) {
-          x.unlinked = true
-          asked.push(x)
-        }
+      for (const x of full) ask(x)
       continue
     }
     linkTried.set(key, heads)
-    void linkChain(chain.at(-1)!, chain, 'Linking the stack on GitHub').then(() => {
+    void linkChain(full.at(-1)!, full, 'Linking the stack on GitHub').then(() => {
       save()
       bus.emit('change')
     })

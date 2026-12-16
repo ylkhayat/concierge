@@ -8,7 +8,7 @@ export const SIDE = 'concierge/fix/'
 /** The side branch that holds an agent's fixes for a PR's branch until they land. */
 export const sideOf = (head: string) => `${SIDE}${head}`
 // a PR's fixes waiting for Publish, kept in the clone and never pushed by an agent: every worktree of the clone sees it, and
-// Publish's land takes them all in one coordinated push, bottom first (actions.ts rebaseChain)
+// Publish's land takes them all in one coordinated push, bottom first (actions.ts landStack)
 export const FIX_REF = 'refs/concierge/fix/'
 export const fixRef = (head: string) => `${FIX_REF}${head}`
 

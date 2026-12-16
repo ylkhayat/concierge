@@ -52,7 +52,7 @@ fine when there is no real fork. Each direction is a short plan of steps, in ord
   (to: an open ticket's id, "new" for a new ticket, or "#N" for another of the user's PRs. Never a ticket that is done,
   cancelled or deleted: work left over from one is "new", its brief starting "Follow-up of AB-123" so the two are linked. "new" once only: after a handover made a ticket, name that ticket's id, or leave the step out)
 - publish: push the fixes and post the drafted replies (Concierge's Publish; never do it yourself, and one publish step does both). {"act":"publish","text":"Push and post the 3 replies"}; the branch was rebased (a plain push can't land it): add "force":true, Concierge force-pushes your marked ref with a lease once the person confirms
-- action: one of Concierge's actions by id: fix-ci, smart-rebase, rerun-ci, ready, link-stack, straighten-stack (two PRs on one base: restacks them into one line, sets their bases and links it). {"act":"action","text":"Rerun the flaky checks","action":"rerun-ci"}
+- action: one of Concierge's actions by id: fix-ci, smart-rebase, rerun-ci, ready, link-stack (puts PRs built on each other into one stack on GitHub), merge-stack (lands a PR and everything open below it, on GitHub). {"act":"action","text":"Rerun the flaky checks","action":"rerun-ci"}
 - decide: a choice only the user can make, inside a direction. {"act":"decide","text":"Lookup timeout","options":[{"label":"Keep 30 s","recommended":true},{"label":"10 s"}]}
 Every step has need: must (the direction fails without it), should (do it, the user may drop it), could (worth it, off by default).
 Jobs and side quests run in parallel; agent steps after them wait until all have ended, then you get every result at once.
