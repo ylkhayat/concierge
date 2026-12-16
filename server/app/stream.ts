@@ -1,4 +1,3 @@
-// --- the live stream's memory: the last patches sent, numbered, so a page that comes back after a drop (a laptop that
 import { HOOKS_DIR } from '../gate.ts'
 import { stat, writeFile } from 'node:fs/promises'
 import { stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from '../background.ts'
@@ -8,6 +7,7 @@ import { promisify } from 'node:util'
 import { type Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { live } from '../live.ts'
+import { createLog, startBeat } from '../eventLog.ts'
 import { resumeInterrupted, runAction } from '../actions.ts'
 import { forgetTickets } from '../linear.ts'
 import { alertAs, alerts, condition } from '../alerts.ts'
@@ -57,23 +57,25 @@ import { forgetMachine } from './webhookSetup.ts'
 import { app } from './works.ts'
 import { replicaExtras } from '../replica.ts'
 
-// slept, a network blip) is sent what it missed instead of both whole lists again. The number restarts with the server
-// (`boot` says which run of it a number is from): a page with another run's number gets the whole lists.
-export const boot = Math.random().toString(36).slice(2, 8)
-export let patchSeq = 0
-export const sent: { n: number; event: 'prs-patch' | 'exec-patch'; data: string }[] = []
-export const recordPatch = (event: 'prs-patch' | 'exec-patch', data: string): string => {
-  sent.push({ n: ++patchSeq, event, data })
-  if (sent.length > 400) sent.shift()
-  return `${boot}:${patchSeq}`
-}
-/** The patches after the one a page last got, or undefined when they can't all be given (another run of the server, or too long ago). */
-export function missedSince(lastId: string | undefined): typeof sent | undefined {
-  const [b, raw] = (lastId ?? '').split(':'),
-    n = Number(raw)
-  if (b !== boot || !Number.isInteger(n) || n > patchSeq) return undefined
-  if (n === patchSeq) return []
-  return sent.length && sent[0].n <= n + 1 ? sent.filter((x) => x.n > n) : undefined
+// the live stream's memory (eventLog.ts): the patches and 'stale' events it sent, numbered, so a page that comes back
+// after a drop is sent only what it missed (or told to start over: 'resync')
+export const log = createLog({ max: 1000 })
+export const boot = log.boot
+export const recordPatch = (event: 'prs-patch' | 'exec-patch', data: string): string => log.record(event, data)
+// what changed, by API path: gathered for a moment so a burst of saves is one message, said once to every page, and
+// remembered like a patch (a page that missed it reads those paths again)
+const staleSubs = new Set<(data: string, id: string) => void>()
+let stalePending = new Set<string>(),
+  staleFlush: ReturnType<typeof setTimeout> | undefined
+const onStale = (paths: string[]) => {
+  for (const x of paths) stalePending.add(x)
+  staleFlush ??= setTimeout(() => {
+    staleFlush = undefined
+    const data = JSON.stringify([...stalePending])
+    stalePending = new Set()
+    const id = log.record('stale', data)
+    for (const send of staleSubs) send(data, id)
+  }, 250)
 }
 
 export const prsHub = (() => {
@@ -241,6 +243,7 @@ export async function signedInHere(account = 'claude') {
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startStream() {
+  live.on('stale', onStale)
   // a PR's description, when you open it: kept out of the live list, which every change sends to every page
   app.get('/prs/:id/body', (c) => {
     const p = state.prs[c.req.param('id')]
@@ -299,22 +302,9 @@ export function startStream() {
         void stream.writeSSE({ event, data })
       }
       // first, this stream's id: the page reads its feeds with it, which is how it says which ones it follows
-      await stream.writeSSE({ event: 'hello', data: sid })
+      await stream.writeSSE({ event: 'hello', data: sid, retry: 1000 }) // (a drop is tried again in 1 s, not the browser's 3)
       const sendAlerts = () => stream.writeSSE({ event: 'alerts', data: JSON.stringify(alerts()) })
-      // what changed, by API path: gathered for a moment so a burst of saves is one message
-      let pending = new Set<string>(),
-        flush: ReturnType<typeof setTimeout> | undefined
-      const onStale = (paths: string[]) => {
-        for (const x of paths) pending.add(x)
-        flush ??= setTimeout(() => {
-          flush = undefined
-          const out = [...pending]
-          pending = new Set()
-          void stream.writeSSE({ event: 'stale', data: JSON.stringify(out) })
-        }, 250)
-      }
-      live.on('stale', onStale)
-      bus.on('alerts', sendAlerts)
+      const sendStale = (data: string, id: string) => void stream.writeSSE({ event: 'stale', id, data })
       everyPage.add(same)
       // joining the lists first: each is brought up to date as it is joined (and what that changed is numbered like any
       // patch), so what this page missed is known before anything is sent to it
@@ -323,39 +313,46 @@ export function startStream() {
         board = execHub.join(execPatch)
       for (const p of list) if (a.has(p.repo)) hiddenPrs.add(p.id)
       for (const t of board.tickets) if (t.repo && a.has(t.repo)) hiddenTickets.add(t.id)
-      const missed = missedSince(c.req.header('last-event-id'))
-      if (missed) {
-        // back after a drop, and everything since is still remembered: only that, in order, in one go (nothing new can come between)
-        for (const m of missed) {
-          if (m.event === 'prs-patch') patch(m.event, m.data, `${boot}:${m.n}`)
-          else execPatch(m.data, `${boot}:${m.n}`)
+      // back after a drop? the id of the last thing it got: the browser says it by itself when it retries (the header),
+      // and the shared worker, which opens a new stream, says it as ?last=
+      const catchup = log.since(c.req.query('last') ?? c.req.header('last-event-id'))
+      if (catchup.kind === 'replay') {
+        // everything since is still remembered: only that, in order, in one go (nothing new can come between: this
+        // is all one turn, and the page is only added to the live senders after it)
+        const stale = new Set<string>()
+        for (const m of catchup.events) {
+          if (m.event === 'prs-patch') patch(m.event, m.data, log.idOf(m.n))
+          else if (m.event === 'exec-patch') execPatch(m.data, log.idOf(m.n))
+          else for (const x of JSON.parse(m.data) as string[]) stale.add(x)
         }
+        if (stale.size) sendStale(JSON.stringify([...stale]), log.last())
       } else {
-        // the whole lists once; from here on the hubs send this page patches. The number says where the patches go on from
-        await stream.writeSSE({
+        // the whole lists once; from here on the hubs send this page patches. The id says where the patches go on from.
+        // A page that held an id and gets here is told first, so it reads the rest again as well ('resync')
+        if (catchup.kind === 'resync') void stream.writeSSE({ event: 'resync', data: catchup.why })
+        void stream.writeSSE({
           event: 'prs',
-          id: `${boot}:${patchSeq}`,
+          id: log.last(),
           data: JSON.stringify(list.filter((p) => !hiddenPrs.has(p.id))),
         })
-        await stream.writeSSE({
+        void stream.writeSSE({
           event: 'exec',
-          id: `${boot}:${patchSeq}`,
+          id: log.last(),
           data: JSON.stringify(
             self ? { ...board, tickets: board.tickets.filter((t) => !hiddenTickets.has(t.id)) } : board,
           ),
         })
       }
+      staleSubs.add(sendStale)
       await stream.writeSSE({ event: 'health', data: JSON.stringify(healthView()) })
       await sendAlerts()
-      const tick = setInterval(() => {
-        stream.writeSSE({ event: 'ping', data: '' })
-      }, 4000)
+      // a word every 20 s, so a proxy doesn't close a quiet stream and the page can tell it is alive
+      const stopBeat = startBeat(() => stream.writeSSE({ event: 'ping', data: '' }))
       await new Promise<void>((resolve) => stream.onAbort(resolve))
-      clearInterval(tick)
+      stopBeat()
+      staleSubs.delete(sendStale)
       prsHub.leave(patch)
       bus.off('alerts', sendAlerts)
-      live.off('stale', onStale)
-      if (flush) clearTimeout(flush)
       execHub.leave(execPatch)
       everyPage.delete(same)
       streams.delete(sid)

@@ -16,6 +16,7 @@ import {
   type PrView,
   type TicketView,
 } from './lib.ts'
+import { offlineGate } from './liveCore.ts'
 import { byFeed, grown, merged, patched, type Patch } from './liveState.ts'
 import { queryClient, staleAll, staleNow } from './query.ts'
 import { useScope } from './scope.ts'
@@ -74,12 +75,10 @@ function liveEvents(
 function connect(scope: string | undefined): () => void {
   const es = liveEvents(scope)
   staleNow(['/runs']) // what was read in the other scope
-  let dropped = false
-  es.onopen = () => put(LIVE.connected, true)
-  es.onerror = () => {
-    dropped = true
-    put(LIVE.connected, false)
-  }
+  // up at once, down only if it lasts: a stream that comes back within a couple of seconds never shows Offline
+  const link = offlineGate((up) => put(LIVE.connected, up))
+  es.onopen = () => link.up()
+  es.onerror = () => link.down()
   es.addEventListener('prs', (e) => put(LIVE.prs, JSON.parse(e.data) as PrView[])) // the whole list, when this page connects
   // then only what changed: the PRs that did, the ones that went, and the list's order
   es.addEventListener('prs-patch', (e) => {
@@ -138,15 +137,12 @@ function connect(scope: string | undefined): () => void {
     streamId = (e as MessageEvent<string>).data
     refollow()
   })
-  // back after a drop (a restart, a slow server): the lists come in again by themselves, the open feeds are read again,
-  // and every read on screen too, since what the server said changed while this page wasn't listening is lost
-  es.addEventListener('open', () => {
-    refollow()
-    if (dropped) {
-      dropped = false
-      staleAll()
-    }
-  })
+  // back after a drop: the stream resumed where it stopped (the server sent the patches missed, and what changed), and the
+  // open feeds are read again, since the lines said meanwhile aren't remembered
+  es.addEventListener('open', refollow)
+  // the server couldn't resume it (it restarted, or the drop was long): the lists come in whole, and every read on screen
+  // is read again too, since what the server said changed while this page wasn't listening is lost
+  es.addEventListener('resync', staleAll)
   // something was just said to an agent: the open feeds read again, whatever the live stream is doing
   const reread = () => {
     for (const id of onScreen.keys()) void readFeed(id).catch(() => {})
@@ -154,6 +150,7 @@ function connect(scope: string | undefined): () => void {
   addEventListener('feed-reread', reread)
   return () => {
     es.close()
+    link.stop()
     if (flush) clearTimeout(flush)
     removeEventListener('feed-reread', reread)
   }
