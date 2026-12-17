@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { BoardOp } from '../../../shared/board.ts'
 import type { Exchange } from './board.ts'
-import { chipsOf, chipsOfExchange, keysOf, touchedBy, turnsOf } from './chat.ts'
+import { chipsOf, chipsOfExchange, keysOf, laneOf, touchedBy, turnsOf } from './chat.ts'
 
 const x = (o: Partial<Exchange> & { key: string }): Exchange => ({
   n: 1,
@@ -96,4 +96,19 @@ test('chips: the agent’s own drawing wins; without one the words’ derived ch
 test('keysOf: where an operation acts', () => {
   assert.deepEqual(keysOf({ op: 'box', id: 'n', in: 'p', title: 't' }), ['n'])
   assert.deepEqual(keysOf({ op: 'link', from: 'a', to: 'b' }), ['a', 'b'])
+})
+
+test('lane: status lines stand between the turns by time, after a turn of the same moment', () => {
+  const turns = turnsOf([
+    x({ key: 'a', reply: 'ok', at: '2026-12-16T10:00:00Z' }),
+    x({ key: 'b', reply: 'ok', at: '2026-12-16T12:00:00Z' }),
+  ])
+  const rows = laneOf(turns, [
+    { key: 'e1', at: '2026-12-16T11:00:00Z', icon: 'push', label: 'Pushed' },
+    { key: 'e2', at: '2026-12-16T10:00:00Z', icon: 'ci-red', label: 'CI red' },
+  ])
+  assert.deepEqual(
+    rows.map((r) => (r.kind === 'turn' ? r.turn.key : r.key)),
+    ['a', 'e2', 'e1', 'b'],
+  )
 })

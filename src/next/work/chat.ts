@@ -137,3 +137,29 @@ export const chipsOfExchange = (
 
 /** The boxes a set of chips touched, each once: what pulses when the reply that made them arrives live. */
 export const touchedBy = (chips: Chip[]): string[] => [...new Set(chips.flatMap((c) => c.keys))]
+
+/** What is said in the lane: the turns, and between them the quiet status lines (a push, the checks, comments), by time. */
+export type Row =
+  { kind: 'turn'; at: string; turn: Turn } | { kind: 'event'; at: string; key: string; icon: string; label: string }
+export function laneOf(turns: Turn[], events: { key: string; at: string; icon: string; label: string }[]): Row[] {
+  const rows: Row[] = [
+    ...turns.map((turn): Row => ({ kind: 'turn', at: turn.at, turn })),
+    ...events.map((e): Row => ({ kind: 'event', ...e })),
+  ]
+  // (stable: a status at the same moment as a turn comes after it)
+  return rows
+    .map((r, i) => [r, i] as const)
+    .sort(([a, i], [b, j]) => Date.parse(a.at) - Date.parse(b.at) || i - j)
+    .map(([r]) => r)
+}
+/** The checkpoint icons that are status, not talk. */
+export const STATUS_ICONS = new Set([
+  'push',
+  'ci-red',
+  'ci-green',
+  'comments',
+  'approved',
+  'merged',
+  'rebase',
+  'publish',
+])
