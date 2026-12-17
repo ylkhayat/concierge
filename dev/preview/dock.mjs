@@ -107,7 +107,13 @@ check('one textarea, owned by the PR page', s.n === 1 && s.owner === 'work:acme/
 await ev(`(window.__ta = document.querySelector('textarea[data-composer]'), 0)`)
 const base = (await state()).replies // (the page's own reads at load: what the checks count against)
 
-// type anywhere: shortcuts win
+// type anywhere: shortcuts win. (A Board tour showing holds the keys, by design: the mock keeps the answers earlier runs asked for,
+// and a PR with an answer opens on its tour, so end it first; the rule itself is in dock.test.ts 'never over ... a tour'.)
+if (await ev(`!!document.querySelector('[data-touring]')`)) {
+  await esc()
+  await sleep(300)
+  check('a tour that opened with the page ends on Esc', !(await ev(`!!document.querySelector('[data-touring]')`)))
+}
 await ev(`document.activeElement.blur()`)
 await key('j')
 s = await state()
