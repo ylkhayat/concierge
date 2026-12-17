@@ -9,7 +9,7 @@
 // Not in hosts/, where every .json is a machine's heartbeat.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { EVENTS, HOOK_PATH } from './hooks.ts'
+import { EVENTS, HOOK_PATH, LEGACY_PATH } from './hooks.ts'
 
 export const FUNNEL_PORT = 8443 // Funnel allows 443, 8443 and 10000; 443 is the app's (tailnet only)
 
@@ -129,7 +129,11 @@ export async function connectRepo(call: Call, repo: string, url: string, secret:
       }
     if (list.status >= 400)
       return { repo, ok: false, problem: 'error', text: `GitHub ${list.status}: ${list.json.message ?? ''}`.trim() }
-    const same = (Array.isArray(list.json) ? list.json : []).find((h) => h.config?.url === url)
+    // the one already there is the same webhook under either name of the door (/hooks/github or /hooks): moved to `url`, never doubled
+    const alias = (u: string | undefined) => u?.replace(new RegExp(`${LEGACY_PATH}$|${HOOK_PATH}$`), '')
+    const same = (Array.isArray(list.json) ? list.json : []).find(
+      (h) => h.config?.url === url || (alias(h.config?.url) !== undefined && alias(h.config?.url) === alias(url)),
+    )
     const w = same
       ? await call<{ id: number }>('PATCH', `/repos/${repo}/hooks/${same.id}`, hookBody(url, secret))
       : await call<{ id: number }>('POST', `/repos/${repo}/hooks`, hookBody(url, secret))
