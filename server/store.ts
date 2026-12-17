@@ -43,6 +43,7 @@ export type Job = {
   prompt?: string // follow-up instruction for post/approve, sent with --resume
   sessionId: string
   provider?: import('./providers.ts').ProviderId // who runs its session (none: Claude); a resume stays with it
+  pick?: import('./modelChoice.ts').Pick // a model picked by hand for this run only (modelChoice.ts): gone with the run
   tokens?: { input: number; output: number } // what its last run read and wrote
   reviewDone?: boolean // the review/revise run finished for headSha; survives follow-up jobs
   roundAt?: string // when this review/revise round started; follow-ups (fix, push, reply) keep it
@@ -169,6 +170,7 @@ export type ExecRun = {
   machine?: string // where it last ran (machines.ts): a follow-up goes back there, to its worktree and session
   sessionId: string
   provider?: import('./providers.ts').ProviderId // who runs its session (none: Claude); a resume stays with it
+  pick?: import('./modelChoice.ts').Pick // a model picked by hand for this run only (modelChoice.ts): gone with the run
   tokens?: { input: number; output: number } // what its last run read and wrote
   state: JobState
   auto?: boolean

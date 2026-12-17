@@ -67,7 +67,8 @@ import {
 } from '../store.ts'
 import { planNote } from '../router.ts'
 import { skillsNote } from '../orgSkills.ts'
-import { accountOf, providerFor, tokensOf } from '../providers.ts'
+import { accountOf, PICK_FLAG, providerFor, tokensOf } from '../providers.ts'
+import { takenPick } from '../modelChoice.ts'
 import { stateEpoch, transition } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
@@ -156,6 +157,8 @@ export function enqueueExec(
     prs: [],
     stack: [],
   }
+  const picked = action?.said ? takenPick() : undefined // a model picked by hand for the message that started this run (modelChoice.ts)
+  if (picked) run.pick = picked
   state.execs[run.id] = run
   transition(
     'exec',
@@ -554,6 +557,7 @@ export function startExec(run: ExecRun, on?: string) {
       'stream-json',
       '--verbose',
       ...(!run.continuing && !run.resume ? runCap() : []),
+      ...(run.pick?.model ? [PICK_FLAG, run.pick.model] : []), // picked by hand for this run: providers.ts takes it out
       '--allowedTools',
       ...(run.allowedTools ?? config.exec.allowedTools),
       // the exec command keeps its worktrees next to the repo (<clones>/worktrees/<repo>/<ticket>): outside the working

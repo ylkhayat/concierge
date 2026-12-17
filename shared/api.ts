@@ -23,11 +23,27 @@ export const StartRun = v.looseObject({
 })
 /** POST /exec/action: do one thing with a ticket (note: what you added). */
 export const TicketAction = v.looseObject({ id: text, action: text, note: v.nullish(v.string()) })
+/**
+ * The model for one message, picked by hand (Advanced; server/modelChoice.ts). Absent: Auto, the account and model Settings
+ * route the work to. account: one of the accounts (its id); provider: its tool, for "any Codex"; model: one of that
+ * account's models (GET /models lists them). Applies to the run this message starts, and to no other.
+ */
+export const ModelChoice = v.strictObject({
+  account: v.optional(v.string()),
+  provider: v.optional(v.picklist(['claude', 'openai', 'llama', 'copilot', 'gemini'])),
+  model: v.optional(v.string()),
+})
+export type ModelChoiceBody = v.InferOutput<typeof ModelChoice>
 /** POST /exec/:run/steer, /exec/:run/reply, /prs/:id/reply: your words to the agent. */
 // board: said on the Board slide (shared/board.ts boardHint); never refused, whatever it holds
-export const Words = v.looseObject({ text, board: v.optional(v.unknown()) })
+export const Words = v.looseObject({ text, board: v.optional(v.unknown()), model: v.optional(ModelChoice) })
 /** POST /exec/tickets/:id/steer: your words to the ticket's agent, and where they go (to: 'pr' or 'stack'; else the rules say). */
-export const TicketWords = v.looseObject({ text, to: text, board: v.optional(v.unknown()) })
+export const TicketWords = v.looseObject({
+  text,
+  to: text,
+  board: v.optional(v.unknown()),
+  model: v.optional(ModelChoice),
+})
 /** POST /settings: what Settings keeps (null for no daily budget). */
 // publish: the switch "the agent may publish" (server/publish.ts); an older page never sends it, and it stays as it is
 export const SettingsBody = v.looseObject({

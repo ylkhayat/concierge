@@ -46,6 +46,7 @@ import { brief, capOf, keepSession, likelyRoute, modelOf, routeReply } from '../
 import {
   accountOf,
   available,
+  PICK_FLAG,
   kindOf,
   limitUntil,
   markLimited,
@@ -55,6 +56,7 @@ import {
   type ProviderId,
   type Work,
 } from '../providers.ts'
+import type { Pick } from '../modelChoice.ts'
 import { eventsSync, eventsWritten, transition } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
 import { scrub } from '../scrub.ts'
@@ -1003,18 +1005,30 @@ export function waitingOn(t: Parameters<typeof fresh>[0], work: Work, repo?: str
  * gets there first: rebalance.)
  */
 export function settle(
-  t: Parameters<typeof fresh>[0],
+  t: Parameters<typeof fresh>[0] & { pick?: Pick },
   work: Work,
   key: string,
   handoff?: (prev: ProviderId) => void,
   repo?: string,
 ) {
-  const prev = t.provider ?? 'claude',
-    p = providerFor(work, repo)
+  const prev = t.provider ?? 'claude'
+  // picked by hand for this run (modelChoice.ts): that account, whatever the order says; one that can't run by now
+  // (it was fine when you sent it) drops the pick and the order decides, as for any run
+  if (t.pick && !available(t.pick.account)) {
+    note(key, {
+      at: new Date().toISOString(),
+      kind: 'event',
+      text: `${accountOf(t.pick.account).label} can't run now: the order picks the account instead.`,
+    })
+    delete t.pick
+  }
+  const p = t.pick?.account ?? providerFor(work, repo)
   if (p === prev || !available(p)) return
-  const why = available(prev)
-    ? `${accountOf(p).label} is ahead of it in the order`
-    : `${accountOf(prev).label} can't run now (${whyNot(prev)?.why ?? 'its limit or budget'})`
+  const why = t.pick
+    ? `you picked ${accountOf(p).label}`
+    : available(prev)
+      ? `${accountOf(p).label} is ahead of it in the order`
+      : `${accountOf(prev).label} can't run now (${whyNot(prev)?.why ?? 'its limit or budget'})`
   note(key, {
     at: new Date().toISOString(),
     kind: 'event',
@@ -1162,6 +1176,7 @@ export function start(pr: Pr, on?: string) {
         }
       },
       args: [
+        ...(job.pick?.model ? [PICK_FLAG, job.pick.model] : []), // picked by hand for this run: providers.ts takes it out
         ...(job.continuing
           ? ['-p', continuePrompt(asked, pr.id), '--resume', job.sessionId]
           : isFollowUp(job.kind)

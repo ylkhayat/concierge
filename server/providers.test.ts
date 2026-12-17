@@ -267,3 +267,23 @@ test('Codex asks only for a model the account offers: a ChatGPT sign-in has its 
   assert.equal(codexModel('gpt-6-sol', true, list), 'gpt-6-sol')
   assert.equal(codexModel('gpt-5-mini', true, []), 'gpt-5-mini') // nothing fetched yet: as set
 })
+
+test('a model picked by hand for one run reaches each tool as it was picked (modelChoice.ts), and only for that run', async () => {
+  const { PICK_FLAG, takePick, claudeModels, codexArgs, llamaArgs, acpRun } = await import('./providers.ts')
+  assert.deepEqual(takePick(['-p', 'x', PICK_FLAG, 'opus', '--verbose']), {
+    args: ['-p', 'x', '--verbose'],
+    pick: 'opus',
+  })
+  assert.deepEqual(takePick(['-p', 'x']), { args: ['-p', 'x'] })
+  // Claude Code: exactly that model, never read as a tier word ("sonnet" is the reading tier otherwise)
+  const m = (a: string[]) => a[a.indexOf('--model') + 1]
+  assert.equal(m(claudeModels(['-p', 'x'], 'claude', 'opus')), 'opus')
+  assert.equal(m(claudeModels(['-p', 'x', '--model', 'planner'], 'claude', 'haiku')), 'haiku')
+  assert.equal(m(claudeModels(['-p', 'x'])), 'sonnet') // not picked: the account's own
+  assert.ok(!claudeModels(['-p', 'x'], 'claude', 'opus').includes('--advisor')) // Opus advising Opus buys nothing
+  // Codex -m, Ollama --model, Gemini -m, Copilot --model
+  const c = codexArgs('openai', ['-p', 'x'], 'gpt-5-codex').args
+  assert.equal(c[c.indexOf('-m') + 1], 'gpt-5-codex')
+  assert.equal(m(llamaArgs(['-p', 'x'], 'llama', 'qwen3:8b')), 'qwen3:8b')
+  assert.equal(acpRun('gm', ['-p', 'x'], '/w', true, 'gemini-2.5-pro').model, 'gemini-2.5-pro')
+})

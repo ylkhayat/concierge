@@ -46,6 +46,7 @@ import { AutoStartBody } from '../../shared/api.ts'
 import { appendFile as appendUsage } from 'node:fs'
 import { mine as ownFile } from '../perMachine.ts'
 import { accountsRoutes } from '../routes/accounts.ts'
+import { modelsRoutes } from '../routes/models.ts'
 import { assertCommand } from '../publish.ts'
 import { once } from './alertsFeed.ts'
 import { alignLater } from './align.ts'
@@ -216,6 +217,8 @@ export function startLogins() {
     alignLater: (...a: Parameters<typeof alignLater>) => alignLater(...a),
     days: (...a: Parameters<typeof days>) => days(...a),
   })
+  // the model picker's options and what Auto picks now: server/routes/models.ts
+  modelsRoutes(app)
   // says so wherever they show (their pull requests and tickets stay to read; their runs wait). Several machines only
   app.get('/repos/held', (c) =>
     c.json(
