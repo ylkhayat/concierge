@@ -115,6 +115,13 @@ const KNOBS: Knob[] = [
     reset: () => ({ config: { explainBudgetUsd: undefined } }),
   },
   {
+    id: 'assistantCap',
+    label: 'Most the assistant may spend a day',
+    page: 'limits',
+    value: (u) => (u.assistantCapUsd !== undefined && u.assistantCapUsd !== 0.5 ? usd(u.assistantCapUsd) : undefined),
+    reset: () => ({ config: { assistantCapUsd: undefined } }),
+  },
+  {
     id: 'replyCaps',
     label: 'Most one reply may spend',
     page: 'limits',
