@@ -10,7 +10,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
-export const HOOK_PATH = '/hooks/github'
+export const HOOK_PATH = '/hooks/github' // what is advertised and funneled until the fleet serves the shorter one below
+/** The door's own name: GitHub's and Linear's webhooks both come through it. Answered as well as HOOK_PATH, so a webhook set up under either keeps working. */
+export const SHARED_PATH = '/hooks'
+const PATHS = new Set([HOOK_PATH, SHARED_PATH])
 export const MAX_BODY = 1 << 20 // 1 MB: GitHub caps a payload at 25 MB, but nothing Concierge reads is near this
 export const EVENTS = [
   'pull_request',
@@ -226,7 +229,7 @@ export function handlerFor(h: Handler, gate = badGate()) {
       }
     }
     const path = (req.url ?? '').split('?')[0]
-    if (path !== HOOK_PATH || req.method !== 'POST') {
+    if (!PATHS.has(path) || req.method !== 'POST') {
       req.resume()
       return end(404)
     }
