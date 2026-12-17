@@ -2700,7 +2700,7 @@ http
           keys: false,
           installed: false,
           callback: 'https://concierge.example.ts.net/api/linear/app/callback',
-          webhook: 'https://concierge.example.ts.net:8443/hooks/github',
+          webhook: 'https://concierge.example.ts.net:8443/hooks',
           door: true,
         })
       if (p === '/shared-keys')
