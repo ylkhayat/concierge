@@ -33,7 +33,8 @@ import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { CONFIG_DIR, STATE_DIR } from './paths.ts'
 import { CLONES } from './config.ts'
-import { applyRemote, changedAt, db, jobs, keepBeforeReplace } from './store.ts'
+import { applyRemote, changedAt, conductors, db, jobs, keepBeforeReplace } from './store.ts'
+import type { Conductor } from './conductors.ts'
 import type { Job } from './jobs.ts'
 import { call, staleSource } from './worker.ts'
 import { every } from './every.ts'
@@ -68,15 +69,19 @@ type Changes = {
   full?: [string, string][]
   jobs?: Job[] // the holder's job rows changed after the follower's `jobsSince` (jobs.ts: not in the change log)
   jobsMore?: boolean
+  conductors?: Conductor[] // the holder's conductor rows changed after the follower's `conductorsSince` (conductors.ts: not in the change log)
+  conductorsMore?: boolean
 }
 
 /** The holder's side: what changed after `since` (or every entry, when the follower is new or too far behind). */
-export function changesSince(since: number, theirEpoch?: string, jobsSince = 0): Changes {
+export function changesSince(since: number, theirEpoch?: string, jobsSince = 0, conductorsSince = 0): Changes {
   const head = db.head(),
     mine = epoch()
   const rows = jobs.changedSince(jobsSince, 501),
     more = rows.length > 500,
     extra = { jobs: rows.slice(0, 500), ...(more && { jobsMore: true }) }
+  const crows = conductors.changedSince(conductorsSince, 501)
+  Object.assign(extra, { conductors: crows.slice(0, 500), ...(crows.length > 500 && { conductorsMore: true }) })
   if (!since || theirEpoch !== mine || since > head || since < db.oldest() - 1)
     return { epoch: mine, head, upto: head, full: [...db.all()], ...extra }
   const got = db.since(since)
@@ -125,7 +130,12 @@ async function pullState() {
         token(),
         'POST',
         '/x/replica',
-        { since, epoch: db.getKv(`epoch:${from}`), jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0) },
+        {
+          since,
+          epoch: db.getKv(`epoch:${from}`),
+          jobsSince: Number(db.getKv(`jobs:${from}`) ?? 0),
+          conductorsSince: Number(db.getKv(`conductors:${from}`) ?? 0),
+        },
         60_000,
       )
       // an answer from a holder behind the term this machine knows (it was cut off and has not seen who took over):
@@ -152,10 +162,14 @@ async function pullState() {
         jobs.apply(r.jobs)
         db.setKv(`jobs:${from}`, String(r.jobs.at(-1)!.updated))
       }
+      if (r.conductors?.length) {
+        conductors.apply(r.conductors)
+        db.setKv(`conductors:${from}`, String(r.conductors.at(-1)!.updated))
+      }
       db.setKv(`applied:${from}`, String(r.upto))
       db.setKv(`epoch:${from}`, r.epoch)
       Object.assign(follow, { from, head: r.head, applied: r.upto, at: Date.now(), error: undefined })
-      if (!r.more && !r.jobsMore) break
+      if (!r.more && !r.jobsMore && !r.conductorsMore) break
     }
   } catch (e) {
     Object.assign(follow, { from, error: (e as Error).message })
@@ -585,8 +599,8 @@ export const replicaExtras = {
     if (!b.token || !/^[0-9a-f]{64}$/.test(b.token)) throw new Error('bad key')
     await writeAtomic(join(STATE_DIR, 'worker-token'), b.token + '\n', 0o600)
   },
-  replica: async (b: { since?: number; epoch?: string; jobsSince?: number }) => ({
-    ...changesSince(Number(b.since) || 0, b.epoch, Number(b.jobsSince) || 0),
+  replica: async (b: { since?: number; epoch?: string; jobsSince?: number; conductorsSince?: number }) => ({
+    ...changesSince(Number(b.since) || 0, b.epoch, Number(b.jobsSince) || 0, Number(b.conductorsSince) || 0),
     term: fleet.term?.(),
   }),
   'replica-files': async (b: { since?: number; proc?: string }) => filesSince(Number(b.since) || 0, b.proc),

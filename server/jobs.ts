@@ -260,6 +260,28 @@ export class Jobs {
       return true
     })
   }
+  /** A queued job that waits for its time is due now (an event woke it). False: none queued under that kind and key. */
+  expedite(kind: string, key: string): boolean {
+    return this.tx(() => {
+      const r = this.db
+        .prepare("SELECT id, run_at FROM jobs WHERE kind = ? AND key = ? AND state = 'queued'")
+        .get(kind, key) as { id: string; run_at: number } | undefined
+      if (!r) return false
+      if (r.run_at > this.clock()) this.set(r.id, { run_at: this.clock() })
+      return true
+    })
+  }
+  /** Stop a job whatever it is doing here (the work it started is the caller's to stop): failed for good with `why`. Returns how many. */
+  cancel(kind: string, keyOrPrefix: string, why: string): number {
+    return this.tx(() => {
+      const rows = this.db
+        .prepare("SELECT id FROM jobs WHERE kind = ? AND (key = ? OR key LIKE ?) AND state IN ('queued', 'running')")
+        .all(kind, keyOrPrefix, `${keyOrPrefix}:%`) as { id: string }[]
+      for (const { id } of rows)
+        this.set(id, { state: 'failed', owner: null, lease_until: null, error: why.slice(0, 500) })
+      return rows.length
+    })
+  }
   /** Leases nobody renewed have run out: claimable again, or failed at their max. Expired ones fail; old finished rows go. Returns how many were reclaimed. */
   sweep(): number {
     return this.tx(() => {

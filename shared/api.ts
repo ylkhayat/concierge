@@ -190,3 +190,39 @@ export const Usage = v.looseObject({
 
 /** POST /level/reset: one custom setting back to automatic (server/level.ts). */
 export const LevelReset = v.looseObject({ id: v.string() })
+
+// --- the conductor (server/routes/conductor.ts) -----------------------------------------------------------------------------
+const ids = v.optional(v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(80))), v.maxLength(30)))
+const Targets = v.looseObject({ tickets: ids, prs: ids, repo: v.optional(v.pipe(v.string(), v.maxLength(120))) })
+const Caps = v.object({
+  usd: v.optional(v.pipe(v.number(), v.minValue(0.1), v.maxValue(500))),
+  runs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
+})
+const StepSpec = v.object({
+  id: v.string(),
+  kind: v.picklist(['start_run', 'reply_to_run', 'drive_stack', 'restack', 'land', 'wait_for', 'ask_user', 'report']),
+  args: v.optional(v.record(v.string(), v.unknown())),
+  after: v.optional(v.array(v.string())),
+})
+/** POST /conductors: a goal and what it is about; caps are Advanced; `approve` starts it at once (else it is a draft to approve). */
+export const NewConductor = v.looseObject({
+  goal: v.pipe(v.string(), v.minLength(1), v.maxLength(2000)),
+  targets: v.optional(Targets),
+  caps: v.optional(Caps),
+  approve: v.optional(v.boolean()),
+})
+/** POST /conductors/plan (dev): the plan the planner would write, nothing made. */
+export const ConductorPlanAsk = v.looseObject({
+  goal: v.pipe(v.string(), v.minLength(1), v.maxLength(2000)),
+  targets: v.optional(Targets),
+})
+/** POST /conductors/:id/steps/:step/press: raiseUsd / raiseRuns for a cap, answer for a question; nothing for a press. */
+export const ConductorPress = v.looseObject({
+  raiseUsd: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(500))),
+  raiseRuns: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(100))),
+  answer: v.optional(v.pipe(v.string(), v.maxLength(500))),
+})
+/** PUT /conductors/:id/plan (Advanced): the whole list of steps; steps that started stay as they are. */
+export const ConductorPlanEdit = v.object({ steps: v.pipe(v.array(StepSpec), v.minLength(1), v.maxLength(40)) })
+/** PUT /conductors/:id/caps (Advanced). */
+export const ConductorCaps = Caps
